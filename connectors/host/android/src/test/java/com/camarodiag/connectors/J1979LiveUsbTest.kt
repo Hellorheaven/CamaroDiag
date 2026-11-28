@@ -85,6 +85,21 @@ object J1979LiveUsbTest {
         check(decoded.captureIntegrityVerified && decoded.completed() && decoded.observationsReceived == 7)
         check((decoded.summary?.get("raw") as? Number)?.toInt() == 4 &&
             decoded.report()["physical_vehicle_verified"] == false && !decoded.deviceCredentialAuthenticated)
+        val csv=J1979RawCsv.encode(decoded)
+        val tail=",7E0,7E8,"+VIN+",true\r\n"
+        val expected="cycle,pid_hex,elapsed_ms,status,response_hex,request_can_id,response_can_id,vin,source_completed\r\n"+
+            "1,05,15,RAW,410550"+tail+"1,0C,20,RAW,410C1234"+tail+
+            "2,05,115,RAW,410551"+tail+"2,0C,120,RAW,410C1235"+tail
+        check(csv.contentEquals(expected.toByteArray(Charsets.US_ASCII)))
+        val verified=J1979RawCsv.verify(raw,csv,VIN)
+        check(verified.consistent&&verified.executionCompleted&&verified.samples==4)
+        check(verified.captureSha.length==64&&verified.csvSha.length==64)
+        check(verified.report()["permits_programming"]==false)
+        val changed=J1979RawCsv.verify(raw,expected.replace("\r\n","\n").toByteArray(),VIN)
+        check(!changed.consistent&&!changed.executionCompleted)
+        rejects { J1979RawCsv.verify(raw,csv,"1FA6P8TH0L5100000") }
+        rejects { J1979RawCsv.verify(raw.copyOf(raw.size-1),csv,VIN) }
+        rejects { J1979RawCsv.verify(raw,byteArrayOf(),VIN) }
         val projection=J1979LiveScalarProjection.project(decoded,VIN)
         check(projection.identityRechecked&&projection.numericProjectionComplete&&projection.samples.size==4)
         check(projection.channels[0].mean==40.5&&projection.channels[0].count==2)

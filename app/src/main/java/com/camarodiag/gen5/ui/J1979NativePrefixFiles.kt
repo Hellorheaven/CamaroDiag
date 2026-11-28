@@ -76,6 +76,26 @@ internal object J1979NativePrefixFiles {
         val reportSha: String
     )
 
+    suspend fun prepareMaintenanceVerification(resolver:ContentResolver,capture:Uri,report:Uri,
+        vin:String,current:()->Unit,prefix:Boolean):J1979ScalarVerification.Verified {
+        require(capture!=report&&capture.scheme=="content"&&report.scheme=="content")
+        val original=ByteArrayOutputStream()
+        val candidate=ByteArrayOutputStream()
+        read(resolver,capture,current,J1979MaintenanceJournal.MAX_JOURNAL) { b,n -> original.write(b,0,n) }
+        read(resolver,report,current,J1979MaintenanceVerification.MAX_REPORT_BYTES) { b,n -> candidate.write(b,0,n) }
+        val checked=J1979MaintenanceVerification.verify(original.toByteArray(),candidate.toByteArray(),vin,prefix)
+        revalidateMaintenanceVerification(resolver,capture,report,checked.captureSha,checked.reportSha,current)
+        return checked
+    }
+
+    fun revalidateMaintenanceVerification(resolver:ContentResolver,capture:Uri,report:Uri,
+        captureSha:String,reportSha:String,current:()->Unit) {
+        require(capture!=report)
+        check(digest(resolver,capture,current,J1979MaintenanceJournal.MAX_JOURNAL)==captureSha) { "CM/1 source changed" }
+        check(digest(resolver,report,current,J1979MaintenanceVerification.MAX_REPORT_BYTES)==reportSha) { "CM/1 report changed" }
+        current()
+    }
+
     suspend fun prepareScalarVerification(resolver:ContentResolver,capture:Uri,report:Uri,
                                           vin:String,current:()->Unit,raw:Boolean=false):J1979ScalarVerification.Verified {
         require(capture!=report&&capture.scheme=="content"&&report.scheme=="content")

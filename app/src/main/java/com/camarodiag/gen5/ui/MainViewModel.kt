@@ -6976,7 +6976,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyFunctionalNativeScalar(capture: Uri,report: Uri,
-                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false) {
+                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false) =
+        verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,raw,false,false)
+
+    fun verifyFunctionalNativeMaintenance(capture:Uri,report:Uri,confirmedConnection:Long,
+        confirmedVehicle:VehicleProfile,prefix:Boolean) =
+        verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,false,true,prefix)
+
+    private fun verifyFunctionalNativeEvidence(capture:Uri,report:Uri,confirmedConnection:Long,
+        confirmedVehicle:VehicleProfile,raw:Boolean,maintenance:Boolean,prefix:Boolean) {
         val account=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
         if(capture.scheme!="content"||report.scheme!="content"||capture==report||
@@ -6995,16 +7003,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val resolver=context.contentResolver
                     val job=currentCoroutineContext()[Job]
                     fun requireCurrent(){check(job?.isActive==true&&current())}
-                    val prepared=J1979NativePrefixFiles.prepareScalarVerification(
+                    val prepared=if(maintenance)J1979NativePrefixFiles.prepareMaintenanceVerification(
+                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent,prefix)
+                    else J1979NativePrefixFiles.prepareScalarVerification(
                         resolver,capture,report,confirmedVehicle.vin,::requireCurrent,raw)
                     requireCurrent()
                     val saved=CamaroDiagExportStorage.write(context,
-                        (if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
+                        (if(maintenance) {
+                            if(prefix)"CamaroDiag_SAE-J1979_CM1_PREFIX_VERIFICATION_" else "CamaroDiag_SAE-J1979_CM1_VERIFICATION_"
+                        } else if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
                             System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
                             requireCurrent()
-                            J1979NativePrefixFiles.revalidateScalarVerification(resolver,
+                            if(maintenance)J1979NativePrefixFiles.revalidateMaintenanceVerification(resolver,
+                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent)
+                            else J1979NativePrefixFiles.revalidateScalarVerification(resolver,
                                 capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent,raw)
                         },verifyStaged={
                             input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)
@@ -7012,13 +7026,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     saved to prepared.consistent
                 }
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(raw) {
+                    if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
                         if(consistent)R.string.j1979_raw_csv_verify_saved else R.string.j1979_raw_csv_verify_mismatch
                     } else R.string.j1979_scalar_verify_saved)+"\n"+path
             }catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(raw)R.string.j1979_raw_csv_verify_rejected else R.string.j1979_scalar_verify_rejected)
+                    if(maintenance)R.string.j1979_cm1_verify_rejected else if(raw)R.string.j1979_raw_csv_verify_rejected else R.string.j1979_scalar_verify_rejected)
             }
         }
     }

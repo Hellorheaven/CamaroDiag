@@ -206,6 +206,37 @@ object J1979MaintenanceUsbTest {
         }
     }
 
+    private fun tornArchive(profile:J1979MaintenanceUsb.Profile,records:Array<ByteArray>) {
+        val hello=concat(bytes(67,85,5,1),profile.encode(),nonce)
+        val transcript=concat(bytes('R'.code),hello.copyOfRange(4,hello.size),device)
+        val challenge=concat(bytes(67,85,5,2),device,mac(transcript))
+        transcript[0]='r'.code.toByte()
+        val proof=concat(bytes(67,85,5,3),mac(transcript))
+        val prefix=concat(*records.take(3).toTypedArray())
+        for(length in 1 until records[3].size) {
+            val raw=concat(prefix,records[3].copyOf(length))
+            for(flags in listOf(6,4,7)) {
+                val sim=Sim(challenge,archiveEnvelope(raw,3,flags),hello,proof)
+                val output=ByteArrayOutputStream()
+                val result=J1979MaintenanceUsb(sim){0L}.runArchive(profile,key,output,{true},nonce)
+                val valid=flags==6
+                check(result["archive_transfer_verified"]==valid&&result["archive_close_receipt_verified"]==valid&&
+                    result["recovery_required"]==true)
+                check(output.toByteArray().contentEquals(raw)&&sim.writes==2&&sim.closed)
+                if(valid) {
+                    val inspection=result["inspection"] as Map<*,*>
+                    check(inspection["prefix_integrity_verified"]==true&&inspection["terminal_present"]==false&&
+                        inspection["unverified_trailing_bytes"]==length)
+                } else check(result["inspection"]==null)
+            }
+        }
+        for(invalid in listOf(prefix,concat(*records))) {
+            val sim=Sim(challenge,archiveEnvelope(invalid,3,6),hello,proof)
+            val result=J1979MaintenanceUsb(sim){0L}.runArchive(profile,key,ByteArrayOutputStream(),{true},nonce)
+            check(result["archive_transfer_verified"]==false&&result["recovery_required"]==true)
+        }
+    }
+
     @JvmStatic fun main(args: Array<String>) {
         for(operation in 1..2) {
             val profile=J1979MaintenanceUsb.Profile(operation,0x7e0,0x7e8,false,VIN,60000)
@@ -230,6 +261,7 @@ object J1979MaintenanceUsbTest {
                 reject(concat(prefix,bytes('X'.code)),true,VIN)
                 runCapture(profile,full,failure==2)
                 archive(profile,records,failure==2)
+                if(failure==0)tornArchive(profile,records)
             }
         }
         println("CU/4 and CU/5 Android Kotlin fixtures passed (simulation)")

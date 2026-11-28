@@ -1225,12 +1225,12 @@ class BluetoothObdManager(context: Context) {
                         sendAtCommandInternal(command,timeout,expectedEpoch=epoch,preserveLines=true,beforeTransmit=::guard)
                     },probe={timeout ->
                         sendAtCommandInternal("ATDPN",timeout,expectedEpoch=epoch,preserveLines=true,beforeTransmit=::guard)
-                    },requireCurrent=::guard)
+                    },requireCurrent=::guard,rawPlan=plan.takeIf { it.rawOnly })
                     J1979LiveRecorder.run(plan,link::query,link::protocolResponse,::guard,onSample,
                         requestTimeout={if(it[0]==9.toByte())20000 else 4000})
                         .copy(legacyExchanges=link.traces).also(retain)
                 }else J1979LiveRecorder.run(plan,exchange={ payload,timeout ->
-                    check(J1979LiveRecorder.allowed(payload))
+                    check(J1979LiveRecorder.allowed(payload,plan))
                     val frame=byteArrayOf(payload.size.toByte())+payload
                     val raw=sendAtCommandInternal(ElmJ1979EvapTest.hex(frame),timeout,
                         expectedEpoch=epoch,preserveLines=true,beforeTransmit=::guard)

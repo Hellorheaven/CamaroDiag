@@ -272,10 +272,13 @@ class J1979MaintenanceUsb @JvmOverloads constructor(
                 "CU/5 closing receipt missing or inconsistent")
             link.checkNoBufferedInput()
             remaining(start, budget, allowed)
-            val result = J1979MaintenanceJournal.inspect(original, profile.vin)
+            val result = if(damaged) J1979MaintenanceJournal.inspectPrefix(original,profile.vin)
+                else J1979MaintenanceJournal.inspect(original,profile.vin)
             checkWire(profile.view() == result["scope"] && terminal == result["terminal_present"] &&
-                (result["records"] as? List<*>)?.size == records &&
-                (result["recovery_required"] != true || recovery), "CM/1 archive differs from declaration")
+                (result[if(damaged)"verified_records" else "records"] as? List<*>)?.size == records &&
+                (result["recovery_required"] != true || recovery) &&
+                (!damaged || (result["unverified_trailing_bytes"] as? Number)?.toInt()?.let { it>0 }==true),
+                "CM/1 archive differs from declaration")
             inspection = result
         } catch (failure: IOException) {
             error = failure.message ?: "CU/5 exchange failed"

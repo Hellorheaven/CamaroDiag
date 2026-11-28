@@ -113,7 +113,10 @@ object CamaroDiagConnectorMaintenanceCampaign {
                         sha=digest(journal)
                         val value=requireNotNull(document)
                         if(value[if(target.archive) "archive_transfer_verified" else "journal_transfer_verified"]==true){
-                            val saved=J1979MaintenanceJournal.inspect(readBounded(journal),profile.vin)
+                            val bytes=readBounded(journal)
+                            val damaged=target.archive&&(value["declared_archive"] as? Map<*,*>)?.get("damaged_tail")==true
+                            val saved=if(damaged) J1979MaintenanceJournal.inspectPrefix(bytes,profile.vin)
+                                else J1979MaintenanceJournal.inspect(bytes,profile.vin)
                             check(saved==value["inspection"]&&digest(journal)==sha) { "Persisted CM/1 differs from transfer" }
                         }
                     }catch(failure:Exception){
