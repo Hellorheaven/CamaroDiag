@@ -24,14 +24,15 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
  * account, vehicle and storage permissions before publication. */
 @Composable
 internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoch: Long,
-    project: (Uri, Uri, Uri, String, Long, VehicleProfile) -> Unit,
-    verify: (Uri,Uri,Uri,Uri,String,Long,VehicleProfile)->Unit) {
+    project: (Uri, Uri, Uri, String, Long, VehicleProfile,Boolean) -> Unit,
+    verify: (Uri,Uri,Uri,Uri,String,Long,VehicleProfile,Boolean)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     var catalogue by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
     var reference by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
     var report by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
     var projection by remember(vehicle,epoch) { mutableStateOf<Uri?>(null) }
     var pin by remember(vehicle, epoch) { mutableStateOf("") }
+    var csv by remember(vehicle,epoch) { mutableStateOf(false) }
     var confirmed by remember(vehicle, epoch) { mutableStateOf(false) }
     val current by rememberUpdatedState(vehicle to epoch)
     var pendingCatalogue by remember { mutableStateOf<Pair<VehicleProfile, Long>?>(null) }
@@ -80,12 +81,16 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         }
         Picker(R.string.j1979_catalogue_verify_input,projection) {
             pendingProjection=current
-            selectProjection.launch(arrayOf("application/json","text/plain","application/octet-stream"))
+            selectProjection.launch(arrayOf("application/json","text/csv","text/plain","application/octet-stream"))
         }
         OutlinedTextField(value = pin, onValueChange = {
             pin = it.take(64); confirmed = false
         }, label = { Text(stringResource(R.string.j1979_catalogue_pin)) }, enabled = enabled && !picking,
             singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked=csv,onCheckedChange={csv=it;confirmed=false},enabled=enabled&&!picking)
+            Text(stringResource(R.string.j1979_catalogue_csv))
+        }
         Text(stringResource(R.string.j1979_catalogue_scope), fontSize = 11.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = confirmed, onCheckedChange = { confirmed = it }, enabled = enabled && !picking)
@@ -98,7 +103,7 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         OutlinedButton(onClick = {
             val cat = catalogue; val ref = reference; val src = report
             if (cat != null && ref != null && src != null && valid && confirmed) {
-                project(cat, ref, src, pin, epoch, vehicle)
+                project(cat, ref, src, pin, epoch, vehicle,csv)
                 confirmed = false
             }
         }, enabled = enabled && !picking && valid && confirmed, modifier = Modifier.fillMaxWidth()) {
@@ -108,7 +113,7 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         OutlinedButton(onClick={
             val cat=catalogue;val ref=reference;val src=report;val saved=projection
             if(cat!=null&&ref!=null&&src!=null&&saved!=null&&verificationValid&&confirmed){
-                verify(cat,ref,src,saved,pin,epoch,vehicle);confirmed=false
+                verify(cat,ref,src,saved,pin,epoch,vehicle,csv);confirmed=false
             }
         },enabled=enabled&&!picking&&verificationValid&&confirmed,modifier=Modifier.fillMaxWidth()){
             Text(stringResource(R.string.j1979_catalogue_verify))

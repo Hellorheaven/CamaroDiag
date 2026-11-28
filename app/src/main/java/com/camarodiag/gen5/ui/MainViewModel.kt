@@ -6870,7 +6870,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var functionalCatalogueJob: Job? = null
 
     fun projectFunctionalCatalogue(catalogue: Uri, reference: Uri, report: Uri, referencePin: String,
-                                   confirmedConnection: Long, confirmedVehicle: VehicleProfile, projection:Uri?=null) {
+                                   confirmedConnection: Long, confirmedVehicle: VehicleProfile, projection:Uri?=null, csv:Boolean=false) {
         val account = authenticatedAccountUid ?: return
         val generation = accountSessionGeneration
         if (functionalCatalogueJob?.isActive == true || _functionalTestState.value.running ||
@@ -6894,13 +6894,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         check(job?.isActive == true && current())
                     }
                     val prepared = if(projection==null)
-                        J1979CatalogueFiles.prepare(resolver,input,confirmedVehicle.vin,::requireCurrent)
-                    else J1979CatalogueFiles.prepareVerification(resolver,input,projection,confirmedVehicle.vin,::requireCurrent)
+                        J1979CatalogueFiles.prepare(resolver,input,confirmedVehicle.vin,::requireCurrent,csv)
+                    else J1979CatalogueFiles.prepareVerification(resolver,input,projection,confirmedVehicle.vin,::requireCurrent,csv)
                     requireCurrent()
                     CamaroDiagExportStorage.write(context,
                         "CamaroDiag_SAE-J1979_CATALOGUE_" + (if(projection==null)"" else "VERIFICATION_")+
-                            System.currentTimeMillis() + ".json",
-                        "application/json", category = CamaroDiagExportStorage.Category.TESTS,
+                            System.currentTimeMillis() + (if(csv&&projection==null)".csv" else ".json"),
+                        if(csv&&projection==null)"text/csv" else "application/json", category = CamaroDiagExportStorage.Category.TESTS,
                         beforePublish = {
                             requireCurrent()
                             if(projection==null)J1979CatalogueFiles.revalidate(resolver,input,prepared.result,::requireCurrent)

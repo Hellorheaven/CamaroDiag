@@ -62,7 +62,7 @@ internal object J1979CatalogueFiles {
             return J1979DocumentedCatalogue.digestText(digest.digest())
         }
     }
-    suspend fun prepare(resolver: ContentResolver, inputs: Inputs, expectedVin: String, current: () -> Unit): Prepared {
+    suspend fun prepare(resolver: ContentResolver, inputs: Inputs, expectedVin: String, current: () -> Unit, csv:Boolean=false): Prepared {
         inputs.validate()
         require(J1979CatalogueProjection.validVin(expectedVin))
         val cat = read(resolver, inputs.catalogue, J1979DocumentedCatalogue.MAX_CATALOGUE_BYTES, current)
@@ -73,16 +73,16 @@ internal object J1979CatalogueFiles {
         val result = if (source.size >= 3 && source[0] == 67.toByte() && source[1] == 70.toByte() && source[2] == 1.toByte())
             J1979FreezeCatalogue.build(cat, digest, source, expectedVin)
         else J1979CatalogueProjection.build(cat, digest, source, expectedVin)
-        val output = J1979CatalogueJson.encode(result.document)
+        val output = if(csv) J1979CatalogueCsv.encode(result) else J1979CatalogueJson.encode(result.document)
         revalidate(resolver, inputs, result, current)
         return Prepared(output, result)
     }
     suspend fun prepareVerification(resolver:ContentResolver, inputs:Inputs, candidate:Uri,
-                                    vin:String,current:()->Unit):Prepared {
+                                    vin:String,current:()->Unit,csv:Boolean=false):Prepared {
         require(candidate.scheme=="content"&&candidate !in setOf(inputs.catalogue,inputs.reference,inputs.report))
         val original=prepare(resolver,inputs,vin,current)
         val saved=read(resolver,candidate,J1979CatalogueVerification.MAX_BYTES,current)
-        val proof=J1979CatalogueVerification.verify(original.result,saved,vin)
+        val proof=J1979CatalogueVerification.verify(original.result,saved,vin,csv)
         val candidateSha=J1979DocumentedCatalogue.sha(saved)
         revalidateVerification(resolver,inputs,candidate,original.result,candidateSha,current)
         return Prepared(proof,original.result,candidateSha)

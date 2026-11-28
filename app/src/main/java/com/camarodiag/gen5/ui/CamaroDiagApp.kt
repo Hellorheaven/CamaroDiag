@@ -741,11 +741,11 @@ fun CamaroDiagApp(
                         onVerifyNativeScalar = { capture,report,epoch,profile ->
                             withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile) }
                         },
-                        onProjectCatalogue = { catalogue,reference,report,pin,epoch,profile ->
-                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile) }
+                        onProjectCatalogue = { catalogue,reference,report,pin,epoch,profile,csv ->
+                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,csv=csv) }
                         },
-                        onVerifyCatalogue = { catalogue,reference,report,projection,pin,epoch,profile ->
-                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,projection) }
+                        onVerifyCatalogue = { catalogue,reference,report,projection,pin,epoch,profile,csv ->
+                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,projection,csv) }
                         },
                         onRunFreeze = { plan,epoch,profile -> viewModel.runFunctionalFreeze(plan,epoch,profile) },
                         onRunNetwork = { plan,epoch,profile -> viewModel.runFunctionalNetwork(plan,epoch,profile) },

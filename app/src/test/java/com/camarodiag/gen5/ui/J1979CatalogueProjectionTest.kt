@@ -125,6 +125,24 @@ class J1979CatalogueProjectionTest {
         assertEquals(J1979DocumentedCatalogue.sha(raw), result.reportSha)
     }
 
+    @Test fun exactCsvRetainsMissingRowsAndRejectsAlteration() {
+        val result=J1979CatalogueProjection.build(catalogue(),pin,bytes(source()),vin)
+        val csv=J1979CatalogueCsv.encode(result)
+        val text=csv.toString(Charsets.UTF_8)
+        assertTrue(text.startsWith("pid_hex,frame,step_index,cycle,elapsed_ms,"))
+        assertTrue(text.contains("\"-1\",\"6\""))
+        assertTrue(text.contains("\"18446744073709551615\",\"1\""))
+        assertTrue(text.contains("NO_DOCUMENTED_DEFINITION"))
+        assertTrue(text.contains("DOCUMENTED_WIDTH_MISMATCH"))
+        assertTrue(text.contains(result.reportSha)&&text.contains(pin))
+        val proof=J1979CatalogueJson.obj(J1979CatalogueJson.parse(
+            J1979CatalogueVerification.verify(result,csv,vin,true),1024*1024))
+        assertEquals("CSV",proof["projection_format"])
+        assertEquals(J1979DocumentedCatalogue.sha(csv),proof["projection_sha256"])
+        reject { J1979CatalogueVerification.verify(result,csv.copyOf(csv.size-1),vin,true) }
+        reject { J1979CatalogueVerification.verify(result,csv,vin) }
+    }
+
     @Test fun wrappersAndCoarseClockAreHandledWithoutReorderingTheCapture() {
         val direct = source(true)
         assertTrue(J1979CatalogueProjection.replay(bytes(direct), vin).completed)
