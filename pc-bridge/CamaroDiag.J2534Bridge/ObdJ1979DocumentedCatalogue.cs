@@ -247,13 +247,14 @@ internal sealed class ObdJ1979DocumentedCatalogue
         .Select(x=>(object)new {pid=x.Pid,payload_bytes=x.Width,protocols=x.Protocols,reference=x.Reference,
             signals=x.Signals.Select(s=>s.Name).ToArray()}).ToArray();
     internal Dictionary<string,object?> Project(int pid,string protocol,int cycle,long elapsed,string status,string? response,
-        ref int signalRows)
+        ref int signalRows,bool identityVerified=true)
     {
         Check(protocol is "CAN" or "LEGACY","Invalid projection transport");
         var row=new Dictionary<string,object?>{
             ["cycle"]=cycle,["pid"]=pid,["elapsed_ms"]=elapsed,["source_status"]=status,
             ["response_hex"]=response,["projection_status"]=null,["signals"]=System.Array.Empty<object>()};
-        if(status!="RAW")row["projection_status"]="NO_CORRELATED_RAW_PAYLOAD";
+        if(!identityVerified)row["projection_status"]="IDENTITY_NOT_RECHECKED";
+        else if(status!="RAW")row["projection_status"]="NO_CORRELATED_RAW_PAYLOAD";
         else
         {
             Check(response is not null&&response.Length>=6&&response.Length<=8190&&

@@ -270,7 +270,7 @@ internal static class ObdJ1979CatalogueProjection
         return new(expectedVin,summary.Completed,"CAN",
             new(){["kind"]="can",["tx"]=Convert.ToInt32(profile.RequestCanId,16),["rx"]=Convert.ToInt32(profile.ResponseCanId,16)},
             result.Samples.Select(row=>new Sample(row.Pid,row.Cycle,row.ElapsedMs,row.Status,row.ResponseHex)).ToArray(),
-            summary.FinalIdentityVerified);
+            summary.InitialIdentityVerified&&summary.FinalIdentityVerified);
     }
 
     internal static Dictionary<string,object?> Build(byte[] catalogueBytes,string referenceSha,
@@ -287,7 +287,7 @@ internal static class ObdJ1979CatalogueProjection
         foreach(var sample in source.Samples)
         {
             var row=catalogue.Project(sample.Pid,source.Protocol,sample.Cycle,sample.Elapsed,sample.Status,
-                sample.Response,ref signalRows);
+                sample.Response,ref signalRows,source.FinalIdentityVerified);
             var status=(string)row["projection_status"]!;
             counts[status]=counts.GetValueOrDefault(status)+1;rows.Add(row);
         }

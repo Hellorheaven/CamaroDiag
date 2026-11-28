@@ -202,6 +202,18 @@ class J1979CatalogueProjectionTest {
         return wire.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }
 
+    @Test fun catalogueValuesRequireFinalIdentity() {
+        val catalogue=J1979DocumentedCatalogue.parse(catalogue(),pin)
+        val pending=catalogue.project(241,"CAN",1,50,"RAW","41F181FEFF",0,false)
+        assertEquals(0,pending.signalCount)
+        assertEquals("IDENTITY_NOT_RECHECKED",pending.row["projection_status"])
+        assertEquals("41F181FEFF",pending.row["response_hex"])
+        assertEquals(emptyList<Any>(),pending.row["signals"])
+        val verified=catalogue.project(241,"CAN",1,50,"RAW","41F181FEFF",10,true)
+        assertEquals("PROJECTED",verified.row["projection_status"])
+        assertTrue(verified.signalCount>0)
+    }
+
     @Test fun nativeCaptureProjectionAndCsvAreDerivedFromOriginalBytes() {
         val raw=nativeCapture()
         val report=J1979CatalogueProjection.build(catalogue(),pin,raw,vin)

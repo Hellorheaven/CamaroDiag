@@ -107,14 +107,15 @@ internal class J1979DocumentedCatalogue private constructor(
     data class Projection(val row: Map<String, Any?>, val signalCount: Int)
 
     fun project(pid: Int, protocol: String, cycle: Int, elapsed: Int, status: String,
-                response: String?, remainingSignals: Int): Projection {
+                response: String?, remainingSignals: Int, identityVerified: Boolean = true): Projection {
         require(protocol == "CAN" || protocol == "LEGACY")
         val row = linkedMapOf<String, Any?>(
             "cycle" to cycle, "pid" to pid, "elapsed_ms" to elapsed, "source_status" to status,
             "response_hex" to response, "projection_status" to null, "signals" to emptyList<Any>()
         )
         var count = 0
-        if (status != "RAW") row["projection_status"] = "NO_CORRELATED_RAW_PAYLOAD"
+        if (!identityVerified) row["projection_status"] = "IDENTITY_NOT_RECHECKED"
+        else if (status != "RAW") row["projection_status"] = "NO_CORRELATED_RAW_PAYLOAD"
         else {
             val data = hex(response ?: error("Missing raw response"))
             require(data.size >= 3 && data[0] == 0x41.toByte() && data[1].toInt() and 255 == pid &&

@@ -272,7 +272,7 @@ internal object J1979CatalogueProjection {
         }
         return Source(profile.vin,summary["completed"]==true,"CAN",
             mapOf("kind" to "can","tx" to profile.tx,"rx" to profile.rx),samples,
-            summary["final_identity_verified"]==true)
+            summary["initial_identity_verified"]==true && summary["final_identity_verified"]==true)
     }
 
     fun build(catalogueBytes: ByteArray, verifiedReferenceSha: String,
@@ -284,7 +284,7 @@ internal object J1979CatalogueProjection {
         var remaining = J1979DocumentedCatalogue.MAX_ROWS
         val rows = source.samples.map { sample ->
             val projected = catalogue.project(sample.pid, source.protocol, sample.cycle,
-                sample.elapsed, sample.status, sample.response, remaining)
+                sample.elapsed, sample.status, sample.response, remaining,source.finalIdentityVerified)
             remaining -= projected.signalCount
             val status = projected.row.getValue("projection_status") as String
             counts[status] = (counts[status] ?: 0) + 1

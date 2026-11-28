@@ -152,6 +152,13 @@ internal static class ObdJ1979CatalogueSelfTests
             "0000000000000000000000410000006a0000000000000000000000000000000000000000000000000000000000000000000e" +
             "0001000100010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" +
             "0000000000000000000000000000009e60ab59");
+        var definitions=ObdJ1979DocumentedCatalogue.Parse(cat,pin);
+        int pendingCount=0;
+        var pending=definitions.Project(241,"CAN",1,50,"RAW","41F181FEFF",ref pendingCount,false);
+        Check(pendingCount==0&&Equals(pending["projection_status"],"IDENTITY_NOT_RECHECKED")&&
+            Equals(pending["response_hex"],"41F181FEFF"),"no catalogue values without independent final identity");
+        using(var pendingDoc=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(pending)))
+            Check(pendingDoc.RootElement.GetProperty("signals").GetArrayLength()==0,"unverified signals suppressed");
         var nativeProjection=ObdJ1979CatalogueProjection.Build(cat,pin,native,Vin);
         Check((string?)nativeProjection["schema"]==ObdJ1979CatalogueProjection.NativeSchema&&
             Equals(nativeProjection["source_replay_verified"],true)&&Equals(nativeProjection["transport_frames_replayed"],false),
