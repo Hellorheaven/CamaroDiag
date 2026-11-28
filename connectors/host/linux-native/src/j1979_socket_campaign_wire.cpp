@@ -74,7 +74,7 @@ Value parse_body(Bytes bytes){
     return v;
 }
 Plan parse_plan(const Value& v){
-    json::fields(v,{"operation","tx","rx","vin","interface","budget_ms","cycles","interval_ms","pids"});
+    json::fields(v,{"operation","tx","rx","vin","interface","budget_ms","cycles","interval_ms","pids"},{"raw_recording_only"});
     Plan p{};
     const auto& op=v.at("operation").string();
     require(op=="scan"||op=="live","Invalid SCJ operation");
@@ -84,6 +84,9 @@ Plan parse_plan(const Value& v){
     p.budget_ms=bounded(v.at("budget_ms"),1,600000);p.cycles=bounded(v.at("cycles"),0,1000);
     p.interval_ms=bounded(v.at("interval_ms"),0,60000);
     p.pids=network::history::detail::bytes(v.at("pids"),32);
+    if(const auto* raw=v.find("raw_recording_only")){
+        require(raw->boolean(),"Noncanonical SCJ raw-only flag");p.raw_recording_only=true;
+    }
     require(p.valid(),"Invalid SCJ campaign plan");return p;
 }
 Event parse_event(const Value& v){
@@ -97,7 +100,7 @@ bool Plan::valid()const{
     if(!j1979_can_physical_pair(tx,rx)||vin.size()!=17||!j1979_can_valid_vin(vin.c_str())||
         !j1979_isotp_valid_interface(interface.c_str())||interface.find('\0')!=std::string::npos||
         budget_ms<1000||budget_ms>600000)return false;
-    if(operation==Operation::scan)return !cycles&&!interval_ms&&pids.empty();
+    if(operation==Operation::scan)return !cycles&&!interval_ms&&pids.empty()&&!raw_recording_only;
     if(operation!=Operation::live||!cycles||cycles>1000||interval_ms<100||interval_ms>60000||
         pids.empty()||pids.size()>32||pids.size()*cycles>10000)return false;
     std::array<bool,256> seen{};
@@ -106,10 +109,12 @@ bool Plan::valid()const{
 }
 Data encode_header(const Plan& p){
     require(p.valid(),"Invalid SCJ campaign plan");
-    return frame(magic,0,json::serialize(obj({{"operation",str(p.operation==Operation::scan?"scan":"live")},
+    Value::Object fields{{"operation",str(p.operation==Operation::scan?"scan":"live")},
         {"tx",num(p.tx)},{"rx",num(p.rx)},{"vin",str(p.vin)},{"interface",str(p.interface)},
         {"budget_ms",num(p.budget_ms)},{"cycles",num(p.cycles)},{"interval_ms",num(p.interval_ms)},
-        {"pids",str(hex(p.pids))}}),max_frame));
+        {"pids",str(hex(p.pids))}};
+    if(p.raw_recording_only)fields.emplace("raw_recording_only",Value{true});
+    return frame(magic,0,json::serialize(obj(std::move(fields)),max_frame));
 }
 Data encode_event(const Event& e,std::size_t seq){
     validate(e);

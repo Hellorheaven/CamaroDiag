@@ -169,6 +169,7 @@ class Replay{
         return true;
     }
     bool context(){
+        if(plan_.raw_recording_only)return true;
         std::array<bool,256> needed{};
         for(unsigned i=0;i<plan_.pid_count;++i){
             const unsigned pid=plan_.pids[i];
@@ -265,6 +266,9 @@ LiveInspection inspect_native_live(const Value& root,Pair pair,std::string_view 
     const auto interface=root.at("interface").string();
     require(!interface.empty()&&interface.size()<=4096&&interface.find('\0')==std::string::npos,"Invalid native interface label");
     j1979_live_plan plan{};
+    if(const auto* raw=root.find("raw_recording_only")){
+        require(raw->boolean(),"Noncanonical raw-only recording flag");plan.raw_recording_only=true;
+    }
     plan.channel.exchange=unavailable_exchange;plan.channel.current=unavailable_context;
     plan.channel.tx=pair.tx;plan.channel.rx=pair.rx;plan.channel.expected_vin=vin.c_str();
     plan.channel.budget_ms=bounded(root.at("budget_ms"),1000,600000);

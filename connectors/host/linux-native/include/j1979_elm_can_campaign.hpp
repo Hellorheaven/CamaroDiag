@@ -9,6 +9,7 @@ struct CampaignPlan{
     TraceOperation operation{};
     unsigned budget_ms{},cycles{},interval_ms{};
     Data pids;
+    bool raw_recording_only{};
     bool valid()const;
 };
 enum class EventKind:std::uint8_t {clock=1,current=2,exchange=3,wait=4};

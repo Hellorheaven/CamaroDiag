@@ -311,6 +311,13 @@ int main(void) {
     assert(!compared[0].at("comparable").boolean()&&compared[0].at("mean_range").null());
     assert(compared[1].at("pid").unsigned_integer()==0x10&&compared[1].at("comparable").boolean());
     assert(compared[1].at("mean_range").finite_number()==0);
+    f=fake{};f.clock=1000;f.scaling_fixture=true;f.pressure_range=50;
+    p=plan(&f);p.pids[0]=0x0b;p.pids[1]=0x10;p.raw_recording_only=true;
+    assert(j1979_live_record(&p,&r)==0&&r.completed);
+    for(unsigned i=0;i<f.requests;++i)
+        assert(f.emitted[i][0]!=1||(f.emitted[i][1]!=0x4f&&f.emitted[i][1]!=0x50));
+    check_replay(p,r);
+    j1979_live_free(&r);
     // Vary scheduler delay at each clock observation. Archive replay must
     // accept actual completed recordings despite unrecorded callback gaps.
     for(unsigned at=1;at<=45;++at){

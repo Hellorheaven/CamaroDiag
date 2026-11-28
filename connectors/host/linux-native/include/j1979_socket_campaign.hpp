@@ -19,6 +19,7 @@ struct Plan {
     std::string vin,interface;
     unsigned budget_ms{},cycles{},interval_ms{};
     Data pids;
+    bool raw_recording_only{};
     bool valid()const;
     bool operator==(const Plan&)const=default;
 };

@@ -46,6 +46,7 @@ CampaignResult run(Channel& link,const CampaignPlan& p,j1979_live_observer obser
     }else{
         j1979_live_plan live{};live.channel=plan;live.pid_count=static_cast<unsigned>(p.pids.size());
         live.cycles=p.cycles;live.interval_ms=p.interval_ms;live.wait=Channel::delay;
+        live.raw_recording_only=p.raw_recording_only;
         std::copy(p.pids.begin(),p.pids.end(),live.pids);
         struct Owner{j1979_live_result r{};~Owner(){j1979_live_free(&r);}} out;
         if(j1979_live_record_observed(&live,&out.r,observer,observer_context)||!out.r.steps)throw std::runtime_error("LIVE_ENGINE_FAILED");
@@ -148,7 +149,7 @@ public:
 bool CampaignPlan::valid()const{
     if(!target.valid()||vin.size()!=17||!j1979_can_valid_vin(vin.c_str())||!visible(interface)||
         budget_ms<1000||budget_ms>600000)return false;
-    if(operation==TraceOperation::scan)return !cycles&&!interval_ms&&pids.empty();
+    if(operation==TraceOperation::scan)return !cycles&&!interval_ms&&pids.empty()&&!raw_recording_only;
     if(operation!=TraceOperation::live||cycles<1||cycles>1000||interval_ms<100||interval_ms>60000||
         pids.empty()||pids.size()>J1979_LIVE_MAX_PIDS||pids.size()*cycles>J1979_LIVE_MAX_SAMPLES)return false;
     std::array<bool,256> seen{};

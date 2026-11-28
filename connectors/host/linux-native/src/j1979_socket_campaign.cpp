@@ -49,6 +49,7 @@ Result run(const Plan& p,Channel& c,j1979_live_observer observer=nullptr,void* o
         j1979_live_plan live{};
         live.channel=plan;live.pid_count=static_cast<unsigned>(p.pids.size());
         live.cycles=p.cycles;live.interval_ms=p.interval_ms;live.wait=Channel::delay;
+        live.raw_recording_only=p.raw_recording_only;
         std::copy(p.pids.begin(),p.pids.end(),live.pids);
         LiveOwner r;
         if(j1979_live_record_observed(&live,&r.data,observer,observer_context)||!r.data.steps)throw std::runtime_error("SCJ live failed");

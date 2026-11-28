@@ -32,6 +32,7 @@ Data encode_campaign(const CampaignCapture& v){
     put(out,28,static_cast<uint32_t>(v.events.size()));put(out,32,static_cast<uint32_t>(trace.size()));
     std::copy(p.vin.begin(),p.vin.end(),out.begin()+36);
     std::copy(p.pids.begin(),p.pids.end(),out.begin()+53);
+    out[85]=p.raw_recording_only?1:0;
     put(out,88,crc(Bytes(out).first(88)));
     out.insert(out.end(),p.interface.begin(),p.interface.end());
     out.insert(out.end(),trace.begin(),trace.end());
@@ -44,7 +45,7 @@ Data encode_campaign(const CampaignCapture& v){
 }
 CampaignCapture decode_campaign(Bytes b){
     require(b.size()>=header+4&&b.size()<=campaign_max_bytes&&std::equal(magic.begin(),magic.end(),b.begin())&&
-        get(b,88)==crc(b.first(88))&&zero(b.subspan(85,3)),"Invalid ECP/1 header");
+        get(b,88)==crc(b.first(88))&&b[85]<=1&&zero(b.subspan(86,2)),"Invalid ECP/1 header");
     const auto count=get(b,28),trace_size=get(b,32);
     require(b[4]>=1&&b[4]<=2&&b[6]<=J1979_LIVE_MAX_PIDS&&b[7]&&count>=1&&count<=campaign_max_events&&
         trace_size>=44&&trace_size<=trace_max_bytes&&zero(b.subspan(53+b[6],32-b[6])),"ECP/1 scope or length");
@@ -56,6 +57,7 @@ CampaignCapture decode_campaign(Bytes b){
     p.budget_ms=get(b,16);p.cycles=get(b,20);p.interval_ms=get(b,24);
     p.vin.assign(b.begin()+36,b.begin()+53);p.pids.assign(b.begin()+53,b.begin()+53+b[6]);
     p.interface.assign(b.begin()+header,b.begin()+header+b[7]);
+    p.raw_recording_only=b[85]==1;
     require(p.valid(),"Invalid ECP/1 campaign plan");
     v.trace=decode_trace(b.subspan(header+b[7],trace_size));
     size_t pos=header+b[7]+trace_size;

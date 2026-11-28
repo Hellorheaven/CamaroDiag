@@ -229,7 +229,7 @@ int j1979_live_record_observed(const j1979_live_plan *p,j1979_live_result *r,
     if (!start) {halt(r,"CLOCK_UNAVAILABLE");goto finish;}
     if (!identity(p,r,start,"INITIAL_VIN",false)) goto finish;
     if (!support(p,r,start)) goto finish;
-    if (!admit_context(p,r,start)) goto finish;
+    if (!p->raw_recording_only && !admit_context(p,r,start)) goto finish;
     for (unsigned cycle=1;cycle<=p->cycles && !r->stop_reason[0];++cycle) {
         uint64_t cycle_start=tick(p);
         if (cycle>1 && !delay_until(p,r,start,
@@ -303,6 +303,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
     if (fprintf(f,",\"tx_can_id\":\"%X\",\"rx_can_id\":\"%X\",\"expected_vin\":",
                p->channel.tx,p->channel.rx)<0||
         !string(f,p->channel.expected_vin)) return false;
+    if (p->raw_recording_only && fputs(",\"raw_recording_only\":true",f)==EOF) return false;
     if (fputs(",\"initial_vin\":",f)==EOF) return false;
     if (r->initial_vin_valid ? !string(f,r->initial_vin) :
         fputs("null",f)==EOF) return false;
@@ -335,7 +336,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
             fputs("null",f)==EOF) return false;
         if (fputs(",\"measurement\":",f)==EOF) return false;
         j1979_measurement m{};
-        if (!strcmp(s->status,"RAW") && s->response &&
+        if (!p->raw_recording_only && !strcmp(s->status,"RAW") && s->response &&
             j1979_measurement_decode(s->request,2,s->response,
                                      s->response_size,&m)) {
             if (fprintf(f,"{\"mode\":%u,\"pid\":%u,\"name\":",
@@ -362,6 +363,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
             (unsigned long long)s->elapsed_ms,s->duration_ms)<0) return false;
     }
     if (fputs("],\"operating_context\":",f)==EOF) return false;
+    if (p->raw_recording_only) return fputs("null}\n",f)!=EOF;
     std::vector<cd::j1979::Observation> observations;
     if (r->step_count>J1979_LIVE_MAX_STEPS) return false;
     observations.reserve(r->step_count);

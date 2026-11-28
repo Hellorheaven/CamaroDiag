@@ -22,6 +22,7 @@ typedef struct {
     uint8_t pids[J1979_LIVE_MAX_PIDS];
     unsigned pid_count, cycles, interval_ms;
     j1979_live_wait wait;
+    bool raw_recording_only;
 } j1979_live_plan;
 typedef struct {
     uint8_t request[2];
