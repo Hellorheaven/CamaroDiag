@@ -317,6 +317,12 @@ int main(void) {
     for(unsigned i=0;i<f.requests;++i)
         assert(f.emitted[i][0]!=1||(f.emitted[i][1]!=0x4f&&f.emitted[i][1]!=0x50));
     check_replay(p,r);
+    const auto raw_report=json_report(p,r);
+    const auto raw_root=cd::json::parse_report(raw_report);
+    assert(raw_root.at("raw_recording_only").boolean()&&raw_root.at("operating_context").null());
+    for(const auto& row:raw_root.at("steps").array())assert(row.at("measurement").null());
+    rejects(change(raw_report,"\"raw_recording_only\":true","\"raw_recording_only\":false"));
+    rejects(change(raw_report,"\"measurement\":null","\"measurement\":{\"number\":123}"));
     j1979_live_free(&r);
     // Vary scheduler delay at each clock observation. Archive replay must
     // accept actual completed recordings despite unrecorded callback gaps.

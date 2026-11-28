@@ -359,6 +359,12 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),link_input);});
     assert(unlink(final_link.c_str())==0);
     assert(unlink(alias.c_str())==0);
+    auto raw_live=values;
+    raw_live["raw"]="true";
+    auto raw_invocation=prepare(find("can-live"),raw_live);
+    assert(std::count(raw_invocation.args.begin(),raw_invocation.args.end(),"--raw-only")==1);
+    raw_live["numeric-output"]=directory+"/raw-numeric.json";
+    rejects([&]{(void)prepare(find("can-live"),raw_live);});
     // Every maintenance path uses its own consent, explicit scope and new proof destinations.
     const auto private_dir=directory+"/maintenance";
     assert(std::filesystem::create_directory(private_dir));

@@ -142,6 +142,22 @@ void variants(){
         }
     }
 }
+void raw_only(){
+    for(unsigned profile=6;profile<=9;++profile){
+        Fake fake(profile);fake.live();
+        auto scope=plan(profile,true);scope.raw_recording_only=true;
+        const auto captured=acquire(fake,scope);
+        const auto bytes=encode_campaign(captured);
+        assert(bytes[85]==1);
+        const auto decoded=decode_campaign(bytes);
+        assert(decoded.plan.raw_recording_only&&encode_campaign(decoded)==bytes);
+        const auto r=replay_campaign(decoded);
+        const auto root=cd::json::parse_report(r.native_report);
+        assert(r.completed&&root.at("raw_recording_only").boolean()&&root.at("operating_context").null());
+        for(const auto& row:root.at("steps").array())assert(row.at("measurement").null());
+    }
+    auto scan=plan(6,false);scan.raw_recording_only=true;assert(!scan.valid());
+}
 void incomplete(){
     Fake wrong(6);wrong.live(true,false);
     auto changed=acquire(wrong,plan(6,true),false);
@@ -159,4 +175,4 @@ void incomplete(){
     invalid=plan(6,false);invalid.cycles=1;assert(!invalid.valid());
 }
 }
-int main(){variants();incomplete();}
+int main(){variants();raw_only();incomplete();}

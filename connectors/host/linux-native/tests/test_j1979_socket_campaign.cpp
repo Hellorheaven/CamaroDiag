@@ -203,6 +203,46 @@ int main(){
     Fake f{};f.timeout_speed=true;complete(true,f);
     f={};f.bad_final=true;complete(true,f);complete(false,f);
     f={};f.oversize=true;complete(true,f);complete(false,f);
+    // A raw-only campaign has an independent mode commitment, preserves
+    // timeout rows, and must not publish engineering projections.
+    for(bool timeout:{false,true}){
+        File file,raw;
+        auto scope=plan(true);scope.raw_recording_only=true;
+        Writer w(file.fd,scope);Fake transport{};transport.timeout_speed=timeout;
+        const auto result=record(scope,link(transport),w);
+        assert(result.completed==!timeout);
+        assert(write(raw.fd,result.report.data(),result.report.size())==static_cast<ssize_t>(result.report.size()));
+        finish(w,result);
+        const auto j=decode(file.read(),false);
+        assert(j.plan.raw_recording_only&&replay(j).report==result.report);
+        auto changed=j;changed.plan.raw_recording_only=false;
+        rejects([&]{(void)replay(changed);});
+        const auto root=cd::json::parse_report(result.report);
+        assert(root.at("raw_recording_only").boolean()&&root.at("operating_context").null());
+        for(const auto& row:root.at("steps").array())assert(row.at("measurement").null());
+        const auto csv=raw.name+".raw.csv";
+        {
+            cd::liveexport::Destination none(nullptr),table(csv.c_str());
+            using cd::network::history::LiveEvidenceKind;
+            rejects([&]{(void)cd::liveexport::publish_recorded(file.fd,file.name.c_str(),
+                LiveEvidenceKind::socket_journal,{},raw.fd,raw.name.c_str(),result.report,
+                {0x7e1,0x7e9},vin,0,none,table,true);});
+            table.check_empty();
+            const auto exported=cd::liveexport::publish_recorded(file.fd,file.name.c_str(),
+                LiveEvidenceKind::socket_journal,{},raw.fd,raw.name.c_str(),result.report,
+                {0x7e0,0x7e8},vin,0,none,table,true);
+            assert(exported.complete==!timeout&&exported.samples==4&&exported.source_sha256==sha256(file.read()));
+            char contents[4096]{};
+            const auto n=pread(table.descriptor(),contents,sizeof(contents),0);
+            assert(n>0);
+            const std::string_view csv_text(contents,static_cast<std::size_t>(n));
+            assert(csv_text.starts_with("cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n"));
+            assert(csv_text.find(",,,010C,410C")!=std::string_view::npos);
+            assert(csv_text.find("engine-rpm")==std::string_view::npos);
+        }
+        assert(unlink(csv.c_str())==0);
+    }
+    auto invalid_raw_scan=plan(false);invalid_raw_scan.raw_recording_only=true;assert(!invalid_raw_scan.valid());
     // Numeric exports are based on durable raw bytes, never on a second
     // acquisition or a caller-supplied numeric summary.
     {
