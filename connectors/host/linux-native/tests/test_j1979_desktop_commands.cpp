@@ -91,6 +91,50 @@ int main(){
     ready=prepare(find("verify-native-live"),verify);
     assert(!ready.physical&&ready.confirmation.empty());
     assert((ready.args==std::vector<std::string>{"--verify-j1979-live-native",capture,report,proof,values["vin"]}));
+    // Offline historical/native inspections use explicit independent scopes and exact CLI argument order.
+    Values can_plan{{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"report",report},{"output",proof}};
+    for(const auto& [id,command]:std::vector<std::pair<std::string,std::string>>{
+        {"inspect-can-plan","--inspect-j1979-native-can-plan"},
+        {"inspect-can-live-report","--inspect-j1979-native-live"}}){
+        const auto inv=prepare(find(id),can_plan);
+        assert(!inv.physical&&inv.confirmation.empty());
+        assert((inv.args==std::vector<std::string>{command,"7E0","7E8",values["vin"],report,proof}));
+        auto invalid=can_plan;invalid["rx"]="7E9";rejects([&]{(void)prepare(find(id),invalid);});
+        invalid=can_plan;invalid.erase("vin");rejects([&]{(void)prepare(find(id),invalid);});
+        invalid=can_plan;invalid["output"]=report;rejects([&]{(void)prepare(find(id),invalid);});
+    }
+    Values historical_network{{"vin",values["vin"]},{"report",report},{"output",proof}};
+    assert((prepare(find("inspect-historical-network"),historical_network).args==
+        std::vector<std::string>{"--inspect-j1979-historical-can-network",values["vin"],report,proof}));
+    auto historical_plan=historical_network;
+    historical_plan["order"]="historical";
+    assert((prepare(find("inspect-historical-can-plan"),historical_plan).args==
+        std::vector<std::string>{"--inspect-j1979-historical-can-plan","historical",values["vin"],report,proof}));
+    historical_plan["order"]="android";
+    assert(prepare(find("inspect-historical-can-plan"),historical_plan).args[1]=="android");
+    historical_plan["order"]="automatic";
+    rejects([&]{(void)prepare(find("inspect-historical-can-plan"),historical_plan);});
+    historical_plan.erase("order");
+    rejects([&]{(void)prepare(find("inspect-historical-can-plan"),historical_plan);});
+    Values discovery{{"report",report},{"output",proof}};
+    assert((prepare(find("inspect-can-discovery-report"),discovery).args==
+        std::vector<std::string>{"--inspect-j1979-can-discovery-report",report,proof}));
+    assert((prepare(find("inspect-historical-legacy-discovery"),discovery).args==
+        std::vector<std::string>{"--inspect-j1979-historical-legacy-discovery",report,proof}));
+    Values bound{{"protocol","2"},{"source","10"},{"vin",values["vin"]},
+        {"discovery",report},{"capture",capture},{"output",proof}};
+    const auto binding=prepare(find("bind-historical-legacy-discovery"),bound);
+    assert(!binding.physical&&binding.confirmation.empty());
+    assert((binding.args==std::vector<std::string>{
+        "--bind-j1979-historical-legacy-discovery","2","10",values["vin"],report,capture,proof}));
+    auto wrong_binding=bound;wrong_binding["source"]="F1";
+    rejects([&]{(void)prepare(find("bind-historical-legacy-discovery"),wrong_binding);});
+    wrong_binding=bound;wrong_binding["capture"]=report;
+    rejects([&]{(void)prepare(find("bind-historical-legacy-discovery"),wrong_binding);});
+    wrong_binding=bound;wrong_binding["protocol"]="6";
+    rejects([&]{(void)prepare(find("bind-historical-legacy-discovery"),wrong_binding);});
+    assert((prepare(find("verify-native-freeze-capture"),verify).args==
+        std::vector<std::string>{"--verify-j1979-freeze-native",capture,report,proof,values["vin"]}));
     const auto normative=directory+"/reference.pdf",catalogue=directory+"/catalogue.json";
     for(const auto& path:{normative,catalogue}){std::ofstream file(path);file<<"synthetic fixture";}
     const std::string pin(64,'a');

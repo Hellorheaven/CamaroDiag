@@ -166,6 +166,14 @@ const std::vector<Operation>& operations(){
         op("verify-legacy-mutation","Hors ligne — Maintenance legacy historique","Vérifie les preuves existantes ; aucune émission.","verify-legacy-mutation",{report(),baseline(),vin(),output()}),
         op("verify-legacy-discovery","Hors ligne — Découverte legacy","Vérifie les données de découverte sauvegardées.","verify-legacy-discovery",{report(),output()}),
         op("compare-legacy-discovery","Hors ligne — Rapprocher découverte et scan","Compare la découverte et le rapport de lecture.","compare-legacy-discovery-scan",{discovery_report(),scan_report(),output()}),
+        op("inspect-can-plan","Hors ligne — Plan CAN natif","Reconstitue la séquence de lecture CAN à partir du rapport brut ; paire et VIN indépendants.","--inspect-j1979-native-can-plan",{positional(tx()),positional(rx()),positional(vin()),positional(report()),positional(output())}),
+        op("inspect-can-live-report","Hors ligne — Plan live CAN natif","Reconstitue les cycles et les échanges bruts ; ne certifie pas une acquisition physique.","--inspect-j1979-native-live",{positional(tx()),positional(rx()),positional(vin()),positional(report()),positional(output())}),
+        op("inspect-historical-network","Hors ligne — Réseau CAN historique","Vérifie la campagne historique avec le VIN attendu.","--inspect-j1979-historical-can-network",{positional(vin()),positional(report()),positional(output())}),
+        op("inspect-historical-can-plan","Hors ligne — Plan CAN historique","Contrôle la séquence selon l'ordre du producteur historique ou Android.","--inspect-j1979-historical-can-plan",{positional(f("order","Ordre des requêtes (historical ou android)","",K::text,"historical")),positional(vin()),positional(report()),positional(output())}),
+        op("inspect-can-discovery-report","Hors ligne — Découverte CAN historique","Reconstruit les réponses de découverte ; ne sélectionne aucun ECU.","--inspect-j1979-can-discovery-report",{positional(report()),positional(output())}),
+        op("inspect-historical-legacy-discovery","Hors ligne — Découverte legacy historique","Inspecte le rapport sauvegardé, sans ouvrir le port série.","--inspect-j1979-historical-legacy-discovery",{positional(report()),positional(output())}),
+        op("bind-historical-legacy-discovery","Hors ligne — Lier découverte legacy et capture","Rapproche la découverte et le scan LSR/1 pour le VIN, le protocole et la source choisis.","--bind-j1979-historical-legacy-discovery",{positional(protocol()),positional(source()),positional(vin()),positional(discovery_report()),positional(capture(false)),positional(output())}),
+        op("verify-native-freeze-capture","Hors ligne — Vérifier CF/1 natif","Compare le rapport natif de trames figées à la capture complète.","--verify-j1979-freeze-native",{positional(capture(false)),positional(report()),positional(output()),positional(vin())}),
         op("inspect-native-live","Hors ligne — Lire CL/1","Reconstruit un rapport de campagne USB live depuis sa capture.","--inspect-j1979-live-native",{positional(capture(false)),positional(vin()),positional(output())}),
         op("project-cl1","Hors ligne — Projection numérique CL/1","Interprète les mesures USB depuis la capture originale.","project-cl1-live",{capture(false),tx(),rx(),vin(),output()}),
         op("csv-cl1","Hors ligne — CSV CL/1","Exporte les mesures USB et les données absentes.","export-cl1-live-csv",{capture(false),tx(),rx(),vin(),output()}),
@@ -234,6 +242,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(clean(value),"Valeur invalide : "+field.label);
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
+            if(field.key=="order")require(value=="historical"||value=="android","Ordre historique ou Android requis");
             if(field.key=="interface")require(j1979_isotp_valid_interface(value.c_str()),"Interface SocketCAN invalide");
             if(field.key=="port")require(value.starts_with("/dev/"),"Port série local /dev requis");
             if(field.key=="catalogue-kind")require(op.id=="inspect-catalogue"?
