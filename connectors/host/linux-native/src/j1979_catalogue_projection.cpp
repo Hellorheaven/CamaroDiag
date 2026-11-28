@@ -4,6 +4,8 @@
 #include "j1979_legacy_live_wire.hpp"
 #include "j1979_legacy_journal.hpp"
 #include "j1979_live_evidence.hpp"
+#include "j1979_live_history.hpp"
+#include "j1979_socket_campaign.hpp"
 #include "j1979_native_report_detail.hpp"
 #include <openssl/evp.h>
 #include <array>
@@ -193,6 +195,45 @@ Projection project_can_recording(Bytes bytes,std::string_view vin,std::uint32_t 
         if(!row.at("response_hex").null())
             r.response=history::detail::bytes(row.at("response_hex"),4095);
         add(p,std::move(r),c,true,signals);
+    }
+    return p;
+}
+Projection project_historical_report(Bytes bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
+    unsigned protocol,unsigned source,const Catalogue& c,std::string_view source_sha,std::string_view catalogue_sha){
+    namespace history=cd::network::history;
+    auto p=begin(Mode::live,vin,c,source_sha,catalogue_sha);
+    constexpr auto bound=64u*1024u*1024u;
+    require(!bytes.empty()&&bytes.size()<=bound&&cd::socketcampaign::sha256(bytes)==source_sha,
+        "Historical original report digest or byte limit differs");
+    const auto verified=history::inspect_historical_live(json::parse_report(
+        {reinterpret_cast<const char*>(bytes.data()),bytes.size()},bound),p.vin);
+    require(verified.raw_only,"Historical catalogue requires an original raw-only report");
+    if(protocol){
+        require(!tx&&!rx&&protocol>=1&&protocol<=5&&cd::legacy::valid_source(source)&&
+            verified.protocol&&static_cast<unsigned>(*verified.protocol)==protocol&&verified.source==source,
+            "Historical legacy report differs from independent protocol/source");
+        p.transport=Transport::legacy;p.legacy_protocol=protocol;p.legacy_source=source;
+    }else{
+        require(!source&&!verified.protocol&&verified.pair.tx==tx&&verified.pair.rx==rx,
+            "Historical CAN report differs from independent CAN pair");
+        p.tx=tx;p.rx=rx;p.extended=tx>0x7ffu;
+    }
+    p.application_report_only=true;p.historical_transcript_replayed=verified.protocol.has_value()||verified.adapter_replayed;
+    p.transport_recording_kind=protocol?"HISTORICAL_LEGACY_REPORT":"HISTORICAL_CAN_REPORT";
+    p.raw_report_sha256=std::string(source_sha);
+    p.completed=verified.completed;p.identity_rechecked=verified.final_identity;
+    std::size_t signals=0;
+    for(const auto& sample:verified.proof.at("samples").array()){
+        ProjectionRow row{};
+        const auto pid=sample.at("pid").unsigned_integer(),cycle=sample.at("cycle").unsigned_integer(),
+            elapsed=sample.at("elapsed_ms").unsigned_integer();
+        require(pid>0&&pid<256&&pid%32&&cycle>0&&cycle<=1000&&elapsed<=3600000,
+            "Historical catalogue observation scope differs");
+        row.pid=static_cast<unsigned>(pid);row.cycle=static_cast<unsigned>(cycle);row.elapsed_ms=static_cast<unsigned>(elapsed);
+        row.source_status=sample.at("status").string();
+        const auto& payload=sample.at("response_hex");
+        if(!payload.null())row.response=history::detail::bytes(payload,4095);
+        add(p,std::move(row),c,true,signals);
     }
     return p;
 }

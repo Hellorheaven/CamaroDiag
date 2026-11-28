@@ -1,4 +1,6 @@
 #include "j1979_live_history.hpp"
+#include "j1979_catalogue_projection.hpp"
+#include "j1979_socket_campaign.hpp"
 #include "j1979_can_freeze_history.hpp"
 #include "j1979_historical_freeze.hpp"
 #include "j1979_native_report_detail.hpp"
@@ -75,6 +77,109 @@ std::string report(bool raw=false,bool adapter=false){
 void replace(std::string& s,std::string_view from,std::string_view to){
     const auto p=s.find(from);assert(p!=std::string::npos);s.replace(p,from.size(),to);
 }
+std::string legacy_report(){
+    using cd::legacy::Protocol;
+    auto source=report(true,false);
+    replace(source,"camarodiag-j1979-live-v1","camarodiag-j1979-legacy-live-v1");
+    replace(source,"\"tx_can_id\":\"7E0\",\"rx_can_id\":\"7E8\",",
+        "\"expected_protocol\":2,\"selected_response_source\":\"10\",\"physically_addressed\":false,");
+    source.pop_back();
+    source+=",\"transport_exchanges\":[";
+    bool first=true;
+    auto wire=[](const Data& payload){
+        Data bytes{0x48,0x6b,0x10};bytes.insert(bytes.end(),payload.begin(),payload.end());
+        bytes.push_back(cd::legacy::checksum(Protocol::vpw,bytes));return hex(bytes)+"\r";
+    };
+    auto exchange=[&](unsigned index,std::string_view command,const std::vector<Data>& payloads){
+        if(!first)source+=',';
+        first=false;
+        std::string raw;
+        for(const auto& payload:payloads)raw+=wire(payload);
+        if(command=="ATDPN")raw="2";
+        source+="{\"logical_query\":"+std::to_string(index)+",\"request_hex\":"+quote(command)+
+            ",\"status\":\"PASSED\",\"raw_response\":"+quote(raw)+",\"frames\":[";
+        if(command!="ATDPN"){
+            bool first_frame=true;
+            for(const auto& frame:cd::legacy::frames(Protocol::vpw,command,raw)){
+                if(!first_frame)source+=',';
+                first_frame=false;
+                source+="{\"source\":\"10\",\"raw_hex\":"+quote(hex(frame.raw))+
+                    ",\"payload_hex\":"+quote(hex(frame.payload))+"}";
+            }
+        }
+        source+="]}";
+    };
+    auto identify=[&](unsigned index){
+        exchange(index,"0100",{{0x41,0,0x08,0x10,0,0}});
+        exchange(index,"ATDPN",{});
+        exchange(index,"0900",{{0x49,0,1,0xc0,0,0,0}});
+        exchange(index,"0901",{{0x49,1,5}});
+        Data encoded(3,0);encoded.insert(encoded.end(),vin.begin(),vin.end());
+        std::vector<Data> fragments;
+        for(unsigned i=0;i<5;++i){
+            Data row{0x49,2,static_cast<std::uint8_t>(i+1)};
+            row.insert(row.end(),encoded.begin()+i*4,encoded.begin()+i*4+4);
+            fragments.push_back(std::move(row));
+        }
+        exchange(index,"0902",fragments);
+    };
+    identify(0);exchange(1,"0100",{{0x41,0,0x08,0x10,0,0}});
+    exchange(2,"0105",{{0x41,5,100}});exchange(3,"010C",{{0x41,12,0x1f,0x40}});
+    exchange(4,"0105",{{0x41,5,100}});exchange(5,"010C",{{0x41,12,0x1f,0x40}});
+    identify(6);source+="]}";return source;
+}
+void catalogue_projection(){
+    namespace cat=cd::catalogue;
+    const std::string pin(64,'a'),cat_sha(64,'b');
+    const auto catalogue=cat::parse_catalogue(
+        "{\"schema\":\"camarodiag-j1979-pid-catalogue-v1\",\"edition\":\"synthetic fixture\","
+        "\"reference_name\":\"fixture\",\"reference_sha256\":\""+pin+"\",\"definitions\":["
+        "{\"pid\":5,\"payload_bytes\":1,\"protocols\":[\"CAN\",\"LEGACY\"],\"reference\":\"fixture\","
+        "\"signals\":[{\"name\":\"coolant\",\"unit\":\"degC\",\"reference\":\"fixture\","
+        "\"bits\":{\"offset\":0,\"width\":8,\"order\":\"MSB0\"},\"signed\":false,\"scale\":[1,1],\"offset\":[-40,1]}]},"
+        "{\"pid\":12,\"payload_bytes\":2,\"protocols\":[\"CAN\",\"LEGACY\"],\"reference\":\"fixture\","
+        "\"signals\":[{\"name\":\"rpm\",\"unit\":\"rpm\",\"reference\":\"fixture\","
+        "\"bits\":{\"offset\":0,\"width\":16,\"order\":\"MSB0\"},\"signed\":false,\"scale\":[1,4],\"offset\":[0,1]}]}]}",
+        cat::Mode::live,pin);
+    const auto run=[&](const std::string& source,unsigned tx,unsigned rx,unsigned protocol,unsigned source_id,
+        std::string_view expected=vin){
+        const auto data=cat::Bytes{reinterpret_cast<const std::uint8_t*>(source.data()),source.size()};
+        return cat::project_historical_report(data,expected,tx,rx,protocol,source_id,catalogue,
+            cd::socketcampaign::sha256(source),cat_sha);
+    };
+    for(bool adapter:{false,true}){
+        const auto raw=report(true,adapter);
+        const auto result=run(raw,0x7e0,0x7e8,0,0);
+        assert(result.application_report_only&&result.historical_transcript_replayed==adapter);
+        assert(result.completed&&result.identity_rechecked&&result.rows.size()==4);
+        for(const auto& row:result.rows){
+            assert(row.source_status=="RAW"&&row.status=="PROJECTED"&&row.signals.size()==1);
+            assert(row.signals[0].value->numerator==(row.pid==5?"60":"2000"));
+        }
+        const auto projected=cd::json::parse_report(cat::report(catalogue,result));
+        assert(projected.at("source_report_sha256").string()==cd::socketcampaign::sha256(raw));
+        assert(projected.at("source_application_replay_verified").boolean());
+        assert(!projected.at("native_capture_replayed").boolean()&&!projected.at("transport_recipe_replayed").boolean());
+        assert(projected.at("historical_transport_transcript_replayed").boolean()==adapter);
+        assert(cat::projection_csv(catalogue,result).find("historical_transport_transcript_replayed")!=std::string::npos);
+    }
+    const auto legacy=legacy_report();
+    const auto result=run(legacy,0,0,2,0x10);
+    assert(result.transport==cat::Transport::legacy&&result.historical_transcript_replayed&&result.rows.size()==4);
+    assert(result.rows[1].signals[0].value->numerator=="2000");
+    const auto legacy_json=cd::json::parse_report(cat::report(catalogue,result));
+    assert(legacy_json.at("channel").at("source").unsigned_integer()==0x10);
+    assert(!legacy_json.at("transport_frames_replayed").boolean());
+    assert(!legacy_json.at("physical_vehicle_verified").boolean());
+    const auto deny=[](auto f){bool failed=false;try{f();}catch(const std::invalid_argument&){failed=true;}assert(failed);};
+    deny([&]{run(report(false,false),0x7e0,0x7e8,0,0);});
+    deny([&]{run(report(true,false),0x7e1,0x7e9,0,0);});
+    deny([&]{run(report(true,false),0x7e0,0x7e8,0,0,"1G1FA1RXXR0123457");});
+    deny([&]{run(legacy,0,0,2,0x11);});
+    deny([&]{run(legacy,0x7e0,0x7e8,0,0);});
+    auto damaged=legacy;replace(damaged,"\"payload_hex\":\"410564\"","\"payload_hex\":\"410565\"");
+    deny([&]{run(damaged,0,0,2,0x10);});
+}
 void rejected(std::string s,std::string_view from,std::string_view to){
     replace(s,from,to);bool bad=false;
     try{(void)inspect_historical_live(cd::json::parse_report(s));}catch(const std::invalid_argument&){bad=true;}
@@ -82,6 +187,7 @@ void rejected(std::string s,std::string_view from,std::string_view to){
 }
 }
 int main(){
+    catalogue_projection();
     const auto source=report();
     auto r=inspect_historical_live(cd::json::parse_report(source),std::string(vin));
     assert(r.completed&&r.final_identity&&r.completed_cycles==2&&!r.adapter_replayed);

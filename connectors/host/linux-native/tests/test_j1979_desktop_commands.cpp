@@ -121,6 +121,18 @@ int main(){
     cat["tx"]="7E0";cat["rx"]="7E8";
     auto can_cat=prepare(find("verify-catalogue"),cat);
     assert(can_cat.args[can_cat.args.size()-2]=="7E0"&&can_cat.args.back()=="7E8");
+    cat["catalogue-kind"]="report";
+    assert((prepare(find("verify-catalogue"),cat).args==std::vector<std::string>{
+        "--verify-j1979-catalogue","report",catalogue,normative,pin,capture,values["vin"],report,proof,"7E0","7E8"}));
+    cat["catalogue-kind"]="historical-can";
+    assert(prepare(find("verify-catalogue"),cat).args[1]=="historical-can");
+    cat["profile"]="6";rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
+    cat.erase("profile");cat["catalogue-kind"]="historical-legacy";
+    rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
+    cat.erase("tx");cat.erase("rx");cat["protocol"]="2";cat["source"]="10";
+    const auto historical=prepare(find("verify-catalogue"),cat);
+    assert(historical.args[1]=="historical-legacy"&&historical.args.back()=="10"&&!historical.physical);
+    cat.erase("protocol");cat.erase("source");cat["tx"]="7E0";cat["rx"]="7E8";
     cat["catalogue-kind"]="ecp1";
     rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
     cat["profile"]="6";

@@ -22,7 +22,7 @@ struct Projection{
     unsigned elm_profile{};
     std::uint32_t tx{},rx{};
     unsigned legacy_protocol{},legacy_source{};
-    bool extended{},completed{},identity_rechecked{},application_report_only{};
+    bool extended{},completed{},identity_rechecked{},application_report_only{},historical_transcript_replayed{};
     std::vector<ProjectionRow> rows;
     std::vector<FrameCoverage> coverage;
 };
@@ -35,6 +35,10 @@ Projection project_lj1(Bytes,std::string_view vin,unsigned protocol,unsigned sou
 Projection project_can_recording(Bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
     unsigned elm_profile,const Catalogue&,std::string_view recording_sha,std::string_view catalogue_sha,
     bool application_report_only=false);
+// Historical raw-only Python/Android/Windows exports: independent VIN and
+// either CAN pair or legacy protocol/source. No capture replay is asserted.
+Projection project_historical_report(Bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
+    unsigned legacy_protocol,unsigned legacy_source,const Catalogue&,std::string_view report_sha,std::string_view catalogue_sha);
 std::string report(const Catalogue&,const Projection&);
 // Exact rational values, no conversion to floating point. One row per
 // signal, or one empty signal row for an uninterpreted source observation.

@@ -68,12 +68,20 @@ std::string inventory(const Catalogue& c,std::string_view sha){
     o<<"}\n";return bounded(o);
 }
 namespace {
+bool historical_report(const Projection& p){
+    return p.transport_recording_kind=="HISTORICAL_CAN_REPORT"||
+        p.transport_recording_kind=="HISTORICAL_LEGACY_REPORT";
+}
 void validate_report_scope(const Projection& p){
-    if(p.application_report_only&&(p.mode!=Mode::live||p.transport!=Transport::can||p.elm_profile||
-        p.transport_recording_kind!="NATIVE_REPORT"||p.raw_report_sha256!=p.source_sha256||
-        !p.reconstructed_capture_sha256.empty()))throw std::invalid_argument("Invalid application-only report provenance");
-    if(!p.application_report_only&&p.transport_recording_kind=="NATIVE_REPORT")
-        throw std::invalid_argument("Application report cannot assert capture replay");
+    const bool legacy_report=p.transport_recording_kind=="HISTORICAL_LEGACY_REPORT";
+    const bool app_kind=historical_report(p)||p.transport_recording_kind=="NATIVE_REPORT";
+    if(p.application_report_only!=app_kind||
+        (p.historical_transcript_replayed&&!historical_report(p))||
+        (p.application_report_only&&(p.mode!=Mode::live||p.elm_profile||
+            p.transport!=(legacy_report?Transport::legacy:Transport::can)||
+            p.raw_report_sha256!=p.source_sha256||!p.reconstructed_capture_sha256.empty()))||
+        (legacy_report&&(p.legacy_protocol<1||p.legacy_protocol>5||!p.historical_transcript_replayed)))
+        throw std::invalid_argument("Invalid application-only report provenance");
 }
 }
 std::string report(const Catalogue& c,const Projection& p){
@@ -93,7 +101,7 @@ std::string report(const Catalogue& c,const Projection& p){
       <<",\"declared_vin\":"<<quote(p.vin)<<",\"expected_vin_independently_supplied\":true,"
         "\"source_replay_verified\":"<<tf(!p.application_report_only)
       <<",\"native_capture_replayed\":"<<tf(!p.application_report_only)
-      <<",\"transport_frames_replayed\":"<<tf(p.transport==Transport::legacy)
+      <<",\"transport_frames_replayed\":"<<tf(p.transport==Transport::legacy&&!p.application_report_only)
       <<",\"source_completed\":"<<tf(p.completed)<<",\"final_identity_verified\":"<<tf(p.identity_rechecked)
       <<",\"reference_authenticity_verified\":false,\"normative_compliance_verified\":false,"
         "\"physical_vehicle_verified\":false,\"authenticated\":false,\"permits_programming\":false,"
@@ -106,8 +114,9 @@ std::string report(const Catalogue& c,const Projection& p){
          <<",\"reconstructed_capture_sha256\":"<<quote(p.reconstructed_capture_sha256)
          <<",\"journal_terminal_verified\":true";
     if(p.application_report_only)o<<",\"source_application_replay_verified\":true";
+    if(historical_report(p))o<<",\"historical_transport_transcript_replayed\":"<<tf(p.historical_transcript_replayed);
     if(!p.transport_recording_kind.empty()){
-        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
+        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||(!p.application_report_only&&p.transport!=Transport::can)||
             (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1"&&!p.application_report_only)||
             (p.transport_recording_kind=="ECP/1"?(p.elm_profile<6||p.elm_profile>9):p.elm_profile!=0))
             throw std::invalid_argument("Invalid CAN recording provenance");
@@ -218,11 +227,12 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
         <<",catalogue_sha256,reference_sha256,source_completed,final_identity_verified,normative_compliance_verified,physical_vehicle_verified";
     if(!p.reconstructed_capture_sha256.empty())o<<",source_journal_sha256,reconstructed_capture_sha256,journal_terminal_verified";
     if(!p.transport_recording_kind.empty()){
-        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
+        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||(!p.application_report_only&&p.transport!=Transport::can)||
             (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1"&&!p.application_report_only)||
             (p.transport_recording_kind=="ECP/1"?(p.elm_profile<6||p.elm_profile>9):p.elm_profile!=0))
             throw std::invalid_argument("Invalid CAN recording provenance");
         o<<",source_recording_kind,raw_report_sha256,transport_recipe_replayed,elm_profile";
+        if(historical_report(p))o<<",historical_transport_transcript_replayed";
     }
     o<<"\r\n";
     for(const auto& row:p.rows){
@@ -270,6 +280,7 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
             if(!p.transport_recording_kind.empty()){
                 field(p.transport_recording_kind);field(p.raw_report_sha256);field(tf(!p.application_report_only));
                 if(p.elm_profile)integer(p.elm_profile);else blank();
+                if(historical_report(p))field(tf(p.historical_transcript_replayed));
             }
             o<<"\r\n";
             if(!o||o.tellp()>static_cast<std::streamoff>(max_catalogue_csv))
