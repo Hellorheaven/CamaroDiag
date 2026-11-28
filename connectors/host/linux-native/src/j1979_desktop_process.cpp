@@ -58,6 +58,8 @@ void Process::start(const std::string& executable,const Invocation& inv){
     const auto op=std::find_if(allowed.begin(),allowed.end(),[&](const Operation& candidate){return candidate.command==inv.command;});
     require(op!=allowed.end()&&op->physical==inv.physical&&!inv.args.empty()&&inv.args.front()==op->command,
         "Operation is not in the native desktop catalogue");
+    const auto consent=consent_for(*op);
+    require(inv.confirmation==op->confirmation,"Native consent scope does not match operation");
     require(inv.args.size()<=256,"Too many command arguments");
     std::vector<std::string> strings;strings.reserve(inv.args.size()+1);strings.push_back(executable);
     for(const auto& arg:inv.args){
@@ -92,7 +94,7 @@ void Process::start(const std::string& executable,const Invocation& inv){
     checked(posix_spawnattr_setflags(&attr.value,POSIX_SPAWN_SETPGROUP|POSIX_SPAWN_SETSIGMASK|POSIX_SPAWN_SETSIGDEF),"Cannot set local process attributes");
     pid_t child{};
     checked(posix_spawn(&child,executable.c_str(),&actions.value,&attr.value,argv.data(),environ),"Native command could not start");
-    child_=child;master_=master.release();physical_=inv.physical;
+    child_=child;master_=master.release();physical_=inv.physical;consent_=consent;
     prompt_seen_=approved_=cancelled_=eof_=false;prompt_tail_.clear();
 }
 std::string Process::drain(){
@@ -116,7 +118,10 @@ std::string Process::drain(){
     }
     if(physical_&&!approved_&&!cancelled_){
         prompt_tail_+=out;
-        if(prompt_tail_.find("Type yes: ")!=std::string::npos||prompt_tail_.find("Type yes:")!=std::string::npos||prompt_tail_.find("[yes/no] ")!=std::string::npos)
+        const auto expected=consent_prompt(consent_);
+        if(!expected.empty()&&prompt_tail_.find(expected)!=std::string::npos)
+            prompt_seen_=true;
+        if(consent_==Consent::read&&prompt_tail_.find("[yes/no] ")!=std::string::npos)
             prompt_seen_=true;
         if(prompt_tail_.size()>512)prompt_tail_.erase(0,prompt_tail_.size()-512);
     }
@@ -124,11 +129,12 @@ std::string Process::drain(){
 }
 bool Process::approve(){
     if(!awaiting_consent()||master_<0)return false;
-    constexpr char yes[]="yes\n";
+    const auto answer=consent_response(consent_);
+    if(answer.empty())return false;
     // A small canonical-terminal write is a single explicit operator
     // action. If it fails, never retry automatically.
-    const auto n=write(master_,yes,sizeof(yes)-1);
-    if(n!=static_cast<ssize_t>(sizeof(yes)-1)){cancel();return false;}
+    const auto n=write(master_,answer.data(),answer.size());
+    if(n!=static_cast<ssize_t>(answer.size())){cancel();return false;}
     approved_=true;return true;
 }
 void Process::cancel()noexcept{

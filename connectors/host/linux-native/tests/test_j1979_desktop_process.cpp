@@ -16,6 +16,20 @@ int main(int argc,char** argv){
             char answer[20]{};
             return fgets(answer,sizeof(answer),stdin)&&std::string_view(answer)=="yes\n"?0:2;
         }
+        const std::string_view command(argv[1]);
+        if(command=="--j1979-maintenance-can"||command=="--j1979-maintenance-usb"||
+           command=="--j1979-elm-can-maintenance"||command=="--j1979-maintenance-archive"||
+           command=="--j1979-legacy-maintenance"){
+            assert(isatty(STDIN_FILENO));
+            // Deliberately send a different consent prompt first.
+            fputs("Synthetic unrelated prompt: Type yes: ",stderr);fflush(stderr);
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            const char* expected=command=="--j1979-maintenance-archive"?"READ ARCHIVE":
+                command=="--j1979-legacy-maintenance"?"AUTHORIZE VEHICLE WIDE":"AUTHORIZE MAINTENANCE";
+            fprintf(stderr,"\nType %s: ",expected);fflush(stderr);
+            char answer[64]{};
+            return fgets(answer,sizeof(answer),stdin)&&std::string(answer)==std::string(expected)+"\n"?0:2;
+        }
         if(std::string_view(argv[1])=="verify-live"){puts("offline complete");return 0;}
         return 2;
     }
@@ -53,6 +67,27 @@ int main(int argc,char** argv){
     Process denied;denied.start(self,cmd);denied.cancel();code=-1;
     for(unsigned i=0;i<200&&denied.running();++i){(void)denied.drain();(void)denied.poll(code);std::this_thread::sleep_for(std::chrono::milliseconds(5));}
     assert(!denied.running()&&code!=0&&!denied.approve());
+    for(const auto* command:{"--j1979-maintenance-can","--j1979-maintenance-usb","--j1979-elm-can-maintenance",
+                             "--j1979-maintenance-archive","--j1979-legacy-maintenance"}){
+        const std::string_view name(command);
+        const auto flag=name=="--j1979-legacy-maintenance"?"--confirm-functional-scope":"--confirm-physical-channel";
+        Process maintenance;
+        maintenance.start(self,{command,{command},true,flag});
+        output.clear();
+        for(unsigned i=0;i<200&&output.find("unrelated prompt")==std::string::npos;++i){
+            output+=maintenance.drain();std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        assert(output.find("unrelated prompt")!=std::string::npos&&!maintenance.awaiting_consent()&&!maintenance.approve());
+        for(unsigned i=0;i<300&&!maintenance.awaiting_consent();++i){
+            output+=maintenance.drain();std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        assert(maintenance.awaiting_consent()&&maintenance.approve()&&!maintenance.approve());
+        code=-1;
+        for(unsigned i=0;i<200&&maintenance.running();++i){
+            (void)maintenance.drain();(void)maintenance.poll(code);std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        assert(code==0&&!maintenance.running());
+    }
     bool failed=false;
     try{Process invalid;invalid.start(self,{"--j1979-maintenance-can",{"--j1979-maintenance-can"},true,{}});}
     catch(const std::runtime_error&){failed=true;}assert(failed);

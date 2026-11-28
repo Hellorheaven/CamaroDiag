@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <set>
 #include <stdexcept>
+#include <sys/stat.h>
+#include <unistd.h>
 namespace cd::desktop {
 namespace {
 using K=FieldKind;
@@ -44,6 +46,15 @@ Field projection(){return f("projection","Projection numérique","--projection",
 Field numeric_output(){return f("numeric-output","Nouveau rapport numérique","--projection-output",K::output_file,"",false);}
 Field csv_output(){return f("csv-output","Nouvel export CSV","--csv",K::output_file,"",false);}
 Field native_output(){return f("native-output","Nouveau rapport brut natif","--native-report-output",K::output_file,"",false);}
+Field maintenance_operation(){return f("operation","Opération (clear ou evap)","--operation",K::text);}
+Field maintenance_budget(){return f("budget","Budget (ms)","--budget-ms",K::decimal,"60000",true,1000,60000);}
+Field maintenance_journal(){return f("journal","Nouveau journal CM/1","--journal",K::output_file);}
+Field maintenance_directory(){return f("directory","Répertoire privé existant (0700)","--journal-directory",K::existing_directory);}
+Field maintenance_name(){return f("journal-name","Nom simple du journal","--journal-name",K::text,"session.cm");}
+Field maintenance_baseline(){return f("baseline","Nouveau rapport avant opération","--baseline",K::output_file);}
+Field maintenance_intent(){return f("intent","Nouveau journal d’intention","--intent",K::output_file);}
+Field engine_source(){return f("engine-source","Source moteur (hex)","--engine-source",K::can_id,"10");}
+Field legacy_sources(){return f("sources","Sources documentées (hex)","--source",K::legacy_sources,"10");}
 Field positional(Field field){field.flag.clear();return field;}
 Field catalogue_kind(bool inventory){
     return positional(f("catalogue-kind",inventory?"Mode live ou freeze":"Source cl1, cf1, llr1, lj1, scj1, ecp1, report, historical-can ou historical-legacy","",K::text,inventory?"live":"cl1"));
@@ -168,6 +179,11 @@ const std::vector<Operation>& operations(){
         op("usb-scan","USB natif — Lecture ECU","Capture CJ/1 via connecteur natif et clé locale.","--j1979-usb",{port(),key(),tx(),rx(),vin(),extended(),budget(60000),capture(true),output()},physical),
         op("usb-freeze","USB natif — Trames figées","Capture CF/1 via connecteur natif.","--j1979-freeze-native",{port(),key(),tx(),rx(),vin(),frames(),pids(),budget(),capture(true),output()},physical),
         op("usb-live","USB natif — Mesures live","Capture CL/1 via connecteur natif.","--j1979-live-usb-native",{port(),key(),tx(),rx(),vin(),extended(),pids(),cycles(),interval(),budget(),capture(true),numeric_output(),csv_output(),output()},physical),
+        op("usb-archive","USB natif — Récupérer un journal existant","Lit une archive CM/1 conservée par le connecteur, sans rejouer la maintenance.","--j1979-maintenance-archive",{port(),key(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_journal(),output()},physical),
+        op("can-maintenance","Maintenance — CAN direct","Mode 04 ou 08 sur ECM primaire uniquement. Répertoire privé et intention durable ; aucun réessai automatique.","--j1979-maintenance-can",{interface(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_directory(),maintenance_name(),output()},physical),
+        op("elm-maintenance","Maintenance — ELM CAN","Mode 04 ou 08 sur ECM primaire, profil CAN explicite. Conserver les preuves adaptateur.","--j1979-elm-can-maintenance",{port(),baud(),profile(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_directory(),maintenance_name(),adapter_capture(),adapter_journal(),output()},physical),
+        op("usb-maintenance","Maintenance — USB natif","Mode 04 ou 08 avec authentification locale, journal durable et contrôle du contexte.","--j1979-maintenance-usb",{port(),key(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_journal(),output()},physical),
+        op("legacy-maintenance","Maintenance — Legacy (portée fonctionnelle)","Attention : des calculateurs hors de la liste observée peuvent être affectés. Baseline et intention séparés.","--j1979-legacy-maintenance",{port(),baud(),protocol(),maintenance_operation(),engine_source(),legacy_sources(),vin(),maintenance_budget(),maintenance_baseline(),maintenance_intent(),output()},functional),
         op("inspect-scj","Hors ligne — Inspection SCJ","Rejoue les callbacks sans connexion au véhicule.","inspect-socketcan-journal",{journal(false),tx(),rx(),vin(),output()}),
         op("recover-scj","Hors ligne — Récupération SCJ","Reconstruit un rapport seulement si le journal contient un terminal vérifié.","recover-socketcan-report",{journal(false),tx(),rx(),vin(),output()}),
         op("verify-scj","Hors ligne — Vérification SCJ","Compare le journal à son rapport exact.","verify-socketcan-journal",{journal(false),report(),tx(),rx(),vin(),output()}),
@@ -244,6 +260,33 @@ const std::vector<Operation>& operations(){
     };
     return ops;
 }
+Consent consent_for(const Operation& op){
+    if(!op.physical)return Consent::none;
+    if(op.command=="--j1979-maintenance-archive")return Consent::archive;
+    if(op.command=="--j1979-legacy-maintenance")return Consent::vehicle_wide;
+    if(op.command=="--j1979-maintenance-can"||op.command=="--j1979-elm-can-maintenance"||
+       op.command=="--j1979-maintenance-usb")return Consent::maintenance;
+    return Consent::read;
+}
+bool mutating(Consent c) noexcept{return c==Consent::maintenance||c==Consent::vehicle_wide;}
+std::string_view consent_prompt(Consent c) noexcept{
+    switch(c){
+        case Consent::read:return "Type yes:";
+        case Consent::archive:return "Type READ ARCHIVE:";
+        case Consent::maintenance:return "Type AUTHORIZE MAINTENANCE:";
+        case Consent::vehicle_wide:return "Type AUTHORIZE VEHICLE WIDE:";
+        default:return {};
+    }
+}
+std::string_view consent_response(Consent c) noexcept{
+    switch(c){
+        case Consent::read:return "yes\n";
+        case Consent::archive:return "READ ARCHIVE\n";
+        case Consent::maintenance:return "AUTHORIZE MAINTENANCE\n";
+        case Consent::vehicle_wide:return "AUTHORIZE VEHICLE WIDE\n";
+        default:return {};
+    }
+}
 Invocation prepare(const Operation& supplied,const Values& values){
     const auto& ops=operations();
     const auto found=std::find_if(ops.begin(),ops.end(),[&](const Operation& o){return o.id==supplied.id;});
@@ -257,6 +300,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
     std::set<std::filesystem::path> paths;
     std::vector<std::filesystem::path> input_paths;
     unsigned selected_count=0,cycle_count=30,elm_profile=0;
+    std::set<unsigned> legacy_set;
     for(const auto& field:op.fields){
         const auto it=values.find(field.key);
         const std::string value=it==values.end()?"":it->second;
@@ -269,6 +313,12 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(clean(value),"Valeur invalide : "+field.label);
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
+            if(field.key=="operation")require(value=="clear"||value=="evap","Opération clear ou evap requise");
+            if(field.key=="journal-name")require(value.size()<=96&&value!="."&&value!=".."&&
+                value!=".maintenance.lock"&&value!="RECOVERY_REQUIRED"&&
+                std::all_of(value.begin(),value.end(),[](char c){
+                    return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.';
+                }),"Nom de journal simple requis");
             if(field.key=="order")require(value=="historical"||value=="android","Ordre historique ou Android requis");
             if(field.key=="interface")require(j1979_isotp_valid_interface(value.c_str()),"Interface SocketCAN invalide");
             if(field.key=="port")require(value.starts_with("/dev/"),"Port série local /dev requis");
@@ -279,12 +329,21 @@ Invocation prepare(const Operation& supplied,const Values& values){
             }),"SHA-256 indépendant requis");
         }else if(field.kind==K::can_id){
             ids[field.key]=parse(value,16,0,0x1fffffff,"Identifiant CAN invalide");
-            if(field.key=="source")require(value.size()==2&&ids.at(field.key)>0&&ids.at(field.key)<255&&ids.at(field.key)!=0xf1,"Source legacy invalide");
+            if(field.key=="source"||field.key=="engine-source")require(value.size()==2&&ids.at(field.key)>0&&ids.at(field.key)<255&&ids.at(field.key)!=0xf1,"Source legacy invalide");
         }else if(field.kind==K::decimal||field.kind==K::protocol||field.kind==K::profile){
             const auto n=parse(value,10,field.kind==K::protocol?1:field.kind==K::profile?6:field.minimum,
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
+        }else if(field.kind==K::legacy_sources){
+            const auto tokens=words(value);
+            require(!tokens.empty()&&tokens.size()<=32,"Liste de sources legacy vide ou trop longue");
+            for(const auto& token:tokens){
+                const auto n=parse(token,16,1,254,"Source legacy invalide");
+                require(token.size()==2&&n!=0xf1&&legacy_set.insert(n).second,"Source legacy invalide ou dupliquée");
+                invocation.args.push_back(field.flag);invocation.args.push_back(token);
+            }
+            continue;
         }else if(field.kind==K::pids||field.kind==K::frames||field.kind==K::can_ids){
             const auto tokens=words(value);std::set<unsigned> seen;
             require(!tokens.empty()&&tokens.size()<=(field.kind==K::frames?8u:32u),"Liste vide ou trop longue");
@@ -388,7 +447,31 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(!given("native-output")||(given("campaign")&&given("adapter")),
             "Capture ECP et journal EJR requis pour le rapport brut natif");
     }
+    const auto consent=consent_for(op);
+    if(consent==Consent::maintenance||consent==Consent::archive){
+        const auto tx_id=ids.at("tx"),rx_id=ids.at("rx");
+        require((tx_id==0x7e0&&rx_id==0x7e8)||(tx_id==0x18da10f1&&rx_id==0x18daf110),
+            "ECM primaire requis pour ce périmètre");
+    }
+    if(consent==Consent::vehicle_wide)
+        require(legacy_set.contains(ids.at("engine-source")),"Source moteur requise dans la liste documentée");
+    if(op.id=="can-maintenance"||op.id=="elm-maintenance"){
+        namespace fs=std::filesystem;
+        const auto folder=normalized_destination(values.at("directory"));
+        struct stat st{};
+        require(!lstat(folder.c_str(),&st)&&S_ISDIR(st.st_mode)&&st.st_uid==geteuid()&&!(st.st_mode&077),
+            "Répertoire privé appartenant à l’utilisateur requis");
+        const auto name=folder/values.at("journal-name");
+        for(const auto& reserved:{name,folder/"RECOVERY_REQUIRED",folder/".maintenance.lock"}){
+            require(!paths.contains(reserved),"Destination réservée au journal de maintenance");
+            std::error_code ec;
+            const auto status=fs::symlink_status(reserved,ec);
+            require((!ec&&!fs::exists(status))||ec==std::errc::no_such_file_or_directory,
+                "Journal ou marqueur de maintenance déjà présent");
+        }
+    }
     if(op.physical)invocation.args.push_back(op.confirmation);
+    if(mutating(consent))invocation.args.push_back("--acknowledge-maintenance-warning");
     return invocation;
 }
 std::string preview(const Invocation& invocation){

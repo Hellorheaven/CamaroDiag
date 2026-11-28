@@ -325,6 +325,63 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),link_input);});
     assert(unlink(final_link.c_str())==0);
     assert(unlink(alias.c_str())==0);
+    // Every maintenance path uses its own consent, explicit scope and new proof destinations.
+    const auto private_dir=directory+"/maintenance";
+    assert(std::filesystem::create_directory(private_dir));
+    std::filesystem::permissions(private_dir,std::filesystem::perms::owner_all,std::filesystem::perm_options::replace);
+    Values maintenance{{"interface","can0"},{"operation","clear"},{"tx","7E0"},{"rx","7E8"},
+        {"vin",values["vin"]},{"budget","60000"},{"directory",private_dir},{"journal-name","session.cm"},{"output",proof}};
+    auto maintenance_inv=prepare(find("can-maintenance"),maintenance);
+    assert(maintenance_inv.physical&&consent_for(find("can-maintenance"))==Consent::maintenance);
+    assert(maintenance_inv.args.back()=="--acknowledge-maintenance-warning");
+    assert(std::count(maintenance_inv.args.begin(),maintenance_inv.args.end(),"--confirm-physical-channel")==1);
+    auto denied_maintenance=maintenance;denied_maintenance["tx"]="7E1";denied_maintenance["rx"]="7E9";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance=maintenance;denied_maintenance["operation"]="arbitrary";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance=maintenance;denied_maintenance.erase("budget");
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance=maintenance;denied_maintenance["budget"]="60001";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance=maintenance;denied_maintenance["journal-name"]="../escape";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance=maintenance;denied_maintenance["output"]=private_dir+"/session.cm";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    denied_maintenance["output"]=private_dir+"/RECOVERY_REQUIRED";
+    rejects([&]{(void)prepare(find("can-maintenance"),denied_maintenance);});
+    {std::ofstream marker(private_dir+"/RECOVERY_REQUIRED");marker<<"review required";}
+    rejects([&]{(void)prepare(find("can-maintenance"),maintenance);});
+    assert(std::filesystem::remove(private_dir+"/RECOVERY_REQUIRED"));
+    std::filesystem::permissions(private_dir,std::filesystem::perms::group_read,std::filesystem::perm_options::add);
+    rejects([&]{(void)prepare(find("can-maintenance"),maintenance);});
+    std::filesystem::permissions(private_dir,std::filesystem::perms::owner_all,std::filesystem::perm_options::replace);
+    auto elm_maintenance=maintenance;elm_maintenance.erase("interface");
+    elm_maintenance["port"]="/dev/ttyUSB0";elm_maintenance["profile"]="6";
+    elm_maintenance["adapter"]=directory+"/operation.ejr";
+    assert(prepare(find("elm-maintenance"),elm_maintenance).args.back()=="--acknowledge-maintenance-warning");
+    elm_maintenance["adapter"]=private_dir+"/session.cm";
+    rejects([&]{(void)prepare(find("elm-maintenance"),elm_maintenance);});
+    Values usb_maint{{"port","/dev/ttyACM0"},{"key",report},{"operation","evap"},{"tx","7E0"},{"rx","7E8"},
+        {"vin",values["vin"]},{"budget","60000"},{"journal",directory+"/operation.cm"},{"output",proof}};
+    assert(prepare(find("usb-maintenance"),usb_maint).args.back()=="--acknowledge-maintenance-warning");
+    auto archive=prepare(find("usb-archive"),usb_maint);
+    assert(consent_for(find("usb-archive"))==Consent::archive&&archive.args.back()=="--confirm-physical-channel");
+    assert(std::find(archive.args.begin(),archive.args.end(),"--acknowledge-maintenance-warning")==archive.args.end());
+    usb_maint["tx"]="7E1";usb_maint["rx"]="7E9";
+    rejects([&]{(void)prepare(find("usb-archive"),usb_maint);});
+    Values legacy_maint{{"port","/dev/ttyUSB0"},{"protocol","2"},{"operation","clear"},{"engine-source","10"},
+        {"sources","10 18"},{"vin",values["vin"]},{"budget","60000"},{"baseline",directory+"/baseline.json"},
+        {"intent",directory+"/intent.json"},{"output",proof}};
+    auto lm=prepare(find("legacy-maintenance"),legacy_maint);
+    assert(consent_for(find("legacy-maintenance"))==Consent::vehicle_wide);
+    assert(std::count(lm.args.begin(),lm.args.end(),"--source")==2);
+    assert(lm.args[lm.args.size()-2]=="--confirm-functional-scope"&&lm.args.back()=="--acknowledge-maintenance-warning");
+    legacy_maint["sources"]="18";rejects([&]{(void)prepare(find("legacy-maintenance"),legacy_maint);});
+    legacy_maint["sources"]="10 F1";rejects([&]{(void)prepare(find("legacy-maintenance"),legacy_maint);});
+    legacy_maint["sources"]="10 10";rejects([&]{(void)prepare(find("legacy-maintenance"),legacy_maint);});
+    legacy_maint["sources"]="10";legacy_maint["intent"]=legacy_maint["baseline"];
+    rejects([&]{(void)prepare(find("legacy-maintenance"),legacy_maint);});
+    assert(std::filesystem::remove(private_dir));
     const auto sidecar=legacy_read["capture"]+".lj";
     {std::ofstream file(sidecar);file<<"existing";}
     rejects([&]{(void)prepare(find("legacy-scan"),legacy_read);});

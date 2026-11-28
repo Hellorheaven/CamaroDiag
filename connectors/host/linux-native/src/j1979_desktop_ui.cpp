@@ -129,6 +129,7 @@ class Window final:public QMainWindow{
     QString output_;
     QString executable_;
     bool physical_{},closing_{};
+    cd::desktop::Consent consent_{cd::desktop::Consent::none};
     const Operation& selected()const{return cd::desktop::operations().at(static_cast<std::size_t>(operation_->currentIndex()));}
     Values values()const{
         Values out;
@@ -205,6 +206,17 @@ class Window final:public QMainWindow{
         try{
             const auto current=values();const auto inv=cd::desktop::prepare(selected(),current);
             output_=q(current.at("output"));physical_=inv.physical;
+            consent_=cd::desktop::consent_for(selected());
+            if(cd::desktop::mutating(consent_)){
+                const auto warning=QMessageBox::warning(this,"Avertissement maintenance",
+                    "L’effacement des DTC peut supprimer des données de diagnostic et les états de préparation. "
+                    "Le test EVAP est actif. Vérifiez les conditions constructeur. "
+                    "Une opération interrompue doit être examinée ; aucun réessai automatique."+
+                    QString(consent_==cd::desktop::Consent::vehicle_wide?
+                        "\n\nLa requête fonctionnelle peut affecter des calculateurs non observés.":""),
+                    QMessageBox::Ok|QMessageBox::Cancel,QMessageBox::Cancel);
+                if(warning!=QMessageBox::Ok)return;
+            }
             if(physical_){
                 const auto consent=QMessageBox::question(this,"Périmètre véhicule",
                     "Véhicule immobilisé, véhicule et calculateur autorisés, interface sélectionnée et périmètre vérifiés ?\n\n"
@@ -212,6 +224,8 @@ class Window final:public QMainWindow{
                     QMessageBox::Yes|QMessageBox::No,QMessageBox::No);
                 if(consent!=QMessageBox::Yes)return;
             }
+            confirm_->setText(cd::desktop::mutating(consent_)?"Confirmer la maintenance":
+                consent_==cd::desktop::Consent::archive?"Confirmer la récupération":"Confirmer la lecture");
             console_->clear();append_console(q(cd::desktop::preview(inv))+"\n");
             process_.start(u(executable_),inv);
             set_running(true);tabs_->setCurrentIndex(0);timer_->start(40);
@@ -252,7 +266,7 @@ public:
         auto* central=new QWidget;auto* main=new QVBoxLayout(central);
         auto* title=new QLabel("SAE J1979 · Diagnostic et preuves locales");
         QFont font=title->font();font.setPointSize(font.pointSize()+5);font.setBold(true);title->setFont(font);main->addWidget(title);
-        auto* notice=new QLabel("Lecture seule dans cette interface. Les opérations de maintenance restent distinctes dans la CLI. Aucun succès affiché ne constitue à lui seul une validation physique.");
+        auto* notice=new QLabel("Les opérations de maintenance sont séparées des lectures et nécessitent un avertissement puis une confirmation explicite. Aucun succès affiché ne constitue à lui seul une validation physique.");
         notice->setWordWrap(true);main->addWidget(notice);
         auto* splitter=new QSplitter(Qt::Horizontal);main->addWidget(splitter,1);
         auto* left=new QWidget;auto* options=new QVBoxLayout(left);

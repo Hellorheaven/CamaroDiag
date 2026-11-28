@@ -10,6 +10,7 @@ class Process {
     int master_{-1};
     pid_t child_{-1};
     bool physical_{},prompt_seen_{},approved_{},cancelled_{},eof_{};
+    Consent consent_{Consent::none};
     std::string prompt_tail_;
     void close_master()noexcept;
 public:
