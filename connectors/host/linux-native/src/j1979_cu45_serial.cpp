@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include <filesystem>
 #include <openssl/rand.h>
 #include <poll.h>
 #include <sys/ioctl.h>
@@ -113,24 +114,53 @@ public:
     void finish()override{if(!close_port())throw TransportError("CDC_RESTORE_OR_CLOSE_FAILED");}
 };
 class Journal {
-    int fd_{-1};
+    int fd_{-1},dir_{-1};
+    std::string name_;
+    std::size_t written_{};
+    bool failed_{};
+    void close_all()noexcept{
+        if(fd_>=0){close(fd_);fd_=-1;}
+        if(dir_>=0){close(dir_);dir_=-1;}
+    }
 public:
     explicit Journal(const char* path){
         if(!path||!*path)throw TransportError("JOURNAL_PATH_REQUIRED");
-        fd_=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-        if(fd_<0)throw TransportError("JOURNAL_DESTINATION_UNAVAILABLE");
+        const std::filesystem::path p(path);
+        name_=p.filename().string();
+        if(name_.empty()||name_=="."||name_=="..")throw TransportError("JOURNAL_FILENAME_REQUIRED");
+        const auto parent=p.parent_path().empty()?std::filesystem::path("."):p.parent_path();
+        dir_=open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+        if(dir_<0)throw TransportError("JOURNAL_DIRECTORY_UNAVAILABLE");
+        try{
+            fd_=openat(dir_,name_.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+            if(fd_<0)throw TransportError("JOURNAL_DESTINATION_UNAVAILABLE");
+            if(!ready()||fsync(fd_)||fsync(dir_))throw TransportError("JOURNAL_RESERVATION_NOT_DURABLE");
+        }catch(...){close_all();throw;}
     }
-    ~Journal(){if(fd_>=0){fsync(fd_);close(fd_);}}
+    Journal(const Journal&)=delete;
+    Journal& operator=(const Journal&)=delete;
+    ~Journal(){close_all();}
+    bool ready()const noexcept{
+        struct stat opened{},named{};
+        return !failed_&&fd_>=0&&dir_>=0&&fstat(fd_,&opened)==0&&
+            fstatat(dir_,name_.c_str(),&named,AT_SYMLINK_NOFOLLOW)==0&&
+            S_ISREG(opened.st_mode)&&S_ISREG(named.st_mode)&&opened.st_dev==named.st_dev&&
+            opened.st_ino==named.st_ino&&opened.st_uid==geteuid()&&opened.st_nlink==1&&
+            !(opened.st_mode&077)&&opened.st_size>=0&&static_cast<std::uint64_t>(opened.st_size)==written_;
+    }
     void append(cm1::Bytes bytes){
+        if(!ready()||bytes.size()>cm1::max_journal-written_){failed_=true;throw TransportError("JOURNAL_CHANGED_OR_LIMIT");}
         while(!bytes.empty()){
             const auto n=write(fd_,bytes.data(),bytes.size());
             if(n<0&&errno==EINTR)continue;
-            if(n<=0)throw TransportError("JOURNAL_WRITE_FAILED");
+            if(n<=0){failed_=true;throw TransportError("JOURNAL_WRITE_FAILED");}
+            written_+=static_cast<std::size_t>(n);
             bytes=bytes.subspan(static_cast<std::size_t>(n));
         }
+        if(fsync(fd_)||!ready()){failed_=true;throw TransportError("JOURNAL_PERSISTENCE_FAILED");}
     }
     void finish(){
-        const bool synced=fsync(fd_)==0;
+        const bool synced=ready()&&fsync(fd_)==0&&fsync(dir_)==0;
         const bool closed=close(fd_)==0;
         fd_=-1;
         if(!synced||!closed)throw TransportError("JOURNAL_PERSISTENCE_FAILED");
@@ -149,8 +179,9 @@ Result capture_serial(Mode mode,const cm1::Scope& scope,std::span<const std::uin
             throw TransportError("SECURE_NONCE_UNAVAILABLE");
         Journal journal(path);result.file_created=true;
         try{
-            Serial link(port,current);
-            Session session(link,now,current);
+            const Current retained=[&]{return current()&&journal.ready();};
+            Serial link(port,retained);
+            Session session(link,now,retained);
             result=session.run(mode,scope,key,nonce,[&](cm1::Bytes bytes){journal.append(bytes);},authorized);
             result.file_created=true;
         }catch(const std::exception& e){result.error=e.what();}

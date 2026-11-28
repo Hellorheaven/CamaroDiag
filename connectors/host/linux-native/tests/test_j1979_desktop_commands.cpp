@@ -422,6 +422,11 @@ int main(){
     Values usb_maint{{"port","/dev/ttyACM0"},{"key",report},{"operation","evap"},{"tx","7E0"},{"rx","7E8"},
         {"vin",values["vin"]},{"budget","60000"},{"journal",directory+"/operation.cm"},{"output",proof}};
     assert(prepare(find("usb-maintenance"),usb_maint).args.back()=="--acknowledge-maintenance-warning");
+    auto collision=usb_maint;collision["journal"]=proof+".pending.json";
+    rejects([&]{(void)prepare(find("usb-maintenance"),collision);});
+    {std::ofstream marker(proof+".pending.json");marker<<"interrupted";}
+    rejects([&]{(void)prepare(find("usb-maintenance"),usb_maint);});
+    assert(std::filesystem::remove(proof+".pending.json"));
     auto archive=prepare(find("usb-archive"),usb_maint);
     assert(consent_for(find("usb-archive"))==Consent::archive&&archive.args.back()=="--confirm-physical-channel");
     assert(std::find(archive.args.begin(),archive.args.end(),"--acknowledge-maintenance-warning")==archive.args.end());

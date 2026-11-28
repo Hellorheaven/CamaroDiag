@@ -152,6 +152,10 @@ void Destination::check_empty()const{
     const auto st=private_file(fd_,path_.c_str());
     require(st.st_size==0,"Reserved live export destination is no longer empty");
 }
+void Destination::check_preserved(std::string_view expected)const{
+    require(requested(),"Evidence destination was not reserved");
+    check_source(fd_,path_.c_str(),expected);
+}
 void Destination::persist(std::string_view bytes){
     if(!requested())return;
     require(!bytes.empty()&&bytes.size()<=limit,"Invalid bounded live export");

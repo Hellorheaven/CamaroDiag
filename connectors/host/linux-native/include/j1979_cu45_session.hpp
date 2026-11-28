@@ -44,4 +44,7 @@ public:
 Result capture_serial(Mode,const cm1::Scope&,std::span<const std::uint8_t,32>,
     const char* port,const char* path,bool operator_authorized,Current current);
 std::string report(const Result&,std::string_view digest);
+// A durable host intent record created before opening USB, not evidence
+// that a command was sent. Retain it even after a successful session.
+std::string pending_report(const cm1::Scope&,std::string_view journal_name);
 }

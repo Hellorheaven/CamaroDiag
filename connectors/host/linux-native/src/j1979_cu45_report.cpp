@@ -15,6 +15,21 @@ void quoted(std::ostream& o,std::string_view s){
 }
 const char* tf(bool b){return b?"true":"false";}
 }
+std::string pending_report(const cm1::Scope& scope,std::string_view journal_name){
+    if(!valid_scope(scope)||journal_name.empty()||journal_name.size()>255||
+        journal_name=="."||journal_name==".."||journal_name.find('/')!=std::string_view::npos||
+        journal_name.find('\0')!=std::string_view::npos)
+        throw std::invalid_argument("Valid scope and simple journal name required");
+    std::ostringstream o;o.imbue(std::locale::classic());
+    o<<"{\"schema\":\"camarodiag-j1979-maintenance-host-pending-v1\",\"scope\":{\"operation\":";
+    quoted(o,scope.operation==1?"CLEAR":"EVAP");
+    o<<",\"extended\":"<<tf(scope.extended)<<",\"request_can_id\":\""<<std::uppercase<<std::hex<<scope.tx
+     <<"\",\"response_can_id\":\""<<scope.rx<<"\""<<std::dec<<",\"budget_ms\":"<<scope.budget
+     <<",\"expected_vin\":";quoted(o,scope.vin);o<<"},\"raw_journal_name\":";quoted(o,journal_name);
+    o<<",\"proof_transmission_attempted\":null,\"command_outcome_unknown\":true,"
+       "\"physical_vehicle_verified\":false,\"permits_automatic_retry\":false,\"permits_programming\":false}\n";
+    return o.str();
+}
 std::string report(const Result& r,std::string_view digest){
     std::ostringstream o;o.imbue(std::locale::classic());
     const bool archive=r.mode==Mode::archive;

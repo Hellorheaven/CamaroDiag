@@ -69,6 +69,7 @@
 #include <memory>
 #include <new>
 #include <utility>
+#include <filesystem>
 
 #ifndef O_NOFOLLOW
 #error "Native evidence input requires O_NOFOLLOW (POSIX Linux)"
@@ -1542,10 +1543,8 @@ static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
         ~Key(){OPENSSL_cleanse(data.data(),data.size());}
     } key;
     if(!read_key_file(o.key,key.data.data()))return error("Private 32-byte device credential required");
-    // Reserve both destinations before the proof can reach the connector.
-    const int fd=open(o.report,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(fd<0)return error("Report destination unavailable");
-    struct File{int fd;~File(){if(fd>=0)close(fd);}} out{fd};
+    // Reserve the report and a durable host intent before opening USB.
+    // The intent survives interruption and is never silently cleared.
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -1558,8 +1557,27 @@ static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
         ~Signals(){if(term)sigaction(SIGTERM,&oldterm,nullptr);if(intr)sigaction(SIGINT,&oldint,nullptr);}
     } signals;
     try{
+        cd::liveexport::Destination out(o.report);
+        const std::string pending_path=std::string(o.report)+".pending.json";
+        const bool maintenance=mode==cd::cu45::Mode::maintenance;
+        std::unique_ptr<cd::liveexport::Destination> pending;
+        std::string intent;
+        if(maintenance){
+            if(pending_path==o.journal||pending_path==o.key)return error("Pending marker must be distinct from journal and key");
+            intent=cd::cu45::pending_report(o.scope,std::filesystem::path(o.journal).filename().string());
+            pending=std::make_unique<cd::liveexport::Destination>(pending_path.c_str());
+            pending->persist(intent);
+        }
+        const auto current=[&]{
+            if(legacy_cancelled)return false;
+            try{
+                out.check_empty();
+                if(pending)pending->check_preserved(intent);
+                return true;
+            }catch(const std::exception&){return false;}
+        };
         cd::cu45::Result r{};r.scope=o.scope;r.mode=mode;
-        if(signals.term)r=cd::cu45::capture_serial(mode,o.scope,key.data,o.port,o.journal,true,[]{return !legacy_cancelled;});
+        if(signals.term)r=cd::cu45::capture_serial(mode,o.scope,key.data,o.port,o.journal,true,current);
         else r.error="SIGNAL_HANDLERS_UNAVAILABLE";
         OPENSSL_cleanse(key.data.data(),key.data.size());
         input first{},second{};
@@ -1580,17 +1598,9 @@ static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
             r.cancelled=true;r.inspection.reset();
             if(r.error.empty())r.error="CONTEXT_REVOKED";
         }
-        auto report=cd::cu45::report(r,digest);
-        std::size_t offset=0;
-        while(offset<report.size()){
-            const auto n=write(out.fd,report.data()+offset,report.size()-offset);
-            if(n<0&&errno==EINTR)continue;
-            if(n<=0)return error("Report write failed; inspect retained journal, do not retry");
-            offset+=static_cast<std::size_t>(n);
-        }
-        if(fsync(out.fd))return error("Report persistence failed; do not retry");
-        const auto closed=close(out.fd);out.fd=-1;
-        if(closed)return error("Report close failed; do not retry");
+        const auto report=cd::cu45::report(r,digest);
+        if(pending)pending->check_preserved(intent);
+        out.persist(report);
         if(!r.verified()||r.recovery_required())return 2;
         if(mode==cd::cu45::Mode::maintenance){
             const auto terminal=r.inspection->terminal;

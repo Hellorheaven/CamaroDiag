@@ -481,6 +481,14 @@ Invocation prepare(const Operation& supplied,const Values& values){
     }
     if(consent==Consent::vehicle_wide)
         require(legacy_set.contains(ids.at("engine-source")),"Source moteur requise dans la liste documentée");
+    if(op.id=="usb-maintenance"){
+        const auto marker=std::filesystem::path(normalized_destination(values.at("output")).string()+".pending.json");
+        require(!paths.contains(marker),"Le marqueur USB implicite doit être distinct des autres preuves");
+        std::error_code ec;
+        const auto status=std::filesystem::symlink_status(marker,ec);
+        require((!ec&&!std::filesystem::exists(status))||ec==std::errc::no_such_file_or_directory,
+            "Le marqueur de maintenance USB existe déjà ; examiner les preuves avant toute nouvelle opération");
+    }
     if(op.id=="can-maintenance"||op.id=="elm-maintenance"){
         namespace fs=std::filesystem;
         const auto folder=normalized_destination(values.at("directory"));

@@ -285,6 +285,18 @@ LinkSim simulator(Mode mode,const Scope& sc,const Buffer& wire){
     sim.expected_proof=client(mode,sim.expected);
     sim.after=wire;return sim;
 }
+void pending_marker(){
+    const Scope scope{1,false,0x7e0,0x7e8,60000,std::string(vin)};
+    const auto marker=cd::json::parse(cd::cu45::pending_report(scope,"maintenance.cm"));
+    assert(marker.at("schema").string()=="camarodiag-j1979-maintenance-host-pending-v1");
+    assert(marker.at("scope").at("expected_vin").string()==vin);
+    assert(marker.at("raw_journal_name").string()=="maintenance.cm");
+    assert(marker.at("proof_transmission_attempted").null()&&marker.at("command_outcome_unknown").boolean());
+    assert(!marker.at("permits_automatic_retry").boolean()&&!marker.at("physical_vehicle_verified").boolean());
+    rejected([&]{(void)cd::cu45::pending_report(scope,"../escape.cm");});
+    auto bad=scope;bad.vin="INVALID";
+    rejected([&]{(void)cd::cu45::pending_report(bad,"maintenance.cm");});
+}
 void authentication(){
     for(const auto mode:{Mode::maintenance,Mode::archive}){
         for(const auto op:{1u,2u}){
@@ -370,4 +382,4 @@ void torn_archive(){
 }
 }
 }
-int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::authentication();transport::transfers();transport::torn_archive();}
+int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::pending_marker();transport::authentication();transport::transfers();transport::torn_archive();}

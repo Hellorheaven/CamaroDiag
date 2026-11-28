@@ -20,6 +20,7 @@ public:
     int descriptor()const noexcept{return fd_;}
     const char* path()const noexcept{return path_.c_str();}
     void check_empty()const;
+    void check_preserved(std::string_view expected)const;
     void persist(std::string_view);
 };
 // Check a newly reserved descriptor is still named, private and empty,
