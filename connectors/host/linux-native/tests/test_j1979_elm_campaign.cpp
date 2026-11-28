@@ -1,6 +1,7 @@
 #include "j1979_elm_can_campaign.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_live_evidence.hpp"
+#include "j1979_catalogue_projection.hpp"
 #include <algorithm>
 #include <cassert>
 #include <deque>
@@ -57,6 +58,17 @@ CampaignPlan plan(unsigned profile,bool live){
     return {{profile,ext?0x18da10f1u:0x7e0u,ext?0x18daf110u:0x7e8u},std::string(vin),"/dev/ttyUSB0",
         live?TraceOperation::live:TraceOperation::scan,60000,live?2u:0u,live?100u:0u,live?Data{12}:Data{}};
 }
+
+// Synthetic documented definition; not a claim about a licensed SAE edition.
+cd::catalogue::Catalogue test_catalogue(){
+    using namespace cd::catalogue;
+    Catalogue c{};c.edition="Synthetic";c.reference_sha256=std::string(64,'a');
+    Definition d{};d.pid=12;d.width=2;d.protocols={Transport::can};d.reference="Synthetic RPM";
+    Signal s{};s.name="rpm";s.unit="rpm";s.reference="Synthetic RPM";s.bits={0,16,Order::msb0};
+    s.scale={1,4};s.offset={0,1};d.signals.push_back(s);c.definitions.push_back(d);
+    return c;
+}
+
 CampaignCapture acquire(Fake& fake,const CampaignPlan& p,bool want_completed=true){
     uint64_t clock=100;fake.clock=&clock;
     Session session(fake,p.target,[]{return true;},{},[&]{return clock;});session.configure();
@@ -80,6 +92,14 @@ CampaignCapture acquire(Fake& fake,const CampaignPlan& p,bool want_completed=tru
         assert(projected.projection.report.at("transport_recipe_replayed").boolean());
         assert(projected.projection.report.at("source_completed").boolean()==want_completed);
         assert(projected.projection.report.at("evidence_kind").string()=="ECP/1");
+        const auto cat=test_catalogue();
+        const auto exact=cd::catalogue::project_can_recording(encoded,vin,pair.tx,pair.rx,p.target.profile,
+            cat,projected.source_sha256,std::string(64,'b'));
+        assert(exact.transport_recording_kind=="ECP/1"&&exact.elm_profile==p.target.profile);
+        if(exact.identity_rechecked&&!exact.rows.empty()&&exact.rows.front().source_status=="RAW")
+            assert(exact.rows.front().signals[0].value->numerator=="2000");
+        else if(!exact.identity_rechecked)for(const auto& row:exact.rows)assert(row.signals.empty());
+        rejects([&]{cd::catalogue::project_can_recording(encoded,vin,pair.tx,pair.rx,0,cat,projected.source_sha256,std::string(64,'b'));});
         rejects([&]{cd::network::history::project_live_evidence(LiveEvidenceKind::elm_campaign,encoded,pair,vin,0);});
         rejects([&]{cd::network::history::project_live_evidence(LiveEvidenceKind::elm_campaign,encoded,pair,"1FA6P8TH0L5100000",p.target.profile);});
     }else rejects([&]{cd::network::history::project_live_evidence(LiveEvidenceKind::elm_campaign,encoded,pair,vin,p.target.profile);});

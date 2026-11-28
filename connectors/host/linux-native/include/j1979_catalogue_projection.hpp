@@ -18,7 +18,8 @@ struct Projection{
     Mode mode{Mode::live};
     Transport transport{Transport::can};
     std::string vin,source_sha256,catalogue_sha256;
-    std::string reconstructed_capture_sha256;
+    std::string reconstructed_capture_sha256,transport_recording_kind,raw_report_sha256;
+    unsigned elm_profile{};
     std::uint32_t tx{},rx{};
     unsigned legacy_protocol{},legacy_source{};
     bool extended{},completed{},identity_rechecked{};
@@ -29,6 +30,10 @@ Projection project_cl1(Bytes,std::string_view vin,const Catalogue&,std::string_v
 Projection project_cf1(Bytes,std::string_view vin,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha);
 Projection project_llr1(Bytes,std::string_view vin,unsigned protocol,unsigned source,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha);
 Projection project_lj1(Bytes,std::string_view vin,unsigned protocol,unsigned source,const Catalogue&,std::string_view journal_sha,std::string_view catalogue_sha);
+// Transport recipe is independently replayed, and the catalogue is
+// applied to original raw response bytes, never to stored engineering values.
+Projection project_can_recording(Bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
+    unsigned elm_profile,const Catalogue&,std::string_view recording_sha,std::string_view catalogue_sha);
 std::string report(const Catalogue&,const Projection&);
 // Exact rational values, no conversion to floating point. One row per
 // signal, or one empty signal row for an uninterpreted source observation.

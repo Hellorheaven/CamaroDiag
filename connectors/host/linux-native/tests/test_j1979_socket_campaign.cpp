@@ -1,6 +1,7 @@
 #include "j1979_socket_campaign.hpp"
 #include "j1979_live_export.hpp"
 #include "j1979_live_evidence.hpp"
+#include "j1979_catalogue_projection.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include <filesystem>
 #include <algorithm>
@@ -81,6 +82,17 @@ Data rebuilt(const Journal& j){
     }
     return result;
 }
+
+// Synthetic documented definition; not a claim about a licensed SAE edition.
+cd::catalogue::Catalogue test_catalogue(){
+    using namespace cd::catalogue;
+    Catalogue c{};c.edition="Synthetic";c.reference_sha256=std::string(64,'a');
+    Definition d{};d.pid=12;d.width=2;d.protocols={Transport::can};d.reference="Synthetic RPM";
+    Signal s{};s.name="rpm";s.unit="rpm";s.reference="Synthetic RPM";s.bits={0,16,Order::msb0};
+    s.scale={1,4};s.offset={0,1};d.signals.push_back(s);c.definitions.push_back(d);
+    return c;
+}
+
 void complete(bool live,Fake f={}){
     File file;
     Writer w(file.fd,plan(live));
@@ -108,6 +120,17 @@ void complete(bool live,Fake f={}){
         assert(projected.source_sha256==sha256(data)&&projected.raw_report_sha256==sha256(r.report));
         assert(projected.projection.report.at("transport_recipe_replayed").boolean());
         assert(projected.projection.report.at("evidence_kind").string()=="SCJ/1");
+        const auto cat=test_catalogue();
+        const auto exact=cd::catalogue::project_can_recording(data,vin,0x7e0,0x7e8,0,cat,sha256(data),std::string(64,'b'));
+        assert(exact.transport_recording_kind=="SCJ/1"&&exact.raw_report_sha256==sha256(r.report));
+        if(exact.identity_rechecked){
+            for(const auto& row:exact.rows)if(row.pid==12&&row.source_status=="RAW")
+                assert(row.signals.size()==1&&row.signals[0].value->numerator=="1726");
+        }else for(const auto& row:exact.rows)assert(row.signals.empty());
+        const auto exact_report=cd::json::parse_report(cd::catalogue::report(cat,exact));
+        assert(exact_report.at("transport_recipe_replayed").boolean());
+        assert(cd::catalogue::projection_csv(cat,exact).find(exact.raw_report_sha256)!=std::string::npos);
+        rejects([&]{cd::catalogue::project_can_recording(data,vin,0x7e0,0x7e8,0,cat,std::string(64,'c'),std::string(64,'b'));});
         const auto csv=cd::network::history::native_live_csv(projected.projection);
         assert(csv.find("evidence_kind,source_sha256,raw_report_sha256")!=std::string::npos);
         assert(csv.find(projected.source_sha256)!=std::string::npos&&csv.find(projected.raw_report_sha256)!=std::string::npos);

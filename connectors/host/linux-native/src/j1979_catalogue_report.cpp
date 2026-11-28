@@ -92,6 +92,16 @@ std::string report(const Catalogue& c,const Projection& p){
         o<<",\"source_journal_sha256\":"<<quote(p.source_sha256)
          <<",\"reconstructed_capture_sha256\":"<<quote(p.reconstructed_capture_sha256)
          <<",\"journal_terminal_verified\":true";
+    if(!p.transport_recording_kind.empty()){
+        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
+            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1")||
+            (p.transport_recording_kind=="SCJ/1"?p.elm_profile!=0:(p.elm_profile<6||p.elm_profile>9)))
+            throw std::invalid_argument("Invalid CAN recording provenance");
+        o<<",\"source_recording_kind\":"<<quote(p.transport_recording_kind)
+         <<",\"raw_report_sha256\":"<<quote(p.raw_report_sha256)
+         <<",\"transport_recipe_replayed\":true,\"elm_profile\":";
+        if(p.elm_profile)o<<p.elm_profile;else o<<"null";
+    }
     std::map<std::string,unsigned> counts;
     for(const auto& row:p.rows)++counts[row.status];
     o<<",\"counts\":{";
@@ -159,6 +169,10 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
         "vin,transport,tx,rx,legacy_protocol,legacy_source,source_capture_sha256,catalogue_sha256,reference_sha256,"
         "source_completed,final_identity_verified,normative_compliance_verified,physical_vehicle_verified";
     if(!p.reconstructed_capture_sha256.empty())o<<",source_journal_sha256,reconstructed_capture_sha256,journal_terminal_verified";
+    if(!p.transport_recording_kind.empty()){
+        if(!valid_digest(p.raw_report_sha256))throw std::invalid_argument("Missing replay digest");
+        o<<",source_recording_kind,raw_report_sha256,transport_recipe_replayed,elm_profile";
+    }
     o<<"\r\n";
     for(const auto& row:p.rows){
         if(!p.identity_rechecked&&!row.signals.empty())throw std::invalid_argument("Unverified identity carries catalogue values");
@@ -189,6 +203,10 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
             field(tf(p.completed));field(tf(p.identity_rechecked));field("false");field("false");
             if(!p.reconstructed_capture_sha256.empty()){
                 field(p.source_sha256);field(p.reconstructed_capture_sha256);field("true");
+            }
+            if(!p.transport_recording_kind.empty()){
+                field(p.transport_recording_kind);field(p.raw_report_sha256);field("true");
+                if(p.elm_profile)integer(p.elm_profile);else blank();
             }
             o<<"\r\n";
             if(!o||o.tellp()>static_cast<std::streamoff>(max_projection))

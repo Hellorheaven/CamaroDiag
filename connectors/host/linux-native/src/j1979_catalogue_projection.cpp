@@ -3,6 +3,8 @@
 #include "cf1.h"
 #include "j1979_legacy_live_wire.hpp"
 #include "j1979_legacy_journal.hpp"
+#include "j1979_live_evidence.hpp"
+#include "j1979_native_report_detail.hpp"
 #include <openssl/evp.h>
 #include <array>
 #include <algorithm>
@@ -160,4 +162,33 @@ Projection project_lj1(Bytes bytes,std::string_view vin,unsigned protocol,unsign
     return p;
 }
 
+Projection project_can_recording(Bytes bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
+    unsigned elm_profile,const Catalogue& c,std::string_view recording_sha,std::string_view catalogue_sha){
+    namespace history=cd::network::history;
+    auto p=begin(Mode::live,vin,c,recording_sha,catalogue_sha);
+    const auto evidence=history::project_live_evidence(elm_profile?history::LiveEvidenceKind::elm_campaign:
+        history::LiveEvidenceKind::socket_journal,bytes,{tx,rx},vin,elm_profile);
+    require(evidence.source_sha256==recording_sha&&valid_digest(evidence.raw_report_sha256),
+        "CAN recording digest or replayed report mismatch");
+    const auto& root=evidence.projection.report;
+    p.tx=tx;p.rx=rx;p.extended=tx>0x7ffu;
+    p.completed=root.at("source_completed").boolean();
+    p.identity_rechecked=root.at("identity_rechecked").boolean();
+    p.transport_recording_kind=elm_profile?"ECP/1":"SCJ/1";
+    p.raw_report_sha256=evidence.raw_report_sha256;p.elm_profile=elm_profile;
+    std::size_t signals=0;
+    for(const auto& row:root.at("samples").array()){
+        ProjectionRow r{};
+        const auto pid=row.at("pid").unsigned_integer(),cycle=row.at("cycle").unsigned_integer(),
+            elapsed=row.at("elapsed_ms").unsigned_integer();
+        require(pid>0&&pid<256&&pid%32&&cycle>0&&cycle<=1000&&elapsed<=3600000,
+            "Invalid replayed catalogue observation scope");
+        r.pid=static_cast<unsigned>(pid);r.cycle=static_cast<unsigned>(cycle);r.elapsed_ms=static_cast<unsigned>(elapsed);
+        r.source_status=row.at("status").string();
+        if(!row.at("response_hex").null())
+            r.response=history::detail::bytes(row.at("response_hex"),4095);
+        add(p,std::move(r),c,true,signals);
+    }
+    return p;
+}
 }
