@@ -124,6 +124,32 @@ bool clean(std::string_view s){
         std::none_of(s.begin(),s.end(),[](unsigned char c){return c<32||c==127;});
 }
 bool is_path(K k){return k==K::input_file||k==K::output_file||k==K::new_directory||k==K::existing_directory;}
+namespace fs=std::filesystem;
+// Resolve the parent, not the final component. This keeps the no-final-link
+// rule while identifying aliases through symlinked directories.
+fs::path normalized_destination(std::string_view value){
+    std::error_code ec;
+    auto path=fs::absolute(fs::path(value),ec);
+    require(!ec&&!path.filename().empty(),"Chemin invalide");
+    // Do not lexically collapse '..' before following directory symlinks.
+    // The OS resolves symlink/.. relative to the symlink target.
+    const auto parent=fs::canonical(path.parent_path(),ec);
+    require(!ec&&fs::is_directory(parent,ec)&&!ec,"Répertoire parent inexistant");
+    require(path.filename()!="."&&path.filename()!="..","Nom de fichier invalide");
+    return parent/path.filename();
+}
+void reserve_path(std::set<fs::path>& paths,std::vector<fs::path>& inputs,
+                  const fs::path& path,bool input){
+    require(paths.insert(path).second,"Chemins de preuve et sortie distincts requis");
+    if(!input)return;
+    for(const auto& previous:inputs){
+        std::error_code ec;
+        const auto equivalent=fs::equivalent(path,previous,ec);
+        require(!ec&&!equivalent,"Entrées de preuve physiquement distinctes requises");
+    }
+    inputs.push_back(path);
+}
+
 }
 const std::vector<Operation>& operations(){
     static const std::vector<Operation> ops{
@@ -229,6 +255,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
     }
     std::map<std::string,unsigned> ids;
     std::set<std::filesystem::path> paths;
+    std::vector<std::filesystem::path> input_paths;
     unsigned selected_count=0,cycle_count=30,elm_profile=0;
     for(const auto& field:op.fields){
         const auto it=values.find(field.key);
@@ -278,7 +305,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }else if(is_path(field.kind)){
             namespace fs=std::filesystem;
             std::error_code ec;
-            auto path=fs::absolute(fs::path(value),ec).lexically_normal();require(!ec,"Chemin invalide");
+            const auto path=normalized_destination(value);
             auto status=fs::symlink_status(path,ec);
             const bool input=field.kind==K::input_file||field.kind==K::existing_directory;
             if(input){
@@ -287,7 +314,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 require((!ec&&!fs::exists(status))||ec==std::errc::no_such_file_or_directory,"La destination existe déjà");
                 ec.clear();require(fs::is_directory(path.parent_path(),ec)&&!ec,"Répertoire parent inexistant");
             }
-            require(paths.insert(path).second,"Chemins de preuve et sortie distincts requis");
+            reserve_path(paths,input_paths,path,input);
             if(!field.flag.empty())invocation.args.push_back(field.flag);
             invocation.args.push_back(path.string());continue;
         }
@@ -304,8 +331,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
     if(op.physical&&(op.id=="legacy-scan"||op.id=="legacy-live"||op.id=="legacy-freeze")){
         namespace fs=std::filesystem;
         std::error_code ec;
-        auto capture_path=fs::absolute(fs::path(values.at("capture")),ec).lexically_normal();
-        require(!ec,"Chemin de capture invalide");
+        const auto capture_path=normalized_destination(values.at("capture"));
         auto journal_path=fs::path(capture_path.string()+".lj");
         require(!paths.contains(journal_path),"Le journal legacy implicite doit être distinct des autres sorties");
         auto status=fs::symlink_status(journal_path,ec);

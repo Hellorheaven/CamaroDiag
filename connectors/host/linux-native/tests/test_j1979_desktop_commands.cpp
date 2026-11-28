@@ -289,6 +289,42 @@ int main(){
     rejects([&]{(void)prepare(find("legacy-live"),legacy_live);});
     auto legacy_collision=legacy_read;legacy_collision["output"]=legacy_read["capture"]+".lj";
     rejects([&]{(void)prepare(find("legacy-scan"),legacy_collision);});
+    // Parent symlinks must not hide duplicate destinations or evidence aliases.
+    const auto alias=directory+"/alias";
+    assert(symlink(directory.c_str(),alias.c_str())==0);
+    auto aliased=values;aliased["journal"]=directory+"/same.scj";aliased["output"]=alias+"/same.scj";
+    rejects([&]{(void)prepare(find("can-live"),aliased);});
+    auto alias_legacy=legacy_read;
+    alias_legacy["output"]=alias+"/legacy.lsr.lj";
+    rejects([&]{(void)prepare(find("legacy-scan"),alias_legacy);});
+    auto same_input=verify;same_input["report"]=alias+"/native.cl";
+    rejects([&]{(void)prepare(find("verify-native-live"),same_input);});
+    const auto hardlink=directory+"/same-capture";
+    assert(link(capture.c_str(),hardlink.c_str())==0);
+    same_input["report"]=hardlink;
+    rejects([&]{(void)prepare(find("verify-native-live"),same_input);});
+    assert(unlink(hardlink.c_str())==0);
+    // Symlink followed by '..' is resolved by the filesystem, not lexically.
+    const auto nested=directory+"/nested",child=nested+"/child",child_link=directory+"/child-link";
+    assert(std::filesystem::create_directory(nested));
+    assert(std::filesystem::create_directory(child));
+    assert(symlink(child.c_str(),child_link.c_str())==0);
+    auto nested_alias=values;nested_alias["journal"]=nested+"/same.scj";
+    nested_alias["output"]=child_link+"/../same.scj";
+    rejects([&]{(void)prepare(find("can-live"),nested_alias);});
+    nested_alias["output"]=child_link+"/../different.json";
+    const auto distinct=prepare(find("can-live"),nested_alias);
+    assert(std::find(distinct.args.begin(),distinct.args.end(),nested+"/different.json")!=distinct.args.end());
+    assert(unlink(child_link.c_str())==0);
+    assert(std::filesystem::remove(child));
+    assert(std::filesystem::remove(nested));
+    // Final-component links remain forbidden even when they resolve to files.
+    const auto final_link=directory+"/capture-link";
+    assert(symlink(capture.c_str(),final_link.c_str())==0);
+    auto link_input=verify;link_input["capture"]=final_link;
+    rejects([&]{(void)prepare(find("verify-native-live"),link_input);});
+    assert(unlink(final_link.c_str())==0);
+    assert(unlink(alias.c_str())==0);
     const auto sidecar=legacy_read["capture"]+".lj";
     {std::ofstream file(sidecar);file<<"existing";}
     rejects([&]{(void)prepare(find("legacy-scan"),legacy_read);});
