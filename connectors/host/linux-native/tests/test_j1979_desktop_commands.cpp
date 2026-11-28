@@ -135,6 +135,38 @@ int main(){
     rejects([&]{(void)prepare(find("bind-historical-legacy-discovery"),wrong_binding);});
     assert((prepare(find("verify-native-freeze-capture"),verify).args==
         std::vector<std::string>{"--verify-j1979-freeze-native",capture,report,proof,values["vin"]}));
+    Values history{{"vin",values["vin"]},{"report",report},{"output",proof}};
+    auto history_inv=prepare(find("inspect-can-maintenance-history"),history);
+    assert(!history_inv.physical&&history_inv.confirmation.empty());
+    assert((history_inv.args==std::vector<std::string>{
+        "--inspect-j1979-historical-can-maintenance",values["vin"],report,"-",proof}));
+    history["baseline"]=second;
+    assert((prepare(find("inspect-can-maintenance-history"),history).args==std::vector<std::string>{
+        "--inspect-j1979-historical-can-maintenance",values["vin"],report,second,proof}));
+    history["baseline"]="-";rejects([&]{(void)prepare(find("inspect-can-maintenance-history"),history);});
+    history.erase("baseline");
+    assert((prepare(find("inspect-legacy-maintenance-evidence"),history).args==std::vector<std::string>{
+        "--inspect-j1979-legacy-maintenance",values["vin"],report,"-","-",proof}));
+    history["baseline"]=second;history["intent"]=capture;
+    assert((prepare(find("inspect-legacy-maintenance-evidence"),history).args==std::vector<std::string>{
+        "--inspect-j1979-legacy-maintenance",values["vin"],report,second,capture,proof}));
+    history["intent"]=second;rejects([&]{(void)prepare(find("inspect-legacy-maintenance-evidence"),history);});
+    history["intent"]=capture;history.erase("baseline");
+    assert(prepare(find("inspect-legacy-maintenance-evidence"),history).args[3]=="-");
+    Values raw_discovery{{"protocol","2"},{"raw-response",report},{"raw-probe",second},{"output",proof}};
+    auto raw_inv=prepare(find("replay-legacy-discovery-raw"),raw_discovery);
+    assert((raw_inv.args==std::vector<std::string>{"--inspect-j1979-legacy-discovery","2",report,second,proof}));
+    raw_discovery["raw-probe"]=report;
+    rejects([&]{(void)prepare(find("replay-legacy-discovery-raw"),raw_discovery);});
+    Values compat{{"capture",capture},{"vin",values["vin"]},{"output",proof}};
+    assert((prepare(find("project-cl1-compat"),compat).args==std::vector<std::string>{
+        "--project-j1979-live-native",capture,values["vin"],proof}));
+    assert((prepare(find("csv-cl1-compat"),compat).args==std::vector<std::string>{
+        "--export-j1979-live-native-values-csv",capture,values["vin"],proof}));
+    compat["projection"]=report;
+    assert((prepare(find("verify-cl1-compat"),compat).args==std::vector<std::string>{
+        "--verify-j1979-live-native-projection",capture,values["vin"],report,proof}));
+    compat["projection"]=capture;rejects([&]{(void)prepare(find("verify-cl1-compat"),compat);});
     const auto normative=directory+"/reference.pdf",catalogue=directory+"/catalogue.json";
     for(const auto& path:{normative,catalogue}){std::ofstream file(path);file<<"synthetic fixture";}
     const std::string pin(64,'a');

@@ -216,6 +216,12 @@ const std::vector<Operation>& operations(){
         op("inspect-historical-legacy-discovery","Hors ligne — Découverte legacy historique","Inspecte le rapport sauvegardé, sans ouvrir le port série.","--inspect-j1979-historical-legacy-discovery",{positional(report()),positional(output())}),
         op("bind-historical-legacy-discovery","Hors ligne — Lier découverte legacy et capture","Rapproche la découverte et le scan LSR/1 pour le VIN, le protocole et la source choisis.","--bind-j1979-historical-legacy-discovery",{positional(protocol()),positional(source()),positional(vin()),positional(discovery_report()),positional(capture(false)),positional(output())}),
         op("verify-native-freeze-capture","Hors ligne — Vérifier CF/1 natif","Compare le rapport natif de trames figées à la capture complète.","--verify-j1979-freeze-native",{positional(capture(false)),positional(report()),positional(output()),positional(vin())}),
+        op("inspect-can-maintenance-history","Hors ligne — Maintenance CAN avec preuves historiques","Reconstitue les observations historiques. Baseline séparé facultatif si déjà incorporé au rapport.","--inspect-j1979-historical-can-maintenance",{positional(vin()),positional(report()),positional(baseline()),positional(output())}),
+        op("inspect-legacy-maintenance-evidence","Hors ligne — Maintenance legacy et intention","Rapproche les trois journaux. Un fichier absent ne prouve pas une opération réussie.","--inspect-j1979-legacy-maintenance",{positional(vin()),positional(report()),positional(baseline()),positional(f("intent","Rapport d’intention","",K::input_file,"",false)),positional(output())}),
+        op("replay-legacy-discovery-raw","Hors ligne — Rejouer les octets de découverte legacy","Reconstitue la découverte depuis les fichiers de réponse et ATDPN indépendants.","--inspect-j1979-legacy-discovery",{positional(protocol()),positional(f("raw-response","Réponse brute","",K::input_file)),positional(f("raw-probe","Réponse ATDPN brute","",K::input_file)),positional(output())}),
+        op("project-cl1-compat","Hors ligne — Projection CL/1 historique","Compatibilité du format historique ; la paire CAN est déclarée par la capture et le VIN est fourni indépendamment.","--project-j1979-live-native",{positional(capture(false)),positional(vin()),positional(output())}),
+        op("csv-cl1-compat","Hors ligne — CSV CL/1 historique","Export scalaire compatible ; aucune attestation matérielle.","--export-j1979-live-native-values-csv",{positional(capture(false)),positional(vin()),positional(output())}),
+        op("verify-cl1-compat","Hors ligne — Vérifier projection CL/1 historique","Rejoue la capture et compare le rapport scalaire ; la paire CAN provient de la capture.","--verify-j1979-live-native-projection",{positional(capture(false)),positional(vin()),positional(projection()),positional(output())}),
         op("inspect-native-live","Hors ligne — Lire CL/1","Reconstruit un rapport de campagne USB live depuis sa capture.","--inspect-j1979-live-native",{positional(capture(false)),positional(vin()),positional(output())}),
         op("project-cl1","Hors ligne — Projection numérique CL/1","Interprète les mesures USB depuis la capture originale.","project-cl1-live",{capture(false),tx(),rx(),vin(),output()}),
         op("csv-cl1","Hors ligne — CSV CL/1","Exporte les mesures USB et les données absentes.","export-cl1-live-csv",{capture(false),tx(),rx(),vin(),output()}),
@@ -309,7 +315,17 @@ Invocation prepare(const Operation& supplied,const Values& values){
             if(value=="true")invocation.args.push_back(field.flag);
             continue;
         }
-        if(value.empty()){require(!field.required,"Champ requis : "+field.label);continue;}
+        if(value.empty()){
+            require(!field.required,"Champ requis : "+field.label);
+            // The legacy evidence CLI uses an explicit absence sentinel for
+            // optional positional baseline/intent arguments. Only these two
+            // operations may generate it, never unchecked user input.
+            if(field.flag.empty()&&
+                ((op.id=="inspect-can-maintenance-history"&&field.key=="baseline")||
+                 (op.id=="inspect-legacy-maintenance-evidence"&&(field.key=="baseline"||field.key=="intent"))))
+                invocation.args.emplace_back("-");
+            continue;
+        }
         require(clean(value),"Valeur invalide : "+field.label);
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
