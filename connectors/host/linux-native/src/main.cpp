@@ -3210,6 +3210,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native export-raw-live-csv --scj SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --output RAW.csv\n"
         "  camarodiag-native verify-raw-live-csv --ecp SESSION.ecp --profile 6 --tx 7E0 --rx 7E8 --vin VIN --csv RAW.csv --output PROOF.json\n"
         "  camarodiag-native export-live-evidence-csv --ecp SESSION.ecp --profile 6 --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
+        "  camarodiag-native verify-live-evidence-csv --scj SESSION.scj --csv SAMPLES.csv --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "  camarodiag-native verify-live-evidence --scj SESSION.scj --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "    Select exactly one of --scj, --ecp, --cl1, --report; --profile is required only for ECP.\n"
         "  camarodiag-native project-cl1-live --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
@@ -3650,6 +3651,7 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
     using namespace cd::network::history;
     const bool verify=command=="verify-live-evidence";
     const bool csv=command=="export-live-evidence-csv";
+    const bool csv_verify=command=="verify-live-evidence-csv";
     const bool raw=command=="export-raw-live-csv"||command=="verify-raw-live-csv";
     const bool raw_verify=command=="verify-raw-live-csv";
     const char *source=nullptr,*target=nullptr,*saved=nullptr,*vin=nullptr,*tx=nullptr,*rx=nullptr,*profile=nullptr;
@@ -3668,7 +3670,7 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
         }
         const char** slot=nullptr;
         if(key=="--output")slot=&target;
-        else if((key=="--projection"&&verify)||(key=="--csv"&&raw_verify))slot=&saved;
+        else if((key=="--projection"&&verify)||(key=="--csv"&&(raw_verify||csv_verify)))slot=&saved;
         else if(key=="--tx")slot=&tx;
         else if(key=="--rx")slot=&rx;
         else if(key=="--vin")slot=&vin;
@@ -3678,7 +3680,7 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
     }
     uint32_t t=0,r=0,p=0;
     if(!source||!target||!vin||!tx||!rx||!cf1_valid_vin(vin)||!hex_uint32(tx,&t)||
-        !hex_uint32(rx,&r)||!j1979_can_physical_pair(t,r)||((verify||raw_verify)&&!saved)||
+        !hex_uint32(rx,&r)||!j1979_can_physical_pair(t,r)||((verify||raw_verify||csv_verify)&&!saved)||
         (raw&&kind!=LiveEvidenceKind::socket_journal&&kind!=LiveEvidenceKind::elm_campaign)||
         ((kind==LiveEvidenceKind::elm_campaign)!=bool(profile))||
         (profile&&(!decimal_uint32(profile,&p)||p<6||p>9)))
@@ -3715,7 +3717,15 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
         if(result.source_sha256!=original.digest)return error("Live evidence digest differs");
         std::string bytes;
         bool consistent=true;
-        if(verify){
+        if(csv_verify){
+            if(!load_regular(saved,maximum,&candidate)||!separate(&original,&candidate))
+                return error("Distinct bounded saved numeric CSV required");
+            const auto proof=verify_live_evidence_csv(result,
+                {reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length});
+            consistent=proof.at("consistent").boolean();
+            bytes=cd::json::serialize(proof)+"\n";
+            if(!recheck_input(saved,maximum,candidate))return error("Saved numeric CSV changed");
+        }else if(verify){
             if(!load_regular(saved,maximum,&candidate)||!separate(&original,&candidate))
                 return error("Distinct bounded saved projection required");
             const auto document=cd::json::parse_report(
@@ -3729,7 +3739,7 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
         }
         if(!recheck_input(source,maximum,original))return error("Original live evidence changed");
         if(!atomic_create(target,bytes.data(),bytes.size()))return error("New live evidence destination unavailable");
-        return consistent&&result.projection.complete?0:2;
+        return !consistent?2:result.projection.complete?0:csv_verify?7:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 
@@ -3940,7 +3950,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true,true);
     if(argc>=2&&(!strcmp(argv[1],"project-live-evidence")||!strcmp(argv[1],"export-live-evidence-csv")||
-        !strcmp(argv[1],"verify-live-evidence")||!strcmp(argv[1],"export-raw-live-csv")||
+        !strcmp(argv[1],"verify-live-evidence")||!strcmp(argv[1],"verify-live-evidence-csv")||!strcmp(argv[1],"export-raw-live-csv")||
         !strcmp(argv[1],"verify-raw-live-csv")))return live_evidence_cli(argc,argv,argv[1]);
     if(argc>=2&&!strcmp(argv[1],"compare-native-live"))return compare_native_live_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"compare-live"))return compare_live_compat_cli(argc,argv);

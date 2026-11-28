@@ -87,14 +87,14 @@ Field optional_evidence(std::string key,std::string label,std::string flag){
     return f(std::move(key),std::move(label),std::move(flag),K::input_file,"",false);
 }
 Field optional_profile(){auto field=profile();field.required=false;field.placeholder.clear();return field;}
-std::vector<Field> evidence_fields(bool verify){
+std::vector<Field> evidence_fields(bool verify,bool csv=false){
     std::vector<Field> fields{
         optional_evidence("scj","Journal SocketCAN SCJ","--scj"),
         optional_evidence("ecp","Capture ELM ECP","--ecp"),
         optional_cl1("cl1","Capture USB CL/1"),
         optional_report("report","Rapport brut sans journal"),
         optional_profile(),tx(),rx(),vin()};
-    if(verify)fields.push_back(projection());
+    if(verify)fields.push_back(csv?f("csv","CSV numérique sauvegardé","--csv",K::input_file):projection());
     fields.push_back(output());return fields;
 }
 Field baseline(){return f("baseline","Rapport avant maintenance","--baseline",K::input_file,"",false);}
@@ -193,6 +193,7 @@ const std::vector<Operation>& operations(){
         op("project-live-evidence","Hors ligne — Projection depuis la preuve originale","Rejoue SCJ, ECP ou CL/1 et lie le rapport à la source.","project-live-evidence",evidence_fields(false)),
         op("csv-raw-live","Hors ligne — Export brut CAN/ELM","Rejoue un journal SCJ ou ECP en mode brut, sans interprétation.","export-raw-live-csv",{optional_evidence("scj","Journal SocketCAN SCJ","--scj"),optional_evidence("ecp","Capture ELM ECP","--ecp"),optional_profile(),tx(),rx(),vin(),output()}),
         op("verify-raw-live","Hors ligne — Vérifier CSV brut CAN/ELM","Compare les octets du CSV avec un nouveau rejeu du journal original.","verify-raw-live-csv",{optional_evidence("scj","Journal SocketCAN SCJ","--scj"),optional_evidence("ecp","Capture ELM ECP","--ecp"),optional_profile(),tx(),rx(),vin(),f("csv","CSV brut sauvegardé","--csv",K::input_file),output()}),
+        op("verify-live-evidence-csv","Hors ligne — Vérifier CSV numérique","Rejoue la preuve originale et vérifie les octets du CSV numérique, sans attester le matériel.","verify-live-evidence-csv",evidence_fields(true,true)),
         op("csv-live-evidence","Hors ligne — CSV depuis la preuve originale","Rejoue la campagne avant les mesures numériques.","export-live-evidence-csv",evidence_fields(false)),
         op("verify-live-evidence","Hors ligne — Vérification de preuve numérique","Contrôle le rapport numérique depuis le journal ou la capture.","verify-live-evidence",evidence_fields(true)),
         op("csv-live","Hors ligne — CSV CAN","Export des échantillons et signaux ; données manquantes non remplacées par zéro.","export-native-live-csv",{report(),tx(),rx(),vin(),output()}),
@@ -427,7 +428,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         const bool extended=values.contains("extended")&&values.at("extended")=="true";
         require(extended==(ids.at("tx")>0x7ff),"Adressage 11/29 bits incohérent");
     }
-    if(op.id=="project-live-evidence"||op.id=="csv-live-evidence"||op.id=="verify-live-evidence"||op.id=="csv-raw-live"||op.id=="verify-raw-live"){
+    if(op.id=="project-live-evidence"||op.id=="csv-live-evidence"||op.id=="verify-live-evidence"||op.id=="verify-live-evidence-csv"||op.id=="csv-raw-live"||op.id=="verify-raw-live"){
         unsigned sources=0;bool ecp=false;
         for(const auto* name:{"scj","ecp","cl1","report"}){
             const auto it=values.find(name);

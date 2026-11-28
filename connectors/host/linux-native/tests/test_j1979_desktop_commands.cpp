@@ -238,6 +238,9 @@ int main(){
     rejects([&]{(void)prepare(find("project-live-evidence"),live_evidence);});
     live_evidence.erase("scj");live_evidence["ecp"]=capture;
     assert(prepare(find("project-live-evidence"),live_evidence).args.front()=="project-live-evidence");
+    auto live_csv=live_evidence;live_csv["csv"]=report;
+    assert(prepare(find("verify-live-evidence-csv"),live_csv).args.front()=="verify-live-evidence-csv");
+    live_csv["csv"]=capture;rejects([&]{(void)prepare(find("verify-live-evidence-csv"),live_csv);});
     live_evidence["projection"]=report;
     assert(prepare(find("verify-live-evidence"),live_evidence).args.front()=="verify-live-evidence");
     live_evidence["cl1"]=second;rejects([&]{(void)prepare(find("verify-live-evidence"),live_evidence);});

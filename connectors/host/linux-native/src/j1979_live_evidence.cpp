@@ -92,4 +92,26 @@ json::Value verify_live_evidence(const LiveEvidenceProjection& expected,const js
         {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}
     }};
 }
+json::Value verify_live_evidence_csv(const LiveEvidenceProjection& expected,std::string_view saved){
+    require(!saved.empty()&&saved.size()<=64u*1024u*1024u,"Invalid bounded numeric CSV");
+    require(digest_valid(expected.source_sha256),"Invalid original evidence digest");
+    const auto rebuilt=native_live_csv(expected.projection);
+    const auto digest=cd::socketcampaign::sha256(saved);
+    require(digest!=expected.source_sha256,"Distinct original evidence and CSV required");
+    const bool consistent=saved==rebuilt;
+    const auto& report=expected.projection.report;
+    return Value{Value::Object{
+        {"schema",str("camarodiag-j1979-live-evidence-csv-verification-v1")},
+        {"consistent",flag(consistent)},{"evidence_kind",str(kind_name(expected.kind))},
+        {"source_sha256",str(expected.source_sha256)},{"csv_sha256",str(digest)},
+        {"raw_report_sha256",expected.raw_report_sha256.empty()?Value{}:str(expected.raw_report_sha256)},
+        {"vin",report.at("vin")},{"tx_can_id",report.at("tx_can_id")},{"rx_can_id",report.at("rx_can_id")},
+        {"samples",Value{json::Integer{std::to_string(report.at("samples").array().size())}}},
+        {"numeric_projection_complete",flag(consistent&&expected.projection.complete)},
+        {"transport_recipe_replayed",flag(consistent&&(expected.kind==LiveEvidenceKind::socket_journal||
+            expected.kind==LiveEvidenceKind::elm_campaign))},
+        {"original_capture_replayed",flag(consistent&&expected.kind!=LiveEvidenceKind::report)},
+        {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}
+    }};
+}
 }

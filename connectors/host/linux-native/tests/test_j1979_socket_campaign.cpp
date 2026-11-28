@@ -132,6 +132,16 @@ void complete(bool live,Fake f={}){
         assert(cd::catalogue::projection_csv(cat,exact).find(exact.raw_report_sha256)!=std::string::npos);
         rejects([&]{cd::catalogue::project_can_recording(data,vin,0x7e0,0x7e8,0,cat,std::string(64,'c'),std::string(64,'b'));});
         const auto csv=cd::network::history::native_live_csv(projected.projection);
+        const auto checked_csv=cd::network::history::verify_live_evidence_csv(projected,csv);
+        assert(checked_csv.at("consistent").boolean());
+        assert(checked_csv.at("csv_sha256").string()==sha256(csv));
+        assert(checked_csv.at("original_capture_replayed").boolean());
+        assert(!checked_csv.at("physical_vehicle_verified").boolean());
+        assert(checked_csv.at("numeric_projection_complete").boolean()==projected.projection.complete);
+        const auto edited=cd::network::history::verify_live_evidence_csv(projected,csv+"\n");
+        assert(!edited.at("consistent").boolean()&&!edited.at("numeric_projection_complete").boolean());
+        assert(!edited.at("transport_recipe_replayed").boolean());
+        rejects([&]{(void)cd::network::history::verify_live_evidence_csv(projected,"");});
         assert(csv.find("evidence_kind,source_sha256,raw_report_sha256")!=std::string::npos);
         assert(csv.find(projected.source_sha256)!=std::string::npos&&csv.find(projected.raw_report_sha256)!=std::string::npos);
         assert(csv.find(vin)!=std::string::npos);

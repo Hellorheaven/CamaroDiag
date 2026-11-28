@@ -15,4 +15,6 @@ LiveEvidenceProjection project_live_evidence(LiveEvidenceKind,
     std::span<const std::uint8_t>,Pair,std::string_view vin,unsigned elm_profile=0);
 json::Value verify_live_evidence(const LiveEvidenceProjection&,const json::Value&,
     std::string_view projection_sha256);
+// Verify the exact enriched numerical CSV, not a reparsed spreadsheet.
+json::Value verify_live_evidence_csv(const LiveEvidenceProjection&,std::string_view saved);
 }
