@@ -144,6 +144,7 @@ void csv_line(std::ostringstream& csv,const Value& row,const Value* signal,const
 NativeLiveProjection project_native_live(const json::Value& source,Pair pair,std::string_view vin){
     const auto verified=inspect_native_live(source,pair,vin);
     const auto root=json::parse_report(verified.canonical,64u*1024u*1024u);
+    require(!root.find("raw_recording_only"),"Raw-only recording: use the raw CSV export, not an engineering projection");
     return projection_detail::project_replayed_rows(root,verified,vin);
 }
 NativeLiveProjection projection_detail::project_replayed_rows(const json::Value& root,

@@ -1,6 +1,7 @@
 #include "j1979_elm_can_campaign.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_live_evidence.hpp"
+#include "j1979_live_export.hpp"
 #include "j1979_catalogue_projection.hpp"
 #include <algorithm>
 #include <cassert>
@@ -87,7 +88,16 @@ CampaignCapture acquire(Fake& fake,const CampaignPlan& p,bool want_completed=tru
     using cd::network::history::LiveEvidenceKind;
     const auto encoded=encode_campaign(captured);
     const cd::network::Pair pair{p.target.tx,p.target.rx};
-    if(p.operation==TraceOperation::live){
+    if(p.operation==TraceOperation::live&&p.raw_recording_only){
+        rejects([&]{(void)cd::network::history::project_live_evidence(LiveEvidenceKind::elm_campaign,encoded,pair,vin,p.target.profile);});
+        const auto raw=cd::liveexport::replay_raw(encoded,LiveEvidenceKind::elm_campaign,pair,vin,p.target.profile);
+        assert(raw.completed==want_completed&&raw.report==r.native_report);
+        assert(raw.samples==p.cycles*p.pids.size());
+        assert(raw.csv.find("engine-rpm")==std::string::npos);
+        rejects([&]{(void)cd::liveexport::replay_raw(encoded,LiveEvidenceKind::elm_campaign,pair,vin,0);});
+        rejects([&]{(void)cd::catalogue::project_can_recording(encoded,vin,pair.tx,pair.rx,p.target.profile,
+            test_catalogue(),raw.source_sha256,std::string(64,'b'));});
+    }else if(p.operation==TraceOperation::live){
         const auto projected=cd::network::history::project_live_evidence(LiveEvidenceKind::elm_campaign,encoded,pair,vin,p.target.profile);
         assert(projected.projection.report.at("transport_recipe_replayed").boolean());
         assert(projected.projection.report.at("source_completed").boolean()==want_completed);

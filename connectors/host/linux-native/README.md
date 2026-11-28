@@ -686,3 +686,14 @@ preuve exportée ; 2 indique un refus. Aucune interprétation numérique,
 authentification matérielle ou validation réelle n'est revendiquée.
 L'opération est disponible dans la GUI Linux. Le CSV scalaire portable
 et le CSV enrichi restent des formats distincts.
+
+### Rejeu CSV brut SCJ/1 et ECP/1
+
+Les campagnes CAN/ELM avec `--raw-only` conservent les octets, les délais et les statuts sans requêtes de contexte supplémentaires. Les exports numériques et projections catalogue natifs refusent ces campagnes : un export historique brut n'est pas une mesure d'ingénierie certifiée.
+
+~~~sh
+camarodiag-native export-raw-live-csv --scj session.scj --tx 7E0 --rx 7E8 --vin VIN --output raw.csv
+camarodiag-native verify-raw-live-csv --scj session.scj --tx 7E0 --rx 7E8 --vin VIN --csv raw.csv --output proof.json
+~~~
+
+Pour ELM, remplacer `--scj session.scj` par `--ecp session.ecp --profile 6` (profil réellement utilisé). Les deux opérations sont hors ligne ; la preuve CSV compare exactement les octets. Codes 0 : complet ; 7 : exécution incomplète mais export cohérent ; 2 : refus ou incohérence. Aucun résultat ne certifie une communication physique.

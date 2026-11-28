@@ -217,6 +217,7 @@ int main(){
         assert(j.plan.raw_recording_only&&replay(j).report==result.report);
         const auto offline=cd::liveexport::replay_raw(file.read(),cd::network::history::LiveEvidenceKind::socket_journal,{0x7e0,0x7e8},vin);
         assert(offline.report==result.report&&offline.completed==!timeout&&offline.samples==4);
+        rejects([&]{(void)cd::network::history::project_live_evidence(cd::network::history::LiveEvidenceKind::socket_journal,file.read(),{0x7e0,0x7e8},vin);});
         assert(offline.report_sha256==sha256(result.report)&&offline.source_sha256==sha256(file.read()));
         rejects([&]{(void)cd::liveexport::replay_raw(file.read(),cd::network::history::LiveEvidenceKind::socket_journal,{0x7e1,0x7e9},vin);});
         auto changed=j;changed.plan.raw_recording_only=false;

@@ -321,6 +321,9 @@ int main(void) {
     const auto raw_root=cd::json::parse_report(raw_report);
     assert(raw_root.at("raw_recording_only").boolean()&&raw_root.at("operating_context").null());
     for(const auto& row:raw_root.at("steps").array())assert(row.at("measurement").null());
+    bool refused_numeric=false;
+    try{(void)project(p,r);}catch(const std::invalid_argument&){refused_numeric=true;}
+    assert(refused_numeric);
     rejects(change(raw_report,"\"raw_recording_only\":true","\"raw_recording_only\":false"));
     rejects(change(raw_report,"\"measurement\":null","\"measurement\":{\"number\":123}"));
     j1979_live_free(&r);
