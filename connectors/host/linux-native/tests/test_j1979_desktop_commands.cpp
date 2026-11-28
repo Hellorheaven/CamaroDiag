@@ -323,6 +323,18 @@ int main(){
     assert(!ready.physical&&std::count(ready.args.begin(),ready.args.end(),"--baseline")==0);
     mutation["baseline"]=second;ready=prepare(find("verify-can-mutation"),mutation);
     assert(std::count(ready.args.begin(),ready.args.end(),"--baseline")==1);
+    Values elm_proof{{"profile","6"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
+        {"journal",capture},{"trace",report},{"output",proof}};
+    auto recovered=prepare(find("verify-elm-recovered-trace"),elm_proof);
+    assert(!recovered.physical&&recovered.confirmation.empty());
+    assert((recovered.args==std::vector<std::string>{"--verify-j1979-elm-recovered-trace",
+        "6","7E0","7E8",values["vin"],capture,report,proof}));
+    elm_proof["trace"]=capture;
+    rejects([&]{(void)prepare(find("verify-elm-recovered-trace"),elm_proof);});
+    elm_proof["trace"]=report;elm_proof["profile"]="7";
+    rejects([&]{(void)prepare(find("verify-elm-recovered-trace"),elm_proof);});
+    elm_proof["profile"]="6";elm_proof["output"]=report;
+    rejects([&]{(void)prepare(find("verify-elm-recovered-trace"),elm_proof);});
     Values elm{{"port","/dev/ttyUSB0"},{"profile","6"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
         {"adapter-capture",directory+"/adapter.ecr"},{"adapter",directory+"/adapter.ejr"},{"campaign",directory+"/campaign.ecp"},{"output",proof},{"baud","38400"}};
     ready=prepare(find("elm-scan"),elm);

@@ -24,4 +24,7 @@ public:
 };
 JournalInspection inspect_journal(Bytes,bool allow_prefix);
 Data recover_trace(Bytes);
+// Both complete inputs must independently decode and replay. A matching
+// transcript is an integrity comparison, not authenticity or ECU qualification.
+JournalInspection correlate_recovered_trace(Bytes journal,Bytes independently_saved_trace);
 }

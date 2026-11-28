@@ -2985,6 +2985,38 @@ static int elm_trace_cli(int argc,char** argv,bool correlate,bool journal=false)
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static int elm_journal_trace_cli(int argc,char** argv){
+    if(argc!=9)return error("Independent ELM profile, TX, RX, VIN, sealed EJR/1, ECR/1 and proof required");
+    uint32_t profile=0,tx=0,rx=0;
+    if(!decimal_uint32(argv[2],&profile)||!hex_uint32(argv[3],&tx)||!hex_uint32(argv[4],&rx)||
+        !cf1_valid_vin(argv[5])||!cd::elmcan::Scope{profile,tx,rx}.valid())
+        return error("Invalid independent ELM CAN target");
+    input journal{},trace{};
+    try{
+        if(!load_regular(argv[6],cd::elmcan::journal_max_bytes,&journal)||
+            !load_regular(argv[7],cd::elmcan::trace_max_bytes,&trace)||!separate(&journal,&trace))
+            return error("Distinct bounded EJR/1 and ECR/1 files required");
+        const auto result=cd::elmcan::correlate_recovered_trace(
+            {journal.bytes.get(),journal.length},{trace.bytes.get(),trace.length});
+        if(result.trace.target.profile!=profile||result.trace.target.tx!=tx||
+            result.trace.target.rx!=rx||result.trace.vin!=argv[5])
+            return error("Evidence differs from independently selected target");
+        if(!recheck_input(argv[6],cd::elmcan::journal_max_bytes,journal)||
+            !recheck_input(argv[7],cd::elmcan::trace_max_bytes,trace))
+            return error("Original adapter evidence changed");
+        const auto proof=std::string(R"({"schema":"camarodiag-j1979-ejr-ecr-correlation-v1","transcript_consistent":true,"terminal_present":true,"physical_vehicle_verified":false,"evidence_authenticated":false,"recipe_correlated":false,"permits_programming":false,"permits_automatic_retry":false,"profile":)")+
+            std::to_string(profile)+",\"tx\":"+std::to_string(tx)+",\"rx\":"+std::to_string(rx)+
+            ",\"vin\":\""+argv[5]+"\",\"trace_operation\":"+std::to_string(static_cast<unsigned>(result.trace.operation))+
+            ",\"journal_sha256\":\""+journal.digest+"\",\"trace_sha256\":\""+trace.digest+
+            "\",\"verified_bytes\":"+std::to_string(result.verified_bytes)+
+            ",\"observations\":"+std::to_string(result.trace.rows.size())+
+            ",\"adapter_configuration_replayed\":"+(result.replay.configured?"true":"false")+
+            ",\"terminal_fault\":"+(result.replay.terminal_fault?"true":"false")+"}\n";
+        if(!atomic_create(argv[8],proof.data(),proof.size()))return error("Correlation proof destination unavailable");
+        return result.replay.configured&&!result.replay.terminal_fault?0:2;
+    }catch(const std::exception& e){return error(e.what());}
+}
+
 static int elm_journal_cli(int argc,char** argv,bool recover){
     if(argc!=8)return error("Independent ELM profile, TX, RX, VIN, EJR/1 and destination required");
     uint32_t profile=0,tx=0,rx=0;
@@ -3156,6 +3188,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-elm-campaign PROFILE TX RX VIN CAPTURE.ecp REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-elm-journal PROFILE TX RX VIN TRACE.ejr PROOF.json\n"
         "  camarodiag-native --recover-j1979-elm-journal PROFILE TX RX VIN TRACE.ejr TRACE.ecr\n"
+        "  camarodiag-native --verify-j1979-elm-recovered-trace PROFILE TX RX VIN TRACE.ejr TRACE.ecr PROOF.json\n"
         "  camarodiag-native --inspect-j1979-elm-trace PROFILE TX RX VIN TRACE.ecr PROOF.json\n"
         "  camarodiag-native --verify-j1979-elm-trace PROFILE TX RX VIN TRACE.ecr CAPTURE PROOF.json\n"
         "  camarodiag-native --verify-j1979-elm-journal PROFILE TX RX VIN TRACE.ejr CAPTURE PROOF.json\n"
@@ -4041,6 +4074,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--inspect-j1979-elm-trace"))return elm_trace_cli(argc,argv,false);
     if (argc>=3 && !strcmp(argv[1],"--verify-j1979-elm-trace"))return elm_trace_cli(argc,argv,true);
     if (argc>=3 && !strcmp(argv[1],"--verify-j1979-elm-journal"))return elm_trace_cli(argc,argv,true,true);
+    if (argc>=2 && !strcmp(argv[1],"--verify-j1979-elm-recovered-trace"))return elm_journal_trace_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-can-freeze"))return elm_freeze_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-can"))return elm_can_cli(argc,argv,false);
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-live"))return elm_can_cli(argc,argv,true);

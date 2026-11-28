@@ -715,3 +715,11 @@ Le contrat CSV CL/1 brut est partagé avec Windows. Les deux ponts acceptent les
 Les commandes `--export-j1979-legacy-live-journal-raw-csv PROTOCOL SOURCE VIN SESSION.lj RAW.csv` et `--verify-j1979-legacy-live-journal-raw-csv PROTOCOL SOURCE VIN SESSION.lj RAW.csv PROOF.json` permettent de rejouer directement le journal scellé LJ/1 sans fichier intermédiaire. La preuve lie les empreintes du journal, de la capture reconstruite et du CSV. Une campagne terminée avec échec conserve son export brut et le code 7 ; une incohérence ou un refus retourne 2. Un journal interrompu ne peut pas être promu à un journal scellé.
 
 La commande `verify-live-evidence-csv --scj SESSION.scj --csv SAMPLES.csv --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json` vérifie aussi le CSV numérique enrichi depuis la preuve d'origine. Elle distingue un CSV cohérent mais incomplet (7), un CSV incohérent (2) et une projection complète (0). Le mode brut conserve son propre contrat. Pour ECP fournir le profil ELM, pour CL/1 ou un rapport autonome remplacer `--scj` par `--cl1` ou `--report` ; le rapport autonome ne constitue jamais une preuve de transport.
+
+### Vérification EJR/1 et ECR/1 / EJR/1 and ECR/1 verification
+
+`camarodiag-native --verify-j1979-elm-recovered-trace 6 7E0 7E8 VIN trace.ejr trace.ecr proof.json`
+
+Le journal doit être scellé et la trace ECR/1 conservée dans un fichier distinct. La commande rejoue les deux entrées, compare exactement la trace reconstruite et lie leurs SHA-256, le VIN attendu, le profil, la paire CAN et l'opération. Elle est disponible dans l'interface Linux, hors ligne, sans émission véhicule. Le résultat n'atteste ni l'authenticité, ni la recette physique, ni une autorisation de programmation. Un préfixe interrompu ou un écart est refusé.
+
+The journal must be sealed and the ECR/1 trace stored in a separate file. Both inputs are replayed, the recovered bytes are compared exactly, and the proof binds their SHA-256 digests, expected VIN, profile, CAN pair and operation. The Linux desktop offers this offline command without vehicle traffic. It does not establish authenticity, physical qualification or programming authorization. Interrupted prefixes and mismatches are rejected.

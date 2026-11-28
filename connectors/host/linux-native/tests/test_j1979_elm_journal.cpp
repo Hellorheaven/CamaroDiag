@@ -52,7 +52,21 @@ void roundtrip(){
     journal.finish();
     const auto closed=file.bytes();
     const Trace trace{target,std::string(vin),TraceOperation::scan,session.evidence()};
-    assert(recover_trace(closed)==encode_trace(trace));
+    const auto canonical=encode_trace(trace);
+    assert(recover_trace(closed)==canonical);
+    const auto matched=correlate_recovered_trace(closed,canonical);
+    assert(matched.terminal&&matched.replay.configured&&matched.trace.rows.size()==trace.rows.size());
+    rejects([&]{correlate_recovered_trace(prefix,canonical);});
+    auto changed=trace;
+    changed.vin="2G1FA1RXXR0123456";
+    rejects([&]{correlate_recovered_trace(closed,encode_trace(changed));});
+    changed=trace;changed.operation=TraceOperation::live;
+    rejects([&]{correlate_recovered_trace(closed,encode_trace(changed));});
+    changed=trace;changed.rows.pop_back();
+    rejects([&]{correlate_recovered_trace(closed,encode_trace(changed));});
+    auto damaged_trace=canonical;damaged_trace.back()^=1;
+    rejects([&]{correlate_recovered_trace(closed,damaged_trace);});
+    rejects([&]{correlate_recovered_trace(closed,Bytes(canonical).first(canonical.size()-1));});
     auto verified=inspect_journal(closed,false);
     assert(verified.terminal&&!verified.torn&&verified.verified_bytes==closed.size());
     for(size_t i=header.size();i<closed.size();++i){

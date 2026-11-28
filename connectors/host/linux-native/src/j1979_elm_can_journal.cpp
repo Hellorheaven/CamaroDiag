@@ -131,4 +131,14 @@ Data recover_trace(Bytes b){
     const auto result=inspect_journal(b,false);
     return encode_trace(result.trace);
 }
+JournalInspection correlate_recovered_trace(Bytes journal,Bytes independently_saved_trace){
+    auto inspected=inspect_journal(journal,false);
+    const auto independent=decode_trace(independently_saved_trace);
+    (void)replay_trace(independent);
+    const auto canonical=encode_trace(inspected.trace);
+    require(canonical.size()==independently_saved_trace.size()&&
+        std::equal(canonical.begin(),canonical.end(),independently_saved_trace.begin()),
+        "EJR/1 recovered transcript differs from independent ECR/1");
+    return inspected;
+}
 }
