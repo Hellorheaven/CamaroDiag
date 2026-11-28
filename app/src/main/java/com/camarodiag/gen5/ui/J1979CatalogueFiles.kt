@@ -80,7 +80,7 @@ internal object J1979CatalogueFiles {
     suspend fun prepareVerification(resolver:ContentResolver, inputs:Inputs, candidate:Uri,
                                     vin:String,current:()->Unit,csv:Boolean=false):Prepared {
         require(candidate.scheme=="content"&&candidate !in setOf(inputs.catalogue,inputs.reference,inputs.report))
-        val original=prepare(resolver,inputs,vin,current)
+        val original=prepare(resolver,inputs,vin,current,csv)
         val saved=read(resolver,candidate,J1979CatalogueVerification.MAX_BYTES,current)
         val proof=J1979CatalogueVerification.verify(original.result,saved,vin,csv)
         val candidateSha=J1979DocumentedCatalogue.sha(saved)

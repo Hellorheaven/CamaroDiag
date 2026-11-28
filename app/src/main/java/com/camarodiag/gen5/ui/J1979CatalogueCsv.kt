@@ -27,14 +27,17 @@ internal object J1979CatalogueCsv {
         else->error("Invalid projection integer")
     }
     private fun exact(v:Any?,signed:Boolean):String? {
-        val s=v as? String ?: return null
+        if(v==null)return null
+        val s=v as? String ?: error("Exact integer must be a string")
         require(s.matches(if(signed)Regex("-?(0|[1-9][0-9]*)")else Regex("0|[1-9][0-9]*")))
         require(s.length<=256)
         return s
     }
     private fun quote(s:String?,safeText:Boolean=false):String {
         if(s==null)return ""
-        val clean=if(safeText&&s.trimStart().firstOrNull() in listOf('=','+','-','@','\t','\r'))"'"+s else s
+        val dangerous=s.firstOrNull() in listOf('\t','\r','\n') ||
+            s.trimStart().firstOrNull() in listOf('=','+','-','@')
+        val clean=if(safeText&&dangerous)"'"+s else s
         return "\""+clean.replace("\"","\"\"")+"\""
     }
     fun encode(result:J1979CatalogueProjection.Result):ByteArray {
@@ -42,6 +45,7 @@ internal object J1979CatalogueCsv {
         require(root["physical_vehicle_verified"]==false&&root["normative_compliance_verified"]==false)
         val vin=root["declared_vin"] as String
         require(J1979CatalogueProjection.validVin(vin))
+        require(listOf(result.reportSha,result.catalogueSha,result.referenceSha).all { it.matches(Regex("[0-9a-f]{64}")) })
         val identity=root["final_identity_verified"]==true
         val scope=obj(root["channel"])
         val transport=scope["kind"] as String

@@ -25,7 +25,8 @@ internal static class ObdJ1979CatalogueCsv
     private static string? Exact(JsonElement value,bool signed)
     {
         var s=Text(value);
-        if(s is null)return null;
+        if(value.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)return null;
+        if(s is null)throw new InvalidDataException("Exact integer must be a string");
         Check(s.Length<=256&&Regex.IsMatch(s,signed?@"\A-?(0|[1-9][0-9]*)\z":@"\A(0|[1-9][0-9]*)\z"),"Invalid exact integer");
         return s;
     }
@@ -34,7 +35,9 @@ internal static class ObdJ1979CatalogueCsv
     private static string Quote(string? s,bool safeText=false)
     {
         if(s is null)return "";
-        if(safeText&&s.TrimStart() is {Length:>0} trimmed&&"=+-@\t\r".Contains(trimmed[0]))s="'"+s;
+        bool dangerous=s.Length>0&&"\t\r\n".Contains(s[0])||
+            s.TrimStart() is {Length:>0} trimmed&&"=+-@".Contains(trimmed[0]);
+        if(safeText&&dangerous)s="'"+s;
         return "\""+s.Replace("\"","\"\"",StringComparison.Ordinal)+"\"";
     }
     internal static byte[] Encode(Dictionary<string,object?> projection)

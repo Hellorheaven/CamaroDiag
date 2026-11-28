@@ -405,8 +405,13 @@ internal static class ObdJ1979CatalogueProjection
         var projection=Build(cat,pin,original,expectedVin);
         Check(Sha(cat)==Hash(catalogue,MaxCatalogueBytes)&&Sha(original)==Hash(source,MaxReportBytes)&&
             Hash(reference,MaxReferenceBytes)==pin,"Projection inputs changed");
+        var encoded=csv?ObdJ1979CatalogueCsv.Encode(projection):Encode(projection);
+        // Encoding can be expensive. Recheck both the inputs and authorization
+        // after it finishes, immediately before publishing the new file.
+        Check(Sha(cat)==Hash(catalogue,MaxCatalogueBytes)&&Sha(original)==Hash(source,MaxReportBytes)&&
+            Hash(reference,MaxReferenceBytes)==pin,"Projection inputs changed during encoding");
         if(current is not null&&!current())throw new OperationCanceledException("Owner authorization changed");
-        WriteNewBytes(output,csv?ObdJ1979CatalogueCsv.Encode(projection):Encode(projection));
+        WriteNewBytes(output,encoded);
         return projection;
     }
     internal static Dictionary<string,object?> VerifyFiles(string cataloguePath,string referencePath,string pin,
