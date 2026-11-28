@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace CamaroDiagConnectors.Windows;
 
@@ -29,6 +31,77 @@ internal static class J1979PortableScalarVerification
                 throw new InvalidDataException("Projection differs from independent CL/1 scalar replay");
         }
         catch(JsonException e){throw new InvalidDataException("Invalid scalar JSON",e);}
+    }
+    private const int MaxCsvBytes=40*1024*1024;
+    private static readonly UTF8Encoding StrictUtf8=new(false,true);
+    private static readonly Regex DecimalCell=new(@"\A-?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\z",
+        RegexOptions.CultureInvariant|RegexOptions.NonBacktracking);
+    private static bool NextRow(string source,ref int position,out string row)
+    {
+        int end=source.IndexOf("\r\n",position,StringComparison.Ordinal);
+        if(end<0){row="";return false;}
+        row=source[position..end];position=end+2;return true;
+    }
+    private static string[] Cells(string line)
+    {
+        var fields=new string[13];int pos=0;
+        for(int field=0;field<fields.Length;field++)
+        {
+            int begin=pos;
+            if(pos<line.Length&&line[pos]=='"')
+            {
+                pos++;bool closed=false;
+                while(pos<line.Length)
+                {
+                    char ch=line[pos++];
+                    if(ch is '\r' or '\n' or '\0')throw new InvalidDataException("Invalid CSV cell");
+                    if(ch!='"')continue;
+                    if(pos<line.Length&&line[pos]=='"'){pos++;continue;}
+                    closed=true;break;
+                }
+                if(!closed)throw new InvalidDataException("Unclosed CSV field");
+            }
+            else while(pos<line.Length&&line[pos]!=',')
+            {
+                if(line[pos++] is '"' or '\r' or '\n' or '\0')throw new InvalidDataException("Invalid CSV cell");
+            }
+            fields[field]=line[begin..pos];
+            if(field+1==fields.Length)
+            {
+                if(pos!=line.Length)throw new InvalidDataException("Extra CSV fields");
+            }
+            else if(pos>=line.Length||line[pos++]!=',')throw new InvalidDataException("Missing CSV fields");
+        }
+        return fields;
+    }
+    private static bool NumericCell(string expected,string actual)
+    {
+        if(expected.Length==0)return actual.Length==0;
+        return actual.Length is >0 and <=128&&DecimalCell.IsMatch(actual)&&
+            double.TryParse(expected,NumberStyles.Float,CultureInfo.InvariantCulture,out double e)&&
+            double.TryParse(actual,NumberStyles.Float,CultureInfo.InvariantCulture,out double a)&&
+            double.IsFinite(e)&&double.IsFinite(a)&&Math.Abs(e-a)<=Math.Max(1e-9,Math.Abs(e)*1e-9);
+    }
+    internal static void VerifyCsv(byte[] expected,byte[] supplied)
+    {
+        if(expected.Length is <=0 or >MaxCsvBytes||supplied.Length is <=0 or >MaxCsvBytes)
+            throw new InvalidDataException("Scalar CSV exceeds byte limit");
+        string canonical,candidate;
+        try{canonical=StrictUtf8.GetString(expected);candidate=StrictUtf8.GetString(supplied);}
+        catch(DecoderFallbackException e){throw new InvalidDataException("Invalid CSV UTF-8",e);}
+        int a=0,b=0;
+        if(!NextRow(canonical,ref a,out string header)||!NextRow(candidate,ref b,out string savedHeader)||header!=savedHeader)
+            throw new InvalidDataException("Scalar CSV header differs");
+        while(a<canonical.Length)
+        {
+            if(!NextRow(canonical,ref a,out string expectedRow)||!NextRow(candidate,ref b,out string suppliedRow))
+                throw new InvalidDataException("Scalar CSV truncated");
+            string[] wanted=Cells(expectedRow),actual=Cells(suppliedRow);
+            for(int i=0;i<wanted.Length;i++)
+                if(!(i==6?NumericCell(wanted[i],actual[i]):wanted[i]==actual[i]))
+                    throw new InvalidDataException("Scalar CSV differs from independent CL/1 replay");
+        }
+        if(b!=candidate.Length)throw new InvalidDataException("Extra CSV rows");
     }
     private static bool Same(JsonElement expected,JsonElement actual,string field,ref int nodes)
     {

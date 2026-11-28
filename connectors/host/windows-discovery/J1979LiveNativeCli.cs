@@ -11,7 +11,7 @@ internal static class J1979LiveNativeCli
 {
     internal const string CaptureCommand="--j1979-live-native",InspectCommand="--inspect-j1979-live-native",CsvCommand="--export-j1979-live-native-csv",PrefixCommand="--inspect-j1979-live-prefix";
     internal const string ScalarCommand="--project-j1979-live-native",ScalarCsvCommand="--export-j1979-live-native-values-csv";
-    internal const string VerifyScalarCommand="--verify-j1979-live-native-projection";
+    internal const string VerifyScalarCommand="--verify-j1979-live-native-projection",VerifyScalarCsvCommand="--verify-j1979-live-native-values-csv";
     internal const string RawCsvCommand="--export-j1979-live-native-raw-csv",VerifyRawCsvCommand="--verify-j1979-live-native-raw-csv";
     internal sealed record RawVerification(bool Consistent,bool ExecutionCompleted,int Samples,string CaptureSha256,string CsvSha256);
     private const int MaximumRawCsvBytes=40*1024*1024;
@@ -273,7 +273,7 @@ internal static class J1979LiveNativeCli
         return JsonSerializer.SerializeToUtf8Bytes(fields,options);
     }
 
-    internal static J1979LiveScalarProjection.Projection VerifyScalar(string source,string vin,string projectionPath,string? proofPath=null,Func<bool>? current=null)
+    internal static J1979LiveScalarProjection.Projection VerifyScalar(string source,string vin,string projectionPath,string? proofPath=null,Func<bool>? current=null,bool csv=false)
     {
         if(!J1979LiveNative.ValidVin(vin)||
             Path.GetFullPath(source).Equals(Path.GetFullPath(projectionPath),StringComparison.OrdinalIgnoreCase))
@@ -293,11 +293,12 @@ internal static class J1979LiveNativeCli
 
         var (replay,digest)=ReplayPersisted(capture);
         var projection=J1979LiveScalarProjection.Project(replay,vin);
-        byte[] expected=EncodeScalarJson(projection,digest);
+        byte[] expected=csv?J1979LiveScalarProjection.Csv(projection,digest):EncodeScalarJson(projection,digest);
         byte[] supplied=new byte[(int)candidate.Length];
         candidate.ReadExactly(supplied);
         if(candidate.ReadByte()!=-1)throw new InvalidDataException("Projection changed during verification");
-        J1979PortableScalarVerification.Verify(expected,supplied);
+        if(csv)J1979PortableScalarVerification.VerifyCsv(expected,supplied);
+        else J1979PortableScalarVerification.Verify(expected,supplied);
         byte[] candidateDigest=SHA256.HashData(supplied);
         candidate.Position=0;
         if(!CryptographicOperations.FixedTimeEquals(candidateDigest,SHA256.HashData(candidate)))
@@ -309,7 +310,7 @@ internal static class J1979LiveNativeCli
         if(proofPath is not null)
         {
             byte[] proof=JsonSerializer.SerializeToUtf8Bytes(new{
-                schema="camarodiag-j1979-cl1-projection-verification-v1",consistent=true,
+                schema=csv?"camarodiag-j1979-cl1-scalar-csv-verification-v1":"camarodiag-j1979-cl1-projection-verification-v1",consistent=true,
                 capture_sha256=digest,projection_sha256=Convert.ToHexString(candidateDigest).ToLowerInvariant(),
                 numeric_projection_complete=projection.NumericProjectionComplete,
                 physical_vehicle_verified=false,authenticated=false,permits_programming=false
@@ -358,11 +359,11 @@ internal static class J1979LiveNativeCli
                 Console.WriteLine(JsonSerializer.Serialize(result));
                 return !result.Consistent?2:result.ExecutionCompleted?0:7;
             }
-            if(args[0]==VerifyScalarCommand)
+            if(args[0] is VerifyScalarCommand or VerifyScalarCsvCommand)
             {
                 if(args.Length is not (4 or 5))throw new ArgumentException(
-                    "Expected CL/1 source, independent VIN, portable JSON projection and optional new proof");
-                var projection=VerifyScalar(args[1],args[2],args[3],args.Length==5?args[4]:null);
+                    "Expected CL/1 source, independent VIN, portable JSON/CSV projection and optional new proof");
+                var projection=VerifyScalar(args[1],args[2],args[3],args.Length==5?args[4]:null,csv:args[0]==VerifyScalarCsvCommand);
                 Console.WriteLine(JsonSerializer.Serialize(new{
                     projection_verified=true,projection.IdentityRechecked,projection.NumericProjectionComplete}));
                 return projection.NumericProjectionComplete?0:7;

@@ -260,4 +260,5 @@
   <data name="NativeMaintenanceVerify" xml:space="preserve"><value>Vérifier le rapport de journal CM/1</value></data>
   <data name="NativeMaintenancePrefixVerify" xml:space="preserve"><value>Vérifier le rapport CM/1 interrompu</value></data>
   <data name="NativeMaintenanceVerified" xml:space="preserve"><value>Rapport cohérent avec le rejeu indépendant du journal.</value></data>
+  <data name="LiveNativeScalarCsvVerify" xml:space="preserve"><value>Vérifier CSV scalaire</value></data>
 </root>

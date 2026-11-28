@@ -113,6 +113,16 @@ internal static class J1979LiveNativeSelfTests
                     root.GetProperty("projection_sha256").GetString()==
                     Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(report))).ToLowerInvariant(),"portable proof scope");
             }
+            string csv=Path.Combine(directory.FullName,"values.csv");
+            J1979LiveNativeCli.ExportScalar(source,Vin,csv,csv:true);
+            var csvOriginal=File.ReadAllText(csv);
+            Check(J1979LiveNativeCli.VerifyScalar(source,Vin,csv,csv:true).NumericProjectionComplete,"scalar CSV replay");
+            File.WriteAllText(csv,csvOriginal.Replace(",40,",",4.0000000000000000e+01,"));
+            Check(J1979LiveNativeCli.VerifyScalar(source,Vin,csv,csv:true).NumericProjectionComplete,"cross-host decimal");
+            File.WriteAllText(csv,csvOriginal.Replace(",40,",",41,"));
+            bool csvRejected=false;
+            try{J1979LiveNativeCli.VerifyScalar(source,Vin,csv,csv:true);}catch(InvalidDataException){csvRejected=true;}
+            Check(csvRejected,"modified scalar CSV rejected");
             bool collision=false;
             try{J1979LiveNativeCli.VerifyScalar(source,Vin,report,proof);}
             catch(IOException){collision=true;}

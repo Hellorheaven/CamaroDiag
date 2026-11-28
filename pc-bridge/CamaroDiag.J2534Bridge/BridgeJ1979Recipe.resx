@@ -260,4 +260,5 @@
   <data name="NativeMaintenanceVerify" xml:space="preserve"><value>Verify CM/1 journal report</value></data>
   <data name="NativeMaintenancePrefixVerify" xml:space="preserve"><value>Verify interrupted CM/1 report</value></data>
   <data name="NativeMaintenanceVerified" xml:space="preserve"><value>Report matches independently replayed journal.</value></data>
+  <data name="LiveNativeScalarCsvVerify" xml:space="preserve"><value>Verify scalar CSV</value></data>
 </root>
