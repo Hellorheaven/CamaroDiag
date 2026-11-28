@@ -2281,10 +2281,11 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
             cd::catalogue::project_cl1(raw,vin,parsed,capture.digest,catalogue.digest);
         const auto canonical=csv?cd::catalogue::projection_csv(parsed,projected):cd::catalogue::report(parsed,projected);
         if(verify){
-            if(!load_regular(output,cd::catalogue::max_projection,&stored)||!separate(&stored,&capture)||
+            const auto projection_limit=csv?cd::catalogue::max_catalogue_csv:cd::catalogue::max_projection;
+            if(!load_regular(output,projection_limit,&stored)||!separate(&stored,&capture)||
                 !separate(&stored,&catalogue)||!ref.separate_from(stored)||stored.length!=canonical.size()||
                 memcmp(stored.bytes.get(),canonical.data(),canonical.size())||
-                !recheck_input(output,cd::catalogue::max_projection,stored))
+                !recheck_input(output,projection_limit,stored))
                 return error("Stored projection differs from independently replayed canonical native report");
         }
         if(!recheck_input(catalogue_path,cd::catalogue::max_catalogue,catalogue)||

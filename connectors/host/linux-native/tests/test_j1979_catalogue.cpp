@@ -196,6 +196,27 @@ void replay_projection(){
     assert(unavailable.find("\"2000\",\"1\"")==std::string::npos);
     auto fake=withheld;fake.rows[0].signals=p.rows[0].signals;
     rejects([&]{projection_csv(c,fake);});
+    // A Unicode-space-prefixed formula is text, but a negative rational
+    // remains an exact numeric value without the protective apostrophe.
+    auto labels=p;
+    auto& sig=labels.rows[0].signals[0];
+    sig.reference="\xc2\xa0-1";
+    sig.value->numerator="-2000";
+    const auto protected_csv=projection_csv(c,labels);
+    assert(protected_csv.find("\"'\xc2\xa0-1\"")!=std::string::npos);
+    assert(protected_csv.find("\"-2000\",\"1\"")!=std::string::npos);
+    auto bad=labels;bad.rows[0].signals[0].value->denominator="0";
+    rejects([&]{projection_csv(c,bad);});
+    bad=labels;bad.rows[0].signals[0].raw="=1+1";
+    rejects([&]{projection_csv(c,bad);});
+    bad=labels;bad.rows[0].signals[0].raw="001";
+    rejects([&]{projection_csv(c,bad);});
+    bad=labels;bad.vin="bad";
+    rejects([&]{projection_csv(c,bad);});
+    bad=labels;bad.reconstructed_capture_sha256="bad";
+    rejects([&]{projection_csv(c,bad);});
+    bad=labels;bad.transport_recording_kind="SCJ/1";
+    rejects([&]{projection_csv(c,bad);});
     auto damaged=capture;damaged.back()^=1;
     rejects([&]{project_llr1(damaged,vin,2,0x10,c,source,catalogue_sha);});
     plan.raw_only=false;

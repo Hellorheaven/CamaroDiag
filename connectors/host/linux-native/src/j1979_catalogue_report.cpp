@@ -148,13 +148,34 @@ std::string report(const Catalogue& c,const Projection& p){
 }
 
 namespace {
+// Some spreadsheet importers trim Unicode spaces before classifying a cell.
+bool formula_label(std::string_view value){
+    if(value.empty())return false;
+    if(value.front()=='\t'||value.front()=='\r'||value.front()=='\n')return true;
+    constexpr std::array<std::string_view,18> unicode_spaces{
+        "\xc2\xa0","\xe1\x9a\x80","\xe2\x80\x80","\xe2\x80\x81","\xe2\x80\x82",
+        "\xe2\x80\x83","\xe2\x80\x84","\xe2\x80\x85","\xe2\x80\x86","\xe2\x80\x87",
+        "\xe2\x80\x88","\xe2\x80\x89","\xe2\x80\x8a","\xe2\x80\xa8","\xe2\x80\xa9",
+        "\xe2\x80\xaf","\xe2\x81\x9f","\xe3\x80\x80"};
+    while(!value.empty()){
+        const auto c=static_cast<unsigned char>(value.front());
+        if(c<=0x20||c==0x7f){value.remove_prefix(1);continue;}
+        const auto space=std::find_if(unicode_spaces.begin(),unicode_spaces.end(),
+            [&](auto prefix){return value.starts_with(prefix);});
+        if(space==unicode_spaces.end())break;
+        value.remove_prefix(space->size());
+    }
+    return !value.empty()&&std::string_view("=+-@").find(value.front())!=std::string_view::npos;
+}
+bool exact_integer(std::string_view value,bool signed_value){
+    if(value.empty()||value.size()>256)return false;
+    if(signed_value&&value.front()=='-')value.remove_prefix(1);
+    if(value.empty()||(value.size()>1&&value.front()=='0'))return false;
+    return std::all_of(value.begin(),value.end(),[](char c){return c>='0'&&c<='9';});
+}
 void csv_text(std::ostream& out,std::string_view value,bool safe_label=false){
     out<<'"';
-    if(safe_label&&!value.empty()){
-        const auto first=value.find_first_not_of(" \t\r\n\v\f");
-        if(value.front()=='\t'||value.front()=='\r'||value.front()=='\n'||
-            (first!=std::string_view::npos&&std::string_view("=+-@").find(value[first])!=std::string_view::npos))out<<'\'';
-    }
+    if(safe_label&&formula_label(value))out<<'\'';
     for(char c:value){if(c=='"')out<<'"';out<<c;}
     out<<'"';
 }
@@ -167,7 +188,13 @@ std::string bytes_hex(Bytes b){
 }
 std::string projection_csv(const Catalogue& c,const Projection& p){
     if(c.mode!=p.mode||!valid_digest(p.catalogue_sha256)||!valid_digest(p.source_sha256)||
-        !valid_digest(c.reference_sha256))throw std::invalid_argument("Projection provenance mismatch");
+        !valid_digest(c.reference_sha256)||p.vin.size()!=17||
+        !std::all_of(p.vin.begin(),p.vin.end(),[](char c){
+            return std::string_view("ABCDEFGHJKLMNPRSTUVWXYZ0123456789").find(c)!=std::string_view::npos;
+        })||(!p.reconstructed_capture_sha256.empty()&&(!valid_digest(p.reconstructed_capture_sha256)||
+            p.transport!=Transport::legacy||p.mode!=Mode::live)))
+        throw std::invalid_argument("Projection provenance mismatch");
+    if(p.rows.size()>100000)throw std::invalid_argument("Catalogue CSV row limit");
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"pid_hex,frame,step_index,cycle,elapsed_ms,source_status,response_hex,projection_status,"
         "definition_reference,signal_name,unit,signal_reference,signal_status,raw,enumeration,numerator,denominator,"
@@ -175,21 +202,31 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
         "source_completed,final_identity_verified,normative_compliance_verified,physical_vehicle_verified";
     if(!p.reconstructed_capture_sha256.empty())o<<",source_journal_sha256,reconstructed_capture_sha256,journal_terminal_verified";
     if(!p.transport_recording_kind.empty()){
-        if(!valid_digest(p.raw_report_sha256))throw std::invalid_argument("Missing replay digest");
+        if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
+            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1")||
+            (p.transport_recording_kind=="SCJ/1"?p.elm_profile!=0:(p.elm_profile<6||p.elm_profile>9)))
+            throw std::invalid_argument("Invalid CAN recording provenance");
         o<<",source_recording_kind,raw_report_sha256,transport_recipe_replayed,elm_profile";
     }
     o<<"\r\n";
     for(const auto& row:p.rows){
-        if(!p.identity_rechecked&&!row.signals.empty())throw std::invalid_argument("Unverified identity carries catalogue values");
+        if((!p.identity_rechecked&&!row.signals.empty())||row.signals.size()>128)
+            throw std::invalid_argument("Invalid catalogue signal count or identity");
+        if(!row.pid||row.pid>255||row.pid%32==0||
+            (p.mode==Mode::freeze?(!row.frame||*row.frame>255):row.frame.has_value()))
+            throw std::invalid_argument("Invalid catalogue row scope");
         const auto emit=[&](const SignalResult* signal){
             bool first=true;
             auto next=[&](){if(!first)o<<',';first=false;};
             auto field=[&](std::string_view v){next();csv_text(o,v);};
+            auto exact=[&](std::string_view v,bool signed_value){
+                if(!exact_integer(v,signed_value))throw std::invalid_argument("Invalid exact catalogue integer");
+                field(v);
+            };
             auto label=[&](std::string_view v){next();csv_text(o,v,true);};
             auto integer=[&](unsigned v){next();o<<v;};
             auto blank=[&](){next();};
             const std::array<std::uint8_t,1> pid{static_cast<std::uint8_t>(row.pid)};
-            if(!row.pid||row.pid>255||row.pid%32==0)throw std::invalid_argument("Invalid catalogue row PID");
             field(bytes_hex(pid));
             if(row.frame){integer(*row.frame);integer(row.step_index);blank();blank();}
             else{blank();blank();integer(row.cycle);integer(row.elapsed_ms);}
@@ -197,9 +234,12 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
             label(row.status);if(row.reference.empty())blank();else label(row.reference);
             if(signal){
                 label(signal->name);label(signal->unit);label(signal->reference);label(signal->status);
-                if(signal->raw)field(*signal->raw);else blank();
+                if(signal->raw)exact(*signal->raw,false);else blank();
                 if(signal->enumeration)label(*signal->enumeration);else blank();
-                if(signal->value){field(signal->value->numerator);field(signal->value->denominator);}
+                if(signal->value){
+                    if(signal->value->denominator=="0")throw std::invalid_argument("Zero catalogue denominator");
+                    exact(signal->value->numerator,true);exact(signal->value->denominator,false);
+                }
                 else{blank();blank();}
             }else for(unsigned i=0;i<8;++i)blank();
             field(p.vin);field(p.transport==Transport::can?"CAN":"LEGACY");
@@ -216,7 +256,7 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
                 if(p.elm_profile)integer(p.elm_profile);else blank();
             }
             o<<"\r\n";
-            if(!o||o.tellp()>static_cast<std::streamoff>(32u*1024u*1024u))
+            if(!o||o.tellp()>static_cast<std::streamoff>(max_catalogue_csv))
                 throw std::invalid_argument("Catalogue CSV byte limit");
         };
         if(row.signals.empty())emit(nullptr);

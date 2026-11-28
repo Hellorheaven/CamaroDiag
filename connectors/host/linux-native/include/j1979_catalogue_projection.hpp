@@ -37,5 +37,6 @@ Projection project_can_recording(Bytes,std::string_view vin,std::uint32_t tx,std
 std::string report(const Catalogue&,const Projection&);
 // Exact rational values, no conversion to floating point. One row per
 // signal, or one empty signal row for an uninterpreted source observation.
+constexpr std::size_t max_catalogue_csv=32u*1024u*1024u;
 std::string projection_csv(const Catalogue&,const Projection&);
 }
