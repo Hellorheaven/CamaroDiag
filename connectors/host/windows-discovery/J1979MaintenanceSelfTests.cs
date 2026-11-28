@@ -199,6 +199,46 @@ internal static class J1979MaintenanceSelfTests
             }
         }
     }
+    private static void TornArchive(J1979MaintenanceUsb.Profile profile,byte[][] records)
+    {
+        byte[] hello=[(byte)'C',(byte)'U',5,1,..profile.Encode(),..Nonce];
+        byte[] transcript=[(byte)'R',..hello[4..],..Device];
+        byte[] challenge=[(byte)'C',(byte)'U',5,2,..Device,..HMACSHA256.HashData(Key,transcript)];
+        transcript[0]=(byte)'r';
+        byte[] proof=[(byte)'C',(byte)'U',5,3,..HMACSHA256.HashData(Key,transcript)];
+        byte[] prefix=records.Take(3).SelectMany(x=>x).ToArray();
+        // Test every possible torn byte boundary of the terminal frame.
+        foreach(int length in Enumerable.Range(1,records[3].Length-1))
+        {
+            byte[] raw=[..prefix,..records[3][..length]];
+            foreach(int flags in new[]{6,4,7})
+            {
+                var sim=new Sim(challenge,ArchiveEnvelope(raw,3,flags),hello,proof);
+                using var output=new MemoryStream();
+                var result=new J1979MaintenanceUsb(sim,()=>0).RunArchive(profile,Key,output,()=>true,Nonce);
+                bool valid=flags==6;
+                Check(Equals(result["archive_transfer_verified"],valid)&&
+                    Equals(result["archive_close_receipt_verified"],valid)&&Equals(result["recovery_required"],true),
+                    "torn archive requires exact declaration and recovery");
+                Check(output.ToArray().SequenceEqual(raw)&&sim.Writes==2&&sim.Closed,"torn archive preserves bytes");
+                if(valid)
+                {
+                    var inspected=(Dictionary<string,object?>)result["inspection"]!;
+                    Check(Equals(inspected["prefix_integrity_verified"],true)&&Equals(inspected["terminal_present"],false)&&
+                        Equals(inspected["unverified_trailing_bytes"],length),"torn suffix never becomes a terminal");
+                }
+                else Check(result["inspection"] is null,"contradictory archive denied");
+            }
+        }
+        foreach(byte[] invalid in new[]{prefix,records.SelectMany(x=>x).ToArray()})
+        {
+            var sim=new Sim(challenge,ArchiveEnvelope(invalid,3,6),hello,proof);
+            using var output=new MemoryStream();
+            var result=new J1979MaintenanceUsb(sim,()=>0).RunArchive(profile,Key,output,()=>true,Nonce);
+            Check(Equals(result["archive_transfer_verified"],false)&&Equals(result["recovery_required"],true),
+                "damaged declaration cannot replace a complete frame or empty suffix");
+        }
+    }
     internal static void Run()
     {
         foreach(int operation in new[]{1,2})
@@ -226,6 +266,8 @@ internal static class J1979MaintenanceSelfTests
                 byte[] corrupt=prefix.ToArray();corrupt[^1]^=1;Reject(corrupt,true);Reject([..prefix,(byte)'X'],true);
                 Capture(profile,full,failure==2);
                 Archive(profile,records,failure==2);
+                // Exhaust all boundaries once for each operation.
+                if(failure==0)TornArchive(profile,records);
             }
         }
     }

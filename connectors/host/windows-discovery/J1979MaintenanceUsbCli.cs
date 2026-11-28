@@ -128,7 +128,10 @@ internal static class J1979MaintenanceUsbCli
                 digest=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                 if(Equals(report[archive?"archive_transfer_verified":"journal_transfer_verified"],true))
                 {
-                    var replay=J1979MaintenanceJournal.Inspect(bytes,options.Profile.Vin);
+                    bool damaged=archive&&report["declared_archive"] is Dictionary<string,object?> declaration&&
+                        Equals(declaration["damaged_tail"],true);
+                    var replay=damaged?J1979MaintenanceJournal.InspectPrefix(bytes,options.Profile.Vin):
+                        J1979MaintenanceJournal.Inspect(bytes,options.Profile.Vin);
                     if(JsonSerializer.Serialize(replay)!=JsonSerializer.Serialize(report["inspection"]))
                         throw new InvalidDataException("Persisted CM/1 differs from transfer");
                 }

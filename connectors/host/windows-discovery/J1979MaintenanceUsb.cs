@@ -186,10 +186,15 @@ internal sealed class J1979MaintenanceUsb(J1979UsbCapture.ILink link,Func<long>?
                 BinaryPrimitives.ReadUInt32LittleEndian(trailer.AsSpan(8))==BinaryDiscovery.Crc32(copy.ToArray()),
                 "CU/5 closing receipt missing or inconsistent");
             link.CheckNoBufferedInput();_=Remaining(start,budget,current);
-            var result=J1979MaintenanceJournal.Inspect(copy.ToArray(),profile.Vin);
+            byte[] original=copy.ToArray();
+            // A torn suffix is not a complete record. Only the bounded,
+            // independently validated prefix may be reported as evidence.
+            var result=damaged?J1979MaintenanceJournal.InspectPrefix(original,profile.Vin):
+                J1979MaintenanceJournal.Inspect(original,profile.Vin);
             Require(JsonSerializer.Serialize(result["scope"])==JsonSerializer.Serialize(profile.View())&&
-                Equals(result["terminal_present"],terminal)&&result["records"] is string[] records&&
-                records.Length==head[5]&&(!Equals(result["recovery_required"],true)||recovery),
+                Equals(result["terminal_present"],terminal)&&result[damaged?"verified_records":"records"] is string[] records&&
+                records.Length==head[5]&&(!Equals(result["recovery_required"],true)||recovery)&&
+                (!damaged||result["unverified_trailing_bytes"] is int trailing&&trailing>0),
                 "CM/1 archive differs from declaration");
             inspection=result;
         }
