@@ -6976,7 +6976,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyFunctionalNativeScalar(capture: Uri,report: Uri,
-                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile) {
+                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false) {
         val account=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
         if(capture.scheme!="content"||report.scheme!="content"||capture==report||
@@ -6990,32 +6990,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if(!confirmFunctionalTestOwner(account)||!current())return@launch
             _connectionMessage.value=localizedContext.getString(R.string.j1979_catalogue_working)
             try {
-                val path=withContext(Dispatchers.IO) {
+                val (path,consistent)=withContext(Dispatchers.IO) {
                     val context=getApplication<Application>()
                     val resolver=context.contentResolver
                     val job=currentCoroutineContext()[Job]
                     fun requireCurrent(){check(job?.isActive==true&&current())}
                     val prepared=J1979NativePrefixFiles.prepareScalarVerification(
-                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent)
+                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent,raw)
                     requireCurrent()
-                    CamaroDiagExportStorage.write(context,
-                        "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_"+
+                    val saved=CamaroDiagExportStorage.write(context,
+                        (if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
                             System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
                             requireCurrent()
                             J1979NativePrefixFiles.revalidateScalarVerification(resolver,
-                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent)
+                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent,raw)
                         },verifyStaged={
                             input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)
                         }) { stream -> stream.write(prepared.bytes) }
+                    saved to prepared.consistent
                 }
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    R.string.j1979_scalar_verify_saved)+"\n"+path
+                    if(raw) {
+                        if(consistent)R.string.j1979_raw_csv_verify_saved else R.string.j1979_raw_csv_verify_mismatch
+                    } else R.string.j1979_scalar_verify_saved)+"\n"+path
             }catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    R.string.j1979_scalar_verify_rejected)
+                    if(raw)R.string.j1979_raw_csv_verify_rejected else R.string.j1979_scalar_verify_rejected)
             }
         }
     }

@@ -8,4 +8,11 @@
     <string name="j1979_scalar_verify_scope">Vérification hors ligne uniquement, sans connexion au véhicule ni attestation physique.</string>
     <string name="j1979_scalar_verify_saved">Preuve de vérification scalaire enregistrée.</string>
     <string name="j1979_scalar_verify_rejected">Capture ou rapport refusé : vérifier le VIN et sélectionner les fichiers originaux.</string>
+    <string name="j1979_raw_csv_verify_title">Vérifier le CSV brut CL/1</string>
+    <string name="j1979_raw_csv_verify_report">CSV brut enregistré</string>
+    <string name="j1979_raw_csv_verify_run">Vérifier les octets originaux</string>
+    <string name="j1979_raw_csv_verify_scope">Le rejeu hors ligne compare exactement les octets du CSV, y compris les fins de ligne. Il ne certifie pas la provenance matérielle.</string>
+    <string name="j1979_raw_csv_verify_saved">CSV brut vérifié à partir de la capture originale.</string>
+    <string name="j1979_raw_csv_verify_mismatch">Le CSV brut diffère de la capture originale. Preuve négative enregistrée.</string>
+    <string name="j1979_raw_csv_verify_rejected">Vérification du CSV brut refusée. Vérifier la capture et le VIN indépendant.</string>
 </resources>
