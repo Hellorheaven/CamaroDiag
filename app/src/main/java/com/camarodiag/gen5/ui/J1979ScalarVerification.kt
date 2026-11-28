@@ -88,6 +88,8 @@ internal object J1979ScalarVerification {
         if(actual.length !in 1..128||!decimalCell.matches(actual))return false
         val e=expected.toDoubleOrNull()?:return false
         val a=actual.toDoubleOrNull()?:return false
+        // Reject nonzero mantissas rounded to zero by the host floating parser.
+        if(a==0.0&&actual.takeWhile { it!='e'&&it!='E' }.any { it in '1'..'9' })return false
         return e.isFinite()&&a.isFinite()&&abs(a-e)<=max(1e-9,abs(e)*1e-9)
     }
     internal fun verifyCsv(expected:ByteArray,actual:ByteArray) {

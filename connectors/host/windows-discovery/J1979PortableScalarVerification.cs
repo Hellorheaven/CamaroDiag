@@ -80,7 +80,18 @@ internal static class J1979PortableScalarVerification
         return actual.Length is >0 and <=128&&DecimalCell.IsMatch(actual)&&
             double.TryParse(expected,NumberStyles.Float,CultureInfo.InvariantCulture,out double e)&&
             double.TryParse(actual,NumberStyles.Float,CultureInfo.InvariantCulture,out double a)&&
-            double.IsFinite(e)&&double.IsFinite(a)&&Math.Abs(e-a)<=Math.Max(1e-9,Math.Abs(e)*1e-9);
+            double.IsFinite(e)&&double.IsFinite(a)&&!UnderflowedNonzero(actual,a)&&
+            Math.Abs(e-a)<=Math.Max(1e-9,Math.Abs(e)*1e-9);
+    }
+    private static bool UnderflowedNonzero(string text,double parsed)
+    {
+        if(parsed!=0)return false;
+        foreach(char c in text)
+        {
+            if(c is 'e' or 'E')break;
+            if(c is >='1' and <='9')return true;
+        }
+        return false;
     }
     internal static void VerifyCsv(byte[] expected,byte[] supplied)
     {

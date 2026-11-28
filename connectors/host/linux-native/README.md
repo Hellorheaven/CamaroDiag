@@ -723,3 +723,11 @@ La commande `verify-live-evidence-csv --scj SESSION.scj --csv SAMPLES.csv --tx 7
 Le journal doit être scellé et la trace ECR/1 conservée dans un fichier distinct. La commande rejoue les deux entrées, compare exactement la trace reconstruite et lie leurs SHA-256, le VIN attendu, le profil, la paire CAN et l'opération. Elle est disponible dans l'interface Linux, hors ligne, sans émission véhicule. Le résultat n'atteste ni l'authenticité, ni la recette physique, ni une autorisation de programmation. Un préfixe interrompu ou un écart est refusé.
 
 The journal must be sealed and the ECR/1 trace stored in a separate file. Both inputs are replayed, the recovered bytes are compared exactly, and the proof binds their SHA-256 digests, expected VIN, profile, CAN pair and operation. The Linux desktop offers this offline command without vehicle traffic. It does not establish authenticity, physical qualification or programming authorization. Interrupted prefixes and mismatches are rejected.
+
+### Commande scalaire CSV commune Windows/Linux / Common Windows/Linux scalar CSV command
+
+`camarodiag-native --verify-j1979-live-native-values-csv CAPTURE.cl VIN SCALAR.csv [PROOF.json]`
+
+La commande de compatibilité utilise le VIN indépendant et la paire CAN déclarée par la capture. Pour une paire CAN fournie indépendamment, utiliser `verify-cl1-scalar-csv --capture CAPTURE.cl --csv SCALAR.csv --vin VIN --tx 7E0 --rx 7E8 --output PROOF.json`. Code 0 : projection complète ; 7 : cohérente mais incomplète ; 2 : refus ou incohérence. Les cellules numériques admettent les représentations décimales finies équivalentes ; une valeur non nulle arrondie à zéro par sous-dépassement est refusée.
+
+The compatibility command uses an independently supplied VIN and the CAN pair declared by the capture. The named-option form additionally requires an independently supplied CAN pair. Exit 0 indicates a complete projection, 7 a consistent incomplete projection, and 2 a rejection or mismatch. Nonzero decimal values that underflow to zero are rejected consistently across hosts.

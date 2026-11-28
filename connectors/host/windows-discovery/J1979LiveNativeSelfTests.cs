@@ -123,6 +123,16 @@ internal static class J1979LiveNativeSelfTests
             bool csvRejected=false;
             try{J1979LiveNativeCli.VerifyScalar(source,Vin,csv,csv:true);}catch(InvalidDataException){csvRejected=true;}
             Check(csvRejected,"modified scalar CSV rejected");
+            const string numericHeader="cycle,pid_hex,elapsed_ms,source_status,interpretation,name,number,unit,response_hex,vin,tx_can_id,rx_can_id,capture_sha256\r\n";
+            string zero=numericHeader+"1,0C,10,RAW,DOCUMENTED_SCALAR,\"engine-rpm\",0.0,\"rpm\",410C0000,"+Vin+",7E0,7E8,"+new string('a',64)+"\r\n";
+            J1979PortableScalarVerification.VerifyCsv(Encoding.UTF8.GetBytes(zero),Encoding.UTF8.GetBytes(zero.Replace(",0.0,",",-0.0e+10,")));
+            foreach(string value in new[]{"1e-999","-1e-999","0.001e-999"})
+            {
+                bool rejected=false;
+                try{J1979PortableScalarVerification.VerifyCsv(Encoding.UTF8.GetBytes(zero),Encoding.UTF8.GetBytes(zero.Replace(",0.0,",","+value+",")));}
+                catch(InvalidDataException){rejected=true;}
+                Check(rejected,"nonzero underflow must not masquerade as zero");
+            }
             bool collision=false;
             try{J1979LiveNativeCli.VerifyScalar(source,Vin,report,proof);}
             catch(IOException){collision=true;}

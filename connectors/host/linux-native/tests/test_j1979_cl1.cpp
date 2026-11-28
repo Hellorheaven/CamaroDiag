@@ -216,6 +216,19 @@ int main(void) {
     assert(!verify_cl1_scalar_csv(scalar,changed_csv));
     assert(!verify_cl1_scalar_csv(scalar,portable_csv+"\r\n"));
     assert(!verify_cl1_scalar_csv(scalar,portable_csv.substr(0,portable_csv.size()-1)));
+    auto zero_projection=scalar;
+    sample_portable["number"]=cd::json::Value{cd::json::Integer{"0"}};
+    samples_portable[0]=cd::json::Value{sample_portable};
+    portable["samples"]=cd::json::Value{samples_portable};
+    zero_projection.report=cd::json::Value{portable};
+    const auto zero_csv=cl1_scalar_csv(zero_projection);
+    const auto zero_at=zero_csv.find(",0,");assert(zero_at!=std::string::npos);
+    auto zero_alternate=zero_csv;zero_alternate.replace(zero_at,3,",-0.0e+10,");
+    assert(verify_cl1_scalar_csv(zero_projection,zero_alternate));
+    for(const auto* invalid:{"1e-999","-1e-999","0.001e-999"}){
+        auto bad=zero_csv;bad.replace(zero_at,3,std::string(",")+invalid+",");
+        assert(!verify_cl1_scalar_csv(zero_projection,bad));
+    }
     const std::array runs{projected,projected};
     const std::array hashes{std::string(64,'a'),std::string(64,'b')};
     const auto comparison=compare_native_live(runs,hashes);

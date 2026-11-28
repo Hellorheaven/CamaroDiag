@@ -173,6 +173,8 @@ int main(){
     assert((prepare(find("csv-cl1-compat"),compat).args==std::vector<std::string>{
         "--export-j1979-live-native-values-csv",capture,values["vin"],proof}));
     compat["csv"]=report;
+    assert((prepare(find("verify-cl1-csv-compat"),compat).args==std::vector<std::string>{
+        "--verify-j1979-live-native-values-csv",capture,values["vin"],report,proof}));
     assert((prepare(find("verify-cl1-raw"),compat).args==std::vector<std::string>{
         "--verify-j1979-live-native-raw-csv",capture,values["vin"],report,proof}));
     compat["csv"]=capture;
@@ -270,6 +272,10 @@ int main(){
     usb_numeric["projection"]=report;
     assert(prepare(find("verify-cl1-projection"),usb_numeric).args.front()=="verify-cl1-live-projection");
     usb_numeric.erase("projection");
+    rejects([&]{(void)prepare(find("verify-cl1-scalar-csv"),usb_numeric);});
+    auto scalar_csv=usb_numeric;scalar_csv["csv"]=report;
+    assert(prepare(find("verify-cl1-scalar-csv"),scalar_csv).args.front()=="verify-cl1-scalar-csv");
+    scalar_csv["csv"]=capture;rejects([&]{(void)prepare(find("verify-cl1-scalar-csv"),scalar_csv);});
     assert(prepare(find("project-cl1-scalar"),usb_numeric).args.front()=="project-cl1-scalar");
     assert(prepare(find("csv-cl1-scalar"),usb_numeric).args.front()=="export-cl1-scalar-csv");
     rejects([&]{(void)prepare(find("verify-cl1-scalar"),usb_numeric);});

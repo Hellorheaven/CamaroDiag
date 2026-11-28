@@ -3274,6 +3274,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --project-j1979-live-native CAPTURE.cl VIN SCALAR.json\n"
         "  camarodiag-native --export-j1979-live-native-values-csv CAPTURE.cl VIN SCALAR.csv\n"
         "  camarodiag-native --verify-j1979-live-native-projection CAPTURE.cl VIN SCALAR.json [PROOF.json]\n"
+        "  camarodiag-native --verify-j1979-live-native-values-csv CAPTURE.cl VIN SCALAR.csv [PROOF.json]\n"
         "    Shared offline Windows/Linux CLI: pair replayed from original plan, 0 complete, 7 incomplete, 2 rejected.\n"
         "    Scalar JSON is the portable Android/Windows contract. The enriched native projection is separate.\n"
         "  camarodiag-native export-native-live-csv --report REPORT.json --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
@@ -3545,14 +3546,15 @@ static int cl1_raw_csv_cli(const char* source,const char* vin,const char* output
     }catch(const std::exception& e){return error(e.what());}
 }
 static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
-    const bool verify=op=="--verify-j1979-live-native-projection";
+    const bool verify_csv=op=="--verify-j1979-live-native-values-csv";
+    const bool verify=op=="--verify-j1979-live-native-projection"||verify_csv;
     const bool csv=op=="--export-j1979-live-native-values-csv";
     if((verify&&(argc!=5&&argc!=6))||(!verify&&argc!=5))
         return error("Expected original CL/1 capture, independent VIN, JSON/CSV destination or projection and optional proof");
     const char* source=argv[2];const char* vin=argv[3];const char* target=argv[4];
     if(!cf1_valid_vin(vin)||!*source||!*target)return error("Independent CL/1 VIN and distinct files required");
     try{
-        constexpr std::size_t maximum=64u*1024u*1024u;
+        const std::size_t maximum=(verify_csv?40u:64u)*1024u*1024u;
         input raw{},stored{};
         if(!load_regular(source,CL1_MAX_CAPTURE,&raw))return error("Invalid bounded CL/1 source");
         cl1_result checked{};std::array<char,256> failure{};
@@ -3562,14 +3564,17 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
             {raw.bytes.get(),raw.length},{checked.plan.tx,checked.plan.rx},vin,raw.digest);
         if(verify){
             if(!load_regular(target,maximum,&stored)||!separate(&raw,&stored))
-                return error("Separate original capture and portable JSON report required");
-            const auto candidate=cd::json::parse_report({reinterpret_cast<const char*>(stored.bytes.get()),stored.length},maximum);
-            if(!cd::network::history::verify_cl1_scalar(projected,candidate))
+                return error("Separate original capture and portable JSON or CSV report required");
+            const std::string_view candidate{reinterpret_cast<const char*>(stored.bytes.get()),stored.length};
+            const bool matches=verify_csv?cd::network::history::verify_cl1_scalar_csv(projected,candidate):
+                cd::network::history::verify_cl1_scalar(projected,cd::json::parse_report(candidate,maximum));
+            if(!matches)
                 return error("Portable projection differs from independent CL/1 replay");
             if(!recheck_input(source,CL1_MAX_CAPTURE,raw)||!recheck_input(target,maximum,stored))
                 return error("CL/1 capture or report changed during verification");
-            const auto proof=std::string("{\"schema\":\"camarodiag-j1979-cl1-projection-verification-v1\","
-                "\"consistent\":true,\"capture_sha256\":\"")+raw.digest+"\",\"projection_sha256\":\""+stored.digest+
+            const auto proof=std::string("{\"schema\":\"")+
+                (verify_csv?"camarodiag-j1979-cl1-scalar-csv-verification-v1":"camarodiag-j1979-cl1-projection-verification-v1")+
+                "\",\"consistent\":true,\"capture_sha256\":\""+raw.digest+"\",\"projection_sha256\":\""+stored.digest+
                 "\",\"numeric_projection_complete\":"+(projected.complete?"true":"false")+
                 ",\"physical_vehicle_verified\":false,\"authenticated\":false,\"permits_programming\":false}\n";
             if(argc==6&&!atomic_create(argv[5],proof.data(),proof.size()))return error("New proof destination unavailable");
@@ -3617,7 +3622,7 @@ static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
         return n;
     };
     try{
-        constexpr std::size_t max_report=64u*1024u*1024u;
+        const std::size_t max_report=(verify_csv?40u:64u)*1024u*1024u;
         input raw{},stored{};
         if(!load_regular(capture,CL1_MAX_CAPTURE,&raw))return error("Invalid bounded CL/1 capture");
         const cd::network::Pair pair{address(tx),address(rx)};
@@ -3641,7 +3646,7 @@ static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
                 "\",\"numeric_projection_complete\":"+(result.complete?"true":"false")+
                 ",\"physical_vehicle_verified\":false,\"authenticated\":false,\"permits_programming\":false}\n";
             if(!atomic_create(output,proof.data(),proof.size()))return error("CL/1 proof destination unavailable");
-            return verify_csv&&!result.complete?7:0;
+            return scalar&&!result.complete?7:0;
         }
         const auto data=csv?(scalar?cd::network::history::cl1_scalar_csv(result):
             cd::network::history::native_live_csv(result)):canonical;
@@ -3990,7 +3995,8 @@ int main(int argc, char **argv) {
     if(argc==5&&(!strcmp(argv[1],"--export-j1979-live-native-raw-csv")||!strcmp(argv[1],"--export-j1979-live-native-csv")))
         return cl1_raw_csv_cli(argv[2],argv[3],argv[4]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-live-native")||
-        !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")))
+        !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")||
+        !strcmp(argv[1],"--verify-j1979-live-native-values-csv")))
         return cl1_scalar_compat_cli(argc,argv,argv[1]);
     if(argc>=2&&(!strcmp(argv[1],"project-cl1-live")||!strcmp(argv[1],"export-cl1-live-csv")||
         !strcmp(argv[1],"verify-cl1-live-projection")||!strcmp(argv[1],"project-cl1-scalar")||
