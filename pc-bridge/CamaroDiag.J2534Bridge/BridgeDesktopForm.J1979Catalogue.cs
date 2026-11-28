@@ -9,17 +9,20 @@ namespace CamaroDiag.J2534Bridge;
 internal sealed partial class BridgeDesktopForm
 {
     private readonly Button functionalProjectCatalogue=Button(J1979RecipeText("CatalogueProject"));
-    private sealed record CatalogueInputs(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output);
+    private readonly Button functionalVerifyCatalogue=Button(J1979RecipeText("CatalogueVerify"));
+    private sealed record CatalogueInputs(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output,string? Projection);
 
-    private CatalogueInputs? ChooseCatalogueProjection()
+    private CatalogueInputs? ChooseCatalogueProjection(bool verify)
     {
-        using var dialog=new Form{Text=J1979RecipeText("CatalogueProject"),StartPosition=FormStartPosition.CenterParent,
-            ClientSize=new Size(700,420),MinimumSize=new Size(600,420),MaximizeBox=false,MinimizeBox=false};
-        using var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=3,RowCount=9};
+        var action=J1979RecipeText(verify?"CatalogueVerify":"CatalogueProject");
+        int extra=verify?1:0;
+        using var dialog=new Form{Text=action,StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(700,420+32*extra),MinimumSize=new Size(600,420+32*extra),MaximizeBox=false,MinimizeBox=false};
+        using var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=3,RowCount=9+extra};
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,15));
-        for(int i=0;i<6;i++)grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
+        for(int i=0;i<6+extra;i++)grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
         TextBox Field(string key,int index,string value="",int maxLength=32767)
@@ -35,7 +38,8 @@ internal sealed partial class BridgeDesktopForm
         var report=Field("CatalogueRawReport",3);
         var vin=Field("LiveVin",4,functionalEvapVin.Text.Trim(),17);
         vin.CharacterCasing=CharacterCasing.Upper;
-        var output=Field("CatalogueOutput",5);
+        var candidate=verify?Field("CatalogueProjectionInput",5):null;
+        var output=Field(verify?"CatalogueProofOutput":"CatalogueOutput",5+extra);
         grid.SetColumnSpan(pin,2);grid.SetColumnSpan(vin,2);
         void Browse(TextBox field,int row,bool isOutput=false,bool any=false)
         {
@@ -45,7 +49,8 @@ internal sealed partial class BridgeDesktopForm
                 if(isOutput)
                 {
                     using var picker=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),
-                        FileName="CamaroDiag_J1979_Catalogue.json",AddExtension=true,DefaultExt="json",OverwritePrompt=true};
+                        FileName=verify?"CamaroDiag_J1979_Catalogue_Verification.json":"CamaroDiag_J1979_Catalogue.json",
+                        AddExtension=true,DefaultExt="json",OverwritePrompt=false};
                     if(picker.ShowDialog(dialog)==DialogResult.OK)field.Text=picker.FileName;
                 }
                 else
@@ -57,31 +62,36 @@ internal sealed partial class BridgeDesktopForm
             };
             grid.Controls.Add(button,2,row);
         }
-        Browse(catalogue,0);Browse(reference,1,any:true);Browse(report,3,any:true);Browse(output,5,true);
-        var note=new Label{Text=J1979RecipeText("CatalogueScope"),Dock=DockStyle.Fill};
-        grid.Controls.Add(note,0,6);grid.SetColumnSpan(note,3);
+        Browse(catalogue,0);Browse(reference,1,any:true);Browse(report,3,any:true);
+        if(candidate is not null)Browse(candidate,5);
+        Browse(output,5+extra,true);
+        var note=new Label{Text=J1979RecipeText(verify?"CatalogueVerifyScope":"CatalogueScope"),Dock=DockStyle.Fill};
+        grid.Controls.Add(note,0,6+extra);grid.SetColumnSpan(note,3);
         var confirm=new CheckBox{Text=J1979RecipeText("CatalogueConfirm"),Dock=DockStyle.Fill};
-        grid.Controls.Add(confirm,0,7);grid.SetColumnSpan(confirm,3);
-        var run=Button(J1979RecipeText("CatalogueProject"));
+        grid.Controls.Add(confirm,0,7+extra);grid.SetColumnSpan(confirm,3);
+        var run=Button(action);
         var cancel=Button(J1979RecipeText("LegacyCancel"));cancel.DialogResult=DialogResult.Cancel;
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill};
-        buttons.Controls.Add(run);buttons.Controls.Add(cancel);grid.Controls.Add(buttons,0,8);grid.SetColumnSpan(buttons,3);
+        buttons.Controls.Add(run);buttons.Controls.Add(cancel);grid.Controls.Add(buttons,0,8+extra);grid.SetColumnSpan(buttons,3);
         CatalogueInputs? Candidate()
         {
             if(!confirm.Checked||!Regex.IsMatch(pin.Text,@"\A[0-9a-f]{64}\z")||
                 !Regex.IsMatch(vin.Text,@"\A[A-HJ-NPR-Z0-9]{17}\z"))return null;
             try
             {
-                var paths=new[]{catalogue.Text,reference.Text,report.Text,output.Text}.Select(Path.GetFullPath).ToArray();
-                if(paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=4||
-                    !paths.Take(3).All(File.Exists)||File.Exists(paths[3])||Directory.Exists(paths[3]))return null;
-                return new(paths[0],paths[1],pin.Text,paths[2],vin.Text,paths[3]);
+                var rawPaths=new[]{catalogue.Text,reference.Text,report.Text,candidate?.Text,output.Text}
+                    .OfType<string>().ToArray();
+                if(rawPaths.Any(string.IsNullOrWhiteSpace))return null;
+                var paths=rawPaths.Select(Path.GetFullPath).ToArray();
+                if(paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=paths.Length||
+                    !paths.Take(paths.Length-1).All(File.Exists)||File.Exists(paths[^1])||Directory.Exists(paths[^1]))return null;
+                return new(paths[0],paths[1],pin.Text,paths[2],vin.Text,paths[^1],verify?paths[3]:null);
             }
             catch(ArgumentException){return null;}
             catch(NotSupportedException){return null;}
         }
         void Refresh()=>run.Enabled=Candidate() is not null;
-        foreach(var field in new[]{catalogue,reference,pin,report,vin,output})
+        foreach(var field in new[]{catalogue,reference,pin,report,vin,output,candidate}.OfType<TextBox>())
             field.TextChanged+=(_,_)=>{confirm.Checked=false;Refresh();};
         confirm.CheckedChanged+=(_,_)=>Refresh();
         CatalogueInputs? selected=null;
@@ -90,26 +100,37 @@ internal sealed partial class BridgeDesktopForm
         return dialog.ShowDialog(this)==DialogResult.OK?selected:null;
     }
 
-    private async Task ProjectWindowsCatalogueAsync()
+    private async Task ProjectWindowsCatalogueAsync(bool verify=false)
     {
         if(functionalCancellation is not null||busy||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
         var expiry=functionalAuthorizedUntil;
-        var options=ChooseCatalogueProjection();
+        var options=ChooseCatalogueProjection(verify);
         if(options is null||DateTimeOffset.UtcNow>=expiry||functionalAuthorizedUntil!=expiry||busy)return;
-        functionalProjectCatalogue.Enabled=false;
+        using var cancellation=new CancellationTokenSource();
+        functionalCancellation=cancellation;busy=true;
+        functionalVerifyCatalogue.Enabled=functionalProjectCatalogue.Enabled=false;
+        functionalRunLive.Enabled=functionalRunNetwork.Enabled=functionalRunNativeUsb.Enabled=
+            functionalRunAll.Enabled=functionalRunJ1979.Enabled=functionalRunEvap.Enabled=
+            functionalRunClear.Enabled=functionalRunLegacy.Enabled=functionalRunLegacyMutation.Enabled=
+            functionalGoogleSignIn.Enabled=functionalExport.Enabled=false;
+        functionalCancel.Enabled=true;
+        bool Current()=>!cancellation.IsCancellationRequested&&DateTimeOffset.UtcNow<expiry&&
+            functionalAuthorizedUntil==expiry;
         // No device or bridge API is touched. The same offline engine is
         // available from the CLI. Do not write a projection after private
         // access has expired or changed while the inputs were being read.
         try
         {
-            var result=await Task.Run(()=>ObdJ1979CatalogueProjection.ProjectFiles(options.Catalogue,options.Reference,
-                options.Pin,options.Report,options.Vin));
-            if(DateTimeOffset.UtcNow>=expiry||functionalAuthorizedUntil!=expiry||IsDisposed)return;
-            ObdJ1979CatalogueProjection.WriteNew(options.Output,result);
+            var result=await Task.Run(()=>options.Projection is null?
+                ObdJ1979CatalogueProjection.PublishFiles(options.Catalogue,options.Reference,options.Pin,
+                    options.Report,options.Vin,options.Output,Current):
+                ObdJ1979CatalogueProjection.VerifyFiles(options.Catalogue,options.Reference,options.Pin,
+                    options.Report,options.Vin,options.Projection,options.Output,Current));
+            if(!Current()||IsDisposed)return;
             var output=new StringBuilder();
-            output.AppendLine(J1979RecipeText("CatalogueSaved"));
+            output.AppendLine(J1979RecipeText(verify?"CatalogueVerified":"CatalogueSaved"));
             output.AppendLine(options.Output);
-            if(result["counts"] is SortedDictionary<string,int> counts)
+            if(result.TryGetValue("counts",out var countValue)&&countValue is SortedDictionary<string,int> counts)
                 foreach(var entry in counts)output.AppendLine(entry.Key+" : "+entry.Value.ToString(CultureInfo.CurrentCulture));
             // Mode 02 frame coverage belongs to the original CF/1 replay;
             // unknown document definitions are not an absence of ECU support.
@@ -132,15 +153,28 @@ internal sealed partial class BridgeDesktopForm
                         unknown,unrequested,inventory));
                 }
             }
-            output.AppendLine(J1979RecipeText("CatalogueScope"));
-            MessageBox.Show(this,output.ToString(),J1979RecipeText("CatalogueProject"),MessageBoxButtons.OK,MessageBoxIcon.Information);
+            output.AppendLine(J1979RecipeText(verify?"CatalogueVerifyScope":"CatalogueScope"));
+            MessageBox.Show(this,output.ToString(),J1979RecipeText(verify?"CatalogueVerify":"CatalogueProject"),MessageBoxButtons.OK,MessageBoxIcon.Information);
         }
+        catch(OperationCanceledException){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("Cancelled");}
         catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
             System.Text.Json.JsonException or FormatException or InvalidOperationException or KeyNotFoundException or OverflowException)
         {
             if(!IsDisposed&&DateTimeOffset.UtcNow<expiry&&functionalAuthorizedUntil==expiry)
                 ShowError(J1979RecipeText("CatalogueRejected")+" ("+e.GetType().Name+")");
         }
-        finally{if(!IsDisposed)functionalProjectCatalogue.Enabled=DateTimeOffset.UtcNow<functionalAuthorizedUntil&&functionalRunLive.Enabled;}
+        finally
+        {
+            functionalCancellation=null;busy=false;
+            if(!IsDisposed&&!Disposing)
+            {
+                functionalCancel.Enabled=false;functionalGoogleSignIn.Enabled=true;
+                functionalRunLive.Enabled=functionalRunNetwork.Enabled=functionalRunNativeUsb.Enabled=
+                    functionalRunAll.Enabled=functionalRunJ1979.Enabled=functionalRunEvap.Enabled=
+                    functionalRunClear.Enabled=functionalRunLegacy.Enabled=functionalRunLegacyMutation.Enabled=
+                    functionalVerifyCatalogue.Enabled=functionalProjectCatalogue.Enabled=
+                    DateTimeOffset.UtcNow<functionalAuthorizedUntil;
+            }
+        }
     }
 }

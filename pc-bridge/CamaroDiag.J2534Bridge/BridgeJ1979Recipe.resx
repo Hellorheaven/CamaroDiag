@@ -247,4 +247,9 @@
   <data name="LiveNativeScalarVerifyConfirm" xml:space="preserve"><value>I independently confirm VIN {0}. Verify these original files offline?</value></data>
   <data name="LiveNativeScalarVerified" xml:space="preserve"><value>Scalar report verified against original capture.</value></data>
   <data name="LiveNativeScalarRejected" xml:space="preserve"><value>Scalar report rejected. Check the original capture and independent VIN.</value></data>
+  <data name="CatalogueVerify" xml:space="preserve"><value>Verify catalogue projection</value></data>
+  <data name="CatalogueProjectionInput" xml:space="preserve"><value>Saved projection JSON</value></data>
+  <data name="CatalogueProofOutput" xml:space="preserve"><value>New verification proof JSON</value></data>
+  <data name="CatalogueVerified" xml:space="preserve"><value>Projection matches the original recording and reference.</value></data>
+  <data name="CatalogueVerifyScope" xml:space="preserve"><value>Offline consistency verification only. No physical provenance, reference authenticity or normative compliance is established.</value></data>
 </root>
