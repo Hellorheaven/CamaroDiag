@@ -41,8 +41,24 @@ LiveJournalProjection project_live_journal(Bytes bytes,Protocol protocol,unsigne
     report.emplace("journal_terminal_verified",flag(true));
     report.emplace("scope_independently_supplied",flag(true));
     out.report=Value{std::move(report)};
-    out.csv=live_csv(replay);
+    out.csv=live_csv(replay);out.raw_only=replay.plan.raw_only;out.samples=replay.samples.size();
+    if(out.raw_only)out.raw_csv=raw_live_csv(replay);
     return out;
+}
+json::Value verify_raw_live_journal_csv(const LiveJournalProjection& expected,std::string_view csv,std::string_view csv_sha256){
+    require(expected.raw_only&&!expected.raw_csv.empty(),"Raw-only legacy journal required");
+    require(digest_ok(csv_sha256)&&digest_ok(expected.journal_sha256)&&digest_ok(expected.capture_sha256)&&
+        csv_sha256!=expected.journal_sha256&&csv_sha256!=expected.capture_sha256,"Distinct legacy evidence digests required");
+    require(csv.size()<=64u*1024u*1024u,"Raw CSV byte limit");
+    const bool consistent=csv==expected.raw_csv;
+    return Value{Value::Object{
+        {"schema",str("camarodiag-j1979-legacy-journal-raw-csv-verification-v1")},
+        {"consistent",flag(consistent)},{"execution_completed",flag(consistent&&expected.completed)},
+        {"journal_sha256",str(expected.journal_sha256)},{"capture_sha256",str(expected.capture_sha256)},
+        {"csv_sha256",str(csv_sha256)},{"samples",Value{json::Integer{std::to_string(expected.samples)}}},
+        {"journal_terminal_verified",flag(true)},{"physical_vehicle_verified",flag(false)},
+        {"authenticated",flag(false)},{"permits_programming",flag(false)}
+    }};
 }
 json::Value verify_live_journal(const LiveJournalProjection& expected,const json::Value& candidate,
     std::string_view report_sha256){

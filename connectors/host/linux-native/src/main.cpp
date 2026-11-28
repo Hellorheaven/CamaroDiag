@@ -2856,8 +2856,10 @@ static int elm_freeze_cli(int argc,char** argv){
 }
 
 static int legacy_live_journal_cli(int argc,char** argv,std::string_view command){
-    const bool verify=command=="--verify-j1979-legacy-live-journal";
-    const bool csv=command=="--export-j1979-legacy-live-journal-csv";
+    const bool raw_verify=command=="--verify-j1979-legacy-live-journal-raw-csv";
+    const bool raw_export=command=="--export-j1979-legacy-live-journal-raw-csv";
+    const bool verify=command=="--verify-j1979-legacy-live-journal"||raw_verify;
+    const bool csv=command=="--export-j1979-legacy-live-journal-csv"||raw_export;
     uint32_t p=0,n=0;
     if(argc!=(verify?8:7)||!decimal_uint32(argv[2],&p)||p<1||p>5||
         strlen(argv[3])!=2||!hex_uint32(argv[3],&n)||!cd::legacy::valid_source(n)||!cf1_valid_vin(argv[4]))
@@ -2874,15 +2876,19 @@ static int legacy_live_journal_cli(int argc,char** argv,std::string_view command
         if(verify){
             if(!load_regular(argv[6],max_report,&candidate)||!separate(&journal,&candidate))
                 return error("Distinct bounded legacy live report required");
-            const auto proof=cd::legacy::verify_live_journal(result,cd::json::parse_report(
-                {reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length},max_report),candidate.digest);
+            const std::string_view supplied(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length);
+            const auto proof=raw_verify?cd::legacy::verify_raw_live_journal_csv(result,supplied,candidate.digest):
+                cd::legacy::verify_live_journal(result,cd::json::parse_report(supplied,max_report),candidate.digest);
             consistent=proof.at("consistent").boolean();
             bytes=cd::json::serialize(proof)+"\n";
             if(!recheck_input(argv[6],max_report,candidate))return error("Legacy live report changed");
-        }else bytes=csv?result.csv:cd::json::serialize(result.report)+"\n";
+        }else{
+            if(raw_export&&!result.raw_only)return error("Original raw-only legacy journal required");
+            bytes=csv?(raw_export?result.raw_csv:result.csv):cd::json::serialize(result.report)+"\n";
+        }
         if(!recheck_input(path,cd::legacy::journal_max_bytes,journal))return error("Legacy live journal changed");
         if(!atomic_create(output,bytes.data(),bytes.size()))return error("Legacy live journal output unavailable");
-        return consistent&&result.completed?0:2;
+        return !consistent?2:result.completed?0:(raw_verify||raw_export)?7:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 
@@ -3182,6 +3188,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --project-j1979-legacy-live-journal 2 10 VIN SESSION.lj NUMERIC.json\n"
         "  camarodiag-native --export-j1979-legacy-live-journal-csv 2 10 VIN SESSION.lj SAMPLES.csv\n"
         "  camarodiag-native --verify-j1979-legacy-live-journal 2 10 VIN SESSION.lj NUMERIC.json PROOF.json\n"
+        "  camarodiag-native --export-j1979-legacy-live-journal-raw-csv 2 10 VIN SESSION.lj RAW.csv\n"
+        "  camarodiag-native --verify-j1979-legacy-live-journal-raw-csv 2 10 VIN SESSION.lj RAW.csv PROOF.json\n"
         "  camarodiag-native --recover-j1979-legacy-journal PROTOCOL SOURCE VIN JOURNAL.lj CAPTURE\n"
         "  camarodiag-native --inspect-j1979-legacy-scan PROTOCOL SOURCE VIN CAPTURE.lsr REPORT.json\n"
         "  camarodiag-native --verify-j1979-legacy-scan PROTOCOL SOURCE VIN CAPTURE.lsr REPORT.json PROOF.json\n"
@@ -3963,7 +3971,8 @@ int main(int argc, char **argv) {
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-legacy-live-journal")||
-        !strcmp(argv[1],"--export-j1979-legacy-live-journal-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal")))
+        !strcmp(argv[1],"--export-j1979-legacy-live-journal-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal")||
+        !strcmp(argv[1],"--export-j1979-legacy-live-journal-raw-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal-raw-csv")))
         return legacy_live_journal_cli(argc,argv,argv[1]);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-journal"))return legacy_journal_cli(argv[2],argv[3],argv[4],argv[5],argv[6],false);
     if (argc==7 && !strcmp(argv[1],"--recover-j1979-legacy-journal"))return legacy_journal_cli(argv[2],argv[3],argv[4],argv[5],argv[6],true);

@@ -246,6 +246,11 @@ int main(){
         "--project-j1979-legacy-live-journal","2","10",values["vin"],capture,proof}));
     assert(prepare(find("csv-legacy-live-journal"),legacy_lj).args.front()=="--export-j1979-legacy-live-journal-csv");
     rejects([&]{(void)prepare(find("verify-legacy-live-journal"),legacy_lj);});
+    assert(prepare(find("csv-legacy-raw-journal"),legacy_lj).args.front()=="--export-j1979-legacy-live-journal-raw-csv");
+    auto raw_lj=legacy_lj;raw_lj["csv"]=report;
+    assert(prepare(find("verify-csv-legacy-raw-journal"),raw_lj).args.front()=="--verify-j1979-legacy-live-journal-raw-csv");
+    raw_lj["csv"]=capture;
+    rejects([&]{(void)prepare(find("verify-csv-legacy-raw-journal"),raw_lj);});
     legacy_lj["report"]=report;
     assert(prepare(find("verify-legacy-live-journal"),legacy_lj).args.front()=="--verify-j1979-legacy-live-journal");
     Values usb_live{{"port","/dev/ttyACM0"},{"key",report},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},

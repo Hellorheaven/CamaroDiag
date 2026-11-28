@@ -92,6 +92,19 @@ void live(){
     const auto e=inspect_journal(load(interrupted),protocol,source,vin);
     assert(!e.terminal&&e.observations==1&&e.torn_bytes==0);
     rejects([&]{(void)project_live_journal(load(interrupted),protocol,source,vin);});
+    rejects([&]{(void)verify_raw_live_journal_csv(projection,projection.csv,std::string(64,'a'));});
+    scope.plan.raw_only=true;
+    const auto raw_path=t.file("raw.lj");
+    {CaptureJournal writer(raw_path.c_str(),scope);writer.append(row);writer.finish();}
+    const auto raw=project_live_journal(load(raw_path),protocol,source,vin);
+    assert(raw.raw_only&&raw.samples==0&&!raw.completed);
+    assert(raw.raw_csv=="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n");
+    const auto proof=verify_raw_live_journal_csv(raw,raw.raw_csv,std::string(64,'a'));
+    assert(proof.at("consistent").boolean()&&!proof.at("execution_completed").boolean());
+    assert(proof.at("journal_sha256").string()==raw.journal_sha256&&proof.at("capture_sha256").string()==raw.capture_sha256);
+    assert(!proof.at("physical_vehicle_verified").boolean());
+    assert(!verify_raw_live_journal_csv(raw,raw.raw_csv+"\n",std::string(64,'b')).at("consistent").boolean());
+    rejects([&]{(void)verify_raw_live_journal_csv(raw,raw.raw_csv,raw.journal_sha256);});
 }
 }
 int main(){scan();freeze();live();}
