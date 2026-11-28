@@ -46,7 +46,7 @@ Field csv_output(){return f("csv-output","Nouvel export CSV","--csv",K::output_f
 Field native_output(){return f("native-output","Nouveau rapport brut natif","--native-report-output",K::output_file,"",false);}
 Field positional(Field field){field.flag.clear();return field;}
 Field catalogue_kind(bool inventory){
-    return positional(f("catalogue-kind",inventory?"Mode live ou freeze":"Source cl1, cf1, llr1, lj1, scj1 ou ecp1","",K::text,inventory?"live":"cl1"));
+    return positional(f("catalogue-kind",inventory?"Mode live ou freeze":"Source cl1, cf1, llr1, lj1, scj1, ecp1 ou report","",K::text,inventory?"live":"cl1"));
 }
 Field catalogue_file(){return positional(f("catalogue","Catalogue JSON local","",K::input_file));}
 Field reference_file(){return positional(f("reference","Référence normative locale","",K::input_file));}
@@ -177,7 +177,7 @@ const std::vector<Operation>& operations(){
         op("verify-native-live","Hors ligne — Vérifier CL/1","Compare le rapport live à la capture USB native.","--verify-j1979-live-native",{positional(capture(false)),positional(report()),positional(output()),positional(vin())}),
         op("verify-native-live-prefix","Hors ligne — Vérifier préfixe CL/1","Compare uniquement les observations du préfixe.","--verify-j1979-live-native-prefix",{positional(capture(false)),positional(prefix_report()),positional(output()),positional(vin())}),
         op("inspect-catalogue","Hors ligne — Inventaire du catalogue","Contrôle la référence locale et les définitions, sans prétendre à une certification SAE.","--inspect-j1979-catalogue",{catalogue_kind(true),catalogue_file(),reference_file(),reference_pin(),positional(output())}),
-        op("project-catalogue","Hors ligne — Projection du catalogue","Rejoue CL/1, CF/1 ou LLR/1 et applique les définitions documentées.","--project-j1979-catalogue",catalogue_fields(false)),
+        op("project-catalogue","Hors ligne — Projection du catalogue","Rejoue les observations originales et applique les définitions documentées. Un rapport seul ne prouve pas le transport.","--project-j1979-catalogue",catalogue_fields(false)),
         op("verify-catalogue","Hors ligne — Vérifier la projection catalogue","Reconstruit les mesures exactes depuis la capture et la référence locale.","--verify-j1979-catalogue",catalogue_fields(true)),
         op("csv-catalogue","Hors ligne — CSV exact du catalogue","Valeurs rationnelles exactes, provenance et états non interprétés.","--export-j1979-catalogue-csv",catalogue_fields(false)),
         op("verify-catalogue-csv","Hors ligne — Vérifier CSV du catalogue","Compare les octets du CSV avec le rejeu original.","--verify-j1979-catalogue-csv",catalogue_fields(true)),
@@ -237,7 +237,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
             if(field.key=="interface")require(j1979_isotp_valid_interface(value.c_str()),"Interface SocketCAN invalide");
             if(field.key=="port")require(value.starts_with("/dev/"),"Port série local /dev requis");
             if(field.key=="catalogue-kind")require(op.id=="inspect-catalogue"?
-                (value=="live"||value=="freeze"):(value=="cl1"||value=="cf1"||value=="llr1"||value=="lj1"||value=="scj1"||value=="ecp1"),"Type de catalogue ou capture invalide");
+                (value=="live"||value=="freeze"):(value=="cl1"||value=="cf1"||value=="llr1"||value=="lj1"||value=="scj1"||value=="ecp1"||value=="report"),"Type de catalogue ou capture invalide");
             if(field.key=="pin")require(value.size()==64&&std::all_of(value.begin(),value.end(),[](char c){
                 return (c>='0'&&c<='9')||(c>='a'&&c<='f');
             }),"SHA-256 indépendant requis");
@@ -325,9 +325,9 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(present("protocol")==legacy&&present("source")==legacy,
             "Protocole et source legacy requis uniquement pour LLR/1 ou LJ/1");
         const bool ecp=values.at("catalogue-kind")=="ecp1";
-        const bool can=ecp||values.at("catalogue-kind")=="scj1";
+        const bool can=ecp||values.at("catalogue-kind")=="scj1"||values.at("catalogue-kind")=="report";
         require(present("tx")==can&&present("rx")==can&&present("profile")==ecp,
-            "Paire CAN indépendante pour SCJ/ECP ; profil ELM uniquement pour ECP");
+            "Paire CAN indépendante pour SCJ/ECP/rapport ; profil ELM uniquement pour ECP");
     }
     if(op.id=="compare-native-live"){
         unsigned sources=0;

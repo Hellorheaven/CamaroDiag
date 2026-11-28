@@ -22,7 +22,7 @@ struct Projection{
     unsigned elm_profile{};
     std::uint32_t tx{},rx{};
     unsigned legacy_protocol{},legacy_source{};
-    bool extended{},completed{},identity_rechecked{};
+    bool extended{},completed{},identity_rechecked{},application_report_only{};
     std::vector<ProjectionRow> rows;
     std::vector<FrameCoverage> coverage;
 };
@@ -33,7 +33,8 @@ Projection project_lj1(Bytes,std::string_view vin,unsigned protocol,unsigned sou
 // Transport recipe is independently replayed, and the catalogue is
 // applied to original raw response bytes, never to stored engineering values.
 Projection project_can_recording(Bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
-    unsigned elm_profile,const Catalogue&,std::string_view recording_sha,std::string_view catalogue_sha);
+    unsigned elm_profile,const Catalogue&,std::string_view recording_sha,std::string_view catalogue_sha,
+    bool application_report_only=false);
 std::string report(const Catalogue&,const Projection&);
 // Exact rational values, no conversion to floating point. One row per
 // signal, or one empty signal row for an uninterpreted source observation.

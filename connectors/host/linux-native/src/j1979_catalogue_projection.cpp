@@ -163,18 +163,23 @@ Projection project_lj1(Bytes bytes,std::string_view vin,unsigned protocol,unsign
 }
 
 Projection project_can_recording(Bytes bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
-    unsigned elm_profile,const Catalogue& c,std::string_view recording_sha,std::string_view catalogue_sha){
+    unsigned elm_profile,const Catalogue& c,std::string_view recording_sha,std::string_view catalogue_sha,
+    bool application_report_only){
     namespace history=cd::network::history;
     auto p=begin(Mode::live,vin,c,recording_sha,catalogue_sha);
-    const auto evidence=history::project_live_evidence(elm_profile?history::LiveEvidenceKind::elm_campaign:
-        history::LiveEvidenceKind::socket_journal,bytes,{tx,rx},vin,elm_profile);
+    require(!application_report_only||!elm_profile,"A report cannot establish an ELM transport replay");
+    const auto kind=application_report_only?history::LiveEvidenceKind::report:
+        elm_profile?history::LiveEvidenceKind::elm_campaign:history::LiveEvidenceKind::socket_journal;
+    const auto evidence=history::project_live_evidence(kind,bytes,{tx,rx},vin,elm_profile);
     require(evidence.source_sha256==recording_sha&&valid_digest(evidence.raw_report_sha256),
         "CAN recording digest or replayed report mismatch");
     const auto& root=evidence.projection.report;
     p.tx=tx;p.rx=rx;p.extended=tx>0x7ffu;
     p.completed=root.at("source_completed").boolean();
     p.identity_rechecked=root.at("identity_rechecked").boolean();
-    p.transport_recording_kind=elm_profile?"ECP/1":"SCJ/1";
+    p.application_report_only=application_report_only;
+    if(application_report_only)require(evidence.raw_report_sha256==recording_sha,"Report digest mismatch");
+    p.transport_recording_kind=application_report_only?"NATIVE_REPORT":elm_profile?"ECP/1":"SCJ/1";
     p.raw_report_sha256=evidence.raw_report_sha256;p.elm_profile=elm_profile;
     std::size_t signals=0;
     for(const auto& row:root.at("samples").array()){

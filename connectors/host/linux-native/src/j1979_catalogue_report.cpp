@@ -67,20 +67,33 @@ std::string inventory(const Catalogue& c,std::string_view sha){
     });
     o<<"}\n";return bounded(o);
 }
+namespace {
+void validate_report_scope(const Projection& p){
+    if(p.application_report_only&&(p.mode!=Mode::live||p.transport!=Transport::can||p.elm_profile||
+        p.transport_recording_kind!="NATIVE_REPORT"||p.raw_report_sha256!=p.source_sha256||
+        !p.reconstructed_capture_sha256.empty()))throw std::invalid_argument("Invalid application-only report provenance");
+    if(!p.application_report_only&&p.transport_recording_kind=="NATIVE_REPORT")
+        throw std::invalid_argument("Application report cannot assert capture replay");
+}
+}
 std::string report(const Catalogue& c,const Projection& p){
+    validate_report_scope(p);
     if(c.mode!=p.mode||!valid_digest(p.catalogue_sha256)||!valid_digest(p.source_sha256)||
         (!p.reconstructed_capture_sha256.empty()&&(!valid_digest(p.reconstructed_capture_sha256)||
             p.transport!=Transport::legacy||p.mode!=Mode::live)))
         throw std::invalid_argument("Projection provenance mismatch");
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"{\"schema\":"<<quote(p.mode==Mode::freeze?"camarodiag-j1979-native-freeze-catalogue-projection-linux-v1":
+          p.application_report_only?"camarodiag-j1979-application-catalogue-projection-linux-v1":
           "camarodiag-j1979-native-catalogue-projection-linux-v1")
       <<",\"reference_edition\":"<<quote(c.edition)<<",\"reference_sha256\":"<<quote(c.reference_sha256)
-      <<",\"catalogue_sha256\":"<<quote(p.catalogue_sha256)<<",\"source_capture_sha256\":"
+      <<",\"catalogue_sha256\":"<<quote(p.catalogue_sha256)
+      <<(p.application_report_only?",\"source_report_sha256\":":",\"source_capture_sha256\":")
       <<quote(p.reconstructed_capture_sha256.empty()?p.source_sha256:p.reconstructed_capture_sha256)
       <<",\"declared_vin\":"<<quote(p.vin)<<",\"expected_vin_independently_supplied\":true,"
-        "\"source_replay_verified\":true,\"native_capture_replayed\":true,"
-        "\"transport_frames_replayed\":"<<tf(p.transport==Transport::legacy)
+        "\"source_replay_verified\":"<<tf(!p.application_report_only)
+      <<",\"native_capture_replayed\":"<<tf(!p.application_report_only)
+      <<",\"transport_frames_replayed\":"<<tf(p.transport==Transport::legacy)
       <<",\"source_completed\":"<<tf(p.completed)<<",\"final_identity_verified\":"<<tf(p.identity_rechecked)
       <<",\"reference_authenticity_verified\":false,\"normative_compliance_verified\":false,"
         "\"physical_vehicle_verified\":false,\"authenticated\":false,\"permits_programming\":false,"
@@ -92,14 +105,15 @@ std::string report(const Catalogue& c,const Projection& p){
         o<<",\"source_journal_sha256\":"<<quote(p.source_sha256)
          <<",\"reconstructed_capture_sha256\":"<<quote(p.reconstructed_capture_sha256)
          <<",\"journal_terminal_verified\":true";
+    if(p.application_report_only)o<<",\"source_application_replay_verified\":true";
     if(!p.transport_recording_kind.empty()){
         if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
-            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1")||
-            (p.transport_recording_kind=="SCJ/1"?p.elm_profile!=0:(p.elm_profile<6||p.elm_profile>9)))
+            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1"&&!p.application_report_only)||
+            (p.transport_recording_kind=="ECP/1"?(p.elm_profile<6||p.elm_profile>9):p.elm_profile!=0))
             throw std::invalid_argument("Invalid CAN recording provenance");
         o<<",\"source_recording_kind\":"<<quote(p.transport_recording_kind)
          <<",\"raw_report_sha256\":"<<quote(p.raw_report_sha256)
-         <<",\"transport_recipe_replayed\":true,\"elm_profile\":";
+         <<",\"transport_recipe_replayed\":"<<tf(!p.application_report_only)<<",\"elm_profile\":";
         if(p.elm_profile)o<<p.elm_profile;else o<<"null";
     }
     std::map<std::string,unsigned> counts;
@@ -187,6 +201,7 @@ std::string bytes_hex(Bytes b){
 }
 }
 std::string projection_csv(const Catalogue& c,const Projection& p){
+    validate_report_scope(p);
     if(c.mode!=p.mode||!valid_digest(p.catalogue_sha256)||!valid_digest(p.source_sha256)||
         !valid_digest(c.reference_sha256)||p.vin.size()!=17||
         !std::all_of(p.vin.begin(),p.vin.end(),[](char c){
@@ -198,13 +213,14 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"pid_hex,frame,step_index,cycle,elapsed_ms,source_status,response_hex,projection_status,"
         "definition_reference,signal_name,unit,signal_reference,signal_status,raw,enumeration,numerator,denominator,"
-        "vin,transport,tx,rx,legacy_protocol,legacy_source,source_capture_sha256,catalogue_sha256,reference_sha256,"
-        "source_completed,final_identity_verified,normative_compliance_verified,physical_vehicle_verified";
+        "vin,transport,tx,rx,legacy_protocol,legacy_source,"
+        <<(p.application_report_only?"source_report_sha256":"source_capture_sha256")
+        <<",catalogue_sha256,reference_sha256,source_completed,final_identity_verified,normative_compliance_verified,physical_vehicle_verified";
     if(!p.reconstructed_capture_sha256.empty())o<<",source_journal_sha256,reconstructed_capture_sha256,journal_terminal_verified";
     if(!p.transport_recording_kind.empty()){
         if(!valid_digest(p.raw_report_sha256)||p.mode!=Mode::live||p.transport!=Transport::can||
-            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1")||
-            (p.transport_recording_kind=="SCJ/1"?p.elm_profile!=0:(p.elm_profile<6||p.elm_profile>9)))
+            (p.transport_recording_kind!="SCJ/1"&&p.transport_recording_kind!="ECP/1"&&!p.application_report_only)||
+            (p.transport_recording_kind=="ECP/1"?(p.elm_profile<6||p.elm_profile>9):p.elm_profile!=0))
             throw std::invalid_argument("Invalid CAN recording provenance");
         o<<",source_recording_kind,raw_report_sha256,transport_recipe_replayed,elm_profile";
     }
@@ -252,7 +268,7 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
                 field(p.source_sha256);field(p.reconstructed_capture_sha256);field("true");
             }
             if(!p.transport_recording_kind.empty()){
-                field(p.transport_recording_kind);field(p.raw_report_sha256);field("true");
+                field(p.transport_recording_kind);field(p.raw_report_sha256);field(tf(!p.application_report_only));
                 if(p.elm_profile)integer(p.elm_profile);else blank();
             }
             o<<"\r\n";

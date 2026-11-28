@@ -138,6 +138,34 @@ void complete(bool live,Fake f={}){
         const auto report=cd::network::history::project_live_evidence(LiveEvidenceKind::report,
             {reinterpret_cast<const std::uint8_t*>(r.report.data()),r.report.size()},{0x7e0,0x7e8},vin);
         assert(!report.projection.report.at("original_capture_replayed").boolean());
+        const auto report_bytes=std::span<const std::uint8_t>{
+            reinterpret_cast<const std::uint8_t*>(r.report.data()),r.report.size()};
+        const auto application=cd::catalogue::project_can_recording(report_bytes,vin,0x7e0,0x7e8,0,cat,
+            sha256(r.report),std::string(64,'b'),true);
+        assert(application.application_report_only&&application.transport_recording_kind=="NATIVE_REPORT");
+        assert(application.rows.size()==exact.rows.size()&&application.identity_rechecked==exact.identity_rechecked);
+        for(std::size_t i=0;i<application.rows.size();++i){
+            assert(application.rows[i].response==exact.rows[i].response);
+            assert(application.rows[i].status==exact.rows[i].status);
+        }
+        const auto app_json=cd::json::parse_report(cd::catalogue::report(cat,application));
+        assert(app_json.at("source_report_sha256").string()==sha256(r.report));
+        assert(!app_json.find("source_capture_sha256"));
+        assert(app_json.at("source_application_replay_verified").boolean());
+        assert(!app_json.at("native_capture_replayed").boolean());
+        assert(!app_json.at("transport_recipe_replayed").boolean());
+        assert(!app_json.at("physical_vehicle_verified").boolean());
+        const auto app_csv=cd::catalogue::projection_csv(cat,application);
+        assert(app_csv.find("source_report_sha256")!=std::string::npos);
+        assert(app_csv.find("source_capture_sha256")==std::string::npos);
+        rejects([&]{cd::catalogue::project_can_recording(report_bytes,vin,0x7e0,0x7e8,6,cat,
+            sha256(r.report),std::string(64,'b'),true);});
+        rejects([&]{cd::catalogue::project_can_recording(report_bytes,vin,0x7e1,0x7e9,0,cat,
+            sha256(r.report),std::string(64,'b'),true);});
+        auto mislabeled=application;
+        mislabeled.application_report_only=false;
+        rejects([&]{cd::catalogue::report(cat,mislabeled);});
+        rejects([&]{cd::catalogue::projection_csv(cat,mislabeled);});
         const std::array duplicate{projected.projection,report.projection};
         const std::array digests{projected.source_sha256,report.source_sha256};
         rejects([&]{(void)cd::network::history::compare_native_live(duplicate,digests);});
