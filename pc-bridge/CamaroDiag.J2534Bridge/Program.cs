@@ -38,7 +38,8 @@ internal static class Program
             return BridgeCommandLineHelp.Run(args);
 
         // Offline catalogue processing rejects mixed flags before any driver I/O.
-        if (args.Contains(ObdJ1979CatalogueCli.Command, StringComparer.OrdinalIgnoreCase))
+        if (args.Contains(ObdJ1979CatalogueCli.Command, StringComparer.OrdinalIgnoreCase)||
+            args.Contains(ObdJ1979CatalogueCli.VerifyCommand, StringComparer.OrdinalIgnoreCase))
             return ObdJ1979CatalogueCli.Run(args);
 
         // Reject mixed native live options before any other driver path.

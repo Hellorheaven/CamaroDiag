@@ -346,10 +346,109 @@ internal static class ObdJ1979CatalogueProjection
             Hash(reference,MaxReferenceBytes)==pin,"Projection inputs changed during processing");
         return projection;
     }
-    internal static void WriteNew(string output,Dictionary<string,object?> projection)
+    // JSON object order and whitespace may differ between Android and
+    // Windows. Exact rational numerators/denominators are strings; integer
+    // identifiers and counters must not be converted to floating point.
+    private static bool SameProjection(JsonElement expected,JsonElement supplied,ref int nodes)
+    {
+        Check(++nodes<=4_000_000,"Projection node limit");
+        if(expected.ValueKind!=supplied.ValueKind)return false;
+        switch(expected.ValueKind)
+        {
+            case JsonValueKind.Object:
+                var actual=new Dictionary<string,JsonElement>(StringComparer.Ordinal);
+                foreach(var prop in supplied.EnumerateObject())
+                {
+                    Check(prop.Name.Length<=256&&actual.TryAdd(prop.Name,prop.Value),"Duplicate or oversized projection field");
+                    Check(actual.Count<=512,"Projection object field limit");
+                }
+                int count=0;
+                foreach(var prop in expected.EnumerateObject())
+                {
+                    count++;
+                    if(!actual.TryGetValue(prop.Name,out var v)||!SameProjection(prop.Value,v,ref nodes))return false;
+                }
+                return count==actual.Count;
+            case JsonValueKind.Array:
+                if(expected.GetArrayLength()!=supplied.GetArrayLength())return false;
+                var a=expected.EnumerateArray();var b=supplied.EnumerateArray();
+                while(a.MoveNext())
+                    if(!b.MoveNext()||!SameProjection(a.Current,b.Current,ref nodes))return false;
+                return !b.MoveNext();
+            case JsonValueKind.Number:return expected.GetRawText()==supplied.GetRawText();
+            case JsonValueKind.String:return string.Equals(expected.GetString(),supplied.GetString(),StringComparison.Ordinal);
+            case JsonValueKind.True:case JsonValueKind.False:case JsonValueKind.Null:return true;
+            default:return false;
+        }
+    }
+    private static byte[] Encode(Dictionary<string,object?> projection)
     {
         byte[] bytes=JsonSerializer.SerializeToUtf8Bytes(projection,new JsonSerializerOptions{WriteIndented=true});
-        Check(bytes.Length<=MaxProjectionBytes,"Projection exceeds output limit");
+        Check(bytes.Length>0&&bytes.Length<=MaxProjectionBytes,"Projection exceeds output limit");
+        return bytes;
+    }
+    private static void DistinctPaths(params string[] paths)
+    {
+        Check(paths.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).Count()==paths.Length,
+            "Distinct input and new output paths required");
+    }
+    internal static Dictionary<string,object?> PublishFiles(string cataloguePath,string referencePath,string pin,
+        string sourcePath,string expectedVin,string output,Func<bool>? current=null)
+    {
+        DistinctPaths(cataloguePath,referencePath,sourcePath,output);
+        Digest(pin);
+        using var catalogue=OpenInput(cataloguePath,MaxCatalogueBytes);
+        using var reference=OpenInput(referencePath,MaxReferenceBytes);
+        using var source=OpenInput(sourcePath,MaxReportBytes);
+        var cat=Read(catalogue,MaxCatalogueBytes);var original=Read(source,MaxReportBytes);
+        Check(Hash(reference,MaxReferenceBytes)==pin,"Reference SHA-256 mismatch");
+        var projection=Build(cat,pin,original,expectedVin);
+        Check(Sha(cat)==Hash(catalogue,MaxCatalogueBytes)&&Sha(original)==Hash(source,MaxReportBytes)&&
+            Hash(reference,MaxReferenceBytes)==pin,"Projection inputs changed");
+        if(current is not null&&!current())throw new OperationCanceledException("Owner authorization changed");
+        WriteNew(output,projection);
+        return projection;
+    }
+    internal static Dictionary<string,object?> VerifyFiles(string cataloguePath,string referencePath,string pin,
+        string sourcePath,string expectedVin,string projectionPath,string output,Func<bool>? current=null)
+    {
+        DistinctPaths(cataloguePath,referencePath,sourcePath,projectionPath,output);
+        Digest(pin);
+        using var catalogue=OpenInput(cataloguePath,MaxCatalogueBytes);
+        using var reference=OpenInput(referencePath,MaxReferenceBytes);
+        using var source=OpenInput(sourcePath,MaxReportBytes);
+        using var supplied=OpenInput(projectionPath,MaxProjectionBytes);
+        var cat=Read(catalogue,MaxCatalogueBytes);var original=Read(source,MaxReportBytes);
+        var candidate=Read(supplied,MaxProjectionBytes);
+        Check(Hash(reference,MaxReferenceBytes)==pin,"Reference SHA-256 mismatch");
+        var projection=Build(cat,pin,original,expectedVin);
+        var expected=Encode(projection);
+        using var expectedDoc=JsonDocument.Parse(expected,new JsonDocumentOptions{MaxDepth=64});
+        using var actualDoc=JsonDocument.Parse(candidate,new JsonDocumentOptions{MaxDepth=64});
+        int nodes=0;
+        Check(SameProjection(expectedDoc.RootElement,actualDoc.RootElement,ref nodes),
+            "Saved catalogue projection differs from independent replay");
+        var catSha=Sha(cat);var sourceSha=Sha(original);var projectionSha=Sha(candidate);
+        Check(catSha==Hash(catalogue,MaxCatalogueBytes)&&sourceSha==Hash(source,MaxReportBytes)&&
+            pin==Hash(reference,MaxReferenceBytes)&&projectionSha==Hash(supplied,MaxProjectionBytes),
+            "Catalogue verification inputs changed");
+        if(current is not null&&!current())throw new OperationCanceledException("Owner authorization changed");
+        var proof=new Dictionary<string,object?>{
+            ["schema"]="camarodiag-j1979-catalogue-local-verification-v1",
+            ["consistent"]=true,["vin"]=expectedVin,["catalogue_sha256"]=catSha,
+            ["reference_sha256"]=pin,["source_sha256"]=sourceSha,["projection_sha256"]=projectionSha,
+            ["source_replay_verified"]=projection["source_replay_verified"],
+            ["source_application_replay_verified"]=projection.GetValueOrDefault("source_application_replay_verified",false),
+            ["native_capture_replayed"]=projection.GetValueOrDefault("native_capture_replayed",false),
+            ["reference_authenticity_verified"]=false,["normative_compliance_verified"]=false,
+            ["physical_vehicle_verified"]=false,["authenticated"]=false,["permits_programming"]=false
+        };
+        WriteNew(output,proof);
+        return proof;
+    }
+    internal static void WriteNew(string output,Dictionary<string,object?> projection)
+    {
+        byte[] bytes=Encode(projection);
         using var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         file.Write(bytes);file.Flush(true);
     }

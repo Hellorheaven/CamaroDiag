@@ -314,6 +314,26 @@ internal static class ObdJ1979CatalogueSelfTests
             ObdJ1979CatalogueProjection.WriteNew(outputPath,saved);
             Check(File.Exists(outputPath),"exclusive projection file");
             Reject(()=>ObdJ1979CatalogueProjection.WriteNew(outputPath,saved),"no overwrite");
+            string proofPath=Path.Combine(dir,"proof.json");
+            var verifyArgs=new[]{ObdJ1979CatalogueCli.VerifyCommand,"--catalogue",catPath,"--reference",refPath,
+                "--reference-sha256",pin,"--report",reportPath,"--vin",Vin,"--projection",outputPath,"--output",proofPath};
+            Check(ObdJ1979CatalogueCli.Parse(verifyArgs).Projection==outputPath,"verification options");
+            var proof=ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,outputPath,proofPath);
+            Check((bool)proof["consistent"]!&&!(bool)proof["physical_vehicle_verified"]!,"verification proof scope");
+            Reject(()=>ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,outputPath,proofPath),"proof no overwrite");
+            string reordered=Path.Combine(dir,"reordered.json"),secondProof=Path.Combine(dir,"second-proof.json");
+            using(var savedDoc=JsonDocument.Parse(File.ReadAllBytes(outputPath)))
+                File.WriteAllBytes(reordered,JsonSerializer.SerializeToUtf8Bytes(savedDoc.RootElement.EnumerateObject().Reverse()
+                    .ToDictionary(x=>x.Name,x=>x.Value)));
+            Check((bool)ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,reordered,secondProof)["consistent"]!,
+                "order-independent verification");
+            var tampered=JsonNode.Parse(File.ReadAllBytes(outputPath))!.AsObject();
+            tampered["physical_vehicle_verified"]=true;
+            File.WriteAllText(reordered,tampered.ToJsonString());
+            var rejected=Path.Combine(dir,"rejected.json");
+            Reject(()=>ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,reordered,rejected),
+                "fabricated physical claim rejected");
+            Check(!File.Exists(rejected),"no proof for rejected input");
             File.AppendAllText(refPath,"changed");
             Reject(()=>ObdJ1979CatalogueProjection.ProjectFiles(catPath,refPath,pin,reportPath,Vin),"reference changed");
         }
