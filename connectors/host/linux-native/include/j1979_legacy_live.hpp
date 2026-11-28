@@ -43,4 +43,7 @@ LiveResult replay_live(Protocol,unsigned,const LivePlan&,std::span<const LiveExc
 std::string live_report(const LiveResult&);
 // Long-form CSV from independently replayed LLR/1 evidence; no physical I/O.
 std::string live_csv(const LiveResult&);
+// Historical eleven-column raw contract, no engineering values, CRLF.
+// A numeric recording cannot be relabelled as raw-only.
+std::string raw_live_csv(const LiveResult&);
 }

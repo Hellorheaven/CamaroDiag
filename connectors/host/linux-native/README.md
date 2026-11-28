@@ -707,3 +707,7 @@ Le contrat CSV CL/1 brut est partagé avec Windows. Les deux ponts acceptent les
 ### Vérification CJ/1 multi-hôtes
 
 `verify-j1979-capture --capture CAPTURE.cj --report REPORT.json --vin VIN --output PROOF.json` accepte les schémas historiques Python, Android/Windows et Linux natif. Toute empreinte source déclarée est contrôlée, les inventaires et DTC natifs sont recalculés, et une déclaration de preuve USB ne constitue jamais une authentification indépendante. Les rapports anciens dépourvus d'empreinte restent vérifiables à partir de la capture originale.
+
+### CSV brut legacy LLR/1
+
+`export-legacy-live-raw-csv --capture SESSION.llr --protocol 2 --source 10 --vin VIN --output RAW.csv` reconstruit le contrat historique à onze colonnes, CRLF, sans conversion numérique. `verify-legacy-live-raw-csv` accepte les mêmes arguments et `--csv RAW.csv` avec une sortie JSON distincte. Une capture numérique ne peut pas être présentée comme un enregistrement brut. L'ancien `export-legacy-live-csv` conserve son format natif. Le `--csv` d'une acquisition `--raw-only` utilise le format historique ; les statuts et temps proviennent de la recette native et ne constituent pas une attestation d'identité physique.

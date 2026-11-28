@@ -1828,7 +1828,7 @@ static int legacy_live_cli(int argc,char** argv){
         if(report!=cd::legacy::live_report(result))return error("Live result differs from independent raw replay");
         if(!write_owned_file(output.fd,report.data(),report.size()))return error("Live report persistence failed");
         if(csv->requested()){
-            const auto table=cd::legacy::live_csv(replay);
+            const auto table=replay.plan.raw_only?cd::legacy::raw_live_csv(replay):cd::legacy::live_csv(replay);
             input before{},after{};
             if(!load_regular(o.capture,cd::legacy::live_max_capture,&before)||!same_input(&original,&before))
                 return error("Legacy capture changed before CSV export");
@@ -1872,9 +1872,9 @@ static int legacy_live_replay(const char* protocol,const char* source,const char
     }catch(const std::exception& e){return error(e.what());}
 }
 
-static int legacy_live_csv_cli(int argc,char** argv){
+static int legacy_live_csv_cli(int argc,char** argv,bool raw=false,bool verify=false){
     const char* protocol=nullptr;const char* source=nullptr;const char* vin=nullptr;
-    const char* capture=nullptr;const char* output=nullptr;
+    const char* capture=nullptr;const char* output=nullptr;const char* saved=nullptr;
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
         if(i>=argc||std::string_view(argv[i]).starts_with("--"))return error("Missing legacy CSV option value");
@@ -1884,10 +1884,11 @@ static int legacy_live_csv_cli(int argc,char** argv){
         else if(key=="--vin"&&!vin)vin=value;
         else if(key=="--capture"&&!capture)capture=value;
         else if(key=="--output"&&!output)output=value;
+        else if(key=="--csv"&&verify&&!saved)saved=value;
         else return error("Unexpected or duplicate legacy CSV option");
     }
     uint32_t p=0,n=0;
-    if(!protocol||!source||!vin||!capture||!output||!decimal_uint32(protocol,&p)||
+    if(!protocol||!source||!vin||!capture||!output||(verify&&!saved)||!decimal_uint32(protocol,&p)||
         p<1||p>5||strlen(source)!=2||!hex_uint32(source,&n)||!cd::legacy::valid_source(n)||!cf1_valid_vin(vin))
         return error("Legacy CSV requires independent protocol, source, VIN and capture");
     try{
@@ -1895,7 +1896,27 @@ static int legacy_live_csv_cli(int argc,char** argv){
         if(!load_regular(capture,cd::legacy::live_max_capture,&original))return error("Bounded LLR/1 capture required");
         const auto replay=cd::legacy::inspect_live_capture({original.bytes.get(),original.length},
             static_cast<cd::legacy::Protocol>(p),n,vin);
-        const auto csv=cd::legacy::live_csv(replay);
+        const auto csv=raw?cd::legacy::raw_live_csv(replay):cd::legacy::live_csv(replay);
+        if(verify){
+            input candidate{},candidate_again{};
+            constexpr std::size_t limit=64u*1024u*1024u;
+            if(!load_regular(saved,limit,&candidate)||!separate(&original,&candidate))
+                return error("Distinct bounded legacy CSV required");
+            const bool consistent=std::string_view(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length)==csv;
+            using V=cd::json::Value;
+            const auto proof=cd::json::serialize(V{V::Object{
+                {"schema",V{std::string("camarodiag-j1979-legacy-raw-csv-verification-v1")}},
+                {"consistent",V{consistent}},{"execution_completed",V{consistent&&replay.completed&&replay.identity_rechecked}},
+                {"capture_sha256",V{std::string(original.digest)}},{"csv_sha256",V{std::string(candidate.digest)}},
+                {"samples",V{cd::json::Integer{std::to_string(replay.samples.size())}}},
+                {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
+            }})+"\n";
+            if(!load_regular(saved,limit,&candidate_again)||!same_input(&candidate,&candidate_again)||
+                !load_regular(capture,cd::legacy::live_max_capture,&again)||!same_input(&original,&again))
+                return error("Legacy source or CSV changed");
+            if(!atomic_create(output,proof.data(),proof.size()))return error("Legacy raw CSV proof unavailable");
+            return !consistent?2:replay.completed&&replay.identity_rechecked?0:7;
+        }
         if(!load_regular(capture,cd::legacy::live_max_capture,&again)||!same_input(&original,&again))
             return error("Legacy CSV source changed");
         if(!atomic_create(output,csv.data(),csv.size()))return error("Legacy CSV destination unavailable");
@@ -3198,6 +3219,8 @@ static void usage(FILE *stream) {
         "    Scalar JSON is the portable Android/Windows contract. The enriched native projection is separate.\n"
         "  camarodiag-native export-native-live-csv --report REPORT.json --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native export-legacy-live-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --output SAMPLES.csv\n"
+        "  camarodiag-native export-legacy-live-raw-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --output RAW.csv\n"
+        "  camarodiag-native verify-legacy-live-raw-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --csv RAW.csv --output PROOF.json\n"
         "  camarodiag-native compare-native-live --report A.json --report B.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "    Sources: --cl1 CAPTURE.cl, --scj JOURNAL.scj, --ecp CAMPAIGN.ecp or --report RAW.json; 2 to 16 sources.\n"
         "    Specify --profile 6/7/8/9 for all ECP sources. Identical replayed raw reports cannot count twice.\n"
@@ -3906,6 +3929,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"project-native-live"))return project_native_live_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"export-native-live-csv"))return project_native_live_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-csv"))return legacy_live_csv_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"export-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true);
+    if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true,true);
     if(argc>=2&&(!strcmp(argv[1],"project-live-evidence")||!strcmp(argv[1],"export-live-evidence-csv")||
         !strcmp(argv[1],"verify-live-evidence")||!strcmp(argv[1],"export-raw-live-csv")||
         !strcmp(argv[1],"verify-raw-live-csv")))return live_evidence_cli(argc,argv,argv[1]);

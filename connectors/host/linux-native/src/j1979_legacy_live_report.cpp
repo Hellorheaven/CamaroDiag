@@ -180,6 +180,40 @@ void optional_cell(std::ostream& o,std::string_view value){
     if(!value.empty())cell(o,value);
 }
 }
+std::string raw_live_csv(const LiveResult& r){
+    if(!r.plan.raw_only||!r.plan.valid()||!valid_protocol(r.protocol)||!valid_source(r.source)||
+        r.trace.size()>live_max_trace||r.samples.size()>r.plan.pids.size()*r.plan.cycles)
+        throw std::invalid_argument("Original raw-only legacy live scope required");
+    std::ostringstream o;o.imbue(std::locale::classic());
+    o<<"cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n";
+    const auto field=[&](std::string_view value){
+        if(value.find_first_of(",\"\r\n")!=std::string_view::npos)cell(o,value);
+        else o<<value;
+    };
+    std::size_t next=0;
+    for(const auto& sample:r.samples){
+        while(next<r.trace.size()&&(r.trace[next].phase!=LivePhase::sample||r.trace[next].exchange.command=="WAIT"))++next;
+        if(next==r.trace.size())throw std::invalid_argument("Missing original raw sample exchange");
+        const auto& x=r.trace[next++];
+        if(sample.pid>255||sample.cycle<1||sample.cycle>r.plan.cycles||
+            std::find(r.plan.pids.begin(),r.plan.pids.end(),sample.pid)==r.plan.pids.end())
+            throw std::invalid_argument("Raw sample outside approved scope");
+        const Data request{1,static_cast<std::uint8_t>(sample.pid)};
+        if(x.cycle!=sample.cycle||x.exchange.command!=hex(request)||x.ended_ms!=sample.elapsed_ms||
+            x.started_ms>x.ended_ms||x.exchange.duration_ms!=x.ended_ms-x.started_ms||
+            (sample.status!="RAW"&&sample.status!="NEGATIVE"&&sample.status!="TIMEOUT"&&sample.status!="FAILED"))
+            throw std::invalid_argument("Raw sample and original exchange differ");
+        o<<sample.cycle<<','<<hex(Bytes(request).subspan(1))<<','<<x.started_ms<<','<<x.ended_ms
+            <<','<<x.exchange.duration_ms<<',';
+        field(sample.status);o<<",,,";field(x.exchange.command);o<<',';
+        field(hex(sample.response));o<<',';field(sample.detail);o<<"\r\n";
+        if(o.tellp()>std::streampos(64u*1024u*1024u))throw std::invalid_argument("Raw legacy CSV size limit");
+    }
+    for(;next<r.trace.size();++next)
+        if(r.trace[next].phase==LivePhase::sample&&r.trace[next].exchange.command!="WAIT")
+            throw std::invalid_argument("Raw CSV omitted original sample");
+    return o.str();
+}
 std::string live_csv(const LiveResult& r){
     if(!r.plan.valid()||!valid_protocol(r.protocol)||!valid_source(r.source)||r.trace.size()>live_max_trace||
         r.samples.size()>r.plan.pids.size()*r.plan.cycles||r.context_requests.size()!=r.context_responses.size())

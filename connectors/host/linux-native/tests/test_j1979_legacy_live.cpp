@@ -98,6 +98,19 @@ void variants(){
         const auto raw_csv=live_csv(raw_result);
         assert(raw_csv.find("\"RAW\",,,\"010C\"")!=std::string::npos);
         assert(raw_csv.find("\"rpm\"")==std::string::npos);
+        const std::string expected="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n"
+            "1,0C,60,70,10,RAW,,,010C,410C1F40,\r\n"
+            "2,0C,160,170,10,RAW,,,010C,410C20D0,\r\n";
+        assert(raw_live_csv(raw_result)==expected);
+        auto raw_capture=encode_live_capture({p,0x10,plan(true),t});
+        assert(raw_live_csv(inspect_live_capture(raw_capture,p,0x10,VIN))==expected);
+        rejects([&]{(void)raw_live_csv(r);});
+        auto forged=raw_result;forged.samples[0].status="PASSED";
+        rejects([&]{(void)raw_live_csv(forged);});
+        forged=raw_result;forged.samples.pop_back();
+        rejects([&]{(void)raw_live_csv(forged);});
+        forged=raw_result;forged.samples[0].detail="comma, quote\"";
+        assert(raw_live_csv(forged).find("\"comma, quote\"\"\"\r\n")!=std::string::npos);
         auto periodic=replay_live(p,0x10,plan(false,31000),fixture(p,31000));
         assert(periodic.completed&&periodic.trace.size()==t.size()+5);
         Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
