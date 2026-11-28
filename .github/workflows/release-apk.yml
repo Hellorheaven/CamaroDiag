@@ -116,6 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
       attestations: write
       id-token: write
     outputs:
@@ -277,6 +278,28 @@ jobs:
           printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
           (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
 
+      - name: Verify signing continuity with published v2.0.46
+        if: github.ref != 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous="$(mktemp -d)"
+          trap 'rm -rf "$previous"' EXIT
+          gh release download v2.0.46 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
+          apk=app/build/outputs/apk/release/CamaroDiag-release.apk
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" verify --Werr --verbose --print-certs "$previous/CamaroDiag-release.apk" > "$previous/signature.txt"
+          # Compare certificate digests, not APK bytes or signer display names.
+          grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$previous/signature.txt" |
+            awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/old-signers"
+          grep -E '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$apk.signature.txt" |
+            awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/new-signers"
+          test -s "$previous/old-signers"
+          cmp "$previous/old-signers" "$previous/new-signers"
+          echo "v2.0.47 uses the same signing certificate(s) as v2.0.46."
+
       - name: Attest APK build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
@@ -332,6 +355,7 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+      pull-requests: read
 
     steps:
       - name: Checkout the same source revision
@@ -408,6 +432,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Verify the staged release before publication
+        uses: actions/github-script@v8
+        env:
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
+            if (ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
+              throw Error('Release tag is not the exact built source revision');
+            }
+            if (context.ref !== 'refs/heads/main') {
+              const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
+              if (tag !== 'v2.0.47' || pr.state !== 'open' ||
+                  pr.head.repo?.full_name !== owner + '/' + repo ||
+                  pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
+                throw Error('PR authorization no longer matches the staged release');
+              }
+            }
+            const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
+            const matches = releases.filter(r => r.tag_name === tag);
+            if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) {
+              throw Error('Expected one unpublished production draft');
+            }
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: matches[0].id, per_page: 100
+            });
+            for (const name of [
+              'CamaroDiag-release.apk',
+              'CamaroDiag-release.apk.sha256',
+              'CamaroDiag-release.apk.signature.txt',
+              'CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe',
+              'CamaroDiag-J2534-Bridge-Setup-release-win-x86.exe'
+            ]) {
+              const found = assets.filter(a => a.name === name);
+              if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
+                throw Error('Missing or incomplete release asset: ' + name);
+              }
+            }
       - name: Publish the complete release
         shell: pwsh
         env:
