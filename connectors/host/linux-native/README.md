@@ -649,3 +649,23 @@ pour LLR/1 ou LJ/1. Les empreintes du journal original et de la capture
 reconstituée sont distinctes. Les références locales ne constituent
 pas une certification SAE ; un journal déchiré ne peut être promu
 en preuve complète. Aucune connexion au véhicule n'est ouverte.
+
+
+### Catalogues et campagnes CAN enregistrées
+
+Les commandes de catalogue acceptent aussi scj1 (SocketCAN) et ecp1
+(ELM CAN) pour les campagnes live terminées, même lorsque le résultat
+diagnostic est incomplet. Le rejeu vérifie le journal avant d'exploiter
+les réponses brutes. Les valeurs dérivées du rapport standard ne sont
+pas utilisées comme entrée du catalogue.
+
+~~~sh
+camarodiag-native --project-j1979-catalogue scj1 catalogue.json reference.pdf SHA256 session.scj VIN numeric.json 7E0 7E8
+camarodiag-native --export-j1979-catalogue-csv ecp1 catalogue.json reference.pdf SHA256 session.ecp VIN numeric.csv 7E0 7E8 6
+camarodiag-native --verify-j1979-catalogue-csv ecp1 catalogue.json reference.pdf SHA256 session.ecp VIN numeric.csv proof.json 7E0 7E8 6
+~~~
+
+The independent CAN pair is mandatory for SCJ/ECP; the ELM profile is
+mandatory only for ECP. All three operations are offline. JSON and CSV
+retain the recording and reconstructed raw-report digests; they do not
+claim physical authenticity or normative certification.

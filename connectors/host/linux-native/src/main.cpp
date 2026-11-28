@@ -2236,14 +2236,22 @@ static int catalogue_inventory_cli(const char* mode,const char* catalogue_path,c
 }
 static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=false){
     const int required=verify?10:9;
-    if(argc!=required&&argc!=required+2)return error("Invalid catalogue projection arguments");
+    if(argc<required)return error("Invalid catalogue projection arguments");
     const std::string_view kind=argv[2];
-    const bool legacy=kind=="llr1"||kind=="lj1";
-    if((kind!="cl1"&&kind!="cf1"&&!legacy)||legacy!=(argc==required+2))
-        return error("Explicit cl1, cf1, llr1 or lj1 source type required");
+    const bool legacy=kind=="llr1"||kind=="lj1",scj=kind=="scj1",ecp=kind=="ecp1";
+    if((kind!="cl1"&&kind!="cf1"&&!legacy&&!scj&&!ecp)||
+        argc!=required+(legacy||scj?2:ecp?3:0))
+        return error("Explicit capture type and exact independent scope arguments required");
     const char* catalogue_path=argv[3],*reference_path=argv[4],*pin=argv[5],*capture_path=argv[6],
         *vin=argv[7],*output=argv[8],*proof=verify?argv[9]:nullptr;
-    unsigned protocol=0,source=0;
+    unsigned protocol=0,source=0,tx=0,rx=0,profile=0;
+    if(scj||ecp){
+        if(!hex_uint32(argv[required],&tx)||!hex_uint32(argv[required+1],&rx)||
+            !j1979_can_physical_pair(tx,rx)||
+            (ecp&&(!decimal_uint32(argv[required+2],&profile)||profile<6||profile>9||
+                (profile==7||profile==9)!=(tx>0x7ffu))))
+            return error("Independent CAN pair and matching ELM profile required");
+    }
     if(legacy){
         if(!decimal_uint32(argv[required],&protocol)||protocol<1||protocol>5||
             strlen(argv[required+1])!=2||!hex_uint32(argv[required+1],&source)||!cd::legacy::valid_source(source))
@@ -2254,7 +2262,8 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
         input catalogue{},capture{},stored{};
         const std::size_t capture_max=kind=="cf1"?static_cast<std::size_t>(CF1_MAX_BYTES):
             kind=="cl1"?static_cast<std::size_t>(CL1_MAX_CAPTURE):
-            kind=="lj1"?cd::legacy::journal_max_bytes:cd::legacy::live_max_capture;
+            kind=="lj1"?cd::legacy::journal_max_bytes:
+            (scj||ecp)?64u*1024u*1024u:cd::legacy::live_max_capture;
         if(!load_regular(catalogue_path,cd::catalogue::max_catalogue,&catalogue)||
             !load_regular(capture_path,capture_max,&capture)||!separate(&catalogue,&capture))
             return error("Separate bounded catalogue and original capture required");
@@ -2265,7 +2274,8 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
             {reinterpret_cast<const char*>(catalogue.bytes.get()),catalogue.length},
             kind=="cf1"?cd::catalogue::Mode::freeze:cd::catalogue::Mode::live,pin);
         const cd::catalogue::Bytes raw{capture.bytes.get(),capture.length};
-        const auto projected=kind=="cf1"?cd::catalogue::project_cf1(raw,vin,parsed,capture.digest,catalogue.digest):
+        const auto projected=(scj||ecp)?cd::catalogue::project_can_recording(raw,vin,tx,rx,profile,parsed,capture.digest,catalogue.digest):
+            kind=="cf1"?cd::catalogue::project_cf1(raw,vin,parsed,capture.digest,catalogue.digest):
             kind=="lj1"?cd::catalogue::project_lj1(raw,vin,protocol,source,parsed,capture.digest,catalogue.digest):
             legacy?cd::catalogue::project_llr1(raw,vin,protocol,source,parsed,capture.digest,catalogue.digest):
             cd::catalogue::project_cl1(raw,vin,parsed,capture.digest,catalogue.digest);
@@ -2293,6 +2303,11 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
                 {"normative_compliance_verified",Value{false}},{"physical_vehicle_verified",Value{false}},
                 {"authenticated",Value{false}},{"permits_programming",Value{false}}
             };
+            if(scj||ecp){
+                fields.emplace("source_recording_kind",text(projected.transport_recording_kind));
+                fields.emplace("raw_report_sha256",text(projected.raw_report_sha256));
+                fields.emplace("transport_recipe_replayed",Value{true});
+            }
             if(kind=="lj1"){
                 fields.emplace("source_journal_sha256",text(capture.digest));
                 fields.emplace("journal_terminal_verified",Value{true});
@@ -3202,10 +3217,10 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-historical-legacy-discovery REPORT.json PROOF.json\n"
         "  camarodiag-native --bind-j1979-historical-legacy-discovery PROTOCOL SOURCE VIN DISCOVERY.json CAPTURE.lsr PROOF.json\n"
         "  camarodiag-native --inspect-j1979-catalogue live|freeze CATALOGUE REFERENCE SHA256 OUTPUT\n"
-        "  camarodiag-native --project-j1979-catalogue cl1|cf1|llr1|lj1 CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE]\n"
-        "  camarodiag-native --verify-j1979-catalogue cl1|cf1|llr1|lj1 CATALOGUE REFERENCE SHA256 CAPTURE VIN PROJECTION PROOF [PROTOCOL SOURCE]\n"
-        "  camarodiag-native --export-j1979-catalogue-csv cl1|cf1|llr1|lj1 CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE]\n"
-        "  camarodiag-native --verify-j1979-catalogue-csv cl1|cf1|llr1|lj1 CATALOGUE REFERENCE SHA256 CAPTURE VIN CSV PROOF [PROTOCOL SOURCE]\n"
+        "  camarodiag-native --project-j1979-catalogue cl1|cf1|llr1|lj1|scj1|ecp1 CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
+        "  camarodiag-native --verify-j1979-catalogue cl1|cf1|llr1|lj1|scj1|ecp1 CATALOGUE REFERENCE SHA256 CAPTURE VIN PROJECTION PROOF [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
+        "  camarodiag-native --export-j1979-catalogue-csv cl1|cf1|llr1|lj1|scj1|ecp1 CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
+        "  camarodiag-native --verify-j1979-catalogue-csv cl1|cf1|llr1|lj1|scj1|ecp1 CATALOGUE REFERENCE SHA256 CAPTURE VIN CSV PROOF [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
         "  camarodiag-native --help\n"
         "Examples:\n"
         "  camarodiag-native --inspect-j1979-freeze-native-prefix incomplete.cf 2G1FA1E30D7654321 partial.json\n"

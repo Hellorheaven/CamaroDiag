@@ -116,7 +116,17 @@ int main(){
     cat["catalogue-kind"]="cf1";rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
     cat.erase("protocol");cat.erase("source");cat["pin"]=std::string(64,'G');
     rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
-    cat["pin"]=pin;cat["reference"]=catalogue;
+    cat["pin"]=pin;cat["catalogue-kind"]="scj1";
+    rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
+    cat["tx"]="7E0";cat["rx"]="7E8";
+    auto can_cat=prepare(find("verify-catalogue"),cat);
+    assert(can_cat.args[can_cat.args.size()-2]=="7E0"&&can_cat.args.back()=="7E8");
+    cat["catalogue-kind"]="ecp1";
+    rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
+    cat["profile"]="6";
+    assert(prepare(find("verify-catalogue"),cat).args.back()=="6");
+    cat["profile"]="7";rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
+    cat["profile"]="6";cat["reference"]=catalogue;
     rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
     Values live_evidence{{"scj",capture},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
     assert(prepare(find("project-live-evidence"),live_evidence).args.front()=="project-live-evidence");
