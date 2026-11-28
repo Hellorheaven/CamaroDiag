@@ -89,6 +89,21 @@ jobs:
             fi
           fi
 
+      - name: Reject misplaced or duplicate Android Kotlin source roots
+        shell: bash
+        run: |
+          set -euo pipefail
+          invalid=0
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              */src/main/java/com/camaradiag/*|*/src/test/java/com/camaradiag/*|*/src/androidTest/java/com/camaradiag/*)
+                printf '::error file=%s::Noncanonical Android package directory (expected com/camarodiag).\n' "$path"
+                invalid=1
+                ;;
+            esac
+          done < <(git ls-files -z -- '*.kt' '*.java')
+          exit "$invalid"
+
   unit-tests:
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     needs: verify-revision
