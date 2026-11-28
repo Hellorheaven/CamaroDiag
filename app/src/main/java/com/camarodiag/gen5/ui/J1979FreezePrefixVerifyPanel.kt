@@ -24,7 +24,8 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 @Composable
 internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile,generation:Long,
     verify:(Uri,Uri,Long,VehicleProfile)->Unit,scalar:Boolean=false,raw:Boolean=false,
-    maintenance:Boolean=false,interrupted:Boolean=false) {
+    maintenance:Boolean=false,interrupted:Boolean=false,csv:Boolean=false) {
+    require(!csv||(scalar&&!raw&&!maintenance))
     require((!raw||scalar)&&(!interrupted||maintenance)&&!(scalar&&maintenance))
     var expanded by remember { mutableStateOf(false) }
     var capture by remember(vehicle,generation) { mutableStateOf<Uri?>(null) }
@@ -52,7 +53,7 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
         capture?.scheme=="content" && report?.scheme=="content" &&
         J1979CatalogueProjection.validVin(vehicle.vin)
     OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) {
-        Text(stringResource(if(interrupted) R.string.j1979_cm1_prefix_verify_title else if(maintenance) R.string.j1979_cm1_verify_title else if(raw) R.string.j1979_raw_csv_verify_title else if(scalar) R.string.j1979_scalar_verify_title else R.string.j1979_freeze_prefix_verify_title))
+        Text(stringResource(if(interrupted) R.string.j1979_cm1_prefix_verify_title else if(maintenance) R.string.j1979_cm1_verify_title else if(raw) R.string.j1979_raw_csv_verify_title else if(csv) R.string.j1979_scalar_csv_verify_title else if(scalar) R.string.j1979_scalar_verify_title else R.string.j1979_freeze_prefix_verify_title))
     }
     if(!expanded)return
     Column(verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()) {
@@ -66,10 +67,10 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
         }
         OutlinedButton(onClick={
             reportPending=current
-            reportPicker.launch(if(raw)arrayOf("text/csv","text/comma-separated-values","text/plain","application/octet-stream") else
+            reportPicker.launch(if(raw||csv)arrayOf("text/csv","text/comma-separated-values","text/plain","application/octet-stream") else
                 arrayOf("application/json","text/plain","application/octet-stream"))
         },enabled=enabled&&!picking,modifier=Modifier.fillMaxWidth()) {
-            Text(stringResource(if(maintenance) R.string.j1979_cm1_verify_report else if(raw) R.string.j1979_raw_csv_verify_report else if(scalar) R.string.j1979_scalar_verify_report else R.string.j1979_freeze_prefix_verify_report)+" — "+
+            Text(stringResource(if(maintenance) R.string.j1979_cm1_verify_report else if(raw) R.string.j1979_raw_csv_verify_report else if(csv) R.string.j1979_scalar_csv_verify_report else if(scalar) R.string.j1979_scalar_verify_report else R.string.j1979_freeze_prefix_verify_report)+" — "+
                 stringResource(if(report==null) R.string.j1979_catalogue_not_selected
                     else R.string.j1979_catalogue_selected))
         }

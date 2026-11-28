@@ -6976,15 +6976,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun verifyFunctionalNativeScalar(capture: Uri,report: Uri,
-                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false) =
-        verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,raw,false,false)
+                                           confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false,csv:Boolean=false) =
+        verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,raw,false,false,csv)
 
     fun verifyFunctionalNativeMaintenance(capture:Uri,report:Uri,confirmedConnection:Long,
         confirmedVehicle:VehicleProfile,prefix:Boolean) =
         verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,false,true,prefix)
 
     private fun verifyFunctionalNativeEvidence(capture:Uri,report:Uri,confirmedConnection:Long,
-        confirmedVehicle:VehicleProfile,raw:Boolean,maintenance:Boolean,prefix:Boolean) {
+        confirmedVehicle:VehicleProfile,raw:Boolean,maintenance:Boolean,prefix:Boolean,csv:Boolean=false) {
+        require(!(csv&&(raw||maintenance)))
         val account=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
         if(capture.scheme!="content"||report.scheme!="content"||capture==report||
@@ -7006,12 +7007,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val prepared=if(maintenance)J1979NativePrefixFiles.prepareMaintenanceVerification(
                         resolver,capture,report,confirmedVehicle.vin,::requireCurrent,prefix)
                     else J1979NativePrefixFiles.prepareScalarVerification(
-                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent,raw)
+                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent,raw,csv)
                     requireCurrent()
                     val saved=CamaroDiagExportStorage.write(context,
                         (if(maintenance) {
                             if(prefix)"CamaroDiag_SAE-J1979_CM1_PREFIX_VERIFICATION_" else "CamaroDiag_SAE-J1979_CM1_VERIFICATION_"
-                        } else if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
+                        } else if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else if(csv)"CamaroDiag_SAE-J1979_CL1_SCALAR_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
                             System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
@@ -7019,7 +7020,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             if(maintenance)J1979NativePrefixFiles.revalidateMaintenanceVerification(resolver,
                                 capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent)
                             else J1979NativePrefixFiles.revalidateScalarVerification(resolver,
-                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent,raw)
+                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent,raw,csv)
                         },verifyStaged={
                             input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)
                         }) { stream -> stream.write(prepared.bytes) }

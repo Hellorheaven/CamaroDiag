@@ -5,6 +5,8 @@ import com.camarodiag.connectors.J1979LiveScalarProjection
 import java.io.ByteArrayInputStream
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,24 +41,90 @@ internal object J1979ScalarVerification {
         }
     }
 
-    suspend fun verify(capture:ByteArray,report:ByteArray,vin:String):Verified {
+    const val MAX_CSV_BYTES=40*1024*1024
+    private val decimalCell=Regex("-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+
+    private fun decodeCsv(data:ByteArray):String {
+        require(data.isNotEmpty()&&data.size<=MAX_CSV_BYTES)
+        return Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(data)).toString()
+    }
+    private class CsvRows(private val source:String) {
+        private var pos=0
+        fun done()=pos==source.length
+        fun next():String {
+            val end=source.indexOf("\r\n",pos)
+            require(end>=0) { "Incomplete scalar CSV record" }
+            return source.substring(pos,end).also { pos=end+2 }
+        }
+    }
+    private fun cells(row:String):List<String> {
+        val fields=ArrayList<String>(13)
+        var pos=0
+        repeat(13) { field ->
+            val start=pos
+            if(pos<row.length&&row[pos]=='"') {
+                pos++;var closed=false
+                while(pos<row.length) {
+                    val ch=row[pos++]
+                    require(ch!='\r'&&ch!='\n'&&ch!='\u0000')
+                    if(ch!='"')continue
+                    if(pos<row.length&&row[pos]=='"'){pos++;continue}
+                    closed=true;break
+                }
+                require(closed)
+            } else while(pos<row.length&&row[pos]!=',') {
+                val ch=row[pos++]
+                require(ch!='"'&&ch!='\r'&&ch!='\n'&&ch!='\u0000')
+            }
+            fields+=row.substring(start,pos)
+            if(field==12)require(pos==row.length)
+            else require(pos<row.length&&row[pos++]==',')
+        }
+        return fields
+    }
+    private fun numericCell(expected:String,actual:String):Boolean {
+        if(expected.isEmpty())return actual.isEmpty()
+        if(actual.length !in 1..128||!decimalCell.matches(actual))return false
+        val e=expected.toDoubleOrNull()?:return false
+        val a=actual.toDoubleOrNull()?:return false
+        return e.isFinite()&&a.isFinite()&&abs(a-e)<=max(1e-9,abs(e)*1e-9)
+    }
+    internal fun verifyCsv(expected:ByteArray,actual:ByteArray) {
+        val canonical=CsvRows(decodeCsv(expected))
+        val candidate=CsvRows(decodeCsv(actual))
+        require(canonical.next()==candidate.next()) { "Scalar CSV header differs" }
+        while(!canonical.done()) {
+            val e=cells(canonical.next())
+            val a=cells(candidate.next())
+            require(e.indices.all { if(it==6)numericCell(e[it],a[it]) else e[it]==a[it] }) {
+                "Scalar CSV differs from independent CL/1 replay"
+            }
+        }
+        require(candidate.done()) { "Extra scalar CSV records" }
+    }
+
+    suspend fun verify(capture:ByteArray,report:ByteArray,vin:String,csv:Boolean=false):Verified {
         require(capture.isNotEmpty()&&capture.size<=J1979LiveNativeReplay.MAX_CAPTURE)
-        require(report.isNotEmpty()&&report.size<=MAX_REPORT_BYTES)
+        require(report.isNotEmpty()&&report.size<=(if(csv)MAX_CSV_BYTES else MAX_REPORT_BYTES))
         require(J1979CatalogueProjection.validVin(vin))
         currentCoroutineContext().ensureActive()
         val captureSha=J1979DocumentedCatalogue.sha(capture)
         val reportSha=J1979DocumentedCatalogue.sha(report)
         val replay=J1979LiveNativeReplay.decode(ByteArrayInputStream(capture),null)
         val projected=J1979LiveScalarProjection.project(replay,vin)
-        val expected=projected.report().toMutableMap().apply {
-            put("capture_sha256",captureSha)
-            put("expected_vin_independently_supplied",true)
+        if(csv)verifyCsv(J1979LiveScalarProjection.csv(projected,captureSha),report)
+        else {
+            val expected=projected.report().toMutableMap().apply {
+                put("capture_sha256",captureSha)
+                put("expected_vin_independently_supplied",true)
+            }
+            val actual=J1979CatalogueJson.parse(report,MAX_REPORT_BYTES)
+            require(matches(expected,actual)) { "CL/1 projection differs from independent replay" }
         }
-        val actual=J1979CatalogueJson.parse(report,MAX_REPORT_BYTES)
-        require(matches(expected,actual)) { "CL/1 projection differs from independent replay" }
         currentCoroutineContext().ensureActive()
         val proof=linkedMapOf<String,Any?>(
-            "schema" to "camarodiag-j1979-cl1-projection-verification-v1",
+            "schema" to if(csv)"camarodiag-j1979-cl1-scalar-csv-verification-v1" else "camarodiag-j1979-cl1-projection-verification-v1",
             "consistent" to true,
             "capture_sha256" to captureSha,
             "projection_sha256" to reportSha,

@@ -97,27 +97,28 @@ internal object J1979NativePrefixFiles {
     }
 
     suspend fun prepareScalarVerification(resolver:ContentResolver,capture:Uri,report:Uri,
-                                          vin:String,current:()->Unit,raw:Boolean=false):J1979ScalarVerification.Verified {
+                                          vin:String,current:()->Unit,raw:Boolean=false,csv:Boolean=false):J1979ScalarVerification.Verified {
+        require(!(raw&&csv))
         require(capture!=report&&capture.scheme=="content"&&report.scheme=="content")
         val original=ByteArrayOutputStream()
         val candidate=ByteArrayOutputStream()
         read(resolver,capture,current,J1979LiveNativeReplay.MAX_CAPTURE) { b,n -> original.write(b,0,n) }
-        read(resolver,report,current,if(raw)J1979RawCsv.MAX_BYTES else J1979ScalarVerification.MAX_REPORT_BYTES) { b,n -> candidate.write(b,0,n) }
+        read(resolver,report,current,if(raw)J1979RawCsv.MAX_BYTES else if(csv)J1979ScalarVerification.MAX_CSV_BYTES else J1979ScalarVerification.MAX_REPORT_BYTES) { b,n -> candidate.write(b,0,n) }
         val checked=if(raw) {
             current()
             val verification=J1979RawCsv.verify(original.toByteArray(),candidate.toByteArray(),vin)
             J1979ScalarVerification.Verified(J1979CatalogueJson.encode(verification.report()),
                 verification.captureSha,verification.csvSha,verification.consistent)
-        } else J1979ScalarVerification.verify(original.toByteArray(),candidate.toByteArray(),vin)
-        revalidateScalarVerification(resolver,capture,report,checked.captureSha,checked.reportSha,current,raw)
+        } else J1979ScalarVerification.verify(original.toByteArray(),candidate.toByteArray(),vin,csv)
+        revalidateScalarVerification(resolver,capture,report,checked.captureSha,checked.reportSha,current,raw,csv)
         return checked
     }
 
     fun revalidateScalarVerification(resolver:ContentResolver,capture:Uri,report:Uri,
-                                     captureSha:String,reportSha:String,current:()->Unit,raw:Boolean=false) {
+                                     captureSha:String,reportSha:String,current:()->Unit,raw:Boolean=false,csv:Boolean=false) {
         require(capture!=report)
         check(digest(resolver,capture,current)==captureSha) { "CL/1 source changed" }
-        check(digest(resolver,report,current,if(raw)J1979RawCsv.MAX_BYTES else J1979ScalarVerification.MAX_REPORT_BYTES)==reportSha) {
+        check(digest(resolver,report,current,if(raw)J1979RawCsv.MAX_BYTES else if(csv)J1979ScalarVerification.MAX_CSV_BYTES else J1979ScalarVerification.MAX_REPORT_BYTES)==reportSha) {
             "CL/1 candidate changed"
         }
         current()

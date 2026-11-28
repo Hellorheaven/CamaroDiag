@@ -18,6 +18,18 @@ class J1979ScalarVerificationTest {
         }
     }
 
+    @Test fun scalarCsvPortableNumbersOnly() {
+        val canonical="cycle,pid_hex,elapsed_ms,source_status,interpretation,name,number,unit,response_hex,vin,tx_can_id,rx_can_id,capture_sha256\r\n"+
+            "1,0C,10,RAW,DOCUMENTED_SCALAR,\"engine,rpm\",1726.0,\"rpm\",410C1AF8,1G1FA1RXXR0123456,7E0,7E8,"+"a".repeat(64)+"\r\n"
+        val alternate=canonical.replace(",1726.0,",",1.726e3,")
+        J1979ScalarVerification.verifyCsv(canonical.toByteArray(),alternate.toByteArray())
+        for(bad in listOf(alternate.replace("1.726e3","1727"),alternate.replace("1.726e3","NaN"),
+            alternate.replace(",10,",",10.0,"),alternate.replace("410C1AF8","410C1AF9"),
+            alternate.replace("\r\n","\n"),alternate+"\r\n",alternate.dropLast(1))) {
+            assertTrue(runCatching { J1979ScalarVerification.verifyCsv(canonical.toByteArray(),bad.toByteArray()) }.isFailure)
+        }
+    }
+
     @Test fun duplicatesAndNonJsonRejected() {
         for(bad in listOf("""{"count":2,"count":2}""","""{"number":NaN}""","{}x")) {
             assertTrue(runCatching { parse(bad) }.isFailure)

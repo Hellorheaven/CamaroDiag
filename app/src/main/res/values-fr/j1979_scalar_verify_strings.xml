@@ -15,4 +15,6 @@
     <string name="j1979_raw_csv_verify_saved">CSV brut vérifié à partir de la capture originale.</string>
     <string name="j1979_raw_csv_verify_mismatch">Le CSV brut diffère de la capture originale. Preuve négative enregistrée.</string>
     <string name="j1979_raw_csv_verify_rejected">Vérification du CSV brut refusée. Vérifier la capture et le VIN indépendant.</string>
+    <string name="j1979_scalar_csv_verify_title">Vérifier le CSV numérique CL/1</string>
+    <string name="j1979_scalar_csv_verify_report">CSV scalaire enregistré</string>
 </resources>

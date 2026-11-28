@@ -741,6 +741,9 @@ fun CamaroDiagApp(
                         onVerifyNativeScalar = { capture,report,epoch,profile ->
                             withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile) }
                         },
+                        onVerifyNativeScalarCsv = { capture,report,epoch,profile ->
+                            withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile,csv=true) }
+                        },
                         onVerifyNativeRawCsv = { capture,report,epoch,profile ->
                             withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile,raw=true) }
                         },

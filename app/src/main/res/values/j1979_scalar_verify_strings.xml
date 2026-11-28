@@ -15,4 +15,6 @@
     <string name="j1979_raw_csv_verify_saved">Raw CSV verified against original capture.</string>
     <string name="j1979_raw_csv_verify_mismatch">Raw CSV differs from original capture. Negative proof saved.</string>
     <string name="j1979_raw_csv_verify_rejected">Raw CSV verification refused. Check capture and independent VIN.</string>
+    <string name="j1979_scalar_csv_verify_title">Verify numerical CL/1 CSV</string>
+    <string name="j1979_scalar_csv_verify_report">Saved scalar CSV</string>
 </resources>
