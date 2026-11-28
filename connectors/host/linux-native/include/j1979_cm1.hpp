@@ -44,4 +44,7 @@ struct Inspection {
 /* Offline only; no serial access, no command authorization, no retry. */
 Inspection inspect(Bytes raw,std::string_view independent_vin,bool prefix);
 std::string report(const Inspection& evidence,std::string_view journal_digest);
+// Strict JSON value comparison: accepts reordered/indented historical reports,
+// never changed types, extra fields, duplicate keys or altered claims.
+bool report_matches(const Inspection&,std::string_view journal_digest,std::string_view saved);
 }

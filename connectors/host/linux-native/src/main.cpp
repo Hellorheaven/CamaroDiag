@@ -1082,7 +1082,8 @@ static int cm1_cli(const char* journal_path,const char* report_path,const char* 
         const auto canonical=cd::cm1::report(evidence,original.digest);
         if (proof_path) {
             if (!load_regular(report_path,cd::cm1::max_report,&stored)||!separate(&original,&stored)||
-                stored.length!=canonical.size()||memcmp(stored.bytes.get(),canonical.data(),canonical.size()))
+                !cd::cm1::report_matches(evidence,original.digest,
+                    {reinterpret_cast<const char*>(stored.bytes.get()),stored.length}))
                 return error("CM/1 report differs from canonical independent replay");
         }
         if (!load_regular(journal_path,cd::cm1::max_journal,&again)||!same_input(&original,&again))

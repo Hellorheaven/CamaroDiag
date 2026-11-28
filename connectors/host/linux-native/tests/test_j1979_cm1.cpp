@@ -1,4 +1,5 @@
 #include "j1979_cm1.hpp"
+#include "native_json.hpp"
 #include "j1979_cu45_session.hpp"
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
@@ -149,6 +150,38 @@ void interrupted(){
     }
     rejected([&]{inspect(f.joined(),vin,true);});
     rejected([&]{inspect(Buffer{0x43,0x4d},vin,true);});
+}
+void historical_json_compatibility(){
+    using cd::json::Value;
+    const std::string digest(64,'a');
+    for(bool prefix:{false,true}){
+        const auto f=fixture(1);
+        auto bytes=f.joined(prefix?3:4);
+        const auto evidence=inspect(bytes,vin,prefix);
+        const auto exact=report(evidence,digest);
+        const auto parsed=cd::json::parse(exact);
+        // A Python json.dump export has different ordering and whitespace.
+        // Re-serialize with sorted keys and add whitespace at the boundaries.
+        const auto reordered=" \n"+cd::json::serialize(parsed)+"\n ";
+        assert(report_matches(evidence,digest,exact));
+        assert(report_matches(evidence,digest,reordered));
+        auto fields=parsed.object();
+        fields["physical_vehicle_verified"]=Value{true};
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        fields=parsed.object();fields["recovery_required"]=Value{!evidence.recovery_required()};
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        fields=parsed.object();fields["journal_sha256"]=Value{std::string(64,'b')};
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        fields=parsed.object();fields["unverified_extra"]=Value{false};
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        fields=parsed.object();fields.erase("operator_consent_verified");
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        fields=parsed.object();fields["terminal_present"]=Value{cd::json::Integer{prefix?"0":"1"}};
+        assert(!report_matches(evidence,digest,cd::json::serialize(Value{fields})));
+        auto duplicate=exact;duplicate.insert(1,"\"physical_vehicle_verified\":false,");
+        rejected([&]{(void)report_matches(evidence,digest,duplicate);});
+        rejected([&]{(void)report_matches(evidence,digest,"{} {}");});
+    }
 }
 void corrupt_and_forged(){
     auto f=fixture(1);
@@ -337,4 +370,4 @@ void torn_archive(){
 }
 }
 }
-int main(){terminal_cases();interrupted();corrupt_and_forged();transport::authentication();transport::transfers();transport::torn_archive();}
+int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::authentication();transport::transfers();transport::torn_archive();}

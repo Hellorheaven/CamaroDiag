@@ -1,4 +1,5 @@
 #include "j1979_cm1.hpp"
+#include "native_json.hpp"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -372,5 +373,12 @@ std::string report(const Inspection& e,std::string_view digest) {
         "operator_consent_verified","monitor_completion_verified","evidence_authenticated","permits_automatic_retry","permits_programming"})
         j.field(key,false);
     j.field("journal_sha256",digest);j.literal("}\n");return j.finish();
+}
+bool report_matches(const Inspection& evidence,std::string_view digest,std::string_view saved){
+    // CM/1 only contains integers, strings, booleans and null. Use the
+    // integer-only parser and canonical serializer; no float tolerance.
+    const auto expected=cd::json::parse(report(evidence,digest),max_report);
+    const auto actual=cd::json::parse(saved,max_report);
+    return cd::json::serialize(actual,max_report)==cd::json::serialize(expected,max_report);
 }
 }
