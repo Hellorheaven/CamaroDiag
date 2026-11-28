@@ -252,4 +252,6 @@
   <data name="CatalogueProofOutput" xml:space="preserve"><value>Nouvelle preuve JSON</value></data>
   <data name="CatalogueVerified" xml:space="preserve"><value>La projection correspond à la capture originale et à la référence.</value></data>
   <data name="CatalogueVerifyScope" xml:space="preserve"><value>Vérification de cohérence hors ligne uniquement. Aucune conformité normative, authenticité de référence ou provenance physique établie.</value></data>
+  <data name="CatalogueCsv" xml:space="preserve"><value>Export / vérification CSV exact</value></data>
+  <data name="CatalogueCsvFilter" xml:space="preserve"><value>Fichiers CSV (*.csv)|*.csv</value></data>
 </root>

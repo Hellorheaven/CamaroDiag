@@ -10,19 +10,19 @@ internal sealed partial class BridgeDesktopForm
 {
     private readonly Button functionalProjectCatalogue=Button(J1979RecipeText("CatalogueProject"));
     private readonly Button functionalVerifyCatalogue=Button(J1979RecipeText("CatalogueVerify"));
-    private sealed record CatalogueInputs(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output,string? Projection);
+    private sealed record CatalogueInputs(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output,string? Projection,bool Csv);
 
     private CatalogueInputs? ChooseCatalogueProjection(bool verify)
     {
         var action=J1979RecipeText(verify?"CatalogueVerify":"CatalogueProject");
         int extra=verify?1:0;
         using var dialog=new Form{Text=action,StartPosition=FormStartPosition.CenterParent,
-            ClientSize=new Size(700,420+32*extra),MinimumSize=new Size(600,420+32*extra),MaximizeBox=false,MinimizeBox=false};
-        using var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=3,RowCount=9+extra};
+            ClientSize=new Size(700,452+32*extra),MinimumSize=new Size(600,452+32*extra),MaximizeBox=false,MinimizeBox=false};
+        using var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=3,RowCount=10+extra};
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,55));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,15));
-        for(int i=0;i<6+extra;i++)grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
+        for(int i=0;i<7+extra;i++)grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute,32));grid.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
         TextBox Field(string key,int index,string value="",int maxLength=32767)
@@ -41,6 +41,8 @@ internal sealed partial class BridgeDesktopForm
         var candidate=verify?Field("CatalogueProjectionInput",5):null;
         var output=Field(verify?"CatalogueProofOutput":"CatalogueOutput",5+extra);
         grid.SetColumnSpan(pin,2);grid.SetColumnSpan(vin,2);
+        var csv=new CheckBox{Text=J1979RecipeText("CatalogueCsv"),Dock=DockStyle.Fill};
+        grid.Controls.Add(csv,0,6+extra);grid.SetColumnSpan(csv,3);
         void Browse(TextBox field,int row,bool isOutput=false,bool any=false)
         {
             var button=new Button{Text=J1979RecipeText("CatalogueBrowse"),Dock=DockStyle.Fill};
@@ -48,15 +50,15 @@ internal sealed partial class BridgeDesktopForm
             {
                 if(isOutput)
                 {
-                    using var picker=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),
-                        FileName=verify?"CamaroDiag_J1979_Catalogue_Verification.json":"CamaroDiag_J1979_Catalogue.json",
-                        AddExtension=true,DefaultExt="json",OverwritePrompt=false};
+                    using var picker=new SaveFileDialog{Filter=csv.Checked&&!verify?J1979RecipeText("CatalogueCsvFilter"):J1979RecipeText("JsonFilter"),
+                        FileName=verify?"CamaroDiag_J1979_Catalogue_Verification.json":csv.Checked?"CamaroDiag_J1979_Catalogue.csv":"CamaroDiag_J1979_Catalogue.json",
+                        AddExtension=true,DefaultExt=csv.Checked&&!verify?"csv":"json",OverwritePrompt=false};
                     if(picker.ShowDialog(dialog)==DialogResult.OK)field.Text=picker.FileName;
                 }
                 else
                 {
                     using var picker=new OpenFileDialog{CheckFileExists=true,Multiselect=false,
-                        Filter=any?J1979RecipeText("CatalogueAnyFile"):J1979RecipeText("JsonFilter")};
+                        Filter=any?J1979RecipeText("CatalogueAnyFile"):field==candidate&&csv.Checked?J1979RecipeText("CatalogueCsvFilter"):J1979RecipeText("JsonFilter")};
                     if(picker.ShowDialog(dialog)==DialogResult.OK)field.Text=picker.FileName;
                 }
             };
@@ -66,13 +68,13 @@ internal sealed partial class BridgeDesktopForm
         if(candidate is not null)Browse(candidate,5);
         Browse(output,5+extra,true);
         var note=new Label{Text=J1979RecipeText(verify?"CatalogueVerifyScope":"CatalogueScope"),Dock=DockStyle.Fill};
-        grid.Controls.Add(note,0,6+extra);grid.SetColumnSpan(note,3);
+        grid.Controls.Add(note,0,7+extra);grid.SetColumnSpan(note,3);
         var confirm=new CheckBox{Text=J1979RecipeText("CatalogueConfirm"),Dock=DockStyle.Fill};
-        grid.Controls.Add(confirm,0,7+extra);grid.SetColumnSpan(confirm,3);
+        grid.Controls.Add(confirm,0,8+extra);grid.SetColumnSpan(confirm,3);
         var run=Button(action);
         var cancel=Button(J1979RecipeText("LegacyCancel"));cancel.DialogResult=DialogResult.Cancel;
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill};
-        buttons.Controls.Add(run);buttons.Controls.Add(cancel);grid.Controls.Add(buttons,0,8+extra);grid.SetColumnSpan(buttons,3);
+        buttons.Controls.Add(run);buttons.Controls.Add(cancel);grid.Controls.Add(buttons,0,9+extra);grid.SetColumnSpan(buttons,3);
         CatalogueInputs? Candidate()
         {
             if(!confirm.Checked||!Regex.IsMatch(pin.Text,@"\A[0-9a-f]{64}\z")||
@@ -85,7 +87,7 @@ internal sealed partial class BridgeDesktopForm
                 var paths=rawPaths.Select(Path.GetFullPath).ToArray();
                 if(paths.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=paths.Length||
                     !paths.Take(paths.Length-1).All(File.Exists)||File.Exists(paths[^1])||Directory.Exists(paths[^1]))return null;
-                return new(paths[0],paths[1],pin.Text,paths[2],vin.Text,paths[^1],verify?paths[3]:null);
+                return new(paths[0],paths[1],pin.Text,paths[2],vin.Text,paths[^1],verify?paths[3]:null,csv.Checked);
             }
             catch(ArgumentException){return null;}
             catch(NotSupportedException){return null;}
@@ -94,6 +96,7 @@ internal sealed partial class BridgeDesktopForm
         foreach(var field in new[]{catalogue,reference,pin,report,vin,output,candidate}.OfType<TextBox>())
             field.TextChanged+=(_,_)=>{confirm.Checked=false;Refresh();};
         confirm.CheckedChanged+=(_,_)=>Refresh();
+        csv.CheckedChanged+=(_,_)=>{confirm.Checked=false;output.Clear();candidate?.Clear();Refresh();};
         CatalogueInputs? selected=null;
         run.Click+=(_,_)=>{if((selected=Candidate()) is not null)dialog.DialogResult=DialogResult.OK;};
         dialog.Controls.Add(grid);dialog.CancelButton=cancel;Refresh();
@@ -123,9 +126,9 @@ internal sealed partial class BridgeDesktopForm
         {
             var result=await Task.Run(()=>options.Projection is null?
                 ObdJ1979CatalogueProjection.PublishFiles(options.Catalogue,options.Reference,options.Pin,
-                    options.Report,options.Vin,options.Output,Current):
+                    options.Report,options.Vin,options.Output,Current,options.Csv):
                 ObdJ1979CatalogueProjection.VerifyFiles(options.Catalogue,options.Reference,options.Pin,
-                    options.Report,options.Vin,options.Projection,options.Output,Current));
+                    options.Report,options.Vin,options.Projection,options.Output,Current,options.Csv));
             if(!Current()||IsDisposed)return;
             var output=new StringBuilder();
             output.AppendLine(J1979RecipeText(verify?"CatalogueVerified":"CatalogueSaved"));

@@ -32,6 +32,8 @@ Utilisation :
   Catalogue PID documenté hors ligne (capture live --raw-only, empreinte SHA-256 de la référence saisie indépendamment) :
   CamaroDiag.J2534Bridge.exe --j1979-project-catalogue --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --output projection.json
   CamaroDiag.J2534Bridge.exe --j1979-verify-catalogue --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --projection projection.json --output proof.json
+  CamaroDiag.J2534Bridge.exe --j1979-verify-catalogue-csv --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --projection projection.csv --output proof.json
+  CamaroDiag.J2534Bridge.exe --j1979-export-catalogue-csv --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --output projection.csv
   CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --source 7E8 --source 7E9 --confirm-functional-pid00 --confirm-physical-channels --output can-network.json
     Lecture antipollution legacy sur une source de réponse documentée. Variante 1=PWM, 2=VPW, 3=ISO9141, 4=KWP slow, 5=KWP fast. Nouveau JSON requis ; aucun effacement/actionnement.
   CamaroDiag.J2534Bridge.exe --discover-connector COM5

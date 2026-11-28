@@ -341,6 +341,19 @@ internal static class ObdJ1979CatalogueSelfTests
             Reject(()=>ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,reordered,rejected),
                 "fabricated physical claim rejected");
             Check(!File.Exists(rejected),"no proof for rejected input");
+            string csvPath=Path.Combine(dir,"projection.csv"),csvProof=Path.Combine(dir,"csv-proof.json");
+            ObdJ1979CatalogueProjection.PublishFiles(catPath,refPath,pin,reportPath,Vin,csvPath,csv:true);
+            var csvText=File.ReadAllText(csvPath);
+            Check(csvText.Contains("\"-1\",\"6\"")&&csvText.Contains("\"18446744073709551615\",\"1\""),
+                "exact CSV rational and unsigned 64-bit counter");
+            Check(csvText.Contains("NO_DOCUMENTED_DEFINITION")&&csvText.Contains("DOCUMENTED_WIDTH_MISMATCH"),
+                "CSV preserves uninterpreted observations");
+            var csvReceipt=ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,csvPath,csvProof,csv:true);
+            Check((string)csvReceipt["projection_format"]! == "CSV","CSV receipt format");
+            File.AppendAllText(csvPath,"\r\n");
+            Reject(()=>ObdJ1979CatalogueProjection.VerifyFiles(catPath,refPath,pin,reportPath,Vin,csvPath,rejected,csv:true),
+                "tampered CSV rejected");
+            Check(!File.Exists(rejected),"no proof for changed CSV");
             File.AppendAllText(refPath,"changed");
             Reject(()=>ObdJ1979CatalogueProjection.ProjectFiles(catPath,refPath,pin,reportPath,Vin),"reference changed");
         }

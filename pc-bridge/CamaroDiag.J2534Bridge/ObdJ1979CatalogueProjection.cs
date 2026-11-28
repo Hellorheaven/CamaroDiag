@@ -393,7 +393,7 @@ internal static class ObdJ1979CatalogueProjection
             "Distinct input and new output paths required");
     }
     internal static Dictionary<string,object?> PublishFiles(string cataloguePath,string referencePath,string pin,
-        string sourcePath,string expectedVin,string output,Func<bool>? current=null)
+        string sourcePath,string expectedVin,string output,Func<bool>? current=null,bool csv=false)
     {
         DistinctPaths(cataloguePath,referencePath,sourcePath,output);
         Digest(pin);
@@ -406,11 +406,11 @@ internal static class ObdJ1979CatalogueProjection
         Check(Sha(cat)==Hash(catalogue,MaxCatalogueBytes)&&Sha(original)==Hash(source,MaxReportBytes)&&
             Hash(reference,MaxReferenceBytes)==pin,"Projection inputs changed");
         if(current is not null&&!current())throw new OperationCanceledException("Owner authorization changed");
-        WriteNew(output,projection);
+        WriteNewBytes(output,csv?ObdJ1979CatalogueCsv.Encode(projection):Encode(projection));
         return projection;
     }
     internal static Dictionary<string,object?> VerifyFiles(string cataloguePath,string referencePath,string pin,
-        string sourcePath,string expectedVin,string projectionPath,string output,Func<bool>? current=null)
+        string sourcePath,string expectedVin,string projectionPath,string output,Func<bool>? current=null,bool csv=false)
     {
         DistinctPaths(cataloguePath,referencePath,sourcePath,projectionPath,output);
         Digest(pin);
@@ -422,12 +422,18 @@ internal static class ObdJ1979CatalogueProjection
         var candidate=Read(supplied,MaxProjectionBytes);
         Check(Hash(reference,MaxReferenceBytes)==pin,"Reference SHA-256 mismatch");
         var projection=Build(cat,pin,original,expectedVin);
-        var expected=Encode(projection);
-        using var expectedDoc=JsonDocument.Parse(expected,new JsonDocumentOptions{MaxDepth=64});
-        using var actualDoc=JsonDocument.Parse(candidate,new JsonDocumentOptions{MaxDepth=64});
-        int nodes=0;
-        Check(SameProjection(expectedDoc.RootElement,actualDoc.RootElement,ref nodes),
-            "Saved catalogue projection differs from independent replay");
+        if(csv)
+            Check(ObdJ1979CatalogueCsv.Encode(projection).AsSpan().SequenceEqual(candidate),
+                "Saved catalogue CSV differs from independent replay");
+        else
+        {
+            var expected=Encode(projection);
+            using var expectedDoc=JsonDocument.Parse(expected,new JsonDocumentOptions{MaxDepth=64});
+            using var actualDoc=JsonDocument.Parse(candidate,new JsonDocumentOptions{MaxDepth=64});
+            int nodes=0;
+            Check(SameProjection(expectedDoc.RootElement,actualDoc.RootElement,ref nodes),
+                "Saved catalogue projection differs from independent replay");
+        }
         var catSha=Sha(cat);var sourceSha=Sha(original);var projectionSha=Sha(candidate);
         Check(catSha==Hash(catalogue,MaxCatalogueBytes)&&sourceSha==Hash(source,MaxReportBytes)&&
             pin==Hash(reference,MaxReferenceBytes)&&projectionSha==Hash(supplied,MaxProjectionBytes),
@@ -435,7 +441,7 @@ internal static class ObdJ1979CatalogueProjection
         if(current is not null&&!current())throw new OperationCanceledException("Owner authorization changed");
         var proof=new Dictionary<string,object?>{
             ["schema"]="camarodiag-j1979-catalogue-local-verification-v1",
-            ["consistent"]=true,["vin"]=expectedVin,["catalogue_sha256"]=catSha,
+            ["consistent"]=true,["vin"]=expectedVin,["catalogue_sha256"]=catSha,["projection_format"]=csv?"CSV":"JSON",
             ["reference_sha256"]=pin,["source_sha256"]=sourceSha,["projection_sha256"]=projectionSha,
             ["source_replay_verified"]=projection["source_replay_verified"],
             ["source_application_replay_verified"]=projection.GetValueOrDefault("source_application_replay_verified",false),
@@ -448,7 +454,10 @@ internal static class ObdJ1979CatalogueProjection
     }
     internal static void WriteNew(string output,Dictionary<string,object?> projection)
     {
-        byte[] bytes=Encode(projection);
+        WriteNewBytes(output,Encode(projection));
+    }
+    private static void WriteNewBytes(string output,byte[] bytes)
+    {
         using var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         file.Write(bytes);file.Flush(true);
     }

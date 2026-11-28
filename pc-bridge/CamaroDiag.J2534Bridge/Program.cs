@@ -39,7 +39,9 @@ internal static class Program
 
         // Offline catalogue processing rejects mixed flags before any driver I/O.
         if (args.Contains(ObdJ1979CatalogueCli.Command, StringComparer.OrdinalIgnoreCase)||
-            args.Contains(ObdJ1979CatalogueCli.VerifyCommand, StringComparer.OrdinalIgnoreCase))
+            args.Contains(ObdJ1979CatalogueCli.VerifyCommand, StringComparer.OrdinalIgnoreCase)||
+            args.Contains(ObdJ1979CatalogueCli.CsvCommand, StringComparer.OrdinalIgnoreCase)||
+            args.Contains(ObdJ1979CatalogueCli.VerifyCsvCommand, StringComparer.OrdinalIgnoreCase))
             return ObdJ1979CatalogueCli.Run(args);
 
         // Reject mixed native live options before any other driver path.

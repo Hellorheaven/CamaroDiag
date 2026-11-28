@@ -7,11 +7,15 @@ internal static class ObdJ1979CatalogueCli
 {
     internal const string Command="--j1979-project-catalogue";
     internal const string VerifyCommand="--j1979-verify-catalogue";
-    internal sealed record Options(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output,string? Projection=null);
+    internal const string CsvCommand="--j1979-export-catalogue-csv";
+    internal const string VerifyCsvCommand="--j1979-verify-catalogue-csv";
+    internal sealed record Options(string Catalogue,string Reference,string Pin,string Report,string Vin,string Output,string? Projection=null,bool Csv=false);
     internal static Options Parse(string[] args)
     {
-        bool verify=args.Length>0&&args[0].Equals(VerifyCommand,StringComparison.OrdinalIgnoreCase);
-        if(args.Length!=(verify?15:13)||(!verify&&!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase)))
+        string command=args.FirstOrDefault()?.ToLowerInvariant()??"";
+        bool verify=command is VerifyCommand or VerifyCsvCommand;
+        bool csv=command is CsvCommand or VerifyCsvCommand;
+        if(args.Length!=(verify?15:13)||(!verify&&!csv&&command!=Command))
             throw new ArgumentException("Expected catalogue projection or verification command with exact named options.");
         var fields=new Dictionary<string,string>(StringComparer.Ordinal);
         for(int i=1;i<args.Length;i+=2)
@@ -23,7 +27,7 @@ internal static class ObdJ1979CatalogueCli
                 throw new ArgumentException("Unknown, missing or repeated catalogue option.");
         }
         var result=new Options(fields["--catalogue"],fields["--reference"],fields["--reference-sha256"],
-            fields["--report"],fields["--vin"],fields["--output"],verify?fields["--projection"]:null);
+            fields["--report"],fields["--vin"],fields["--output"],verify?fields["--projection"]:null,csv);
         ObdJ1979DocumentedCatalogue.Digest(result.Pin);
         var paths=new[]{result.Catalogue,result.Reference,result.Report,result.Output,result.Projection}
             .OfType<string>().Select(Path.GetFullPath).ToArray();
@@ -38,9 +42,9 @@ internal static class ObdJ1979CatalogueCli
             var options=Parse(args);
             var result=options.Projection is null?
                 ObdJ1979CatalogueProjection.PublishFiles(options.Catalogue,options.Reference,options.Pin,
-                    options.Report,options.Vin,options.Output):
+                    options.Report,options.Vin,options.Output,csv:options.Csv):
                 ObdJ1979CatalogueProjection.VerifyFiles(options.Catalogue,options.Reference,options.Pin,
-                    options.Report,options.Vin,options.Projection,options.Output);
+                    options.Report,options.Vin,options.Projection,options.Output,csv:options.Csv);
             Console.WriteLine(JsonSerializer.Serialize(new {
                 output=options.Output,schema=result["schema"],
                 source_application_replay_verified=result.GetValueOrDefault("source_application_replay_verified",false),
