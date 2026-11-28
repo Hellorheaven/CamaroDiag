@@ -697,3 +697,7 @@ camarodiag-native verify-raw-live-csv --scj session.scj --tx 7E0 --rx 7E8 --vin 
 ~~~
 
 Pour ELM, remplacer `--scj session.scj` par `--ecp session.ecp --profile 6` (profil réellement utilisé). Les deux opérations sont hors ligne ; la preuve CSV compare exactement les octets. Codes 0 : complet ; 7 : exécution incomplète mais export cohérent ; 2 : refus ou incohérence. Aucun résultat ne certifie une communication physique.
+
+### Fichiers de preuve natifs
+
+Les commandes hors ligne utilisent une couche C++20 commune pour ouvrir les entrées régulières bornées sans suivre le lien final, vérifier leur identité et leurs horodatages, calculer SHA-256 puis relire les sources. Les nouvelles sorties sont privées, créées exclusivement, synchronisées avec leur répertoire et relues octet par octet. Une sortie incomplète reste conservée en cas d'échec : elle ne constitue pas une preuve valide et doit être examinée avant de choisir un autre nom. Les tests synthétiques de cette couche sont inclus dans `make test`.

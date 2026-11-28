@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "cf1.h"
+#include "native_evidence_io.hpp"
 #include "j1979_host_freeze.hpp"
 #include "cf1_usb.h"
 #include "cl1.h"
@@ -78,13 +79,7 @@
 #error "Native evidence input requires O_CLOEXEC (POSIX Linux)"
 #endif
 
-typedef struct {
-    std::unique_ptr<unsigned char[]> bytes;
-    size_t length;
-    dev_t device;
-    ino_t inode;
-    char digest[65];
-} input;
+using input=cd::evidenceio::Snapshot;
 struct json_writer {
     std::unique_ptr<char[]> bytes;
     size_t used = 0;
@@ -97,61 +92,17 @@ static int error(const char *message) {
     fprintf(stderr, "CamaroDiag native J1979: %s\n", message);
     return 2;
 }
-static void sha256_hex(const unsigned char *bytes, size_t n, char digest[65]) {
-    unsigned char result[EVP_MAX_MD_SIZE];
-    unsigned int produced = 0;
-    if (!EVP_Digest(bytes, n, result, &produced, EVP_sha256(), NULL) || produced != 32) {
-        fprintf(stderr, "SHA-256 unavailable\n"); exit(2);
+static void sha256_hex(const unsigned char* bytes,std::size_t n,char (&digest)[65]){
+    if(!cd::evidenceio::sha256({bytes,n},digest)){
+        fprintf(stderr,"SHA-256 unavailable\n");exit(2);
     }
-    const char alphabet[] = "0123456789abcdef";
-    for (size_t i = 0; i < 32; ++i) {
-        digest[2*i] = alphabet[result[i] >> 4];
-        digest[2*i+1] = alphabet[result[i] & 15];
-    }
-    digest[64] = '\0';
 }
-static bool load_regular(const char *path, size_t maximum, input *out) {
-    *out = input{};
-    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0) return false;
-    struct stat st;
-    bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) &&
-              st.st_size > 0 && (uint64_t)st.st_size <= maximum;
-    if (ok) {
-        out->length = (size_t)st.st_size;
-        out->device = st.st_dev; out->inode = st.st_ino;
-        out->bytes.reset(new (std::nothrow) unsigned char[out->length]);
-        ok = out->bytes.get() != NULL;
-    }
-    size_t n = 0;
-    while (ok && n < out->length) {
-        ssize_t got = read(fd, out->bytes.get() + n, out->length - n);
-        if (got < 0 && errno == EINTR) continue;
-        if (got <= 0) { ok = false; break; }
-        n += (size_t)got;
-    }
-    if (ok) {
-        unsigned char extra;
-        ssize_t got;
-        do { got = read(fd, &extra, 1); } while (got < 0 && errno == EINTR);
-        ok = got == 0;
-    }
-    close(fd);
-    if (!ok) {
-        *out = input{};
-        return false;
-    }
-    sha256_hex(out->bytes.get(), out->length, out->digest);
-    return true;
+static bool load_regular(const char* path,std::size_t maximum,input* out){
+    return cd::evidenceio::read_snapshot(path,maximum,*out);
 }
-static void free_input(input *v) { *v = input{}; }
-static bool same_input(const input *a, const input *b) {
-    return a->length == b->length && a->device == b->device &&
-        a->inode == b->inode && !memcmp(a->bytes.get(), b->bytes.get(), a->length);
-}
-static bool separate(const input *a, const input *b) {
-    return a->device != b->device || a->inode != b->inode;
-}
+static void free_input(input* v){*v=input{};}
+static bool same_input(const input* a,const input* b){return cd::evidenceio::same_snapshot(*a,*b);}
+static bool separate(const input* a,const input* b){return cd::evidenceio::separate(*a,*b);}
 static void write_literal(json_writer *j, const char *text) {
     size_t length = strlen(text);
     if (j->failed || j->used >= j->capacity || length >= j->capacity - j->used) { j->failed = true; return; }
@@ -331,21 +282,8 @@ static void write_complete(json_writer *j, const cf1_evidence *e, const char *di
     write_string(j, digest);
     write_literal(j, "}\n");
 }
-static bool atomic_create(const char *path, const char *content, size_t n) {
-    int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (fd < 0) return false;
-    size_t written = 0;
-    bool ok = true;
-    while (written < n) {
-        ssize_t w = write(fd, content + written, n - written);
-        if (w < 0 && errno == EINTR) continue;
-        if (w <= 0) { ok = false; break; }
-        written += (size_t)w;
-    }
-    if (ok) ok = fsync(fd) == 0;
-    if (close(fd) < 0) ok = false;
-    if (!ok) unlink(path);
-    return ok;
+static bool atomic_create(const char* path,const char* content,std::size_t n){
+    return content&&cd::evidenceio::create_new(path,{reinterpret_cast<const unsigned char*>(content),n});
 }
 static bool report_prefix(const input *capture, const char *vin,
                           std::unique_ptr<char[]> *json_out, size_t *size_out) {
