@@ -257,4 +257,7 @@
   <data name="LiveNativeRawCsvVerify" xml:space="preserve"><value>Verify raw CL/1 CSV</value></data>
   <data name="LiveNativeRawCsvVerified" xml:space="preserve"><value>Raw CSV matches the original capture byte for byte.</value></data>
   <data name="LiveNativeRawCsvRejected" xml:space="preserve"><value>Raw CSV rejected. Check the original capture and independent VIN.</value></data>
+  <data name="NativeMaintenanceVerify" xml:space="preserve"><value>Verify CM/1 journal report</value></data>
+  <data name="NativeMaintenancePrefixVerify" xml:space="preserve"><value>Verify interrupted CM/1 report</value></data>
+  <data name="NativeMaintenanceVerified" xml:space="preserve"><value>Report matches independently replayed journal.</value></data>
 </root>

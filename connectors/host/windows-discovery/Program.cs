@@ -8,7 +8,9 @@ if (args is ["--self-test"])
 if ((args.Contains(J1979MaintenanceUsbCli.Command,StringComparer.OrdinalIgnoreCase)||args.Contains(J1979MaintenanceUsbCli.ArchiveCommand,StringComparer.OrdinalIgnoreCase)))
     return J1979MaintenanceUsbCli.Run(args);
 if (args.Contains(J1979MaintenanceJournal.Command,StringComparer.OrdinalIgnoreCase) ||
-    args.Contains(J1979MaintenanceJournal.PrefixCommand,StringComparer.OrdinalIgnoreCase))
+    args.Contains(J1979MaintenanceJournal.PrefixCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979MaintenanceJournal.VerifyCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979MaintenanceJournal.VerifyPrefixCommand,StringComparer.OrdinalIgnoreCase))
 
     return J1979MaintenanceJournal.Run(args);
 

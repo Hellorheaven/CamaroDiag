@@ -257,4 +257,7 @@
   <data name="LiveNativeRawCsvVerify" xml:space="preserve"><value>Vérifier le CSV brut CL/1</value></data>
   <data name="LiveNativeRawCsvVerified" xml:space="preserve"><value>Le CSV brut correspond octet par octet à la capture originale.</value></data>
   <data name="LiveNativeRawCsvRejected" xml:space="preserve"><value>CSV brut refusé. Vérifier la capture originale et le VIN indépendant.</value></data>
+  <data name="NativeMaintenanceVerify" xml:space="preserve"><value>Vérifier le rapport de journal CM/1</value></data>
+  <data name="NativeMaintenancePrefixVerify" xml:space="preserve"><value>Vérifier le rapport CM/1 interrompu</value></data>
+  <data name="NativeMaintenanceVerified" xml:space="preserve"><value>Rapport cohérent avec le rejeu indépendant du journal.</value></data>
 </root>

@@ -296,6 +296,53 @@ internal static class J1979MaintenanceJournal
     }
     internal const string PrefixCommand="--inspect-j1979-maintenance-prefix";
     internal const string Command="--inspect-j1979-maintenance-journal";
+    internal const string VerifyCommand="--verify-j1979-maintenance",VerifyPrefixCommand="--verify-j1979-maintenance-prefix";
+    private const int MaxReport=1024*1024;
+
+    // Same typed JSON contract as the Linux CM/1 verifier. Never infer an
+    // operator authorization or a safe physical state from the saved report.
+    internal static Dictionary<string,object?> VerifyFile(string source,string vin,string candidatePath,string proofPath,
+        Func<bool>? current=null,bool prefix=false)
+    {
+        Require(new[]{source,candidatePath,proofPath}.Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count()==3,"Distinct journal, report and proof required");
+        if(current is not null&&!current())throw new OperationCanceledException();
+        foreach(string path in new[]{source,candidatePath})
+            Require((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Directory))==0,
+                "Regular CM/1 and report files required");
+        using var journal=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read);
+        using var candidate=new FileStream(candidatePath,FileMode.Open,FileAccess.Read,FileShare.Read);
+        Require(journal.Length is >0 and <=MaxJournal&&candidate.Length is >0 and <=MaxReport,
+            "Invalid bounded CM/1 or report length");
+        byte[] raw=new byte[(int)journal.Length],saved=new byte[(int)candidate.Length];
+        journal.ReadExactly(raw);candidate.ReadExactly(saved);
+        Require(journal.ReadByte()==-1&&candidate.ReadByte()==-1,"Evidence grew during read");
+        string digest=Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant();
+        byte[] reportHash=SHA256.HashData(saved);
+        var replay=prefix?InspectPrefix(raw,vin):Inspect(raw,vin);
+        replay["journal_sha256"]=digest;
+        byte[] expected=JsonSerializer.SerializeToUtf8Bytes(replay);
+        // All CM/1 quantities are integers. No continuous scalar fields
+        // occur in this schema; compare exact typed values, not JSON layout.
+        J1979PortableScalarVerification.Verify(expected,saved);
+        journal.Position=0;candidate.Position=0;
+        Require(digest==Convert.ToHexString(SHA256.HashData(journal)).ToLowerInvariant()&&
+            CryptographicOperations.FixedTimeEquals(reportHash,SHA256.HashData(candidate)),
+            "CM/1 or report changed during verification");
+        if(current is not null&&!current())throw new OperationCanceledException();
+        var proof=new Dictionary<string,object?>{
+            ["schema"]="camarodiag-j1979-native-maintenance-verification-linux-v1",
+            ["consistent"]=true,["verification_scope"]="CANONICAL_OFFLINE_CM1",
+            ["journal_sha256"]=digest,["report_sha256"]=Convert.ToHexString(reportHash).ToLowerInvariant(),
+            ["recovery_required"]=replay["recovery_required"],["physical_vehicle_verified"]=false,
+            ["permits_automatic_retry"]=false,["replayed"]=replay
+        };
+        byte[] json=JsonSerializer.SerializeToUtf8Bytes(proof,new JsonSerializerOptions{WriteIndented=true});
+        Require(json.Length<=MaxReport,"CM/1 proof exceeds limit");
+        using var output=new FileStream(proofPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        output.Write(json);output.Flush(true);
+        return proof;
+    }
     internal static Dictionary<string,object?> InspectFile(string source,string vin,string destination,Func<bool>? current=null,bool prefix=false)
     {
         Require(!Path.GetFullPath(source).Equals(Path.GetFullPath(destination),StringComparison.OrdinalIgnoreCase),"Distinct input and output required");
@@ -317,6 +364,13 @@ internal static class J1979MaintenanceJournal
     internal static int Run(string[] args)
     {
         try{
+            if(args.Length>0&&(args[0]==VerifyCommand||args[0]==VerifyPrefixCommand))
+            {
+                Require(args.Length==5,"Expected CM/1 journal, JSON report, new proof and independent VIN");
+                var proof=VerifyFile(args[1],args[4],args[2],args[3],prefix:args[0]==VerifyPrefixCommand);
+                Console.WriteLine(JsonSerializer.Serialize(proof));
+                return Equals(proof["recovery_required"],true)?7:0;
+            }
             Require(args.Length==4&&(args[0]==Command||args[0]==PrefixCommand),"Expected CM/1 source, independent VIN and new JSON path");
             var report=InspectFile(args[1],args[2],args[3],prefix:args[0]==PrefixCommand);
             Console.WriteLine(JsonSerializer.Serialize(report));

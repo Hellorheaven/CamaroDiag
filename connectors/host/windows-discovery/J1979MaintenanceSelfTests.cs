@@ -239,6 +239,67 @@ internal static class J1979MaintenanceSelfTests
                 "damaged declaration cannot replace a complete frame or empty suffix");
         }
     }
+    private static void VerifyFiles(byte[][] records)
+    {
+        var directory=Directory.CreateTempSubdirectory("camarodiag-cm1-");
+        try
+        {
+            string source=Path.Combine(directory.FullName,"raw.cm"),saved=Path.Combine(directory.FullName,"report.json"),
+                proof=Path.Combine(directory.FullName,"proof.json");
+            foreach(bool prefix in new[]{false,true})
+            {
+                byte[] raw=prefix?[..records.Take(3).SelectMany(x=>x),..records[3][..17]]:
+                    records.SelectMany(x=>x).ToArray();
+                File.WriteAllBytes(source,raw);
+                var report=J1979MaintenanceJournal.InspectFile(source,Vin,saved,prefix:prefix);
+                byte[] original=File.ReadAllBytes(saved);
+                var verified=J1979MaintenanceJournal.VerifyFile(source,Vin,saved,proof,prefix:prefix);
+                Check(Equals(verified["consistent"],true)&&Equals(verified["recovery_required"],prefix),
+                    "portable CM/1 proof");
+                Check(Equals(verified["journal_sha256"],Convert.ToHexString(SHA256.HashData(raw)).ToLowerInvariant()),
+                    "proof binds journal bytes");
+                Check(Equals(verified["report_sha256"],Convert.ToHexString(SHA256.HashData(original)).ToLowerInvariant()),
+                    "proof binds report bytes");
+                Check(Equals(verified["physical_vehicle_verified"],false)&&Equals(verified["permits_automatic_retry"],false),
+                    "offline proof does not authorize a retry");
+                bool collision=false;
+                try{_ = J1979MaintenanceJournal.VerifyFile(source,Vin,saved,proof,prefix:prefix);}catch(IOException){collision=true;}
+                Check(collision,"existing proof preserved");File.Delete(proof);
+                var reversed=report.Reverse().ToDictionary(x=>x.Key,x=>x.Value);
+                File.WriteAllBytes(saved,System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(reversed));
+                Check(Equals(J1979MaintenanceJournal.VerifyFile(source,Vin,saved,proof,prefix:prefix)["consistent"],true),
+                    "property order independent");
+                File.Delete(proof);
+                void RejectSaved(byte[] bytes,string vin=Vin,bool? mode=null)
+                {
+                    File.WriteAllBytes(saved,bytes);
+                    bool denied=false;
+                    try{_ = J1979MaintenanceJournal.VerifyFile(source,vin,saved,proof,prefix:mode??prefix);}
+                    catch(InvalidDataException){denied=true;}
+                    Check(denied&&!File.Exists(proof),"inconsistent or wrong-scope report denied");
+                }
+                foreach(string key in new[]{"physical_vehicle_verified","permits_programming","permits_automatic_retry","operator_consent_verified"})
+                {
+                    var altered=new Dictionary<string,object?>(report){[key]=true};
+                    RejectSaved(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(altered));
+                }
+                var wrong=new Dictionary<string,object?>(report){["journal_sha256"]=new string('b',64)};
+                RejectSaved(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(wrong));
+                string json=Encoding.UTF8.GetString(original);
+                RejectSaved(Encoding.UTF8.GetBytes(json.Insert(json.IndexOf('{')+1,"\"physical_vehicle_verified\":false,")));
+                RejectSaved(original,"1FA6P8TH0L5100000");
+                RejectSaved(original,mode:!prefix);
+                File.WriteAllBytes(saved,original);
+                bool cancelled=false;
+                try{_ = J1979MaintenanceJournal.VerifyFile(source,Vin,saved,proof,()=>false,prefix);}
+                catch(OperationCanceledException){cancelled=true;}
+                Check(cancelled&&!File.Exists(proof),"revoked owner cannot publish proof");
+                File.Delete(saved);
+            }
+        }
+        finally{directory.Delete(recursive:true);}
+    }
+
     internal static void Run()
     {
         foreach(int operation in new[]{1,2})
@@ -267,7 +328,7 @@ internal static class J1979MaintenanceSelfTests
                 Capture(profile,full,failure==2);
                 Archive(profile,records,failure==2);
                 // Exhaust all boundaries once for each operation.
-                if(failure==0)TornArchive(profile,records);
+                if(failure==0){TornArchive(profile,records);VerifyFiles(records);}
             }
         }
     }

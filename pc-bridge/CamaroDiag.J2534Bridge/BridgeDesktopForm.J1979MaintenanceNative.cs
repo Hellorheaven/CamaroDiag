@@ -7,6 +7,8 @@ namespace CamaroDiag.J2534Bridge;
 
 internal sealed partial class BridgeDesktopForm
 {
+    private readonly Button functionalVerifyNativeMaintenance=Button(J1979RecipeText("NativeMaintenanceVerify"));
+    private readonly Button functionalVerifyNativeMaintenancePrefix=Button(J1979RecipeText("NativeMaintenancePrefixVerify"));
     private readonly Button functionalInspectNativeMaintenance=Button(J1979RecipeText("NativeMaintenanceInspect"));
     private readonly Button functionalInspectNativeMaintenancePrefix=Button(J1979RecipeText("NativeMaintenancePrefixInspect"));
     private readonly Button functionalRunNativeMaintenance=Button(J1979RecipeText("NativeMaintenanceRun"));
@@ -147,7 +149,7 @@ internal sealed partial class BridgeDesktopForm
     }
 
 
-    private async Task InspectWindowsNativeMaintenanceAsync(bool prefix=false)
+    private async Task InspectWindowsNativeMaintenanceAsync(bool prefix=false,bool verify=false)
     {
         if(busy||functionalCancellation is not null||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
         var expiry=functionalAuthorizedUntil;
@@ -156,8 +158,17 @@ internal sealed partial class BridgeDesktopForm
         using var source=new OpenFileDialog{Title=J1979RecipeText(prefix?"NativeMaintenancePrefixInspect":"NativeMaintenanceInspect"),
             CheckFileExists=true,Multiselect=false,Filter=J1979RecipeText("NativeMaintenanceFilter")};
         if(source.ShowDialog(this)!=DialogResult.OK)return;
+        string? candidatePath=null;
+        if(verify)
+        {
+            using var candidate=new OpenFileDialog{Title=J1979RecipeText(prefix?"NativeMaintenancePrefixVerify":"NativeMaintenanceVerify"),
+                CheckFileExists=true,Multiselect=false,Filter=J1979RecipeText("JsonFilter")};
+            if(candidate.ShowDialog(this)!=DialogResult.OK)return;
+            candidatePath=candidate.FileName;
+        }
         using var destination=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
-            AddExtension=true,OverwritePrompt=false,FileName=prefix?"CamaroDiag_CM1_Interrupted.json":"CamaroDiag_CM1_Inspection.json"};
+            AddExtension=true,OverwritePrompt=false,FileName=verify?"CamaroDiag_CM1_Verification.json":
+                prefix?"CamaroDiag_CM1_Interrupted.json":"CamaroDiag_CM1_Inspection.json"};
         bool Current()=>!IsDisposed&&!Disposing&&DateTimeOffset.UtcNow<expiry&&
             functionalAuthorizedUntil==expiry&&functionalEvapVin.Text.Trim().ToUpperInvariant()==vin;
         if(destination.ShowDialog(this)!=DialogResult.OK||busy||functionalCancellation is not null||!Current())return;
@@ -171,9 +182,20 @@ internal sealed partial class BridgeDesktopForm
         // while the owner expiry and lease are checked during file I/O.
         try
         {
-            var report=await Task.Run(()=>J1979MaintenanceJournal.InspectFile(source.FileName,vin,
-                destination.FileName,()=>DateTimeOffset.UtcNow<expiry&&functionalAuthorizedUntil==expiry,prefix));
-            if(Current())functionalResults.Text=FormatNativeMaintenance(report,destination.FileName);
+            bool WorkerCurrent()=>DateTimeOffset.UtcNow<expiry&&functionalAuthorizedUntil==expiry;
+            if(candidatePath is not null)
+            {
+                var proof=await Task.Run(()=>J1979MaintenanceJournal.VerifyFile(source.FileName,vin,
+                    candidatePath,destination.FileName,WorkerCurrent,prefix));
+                if(Current())functionalResults.Text=J1979RecipeText("NativeMaintenanceVerified")+Environment.NewLine+
+                    FormatNativeMaintenance((Dictionary<string,object?>)proof["replayed"]!,destination.FileName);
+            }
+            else
+            {
+                var report=await Task.Run(()=>J1979MaintenanceJournal.InspectFile(source.FileName,vin,
+                    destination.FileName,WorkerCurrent,prefix));
+                if(Current())functionalResults.Text=FormatNativeMaintenance(report,destination.FileName);
+            }
         }
         catch(Exception){if(Current())functionalResults.Text=J1979RecipeText("Failed");}
         finally
