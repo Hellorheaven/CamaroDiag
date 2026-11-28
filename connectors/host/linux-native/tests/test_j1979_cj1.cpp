@@ -84,6 +84,28 @@ cd::json::Value historic_report(const cd::cj1::Evidence& e,bool live=false){
     for(auto key:{"multi_signal_records","status_records","extended_vehicle_info"})root.erase(key);
     return Value{std::move(root)};
 }
+void historical_export_checks(){
+    using cd::json::Value;
+    const auto raw=complete();
+    const std::string a(64,'a'),b(64,'b'),stamp="2026-11-28T12:00:00Z";
+    for(const auto& target:{std::optional<std::string>{vin},std::optional<std::string>{}}){
+        const auto exported=cd::cj1::export_historical(raw,a,target,"Camaro","ECM","USB",stamp);
+        assert(exported.complete&&exported.report.at("declared_vehicle").string()=="Camaro");
+        assert(exported.report.at("inspected_at_utc").string()==stamp);
+        assert(!exported.report.at("hardware_provenance_verified").boolean());
+        const auto checked=cd::cj1::verify_historical(raw,exported.report,a,b,target);
+        assert(checked.consistent&&checked.verified);
+    }
+    const auto wrong=cd::cj1::export_historical(raw,a,std::string("1G1FA1RXXR0123456"),"Camaro","ECM","USB",stamp);
+    assert(!wrong.complete&&wrong.report.at("vin_match").string()=="MISMATCH");
+    auto truncated=raw;truncated.pop_back();
+    const auto prefix=cd::cj1::export_historical(truncated,a,vin,"Camaro","ECM","USB",stamp);
+    assert(!prefix.complete&&prefix.report.at("steps").array().size()==9);
+    assert(prefix.report.at("summary").null()&&prefix.report.at("vin_match").string()=="UNVERIFIED");
+    bool denied=false;
+    try{(void)cd::cj1::export_historical(raw,a,vin,"   ","ECM","USB",stamp);}catch(const std::invalid_argument&){denied=true;}
+    assert(denied);
+}
 void historical_checks(){
     using cd::json::Value;
     auto raw=complete();const auto e=cd::cj1::inspect(raw);
@@ -123,7 +145,7 @@ void historical_checks(){
 
 }
 int main(){
-    historical_checks();
+    historical_checks();historical_export_checks();
     assert(cd::cj1::valid_profile({0x7e0,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7df,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7e0,0x7e8,0,false}));

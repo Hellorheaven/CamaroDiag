@@ -87,6 +87,13 @@ int main(){
     const auto second=directory+"/second.json";
     for(const auto& path:{capture,report,second}){std::ofstream file(path);file<<"fixture";}
     const auto proof=directory+"/verified.json";
+    Values history_export{{"capture",capture},{"vehicle","Camaro"},{"ecu","ECM"},{"connector","USB"},{"output",proof}};
+    assert((prepare(find("export-cj1-history"),history_export).args==std::vector<std::string>{
+        "export-j1979-capture","--input",capture,"--vehicle","Camaro","--ecu","ECM","--connector","USB","--output",proof}));
+    history_export["vin"]=values["vin"];
+    assert(!prepare(find("export-cj1-history"),history_export).physical);
+    history_export["output"]=capture;
+    rejects([&]{(void)prepare(find("export-cj1-history"),history_export);});
     Values verify{{"capture",capture},{"report",report},{"output",proof},{"vin",values["vin"]}};
     ready=prepare(find("verify-native-live"),verify);
     assert(!ready.physical&&ready.confirmation.empty());

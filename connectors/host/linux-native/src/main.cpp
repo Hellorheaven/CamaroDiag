@@ -1230,6 +1230,36 @@ static int verify_historical_cf1_cli(int argc,char** argv){
         return checked.verified?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int export_historical_cj1_cli(int argc,char** argv){
+    const char *source=nullptr,*output=nullptr,*vehicle=nullptr,*ecu=nullptr,*connector=nullptr;
+    std::optional<std::string> vin;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))return error("Missing CJ/1 export option");
+        const char* value=argv[i++];
+        if(key=="--input"&&!source)source=value;
+        else if(key=="--output"&&!output)output=value;
+        else if(key=="--vehicle"&&!vehicle)vehicle=value;
+        else if(key=="--ecu"&&!ecu)ecu=value;
+        else if(key=="--connector"&&!connector)connector=value;
+        else if(key=="--vin"&&!vin)vin=value;
+        else return error("Unexpected or duplicate CJ/1 export option");
+    }
+    if(!source||!output||!vehicle||!ecu||!connector)return error("CJ/1 input, output and declared labels required");
+    try{
+        input raw{},again{};
+        if(!load_regular(source,cd::cj1::max_capture,&raw))return error("Invalid bounded CJ/1 input");
+        const auto now=time(nullptr);struct tm utc{};char stamp[32]{};
+        if(now==static_cast<time_t>(-1)||!gmtime_r(&now,&utc)||!strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",&utc))
+            return error("UTC clock unavailable");
+        const auto exported=cd::cj1::export_historical({raw.bytes.get(),raw.length},raw.digest,vin,vehicle,ecu,connector,stamp);
+        const auto json=cd::network::history::encode_historical_json(exported.report)+"\n";
+        if(json.size()>cd::cj1::max_report)return error("Historical CJ/1 report exceeds byte limit");
+        if(!load_regular(source,cd::cj1::max_capture,&again)||!same_input(&raw,&again))return error("CJ/1 source changed");
+        if(!atomic_create(output,json.data(),json.size()))return error("New CJ/1 report destination unavailable");
+        return exported.complete?0:2;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int verify_historical_cj1_cli(int argc,char** argv){
     const char* capture=nullptr;const char* report=nullptr;const char* output=nullptr;
     std::optional<std::string> vin;
@@ -3223,6 +3253,7 @@ static void usage(FILE *stream) {
         "    Specify --profile 6/7/8/9 for all ECP sources. Identical replayed raw reports cannot count twice.\n"
         "  camarodiag-native compare-live --report A.json --report B.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-native-freeze --capture CAPTURE.cf --report REPORT.json [--vin VIN] --output PROOF.json\n"
+        "  camarodiag-native export-j1979-capture --input CAPTURE.cj --vehicle VEHICLE --ecu ECU --connector CONNECTOR [--vin VIN] --output REPORT.json\n"
         "  camarodiag-native verify-j1979-capture --capture CAPTURE.cj1 --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-can-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-legacy-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
@@ -3950,6 +3981,7 @@ int main(int argc, char **argv) {
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-native-freeze"))return verify_historical_cf1_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"export-j1979-capture"))return export_historical_cj1_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-j1979-capture"))return verify_historical_cj1_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--verify-j1979-campaign"))return verify_cj1_cli(argv[2],argv[3],argv[4],argv[5]);
     if (argc==5 && !strcmp(argv[1],"--inspect-j1979-campaign"))

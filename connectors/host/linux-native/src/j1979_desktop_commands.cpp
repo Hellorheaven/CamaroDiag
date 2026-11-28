@@ -16,6 +16,7 @@ Field f(std::string key,std::string label,std::string flag,K kind,std::string hi
     return {std::move(key),std::move(label),std::move(flag),std::move(hint),kind,required,min,max};
 }
 Field vin(){return f("vin","VIN attendu","--vin",K::vin,"17 caractères");}
+Field optional_vin(){auto field=vin();field.required=false;return field;}
 Field tx(){return f("tx","CAN TX (hex)","--tx",K::can_id,"7E0");}
 Field rx(){return f("rx","CAN RX (hex)","--rx",K::can_id,"7E8");}
 Field interface(){return f("interface","Interface SocketCAN","--interface",K::text,"can0");}
@@ -197,7 +198,8 @@ const std::vector<Operation>& operations(){
         op("csv-live","Hors ligne — CSV CAN","Export des échantillons et signaux ; données manquantes non remplacées par zéro.","export-native-live-csv",{report(),tx(),rx(),vin(),output()}),
         op("verify-projection","Hors ligne — Vérification projection","Vérifie une projection numérique contre le rapport brut.","verify-native-live-projection",{report(),projection(),tx(),rx(),vin(),output()}),
         op("csv-legacy","Hors ligne — CSV legacy","Projection depuis la capture LLR, pas depuis des valeurs déjà éditées.","export-legacy-live-csv",{capture(false),protocol(),source(),vin(),output()}),
-        op("verify-cj1","Hors ligne — Vérification CJ/1","Vérifie le rapport embarqué historique contre la capture.","verify-j1979-capture",{capture(false),report(),vin(),output()}),
+        op("export-cj1-history","Hors ligne — Export CJ/1 compatible historique","Reconstruit le rapport historique et conserve les déclarations de l’opérateur séparées des observations.","export-j1979-capture",{f("capture","Capture CJ/1","--input",K::input_file),f("vehicle","Véhicule déclaré","--vehicle",K::text),f("ecu","ECU déclaré","--ecu",K::text),f("connector","Connecteur déclaré","--connector",K::text),optional_vin(),output()}),
+        op("verify-cj1","Hors ligne — Vérification CJ/1","Vérifie le rapport embarqué historique contre la capture.","verify-j1979-capture",{capture(false),report(),optional_vin(),output()}),
         op("verify-cf1","Hors ligne — Vérification CF/1","Vérifie le rapport historique de trames figées contre la capture.","verify-native-freeze",{capture(false),report(),vin(),output()}),
         op("verify-legacy","Hors ligne — Scan legacy historique","Rejeu de la source sélectionnée et des champs dérivés.","verify-legacy",{report(),vin(),output()}),
         op("verify-live","Hors ligne — Live historique","Rejeu d’un rapport historique et de ses statistiques.","verify-live",{report(),vin(),output()}),

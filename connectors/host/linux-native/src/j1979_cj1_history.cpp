@@ -81,6 +81,55 @@ struct Differences{
     }
 };
 }
+HistoricalExport export_historical(Bytes capture,std::string_view digest,
+    std::optional<std::string> expected,std::string_view vehicle,std::string_view ecu,
+    std::string_view connector,std::string_view utc){
+    namespace historical=cd::network::history;
+    require(digest_valid(digest),"Invalid CJ/1 input digest");
+    require(!expected||valid_vin(*expected),"Invalid independent CJ/1 VIN");
+    const auto label=[](std::string_view v){
+        return !v.empty()&&v.size()<=256&&
+            std::any_of(v.begin(),v.end(),[](unsigned char c){return c!=' ';})&&
+            std::none_of(v.begin(),v.end(),[](unsigned char c){return c<32||c==127;});
+    };
+    require(label(vehicle)&&label(ecu)&&label(connector),"Nonempty bounded operator labels required");
+    require(utc.size()==20&&utc[4]=='-'&&utc[7]=='-'&&utc[10]=='T'&&utc[13]==':'&&utc[16]==':'&&utc[19]=='Z'&&
+        std::all_of(utc.begin(),utc.end(),[](char c){return (c>='0'&&c<='9')||c=='-'||c==':'||c=='T'||c=='Z';}),
+        "UTC timestamp required");
+    const auto evidence=inspect(capture);
+    const auto canonical=json::parse_report(report(evidence,"",digest),max_report);
+    const auto declared=expected?str(*expected):Value{};
+    const auto match=vin_match(evidence,declared,true);
+    Object fields{
+        {"schema",str("camarodiag-functional-j1979-embedded-evidence-v1")},
+        {"protocol",str("SAE-J1979")},{"source",str("OFFLINE_CAPTURE")},
+        {"capture_integrity_verified",flag(evidence.integrity_verified)},
+        {"physical_vehicle_verified",flag(false)},{"hardware_provenance_verified",flag(false)},
+        {"evidence_authenticated",flag(false)},{"permits_programming",flag(false)},
+        {"declared_vin",declared},{"vin_match",str(match)},{"observed_vin",nullable(evidence.vin)},
+        {"declared_vehicle",str(vehicle)},{"declared_ecu",str(ecu)},{"declared_connector",str(connector)},
+        {"host_version",str("native-cxx20")},{"inspected_at_utc",str(utc)},{"capture_sha256",str(digest)},
+        {"summary",canonical.at("summary")},{"error",nullable(evidence.error)},
+        {"service_observations",canonical.at("service_observations")}
+    };
+    const auto& profile=canonical.at("profile");
+    if(!profile.null())for(const auto& [k,v]:profile.object())fields.emplace(k,v);
+    Array steps;steps.reserve(evidence.steps.size());
+    const auto& native_steps=canonical.at("steps").array();
+    historical::PlanInspection projected{};
+    for(std::size_t i=0;i<evidence.steps.size();++i){
+        const auto& row=evidence.steps[i];
+        steps.push_back(normalize_step(row,native_steps[i]));
+        projected.steps.push_back({row.request,row.response.empty()?std::nullopt:std::optional{row.response},
+            std::string(states.at(row.state)),{},row.duration});
+    }
+    fields.emplace("steps",arr(std::move(steps)));
+    historical::verify_derived_summary(obj({}),projected);
+    const auto derived=json::parse_report(projected.derived_summary,max_report);
+    for(auto k:{"status_records","contextual_measurements","operating_context","scaled_monitor_records","extended_vehicle_info","multi_signal_records"})
+        fields.emplace(k,derived.at(k));
+    return {obj(std::move(fields)),evidence.integrity_verified&&evidence.end==1&&(match=="MATCH"||match=="NOT_REQUESTED")};
+}
 HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,std::string_view capture_digest,
     std::string_view report_digest,std::optional<std::string> independent){
     namespace historical=cd::network::history;

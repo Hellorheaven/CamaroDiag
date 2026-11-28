@@ -3,6 +3,14 @@
 #include "native_json.hpp"
 #include <optional>
 namespace cd::cj1 {
+struct HistoricalExport {
+    json::Value report;
+    bool complete{};
+};
+// Operator labels are declarations, not evidence of vehicle provenance.
+HistoricalExport export_historical(Bytes,std::string_view capture_digest,
+    std::optional<std::string> expected_vin,std::string_view vehicle,std::string_view ecu,
+    std::string_view connector,std::string_view inspected_utc);
 struct HistoricalInspection {
     json::Value proof;
     bool consistent{},verified{};
