@@ -148,8 +148,13 @@ std::string report(const Catalogue& c,const Projection& p){
 }
 
 namespace {
-void csv_text(std::ostream& out,std::string_view value){
+void csv_text(std::ostream& out,std::string_view value,bool safe_label=false){
     out<<'"';
+    if(safe_label&&!value.empty()){
+        const auto first=value.find_first_not_of(" \t\r\n\v\f");
+        if(value.front()=='\t'||value.front()=='\r'||value.front()=='\n'||
+            (first!=std::string_view::npos&&std::string_view("=+-@").find(value[first])!=std::string_view::npos))out<<'\'';
+    }
     for(char c:value){if(c=='"')out<<'"';out<<c;}
     out<<'"';
 }
@@ -180,18 +185,20 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
             bool first=true;
             auto next=[&](){if(!first)o<<',';first=false;};
             auto field=[&](std::string_view v){next();csv_text(o,v);};
+            auto label=[&](std::string_view v){next();csv_text(o,v,true);};
             auto integer=[&](unsigned v){next();o<<v;};
             auto blank=[&](){next();};
             const std::array<std::uint8_t,1> pid{static_cast<std::uint8_t>(row.pid)};
-            if(!row.pid||row.pid>255)throw std::invalid_argument("Invalid catalogue row PID");
+            if(!row.pid||row.pid>255||row.pid%32==0)throw std::invalid_argument("Invalid catalogue row PID");
             field(bytes_hex(pid));
             if(row.frame){integer(*row.frame);integer(row.step_index);blank();blank();}
             else{blank();blank();integer(row.cycle);integer(row.elapsed_ms);}
-            field(row.source_status);field(bytes_hex(row.response));field(row.status);field(row.reference);
+            label(row.source_status);if(row.response.empty())blank();else field(bytes_hex(row.response));
+            label(row.status);if(row.reference.empty())blank();else label(row.reference);
             if(signal){
-                field(signal->name);field(signal->unit);field(signal->reference);field(signal->status);
+                label(signal->name);label(signal->unit);label(signal->reference);label(signal->status);
                 if(signal->raw)field(*signal->raw);else blank();
-                if(signal->enumeration)field(*signal->enumeration);else blank();
+                if(signal->enumeration)label(*signal->enumeration);else blank();
                 if(signal->value){field(signal->value->numerator);field(signal->value->denominator);}
                 else{blank();blank();}
             }else for(unsigned i=0;i<8;++i)blank();
@@ -209,7 +216,7 @@ std::string projection_csv(const Catalogue& c,const Projection& p){
                 if(p.elm_profile)integer(p.elm_profile);else blank();
             }
             o<<"\r\n";
-            if(!o||o.tellp()>static_cast<std::streamoff>(max_projection))
+            if(!o||o.tellp()>static_cast<std::streamoff>(32u*1024u*1024u))
                 throw std::invalid_argument("Catalogue CSV byte limit");
         };
         if(row.signals.empty())emit(nullptr);
