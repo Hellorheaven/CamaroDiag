@@ -161,6 +161,29 @@ void replay_projection(){
     assert(csv.find("\"2000\",\"1\"")!=std::string::npos);
     assert(csv.find(std::string(source))!=std::string::npos&&csv.find(std::string(pin))!=std::string::npos);
     assert(csv.find(std::string(vin))!=std::string::npos);
+    // A quoted CSV cell is still interpreted as a formula by a spreadsheet.
+    // Keep the exact numeric fields separate from untrusted catalogue labels.
+    auto labelled=p;
+    auto& labelled_row=labelled.rows.at(0);
+    labelled_row.reference="  =1+1";
+    auto& labelled_signal=labelled_row.signals.at(0);
+    labelled_signal.name="@SUM(1,2)";
+    labelled_signal.unit="\tformula";
+    labelled_signal.reference="normal \"quoted\" label";
+    labelled_signal.enumeration="-command";
+    const auto safe=projection_csv(c,labelled);
+    assert(safe.find("\"'  =1+1\"")!=std::string::npos);
+    assert(safe.find("\"'@SUM(1,2)\"")!=std::string::npos);
+    assert(safe.find("\"'\tformula\"")!=std::string::npos);
+    assert(safe.find("\"normal \"\"quoted\"\" label\"")!=std::string::npos);
+    assert(safe.find("\"'-command\"")!=std::string::npos);
+    assert(safe.find("\"2000\",\"1\"")!=std::string::npos);
+    auto invalid_pid=p;
+    invalid_pid.rows.at(0).pid=32;
+    rejects([&]{projection_csv(c,invalid_pid);});
+    auto oversized=p;
+    oversized.rows.at(0).reference.assign(32u*1024u*1024u,'x');
+    rejects([&]{projection_csv(c,oversized);});
     assert(csv.find("\r\n")!=std::string::npos);
     assert(output.find("\"transport_frames_replayed\":true")!=std::string::npos);
     assert(output.find("\"reference_authenticity_verified\":false")!=std::string::npos);
