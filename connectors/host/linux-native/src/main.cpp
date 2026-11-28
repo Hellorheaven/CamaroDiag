@@ -3235,6 +3235,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-scalar --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.json\n"
         "  camarodiag-native export-cl1-scalar-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.csv\n"
         "  camarodiag-native verify-cl1-scalar --capture CAPTURE.cl --projection SCALAR.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native verify-cl1-scalar-csv --capture CAPTURE.cl --csv SCALAR.csv --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "  camarodiag-native --export-j1979-live-native-raw-csv CAPTURE.cl VIN RAW.csv\n"
         "  camarodiag-native --verify-j1979-live-native-raw-csv CAPTURE.cl VIN RAW.csv PROOF.json\n"
         "  camarodiag-native --project-j1979-live-native CAPTURE.cl VIN SCALAR.json\n"
@@ -3554,8 +3555,9 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
 static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
     const char *capture=nullptr,*vin=nullptr,*tx=nullptr,*rx=nullptr,*output=nullptr,*projection=nullptr;
     const bool scalar=operation=="project-cl1-scalar"||operation=="export-cl1-scalar-csv"||
-        operation=="verify-cl1-scalar";
-    const bool verify=operation=="verify-cl1-live-projection"||operation=="verify-cl1-scalar";
+        operation=="verify-cl1-scalar"||operation=="verify-cl1-scalar-csv";
+    const bool verify_csv=operation=="verify-cl1-scalar-csv";
+    const bool verify=operation=="verify-cl1-live-projection"||operation=="verify-cl1-scalar"||verify_csv;
     const bool csv=operation=="export-cl1-live-csv"||operation=="export-cl1-scalar-csv";
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
@@ -3568,7 +3570,7 @@ static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
         else if(key=="--tx")slot=&tx;
         else if(key=="--rx")slot=&rx;
         else if(key=="--output")slot=&output;
-        else if(key=="--projection"&&verify)slot=&projection;
+        else if((key=="--projection"&&verify&&!verify_csv)||(key=="--csv"&&verify_csv))slot=&projection;
         if(!slot||*slot)return error("Unexpected or duplicate CL/1 numeric option");
         *slot=value;
     }
@@ -3594,18 +3596,19 @@ static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
         if(verify){
             if(!load_regular(projection,max_report,&stored)||!separate(&raw,&stored))
                 return error("Distinct bounded CL/1 projection required");
-            const bool matches=scalar?cd::network::history::verify_cl1_scalar(result,
+            const bool matches=verify_csv?cd::network::history::verify_cl1_scalar_csv(result,
+                {reinterpret_cast<const char*>(stored.bytes.get()),stored.length}):scalar?cd::network::history::verify_cl1_scalar(result,
                 cd::json::parse_report({reinterpret_cast<const char*>(stored.bytes.get()),stored.length},max_report)):
                 stored.length==canonical.size()&&!memcmp(stored.bytes.get(),canonical.data(),canonical.size());
             if(!matches)return error("Stored CL/1 projection differs from independent replay");
             if(!recheck_input(projection,max_report,stored)||!recheck_input(capture,CL1_MAX_CAPTURE,raw))
                 return error("CL/1 projection or capture changed during replay");
-            const auto proof=std::string("{\"schema\":\"camarodiag-j1979-cl1-projection-verification-v1\","
-                "\"consistent\":true,\"capture_sha256\":\"")+raw.digest+"\",\"projection_sha256\":\""+stored.digest+
+            const auto proof=std::string("{\"schema\":\"")+ (verify_csv?"camarodiag-j1979-cl1-scalar-csv-verification-v1":"camarodiag-j1979-cl1-projection-verification-v1")+"\",\""
+                "consistent\":true,\"capture_sha256\":\""+raw.digest+"\",\"projection_sha256\":\""+stored.digest+
                 "\",\"numeric_projection_complete\":"+(result.complete?"true":"false")+
                 ",\"physical_vehicle_verified\":false,\"authenticated\":false,\"permits_programming\":false}\n";
             if(!atomic_create(output,proof.data(),proof.size()))return error("CL/1 proof destination unavailable");
-            return 0;
+            return verify_csv&&!result.complete?7:0;
         }
         const auto data=csv?(scalar?cd::network::history::cl1_scalar_csv(result):
             cd::network::history::native_live_csv(result)):canonical;
@@ -3958,7 +3961,7 @@ int main(int argc, char **argv) {
         return cl1_scalar_compat_cli(argc,argv,argv[1]);
     if(argc>=2&&(!strcmp(argv[1],"project-cl1-live")||!strcmp(argv[1],"export-cl1-live-csv")||
         !strcmp(argv[1],"verify-cl1-live-projection")||!strcmp(argv[1],"project-cl1-scalar")||
-        !strcmp(argv[1],"export-cl1-scalar-csv")||!strcmp(argv[1],"verify-cl1-scalar")))
+        !strcmp(argv[1],"export-cl1-scalar-csv")||!strcmp(argv[1],"verify-cl1-scalar")||!strcmp(argv[1],"verify-cl1-scalar-csv")))
         return cl1_numeric_cli(argc,argv,argv[1]);
     if(argc>=2&&!strcmp(argv[1],"project-native-live"))return project_native_live_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"export-native-live-csv"))return project_native_live_cli(argc,argv,true);

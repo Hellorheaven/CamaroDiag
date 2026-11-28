@@ -2,6 +2,8 @@
 #include "j1979_native_report_detail.hpp"
 #include "j1979_measurement.h"
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <iomanip>
 #include <locale>
@@ -151,6 +153,66 @@ std::string cl1_scalar_csv(const NativeLiveProjection& p){
         require(out.size()<=40u*1024u*1024u,"Scalar CSV byte limit");
     }
     return out;
+}
+namespace {
+using CsvFields=std::array<std::string_view,13>;
+// Preserve the serialized cells verbatim. Quotes may only enclose a cell;
+// the only escape is a doubled quote. No multiline, whitespace folding,
+// BOM, trailing fields, or alternate record delimiter is accepted.
+bool csv_fields(std::string_view line,CsvFields& out){
+    std::size_t pos=0;
+    for(std::size_t field=0;field<out.size();++field){
+        const auto begin=pos;
+        if(pos<line.size()&&line[pos]=='"'){
+            ++pos;bool closed=false;
+            while(pos<line.size()){
+                const auto ch=line[pos++];
+                if(ch=='\r'||ch=='\n'||ch=='\0')return false;
+                if(ch=='"'){
+                    if(pos<line.size()&&line[pos]=='"'){++pos;continue;}
+                    closed=true;break;
+                }
+            }
+            if(!closed)return false;
+        }else while(pos<line.size()&&line[pos]!=','){
+            const auto ch=line[pos++];
+            if(ch=='"'||ch=='\r'||ch=='\n'||ch=='\0')return false;
+        }
+        out[field]=line.substr(begin,pos-begin);
+        if(field+1==out.size())return pos==line.size();
+        if(pos>=line.size()||line[pos++]!=',')return false;
+    }
+    return false;
+}
+bool numeric_cell(std::string_view actual,std::string_view expected){
+    if(expected.empty())return actual.empty();
+    if(actual.empty()||actual.size()>128)return false;
+    double a{},e{};
+    const auto [ap,ac]=std::from_chars(actual.data(),actual.data()+actual.size(),a,std::chars_format::general);
+    const auto [ep,ec]=std::from_chars(expected.data(),expected.data()+expected.size(),e,std::chars_format::general);
+    return ac==std::errc{}&&ec==std::errc{}&&ap==actual.data()+actual.size()&&ep==expected.data()+expected.size()&&
+        std::isfinite(a)&&std::isfinite(e)&&std::abs(a-e)<=std::max(1e-9,1e-9*std::abs(e));
+}
+}
+bool verify_cl1_scalar_csv(const NativeLiveProjection& expected,std::string_view saved){
+    require(!saved.empty()&&saved.size()<=40u*1024u*1024u,"Invalid bounded portable CSV");
+    const auto canonical=cl1_scalar_csv(expected);
+    std::string_view reference(canonical);
+    const auto next=[](std::string_view& input,std::string_view& row){
+        const auto end=input.find("\r\n");
+        if(end==std::string_view::npos)return false;
+        row=input.substr(0,end);input.remove_prefix(end+2);return true;
+    };
+    std::string_view a,b;
+    if(!next(saved,a)||!next(reference,b)||a!=b)return false;
+    while(!reference.empty()){
+        if(!next(saved,a)||!next(reference,b))return false;
+        CsvFields actual{},wanted{};
+        if(!csv_fields(a,actual)||!csv_fields(b,wanted))return false;
+        for(std::size_t i=0;i<actual.size();++i)
+            if(i==6?!numeric_cell(actual[i],wanted[i]):actual[i]!=wanted[i])return false;
+    }
+    return saved.empty();
 }
 bool verify_cl1_scalar(const NativeLiveProjection& expected,const json::Value& saved){
     // Exact schema, field set, counts, flags, bytes and scope. Only finite
