@@ -180,4 +180,8 @@ CampaignResult replay_campaign(const CampaignCapture& capture){
     const auto result=run(replay,p);
     replay.complete();return result;
 }
+CampaignResult correlate_campaign(const Trace& independent,const CampaignCapture& capture){
+    require(encode_trace(independent)==encode_trace(capture.trace),"Adapter and campaign transcripts differ");
+    return replay_campaign(capture);
+}
 }

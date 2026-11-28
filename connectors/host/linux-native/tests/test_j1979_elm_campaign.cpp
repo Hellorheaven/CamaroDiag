@@ -134,6 +134,13 @@ void variants(){
             auto at=std::find_if(changed.events.begin(),changed.events.end(),[](const Event& e){return e.kind==EventKind::exchange;});
             assert(at!=changed.events.end());++at->aux;rejects([&]{replay_campaign(changed);});
             changed=captured;changed.trace.rows.pop_back();rejects([&]{replay_campaign(changed);});
+            assert(correlate_campaign(captured.trace,parsed).native_report==replay_campaign(parsed).native_report);
+            auto independent=captured.trace;independent.rows.pop_back();
+            rejects([&]{correlate_campaign(independent,parsed);});
+            independent=captured.trace;independent.vin="2G1FA1RXXR0123456";
+            rejects([&]{correlate_campaign(independent,parsed);});
+            independent=captured.trace;independent.rows.back().raw+="\r";
+            rejects([&]{correlate_campaign(independent,parsed);});
             if(live){
                 const auto result=replay_campaign(parsed);
                 const auto projected=cd::network::history::project_native_live(
