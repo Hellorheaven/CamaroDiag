@@ -25,4 +25,11 @@
     <string name="j1979_native_maintenance_archive_accept">J’autorise la lecture seule du journal</string>
     <string name="j1979_native_maintenance_archive_confirm">Confirmer la récupération du journal pour le VIN %1$s</string>
     <string name="j1979_native_maintenance_archive_run">Récupérer le journal</string>
+    <string name="j1979_cm1_verify_title">Vérifier le rapport CM/1</string>
+    <string name="j1979_cm1_prefix_verify_title">Vérifier le rapport CM/1 interrompu</string>
+    <string name="j1979_cm1_verify_report">Sélectionner le JSON CM/1 enregistré</string>
+    <string name="j1979_cm1_verify_run">Vérifier le journal et le rapport</string>
+    <string name="j1979_cm1_verify_scope">Rejeu indépendant hors ligne uniquement. Un journal interrompu reste non résolu ; aucune relance automatique autorisée.</string>
+    <string name="j1979_cm1_verify_saved">Preuve de vérification CM/1 enregistrée</string>
+    <string name="j1979_cm1_verify_rejected">Vérification CM/1 refusée</string>
 </resources>

@@ -25,4 +25,11 @@
     <string name="j1979_native_maintenance_archive_accept">I authorize read-only journal retrieval</string>
     <string name="j1979_native_maintenance_archive_confirm">Confirm archive retrieval for VIN %1$s</string>
     <string name="j1979_native_maintenance_archive_run">Retrieve journal</string>
+    <string name="j1979_cm1_verify_title">Verify CM/1 journal report</string>
+    <string name="j1979_cm1_prefix_verify_title">Verify interrupted CM/1 report</string>
+    <string name="j1979_cm1_verify_report">Select saved CM/1 JSON</string>
+    <string name="j1979_cm1_verify_run">Verify journal and report</string>
+    <string name="j1979_cm1_verify_scope">Independent offline replay only. An interrupted journal remains unresolved; no automatic retry is authorized.</string>
+    <string name="j1979_cm1_verify_saved">CM/1 verification proof saved</string>
+    <string name="j1979_cm1_verify_rejected">CM/1 verification rejected</string>
 </resources>

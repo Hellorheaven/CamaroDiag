@@ -1,6 +1,7 @@
 package com.camarodiag.connectors
 
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -23,13 +24,12 @@ object J1979RawCsv {
     /** Exact portable CSV contract. A negative comparison is retained as
      * a negative proof; invalid raw evidence or scope produces no proof. */
     fun verify(capture:ByteArray,supplied:ByteArray,vin:String):Verification {
-        require(capture.isNotEmpty()&&capture.size<=J1979LiveNativeReplay.MAX_CAPTURE)
-        require(supplied.isNotEmpty()&&supplied.size<=MAX_BYTES)
-        require(CuWire.validVin(vin))
+        if(capture.isEmpty()||capture.size>J1979LiveNativeReplay.MAX_CAPTURE||
+            supplied.isEmpty()||supplied.size>MAX_BYTES||!CuWire.validVin(vin))
+            throw IOException("Invalid bounded CL/1 capture, CSV or independent VIN")
         val replay=J1979LiveNativeReplay.decode(ByteArrayInputStream(capture),null)
-        require(replay.captureIntegrityVerified&&replay.profile?.vin==vin) {
-            "CL/1 differs from independent VIN or is not a complete receipt"
-        }
+        if(!replay.captureIntegrityVerified||replay.profile?.vin!=vin)
+            throw IOException("CL/1 differs from independent VIN or is not a complete receipt")
         val expected=encode(replay)
         val consistent=expected.contentEquals(supplied)
         val count=(requireNotNull(replay.result)["samples"] as List<*>).size
