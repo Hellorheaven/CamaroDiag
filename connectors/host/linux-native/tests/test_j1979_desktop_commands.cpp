@@ -159,6 +159,8 @@ int main(){
     raw_discovery["raw-probe"]=report;
     rejects([&]{(void)prepare(find("replay-legacy-discovery-raw"),raw_discovery);});
     Values compat{{"capture",capture},{"vin",values["vin"]},{"output",proof}};
+    assert((prepare(find("csv-cl1-raw"),compat).args==std::vector<std::string>{
+        "--export-j1979-live-native-raw-csv",capture,values["vin"],proof}));
     assert((prepare(find("project-cl1-compat"),compat).args==std::vector<std::string>{
         "--project-j1979-live-native",capture,values["vin"],proof}));
     assert((prepare(find("csv-cl1-compat"),compat).args==std::vector<std::string>{

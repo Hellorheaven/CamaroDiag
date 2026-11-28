@@ -669,3 +669,20 @@ The independent CAN pair is mandatory for SCJ/ECP; the ELM profile is
 mandatory only for ECP. All three operations are offline. JSON and CSV
 retain the recording and reconstructed raw-report digests; they do not
 claim physical authenticity or normative certification.
+
+
+### Export CSV brut CL/1 historique (C++20)
+
+~~~sh
+camarodiag-native --export-j1979-live-native-raw-csv session.cl VIN raw.csv
+~~~
+
+Ce remplacement natif de l'export-csv Python conserve les neuf colonnes,
+les majuscules hexadécimales, les cellules vides pour TIMEOUT et les fins
+de lignes CRLF. Le fichier CL/1 complet est rejoué avant export et relu
+avant création exclusive du CSV. La paire CAN provient de la capture ;
+le VIN est indépendant. Le code 7 indique une campagne incomplète avec
+preuve exportée ; 2 indique un refus. Aucune interprétation numérique,
+authentification matérielle ou validation réelle n'est revendiquée.
+L'opération est disponible dans la GUI Linux. Le CSV scalaire portable
+et le CSV enrichi restent des formats distincts.

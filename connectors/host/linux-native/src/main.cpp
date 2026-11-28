@@ -3202,6 +3202,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-scalar --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.json\n"
         "  camarodiag-native export-cl1-scalar-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.csv\n"
         "  camarodiag-native verify-cl1-scalar --capture CAPTURE.cl --projection SCALAR.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native --export-j1979-live-native-raw-csv CAPTURE.cl VIN RAW.csv\n"
         "  camarodiag-native --project-j1979-live-native CAPTURE.cl VIN SCALAR.json\n"
         "  camarodiag-native --export-j1979-live-native-values-csv CAPTURE.cl VIN SCALAR.csv\n"
         "  camarodiag-native --verify-j1979-live-native-projection CAPTURE.cl VIN SCALAR.json [PROOF.json]\n"
@@ -3437,6 +3438,22 @@ static int socket_campaign_cli(int argc,char** argv,std::string_view command){
 // Shared positional CL/1 CLI used by the Windows bridge. The CAN pair is
 // replayed from the capture plan; the caller still supplies an independent
 // VIN. This compatibility path is offline only and does not open an ECU.
+static int cl1_raw_csv_cli(const char* source,const char* vin,const char* output){
+    if(!cf1_valid_vin(vin))return error("Independent CL/1 VIN required");
+    try{
+        input raw{};
+        if(!load_regular(source,CL1_MAX_CAPTURE,&raw))return error("Invalid bounded CL/1 source");
+        const auto exported=cd::network::history::export_cl1_raw_csv({raw.bytes.get(),raw.length},vin);
+        if(!recheck_input(source,CL1_MAX_CAPTURE,raw))return error("CL/1 source changed");
+        if(!atomic_create(output,exported.content.data(),exported.content.size()))
+            return error("New raw CSV destination unavailable");
+        printf("{\"schema\":\"camarodiag-j1979-native-live-csv-export-v1\","
+            "\"verified\":true,\"execution_completed\":%s,\"capture_sha256\":\"%s\","
+            "\"samples\":%zu,\"physical_vehicle_verified\":false,\"permits_programming\":false}\n",
+            exported.source_completed?"true":"false",raw.digest,exported.samples);
+        return exported.source_completed?0:7;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
     const bool verify=op=="--verify-j1979-live-native-projection";
     const bool csv=op=="--export-j1979-live-native-values-csv";
@@ -3840,6 +3857,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-native-live-projection"))return project_native_live_cli(argc,argv,false,true);
     if(argc>=2&&!strcmp(argv[1],"verify-network-journals"))return verify_network_journal_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"inspect-socketcan-journal")||!strcmp(argv[1],"recover-socketcan-report")||!strcmp(argv[1],"verify-socketcan-journal")))return socket_campaign_cli(argc,argv,argv[1]);
+    if(argc==5&&!strcmp(argv[1],"--export-j1979-live-native-raw-csv"))
+        return cl1_raw_csv_cli(argv[2],argv[3],argv[4]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-live-native")||
         !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")))
         return cl1_scalar_compat_cli(argc,argv,argv[1]);

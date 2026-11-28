@@ -25,6 +25,14 @@ std::string native_live_csv(const NativeLiveProjection&);
 // promoted to a configuration merely because a matching PID was selected.
 NativeLiveProjection project_cl1_live(std::span<const std::uint8_t> capture,
     Pair pair,std::string_view expected_vin);
+// Historical raw CSV contract: only accepted sample events, exact CRLF
+// records and no derived values. A negative terminal is retained as such.
+struct Cl1RawCsv {
+    std::string content;
+    std::size_t samples{};
+    bool source_completed{};
+};
+Cl1RawCsv export_cl1_raw_csv(std::span<const std::uint8_t>,std::string_view independent_vin);
 // Portable scalar subset shared by Android and Windows. The richer native
 // projection is intentionally a different schema.
 NativeLiveProjection project_cl1_scalar(std::span<const std::uint8_t>,Pair,std::string_view vin,std::string_view digest);

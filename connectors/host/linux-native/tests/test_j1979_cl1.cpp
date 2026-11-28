@@ -135,6 +135,28 @@ int main(void) {
     assert(result.raw_per_pid[0]==1);
 
     using namespace cd::network::history;
+    const auto raw_csv=export_cl1_raw_csv({f.bytes,f.used},vin);
+    const std::string csv_header="cycle,pid_hex,elapsed_ms,status,response_hex,request_can_id,response_can_id,vin,source_completed\r\n";
+    assert(raw_csv.samples==1&&raw_csv.source_completed);
+    assert(raw_csv.content==csv_header+"1,0C,101,RAW,410C1AF8,7E0,7E8,"+vin+",true\r\n");
+    for(const auto variant:{Case::timeout,Case::wrong_final,Case::early_inventory,Case::unknown_width}){
+        const auto other=complete(variant);
+        const auto exported=export_cl1_raw_csv({other.bytes,other.used},vin);
+        assert(exported.samples==1);
+        const bool completed=variant==Case::early_inventory||variant==Case::unknown_width;
+        assert(exported.source_completed==completed);
+        const std::string observation=variant==Case::timeout?"TIMEOUT,":variant==Case::unknown_width?"RAW,410C1A":"RAW,410C1AF8";
+        assert(exported.content==csv_header+"1,0C,101,"+observation+",7E0,7E8,"+vin+
+            (completed?",true\r\n":",false\r\n"));
+    }
+    auto reject_csv=[&](const fixture& input,std::size_t length,const char* expected){
+        bool rejected=false;try{(void)export_cl1_raw_csv({input.bytes,length},expected);}
+        catch(const std::invalid_argument&){rejected=true;}assert(rejected);
+    };
+    reject_csv(f,f.used,"2G1FA1RXXR0123456");
+    reject_csv(f,f.used-1,vin);
+    auto corrupt_csv=f;corrupt_csv.bytes[corrupt_csv.used-1]^=1;
+    reject_csv(corrupt_csv,corrupt_csv.used,vin);
     const auto projected=project_cl1_live({f.bytes,f.used},{0x7e0,0x7e8},vin);
     assert(projected.complete&&projected.report.at("source_transport").string()=="OFFLINE_CL1");
     assert(projected.report.at("identity_rechecked").boolean());
@@ -148,6 +170,11 @@ int main(void) {
     // Compare two independently replayed recordings, never user-edited
     // engineering data. Different evidence digests are required.
     const auto cross=portable_fixture();
+    const auto cross_csv=export_cl1_raw_csv({cross.bytes,cross.used},vin);
+    assert(cross_csv.source_completed&&cross_csv.samples==4);
+    const std::string tail=std::string(",7E0,7E8,")+vin+",true\r\n";
+    assert(cross_csv.content==csv_header+"1,05,15,RAW,410550"+tail+
+        "1,0C,20,RAW,410C1234"+tail+"2,05,115,RAW,410551"+tail+"2,0C,120,RAW,410C1235"+tail);
     const auto cross_result=project_cl1_scalar({cross.bytes,cross.used},{0x7e0,0x7e8},vin,std::string(64,'a'));
     assert(cross_result.complete);
     const auto& cross_channels=cross_result.report.at("channels").array();
