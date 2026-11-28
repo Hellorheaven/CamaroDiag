@@ -273,9 +273,9 @@ jobs:
           [[ "$package" == *"versionCode='$EXPECTED_CODE'"* ]]
           [[ "$package" == *"versionName='$EXPECTED_VERSION'"* ]]
           "$tools/apksigner" verify --Werr --verbose --print-certs "$apk" > "$apk.signature.txt"
-           grep -Eq '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$apk.signature.txt"
-           printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
-           (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
+          grep -Eq '^Signer #[0-9]+ certificate SHA-256 digest: [0-9a-fA-F]{64}$' "$apk.signature.txt"
+          printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
+          (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
 
       - name: Attest APK build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
