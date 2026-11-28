@@ -301,8 +301,9 @@ int main(){
     compare["profile"]="6";ready=prepare(find("compare-native-live"),compare);
     assert(std::count(ready.args.begin(),ready.args.end(),"--ecp")==1);
     Values legacy{{"protocol","2"},{"source","10"},{"vin",values["vin"]},{"capture",capture},{"report",report},{"output",proof}};
-    auto legacy_raw=legacy;legacy_raw.erase("report");legacy_raw["csv"]=report;
+    auto legacy_raw=legacy;legacy_raw.erase("report");
     assert(prepare(find("csv-legacy-raw"),legacy_raw).args.front()=="export-legacy-live-raw-csv");
+    legacy_raw["csv"]=report;
     assert(prepare(find("verify-csv-legacy-raw"),legacy_raw).args.front()=="verify-legacy-live-raw-csv");
     legacy_raw["csv"]=capture;
     rejects([&]{(void)prepare(find("verify-csv-legacy-raw"),legacy_raw);});
