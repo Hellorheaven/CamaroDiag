@@ -39,5 +39,6 @@ Result publish(int source_fd,const char* source_path,std::string_view expected_r
 Result publish_recorded(int capture_fd,const char* capture_path,
     cd::network::history::LiveEvidenceKind kind,std::string_view expected_capture_digest,
     int report_fd,const char* report_path,std::string_view expected_report,
-    cd::network::Pair pair,std::string_view vin,unsigned elm_profile,Destination& projection,Destination& csv);
+    cd::network::Pair pair,std::string_view vin,unsigned elm_profile,Destination& projection,Destination& csv,
+    bool raw_only=false);
 }

@@ -2518,11 +2518,15 @@ struct ElmCanOptions{
     const char* native_report{},*projection{},*csv{};
     unsigned baud{38400},budget{180000},cycles{30},interval{1000};
     std::vector<uint8_t> pids;
-    bool profile{},tx{},rx{},confirmed{},baud_set{},budget_set{},cycles_set{},interval_set{},quiet{};
+    bool profile{},tx{},rx{},confirmed{},baud_set{},budget_set{},cycles_set{},interval_set{},quiet{},raw_only{};
 };
 static bool parse_elm_can(int argc,char** argv,ElmCanOptions& o,bool live){
     for(int i=2;i<argc;++i){
         std::string_view flag=argv[i];
+        if(flag=="--raw-only"&&live){
+            if(o.raw_only)return false;
+            o.raw_only=true;continue;
+        }
         if(flag=="--quiet"&&live){
             if(o.quiet)return false;
             o.quiet=true;continue;
@@ -2570,6 +2574,7 @@ static bool parse_elm_can(int argc,char** argv,ElmCanOptions& o,bool live){
         }
     }
     if((o.projection||o.csv)&&!o.native_report)return false;
+    if(o.raw_only&&o.projection)return false;
     if(o.native_report&&(!o.campaign_capture||!o.adapter_journal))return false;
     const std::array<const char*,7> destinations{o.output,o.adapter_capture,o.adapter_journal,
         o.campaign_capture,o.native_report,o.projection,o.csv};
@@ -2624,7 +2629,7 @@ static int elm_can_cli(int argc,char** argv,bool live){
         session->configure();
         const cd::elmcan::CampaignPlan plan{o.scope,o.vin,o.port,
             live?cd::elmcan::TraceOperation::live:cd::elmcan::TraceOperation::scan,
-            o.budget,live?o.cycles:0,live?o.interval:0,live?o.pids:cd::elmcan::Data{}};
+            o.budget,live?o.cycles:0,live?o.interval:0,live?o.pids:cd::elmcan::Data{},o.raw_only};
         cd::elmcan::CampaignCapture captured;
         auto result=cd::elmcan::record_campaign(*session,plan,cd::legacy::monotonic_ms,[&](unsigned ms){
             timespec delay{static_cast<time_t>(ms/1000),static_cast<long>((ms%1000)*1000000)};
@@ -2675,7 +2680,7 @@ static int elm_can_cli(int argc,char** argv,bool live){
                 const auto exported=cd::liveexport::publish_recorded(original.fd,o.campaign_capture,
                     cd::network::history::LiveEvidenceKind::elm_campaign,campaign_digest,
                     raw_output->descriptor(),raw_output->path(),native_report,
-                    {o.scope.tx,o.scope.rx},o.vin,o.scope.profile,*projection,*csv);
+                    {o.scope.tx,o.scope.rx},o.vin,o.scope.profile,*projection,*csv,o.raw_only);
                 completed=completed&&exported.complete;
                 fprintf(stderr,"J1979 ELM live export: %zu samples, source SHA-256 %s, %s\n",
                     exported.samples,exported.source_sha256.c_str(),exported.complete?"complete":"incomplete");
@@ -3142,7 +3147,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
-        "    Numeric SocketCAN exports require --journal. Raw evidence is never overwritten.\n"
+        "    SocketCAN exports require --journal. Raw evidence is never overwritten.\n"
+        "    CAN/ELM live: --raw-only skips context reads and engineering values; --csv exports raw samples and --projection-output is forbidden.\n"
         "  camarodiag-native --inspect-j1979-live-native-prefix CAPTURE.cl VIN PREFIX.json\n"
         "  camarodiag-native --inspect-j1979-live-native CAPTURE.cl VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-live-native-prefix CAPTURE.cl PREFIX.json PROOF.json VIN\n"

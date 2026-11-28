@@ -1,6 +1,7 @@
 #include "j1979_live_export.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_socket_campaign.hpp"
+#include "j1979_elm_can_campaign.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
@@ -74,6 +75,33 @@ void check_source(int fd,const char* path,std::string_view expected){
         before.st_ctim.tv_sec==after.st_ctim.tv_sec&&before.st_ctim.tv_nsec==after.st_ctim.tv_nsec,
         "Live source report changed during readback");
 }
+std::pair<std::string,std::size_t> raw_csv(const cd::json::Value& root){
+    require(root.at("raw_recording_only").boolean(),"Raw-only recording required");
+    std::string out="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n";
+    std::size_t count=0;
+    const auto cell=[](std::string_view s){
+        if(s.find_first_of(",\"\r\n")==std::string_view::npos)return std::string(s);
+        std::string result="\"";
+        for(char c:s){if(c=='"')result+='"';result+=c;}
+        result+='"';return result;
+    };
+    for(const auto& row:root.at("steps").array()){
+        if(row.at("phase").string()!="SAMPLE")continue;
+        const auto request=row.at("request_hex").string();
+        require(request.size()==4&&request.substr(0,2)=="01","Invalid raw sample request");
+        const auto value=[&](const char* key){
+            const auto& v=row.at(key);return v.null()?std::string{}:cell(v.string());
+        };
+        out+=std::to_string(row.at("cycle").unsigned_integer())+","+request.substr(2)+","+
+            std::to_string(row.at("started_elapsed_ms").unsigned_integer())+","+
+            std::to_string(row.at("elapsed_ms").unsigned_integer())+","+
+            std::to_string(row.at("duration_ms").unsigned_integer())+","+value("status")+
+            ",,,"+cell(request)+","+value("response_hex")+","+value("detail")+"\r\n";
+        require(out.size()<=limit,"Raw live CSV size limit");
+        ++count;
+    }
+    return {std::move(out),count};
+}
 }
 void validate_reservation(int fd,const char* path){
     require(private_file(fd,path).st_size==0,"Reserved evidence file is not empty");
@@ -134,7 +162,7 @@ Result publish(int source_fd,const char* source_path,std::string_view expected_r
 Result publish_recorded(int capture_fd,const char* capture_path,
     cd::network::history::LiveEvidenceKind kind,std::string_view expected_capture_digest,
     int report_fd,const char* report_path,std::string_view expected_report,
-    cd::network::Pair pair,std::string_view vin,unsigned elm_profile,Destination& projection,Destination& csv){
+    cd::network::Pair pair,std::string_view vin,unsigned elm_profile,Destination& projection,Destination& csv,bool raw_only){
     using namespace cd::network::history;
     require(kind==LiveEvidenceKind::socket_journal||kind==LiveEvidenceKind::elm_campaign,
         "Sealed transport recording required");
@@ -143,6 +171,36 @@ Result publish_recorded(int capture_fd,const char* capture_path,
         "Journal and report must be independent files");
     projection.check_empty();csv.check_empty();
     const auto captured=read_source(capture_fd,capture_path);
+    if(raw_only){
+        require(!projection.requested()&&csv.requested(),"Raw-only export cannot produce engineering projections");
+        const std::span<const std::uint8_t> bytes{
+            reinterpret_cast<const std::uint8_t*>(captured.data()),captured.size()};
+        const auto digest=cd::socketcampaign::sha256(bytes);
+        require(expected_capture_digest.empty()||expected_capture_digest==digest,"Sealed campaign digest differs");
+        std::string report;
+        if(kind==LiveEvidenceKind::socket_journal){
+            const auto j=cd::socketcampaign::decode(bytes,false);
+            require(!elm_profile&&j.terminal&&!j.torn&&
+                j.plan.operation==cd::socketcampaign::Operation::live&&j.plan.raw_recording_only&&
+                j.plan.tx==pair.tx&&j.plan.rx==pair.rx&&j.plan.vin==vin,"Raw SCJ scope differs");
+            const auto r=cd::socketcampaign::replay(j);
+            require(!r.prefix&&!r.pending_exchange,"Raw SCJ replay incomplete");report=r.report;
+        }else{
+            const auto c=cd::elmcan::decode_campaign(bytes);
+            require(elm_profile>=6&&elm_profile<=9&&c.plan.target.profile==elm_profile&&
+                c.plan.operation==cd::elmcan::TraceOperation::live&&c.plan.raw_recording_only&&
+                c.plan.target.tx==pair.tx&&c.plan.target.rx==pair.rx&&c.plan.vin==vin,"Raw ECP scope differs");
+            report=cd::elmcan::replay_campaign(c).native_report;
+        }
+        require(report==expected_report,"Raw transport replay does not match the report");
+        const auto root=cd::json::parse_report(report,limit);
+        const auto verified=inspect_native_live(root,pair,vin);
+        const auto [table,count]=raw_csv(root);
+        check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
+        csv.check_empty();csv.persist(table);
+        check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
+        return {verified.completed,digest,count};
+    }
     const auto evidence=project_live_evidence(kind,
         {reinterpret_cast<const std::uint8_t*>(captured.data()),captured.size()},pair,vin,elm_profile);
     require(expected_capture_digest.empty()||expected_capture_digest==evidence.source_sha256,

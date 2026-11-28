@@ -35,7 +35,7 @@ typedef struct {
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
-    bool live, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet;
+    bool live, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only;
 } options;
 static bool parse_hex(const char *s, uint32_t *out) {
     if (!s || !*s || *s == '-' || *s == '+') return false;
@@ -64,6 +64,10 @@ static bool parse(int argc, char **argv, options *o) {
     bool has_budget=false;
     for (int i=2;i<argc;++i) {
         const char *flag=argv[i];
+        if (!strcmp(flag,"--raw-only")&&o->live) {
+            if(o->raw_only)return false;
+            o->raw_only=true;continue;
+        }
         if (!strcmp(flag,"--quiet")&&o->live) {
             if(o->quiet)return false;
             o->quiet=true;continue;
@@ -124,6 +128,7 @@ static bool parse(int argc, char **argv, options *o) {
     }
     // Numeric exports require a durable independently replayed campaign.
     if((o->projection||o->csv)&&!o->journal)return false;
+    if(o->raw_only&&o->projection)return false;
     const std::array<const char*,4> outputs{o->output,o->journal,o->projection,o->csv};
     for(std::size_t i=0;i<outputs.size();++i)for(std::size_t j=i+1;j<outputs.size();++j)
         if(outputs[i]&&outputs[j]&&!strcmp(outputs[i],outputs[j]))return false;
@@ -155,7 +160,7 @@ cd::socketcampaign::Plan journal_plan(const options& o){
     cd::socketcampaign::Plan p{};
     p.operation=o.live?cd::socketcampaign::Operation::live:cd::socketcampaign::Operation::scan;
     p.tx=o.tx;p.rx=o.rx;p.vin=o.vin;p.interface=o.interface_name;p.budget_ms=o.budget_ms;
-    if(o.live){p.cycles=o.cycles;p.interval_ms=o.interval_ms;p.pids.assign(o.pids,o.pids+o.pid_count);}
+    if(o.live){p.cycles=o.cycles;p.interval_ms=o.interval_ms;p.pids.assign(o.pids,o.pids+o.pid_count);p.raw_recording_only=o.raw_only;}
     return p;
 }
 }
@@ -245,7 +250,7 @@ int j1979_can_cli(int argc, char **argv) {
             if(projection->requested()||csv->requested()){
                 const auto exported=cd::liveexport::publish_recorded(journal_fd.value,o.journal,
                     cd::network::history::LiveEvidenceKind::socket_journal,{},fd,o.output,result.report,
-                    {o.tx,o.rx},o.vin,0,*projection,*csv);
+                    {o.tx,o.rx},o.vin,0,*projection,*csv,o.raw_only);
                 complete=complete&&exported.complete;
                 fprintf(stderr,"J1979 live export: %zu samples, source SHA-256 %s, %s\n",
                     exported.samples,exported.source_sha256.c_str(),exported.complete?"complete":"incomplete");
@@ -274,6 +279,7 @@ int j1979_can_cli(int argc, char **argv) {
     live_plan.pid_count=o.pid_count;
     live_plan.cycles=o.cycles;
     live_plan.interval_ms=o.interval_ms;
+    live_plan.raw_recording_only=o.raw_only;
     std::copy_n(o.pids,o.pid_count,live_plan.pids);
     int scan_status=opened ?
         (o.live ? j1979_live_record_observed(&live_plan,&live_result,
