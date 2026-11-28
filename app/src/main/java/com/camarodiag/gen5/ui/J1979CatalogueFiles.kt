@@ -18,7 +18,8 @@ internal object J1979CatalogueFiles {
             J1979DocumentedCatalogue.digest(referencePin)
         }
     }
-    data class Prepared(val bytes: ByteArray, val result: J1979CatalogueProjection.Result)
+    data class Prepared(val bytes: ByteArray, val result: J1979CatalogueProjection.Result,
+                        val candidateSha: String? = null)
     private fun read(resolver: ContentResolver, uri: Uri, max: Int, current: () -> Unit): ByteArray {
         current()
         val input = resolver.openInputStream(uri) ?: throw IOException("Input unavailable")
@@ -76,6 +77,27 @@ internal object J1979CatalogueFiles {
         revalidate(resolver, inputs, result, current)
         return Prepared(output, result)
     }
+    suspend fun prepareVerification(resolver:ContentResolver, inputs:Inputs, candidate:Uri,
+                                    vin:String,current:()->Unit):Prepared {
+        require(candidate.scheme=="content"&&candidate !in setOf(inputs.catalogue,inputs.reference,inputs.report))
+        val original=prepare(resolver,inputs,vin,current)
+        val saved=read(resolver,candidate,J1979CatalogueVerification.MAX_BYTES,current)
+        val proof=J1979CatalogueVerification.verify(original.result,saved,vin)
+        val candidateSha=J1979DocumentedCatalogue.sha(saved)
+        revalidateVerification(resolver,inputs,candidate,original.result,candidateSha,current)
+        return Prepared(proof,original.result,candidateSha)
+    }
+
+    fun revalidateVerification(resolver:ContentResolver,inputs:Inputs,candidate:Uri,
+                               result:J1979CatalogueProjection.Result,candidateSha:String,current:()->Unit) {
+        require(candidate.scheme=="content"&&candidate !in setOf(inputs.catalogue,inputs.reference,inputs.report))
+        revalidate(resolver,inputs,result,current)
+        require(hash(resolver,candidate,J1979CatalogueVerification.MAX_BYTES,current)==candidateSha) {
+            "Saved catalogue projection changed"
+        }
+        current()
+    }
+
     fun revalidate(resolver: ContentResolver, inputs: Inputs, result: J1979CatalogueProjection.Result,
                    current: () -> Unit) {
         inputs.validate()

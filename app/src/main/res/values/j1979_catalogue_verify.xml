@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_catalogue_verify_input">Saved catalogue projection (verification only)</string>
+    <string name="j1979_catalogue_verify">Verify projection and export proof</string>
+    <string name="j1979_catalogue_verify_scope">Offline consistency only: no physical provenance or normative certification.</string>
+</resources>

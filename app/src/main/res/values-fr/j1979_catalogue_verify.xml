@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_catalogue_verify_input">Projection catalogue enregistrée (vérification uniquement)</string>
+    <string name="j1979_catalogue_verify">Vérifier la projection et exporter la preuve</string>
+    <string name="j1979_catalogue_verify_scope">Cohérence hors ligne uniquement : aucune provenance physique ni certification normative.</string>
+</resources>

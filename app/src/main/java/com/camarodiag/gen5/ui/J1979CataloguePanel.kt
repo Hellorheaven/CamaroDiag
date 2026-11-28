@@ -24,17 +24,24 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
  * account, vehicle and storage permissions before publication. */
 @Composable
 internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoch: Long,
-    project: (Uri, Uri, Uri, String, Long, VehicleProfile) -> Unit) {
+    project: (Uri, Uri, Uri, String, Long, VehicleProfile) -> Unit,
+    verify: (Uri,Uri,Uri,Uri,String,Long,VehicleProfile)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     var catalogue by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
     var reference by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
     var report by remember(vehicle, epoch) { mutableStateOf<Uri?>(null) }
+    var projection by remember(vehicle,epoch) { mutableStateOf<Uri?>(null) }
     var pin by remember(vehicle, epoch) { mutableStateOf("") }
     var confirmed by remember(vehicle, epoch) { mutableStateOf(false) }
     val current by rememberUpdatedState(vehicle to epoch)
     var pendingCatalogue by remember { mutableStateOf<Pair<VehicleProfile, Long>?>(null) }
     var pendingReference by remember { mutableStateOf<Pair<VehicleProfile, Long>?>(null) }
     var pendingReport by remember { mutableStateOf<Pair<VehicleProfile, Long>?>(null) }
+    var pendingProjection by remember { mutableStateOf<Pair<VehicleProfile,Long>?>(null) }
+    val selectProjection=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null&&pendingProjection==current){projection=uri;confirmed=false}
+        pendingProjection=null
+    }
     val selectCatalogue = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null && pendingCatalogue == current) { catalogue = uri; confirmed = false }
         pendingCatalogue = null
@@ -51,7 +58,7 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         Text(stringResource(R.string.j1979_catalogue_title))
     }
     if (!expanded) return
-    val picking = pendingCatalogue != null || pendingReference != null || pendingReport != null
+    val picking = pendingCatalogue != null || pendingReference != null || pendingReport != null || pendingProjection != null
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         @Composable fun Picker(label: Int, selected: Uri?, select: () -> Unit) {
             OutlinedButton(onClick = select, enabled = enabled && !picking, modifier = Modifier.fillMaxWidth()) {
@@ -70,6 +77,10 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         Picker(R.string.j1979_catalogue_report, report) {
             pendingReport = current
             selectReport.launch(arrayOf("*/*"))
+        }
+        Picker(R.string.j1979_catalogue_verify_input,projection) {
+            pendingProjection=current
+            selectProjection.launch(arrayOf("application/json","text/plain","application/octet-stream"))
         }
         OutlinedTextField(value = pin, onValueChange = {
             pin = it.take(64); confirmed = false
@@ -93,5 +104,15 @@ internal fun J1979CataloguePanel(enabled: Boolean, vehicle: VehicleProfile, epoc
         }, enabled = enabled && !picking && valid && confirmed, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.j1979_catalogue_project))
         }
+        val verificationValid=valid&&projection?.scheme=="content"&&projection !in inputs
+        OutlinedButton(onClick={
+            val cat=catalogue;val ref=reference;val src=report;val saved=projection
+            if(cat!=null&&ref!=null&&src!=null&&saved!=null&&verificationValid&&confirmed){
+                verify(cat,ref,src,saved,pin,epoch,vehicle);confirmed=false
+            }
+        },enabled=enabled&&!picking&&verificationValid&&confirmed,modifier=Modifier.fillMaxWidth()){
+            Text(stringResource(R.string.j1979_catalogue_verify))
+        }
+        Text(stringResource(R.string.j1979_catalogue_verify_scope),fontSize=11.sp)
     }
 }

@@ -744,6 +744,9 @@ fun CamaroDiagApp(
                         onProjectCatalogue = { catalogue,reference,report,pin,epoch,profile ->
                             withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile) }
                         },
+                        onVerifyCatalogue = { catalogue,reference,report,projection,pin,epoch,profile ->
+                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,projection) }
+                        },
                         onRunFreeze = { plan,epoch,profile -> viewModel.runFunctionalFreeze(plan,epoch,profile) },
                         onRunNetwork = { plan,epoch,profile -> viewModel.runFunctionalNetwork(plan,epoch,profile) },
                         nativeUsbEnabled = adapter.tier == AdapterTier.DISCONNECTED && !calibrationWorkspace.isJ2534BridgeConnected,

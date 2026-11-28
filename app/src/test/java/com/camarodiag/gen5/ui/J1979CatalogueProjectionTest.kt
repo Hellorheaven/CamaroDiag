@@ -202,6 +202,22 @@ class J1979CatalogueProjectionTest {
         return wire.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
     }
 
+    @Test fun savedCatalogueVerificationRejectsChangedExactValuesAndClaims() {
+        val result=J1979CatalogueProjection.build(catalogue(),pin,nativeCapture(),vin)
+        val reordered=J1979CatalogueJson.encode(result.document.entries.reversed().associate { it.key to it.value })
+        val proof=J1979CatalogueJson.obj(J1979CatalogueJson.parse(
+            J1979CatalogueVerification.verify(result,reordered,vin),4096))
+        assertEquals(true,proof["consistent"])
+        assertEquals(false,proof["physical_vehicle_verified"])
+        assertEquals(J1979DocumentedCatalogue.sha(reordered),proof["projection_sha256"])
+        val changed=result.document.toMutableMap().apply { put("physical_vehicle_verified",true) }
+        reject { J1979CatalogueVerification.verify(result,J1979CatalogueJson.encode(changed),vin) }
+        val text=J1979CatalogueJson.encode(result.document).toString(Charsets.UTF_8)
+        reject { J1979CatalogueVerification.verify(result,text.replace("\"numerator\":\"-1\"","\"numerator\":\"-2\"").toByteArray(),vin) }
+        reject { J1979CatalogueVerification.verify(result,("{\"declared_vin\":\""+vin+"\","+text.drop(1)).toByteArray(),vin) }
+        reject { J1979CatalogueVerification.verify(result,reordered,"1FA6P8TH0L5100000") }
+    }
+
     @Test fun catalogueValuesRequireFinalIdentity() {
         val catalogue=J1979DocumentedCatalogue.parse(catalogue(),pin)
         val pending=catalogue.project(241,"CAN",1,50,"RAW","41F181FEFF",0,false)

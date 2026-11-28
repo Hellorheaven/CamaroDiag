@@ -6870,12 +6870,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var functionalCatalogueJob: Job? = null
 
     fun projectFunctionalCatalogue(catalogue: Uri, reference: Uri, report: Uri, referencePin: String,
-                                   confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
+                                   confirmedConnection: Long, confirmedVehicle: VehicleProfile, projection:Uri?=null) {
         val account = authenticatedAccountUid ?: return
         val generation = accountSessionGeneration
         if (functionalCatalogueJob?.isActive == true || _functionalTestState.value.running ||
             confirmedConnection != connectionAttemptGeneration || confirmedVehicle != _vehicle.value) return
         val input = J1979CatalogueFiles.Inputs(catalogue, reference, report, referencePin)
+        if (projection!=null&&(projection.scheme!="content"||projection in setOf(catalogue,reference,report)))return
         if (runCatching { input.validate() }.isFailure ||
             !J1979CatalogueProjection.validVin(confirmedVehicle.vin)) return
         fun current() = isCurrentAccountGeneration(generation) && authenticatedAccountUid == account &&
@@ -6892,14 +6893,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     fun requireCurrent() {
                         check(job?.isActive == true && current())
                     }
-                    val prepared = J1979CatalogueFiles.prepare(resolver, input, confirmedVehicle.vin, ::requireCurrent)
+                    val prepared = if(projection==null)
+                        J1979CatalogueFiles.prepare(resolver,input,confirmedVehicle.vin,::requireCurrent)
+                    else J1979CatalogueFiles.prepareVerification(resolver,input,projection,confirmedVehicle.vin,::requireCurrent)
                     requireCurrent()
                     CamaroDiagExportStorage.write(context,
-                        "CamaroDiag_SAE-J1979_CATALOGUE_" + System.currentTimeMillis() + ".json",
+                        "CamaroDiag_SAE-J1979_CATALOGUE_" + (if(projection==null)"" else "VERIFICATION_")+
+                            System.currentTimeMillis() + ".json",
                         "application/json", category = CamaroDiagExportStorage.Category.TESTS,
                         beforePublish = {
                             requireCurrent()
-                            J1979CatalogueFiles.revalidate(resolver, input, prepared.result, ::requireCurrent)
+                            if(projection==null)J1979CatalogueFiles.revalidate(resolver,input,prepared.result,::requireCurrent)
+                            else J1979CatalogueFiles.revalidateVerification(resolver,input,projection,prepared.result,
+                                requireNotNull(prepared.candidateSha),::requireCurrent)
+                        },verifyStaged={ stream ->
+                            PhysicalRecoveryEvidenceJson.requireExactJson(stream,prepared.bytes)
                         }) {
                         it.write(prepared.bytes)
                     }
