@@ -14,6 +14,7 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalExportNativeLiveCsv=Button(J1979RecipeText("LiveNativeCsv"));
     private readonly Button functionalProjectNativeLive=Button(J1979RecipeText("LiveNativeScalar"));
     private readonly Button functionalExportNativeScalarCsv=Button(J1979RecipeText("LiveNativeScalarCsv"));
+    private readonly Button functionalVerifyNativeRawCsv=Button(J1979RecipeText("LiveNativeRawCsvVerify"));
     private readonly Button functionalVerifyNativeScalar=Button(J1979RecipeText("LiveNativeScalarVerify"));
     private readonly Button functionalInspectNativePrefix=Button(J1979RecipeText("LiveNativePrefix"));
 
@@ -210,7 +211,7 @@ internal sealed partial class BridgeDesktopForm
         }
     }
 
-    private async Task VerifyWindowsNativeScalarAsync()
+    private async Task VerifyWindowsNativeScalarAsync(bool raw=false)
     {
         if(busy||functionalCancellation is not null||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
         var expiry=functionalAuthorizedUntil;
@@ -219,14 +220,14 @@ internal sealed partial class BridgeDesktopForm
         using var capture=new OpenFileDialog{Title=J1979RecipeText("LiveNativeInspect"),
             CheckFileExists=true,Multiselect=false,Filter=J1979RecipeText("LiveNativeCaptureFilter")};
         if(capture.ShowDialog(this)!=DialogResult.OK)return;
-        using var report=new OpenFileDialog{Title=J1979RecipeText("LiveNativeScalar"),CheckFileExists=true,
-            Multiselect=false,Filter=J1979RecipeText("JsonFilter")};
+        using var report=new OpenFileDialog{Title=J1979RecipeText(raw?"LiveNativeCsv":"LiveNativeScalar"),CheckFileExists=true,
+            Multiselect=false,Filter=J1979RecipeText(raw?"LiveNativeCsvFilter":"JsonFilter")};
         if(report.ShowDialog(this)!=DialogResult.OK)return;
         if(MessageBox.Show(this,string.Format(CultureInfo.CurrentCulture,
-            J1979RecipeText("LiveNativeScalarVerifyConfirm"),vin),J1979RecipeText("LiveNativeScalarVerify"),
+            J1979RecipeText("LiveNativeScalarVerifyConfirm"),vin),J1979RecipeText(raw?"LiveNativeRawCsvVerify":"LiveNativeScalarVerify"),
             MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         using var proof=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
-            AddExtension=true,OverwritePrompt=false,FileName="CamaroDiag_CL1_Scalar_Verification.json"};
+            AddExtension=true,OverwritePrompt=false,FileName=raw?"CamaroDiag_CL1_Raw_Verification.json":"CamaroDiag_CL1_Scalar_Verification.json"};
         if(proof.ShowDialog(this)!=DialogResult.OK||busy||functionalCancellation is not null||
             DateTimeOffset.UtcNow>=expiry||functionalAuthorizedUntil!=expiry||
             functionalEvapVin.Text.Trim().ToUpperInvariant()!=vin)return;
@@ -241,6 +242,15 @@ internal sealed partial class BridgeDesktopForm
             functionalAuthorizedUntil==expiry;
         try
         {
+            if(raw)
+            {
+                var verified=await Task.Run(()=>J1979LiveNativeCli.VerifyRawCsv(capture.FileName,vin,report.FileName,proof.FileName,Current));
+                if(!IsDisposed&&!Disposing&&Current())
+                    functionalResults.Text=J1979RecipeText(verified.Consistent?"LiveNativeRawCsvVerified":"LiveNativeRawCsvRejected")+
+                        Environment.NewLine+J1979RecipeText(verified.ExecutionCompleted?"Completed":"Partial")+
+                        Environment.NewLine+J1979RecipeText("NativeUsbProvenance")+Environment.NewLine+proof.FileName;
+                return;
+            }
             var projected=await Task.Run(()=>J1979LiveNativeCli.VerifyScalar(capture.FileName,vin,
                 report.FileName,proof.FileName,Current));
             if(!IsDisposed&&!Disposing&&Current())
@@ -248,7 +258,7 @@ internal sealed partial class BridgeDesktopForm
                     FormatNativeScalar(projected,proof.FileName);
         }
         catch(OperationCanceledException){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("Cancelled");}
-        catch(Exception){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("LiveNativeScalarRejected");}
+        catch(Exception){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText(raw?"LiveNativeRawCsvRejected":"LiveNativeScalarRejected");}
         finally
         {
             functionalCancellation=null;busy=false;

@@ -172,6 +172,12 @@ int main(){
         "--project-j1979-live-native",capture,values["vin"],proof}));
     assert((prepare(find("csv-cl1-compat"),compat).args==std::vector<std::string>{
         "--export-j1979-live-native-values-csv",capture,values["vin"],proof}));
+    compat["csv"]=report;
+    assert((prepare(find("verify-cl1-raw"),compat).args==std::vector<std::string>{
+        "--verify-j1979-live-native-raw-csv",capture,values["vin"],report,proof}));
+    compat["csv"]=capture;
+    rejects([&]{(void)prepare(find("verify-cl1-raw"),compat);});
+    compat.erase("csv");
     compat["projection"]=report;
     assert((prepare(find("verify-cl1-compat"),compat).args==std::vector<std::string>{
         "--verify-j1979-live-native-projection",capture,values["vin"],report,proof}));

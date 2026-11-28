@@ -254,4 +254,7 @@
   <data name="CatalogueVerifyScope" xml:space="preserve"><value>Vérification de cohérence hors ligne uniquement. Aucune conformité normative, authenticité de référence ou provenance physique établie.</value></data>
   <data name="CatalogueCsv" xml:space="preserve"><value>Export / vérification CSV exact</value></data>
   <data name="CatalogueCsvFilter" xml:space="preserve"><value>Fichiers CSV (*.csv)|*.csv</value></data>
+  <data name="LiveNativeRawCsvVerify" xml:space="preserve"><value>Vérifier le CSV brut CL/1</value></data>
+  <data name="LiveNativeRawCsvVerified" xml:space="preserve"><value>Le CSV brut correspond octet par octet à la capture originale.</value></data>
+  <data name="LiveNativeRawCsvRejected" xml:space="preserve"><value>CSV brut refusé. Vérifier la capture originale et le VIN indépendant.</value></data>
 </root>

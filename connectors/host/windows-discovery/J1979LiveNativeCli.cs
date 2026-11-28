@@ -12,6 +12,9 @@ internal static class J1979LiveNativeCli
     internal const string CaptureCommand="--j1979-live-native",InspectCommand="--inspect-j1979-live-native",CsvCommand="--export-j1979-live-native-csv",PrefixCommand="--inspect-j1979-live-prefix";
     internal const string ScalarCommand="--project-j1979-live-native",ScalarCsvCommand="--export-j1979-live-native-values-csv";
     internal const string VerifyScalarCommand="--verify-j1979-live-native-projection";
+    internal const string RawCsvCommand="--export-j1979-live-native-raw-csv",VerifyRawCsvCommand="--verify-j1979-live-native-raw-csv";
+    internal sealed record RawVerification(bool Consistent,bool ExecutionCompleted,int Samples,string CaptureSha256,string CsvSha256);
+    private const int MaximumRawCsvBytes=40*1024*1024;
     internal sealed record Options(string Port,string KeyPath,string CapturePath,string OutputPath,J1979LiveNative.Profile Profile);
 
     internal static Options Parse(string[] args)
@@ -178,7 +181,7 @@ internal static class J1979LiveNativeCli
                 .Append(row.Status).Append(',').Append(row.ResponseHex??"").Append(',')
                 .Append(p.RequestCanId).Append(',').Append(p.ResponseCanId).Append(',')
                 .Append(p.ExpectedVin).Append(',').Append(result.Completed?"true":"false").Append("\r\n");
-            if(builder.Length>40*1024*1024)throw new InvalidDataException("Native CSV size limit exceeded");
+            if(builder.Length>MaximumRawCsvBytes)throw new InvalidDataException("Native CSV size limit exceeded");
         }
         return Encoding.ASCII.GetBytes(builder.ToString());
     }
@@ -196,6 +199,45 @@ internal static class J1979LiveNativeCli
         if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         output.Write(csv);output.Flush(true);return report;
+    }
+
+    internal static RawVerification VerifyRawCsv(string source,string vin,string csvPath,string proofPath,Func<bool>? current=null)
+    {
+        if(!J1979LiveNative.ValidVin(vin)||new[]{source,csvPath,proofPath}.Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count()!=3)
+            throw new ArgumentException("Independent VIN and distinct capture, CSV and proof required");
+        if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
+        foreach(string path in new[]{source,csvPath})
+            if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)
+                throw new InvalidDataException("Regular original capture and CSV required");
+        using var capture=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read);
+        using var candidate=new FileStream(csvPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(candidate.Length is <=0 or >MaximumRawCsvBytes)
+            throw new InvalidDataException("Invalid raw CSV byte length");
+        var (replay,digest)=ReplayPersisted(capture);
+        if(replay.Profile?.ExpectedVin!=vin)throw new InvalidDataException("CL/1 scope differs from independent VIN");
+        byte[] expected=Csv(replay);
+        byte[] supplied=new byte[(int)candidate.Length];
+        candidate.ReadExactly(supplied);
+        if(candidate.ReadByte()!=-1)throw new InvalidDataException("Raw CSV changed during read");
+        bool consistent=expected.AsSpan().SequenceEqual(supplied);
+        byte[] csvDigest=SHA256.HashData(supplied);
+        candidate.Position=0;capture.Position=0;
+        if(!CryptographicOperations.FixedTimeEquals(csvDigest,SHA256.HashData(candidate))||
+            digest!=Convert.ToHexString(SHA256.HashData(capture)).ToLowerInvariant())
+            throw new InvalidDataException("Original CL/1 or CSV changed during verification");
+        if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
+        var checkedResult=new RawVerification(consistent,consistent&&replay.Summary?.Completed==true,
+            replay.Result!.Samples.Length,digest,Convert.ToHexString(csvDigest).ToLowerInvariant());
+        byte[] proof=JsonSerializer.SerializeToUtf8Bytes(new{
+            schema="camarodiag-j1979-cl1-raw-csv-verification-v1",consistent=checkedResult.Consistent,
+            execution_completed=checkedResult.ExecutionCompleted,samples=checkedResult.Samples,
+            capture_sha256=checkedResult.CaptureSha256,csv_sha256=checkedResult.CsvSha256,
+            physical_vehicle_verified=false,authenticated=false,permits_programming=false
+        });
+        using var output=new FileStream(proofPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        output.Write(proof);output.Flush(true);
+        return checkedResult;
     }
 
     internal static J1979LiveScalarProjection.Projection ExportScalar(string source,string vin,string destination,bool csv,Func<bool>? current=null)
@@ -309,6 +351,13 @@ internal static class J1979LiveNativeCli
         try
         {
             if(args.Length==0)return 2;
+            if(args[0]==VerifyRawCsvCommand)
+            {
+                if(args.Length!=5)throw new ArgumentException("Expected CL/1 source, independent VIN, raw CSV and new proof");
+                var result=VerifyRawCsv(args[1],args[2],args[3],args[4]);
+                Console.WriteLine(JsonSerializer.Serialize(result));
+                return !result.Consistent?2:result.ExecutionCompleted?0:7;
+            }
             if(args[0]==VerifyScalarCommand)
             {
                 if(args.Length is not (4 or 5))throw new ArgumentException(
@@ -335,7 +384,7 @@ internal static class J1979LiveNativeCli
                 return 7;
             }
             J1979LiveNative.Report report;
-            if(args[0]==CsvCommand)
+            if(args[0] is CsvCommand or RawCsvCommand)
             {
                 if(args.Length!=4)throw new ArgumentException("Expected CL/1 source, independently supplied VIN and new CSV output");
                 report=ExportCsv(args[1],args[2],args[3]);

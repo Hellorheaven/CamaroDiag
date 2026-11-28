@@ -149,6 +149,45 @@ internal static class J1979LiveNativeSelfTests
         finally{directory.Delete(recursive:true);}
     }
 
+    private static void VerifyRawExport(byte[] capture)
+    {
+        var directory=Directory.CreateTempSubdirectory("camarodiag-raw-csv-");
+        try
+        {
+            string source=Path.Combine(directory.FullName,"source.cl"),csv=Path.Combine(directory.FullName,"samples.csv"),
+                proof=Path.Combine(directory.FullName,"proof.json");
+            File.WriteAllBytes(source,capture);
+            var report=J1979LiveNativeCli.ExportCsv(source,Vin,csv);
+            Check(report.Summary?.Completed==true,"raw CSV source complete");
+            string tail=",7E0,7E8,"+Vin+",true\r\n";
+            string expected="cycle,pid_hex,elapsed_ms,status,response_hex,request_can_id,response_can_id,vin,source_completed\r\n"+
+                "1,05,15,RAW,410550"+tail+"1,0C,20,RAW,410C1234"+tail+
+                "2,05,115,RAW,410551"+tail+"2,0C,120,RAW,410C1235"+tail;
+            Check(File.ReadAllBytes(csv).SequenceEqual(Encoding.ASCII.GetBytes(expected)),"portable exact raw CSV");
+            var verified=J1979LiveNativeCli.VerifyRawCsv(source,Vin,csv,proof);
+            Check(verified.Consistent&&verified.ExecutionCompleted&&verified.Samples==4,"raw CSV replay verification");
+            Check(verified.CaptureSha256==Convert.ToHexString(SHA256.HashData(capture)).ToLowerInvariant(),"capture digest");
+            using(var parsed=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(proof)))
+            {
+                Check(!parsed.RootElement.GetProperty("physical_vehicle_verified").GetBoolean(),"offline proof scope");
+                Check(parsed.RootElement.GetProperty("csv_sha256").GetString()==verified.CsvSha256,"CSV proof digest");
+            }
+            bool collision=false;
+            try{_ = J1979LiveNativeCli.VerifyRawCsv(source,Vin,csv,proof);}catch(IOException){collision=true;}
+            Check(collision,"existing proof protected");
+            File.Delete(proof);
+            File.WriteAllBytes(csv,Encoding.ASCII.GetBytes(expected.Replace("\r\n","\n",StringComparison.Ordinal)));
+            verified=J1979LiveNativeCli.VerifyRawCsv(source,Vin,csv,proof);
+            Check(!verified.Consistent&&!verified.ExecutionCompleted,"line endings are part of exact raw CSV contract");
+            File.Delete(proof);
+            bool wrong=false;
+            try{_ = J1979LiveNativeCli.VerifyRawCsv(source,"1FA6P8TH0L5100000",csv,proof);}
+            catch(InvalidDataException){wrong=true;}
+            Check(wrong&&!File.Exists(proof),"independent VIN mismatch");
+        }
+        finally{directory.Delete(recursive:true);}
+    }
+
     internal static void Run()
     {
         var profile=new J1979LiveNative.Profile(0x7e0,0x7e8,false,Vin,[5,12],2,100,1000);
@@ -165,6 +204,7 @@ internal static class J1979LiveNativeSelfTests
         byte[] capture=Capture(Bodies(profile));
         Prefix(profile,capture);
         VerifyScalarExport(capture);
+        VerifyRawExport(capture);
         var replay=J1979LiveNative.Decode(new MemoryStream(capture),profile);
         Check(replay.CaptureIntegrityVerified&&replay.Summary?.Completed==true&&replay.Summary.Raw==4,"complete recording");
         Check(replay.Result?.Samples.Length==4&&replay.Result.Observations.Length==7,"all samples and admission retained");

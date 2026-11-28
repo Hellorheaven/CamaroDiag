@@ -3190,6 +3190,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native export-cl1-scalar-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.csv\n"
         "  camarodiag-native verify-cl1-scalar --capture CAPTURE.cl --projection SCALAR.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "  camarodiag-native --export-j1979-live-native-raw-csv CAPTURE.cl VIN RAW.csv\n"
+        "  camarodiag-native --verify-j1979-live-native-raw-csv CAPTURE.cl VIN RAW.csv PROOF.json\n"
         "  camarodiag-native --project-j1979-live-native CAPTURE.cl VIN SCALAR.json\n"
         "  camarodiag-native --export-j1979-live-native-values-csv CAPTURE.cl VIN SCALAR.csv\n"
         "  camarodiag-native --verify-j1979-live-native-projection CAPTURE.cl VIN SCALAR.json [PROOF.json]\n"
@@ -3426,12 +3427,31 @@ static int socket_campaign_cli(int argc,char** argv,std::string_view command){
 // Shared positional CL/1 CLI used by the Windows bridge. The CAN pair is
 // replayed from the capture plan; the caller still supplies an independent
 // VIN. This compatibility path is offline only and does not open an ECU.
-static int cl1_raw_csv_cli(const char* source,const char* vin,const char* output){
+static int cl1_raw_csv_cli(const char* source,const char* vin,const char* output,const char* saved=nullptr){
     if(!cf1_valid_vin(vin))return error("Independent CL/1 VIN required");
     try{
         input raw{};
         if(!load_regular(source,CL1_MAX_CAPTURE,&raw))return error("Invalid bounded CL/1 source");
         const auto exported=cd::network::history::export_cl1_raw_csv({raw.bytes.get(),raw.length},vin);
+        if(saved){
+            constexpr std::size_t csv_limit=40u*1024u*1024u;
+            input candidate{};
+            if(!load_regular(saved,csv_limit,&candidate)||!separate(&raw,&candidate))
+                return error("Distinct bounded raw CSV required");
+            const bool consistent=std::string_view(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length)==exported.content;
+            using V=cd::json::Value;
+            const auto proof=cd::json::serialize(V{V::Object{
+                {"schema",V{std::string("camarodiag-j1979-cl1-raw-csv-verification-v1")}},
+                {"consistent",V{consistent}},{"execution_completed",V{consistent&&exported.source_completed}},
+                {"samples",V{cd::json::Integer{std::to_string(exported.samples)}}},
+                {"capture_sha256",V{std::string(raw.digest)}},{"csv_sha256",V{std::string(candidate.digest)}},
+                {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
+            }})+"\n";
+            if(!recheck_input(saved,csv_limit,candidate)||!recheck_input(source,CL1_MAX_CAPTURE,raw))
+                return error("CL/1 or CSV changed during verification");
+            if(!atomic_create(output,proof.data(),proof.size()))return error("New raw CSV proof unavailable");
+            return !consistent?2:exported.source_completed?0:7;
+        }
         if(!recheck_input(source,CL1_MAX_CAPTURE,raw))return error("CL/1 source changed");
         if(!atomic_create(output,exported.content.data(),exported.content.size()))
             return error("New raw CSV destination unavailable");
@@ -3872,7 +3892,9 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-native-live-projection"))return project_native_live_cli(argc,argv,false,true);
     if(argc>=2&&!strcmp(argv[1],"verify-network-journals"))return verify_network_journal_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"inspect-socketcan-journal")||!strcmp(argv[1],"recover-socketcan-report")||!strcmp(argv[1],"verify-socketcan-journal")))return socket_campaign_cli(argc,argv,argv[1]);
-    if(argc==5&&!strcmp(argv[1],"--export-j1979-live-native-raw-csv"))
+    if(argc==6&&!strcmp(argv[1],"--verify-j1979-live-native-raw-csv"))
+        return cl1_raw_csv_cli(argv[2],argv[3],argv[5],argv[4]);
+    if(argc==5&&(!strcmp(argv[1],"--export-j1979-live-native-raw-csv")||!strcmp(argv[1],"--export-j1979-live-native-csv")))
         return cl1_raw_csv_cli(argv[2],argv[3],argv[4]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-live-native")||
         !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")))
