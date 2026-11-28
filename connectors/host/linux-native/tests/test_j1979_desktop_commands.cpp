@@ -359,6 +359,17 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),link_input);});
     assert(unlink(final_link.c_str())==0);
     assert(unlink(alias.c_str())==0);
+    Values offline_raw{{"scj",capture},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
+    assert((prepare(find("csv-raw-live"),offline_raw).args==std::vector<std::string>{
+        "export-raw-live-csv","--scj",capture,"--tx","7E0","--rx","7E8","--vin",values["vin"],"--output",proof}));
+    offline_raw["csv"]=report;
+    assert(!prepare(find("verify-raw-live"),offline_raw).physical);
+    offline_raw["ecp"]=second;
+    rejects([&]{(void)prepare(find("verify-raw-live"),offline_raw);});
+    offline_raw.erase("scj");
+    rejects([&]{(void)prepare(find("verify-raw-live"),offline_raw);});
+    offline_raw["profile"]="6";
+    assert(!prepare(find("verify-raw-live"),offline_raw).physical);
     auto raw_live=values;
     raw_live["raw"]="true";
     auto raw_invocation=prepare(find("can-live"),raw_live);

@@ -190,6 +190,8 @@ const std::vector<Operation>& operations(){
         op("verify-network","Hors ligne — Vérification réseau","Rattache chaque journal SCJ au rapport réseau et à la découverte.","verify-network-journals",{report(),directory(false),interface(),vin(),output()}),
         op("project-live","Hors ligne — Projection live","Reconstitue les valeurs et statistiques après vérification d’identité.","project-native-live",{report(),tx(),rx(),vin(),output()}),
         op("project-live-evidence","Hors ligne — Projection depuis la preuve originale","Rejoue SCJ, ECP ou CL/1 et lie le rapport à la source.","project-live-evidence",evidence_fields(false)),
+        op("csv-raw-live","Hors ligne — Export brut CAN/ELM","Rejoue un journal SCJ ou ECP en mode brut, sans interprétation.","export-raw-live-csv",{optional_evidence("scj","Journal SocketCAN SCJ","--scj"),optional_evidence("ecp","Capture ELM ECP","--ecp"),optional_profile(),tx(),rx(),vin(),output()}),
+        op("verify-raw-live","Hors ligne — Vérifier CSV brut CAN/ELM","Compare les octets du CSV avec un nouveau rejeu du journal original.","verify-raw-live-csv",{optional_evidence("scj","Journal SocketCAN SCJ","--scj"),optional_evidence("ecp","Capture ELM ECP","--ecp"),optional_profile(),tx(),rx(),vin(),f("csv","CSV brut sauvegardé","--csv",K::input_file),output()}),
         op("csv-live-evidence","Hors ligne — CSV depuis la preuve originale","Rejoue la campagne avant les mesures numériques.","export-live-evidence-csv",evidence_fields(false)),
         op("verify-live-evidence","Hors ligne — Vérification de preuve numérique","Contrôle le rapport numérique depuis le journal ou la capture.","verify-live-evidence",evidence_fields(true)),
         op("csv-live","Hors ligne — CSV CAN","Export des échantillons et signaux ; données manquantes non remplacées par zéro.","export-native-live-csv",{report(),tx(),rx(),vin(),output()}),
@@ -418,7 +420,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         const bool extended=values.contains("extended")&&values.at("extended")=="true";
         require(extended==(ids.at("tx")>0x7ff),"Adressage 11/29 bits incohérent");
     }
-    if(op.id=="project-live-evidence"||op.id=="csv-live-evidence"||op.id=="verify-live-evidence"){
+    if(op.id=="project-live-evidence"||op.id=="csv-live-evidence"||op.id=="verify-live-evidence"||op.id=="csv-raw-live"||op.id=="verify-raw-live"){
         unsigned sources=0;bool ecp=false;
         for(const auto* name:{"scj","ecp","cl1","report"}){
             const auto it=values.find(name);

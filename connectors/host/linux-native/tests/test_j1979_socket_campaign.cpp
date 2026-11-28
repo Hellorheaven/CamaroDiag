@@ -215,6 +215,10 @@ int main(){
         finish(w,result);
         const auto j=decode(file.read(),false);
         assert(j.plan.raw_recording_only&&replay(j).report==result.report);
+        const auto offline=cd::liveexport::replay_raw(file.read(),cd::network::history::LiveEvidenceKind::socket_journal,{0x7e0,0x7e8},vin);
+        assert(offline.report==result.report&&offline.completed==!timeout&&offline.samples==4);
+        assert(offline.report_sha256==sha256(result.report)&&offline.source_sha256==sha256(file.read()));
+        rejects([&]{(void)cd::liveexport::replay_raw(file.read(),cd::network::history::LiveEvidenceKind::socket_journal,{0x7e1,0x7e9},vin);});
         auto changed=j;changed.plan.raw_recording_only=false;
         rejects([&]{(void)replay(changed);});
         const auto root=cd::json::parse_report(result.report);
@@ -238,7 +242,7 @@ int main(){
             const std::string_view csv_text(contents,static_cast<std::size_t>(n));
             assert(csv_text.starts_with("cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n"));
             assert(csv_text.find(",,,010C,410C")!=std::string_view::npos);
-            assert(csv_text.find("engine-rpm")==std::string_view::npos);
+            assert(csv_text.find("engine-rpm")==std::string_view::npos&&csv_text==offline.csv);
         }
         assert(unlink(csv.c_str())==0);
     }

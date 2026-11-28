@@ -103,6 +103,33 @@ std::pair<std::string,std::size_t> raw_csv(const cd::json::Value& root){
     return {std::move(out),count};
 }
 }
+RawReplay replay_raw(std::span<const std::uint8_t> bytes,cd::network::history::LiveEvidenceKind kind,
+    cd::network::Pair pair,std::string_view vin,unsigned elm_profile){
+    using namespace cd::network::history;
+    require(!bytes.empty()&&bytes.size()<=limit,"Invalid bounded raw evidence");
+    require(kind==LiveEvidenceKind::socket_journal||kind==LiveEvidenceKind::elm_campaign,"Raw transport journal required");
+    const auto digest=cd::socketcampaign::sha256(bytes);
+    std::string report;
+    if(kind==LiveEvidenceKind::socket_journal){
+        const auto j=cd::socketcampaign::decode(bytes,false);
+        require(!elm_profile&&j.terminal&&!j.torn&&
+            j.plan.operation==cd::socketcampaign::Operation::live&&j.plan.raw_recording_only&&
+            j.plan.tx==pair.tx&&j.plan.rx==pair.rx&&j.plan.vin==vin,"Raw SCJ scope differs");
+        const auto r=cd::socketcampaign::replay(j);
+        require(!r.prefix&&!r.pending_exchange,"Raw SCJ replay incomplete");report=r.report;
+    }else{
+        const auto c=cd::elmcan::decode_campaign(bytes);
+        require(elm_profile>=6&&elm_profile<=9&&c.plan.target.profile==elm_profile&&
+            c.plan.operation==cd::elmcan::TraceOperation::live&&c.plan.raw_recording_only&&
+            c.plan.target.tx==pair.tx&&c.plan.target.rx==pair.rx&&c.plan.vin==vin,"Raw ECP scope differs");
+        report=cd::elmcan::replay_campaign(c).native_report;
+    }
+    const auto root=cd::json::parse_report(report,limit);
+    const auto verified=inspect_native_live(root,pair,vin);
+    auto [table,count]=raw_csv(root);
+    const auto report_digest=cd::socketcampaign::sha256(report);
+    return {std::move(report),std::move(table),digest,report_digest,count,verified.completed};
+}
 void validate_reservation(int fd,const char* path){
     require(private_file(fd,path).st_size==0,"Reserved evidence file is not empty");
     sync_parent(path);
@@ -175,31 +202,13 @@ Result publish_recorded(int capture_fd,const char* capture_path,
         require(!projection.requested()&&csv.requested(),"Raw-only export cannot produce engineering projections");
         const std::span<const std::uint8_t> bytes{
             reinterpret_cast<const std::uint8_t*>(captured.data()),captured.size()};
-        const auto digest=cd::socketcampaign::sha256(bytes);
-        require(expected_capture_digest.empty()||expected_capture_digest==digest,"Sealed campaign digest differs");
-        std::string report;
-        if(kind==LiveEvidenceKind::socket_journal){
-            const auto j=cd::socketcampaign::decode(bytes,false);
-            require(!elm_profile&&j.terminal&&!j.torn&&
-                j.plan.operation==cd::socketcampaign::Operation::live&&j.plan.raw_recording_only&&
-                j.plan.tx==pair.tx&&j.plan.rx==pair.rx&&j.plan.vin==vin,"Raw SCJ scope differs");
-            const auto r=cd::socketcampaign::replay(j);
-            require(!r.prefix&&!r.pending_exchange,"Raw SCJ replay incomplete");report=r.report;
-        }else{
-            const auto c=cd::elmcan::decode_campaign(bytes);
-            require(elm_profile>=6&&elm_profile<=9&&c.plan.target.profile==elm_profile&&
-                c.plan.operation==cd::elmcan::TraceOperation::live&&c.plan.raw_recording_only&&
-                c.plan.target.tx==pair.tx&&c.plan.target.rx==pair.rx&&c.plan.vin==vin,"Raw ECP scope differs");
-            report=cd::elmcan::replay_campaign(c).native_report;
-        }
-        require(report==expected_report,"Raw transport replay does not match the report");
-        const auto root=cd::json::parse_report(report,limit);
-        const auto verified=inspect_native_live(root,pair,vin);
-        const auto [table,count]=raw_csv(root);
+        const auto replay=replay_raw(bytes,kind,pair,vin,elm_profile);
+        require(expected_capture_digest.empty()||expected_capture_digest==replay.source_sha256,"Sealed campaign digest differs");
+        require(replay.report==expected_report,"Raw transport replay does not match the report");
         check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
-        csv.check_empty();csv.persist(table);
+        csv.check_empty();csv.persist(replay.csv);
         check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
-        return {verified.completed,digest,count};
+        return {replay.completed,replay.source_sha256,replay.samples};
     }
     const auto evidence=project_live_evidence(kind,
         {reinterpret_cast<const std::uint8_t*>(captured.data()),captured.size()},pair,vin,elm_profile);

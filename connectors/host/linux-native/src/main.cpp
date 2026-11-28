@@ -3199,6 +3199,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-native-live-projection --report RAW.json --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "  camarodiag-native project-native-live --report REPORT.json --tx 7E0 --rx 7E8 --vin VIN --output PROJECTION.json\n"
         "  camarodiag-native project-live-evidence --scj SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
+        "  camarodiag-native export-raw-live-csv --scj SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --output RAW.csv\n"
+        "  camarodiag-native verify-raw-live-csv --ecp SESSION.ecp --profile 6 --tx 7E0 --rx 7E8 --vin VIN --csv RAW.csv --output PROOF.json\n"
         "  camarodiag-native export-live-evidence-csv --ecp SESSION.ecp --profile 6 --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native verify-live-evidence --scj SESSION.scj --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "    Select exactly one of --scj, --ecp, --cl1, --report; --profile is required only for ECP.\n"
@@ -3617,6 +3619,8 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
     using namespace cd::network::history;
     const bool verify=command=="verify-live-evidence";
     const bool csv=command=="export-live-evidence-csv";
+    const bool raw=command=="export-raw-live-csv"||command=="verify-raw-live-csv";
+    const bool raw_verify=command=="verify-raw-live-csv";
     const char *source=nullptr,*target=nullptr,*saved=nullptr,*vin=nullptr,*tx=nullptr,*rx=nullptr,*profile=nullptr;
     LiveEvidenceKind kind{};
     for(int i=2;i<argc;){
@@ -3633,7 +3637,7 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
         }
         const char** slot=nullptr;
         if(key=="--output")slot=&target;
-        else if(key=="--projection"&&verify)slot=&saved;
+        else if((key=="--projection"&&verify)||(key=="--csv"&&raw_verify))slot=&saved;
         else if(key=="--tx")slot=&tx;
         else if(key=="--rx")slot=&rx;
         else if(key=="--vin")slot=&vin;
@@ -3643,7 +3647,8 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
     }
     uint32_t t=0,r=0,p=0;
     if(!source||!target||!vin||!tx||!rx||!cf1_valid_vin(vin)||!hex_uint32(tx,&t)||
-        !hex_uint32(rx,&r)||!j1979_can_physical_pair(t,r)||(verify&&!saved)||
+        !hex_uint32(rx,&r)||!j1979_can_physical_pair(t,r)||((verify||raw_verify)&&!saved)||
+        (raw&&kind!=LiveEvidenceKind::socket_journal&&kind!=LiveEvidenceKind::elm_campaign)||
         ((kind==LiveEvidenceKind::elm_campaign)!=bool(profile))||
         (profile&&(!decimal_uint32(profile,&p)||p<6||p>9)))
         return error("Explicit VIN, CAN pair, original evidence and matching ELM profile required");
@@ -3651,6 +3656,30 @@ static int live_evidence_cli(int argc,char** argv,std::string_view command){
         constexpr std::size_t maximum=64u*1024u*1024u;
         input original{},candidate{};
         if(!load_regular(source,maximum,&original))return error("Invalid bounded original live evidence");
+        if(raw){
+            const auto rebuilt=cd::liveexport::replay_raw({original.bytes.get(),original.length},kind,{t,r},vin,p);
+            if(rebuilt.source_sha256!=original.digest)return error("Raw evidence digest differs");
+            std::string bytes=rebuilt.csv;
+            bool consistent=true;
+            if(raw_verify){
+                if(!load_regular(saved,maximum,&candidate)||!separate(&original,&candidate))
+                    return error("Distinct bounded CSV required");
+                consistent=std::string_view(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length)==rebuilt.csv;
+                using V=cd::json::Value;
+                bytes=cd::json::serialize(V{V::Object{
+                    {"schema",V{std::string("camarodiag-j1979-raw-live-csv-verification-v1")}},
+                    {"consistent",V{consistent}},{"source_sha256",V{rebuilt.source_sha256}},
+                    {"raw_report_sha256",V{rebuilt.report_sha256}},{"csv_sha256",V{std::string(candidate.digest)}},
+                    {"samples",V{cd::json::Integer{std::to_string(rebuilt.samples)}}},
+                    {"execution_completed",V{consistent&&rebuilt.completed}},
+                    {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
+                }})+"\n";
+                if(!recheck_input(saved,maximum,candidate))return error("Saved raw CSV changed");
+            }
+            if(!recheck_input(source,maximum,original))return error("Original raw evidence changed");
+            if(!atomic_create(target,bytes.data(),bytes.size()))return error("New raw evidence destination unavailable");
+            return !consistent?2:rebuilt.completed?0:7;
+        }
         const auto result=project_live_evidence(kind,{original.bytes.get(),original.length},{t,r},vin,p);
         if(result.source_sha256!=original.digest)return error("Live evidence digest differs");
         std::string bytes;
@@ -3876,7 +3905,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"export-native-live-csv"))return project_native_live_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-csv"))return legacy_live_csv_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"project-live-evidence")||!strcmp(argv[1],"export-live-evidence-csv")||
-        !strcmp(argv[1],"verify-live-evidence")))return live_evidence_cli(argc,argv,argv[1]);
+        !strcmp(argv[1],"verify-live-evidence")||!strcmp(argv[1],"export-raw-live-csv")||
+        !strcmp(argv[1],"verify-raw-live-csv")))return live_evidence_cli(argc,argv,argv[1]);
     if(argc>=2&&!strcmp(argv[1],"compare-native-live"))return compare_native_live_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"compare-live"))return compare_live_compat_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-can-mutation"))return historical_maintenance_compat_cli(argc,argv,true);

@@ -30,6 +30,15 @@ struct Result {
     std::string source_sha256;
     std::size_t samples{};
 };
+struct RawReplay {
+    std::string report,csv,source_sha256,report_sha256;
+    std::size_t samples{};
+    bool completed{};
+};
+// Reconstruct raw-only evidence without opening a transport. The expected
+// ECU scope is independent of the archived plan.
+RawReplay replay_raw(std::span<const std::uint8_t>,cd::network::history::LiveEvidenceKind,
+    cd::network::Pair,std::string_view vin,unsigned elm_profile=0);
 // Only consume the exact durable report produced by the campaign. The
 // caller retains its descriptor and must close the vehicle transport first.
 Result publish(int source_fd,const char* source_path,std::string_view expected_report,
