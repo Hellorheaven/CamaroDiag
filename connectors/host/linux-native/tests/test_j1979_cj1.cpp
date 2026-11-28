@@ -106,6 +106,37 @@ void historical_export_checks(){
     try{(void)cd::cj1::export_historical(raw,a,vin,"   ","ECM","USB",stamp);}catch(const std::invalid_argument&){denied=true;}
     assert(denied);
 }
+void native_report_checks(){
+    using cd::json::Value;
+    const auto raw=complete();const auto evidence=cd::cj1::inspect(raw);
+    const std::string a(64,'a'),b(64,'b');
+    for(bool live:{false,true}){
+        const auto saved=cd::json::parse_report(cd::cj1::report(evidence,vin,a,live,live,live));
+        const auto checked=cd::cj1::verify_historical(raw,saved,a,b,vin);
+        assert(checked.consistent&&checked.verified);
+        assert(checked.proof.at("host_platform").string()=="LINUX");
+        assert(!checked.proof.at("device_credential_independently_verified").boolean());
+        const auto reject=[&](std::string key,Value value){
+            auto fields=saved.object();fields[std::move(key)]=std::move(value);
+            auto result=cd::cj1::verify_historical(raw,Value{fields},a,b,vin);
+            assert(!result.consistent&&!result.verified);
+        };
+        reject("capture_sha256",Value{b});
+        reject("profile",Value{});
+        reject("cancelled",Value{});
+        reject("client_proof_sent",Value{!live});
+        reject("inventory",Value{});
+        reject("dtc_modes",Value{});
+        reject("physical_vehicle_verified",Value{true});
+        reject("retained_bytes",Value{cd::json::Integer{"1"}});
+        reject("raw_capture_digest_available",Value{false});
+    }
+    auto legacy=historic_report(evidence).object();
+    legacy.erase("capture_sha256");
+    assert(cd::cj1::verify_historical(raw,Value{legacy},a,b,vin).verified);
+    legacy["capture_sha256"]=Value{b};
+    assert(!cd::cj1::verify_historical(raw,Value{legacy},a,b,vin).consistent);
+}
 void historical_checks(){
     using cd::json::Value;
     auto raw=complete();const auto e=cd::cj1::inspect(raw);
@@ -145,7 +176,7 @@ void historical_checks(){
 
 }
 int main(){
-    historical_checks();historical_export_checks();
+    historical_checks();historical_export_checks();native_report_checks();
     assert(cd::cj1::valid_profile({0x7e0,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7df,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7e0,0x7e8,0,false}));

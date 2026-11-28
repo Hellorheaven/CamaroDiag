@@ -137,17 +137,25 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
     require(!independent||valid_vin(*independent),"Invalid independent CJ/1 VIN");
     const auto& schema=saved.at("schema").string();
     const bool native=schema=="camarodiag-functional-j1979-native-usb-v1";
-    require(native||schema=="camarodiag-functional-j1979-embedded-evidence-v1","Unsupported historical CJ/1 report");
+    const bool linux_native=schema=="camarodiag-functional-j1979-embedded-evidence-linux-v1";
+    require(native||linux_native||schema=="camarodiag-functional-j1979-embedded-evidence-v1",
+        "Unsupported CJ/1 report");
     const auto e=inspect(capture);
     const auto canonical=json::parse_report(report(e,"",capture_digest),max_report);
     Differences diff;
     diff.field(saved,"protocol",str("SAE-J1979"));
+    // Historical Python reports may omit the capture digest, but a supplied
+    // digest must bind the actual original bytes, not merely the decoded rows.
+    if(linux_native||saved.find("capture_sha256"))diff.field(saved,"capture_sha256",str(capture_digest));
     const auto& profile=canonical.at("profile");
+    if(linux_native)diff.field(saved,"profile",profile);
     Object profile_fields;
     for(auto k:{"request_can_id","response_can_id","extended","budget_ms"}){
         const auto value=profile.null()?Value{}:profile.at(k);
-        if(!profile.null())diff.field(saved,k,value);
-        else diff.check(optional(saved,k).null(),k);
+        if(!linux_native){
+            if(!profile.null())diff.field(saved,k,value);
+            else diff.check(optional(saved,k).null(),k);
+        }else if(saved.find(k))diff.field(saved,k,value);
         profile_fields.emplace(k,value);
     }
     for(auto k:{"physical_vehicle_verified","evidence_authenticated","hardware_provenance_verified","write_authorized","permits_programming"}){
@@ -157,7 +165,7 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
     const auto& integrity=optional(saved,"capture_integrity_verified");
     const auto& cancelled=optional(saved,"cancelled");
     const bool valid_integrity=std::holds_alternative<bool>(integrity.data);
-    const bool valid_cancelled=cancelled.null()||std::holds_alternative<bool>(cancelled.data);
+    const bool valid_cancelled=!saved.find("cancelled")||std::holds_alternative<bool>(cancelled.data);
     const bool host_integrity=valid_integrity&&integrity.boolean();
     const bool host_cancelled=valid_cancelled&&!cancelled.null()&&cancelled.boolean();
     diff.check(valid_integrity&&valid_cancelled,"host_status");
@@ -172,6 +180,20 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
     const bool auth_valid=std::holds_alternative<bool>(auth.data);
     const bool auth_claim=auth_valid&&auth.boolean();
     if(live)diff.check(auth_valid&&(!host_integrity||auth_claim),"device_credential_authenticated");
+    else if(saved.find("device_credential_authenticated"))diff.field(saved,"device_credential_authenticated",flag(false));
+    if(linux_native||saved.find("client_proof_sent")){
+        const auto& sent=optional(saved,"client_proof_sent");
+        const bool sent_valid=std::holds_alternative<bool>(sent.data);
+        const bool sent_claim=sent_valid&&sent.boolean();
+        diff.check(sent_valid&&(!sent_claim||(live&&auth_claim))&&
+            (!linux_native||!live||!host_integrity||sent_claim),"client_proof_sent");
+    }
+    if(linux_native){
+        if(saved.find("capture_file_created")&&host_integrity)diff.field(saved,"capture_file_created",flag(true));
+        if(saved.find("raw_capture_digest_available")&&host_integrity)diff.field(saved,"raw_capture_digest_available",flag(true));
+        if(saved.find("retained_bytes")&&host_integrity)diff.field(saved,"retained_bytes",num(capture.size()));
+        for(auto key:{"inventory","dtc_modes"})diff.field(saved,key,canonical.at(key));
+    }
     if(native){
         diff.check(live,"source");
         if(host_integrity)diff.field(saved,"frame_integrity_verified",flag(true));
@@ -189,7 +211,7 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
         diff.check(false,"steps.length");
     }else{
         for(std::size_t i=0;i<e.steps.size();++i){
-            const auto wanted=normalize_step(e.steps[i],native_steps[i]);
+            const auto wanted=linux_native?native_steps[i]:normalize_step(e.steps[i],native_steps[i]);
             const auto& actual=saved_steps->array()[i];
             if(!std::holds_alternative<Object>(actual.data)){diff.check(false,"steps["+std::to_string(i)+"]");continue;}
             for(const auto& [k,v]:wanted.object())diff.field(actual,k,v,"steps["+std::to_string(i)+"]."+k);
@@ -215,6 +237,10 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
     auto derived=json::parse_report(projected.derived_summary,max_report).object();
     std::string catalogue="NOT_REPORTED";
     for(auto k:{"status_records","contextual_measurements","operating_context","scaled_monitor_records","extended_vehicle_info","multi_signal_records"}){
+        if(linux_native&&canonical.find(k)){
+            diff.field(saved,k,canonical.at(k));
+            continue;
+        }
         if(const auto* claim=saved.find(k)){
             historical::PlanInspection check=projected;
             try{
@@ -234,7 +260,9 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
         (match=="MATCH"||match=="NOT_REQUESTED");
     Object proof{{"schema",str("camarodiag-j1979-capture-inspection-v1")},{"verified",flag(verified)},
         {"report_consistent",flag(consistent)},{"differences",arr(std::move(diff.values))},{"source_schema",str(schema)},
-        {"host_platform",str(native?(saved.find("app_version")?"ANDROID":"WINDOWS"):"PYTHON")},
+        {"host_platform",str(linux_native?"LINUX":native?(saved.find("app_version")?"ANDROID":"WINDOWS"):
+            (saved.find("host_version")&&std::holds_alternative<std::string>(saved.at("host_version").data)&&
+                saved.at("host_version").string()=="native-cxx20"?"LINUX":"PYTHON"))},
         {"capture_sha256",str(capture_digest)},{"report_sha256",str(report_digest)},{"capture_bytes",num(capture.size())},
         {"capture_integrity_verified",flag(e.integrity_verified)},{"host_capture_integrity_claim",integrity},
         {"host_cancelled",flag(host_cancelled)},{"declared_vin",declared},{"expected_vin",independent?str(*independent):Value{}},
