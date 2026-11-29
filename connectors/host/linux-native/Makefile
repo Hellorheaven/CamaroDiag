@@ -256,13 +256,13 @@ deb-gui: $(TARGET) gui
 	sh packaging/build-deb.sh "$(TARGET)" camarodiag-j1979-desktop
 
 # Pure C++20 Mode 09 availability parser and exclusive evidence export.
-test-j1979-mode09-data-review: build/test_j1979_mode09_data_review.o build/j1979_mode09_data_review.o build/j1979_mode09_physical_data.o build/j1979_mode09_physical.o build/j1979_mode09_data.o build/j1979_mode09_availability.o build/j1979_mode09_review.o build/native_json.o build/native_evidence_io.o
+test-j1979-mode09-data-review: build/test_j1979_mode09_data_review.o build/j1979_mode09_data_review.o build/j1979_mode09_physical_data.o build/j1979_mode09_physical.o build/j1979_mode09_data.o build/j1979_mode09_availability.o build/j1979_mode09_review.o build/native_json.o build/native_evidence_io.o build/j1979_vehicle_info.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-test-j1979-mode09-physical-data: build/test_j1979_mode09_physical_data.o build/j1979_mode09_physical_data.o build/j1979_mode09_physical.o build/j1979_mode09_data.o build/j1979_mode09_availability.o build/native_json.o build/native_evidence_io.o
+test-j1979-mode09-physical-data: build/test_j1979_mode09_physical_data.o build/j1979_mode09_physical_data.o build/j1979_mode09_physical.o build/j1979_mode09_data.o build/j1979_mode09_availability.o build/native_json.o build/native_evidence_io.o build/j1979_vehicle_info.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-test-j1979-mode09-data: build/test_j1979_mode09_data.o build/j1979_mode09_data.o build/native_evidence_io.o
+test-j1979-mode09-data: build/test_j1979_mode09_data.o build/j1979_mode09_data.o build/native_evidence_io.o build/j1979_vehicle_info.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-j1979-mode09-availability: build/test_j1979_mode09_availability.o build/j1979_mode09_availability.o build/native_evidence_io.o

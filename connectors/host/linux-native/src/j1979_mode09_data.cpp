@@ -1,4 +1,5 @@
 #include "j1979_mode09_data.hpp"
+#include "j1979_vehicle_info.h"
 #include "native_evidence_io.hpp"
 #include <algorithm>
 #include <cstdint>
@@ -99,6 +100,29 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
             const auto description=padded_ascii({rx.data()+8,15});
             if(!acronym||!description)return false;
             candidate.values.push_back(*acronym+"-"+*description);
+            break;
+        }
+        case 8:
+        case 11:
+        case 13:
+        case 15: {
+            j1979_vehicle_info decoded{};
+            if(!j1979_vehicle_info_decode(tx[1],rx.data(),rx.size(),&decoded))
+                return false;
+            if(decoded.counter_vector){
+                candidate.values.push_back("general_denominator="+
+                    std::to_string(decoded.general_denominator));
+                candidate.values.push_back("ignition_cycles="+
+                    std::to_string(decoded.ignition_cycles));
+                for(unsigned i=0;i<decoded.monitor_count;++i){
+                    const auto& monitor=decoded.monitors[i];
+                    candidate.values.emplace_back(std::string(monitor.name)+"="+
+                        std::to_string(monitor.numerator)+"/"+
+                        std::to_string(monitor.denominator));
+                }
+            }else if(decoded.printable_text){
+                candidate.values.emplace_back(decoded.text);
+            }else return false;
             break;
         }
         default:return false;

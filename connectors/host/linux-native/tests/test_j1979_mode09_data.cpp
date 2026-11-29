@@ -46,6 +46,26 @@ int main(){
     assert(decode_data("0906",cvn,item)&&item.values[0]=="01234567");
     const auto name=reply(10,std::string("ECM1-Powertrain")+std::string(5,'\0'));
     assert(decode_data("090A",name,item)&&item.values[0]=="ECM1-Powertrain");
+    std::string spark(32,'\0');
+    spark[1]=10;spark[3]=20;spark[5]=3;spark[7]=6;
+    const auto spark_rx=reply(8,spark,16);
+    assert(decode_data("0908",spark_rx,item));
+    assert(item.values.size()==9&&
+        item.values[0]=="general_denominator=10"&&
+        item.values[1]=="ignition_cycles=20"&&
+        item.values[2]=="catalyst-bank-1=3/6"&&
+        item.values[3]=="catalyst-bank-2=0/0");
+    const auto diesel_rx=reply(11,std::string(36,'\0'),18);
+    assert(decode_data("090B",diesel_rx,item)&&item.values.size()==10&&
+        item.values.back()=="fuel-system=0/0");
+    const auto record13=reply(13,std::string(3,'\0')+"MODULE-BUILD-01");
+    assert(decode_data("090D",record13,item)&&item.values.size()==1&&
+        item.values[0]=="MODULE-BUILD-01");
+    const auto record15=reply(15,"ABCDEFGHIJKLMNOPQ");
+    assert(decode_data("090F",record15,item)&&
+        item.values[0]=="ABCDEFGHIJKLMNOPQ");
+    assert(rejected("0908",spark_rx.substr(0,spark_rx.size()-2)));
+    assert(rejected("090D",record15));
     const auto metachar=reply(4,std::string("A\\\"B")+std::string(12,'\0'));
     assert(decode_data("0904",metachar,item));
     assert(data_report(item).find("A\\\\\\\"B")!=std::string::npos);

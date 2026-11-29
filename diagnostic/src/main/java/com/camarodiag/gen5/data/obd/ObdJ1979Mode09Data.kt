@@ -68,6 +68,19 @@ object ObdJ1979Mode09Data {
                     canonical(response.subList(3 + index * 4, 7 + index * 4))
                 }
             }
+            8, 11, 13, 15 -> {
+                val record = ObdJ1979ExtendedVehicleInfo.can(type, response)
+                    ?: return null
+                if (record.counterCount == null) record.values
+                else {
+                    val general = record.generalDenominator ?: return null
+                    val cycles = record.ignitionCycles ?: return null
+                    listOf("general_denominator=$general", "ignition_cycles=$cycles") +
+                        record.monitors.map { monitor ->
+                            "${monitor.monitor}=${monitor.numerator}/${monitor.denominator}"
+                        }
+                }
+            }
             10 -> {
                 if (count != 1 || response.size != 23 || response[7] != 45)
                     return null

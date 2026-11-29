@@ -15,6 +15,27 @@ internal static class ObdJ1979Mode09DataCli
     internal sealed record Inspection(byte InfoType, string RequestHex,
         string ResponseHex, IReadOnlyList<string> Values);
 
+    private static string[] ExtendedValues(byte type, ReadOnlySpan<byte> response)
+    {
+        var decoded = ObdJ1979ExtendedVehicleInfo.Can(type, response);
+        if (decoded.CounterCount is null)
+            return decoded.Values.ToArray();
+        if (decoded.GeneralDenominator is not int general ||
+            decoded.IgnitionCycles is not int cycles ||
+            decoded.Monitors is null)
+            throw new InvalidDataException("Incomplete Mode 09 performance tracking counters.");
+        var values = new List<string>
+        {
+            "general_denominator=" + general.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "ignition_cycles=" + cycles.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        foreach (var monitor in decoded.Monitors)
+            values.Add(monitor.Name + "=" +
+                monitor.Numerator.ToString(System.Globalization.CultureInfo.InvariantCulture) +
+                "/" + monitor.Denominator.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return values.ToArray();
+    }
+
     internal static Inspection Decode(string requestHex, string responseHex)
     {
         ArgumentNullException.ThrowIfNull(requestHex);
@@ -33,7 +54,7 @@ internal static class ObdJ1979Mode09DataCli
             throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
         }
         if (request[0] != 0x09 ||
-            request[1] is not (0x02 or 0x04 or 0x06 or 0x0A) ||
+            request[1] is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F) ||
             response[0] != 0x49 || response[1] != request[1])
             throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
 
@@ -43,6 +64,7 @@ internal static class ObdJ1979Mode09DataCli
             0x04 => ObdJ1979VehicleInfo.DecodeCalibrationIds(response).Identifiers.ToArray(),
             0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
             0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
+            0x08 or 0x0B or 0x0D or 0x0F => ExtendedValues(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
         };
         if (values.Length is < 1 or > 64 ||

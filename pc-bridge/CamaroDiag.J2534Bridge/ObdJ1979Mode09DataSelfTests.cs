@@ -43,6 +43,40 @@ internal static class ObdJ1979Mode09DataSelfTests
         Check(ObdJ1979Mode09DataCli.Decode("090a", nameRx).Values.Single() ==
             "ECM1-Powertrain", "ECU acronym and description remain distinct.");
 
+        var spark = new byte[35];
+        spark[0] = 0x49; spark[1] = 0x08; spark[2] = 16;
+        spark[4] = 10; spark[6] = 20; spark[8] = 3; spark[10] = 6;
+        var extended = ObdJ1979Mode09DataCli.Decode("0908", Hex(spark));
+        Check(extended.Values.Count == 9 &&
+            extended.Values[0] == "general_denominator=10" &&
+            extended.Values[1] == "ignition_cycles=20" &&
+            extended.Values[2] == "catalyst-bank-1=3/6" &&
+            extended.Values[3] == "catalyst-bank-2=0/0",
+            "Spark IPT counters are preserved without inferring monitor completion.");
+        var diesel = new byte[39];
+        diesel[0] = 0x49; diesel[1] = 0x0B; diesel[2] = 18;
+        var dieselReport = ObdJ1979Mode09DataCli.Decode("090B", Hex(diesel));
+        Check(dieselReport.Values.Count == 10 &&
+            dieselReport.Values[^1] == "fuel-system=0/0",
+            "Diesel IPT records preserve all eight monitor numerator/denominator pairs.");
+        var identification = new byte[] {0x49, 0x0D, 1}
+            .Concat(Enumerable.Repeat((byte)0, 3))
+            .Concat(Encoding.ASCII.GetBytes("MODULE-BUILD-01"))
+            .ToArray();
+        // 3 leading padding bytes + 14 printable bytes = 17 data bytes.
+        Check(identification.Length == 20 &&
+            ObdJ1979Mode09DataCli.Decode("090D", Hex(identification))
+                .Values.Single() == "MODULE-BUILD-01",
+            "InfoType 0D preserves padded ECU tracking identity.");
+        var vinExtended = new byte[] {0x49, 0x0F, 1}
+            .Concat(Encoding.ASCII.GetBytes("ABCDEFGHIJKLMNOPQ")).ToArray();
+        Check(ObdJ1979Mode09DataCli.Decode("090F", Hex(vinExtended))
+                .Values.Single() == "ABCDEFGHIJKLMNOPQ",
+            "InfoType 0F fixed-length tracking identification is not mistaken for VIN.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("0908", Hex(spark[..^2])),
+            "Truncated IPT pairs are invalid.");
+        Reject(() => ObdJ1979Mode09DataCli.Decode("090D", Hex(vinExtended)),
+            "An InfoType 0F record cannot satisfy a 0D request.");
         var encoded = ObdJ1979Mode09DataCli.Encode(vinRecord);
         using (var json = JsonDocument.Parse(encoded))
         {
