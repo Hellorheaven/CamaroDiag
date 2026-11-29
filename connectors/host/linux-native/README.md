@@ -755,3 +755,12 @@ camarodiag-native --verify-j1979-legacy-journal-report 2 10 "$VIN" session.lj se
 Les mêmes commandes acceptent LSR/1 (scan), LFR/1 (freeze) et LLR/1 (live). La capture est reconstruite depuis le terminal LJ/1 ; le rapport natif est ensuite reconstruit à partir de cette capture. Les trois fichiers doivent être distincts ; un rapport historique Python ne constitue pas un rapport natif identique. / The same commands accept LSR/1, LFR/1 and LLR/1. The capture is reconstructed from the LJ/1 terminal; the native report is then independently replayed. All files must be distinct; historical Python reports are not byte-identical native reports. Exit 0: complete; 7: consistent but incomplete; 2: mismatch or error. No vehicle connection or proof of authenticity.
 
 For interrupted LJ/1 journals, inspection replays only complete records, exposes the next unobserved command when known and never marks it transmitted. A missing terminal remains incomplete even if the recorded recipe had already ended. / Pour un journal LJ/1 interrompu, l’inspection rejoue uniquement les enregistrements complets, indique la prochaine commande non observée si connue et ne la marque jamais comme émise. Sans terminal, le journal demeure incomplet même si la recette enregistrée était arrivée à son terme.
+
+
+### Comparaison live legacy / Legacy live comparison
+
+```sh
+camarodiag-native compare-legacy-live --recording first.llr --recording second.lj --protocol 2 --source 10 --vin "$VIN" --output comparison.json
+```
+
+Compare 2 à 16 acquisitions numériques originales de même VIN, protocole et source documentée. Un journal et sa capture reconstruite ne constituent pas deux acquisitions. Les canaux manquants restent nuls et les moyennes ne sont comparées que si leurs échelles sont compatibles. Les acquisitions ne sont pas synchronisées temporellement ; aucun verdict mécanique n'est calculé. Codes : 0 identités recontrôlées et recettes complètes, 7 acquisition incomplète, 2 identité non recontrôlée ou erreur. / Compare 2–16 original numeric recordings for the same declared VIN, protocol and response source. Duplicate recovered captures are rejected. Missing channels remain null, only comparable scales produce a mean range. No time alignment, diagnostic verdict or physical provenance.

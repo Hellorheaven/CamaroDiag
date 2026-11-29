@@ -117,9 +117,82 @@ void journal_round_trip(Protocol protocol,const LivePlan& plan,const Trace& trac
     assert(!rejected.at("consistent").boolean()&&!rejected.at("execution_completed").boolean());
     assert(rejected.at("csv_sha256").string()!=proof.at("csv_sha256").string());
 }
+void compare_recordings(Protocol p){
+    const auto first_trace=fixture(p);
+    auto second_trace=first_trace;
+    second_trace[7].exchange.raw=wire(p,0x10,{0x41,12,0x22,0x60});
+    second_trace[9].exchange.raw=wire(p,0x10,{0x41,12,0x23,0xf0});
+    const auto first=encode_live_capture({p,0x10,plan(),first_trace});
+    const auto second=encode_live_capture({p,0x10,plan(),second_trace});
+    std::array<Bytes,2> input{first,second};
+    const auto result=compare_live_recordings(input,p,0x10,VIN);
+    assert(result.at("all_identities_rechecked").boolean()&&result.at("all_recordings_complete").boolean());
+    assert(!result.at("time_aligned").boolean()&&!result.at("physical_vehicle_verified").boolean());
+    assert(result.at("shared_pids").array().size()==1);
+    const auto& channel=result.at("channel_comparison").array().at(0);
+    assert(channel.at("comparable").boolean()&&channel.at("mean_range").finite_number()==200);
+    assert(channel.at("recordings").array().at(0).at("mean").finite_number()==2050);
+    assert(channel.at("recordings").array().at(1).at("mean").finite_number()==2250);
+    TemporaryJournal file;
+    {
+        const auto path=file.path.string();
+        CaptureJournal journal(path.c_str(),LiveCapture{p,0x10,plan(),{}});
+        for(const auto& row:second_trace)journal.append(row);
+        journal.finish();
+    }
+    const auto journal=file.bytes();
+    input={first,journal};
+    const auto mixed=compare_live_recordings(input,p,0x10,VIN);
+    assert(mixed.at("recordings").array().at(1).at("source_kind").string()=="LJ/1");
+    assert(mixed.at("channel_comparison").array().at(0).at("mean_range").finite_number()==200);
+    input={second,journal};
+    rejects([&]{(void)compare_live_recordings(input,p,0x10,VIN);});
+    input={first,first};
+    rejects([&]{(void)compare_live_recordings(input,p,0x10,VIN);});
+    input={first,second};
+    rejects([&]{(void)compare_live_recordings(input,p,0x20,VIN);});
+    rejects([&]{(void)compare_live_recordings(input,p,0x10,OTHER);});
+    auto wrong=second_trace;wrong.back().exchange.raw=vin_rows(p,OTHER);
+    const auto unidentified=encode_live_capture({p,0x10,plan(),wrong});
+    input={first,unidentified};
+    const auto unverified=compare_live_recordings(input,p,0x10,VIN);
+    assert(!unverified.at("all_identities_rechecked").boolean());
+    assert(unverified.at("channel_comparison").array().at(0).at("mean_range").null());
+    assert(unverified.at("channel_comparison").array().at(0).at("recordings").array().at(1).null());
+    const auto raw=encode_live_capture({p,0x10,plan(true),second_trace});
+    input={first,raw};
+    rejects([&]{(void)compare_live_recordings(input,p,0x10,VIN);});
+    auto torn=journal;torn.pop_back();input={first,torn};
+    rejects([&]{(void)compare_live_recordings(input,p,0x10,VIN);});
+}
+void compare_trim_context(Protocol p){
+    auto make=[&](std::uint8_t layout){
+        Trace trace;identity(trace,p,LivePhase::initial,0,VIN);
+        add(trace,LivePhase::inventory,0,"0100",wire(p,0x10,{0x41,0,4,0,0,8}));
+        add(trace,LivePhase::context,0,"011D",wire(p,0x10,{0x41,0x1d,layout}));
+        add(trace,LivePhase::sample,1,"WAIT","",0);
+        add(trace,LivePhase::sample,1,"0106",wire(p,0x10,{0x41,6,128,144}));
+        add(trace,LivePhase::sample,2,"WAIT","",90);
+        add(trace,LivePhase::sample,2,"0106",wire(p,0x10,{0x41,6,144,160}));
+        identity(trace,p,LivePhase::final,0,VIN);
+        return encode_live_capture({p,0x10,LivePlan{std::string(VIN),{6},2,100,60000,false},trace});
+    };
+    const auto a=make(0x30),b=make(0x10),c=make(0);
+    std::array<Bytes,2> originals{a,b};
+    const auto changed=compare_live_recordings(originals,p,0x10,VIN);
+    const auto& channels=changed.at("channel_comparison").array();
+    assert(channels.size()==2);
+    assert(channels[0].at("comparable").boolean());
+    assert(!channels[1].at("comparable").boolean()&&channels[1].at("mean_range").null());
+    originals={a,c};
+    const auto absent=compare_live_recordings(originals,p,0x10,VIN);
+    const auto& upper=absent.at("channel_comparison").array().at(1);
+    assert(!upper.at("all_recordings_have_channel").boolean()&&upper.at("recordings").array().at(1).null());
+}
 void variants(){
     for(unsigned n=1;n<=5;++n){
         auto p=static_cast<Protocol>(n);auto t=fixture(p);
+        compare_recordings(p);compare_trim_context(p);
         for(std::size_t count=0;count<=t.size();++count){
             const auto prefix=replay_live_prefix(p,0x10,plan(),std::span<const LiveExchange>(t).first(count));
             assert(prefix.consumed==count);
