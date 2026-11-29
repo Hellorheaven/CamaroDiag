@@ -1,6 +1,9 @@
 // SAE J1979 Mode 06: C++20 bounded numeric projection.
 #include "j1979_monitor_scaling.h"
+#include "j1979_monitor_availability.hpp"
 #include <array>
+#include <algorithm>
+#include <optional>
 #include <cstdint>
 #include <span>
 
@@ -130,6 +133,27 @@ const char *j1979_monitor_relation_name(j1979_monitor_relation relation) {
         case J1979_MONITOR_ABOVE:return "ABOVE";
         default:return "UNVERIFIED";
     }
+}
+namespace cd::j1979 {
+std::optional<MonitorAvailability> decode_mode06_availability(
+    std::span<const std::uint8_t> request,std::span<const std::uint8_t> response){
+    if(request.size()!=2||request[0]!=0x06||request[1]%0x20!=0||
+       request[1]>0xe0||response.size()!=6||response[0]!=0x46||
+       response[1]!=request[1])return std::nullopt;
+    MonitorAvailability result{};
+    result.base_mid=request[1];
+    result.monitor_ids.reserve(32);
+    for(unsigned bit=0;bit<32;++bit){
+        if(!(response[2+bit/8]&(0x80u>>(bit%8))))continue;
+        const unsigned mid=static_cast<unsigned>(request[1])+bit+1;
+        if(mid>255)return std::nullopt;
+        result.monitor_ids.push_back(static_cast<std::uint8_t>(mid));
+    }
+    result.next_page_advertised=request[1]<0xe0&&
+        std::find(result.monitor_ids.begin(),result.monitor_ids.end(),
+            static_cast<std::uint8_t>(request[1]+0x20))!=result.monitor_ids.end();
+    return result;
+}
 }
 static uint16_t be16(const uint8_t *p) {
     return (uint16_t)(((uint16_t)p[0]<<8)|p[1]);

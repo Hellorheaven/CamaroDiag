@@ -1,0 +1,18 @@
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace cd::j1979 {
+/** Read-only classic CAN Mode 06 MID inventory for one independently selected ECU.
+ * Missing advertising bytes never certify that another ECU lacks a monitor.
+ */
+struct MonitorAvailability {
+    std::uint8_t base_mid{};
+    std::vector<std::uint8_t> monitor_ids;
+    bool next_page_advertised{};
+};
+std::optional<MonitorAvailability> decode_mode06_availability(
+    std::span<const std::uint8_t> request,std::span<const std::uint8_t> response);
+}

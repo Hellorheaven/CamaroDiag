@@ -1,12 +1,32 @@
 // Native C++20 regression fixture; executed only by the final gate.
 #include "j1979_monitor_scaling.h"
+#include "j1979_monitor_availability.hpp"
 #include <assert.h>
 #include <stdio.h>
 #include <cstring>
 #include <array>
 #include <span>
+#include <vector>
 /* Synthetic engineering projection: no conclusion about monitor completion. */
 int main(void) {
+    // MID availability is not a nine-byte Mode 06 monitor test.
+    const std::array<std::uint8_t,2> page0{6,0};
+    const std::array<std::uint8_t,6> advertised{0x46,0,0x80,0,0,1};
+    const auto first=cd::j1979::decode_mode06_availability(page0,advertised);
+    assert(first&&first->base_mid==0&&first->next_page_advertised);
+    assert((first->monitor_ids==std::vector<std::uint8_t>{1,0x20}));
+    const std::array<std::uint8_t,2> lastpage{6,0xe0};
+    const std::array<std::uint8_t,6> terminal{0x46,0xe0,0x80,0,0,0};
+    const auto last=cd::j1979::decode_mode06_availability(lastpage,terminal);
+    assert(last&&last->monitor_ids.size()==1&&last->monitor_ids.front()==0xe1&&!last->next_page_advertised);
+    const std::array<std::uint8_t,6> overflowing{0x46,0xe0,0,0,0,1};
+    const std::array<std::uint8_t,6> wrong_echo{0x46,0x20,0x80,0,0,1};
+    assert(!cd::j1979::decode_mode06_availability(lastpage,overflowing));
+    assert(!cd::j1979::decode_mode06_availability(page0,wrong_echo));
+    assert(!cd::j1979::decode_mode06_availability(page0,
+        std::span<const std::uint8_t>(advertised.data(),5)));
+    const std::array<std::uint8_t,2> test_mid{6,0x21};
+    assert(!cd::j1979::decode_mode06_availability(test_mid,advertised));
     const uint8_t request[2]={6,0x21};
     const uint8_t payload[10]={0x46,0x21,0x01,0x07,0x03,0xe8,0,0,0x07,0xd0};
     j1979_monitor_record record{};
