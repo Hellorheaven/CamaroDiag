@@ -20,3 +20,10 @@ previous-run: 46295916196
 
 retry: 7; correct measured Mode 02 report encoding and align Mode 01/09 regression fixtures with the transport and evidence contract (66d6e15, 920a7fd)
 previous-run: 46296977970
+
+retry: 8; Mode09 lowercase fixture, strict Mode02 CF/1 replay, Android API29/30 exact CSV conversion and four localized ISO reference typography warnings corrected
+previous-run: 46298222755
+android-preflight-run: 46300883003
+android-preflight-sha: 31167294f38959803f1341498b2a346e0ec737c3
+android-preflight-result: 1567 unit tests passed; Debug assembly and lint task passed; four residual lint warnings corrected by 785b0f6c and 0ce1136a, not yet independently revalidated
+release-gate: rerun Android unit tests and Debug/Release lint before assembly; enforce zero lint warnings and signing continuity before publication
