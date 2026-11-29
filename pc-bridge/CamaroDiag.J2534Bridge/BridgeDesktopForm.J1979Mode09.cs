@@ -1,0 +1,148 @@
+using System.Drawing;
+using System.Globalization;
+using System.Text;
+using System.Windows.Forms;
+
+namespace CamaroDiag.J2534Bridge;
+
+internal sealed partial class BridgeDesktopForm
+{
+    private readonly Button functionalRunMode09 = Button(J1979RecipeText("Mode09Run"));
+
+    /// <summary>
+    /// Read-only, operator-initiated Mode 09 availability discovery for the
+    /// exact CAN ECU selected in the functional testing panel.
+    /// </summary>
+    private async Task RunWindowsMode09Async()
+    {
+        if (functionalCancellation is not null || busy ||
+            DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
+            bridgeTask is {IsCompleted:false} || consoleDevice is not null ||
+            adapter.SelectedItem is not AdapterChoice selected ||
+            !functionalEcmProfileConfirmed.Checked)
+        {
+            ShowError(J1979RecipeText("Prerequisites"));
+            return;
+        }
+        NativeGmlanBenchProbe.Options selectedChannel;
+        try
+        {
+            selectedChannel = NativeGmlanBenchProbe.Parse([
+                NativeGmlanBenchProbe.Command,
+                "--adapter-index", adapter.SelectedIndex.ToString(CultureInfo.InvariantCulture),
+                "--request-can-id", requestId.Text.Trim(),
+                "--response-can-id", responseId.Text.Trim(),
+                "--protocol", protocol.SelectedItem?.ToString() ?? ""
+            ]);
+            if (!StandardObdPhysicalPolicy.SupportsChannel(
+                selectedChannel.RequestCanId, selectedChannel.ResponseCanId,
+                selectedChannel.ProtocolNumber))
+                throw new ArgumentException("Unsupported physical OBD CAN channel.");
+        }
+        catch (ArgumentException)
+        {
+            ShowError(J1979RecipeText("InvalidChannel"));
+            return;
+        }
+
+        using var dialog = new SaveFileDialog
+        {
+            Filter=J1979RecipeText("JsonFilter"), DefaultExt="json",
+            AddExtension=true, FileName="CamaroDiag_Mode09_InfoTypes.json",
+            OverwritePrompt=false, Title=J1979RecipeText("Mode09ChooseFile")
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK ||
+            File.Exists(dialog.FileName) ||
+            DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
+            !ReferenceEquals(selected,adapter.SelectedItem))
+            return;
+        var outputPath=dialog.FileName;
+        var expires=functionalAuthorizedUntil;
+        var chosenCan=selectedChannel;
+        using var cancellation=new CancellationTokenSource();
+        functionalCancellation=cancellation;
+        busy=true;
+        functionalRunLive.Enabled = functionalRunNetwork.Enabled =
+            functionalRunNativeUsb.Enabled = functionalRunAll.Enabled =
+            functionalRunJ1979.Enabled = functionalRunEvap.Enabled =
+            functionalRunClear.Enabled = functionalRunLegacy.Enabled =
+            functionalRunLegacyMutation.Enabled = functionalGoogleSignIn.Enabled =
+            functionalExport.Enabled = false;
+        functionalCancel.Enabled=true;
+        functionalResults.Text=J1979RecipeText("Running");
+
+        try
+        {
+            var found = await Task.Run(async () =>
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var baud=ObdJ1979CanNetwork.Baud(chosenCan.ProtocolNumber);
+                var extended=ObdJ1979CanNetwork.Extended(chosenCan.ProtocolNumber);
+                var settings=new IsoTpCanFdSession.Settings(
+                    chosenCan.RequestCanId,chosenCan.ResponseCanId,8,false);
+                settings.Validate();
+                using var driver=J2534StandardChannel.Connect(selected.Adapter,
+                    J2534StandardChannel.Can,baud,extended?0x100u:0u);
+                var mask=new byte[4];
+                var pattern=new byte[4];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                    mask,extended?0x1FFF_FFFFu:0x7FFu);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                    pattern,chosenCan.ResponseCanId);
+                driver.ConfigureFilter(mask,pattern);
+                var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
+                var result=await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(link,
+                    settings,TimeSpan.FromSeconds(10),cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                var evidence=ObdJ1979VehicleInfoDiscoveryReport.Encode(
+                    result,settings,baud,selected.Adapter.DisplayName);
+                return (Result:result,Bytes:evidence);
+            },cancellation.Token);
+            if (IsDisposed || Disposing || cancellation.IsCancellationRequested ||
+                DateTimeOffset.UtcNow >= expires || functionalAuthorizedUntil != expires ||
+                !ReferenceEquals(selected,adapter.SelectedItem) ||
+                requestId.Text.Trim() != chosenCan.RequestCanId.ToString("X",CultureInfo.InvariantCulture) ||
+                responseId.Text.Trim() != chosenCan.ResponseCanId.ToString("X",CultureInfo.InvariantCulture) ||
+                protocol.SelectedItem?.ToString() != chosenCan.ProtocolNumber.ToString(CultureInfo.InvariantCulture))
+                throw new OperationCanceledException();
+
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(outputPath,found.Bytes);
+            var message=new StringBuilder();
+            message.AppendLine(J1979RecipeText("Mode09Saved"));
+            message.AppendLine(outputPath);
+            foreach (var page in found.Result.Pages)
+                message.AppendLine($"09 {page.BaseInfoType:X2}: " +
+                    string.Join(",",page.InfoTypes.Select(value=>value.ToString("X2"))));
+            message.AppendLine(J1979RecipeText("Mode09Limits"));
+            functionalResults.Text=message.ToString();
+        }
+        catch (OperationCanceledException)
+        {
+            if (!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("Cancelled");
+        }
+        catch (Exception failure) when (failure is ArgumentException or InvalidDataException or
+            IOException or UnauthorizedAccessException or InvalidOperationException or
+            TimeoutException or DllNotFoundException or EntryPointNotFoundException or
+            BadImageFormatException or NotSupportedException)
+        {
+            if (!IsDisposed&&!Disposing)
+                functionalResults.Text=J1979RecipeText("Failed")+" "+failure.GetType().Name;
+        }
+        finally
+        {
+            functionalCancellation=null;
+            busy=false;
+            if(!IsDisposed&&!Disposing)
+            {
+                functionalCancel.Enabled=false;
+                functionalGoogleSignIn.Enabled=true;
+                functionalRunLive.Enabled = functionalRunNetwork.Enabled =
+                    functionalRunNativeUsb.Enabled = functionalRunAll.Enabled =
+                    functionalRunJ1979.Enabled = functionalRunEvap.Enabled =
+                    functionalRunClear.Enabled = functionalRunLegacy.Enabled =
+                    functionalRunLegacyMutation.Enabled =
+                        DateTimeOffset.UtcNow < functionalAuthorizedUntil;
+            }
+        }
+    }
+}

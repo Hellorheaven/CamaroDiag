@@ -64,6 +64,18 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 new(0x7E0, 0x7E8, 8, false),
                 TimeSpan.FromSeconds(2), token).GetAwaiter().GetResult();
 
+        var resource = new System.Resources.ResourceManager(
+            "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
+            typeof(ObdJ1979VehicleInfoDiscoverySelfTests).Assembly);
+        foreach (var key in new[] {"Mode09Run", "Mode09ChooseFile",
+            "Mode09Saved", "Mode09Limits"})
+        {
+            Check(!string.IsNullOrWhiteSpace(resource.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
+                !string.IsNullOrWhiteSpace(resource.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("en-US"))),
+                "Mode 09 graphical workflow has complete FR/EN resources.");
+        }
         var cliArguments = new[] {
             StandardProtocolCli.J1979Mode09DiscoveryCommand,
             "--adapter-index", "0", "--tx-id", "7E0", "--rx-id", "7E8",

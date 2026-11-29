@@ -277,4 +277,8 @@
   <data name="LiveNativeReportRejected" xml:space="preserve"><value>Full CL/1 report rejected. Check the original terminal recording, VIN and report.</value></data>
   <data name="LiveNativeHostNotVerified" xml:space="preserve"><value>Original CL/1 replayed. Saved host report declares failure or cancellation; host integrity is not verified.</value></data>
   <data name="LiveNativeHostNotVerifiedTerminalComplete" xml:space="preserve"><value>Original CL/1 terminal complete; saved host report declares failure. Host completion is unverified.</value></data>
+  <data name="Mode09Run" xml:space="preserve"><value>Read Mode 09 InfoTypes</value></data>
+  <data name="Mode09ChooseFile" xml:space="preserve"><value>Save new Mode 09 CAN evidence (JSON)</value></data>
+  <data name="Mode09Saved" xml:space="preserve"><value>Mode 09 availability saved with exact ECU TX/RX evidence.</value></data>
+  <data name="Mode09Limits" xml:space="preserve"><value>Read-only; InfoType support is not vehicle validation, identity or programming permission.</value></data>
 </root>

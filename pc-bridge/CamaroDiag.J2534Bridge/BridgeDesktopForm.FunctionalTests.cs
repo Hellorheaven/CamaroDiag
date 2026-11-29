@@ -77,6 +77,7 @@ internal sealed partial class BridgeDesktopForm
         extraRecipes.Controls.Add(functionalRunLegacy);
         extraRecipes.Controls.Add(functionalRunNativeUsb);
         extraRecipes.Controls.Add(functionalRunNetwork);
+        extraRecipes.Controls.Add(functionalRunMode09);
         extraRecipes.Controls.Add(functionalRunLive);
         var freezeActions=new FlowLayoutPanel { Dock=DockStyle.Fill };
         freezeActions.Controls.Add(functionalRunFreeze);freezeActions.Controls.Add(functionalRunLegacyFreeze);
@@ -123,6 +124,7 @@ internal sealed partial class BridgeDesktopForm
         functionalRunAll.Click += async (_, _) => await RunAllWindowsFunctionalTestsAsync();
         functionalRunJ1979.Click += async (_, _) => await RunWindowsJ1979Async();
         functionalRunNetwork.Click += async (_, _) => await RunWindowsNetworkAsync();
+        functionalRunMode09.Click += async (_, _) => await RunWindowsMode09Async();
         functionalRunLive.Click += async (_, _) => await RunWindowsLiveAsync();
         functionalProjectCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync();
         functionalVerifyCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync(true);
@@ -132,11 +134,11 @@ internal sealed partial class BridgeDesktopForm
         functionalRunLegacyFreeze.Enabled=functionalRunLegacy.Enabled;
         functionalRunLive.EnabledChanged += (_, _) =>
         {
-            functionalRunFreeze.Enabled = functionalRunLive.Enabled;
+            functionalRunFreeze.Enabled = functionalRunMode09.Enabled = functionalRunLive.Enabled;
             functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
             if (!functionalRunLive.Enabled) { completedFreeze = null; completedLegacyFreeze=null; }
         };
-        functionalRunFreeze.Enabled = functionalRunLive.Enabled;
+        functionalRunFreeze.Enabled = functionalRunMode09.Enabled = functionalRunLive.Enabled;
         functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
         functionalRunNativeUsb.Click += async (_, _) => await RunWindowsNativeUsbAsync();
         functionalRunNativeFreeze.Click += async (_, _) => await RunWindowsNativeFreezeAsync();

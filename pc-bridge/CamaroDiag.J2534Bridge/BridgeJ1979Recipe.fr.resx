@@ -277,4 +277,8 @@
   <data name="LiveNativeReportRejected" xml:space="preserve"><value>Rapport CL/1 refusé. Vérifiez la capture originale avec terminal, le VIN et le rapport.</value></data>
   <data name="LiveNativeHostNotVerified" xml:space="preserve"><value>Capture CL/1 originale rejouée. Le rapport hôte déclare un échec ou une annulation ; l’intégrité hôte n’est pas vérifiée.</value></data>
   <data name="LiveNativeHostNotVerifiedTerminalComplete" xml:space="preserve"><value>Terminal CL/1 original complet ; le rapport hôte déclare un échec. La fin de session hôte n’est pas vérifiée.</value></data>
+  <data name="Mode09Run" xml:space="preserve"><value>Lire InfoTypes Mode 09</value></data>
+  <data name="Mode09ChooseFile" xml:space="preserve"><value>Enregistrer une nouvelle preuve CAN Mode 09 (JSON)</value></data>
+  <data name="Mode09Saved" xml:space="preserve"><value>Disponibilité Mode 09 enregistrée avec preuves ECU TX/RX exactes.</value></data>
+  <data name="Mode09Limits" xml:space="preserve"><value>Lecture seule ; disponibilité ne signifie ni validation véhicule, ni identité ou droit d'écriture.</value></data>
 </root>
