@@ -112,5 +112,27 @@ int main(){
     assert(expanded.size()>64u*1024u&&expanded.size()<cd::j1979::mode06::max_selected_report);
     assert(replay_physical_report(expanded,result)&&result.record_count==454);
     assert(!replay_physical_report(std::string(cd::j1979::mode06::max_selected_report+1,'x'),result));
+    namespace m6=cd::j1979::mode06;
+    m6::Campaign campaign{};
+    campaign.inventory.pages=report.pages;campaign.inventory.supported=report.supported;
+    campaign.observations={{1,"0601","460180240064000000C8",1},{33,"0621",report.response_hex,1}};
+    const auto batch=m6::socket_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
+    std::string batchProof;
+    assert(m6::replay_campaign_report(batch,batchProof));
+    assert(cd::json::parse(batchProof).at("monitor_count").unsigned_integer()==2);
+    assert(m6::extract_campaign_mid(batch,33)==source);
+    bool failed=false;
+    try{(void)m6::extract_campaign_mid(batch,2);}catch(const std::exception&){failed=true;}
+    assert(failed);
+    auto corrupt=[&](std::string_view from,std::string_view to){
+        auto changed=batch;const auto pos=changed.find(from);assert(pos!=std::string::npos);
+        changed.replace(pos,from.size(),to);
+        assert(!m6::replay_campaign_report(changed,batchProof)&&batchProof.empty());
+    };
+    corrupt("\"monitor_count\":2","\"monitor_count\":1");
+    corrupt("\"record_count\":2","\"record_count\":3");
+    corrupt("\"request_hex\":\"0601\"","\"request_hex\":\"0602\"");
+    corrupt("\"mid\":33","\"mid\":1");
+    corrupt("\"monitor_verdict\":null","\"monitor_verdict\":\"PASSED\"");
     return 0;
 }

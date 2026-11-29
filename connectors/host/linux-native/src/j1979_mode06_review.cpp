@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <iostream>
 #include <span>
@@ -331,4 +332,144 @@ int verify_inventory_cli(int argc,char** argv) noexcept{
     return cd::evidenceio::create_new(argv[3],
         {reinterpret_cast<const unsigned char*>(proof.data()),proof.size()})?0:2;
 }
+namespace {
+struct ReviewedCampaign {
+    Value root;
+    Capture inventory;
+    Campaign campaign;
+    std::uint64_t records{};
+};
+ReviewedCampaign parse_campaign(std::string_view input){
+    require(input.size()>=2&&input.size()<=max_campaign_report,"Mode 06 campaign size");
+    ReviewedCampaign result{};
+    result.root=cd::json::parse(input,max_campaign_report);
+    const auto& root=result.root;
+    require(root.at("schema").string()=="camarodiag-j1979-mode06-campaign-can-v1"&&
+        root.at("result").string()=="OBSERVED_ALL_ADVERTISED_MONITORS",
+        "Unexpected Mode 06 campaign schema or result");
+    // Reuse the independent inventory verifier rather than trusting a second
+    // interpretation of the bitmap, ECU pair, source or safety flags.
+    auto inventory=root.object();
+    for(const auto* key:{"monitor_count","record_count","observations"})inventory.erase(key);
+    inventory["schema"]=text("camarodiag-j1979-mode06-availability-can-v1");
+    inventory["result"]=text("OBSERVED_SUPPORT_PAGES");
+    std::string inventory_proof;
+    require(replay_inventory_report(cd::json::serialize(Value{std::move(inventory)},64u*1024u),
+        inventory_proof),"Mode 06 campaign inventory replay failed");
+    for(const auto& entry:root.at("availability").array()){
+        Page page{};
+        require(decode_page(unhex(entry.at("request_hex").string(),2),
+            unhex(entry.at("response_hex").string(),6),page),"Mode 06 campaign page invalid");
+        result.inventory.supported.insert(result.inventory.supported.end(),page.mids.begin(),page.mids.end());
+        result.inventory.pages.push_back(std::move(page));
+    }
+    result.campaign.inventory=result.inventory;
+    std::vector<std::uint8_t> mids;
+    for(auto mid:result.inventory.supported)if(mid%32)mids.push_back(mid);
+    const auto& rows=root.at("observations").array();
+    require(mids.size()<=max_campaign_mids&&rows.size()==mids.size()&&
+        root.at("monitor_count").unsigned_integer()==rows.size(),
+        "Mode 06 campaign does not cover exactly the advertised test MIDs");
+    for(std::size_t i=0;i<rows.size();++i){
+        const auto& row=rows[i];
+        cd::json::fields(row,{"mid","request_hex","response_hex","record_count"});
+        const auto& tx=row.at("request_hex").string();
+        const auto& rx=row.at("response_hex").string();
+        const auto request=unhex(tx,2),response=unhex(rx,4095);
+        require(row.at("mid").unsigned_integer()==mids[i]&&request.size()==2&&
+            request[0]==6&&request[1]==mids[i],"Mode 06 campaign MID or order mismatch");
+        const auto count=j1979_monitor_count(request.data(),response.data(),response.size());
+        require(count>=1&&count<=454&&row.at("record_count").unsigned_integer()==count,
+            "Mode 06 campaign record count disagrees with raw ECU reply");
+        for(std::size_t j=0;j<count;++j){
+            j1979_monitor_record record{};
+            require(j1979_monitor_decode(request.data(),response.data(),response.size(),j,&record),
+                "Mode 06 campaign record is malformed");
+        }
+        result.records+=count;
+        result.campaign.observations.push_back({mids[i],tx,rx,static_cast<unsigned>(count)});
+    }
+    require(root.at("record_count").unsigned_integer()==result.records,
+        "Mode 06 aggregate record count mismatch");
+    return result;
+}
+std::string_view snapshot_view(const cd::evidenceio::Snapshot& source){
+    return {reinterpret_cast<const char*>(source.bytes.get()),source.length};
+}
+}
+bool replay_campaign_report(std::string_view input,std::string& proof) noexcept{
+    proof.clear();
+    try{
+        const auto replay=parse_campaign(input);
+        char digest[65]{};
+        require(cd::evidenceio::sha256({reinterpret_cast<const unsigned char*>(input.data()),input.size()},digest),
+            "Cannot hash Mode 06 campaign");
+        const auto& root=replay.root;
+        proof=cd::json::serialize(Value{Value::Object{
+            {"schema",text("camarodiag-j1979-mode06-campaign-review-v1")},
+            {"result",text("CONSISTENT_OFFLINE")},{"source_sha256",text(digest)},
+            {"ecu_tx_can_id",root.at("ecu_tx_can_id")},{"ecu_rx_can_id",root.at("ecu_rx_can_id")},
+            {"monitor_count",root.at("monitor_count")},{"record_count",root.at("record_count")},
+            {"supported_mids",root.at("supported_mids")},{"page_count",root.at("page_count")},
+            {"authenticity_verified",Value{false}},{"physical_vehicle_verified",Value{false}},
+            {"ecu_identity_verified",Value{false}},{"monitor_verdict",Value{}},
+            {"permits_programming",Value{false}}
+        }},64u*1024u)+"\n";
+        return true;
+    }catch(...){proof.clear();return false;}
+}
+std::string extract_campaign_mid(std::string_view input,std::uint8_t mid){
+    const auto replay=parse_campaign(input);
+    const auto capture=select_observation(replay.campaign,mid);
+    const auto& root=replay.root;
+    const auto tx=static_cast<std::uint32_t>(root.at("ecu_tx_can_id").unsigned_integer());
+    const auto rx=static_cast<std::uint32_t>(root.at("ecu_rx_can_id").unsigned_integer());
+    const auto baud=static_cast<unsigned>(root.at("requested_baud").unsigned_integer());
+    const auto& source=root.at("source").string();
+    const auto& adapter=root.at("adapter").string();
+    std::string selected;
+    if(source=="SOCKETCAN_PHYSICAL_LINK")
+        selected=socket_report(capture,tx,rx,baud,std::string_view(adapter).substr(10));
+    else if(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile="))
+        selected=elm_report(capture,tx,rx,static_cast<unsigned>(adapter.back()-'0'));
+    else{
+        auto fields=cd::json::parse_report(socket_report(capture,tx,rx,baud,"can0")).object();
+        fields["source"]=text(source);fields["adapter"]=text(adapter);
+        selected=cd::json::serialize(Value{std::move(fields)},max_selected_report-1)+"\n";
+    }
+    Review proof{};
+    require(replay_physical_report(selected,proof),"Extracted monitor report failed replay");
+    return selected;
+}
+int verify_campaign_cli(int argc,char** argv) noexcept{
+    if(argc!=4||!argv||!argv[1]||!argv[2]||!argv[3]||
+       std::string_view(argv[1])!="--verify-j1979-mode06-campaign")return 2;
+    cd::evidenceio::Snapshot input{},again{};
+    std::string proof;
+    if(!cd::evidenceio::read_snapshot(argv[2],max_campaign_report,input)||
+       !replay_campaign_report(snapshot_view(input),proof)||
+       !cd::evidenceio::read_snapshot(argv[2],max_campaign_report,again)||
+       !cd::evidenceio::same_snapshot(input,again))return 2;
+    return cd::evidenceio::create_new(argv[3],
+        {reinterpret_cast<const unsigned char*>(proof.data()),proof.size()})?0:2;
+}
+int extract_campaign_cli(int argc,char** argv) noexcept{
+    if(argc!=5||!argv||!argv[1]||!argv[2]||!argv[3]||!argv[4]||
+       std::string_view(argv[1])!="--extract-j1979-mode06-campaign-mid")return 2;
+    try{
+        const std::string_view value(argv[3]);
+        unsigned mid{};
+        const auto [end,error]=std::from_chars(value.data(),value.data()+value.size(),mid,16);
+        require(value.size()==2&&error==std::errc{}&&end==value.data()+value.size()&&
+            mid>=1&&mid<=255&&mid%32!=0,"Expected exact non-page MID");
+        cd::evidenceio::Snapshot input{},again{};
+        require(cd::evidenceio::read_snapshot(argv[2],max_campaign_report,input),"Invalid campaign source");
+        const auto selected=extract_campaign_mid(snapshot_view(input),static_cast<std::uint8_t>(mid));
+        require(cd::evidenceio::read_snapshot(argv[2],max_campaign_report,again)&&
+            cd::evidenceio::same_snapshot(input,again),"Campaign source changed");
+        return cd::evidenceio::create_new(argv[4],
+            {reinterpret_cast<const unsigned char*>(selected.data()),selected.size()})?0:2;
+    }catch(...){return 2;}
+}
+
 }

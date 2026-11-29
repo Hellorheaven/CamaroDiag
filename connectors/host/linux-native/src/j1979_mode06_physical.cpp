@@ -46,7 +46,7 @@ std::vector<j1979_monitor_record> parse_tests(std::span<const std::uint8_t> tx,
     std::span<const std::uint8_t> rx) {
     require(tx.size()==2&&rx.size()<=4095,"Mode 06 selected test size");
     const auto count=j1979_monitor_count(tx.data(),rx.data(),rx.size());
-    require(count>=1&&count<=455,"Mode 06 test count or MID response invalid");
+    require(count>=1&&count<=454,"Mode 06 test count or MID response invalid");
     std::vector<j1979_monitor_record> result;
     result.reserve(count);
     for(std::size_t i=0;i<count;++i) {
@@ -91,12 +91,11 @@ bool decode_page(std::span<const std::uint8_t> request,
     output.next=decoded->next_page_advertised;
     return true;
 }
-static Capture acquire(Exchange exchange,std::function<bool()> current,
-    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid,bool selected) {
-    require(exchange&&current&&clock&&budget>=100&&budget<=30000&&(!selected||(mid!=0&&mid%32!=0)),
-        "Physical Mode 06 ECU and selected test MID required");
-    cd::j1979::MonitorDeadline deadline(current,clock,budget);
-    auto one=[&](const std::array<std::uint8_t,2>& request){
+namespace {
+using Request=std::array<std::uint8_t,2>;
+using ReadOne=std::function<std::vector<std::uint8_t>(const Request&)>;
+ReadOne reader(Exchange& exchange,cd::j1979::MonitorDeadline& deadline){
+    return [&](const Request& request){
         const auto limit=deadline.begin();
         std::vector<std::uint8_t> response;
         const auto rc=exchange(request,response,limit);
@@ -107,30 +106,91 @@ static Capture acquire(Exchange exchange,std::function<bool()> current,
             "Physical Mode 06 ECU response size limit");
         return response;
     };
+}
+Capture read_inventory(const ReadOne& one){
     Capture result{};
-    bool completed=false;
     for(unsigned index=0;index<8;++index){
-        const std::array<std::uint8_t,2> request{6,
-            static_cast<std::uint8_t>(index*32)};
+        const Request request{6,static_cast<std::uint8_t>(index*32)};
         const auto response=one(request);
         Page page{};
         require(decode_page(request,response,page),
             "Mode 06 bitmap from another MID or ECU");
         result.supported.insert(result.supported.end(),page.mids.begin(),page.mids.end());
         result.pages.push_back(std::move(page));
-        if(!result.pages.back().next){completed=true;break;}
+        if(!result.pages.back().next)return result;
     }
-    require(completed,"Mode 06 physical monitor support pages incomplete");
-    if(!selected)return result;
-    require(std::find(result.supported.begin(),result.supported.end(),mid)!=
-        result.supported.end(),"Mode 06 monitor not advertised by selected ECU");
-    const std::array<std::uint8_t,2> request{6,mid};
+    throw std::invalid_argument("Mode 06 physical monitor support pages incomplete");
+}
+std::vector<std::uint8_t> actual_mids(const Capture& inventory){
+    std::vector<std::uint8_t> mids;
+    for(const auto mid:inventory.supported)
+        if(mid%32!=0)mids.push_back(mid);
+    require(mids.size()<=max_campaign_mids&&std::is_sorted(mids.begin(),mids.end())&&
+        std::adjacent_find(mids.begin(),mids.end())==mids.end(),"Invalid Mode 06 campaign inventory");
+    return mids;
+}
+Observation read_mid(const ReadOne& one,std::uint8_t mid){
+    const Request request{6,mid};
     const auto response=one(request);
-    result.tests=parse_tests(request,response);
-    result.selected_mid=mid;
-    result.request_hex=hex(request);
-    result.response_hex=hex(response);
+    const auto decoded=parse_tests(request,response);
+    return {mid,hex(request),hex(response),static_cast<unsigned>(decoded.size())};
+}
+Capture selected_capture(const Capture& inventory,const Observation& observation){
+    const auto mids=actual_mids(inventory);
+    require(std::find(mids.begin(),mids.end(),observation.mid)!=mids.end(),
+        "Physical Mode 06 monitor not advertised by selected ECU");
+    const auto request=unhex(observation.request_hex),response=unhex(observation.response_hex);
+    require(request.size()==2&&request[0]==6&&request[1]==observation.mid,
+        "Mode 06 observation request differs from MID");
+    auto tests=parse_tests(request,response);
+    require(tests.size()==observation.record_count,"Mode 06 observation count differs from raw reply");
+    auto result=inventory;
+    result.selected_mid=observation.mid;
+    result.request_hex=observation.request_hex;
+    result.response_hex=observation.response_hex;
+    result.tests=std::move(tests);
     return result;
+}
+Capture acquire(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid,bool selected) {
+    require(exchange&&current&&clock&&budget>=100&&budget<=30000&&(!selected||(mid!=0&&mid%32!=0)),
+        "Physical Mode 06 ECU and selected test MID required");
+    cd::j1979::MonitorDeadline deadline(current,clock,budget);
+    const auto one=reader(exchange,deadline);
+    const auto inventory=read_inventory(one);
+    if(!selected)return inventory;
+    const auto mids=actual_mids(inventory);
+    require(std::find(mids.begin(),mids.end(),mid)!=mids.end(),
+        "Mode 06 monitor not advertised by selected ECU");
+    return selected_capture(inventory,read_mid(one,mid));
+}
+}
+Campaign discover_and_read_all(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget){
+    require(exchange&&current&&clock,"Physical Mode 06 campaign requires a current link");
+    cd::j1979::MonitorDeadline deadline(current,clock,budget);
+    const auto one=reader(exchange,deadline);
+    Campaign result{};
+    result.inventory=read_inventory(one);
+    const auto mids=actual_mids(result.inventory);
+    result.observations.reserve(mids.size());
+    for(const auto mid:mids)result.observations.push_back(read_mid(one,mid));
+    if(!current())throw std::runtime_error("Mode 06 campaign context revoked");
+    return result;
+}
+Capture select_observation(const Campaign& campaign,std::uint8_t mid){
+    const auto mids=actual_mids(campaign.inventory);
+    require(campaign.observations.size()==mids.size(),"Incomplete Mode 06 campaign");
+    const Observation* selected=nullptr;
+    for(std::size_t i=0;i<mids.size();++i){
+        const auto& row=campaign.observations[i];
+        require(row.mid==mids[i],"Mode 06 campaign observations out of order");
+        // Validate all observations, not just the one requested for extraction.
+        (void)selected_capture(campaign.inventory,row);
+        if(row.mid==mid)selected=&row;
+    }
+    require(selected!=nullptr,"Requested MID absent from complete campaign");
+    return selected_capture(campaign.inventory,*selected);
 }
 Capture discover_and_read(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid){
@@ -289,4 +349,38 @@ std::string elm_inventory_report(const Capture& c,std::uint32_t tx,std::uint32_t
     return inventory_report(c,tx,rx,profile<=7?500000u:250000u,
         "ELM327_PHYSICAL_CAN_LINK","ELM327:profile="+std::to_string(profile));
 }
+namespace {
+std::string encode_campaign(const Campaign& campaign,std::string inventory_json){
+    auto root=cd::json::parse(inventory_json).object();
+    const auto mids=actual_mids(campaign.inventory);
+    require(campaign.observations.size()==mids.size(),"Incomplete Mode 06 campaign");
+    using V=cd::json::Value;
+    V::Array rows;
+    std::uint64_t records=0;
+    for(std::size_t i=0;i<mids.size();++i){
+        const auto& row=campaign.observations[i];
+        require(row.mid==mids[i],"Missing, duplicate or reordered Mode 06 campaign MID");
+        const auto selected=selected_capture(campaign.inventory,row);
+        records+=selected.tests.size();
+        rows.emplace_back(V{V::Object{
+            {"mid",integer(row.mid)},{"request_hex",text(row.request_hex)},
+            {"response_hex",text(row.response_hex)},{"record_count",integer(row.record_count)}
+        }});
+    }
+    root["schema"]=text("camarodiag-j1979-mode06-campaign-can-v1");
+    root["result"]=text("OBSERVED_ALL_ADVERTISED_MONITORS");
+    root["monitor_count"]=integer(rows.size());
+    root["record_count"]=integer(records);
+    root["observations"]=V{std::move(rows)};
+    return cd::json::serialize(V{std::move(root)},max_campaign_report-1)+"\n";
+}
+}
+std::string socket_campaign_report(const Campaign& campaign,std::uint32_t tx,std::uint32_t rx,
+    unsigned baud,std::string_view interface){
+    return encode_campaign(campaign,socket_inventory_report(campaign.inventory,tx,rx,baud,interface));
+}
+std::string elm_campaign_report(const Campaign& campaign,std::uint32_t tx,std::uint32_t rx,unsigned profile){
+    return encode_campaign(campaign,elm_inventory_report(campaign.inventory,tx,rx,profile));
+}
+
 }

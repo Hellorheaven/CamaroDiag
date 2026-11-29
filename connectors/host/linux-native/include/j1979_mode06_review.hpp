@@ -17,4 +17,10 @@ std::string review_report(const Review&);
 int verify_physical_cli(int argc,char** argv) noexcept;
 bool replay_inventory_report(std::string_view input,std::string& proof) noexcept;
 int verify_inventory_cli(int argc,char** argv) noexcept;
+bool replay_campaign_report(std::string_view input,std::string& proof) noexcept;
+// Reconstruct a selected-monitor report from an independently replayed campaign.
+// Throws on incomplete/altered campaign or a MID absent from its inventory.
+std::string extract_campaign_mid(std::string_view input,std::uint8_t mid);
+int verify_campaign_cli(int argc,char** argv) noexcept;
+int extract_campaign_cli(int argc,char** argv) noexcept;
 }
