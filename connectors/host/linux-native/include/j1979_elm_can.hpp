@@ -52,6 +52,7 @@ public:
     const Scope& scope()const{return scope_;}
     const std::vector<Observation>& evidence()const{return evidence_;}
     int exchange(Bytes,std::span<uint8_t>,std::size_t&,unsigned);
+    int exchange_pid_bitmap(unsigned mode,unsigned frame,Bytes,std::span<uint8_t>,std::size_t&,unsigned);
     int exchange_freeze(const J1979FreezeScope&,Bytes,std::span<uint8_t>,std::size_t&,unsigned);
     static bool current_callback(void*);
     static int exchange_callback(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned);

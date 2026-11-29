@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "j1979_isotp.h"
+#include "j1979_pid_availability.hpp"
 #include "j1979_can.h"
 #include "j1979_freeze_scope.h"
 
@@ -118,12 +119,13 @@ static int ready(const j1979_isotp_link *link, short events,
 }
 static int exchange_scoped(void *context, const uint8_t *request,
                          size_t n, uint8_t *response,
-                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope) {
+                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0) {
     auto *link = static_cast<j1979_isotp_link *>(context);
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
     if (!j1979_isotp_current(link) ||
-        !(scope?scope->allows(request,n):j1979_can_allowed_read(request,n)) ||
+        !request || !(scope?scope->allows(request,n):mode!=0?
+            cd::j1979::pid::allows_bitmap({request,n},mode,frame):j1979_can_allowed_read(request,n)) ||
         !response || capacity == 0 ||
         capacity > J1979_CAN_MAX_PAYLOAD + 1u ||
         timeout_ms == 0 || timeout_ms > 2500)
@@ -172,6 +174,10 @@ static int exchange_scoped(void *context, const uint8_t *request,
 }
 int j1979_isotp_exchange(void *context,const uint8_t *request,size_t n,uint8_t *response,size_t *size,unsigned timeout){
     return exchange_scoped(context,request,n,response,size,timeout,nullptr);
+}
+int j1979_isotp_exchange_pid_bitmap(void* context,const uint8_t* request,size_t n,uint8_t* response,size_t* size,unsigned timeout,unsigned mode,unsigned frame){
+    if(mode!=1&&mode!=2){if(size)*size=0;return -1;}
+    return exchange_scoped(context,request,n,response,size,timeout,nullptr,mode,frame);
 }
 namespace cd::hostfreeze {
 int exchange(j1979_isotp_link& link,const J1979FreezeScope& scope,const uint8_t* request,size_t n,

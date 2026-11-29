@@ -1,4 +1,5 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -27,6 +28,12 @@ struct Scope {
 };
 using Exchange=std::function<int(std::span<const std::uint8_t>,std::vector<std::uint8_t>&,unsigned)>;
 inline constexpr std::size_t max_report=64u*1024u;
+// Narrow host-only admission; never enables arbitrary Mode 02 requests.
+inline bool allows_bitmap(std::span<const std::uint8_t> q,unsigned mode,unsigned frame) noexcept{
+    return (mode==1||mode==2)&&frame<=255&&(mode==2||frame==0)&&
+        q.size()==(mode==1?2u:3u)&&q[0]==mode&&q[1]<=0xe0&&q[1]%32==0&&
+        (mode==1||q[2]==frame);
+}
 std::vector<std::uint8_t> request(unsigned mode,unsigned base,unsigned frame);
 Page decode(std::span<const std::uint8_t> request,std::span<const std::uint8_t> response);
 Inventory discover(Exchange,std::function<bool()> current,std::function<std::uint64_t()> clock,

@@ -1,4 +1,5 @@
 #include "j1979_elm_can_trace.hpp"
+#include "j1979_pid_availability.hpp"
 #include "j1979_host_maintenance.hpp"
 #include <algorithm>
 #include <array>
@@ -125,9 +126,12 @@ Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows)
             ++result.setup_rows;
             continue;
         }
-        require(row.request.size()==2&&(row.request[0]==6||row.request[0]==9)&&
+        const auto& q=row.request;
+        const bool bitmap=!q.empty()&&j1979::pid::allows_bitmap(q,q[0],q.size()==3?q[2]:0);
+        require((bitmap||(q.size()==2&&(q[0]==6||q[0]==9)))&&
             row.timeout_ms<=2500,"Monitor transcript contains an unrelated request");
-        const Data wire{2,row.request[0],row.request[1]};
+        Data wire{static_cast<uint8_t>(q.size())};
+        wire.insert(wire.end(),q.begin(),q.end());
         require(row.command==legacy::hex(wire),"Monitor wire command mismatch");
         const auto decoded=decode(row.raw,scope,row.request);
         require(decoded.status==DecodeStatus::received&&!decoded.payload.empty()&&

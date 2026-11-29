@@ -1,4 +1,5 @@
 #include "j1979_elm_can.hpp"
+#include "j1979_pid_availability.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -79,6 +80,9 @@ void Session::configure(){
 }
 int Session::exchange(Bytes request,std::span<uint8_t> response,std::size_t& size,unsigned timeout){
     return exchange_admitted(request,response,size,timeout,j1979_can_allowed_read(request.data(),request.size()));
+}
+int Session::exchange_pid_bitmap(unsigned mode,unsigned frame,Bytes request,std::span<uint8_t> response,std::size_t& size,unsigned timeout){
+    return exchange_admitted(request,response,size,timeout,j1979::pid::allows_bitmap(request,mode,frame));
 }
 int Session::exchange_freeze(const J1979FreezeScope& plan,Bytes request,std::span<uint8_t> response,std::size_t& size,unsigned timeout){
     return exchange_admitted(request,response,size,timeout,plan.valid()&&plan.allows(request.data(),request.size()));

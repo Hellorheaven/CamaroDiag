@@ -24,6 +24,8 @@ bool j1979_isotp_current(void *context);
 int j1979_isotp_exchange(void *context, const uint8_t *request,
                          size_t request_size, uint8_t *response,
                          size_t *response_size, unsigned timeout_ms);
+/* Dedicated read-only bitmap path, pinned to mode and freeze selector. */
+int j1979_isotp_exchange_pid_bitmap(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned,unsigned mode,unsigned frame);
 void j1979_isotp_close(j1979_isotp_link *link);
 #ifdef __cplusplus
 }

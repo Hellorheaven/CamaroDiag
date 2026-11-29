@@ -1,4 +1,5 @@
 #include "j1979_elm_monitor_evidence.hpp"
+#include "j1979_pid_availability.hpp"
 #include "j1979_mode09_physical.hpp"
 #include "j1979_mode06_physical.hpp"
 #include "j1979_mode06_review.hpp"
@@ -47,6 +48,22 @@ int main(){
     assert(!result.at("authenticity_verified").boolean());
     assert(!result.at("physical_vehicle_verified").boolean());
     rejects([&]{monitor::verify(report+" ",trace);});
+    namespace pid=cd::j1979::pid;
+    auto freezeRows=setup();
+    Observation freeze{};
+    freeze.request={2,0,7};freeze.response={0x42,0,7,0x80,0,0,0};
+    freeze.command="03020007";freeze.raw="7E8 07 42 00 07 80 00 00 00";
+    freeze.status=0;freeze.timeout_ms=1000;freeze.duration_ms=2;
+    freezeRows.push_back(freeze);
+    pid::Inventory inv{2,7,{pid::decode(freeze.request,freeze.response)},{1}};
+    const auto pidReport=pid::encode(inv,{scope.tx,scope.rx,500000,"ELM327_PHYSICAL_CAN_LINK","ELM327:profile=6"});
+    const auto pidTrace=monitor::capture(scope,freezeRows,pidReport);
+    assert(cd::json::parse(monitor::verify(pidReport,pidTrace)).at("diagnostic_rows").unsigned_integer()==1);
+    auto wrongFrame=freezeRows;wrongFrame.back().raw="7E8 07 42 00 08 80 00 00 00";
+    rejects([&]{monitor::capture(scope,wrongFrame,pidReport);});
+    assert(pid::allows_bitmap(freeze.request,2,7));
+    assert(!pid::allows_bitmap(freeze.request,2,8));
+    assert(!pid::allows_bitmap(std::vector<uint8_t>{2,0x0c,7},2,7));
     auto bad=rows;bad[14].raw="A6";rejects([&]{monitor::capture(scope,bad,report);});
     bad=rows;bad.back().raw="7E9 06 49 20 80 00 00 00";rejects([&]{monitor::capture(scope,bad,report);});
     bad=rows;bad.pop_back();rejects([&]{monitor::capture(scope,bad,report);});

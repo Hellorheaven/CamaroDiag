@@ -1,4 +1,5 @@
 #include "j1979_elm_monitor_evidence.hpp"
+#include "j1979_pid_availability.hpp"
 #include "j1979_elm_can_trace.hpp"
 #include "j1979_mode06_review.hpp"
 #include "j1979_mode06_physical.hpp"
@@ -55,7 +56,10 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
     const auto& schema=root.at("schema").string();
     const A* pages=nullptr;
     bool selected=false,campaign=false;
-    if(schema=="camarodiag-j1979-mode06-read-can-v1"){
+    if(schema=="camarodiag-j1979-pid-availability-can-v1"){
+        (void)cd::j1979::pid::review(report);
+        pages=&root.at("exchanges").array();
+    }else if(schema=="camarodiag-j1979-mode06-read-can-v1"){
         cd::j1979::mode06::Review r{};
         need(cd::j1979::mode06::replay_physical_report(report,r),"Invalid Mode 06 application report");
         pages=&root.at("availability").array();selected=true;
@@ -79,7 +83,7 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
     need(!pages->empty()&&pages->size()<=8,"Invalid monitor page count");
     std::vector<Pair> pairs;
     auto append=[&](const V& p){
-        pairs.push_back({unhex(p.at("request_hex").string(),2),unhex(p.at("response_hex").string(),4095)});
+        pairs.push_back({unhex(p.at("request_hex").string(),3),unhex(p.at("response_hex").string(),4095)});
     };
     for(const auto& page:*pages)append(page);
     if(selected)append(root);
@@ -131,7 +135,7 @@ std::string verify(std::string_view report,std::string_view transcript){
         cd::json::fields(row,{"command","raw","request_hex","response_hex","duration_ms","timeout_ms"});
         Observation obs{};
         obs.command=row.at("command").string();obs.raw=row.at("raw").string();
-        obs.request=unhex(row.at("request_hex").string(),2);
+        obs.request=unhex(row.at("request_hex").string(),3);
         obs.response=unhex(row.at("response_hex").string(),4095);
         obs.duration_ms=bounded(row.at("duration_ms"),4000);
         obs.timeout_ms=bounded(row.at("timeout_ms"),4000);
