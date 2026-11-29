@@ -127,7 +127,8 @@ internal static class J1979LiveScalarProjection
 internal static class J1979ScalarComparison
 {
     internal const long MaximumTotalBytes=64L*1024*1024;
-    private sealed record Recording(string Hash,J1979LiveScalarProjection.Projection Projection);
+    private sealed record Recording(string Hash,bool IdentityRechecked,bool SourceCompleted,
+        bool NumericProjectionComplete,IReadOnlyList<J1979LiveScalarProjection.Channel> Channels);
     internal sealed record Result(bool AllNumericComplete,bool AllIdentitiesRechecked,Dictionary<string,object?> Document)
     {
         internal byte[] Encode()=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(Document);
@@ -141,12 +142,12 @@ internal static class J1979ScalarComparison
     };
     private static Result Compare(IReadOnlyList<Recording> recordings,string vin,uint tx,uint rx,bool extended,Action current)
     {
-        var indexed=recordings.Select(r=>r.Projection.Channels.ToDictionary(c=>c.Pid)).ToArray();
+        var indexed=recordings.Select(r=>r.Channels.ToDictionary(c=>c.Pid)).ToArray();
         var union=indexed.SelectMany(i=>i.Keys).Distinct().OrderBy(i=>i).ToArray();
         var shared=union.Where(pid=>indexed.All(i=>i.ContainsKey(pid))).ToArray();
-        bool identity=recordings.All(r=>r.Projection.IdentityRechecked),
-            sourceComplete=recordings.All(r=>r.Projection.SourceCompleted),
-            numericComplete=recordings.All(r=>r.Projection.NumericProjectionComplete);
+        bool identity=recordings.All(r=>r.IdentityRechecked),
+            sourceComplete=recordings.All(r=>r.SourceCompleted),
+            numericComplete=recordings.All(r=>r.NumericProjectionComplete);
         var comparison=new List<Dictionary<string,object?>>();
         foreach(int pid in union)
         {
@@ -169,9 +170,9 @@ internal static class J1979ScalarComparison
             ["schema"]="camarodiag-j1979-cl1-scalar-comparison-v1",["vin"]=vin,["tx"]=tx,["rx"]=rx,["extended"]=extended,
             ["recordings"]=recordings.Select(r=>new Dictionary<string,object?>{
                 ["capture_sha256"]=r.Hash,["original_capture_replayed"]=true,
-                ["identity_rechecked"]=r.Projection.IdentityRechecked,["source_completed"]=r.Projection.SourceCompleted,
-                ["numeric_projection_complete"]=r.Projection.NumericProjectionComplete,
-                ["selected_pids"]=r.Projection.Channels.Select(c=>c.Pid).ToArray()
+                ["identity_rechecked"]=r.IdentityRechecked,["source_completed"]=r.SourceCompleted,
+                ["numeric_projection_complete"]=r.NumericProjectionComplete,
+                ["selected_pids"]=r.Channels.Select(c=>c.Pid).ToArray()
             }).ToArray(),
             ["shared_pids"]=shared,["channel_comparison"]=comparison,["all_identities_rechecked"]=identity,
             ["all_recordings_complete"]=sourceComplete,["all_numeric_complete"]=numericComplete,
@@ -215,7 +216,9 @@ internal static class J1979ScalarComparison
                 var profile=replay.Profile??throw new InvalidDataException("Missing original CL/1 scope");
                 J1979LiveNative.Require(Convert.ToUInt32(profile.RequestCanId,16)==tx&&
                     Convert.ToUInt32(profile.ResponseCanId,16)==rx&&profile.Extended==extended,"Physical CAN pair differs");
-                recordings.Add(new(digest,J1979LiveScalarProjection.Project(replay,vin)));
+                var projected=J1979LiveScalarProjection.Project(replay,vin);
+                recordings.Add(new(digest,projected.IdentityRechecked,projected.SourceCompleted,
+                    projected.NumericProjectionComplete,projected.Channels));
                 stream.Position=0;
                 J1979LiveNative.Require(Hash(stream)==digest,"CL/1 changed during replay");
             }

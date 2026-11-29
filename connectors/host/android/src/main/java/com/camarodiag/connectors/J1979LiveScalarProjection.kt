@@ -141,7 +141,8 @@ object J1979LiveScalarProjection {
  * No temporal alignment, ECU authentication, or mechanical verdict is claimed. */
 object J1979ScalarComparison {
     const val MAX_TOTAL_BYTES=64*1024*1024
-    data class Recording(val hash:String,val projection:J1979LiveScalarProjection.Projection)
+    private data class Recording(val hash:String,val identityRechecked:Boolean,val sourceCompleted:Boolean,
+        val numericProjectionComplete:Boolean,val channels:List<J1979LiveScalarProjection.Channel>)
     data class Result(val vin:String,val tx:Int,val rx:Int,val extended:Boolean,val hashes:List<String>,
         val allNumericComplete:Boolean,val document:Map<String,Any?>) {
         fun report():Map<String,Any?> = document
@@ -175,14 +176,15 @@ object J1979ScalarComparison {
             val profile=requireNotNull(replay.profile)
             require(profile.tx==tx&&profile.rx==rx&&profile.extended==extended) { "CL/1 physical pair differs" }
             val projected=J1979LiveScalarProjection.project(replay,vin)
-            recordings.add(Recording(hash,projected))
+            recordings.add(Recording(hash,projected.identityRechecked,projected.sourceCompleted,
+                projected.numericProjectionComplete,projected.channels))
         }
-        val indexed=recordings.map { run->run.projection.channels.associateBy { it.pid } }
+        val indexed=recordings.map { run->run.channels.associateBy { it.pid } }
         val union=indexed.flatMap { it.keys }.toSortedSet()
         val shared=union.filter { pid->indexed.all { it.containsKey(pid) } }
-        val identity=recordings.all { it.projection.identityRechecked }
-        val sourceComplete=recordings.all { it.projection.sourceCompleted }
-        val numericComplete=recordings.all { it.projection.numericProjectionComplete }
+        val identity=recordings.all { it.identityRechecked }
+        val sourceComplete=recordings.all { it.sourceCompleted }
+        val numericComplete=recordings.all { it.numericProjectionComplete }
         val comparison=union.map { pid->
             current()
             val selected=indexed.map { it[pid] }
@@ -205,9 +207,9 @@ object J1979ScalarComparison {
             "vin" to vin,"tx" to tx,"rx" to rx,"extended" to extended,
             "recordings" to recordings.map { r->linkedMapOf(
                 "capture_sha256" to r.hash,"original_capture_replayed" to true,
-                "identity_rechecked" to r.projection.identityRechecked,"source_completed" to r.projection.sourceCompleted,
-                "numeric_projection_complete" to r.projection.numericProjectionComplete,
-                "selected_pids" to r.projection.channels.map { it.pid }) },
+                "identity_rechecked" to r.identityRechecked,"source_completed" to r.sourceCompleted,
+                "numeric_projection_complete" to r.numericProjectionComplete,
+                "selected_pids" to r.channels.map { it.pid }) },
             "shared_pids" to shared,"channel_comparison" to comparison,
             "all_identities_rechecked" to identity,"all_recordings_complete" to sourceComplete,
             "all_numeric_complete" to numericComplete,"scope_independently_supplied" to true,

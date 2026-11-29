@@ -38,7 +38,7 @@ internal object J1979ScalarComparisonFiles {
         val originals=ArrayList<ByteArray>()
         var total=0
         for(uri in sources) {
-            val bytes=read(resolver,uri,current)
+            val bytes=read(resolver,uri,current,minOf(J1979LiveNativeReplay.MAX_CAPTURE,J1979ScalarComparison.MAX_TOTAL_BYTES-total))
             require(bytes.size<=J1979ScalarComparison.MAX_TOTAL_BYTES-total)
             total+=bytes.size;originals.add(bytes)
         }
@@ -49,19 +49,23 @@ internal object J1979ScalarComparisonFiles {
             val bytes=read(resolver,candidate,current,MAX_REPORT_BYTES)
             val sha=J1979DocumentedCatalogue.sha(bytes)
             require(sha !in result.hashes)
-            val proof=verify(expected,bytes)
+            val proof=verify(expected,bytes,result.hashes)
             Prepared(proof,result.hashes,result.allNumericComplete,sha)
         }
         revalidate(resolver,sources,prepared.hashes,current,candidate,prepared.candidateHash)
         return prepared
     }
     /** Verify portable JSON against replayed originals, never against another supplied report. */
-    internal fun verify(expected:Map<String,Any?>,candidate:ByteArray):ByteArray {
+    internal fun verify(expected:Map<String,Any?>,candidate:ByteArray,hashes:List<String>):ByteArray {
+        require(hashes.size in 2..16&&hashes.distinct().size==hashes.size&&hashes.all { it.matches(Regex("[0-9a-f]{64}")) })
+        val recorded=expected["recordings"] as? List<*> ?: error("Comparison source inventory absent")
+        require(recorded.map { (it as? Map<*,*>)?.get("capture_sha256") }==hashes)
         val actual=J1979CatalogueJson.parse(candidate,MAX_REPORT_BYTES)
         require(J1979ScalarVerification.matches(expected,actual)) { "Comparison differs from independent CL/1 replay" }
         return J1979CatalogueJson.encode(linkedMapOf<String,Any?>(
             "schema" to "camarodiag-j1979-cl1-scalar-comparison-verification-v1",
             "consistent" to true,
+            "capture_sha256" to hashes.toList(),
             "comparison_sha256" to J1979DocumentedCatalogue.sha(candidate),
             "all_identities_rechecked" to (expected["all_identities_rechecked"]==true),
             "all_numeric_complete" to (expected["all_numeric_complete"]==true),
