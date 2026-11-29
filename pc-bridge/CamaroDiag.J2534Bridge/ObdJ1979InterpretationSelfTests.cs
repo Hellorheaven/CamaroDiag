@@ -116,6 +116,17 @@ internal static class ObdJ1979InterpretationSelfTests
             [0x09, 0x00], [0x49, 0x00, 0x54, 0, 0, 0x01]);
         Check(types.Positive && types.Description.Contains("02,04,06,20"),
             "Mode 09 supported InfoTypes interpreted from actual bitmap.");
+        var nextTypes = ObdJ1979Interpretation.Interpret(
+            [0x09, 0x20], [0x49, 0x20, 0x80, 0, 0, 1]);
+        Check(nextTypes.Positive &&
+            nextTypes.Description.Contains("page=0x20") &&
+            nextTypes.Description.Contains("21,40") &&
+            nextTypes.Description.Contains("next=True"),
+            "Mode 09 extended InfoType page is integrated in the console interpreter.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Interpretation.Interpret(
+                [0x09, 0x20], [0x49, 0x00, 0x80, 0, 0, 1]),
+            "Mode 09 extended page rejects an unrelated ECU response.");
         var calibrationId = new byte[] { 0x49, 0x04, 0x01 }
             .Concat(Encoding.ASCII.GetBytes("ECU-CAL-ALPHA001")).ToArray();
         var calResult = ObdJ1979Interpretation.Interpret([0x09, 0x04], calibrationId);

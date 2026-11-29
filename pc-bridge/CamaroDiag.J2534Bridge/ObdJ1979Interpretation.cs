@@ -82,13 +82,14 @@ internal static class ObdJ1979Interpretation
             return new Result(ObdJ1979ExtendedVehicleInfo.Format(extended),true,reply.Service);
         }
 
-        if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x00)
+        if (request.Length == 2 && request[0] == 0x09 &&
+            request[1] <= 0xE0 && request[1] % 0x20 == 0)
         {
-            var types = ObdJ1979VehicleInfo.DecodeSupported(response);
+            var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
             return new Result(
-                $"SAE J1979 Mode 09 available InfoTypes=" +
-                string.Join(",", types.InfoTypes.Select(x => x.ToString("X2"))) +
-                $" next={types.HasNextPage}", true, reply.Service);
+                $"SAE J1979 Mode 09 page=0x{page.BaseInfoType:X2} available InfoTypes=" +
+                string.Join(",", page.InfoTypes.Select(x => x.ToString("X2"))) +
+                $" next={page.HasNextPage}", true, reply.Service);
         }
         if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x04)
         {
