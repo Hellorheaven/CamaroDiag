@@ -10,6 +10,7 @@ namespace CamaroDiagConnectors.Windows;
 internal static class J1979LiveNativeCli
 {
     internal const string CaptureCommand="--j1979-live-native",InspectCommand="--inspect-j1979-live-native",CsvCommand="--export-j1979-live-native-csv",PrefixCommand="--inspect-j1979-live-prefix";
+    internal const string PortableCompleteCommand="--inspect-j1979-live-portable",VerifyPortableCompleteCommand="--verify-j1979-live-portable";
     internal const string PortablePrefixCommand="--inspect-j1979-live-portable-prefix",VerifyPortablePrefixCommand="--verify-j1979-live-portable-prefix";
     internal const string CompareScalarCommand="--compare-j1979-cl1-scalar",VerifyComparisonCommand="--verify-j1979-cl1-scalar-comparison";
     internal const string ScalarCommand="--project-j1979-live-native",ScalarCsvCommand="--export-j1979-live-native-values-csv";
@@ -349,7 +350,7 @@ internal static class J1979LiveNativeCli
         output.Write(data);output.Flush(true);return report;
     }
 
-    internal static Dictionary<string,object?> VerifyPrefix(string source,string vin,string reportPath,string destination,Func<bool>? current=null)
+    internal static Dictionary<string,object?> VerifyPrefix(string source,string vin,string reportPath,string destination,Func<bool>? current=null,bool prefix=true)
     {
         if(!J1979LiveNative.ValidVin(vin)||new[]{source,reportPath,destination}.Select(Path.GetFullPath)
             .Distinct(StringComparer.OrdinalIgnoreCase).Count()!=3)
@@ -372,26 +373,111 @@ internal static class J1979LiveNativeCli
         string reportDigest=Convert.ToHexString(reportHash).ToLowerInvariant();
         if(captureDigest==reportDigest)throw new InvalidDataException("Report aliases original prefix");
         Check();
-        var expected=J1979LiveNative.InspectPrefix(raw,vin);
+        Dictionary<string,object?> proof;
+        if(prefix)
+        {
+            var expected=J1979LiveNative.InspectPrefix(raw,vin);
         expected["capture_sha256"]=captureDigest;
         byte[] canonical=JsonSerializer.SerializeToUtf8Bytes(expected,new JsonSerializerOptions{
             PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
         J1979PortableScalarVerification.Verify(canonical,supplied);
-        capture.Position=0;candidate.Position=0;
-        if(!CryptographicOperations.FixedTimeEquals(captureHash,SHA256.HashData(capture))||
-            !CryptographicOperations.FixedTimeEquals(reportHash,SHA256.HashData(candidate)))
-            throw new InvalidDataException("Original CL/1 or report changed before publication");
-        var proof=new Dictionary<string,object?>{
+            proof=new Dictionary<string,object?>{
             ["schema"]="camarodiag-j1979-native-live-prefix-verification-v1",["consistent"]=true,
             ["prefix_integrity_verified"]=true,["capture_integrity_verified"]=false,["execution_completed"]=false,
             ["terminal_present"]=false,["physical_vehicle_verified"]=false,["hardware_provenance_verified"]=false,
             ["evidence_authenticated"]=false,["permits_programming"]=false,["capture_sha256"]=captureDigest,
             ["report_sha256"]=reportDigest,["complete_records"]=expected["complete_records"],
             ["discarded_tail_bytes"]=expected["discarded_tail_bytes"]};
+        }
+        else proof=VerifyCompleteDocument(raw,vin,captureDigest,supplied,reportDigest);
+        capture.Position=0;candidate.Position=0;
+        if(!CryptographicOperations.FixedTimeEquals(captureHash,SHA256.HashData(capture))||
+            !CryptographicOperations.FixedTimeEquals(reportHash,SHA256.HashData(candidate)))
+            throw new InvalidDataException("Original CL/1 or report changed before publication");
         Check();
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         output.Write(JsonSerializer.SerializeToUtf8Bytes(proof));output.Flush(true);
         return proof;
+    }
+
+    private static Dictionary<string,object?> VerifyCompleteDocument(byte[] raw,string vin,string captureDigest,
+        byte[] supplied,string reportDigest)
+    {
+        using var input=new MemoryStream(raw,false);
+        var replay=J1979LiveNative.Decode(input);
+        J1979LiveNative.Require(replay.CaptureIntegrityVerified&&replay.Profile?.ExpectedVin==vin&&replay.Summary is not null,
+            "Valid CL/1 terminal and independent VIN required");
+        var canonical=J1979LiveNative.EncodeReport(replay,captureDigest);
+        using var expected=JsonDocument.Parse(canonical);
+        using var saved=JsonDocument.Parse(supplied,new JsonDocumentOptions{MaxDepth=64});
+        J1979LiveNative.Require(saved.RootElement.ValueKind==JsonValueKind.Object,"CL/1 report must be an object");
+        var fields=new Dictionary<string,JsonElement>(StringComparer.Ordinal);
+        foreach(var p in saved.RootElement.EnumerateObject())
+            J1979LiveNative.Require(fields.TryAdd(p.Name,p.Value)&&fields.Count<=64,"Repeated or excessive CL/1 fields");
+        JsonElement Required(string key)=>fields.TryGetValue(key,out var value)?value:
+            throw new InvalidDataException("Missing CL/1 field "+key);
+        bool Flag(string key,bool required=false)
+        {
+            if(!fields.TryGetValue(key,out var value))
+            {
+                J1979LiveNative.Require(!required,"Missing CL/1 flag "+key);return false;
+            }
+            J1979LiveNative.Require(value.ValueKind is JsonValueKind.True or JsonValueKind.False,"Invalid CL/1 flag");
+            return value.GetBoolean();
+        }
+        string? source=Required("source").GetString();
+        bool live=source=="LIVE_USB_CU3";
+        J1979LiveNative.Require(live||source=="OFFLINE_CL1","Unknown CL/1 report source");
+        bool declared=Flag("device_credential_authenticated",true),sent=Flag("client_proof_sent",live),cancelled=Flag("cancelled",live);
+        J1979LiveNative.Require(!cancelled&&(live?declared&&sent:!declared&&!sent)&&
+            Flag("capture_integrity_verified",true)&&Required("error").ValueKind==JsonValueKind.Null,"Invalid CL/1 integrity or credential declaration");
+        static bool Text(JsonElement value,int limit)
+        {
+            if(value.ValueKind!=JsonValueKind.String)return false;
+            string s=value.GetString()!;
+            return s.Length>0&&s.Length<=limit&&s.All(c=>c>=32&&c!=127);
+        }
+        foreach(string key in new[]{"version","declared_connector","declared_ecu"})
+            if(fields.TryGetValue(key,out var value))J1979LiveNative.Require(Text(value,1024),"Invalid CL/1 declared metadata");
+        foreach(string key in new[]{"connection_generation","host_elapsed_ms"})
+            if(fields.TryGetValue(key,out var value))
+                J1979LiveNative.Require(value.ValueKind==JsonValueKind.Number&&
+                    long.TryParse(value.GetRawText(),NumberStyles.None,CultureInfo.InvariantCulture,out long n)&&
+                    n>=(key=="connection_generation"?1:0),"Invalid CL/1 declared integer");
+        if(fields.TryGetValue("raw_capture_name",out var name))
+            J1979LiveNative.Require(name.ValueKind==JsonValueKind.Null||Text(name,1024),"Invalid CL/1 capture filename");
+        if(fields.TryGetValue("observed_vin",out var observed))
+            J1979LiveNative.Require(replay.Summary!.InitialIdentityVerified?
+                observed.ValueKind==JsonValueKind.String&&observed.GetString()==vin:observed.ValueKind==JsonValueKind.Null,
+                "Observed VIN differs from replay");
+        static (DateTimeOffset Whole,int Nano) Instant(JsonElement value)
+        {
+            J1979LiveNative.Require(value.ValueKind==JsonValueKind.String,"Invalid UTC declaration");
+            string text=value.GetString()!;
+            var match=Regex.Match(text,@"\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?(?:Z|\+00:00)\z",
+                RegexOptions.CultureInvariant);
+            J1979LiveNative.Require(match.Success,"UTC declaration required");
+            J1979LiveNative.Require(DateTimeOffset.TryParseExact(match.Groups[1].Value,"yyyy-MM-dd'T'HH:mm:ss",
+                CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var whole),
+                "Invalid UTC calendar date");
+            return (whole,match.Groups[2].Success?int.Parse(match.Groups[2].Value.PadRight(9,'0'),CultureInfo.InvariantCulture):0);
+        }
+        (DateTimeOffset Whole,int Nano)? start=fields.TryGetValue("started_at_utc",out var a)?Instant(a):null,
+            finish=fields.TryGetValue("finished_at_utc",out var b)?Instant(b):null;
+        if(start.HasValue&&finish.HasValue)
+            J1979LiveNative.Require(start.Value.CompareTo(finish.Value)<=0,"Declared UTC timestamps reversed");
+        foreach(string key in new[]{"client_proof_sent","cancelled","host_elapsed_ms","raw_capture_name","version","declared_connector",
+            "declared_ecu","connection_generation","started_at_utc","finished_at_utc","observed_vin"})fields.Remove(key);
+        fields["source"]=JsonSerializer.SerializeToElement("OFFLINE_CL1");
+        fields["device_credential_authenticated"]=JsonSerializer.SerializeToElement(false);
+        J1979PortableScalarVerification.Verify(Encoding.UTF8.GetBytes(canonical),JsonSerializer.SerializeToUtf8Bytes(fields));
+        return new(){
+            ["schema"]="camarodiag-j1979-native-live-verification-v1",["consistent"]=true,["verified"]=true,
+            ["execution_completed"]=replay.Summary!.Completed,["capture_sha256"]=captureDigest,["report_sha256"]=reportDigest,
+            ["expected_vin_independently_supplied"]=true,["declared_live_credential_authenticated"]=live&&declared,
+            ["credential_independently_verified"]=false,["physical_vehicle_verified"]=false,["hardware_provenance_verified"]=false,
+            ["permits_programming"]=false,["replayed"]=expected.RootElement.Clone()
+        };
     }
 
     internal static int Run(string[] args)
@@ -423,11 +509,12 @@ internal static class J1979LiveNativeCli
                 Console.WriteLine(JsonSerializer.Serialize(new{projection.IdentityRechecked,projection.NumericProjectionComplete}));
                 return projection.NumericProjectionComplete?0:7;
             }
-            if(args[0]==VerifyPortablePrefixCommand)
+            if(args[0] is VerifyPortablePrefixCommand or VerifyPortableCompleteCommand)
             {
                 if(args.Length!=5)throw new ArgumentException("Expected CL/1 prefix, VIN, saved JSON report and new proof");
-                Console.WriteLine(JsonSerializer.Serialize(VerifyPrefix(args[1],args[2],args[3],args[4])));
-                return 7;
+                var proof=VerifyPrefix(args[1],args[2],args[3],args[4],prefix:args[0]==VerifyPortablePrefixCommand);
+                Console.WriteLine(JsonSerializer.Serialize(new{consistent=true,execution_completed=proof["execution_completed"]}));
+                return Equals(proof["execution_completed"],true)?0:7;
             }
             if(args[0] is PrefixCommand or PortablePrefixCommand)
             {
@@ -444,7 +531,7 @@ internal static class J1979LiveNativeCli
                 if(args.Length!=4)throw new ArgumentException("Expected CL/1 source, independently supplied VIN and new CSV output");
                 report=ExportCsv(args[1],args[2],args[3]);
             }
-            else if(args[0]==InspectCommand)
+            else if(args[0] is InspectCommand or PortableCompleteCommand)
             {
                 if(args.Length!=4)throw new ArgumentException("Expected CL/1 source, independently supplied VIN and new JSON output");
                 report=Inspect(args[1],args[2],args[3]);
@@ -467,7 +554,7 @@ internal static class J1979LiveNativeCli
             return !report.CaptureIntegrityVerified||report.Cancelled?2:report.Summary?.Completed==true?0:7;
         }
         catch(Exception e) when(e is InvalidDataException or ArgumentException or IOException or UnauthorizedAccessException or
-            TimeoutException or InvalidOperationException or OperationCanceledException or OverflowException)
+            TimeoutException or InvalidOperationException or OperationCanceledException or OverflowException or JsonException)
         {Console.Error.WriteLine(e.Message);return 2;}
     }
 }

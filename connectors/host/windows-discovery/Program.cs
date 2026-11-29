@@ -25,6 +25,8 @@ if (args.Contains(J1979LiveNativeCli.CaptureCommand,StringComparer.OrdinalIgnore
     args.Contains(J1979LiveNativeCli.VerifyScalarCsvCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.CompareScalarCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.VerifyComparisonCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979LiveNativeCli.PortableCompleteCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979LiveNativeCli.VerifyPortableCompleteCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.PortablePrefixCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.VerifyPortablePrefixCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.PrefixCommand,StringComparer.OrdinalIgnoreCase))
