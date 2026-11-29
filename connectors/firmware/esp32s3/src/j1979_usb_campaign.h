@@ -187,7 +187,7 @@ class J1979UsbCampaign {
         profile.rx,profile.extended,profile.liveScope,pacing,liveStream,scratch);
     }else if(started&&profile.freeze){
       report.freezeCampaign=J1979FreezeCampaign::runApplication(remote,profile.tx,
-        profile.rx,profile.extended,profile.budgetMs,profile.freezeScope,freezeStream,scratch);
+        profile.rx,profile.extended,profile.freezeScope,profile.budgetMs,freezeStream,scratch);
     }else if(started){
       report.campaign=application?
         J1979CanCampaign::runApplication(remote,profile.tx,profile.rx,profile.extended,
