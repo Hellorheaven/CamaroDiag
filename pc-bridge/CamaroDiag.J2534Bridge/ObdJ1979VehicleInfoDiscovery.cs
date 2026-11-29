@@ -53,7 +53,7 @@ internal static class ObdJ1979VehicleInfoDiscovery
         for (var index = 0; index < 8; index++)
         {
             token.ThrowIfCancellationRequested();
-            var remaining = Remaining();
+            var remaining = timeout - watch.Elapsed;
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("SAE J1979 Mode 09 availability discovery timed out.");
 
@@ -70,7 +70,7 @@ internal static class ObdJ1979VehicleInfoDiscovery
                 Remaining(), token);
 
             token.ThrowIfCancellationRequested();
-            remaining = timeout - watch.Elapsed;
+            remaining = Remaining();
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("Mode 09 availability discovery timed out after TX.");
 

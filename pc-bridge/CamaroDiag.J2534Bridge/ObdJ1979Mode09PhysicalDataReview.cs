@@ -142,7 +142,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         {
             throw new InvalidDataException("Incorrect Mode 09 physical JSON field type",error);
         }
-        catch (ArgumentException error)
+        catch (Exception error) when(error is ArgumentException or FormatException or OverflowException)
         {
             throw new InvalidDataException("Invalid Mode 09 data value or field",error);
         }

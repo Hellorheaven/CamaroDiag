@@ -107,7 +107,7 @@ internal sealed partial class BridgeDesktopForm
         };
         if (dialog.ShowDialog(this) != DialogResult.OK ||
             File.Exists(dialog.FileName) ||
-            DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
+            DateTimeOffset.UtcNow >= expires || functionalAuthorizedUntil != expires ||
             !ReferenceEquals(selected,adapter.SelectedItem) ||
             requestId.Text.Trim() != originalRequestText ||
             responseId.Text.Trim() != originalResponseText ||

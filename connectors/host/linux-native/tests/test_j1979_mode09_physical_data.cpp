@@ -99,8 +99,6 @@ int main(){
         else{tick=1500;response={0x49,6,1,1,0x23,0x45,0x67};}
         return 0;
     };
-    return 0;
-    };
     try{(void)discover_and_read_data(late,current,clock,1000,6);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==2);
