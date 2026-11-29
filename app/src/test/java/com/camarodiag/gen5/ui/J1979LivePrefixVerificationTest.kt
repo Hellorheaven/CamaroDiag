@@ -119,8 +119,14 @@ class J1979LivePrefixVerificationTest {
         assertEquals(true,failed["host_cancellation_declared"])
         val replayed=failed["replayed"] as Map<*,*>
         assertEquals(true,(replayed["summary"] as Map<*,*>)["completed"])
-        saved["error"]=null
         saved["cancelled"]=false
+        val errored=verify()
+        assertEquals(true,errored["host_failure_declared"])
+        assertEquals(false,errored["host_cancellation_declared"])
+        assertEquals(false,errored["execution_completed"])
+        saved["error"]=null
+        reject { verify() }
+        saved["error"]="X".repeat(8193)
         reject { verify() }
         saved["error"]="CU/3 cancelled after retaining the original terminal receipt"
         saved["cancelled"]=true

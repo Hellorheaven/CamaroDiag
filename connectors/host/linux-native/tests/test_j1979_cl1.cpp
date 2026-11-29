@@ -255,8 +255,16 @@ int main(void) {
         assert(rejected);
     };
     failed["cancelled"]=cd::json::Value{false};
+    const auto host_error_only=verify_portable_cl1_complete({cross.bytes,cross.used},vin,
+        capture_digest,cd::json::Value{failed},report_digest);
+    assert(host_error_only.at("host_failure_declared").boolean()&&
+        !host_error_only.at("host_cancellation_declared").boolean()&&
+        !host_error_only.at("execution_completed").boolean());
     failed["error"]=cd::json::Value{};
     require_failed_rejected(failed); // No verified receipt and no stated failure.
+    failed["error"]=cd::json::Value{std::string(8193,'X')};
+    require_failed_rejected(failed); // Do not retain unbounded failure descriptions.
+    failed["error"]=cd::json::Value{std::string("CU/3 cancellation after retained receipt")};
     failed["cancelled"]=cd::json::Value{true};
     failed["error"]=cd::json::Value{std::string("CU/3 cancellation after retained receipt")};
     failed["summary"]=complete_portable.at("summary");
@@ -278,6 +286,14 @@ int main(void) {
     const auto partial_portable=portable_cl1_complete({partial_terminal.bytes,partial_terminal.used},vin,capture_digest);
     assert(partial_portable.at("capture_integrity_verified").boolean()&&!partial_portable.at("summary").at("completed").boolean());
     assert(partial_portable.at("summary").at("stop_reason").string()=="SELECTED_RAW_PID_NO_RESPONSE");
+    const auto partial_proof=verify_portable_cl1_complete({partial_terminal.bytes,partial_terminal.used},
+        vin,capture_digest,partial_portable,report_digest);
+    assert(partial_proof.at("verified").boolean());
+    assert(!partial_proof.at("execution_completed").boolean()&&
+        !partial_proof.at("original_terminal_completed").boolean()&&
+        !partial_proof.at("host_failure_declared").boolean());
+    assert(partial_proof.at("replayed").at("summary").at("stop_reason").string() ==
+        "SELECTED_RAW_PID_NO_RESPONSE");
     const auto cross_csv=export_cl1_raw_csv({cross.bytes,cross.used},vin);
     assert(cross_csv.source_completed&&cross_csv.samples==4);
     const std::string tail=std::string(",7E0,7E8,")+vin+",true\r\n";

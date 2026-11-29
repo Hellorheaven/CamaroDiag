@@ -160,6 +160,30 @@ internal static class J1979LiveNativeSelfTests
             string failedJson=File.ReadAllText(terminalProof+".failed");
             Check(failedJson.Contains("\"replayed\"")&&failedJson.Contains("\"summary\""),
                 "failed host proof still retains independent raw replay");
+            liveFields["cancelled"]=false;
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            var errorOnly=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,
+                terminalProof+".error",prefix:false);
+            Check(Equals(errorOnly["host_failure_declared"],true)&&
+                Equals(errorOnly["host_cancellation_declared"],false)&&
+                Equals(errorOnly["execution_completed"],false),
+                "explicit CU/3 host failure without cancellation remains incomplete");
+            liveFields["error"]=null;
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            bool missingFailureRejected=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".no-reason",prefix:false);}
+            catch(InvalidDataException){missingFailureRejected=true;}
+            Check(missingFailureRejected&&!File.Exists(terminalProof+".no-reason"),
+                "unverified CU/3 report without cancellation or error rejected");
+            liveFields["error"]=new string('X',8193);
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            bool oversizedFailureRejected=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".too-long",prefix:false);}
+            catch(InvalidDataException){oversizedFailureRejected=true;}
+            Check(oversizedFailureRejected&&!File.Exists(terminalProof+".too-long"),
+                "oversized CU/3 failure description rejected");
+            liveFields["error"]="CU/3 cancelled after retaining the complete original";
+            liveFields["cancelled"]=true;
             liveFields["summary"]=priorSummary;
             File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
             bool refusedFailed=false;
