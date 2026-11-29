@@ -113,6 +113,41 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             ((IList<byte>)found.SupportedInfoTypes).Clear(),
             "Mode 09 discovery is a fixed observation.");
 
+        var evidence = ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
+            new(0x7E0, 0x7E8, 8, false), 500000, "SIMULATED_VCI");
+        using (var json = System.Text.Json.JsonDocument.Parse(evidence))
+        {
+            var root = json.RootElement;
+            Check(root.GetProperty("schema").GetString() ==
+                ObdJ1979VehicleInfoDiscoveryReport.Schema &&
+                root.GetProperty("ecu_rx_can_id").GetUInt32() == 0x7E8 &&
+                root.GetProperty("exchanges").GetArrayLength() == 2 &&
+                root.GetProperty("exchanges")[1].GetProperty("request_hex").GetString() == "0920" &&
+                !root.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                !root.GetProperty("ecu_identity_verified").GetBoolean() &&
+                !root.GetProperty("permits_programming").GetBoolean(),
+                "Portable JSON identifies exact physical target and never claims ECU qualification.");
+        }
+        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-evidence-"))
+        {
+            var output = Path.Combine(folder.FullName, "mode09.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence);
+            Check(File.ReadAllBytes(output).AsSpan(0, evidence.Length).SequenceEqual(evidence),
+                "Mode 09 report persists exact previously validated bytes.");
+            Reject<IOException>(() =>
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence),
+                "Evidence file cannot be overwritten or silently replaced.");
+        }
+        var forged = found with {
+            Exchanges = Array.AsReadOnly(new[] {
+                new ObdJ1979VehicleInfoDiscovery.Exchange(0, "0900", "490080000001"),
+                new ObdJ1979VehicleInfoDiscovery.Exchange(0x20, "0920", "490000000000")
+            })
+        };
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfoDiscoveryReport.Encode(forged,
+                new(0x7E0, 0x7E8, 8, false), 500000, "SIMULATED_VCI"),
+            "Export redecodes ECU evidence rather than trusting decoded flags.");
         var noNext = new FakeLink();
         noNext.Add(0x49, 0, 0x40, 0, 0, 0);
         Check(Discover(noNext).Pages.Count == 1 && noNext.Requests.Count == 1,
