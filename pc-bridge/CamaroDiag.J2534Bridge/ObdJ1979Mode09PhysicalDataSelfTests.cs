@@ -89,7 +89,9 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         foreach (var key in new[] {"Mode09DataRun", "Mode09DataReview",
             "Mode09DataReviewSaved", "Mode09DataReviewFailed",
             "Mode09DataSaved", "Mode09DataType02", "Mode09DataType04",
-            "Mode09DataType06", "Mode09DataType0A"})
+            "Mode09DataType06", "Mode09DataType08",
+            "Mode09DataType0A", "Mode09DataType0B",
+            "Mode09DataType0D", "Mode09DataType0F"})
         {
             Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
                 System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
@@ -103,6 +105,14 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             "--baud","500000","--timeout-ms","5000",
             "--info-type","06","--output-json","new.json"
         };
+        foreach (var advertisedType in new[]
+            {"02","04","06","08","0A","0B","0D","0F"})
+        {
+            var candidate=ObdJ1979Mode09PhysicalData.Parse(
+                cli.Select(value=>value=="06"?advertisedType:value).ToArray());
+            Check(candidate.InfoType==Convert.ToByte(advertisedType,16),
+                "Each supported extended Mode 09 InfoType is parsed explicitly.");
+        }
         var options=ObdJ1979Mode09PhysicalData.Parse(cli);
         Check(options.InfoType==6&&options.Discovery.OutputJson=="new.json",
             "explicitly bound physical ECU and output path.");

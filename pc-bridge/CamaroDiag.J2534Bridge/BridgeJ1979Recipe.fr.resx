@@ -295,5 +295,9 @@
   <data name="Mode09DataType02" xml:space="preserve"><value>02 VIN</value></data>
   <data name="Mode09DataType04" xml:space="preserve"><value>04 CALID</value></data>
   <data name="Mode09DataType06" xml:space="preserve"><value>06 CVN</value></data>
+  <data name="Mode09DataType08" xml:space="preserve"><value>08 compteurs IPT essence</value></data>
   <data name="Mode09DataType0A" xml:space="preserve"><value>0A nom ECU</value></data>
+  <data name="Mode09DataType0B" xml:space="preserve"><value>0B compteurs IPT diesel</value></data>
+  <data name="Mode09DataType0D" xml:space="preserve"><value>0D identifiant de suivi</value></data>
+  <data name="Mode09DataType0F" xml:space="preserve"><value>0F identifiant de suivi</value></data>
 </root>

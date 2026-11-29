@@ -177,9 +177,10 @@ SAE J1979 Mode 01/02 — physical ECU PID availability evidence:
 
 SAE J1979 Mode 09 — physical data, selected ECU:
   --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json NEW.json
-    One J2534 physical ECU, InfoType 02/04/06/0A only, first prove its own advertised support bitmap, then read one value. No service 04 or 08 writes.
+    One J2534 physical ECU, InfoTypes 02/04/06/08/0A/0B/0D/0F, first prove the selected ECU's own bitmap, then read one record.
+    IPT 08/0B records preserve integer counters and numerator/denominator; no monitor-completion verdict or service 04/08 write.
   --inspect-j1979-mode09-data 0906 49060101234567 NEW.json
-    Offline replay of complete VIN, CALID, CVN or ECU-name application payloads. No driver, no inferred vehicle identity.
+    Offline replay of complete VIN, CALID, CVN, ECU name, IPT counters or tracking-identifier application payloads. No driver, no inferred vehicle identity.
     Both records retain exact request/response bytes; the physical report embeds its support-page evidence.
 
 SAE J1979 Mode 09 — independently review physical data:

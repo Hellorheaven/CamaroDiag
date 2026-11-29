@@ -82,7 +82,11 @@ internal sealed partial class BridgeDesktopForm
             J1979RecipeText("Mode09DataType02"),
             J1979RecipeText("Mode09DataType04"),
             J1979RecipeText("Mode09DataType06"),
-            J1979RecipeText("Mode09DataType0A")
+            J1979RecipeText("Mode09DataType08"),
+            J1979RecipeText("Mode09DataType0A"),
+            J1979RecipeText("Mode09DataType0B"),
+            J1979RecipeText("Mode09DataType0D"),
+            J1979RecipeText("Mode09DataType0F")
         });
         functionalMode09DataType.SelectedIndex = 0;
         extraRecipes.Controls.Add(functionalRunMode09);

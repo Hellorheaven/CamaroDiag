@@ -295,5 +295,9 @@
   <data name="Mode09DataType02" xml:space="preserve"><value>02 VIN</value></data>
   <data name="Mode09DataType04" xml:space="preserve"><value>04 CALID</value></data>
   <data name="Mode09DataType06" xml:space="preserve"><value>06 CVN</value></data>
+  <data name="Mode09DataType08" xml:space="preserve"><value>08 Spark IPT counters</value></data>
   <data name="Mode09DataType0A" xml:space="preserve"><value>0A ECU name</value></data>
+  <data name="Mode09DataType0B" xml:space="preserve"><value>0B Diesel IPT counters</value></data>
+  <data name="Mode09DataType0D" xml:space="preserve"><value>0D Tracking ID</value></data>
+  <data name="Mode09DataType0F" xml:space="preserve"><value>0F Tracking ID</value></data>
 </root>
