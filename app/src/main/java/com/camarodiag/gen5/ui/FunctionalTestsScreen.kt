@@ -85,6 +85,7 @@ fun FunctionalTestsScreen(
 ) {
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
+    var showDetailedTests by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("") }
     var tester by remember { mutableStateOf("") }
     var ecu by remember { mutableStateOf("") }
@@ -193,6 +194,44 @@ fun FunctionalTestsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.functional_tests_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.functional_tests_readonly), style = MaterialTheme.typography.bodySmall)
+                // Keep the safe, one-tap workflow above every expert control.
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = onRunAll, enabled = !state.running, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.functional_tests_run))
+                        }
+                        if (state.running) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                CircularProgressIndicator(modifier = Modifier.height(22.dp))
+                                OutlinedButton(onClick = onStop) {
+                                    Text(stringResource(R.string.functional_tests_stop))
+                                }
+                            }
+                        }
+                        if (state.checks.isNotEmpty()) {
+                            Text(
+                                stringResource(R.string.functional_tests_summary, passed, failed, untested),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        if (state.canExport && !state.running) {
+                            OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.functional_tests_export))
+                            }
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { showDetailedTests = !showDetailedTests },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(
+                        if (showDetailedTests) R.string.functional_tests_hide_details
+                        else R.string.functional_tests_show_details
+                    ))
+                }
+                if (showDetailedTests) {
                 Box {
                     OutlinedButton(onClick = { expanded = true }, enabled = !state.running, modifier = Modifier.fillMaxWidth()) {
                         Text(selected.title)
@@ -345,6 +384,7 @@ fun FunctionalTestsScreen(
                         }
                     },enabled=legacyReady,modifier=Modifier.fillMaxWidth()) { Text(stringResource(R.string.functional_evap_run)) }
                 }
+                }
                 state.legacyRead?.let { LegacyReadReportContent(it) }
                 state.legacyTarget?.let { Text(stringResource(if (it.clear) R.string.functional_clear_run else R.string.functional_evap_run)) }
                 state.legacyResult?.reason?.let { Text(it,style=MaterialTheme.typography.bodySmall) }
@@ -353,21 +393,6 @@ fun FunctionalTestsScreen(
                 state.evapResult?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (state.clearCampaign) Text(stringResource(R.string.functional_clear_run))
                 state.clearResult?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = onRunAll, enabled = !state.running) {
-                        Text(stringResource(R.string.functional_tests_run))
-                    }
-                    if (state.running) {
-                        OutlinedButton(onClick = onStop) {
-                            Text(stringResource(R.string.functional_tests_stop))
-                        }
-                        CircularProgressIndicator(modifier = Modifier.height(22.dp))
-                    } else {
-                        OutlinedButton(onClick = onExport, enabled = state.canExport) {
-                            Text(stringResource(R.string.functional_tests_export))
-                        }
-                    }
-                }
                 state.context?.let { evidence ->
                     Text(stringResource(R.string.vehicle_vin) + ": " +
                         evidence.selectedVin.ifBlank { stringResource(R.string.obd_not_available) },
@@ -392,9 +417,6 @@ fun FunctionalTestsScreen(
                         }
                         J1979NativeScalarPanel(native,!state.running&&state.canExport,fr,onExportNativeScalar)
                     }
-                }
-                if (state.checks.isNotEmpty()) {
-                    Text(stringResource(R.string.functional_tests_summary, passed, failed, untested))
                 }
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

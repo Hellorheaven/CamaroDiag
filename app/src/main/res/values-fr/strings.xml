@@ -47,6 +47,8 @@
     <string name="tab_functional_tests">Tests fonctionnels</string>
     <string name="functional_tests_title">Tests fonctionnels — calculateurs et OBD</string>
     <string name="functional_tests_readonly">Lance les contrôles de lecture seule possibles sur l’interface physique connectée. Les autres interfaces et les calculateurs non vérifiés restent NON TESTÉS. Aucun effacement, actionneur ou flash.</string>
+    <string name="functional_tests_show_details">Tests individuels et outils avancés</string>
+    <string name="functional_tests_hide_details">Masquer les tests individuels et outils avancés</string>
     <string name="functional_tests_run">Tout lancer</string>
     <string name="functional_tests_stop">Arrêter</string>
     <string name="functional_tests_export">Exporter JSON</string>

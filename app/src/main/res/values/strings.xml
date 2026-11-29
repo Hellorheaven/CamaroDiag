@@ -47,6 +47,8 @@
     <string name="tab_functional_tests">Functional tests</string>
     <string name="functional_tests_title">Functional tests — ECUs and OBD</string>
     <string name="functional_tests_readonly">Run all available read-only checks on the currently connected physical adapter. Other connectors and unverified ECUs are listed as NOT TESTED. No erase, actuation or flashing.</string>
+    <string name="functional_tests_show_details">Individual tests and advanced tools</string>
+    <string name="functional_tests_hide_details">Hide individual tests and advanced tools</string>
     <string name="functional_tests_run">Run all</string>
     <string name="functional_tests_stop">Stop</string>
     <string name="functional_tests_export">Export JSON</string>
