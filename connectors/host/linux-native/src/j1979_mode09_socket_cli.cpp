@@ -195,7 +195,7 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
         throw std::runtime_error("ELM transcript reservation or readback failed");
     if(cancelled||!trace.preserved(bytes(transcript)))return 2;
     if(!output.persist(bytes(report))||!trace.preserved(bytes(transcript))||
-       !output.preserved(bytes(report))||cancelled)
+       !output.preserved(bytes(report))||!trace.finish()||!output.finish()||cancelled)
         throw std::runtime_error("ELM evidence publication could not be verified");
     std::cout<<"Read-only ELM CAN report and raw transcript saved. No vehicle identity or physical qualification.\n";
     return 0;
@@ -264,7 +264,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 captured,o.tx,o.rx,o.baud,o.interface);
             j1979_isotp_close(&link.value);
             validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
                 std::cerr<<"Mode 06 physical monitor report requires a new JSON file\n";
                 return 2;
             }
@@ -279,7 +279,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             const auto report=cd::j1979::mode06::socket_inventory_report(capture,o.tx,o.rx,o.baud,o.interface);
             j1979_isotp_close(&link.value);
             validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report)))return 2;
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
             std::cout<<"Mode 06 inventory saved; no monitor verdict.\n";return 0;
         }
         if(o.readData){
@@ -292,7 +292,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             const auto report=socket_data_report(data,o.tx,o.rx,o.baud,o.interface);
             j1979_isotp_close(&link.value);
             validate_report(o,report);
-            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
                 std::cerr<<"Physical Mode 09 data needs a new verified JSON file\n";return 2;
             }
             std::cout<<"Mode 09 InfoType "<<static_cast<unsigned>(o.infoType)
@@ -308,7 +308,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         const auto report=socket_report(pages,o.tx,o.rx,o.baud,o.interface);
         j1979_isotp_close(&link.value);
         validate_report(o,report);
-        if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
+        if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled){
             std::cerr<<"Mode 09 evidence must be saved to a new verified file\n";return 2;
         }
         std::cout<<"Mode 09 pages: "<<pages.pages.size()

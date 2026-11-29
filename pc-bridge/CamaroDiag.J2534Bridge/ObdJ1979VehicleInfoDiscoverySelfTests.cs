@@ -288,11 +288,11 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 !proof.GetProperty("physical_vehicle_verified").GetBoolean(),
                 "Offline review binds the original bytes without claiming ECU authenticity.");
         }
-        var folder = Directory.CreateTempSubdirectory("j1979-mode09-review-");
+        var reviewFolder = Directory.CreateTempSubdirectory("j1979-mode09-review-");
         try
         {
-            var input = Path.Combine(folder.FullName, "observed.json");
-            var output = Path.Combine(folder.FullName, "review.json");
+            var input = Path.Combine(reviewFolder.FullName, "observed.json");
+            var output = Path.Combine(reviewFolder.FullName, "review.json");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input, evidence);
             Check(ObdJ1979Mode09EvidenceReview.Run(
                 [ObdJ1979Mode09EvidenceReview.Command, input, output]) == 0 &&
@@ -343,7 +343,7 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 ObdJ1979Mode09EvidenceReview.Review(
                     System.Text.Encoding.UTF8.GetBytes(extraProperty)),
                 "Unexpected fields cannot silently influence a strict cross-host schema.");
-            var mixedOutput = Path.Combine(folder.FullName, "mixed.json");
+            var mixedOutput = Path.Combine(reviewFolder.FullName, "mixed.json");
             Check(ObdJ1979Mode09EvidenceReview.Run(
                 [ObdJ1979Mode09EvidenceReview.Command, input, mixedOutput,
                     "--j2534-standard"]) == 2 && !File.Exists(mixedOutput),
@@ -351,7 +351,7 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
         }
         finally
         {
-            folder.Delete(recursive: true);
+            reviewFolder.Delete(recursive: true);
         }
         var forged = found with {
             Exchanges = Array.AsReadOnly(new[] {

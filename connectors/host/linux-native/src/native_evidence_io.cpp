@@ -157,11 +157,19 @@ bool ReservedOutput::persist(std::span<const unsigned char> bytes)noexcept{
     attempted_=true;
     return write_exact(file_,bytes)&&fsync(file_)==0&&preserved(bytes)&&fsync(directory_)==0;
 }
+bool ReservedOutput::finish()noexcept{
+    if(file_<0||directory_<0)return false;
+    const int file=std::exchange(file_,-1);
+    const int directory=std::exchange(directory_,-1);
+    const bool fileClosed=close(file)==0;
+    const bool directoryClosed=close(directory)==0;
+    return attempted_&&fileClosed&&directoryClosed;
+}
 bool create_new(const char* path,std::span<const unsigned char> bytes)noexcept{
     if(!path||!*path||bytes.empty()||bytes.size()>static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))return false;
     try{
         ReservedOutput destination(path);
-        return destination.persist(bytes);
+        return destination.persist(bytes)&&destination.finish();
     }catch(...){return false;}
 }
 }

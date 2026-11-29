@@ -97,11 +97,6 @@ int main(){
         ++sends;
         if(req[1]==0){tick+=10;response={0x49,0,4,0,0,0};}
         else{tick=1500;response={0x49,6,1,1,0x23,0x45,0x67};}
-        sends=0;tick=100;active=true;failed=false;
-    auto exchangeDeadline=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned limit)->int{
-        ++sends;
-        if(req[1]==0){response={0x49,0,4,0,0,0};tick+=1;}
-        else{response={0x49,6,1,1,0x23,0x45,0x67};tick+=limit;}
         return 0;
     };
     try{(void)discover_and_read_data(exchangeDeadline,current,clock,10000,6);}
@@ -151,5 +146,10 @@ int main(){
     try{(void)discover_and_read_data(unbounded,current,clock,1000,6);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==2);
-    return 0;
+    sends=0;tick=100;active=true;failed=false;
+    auto exchangeDeadline=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned limit)->int{
+        ++sends;
+        if(req[1]==0){response={0x49,0,4,0,0,0};tick+=1;}
+        else{response={0x49,6,1,1,0x23,0x45,0x67};tick+=limit;}
+        return 0;
 }

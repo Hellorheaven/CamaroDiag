@@ -37,6 +37,8 @@ public:
     bool empty()const noexcept;
     bool persist(std::span<const unsigned char>) noexcept;
     bool preserved(std::span<const unsigned char>)const noexcept;
+    // Explicit close reports delayed descriptor errors; never retry close.
+    bool finish() noexcept;
 };
 // Exclusive private destination, file and parent fsync, exact readback.
 // Preserve a partial output on failure rather than unlinking a name which
