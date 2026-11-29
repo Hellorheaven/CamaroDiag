@@ -275,7 +275,7 @@ internal object J1979NetworkCampaign {
                                 stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             }
                             if(status in setOf("RAW", "PASSED") && request.size==2 &&
-                                u(request[0])==9 && u(request[1]) in setOf(2, 4, 6, 10)) {
+                                u(request[0])==9 && u(request[1]) in setOf(2, 4, 6, 8, 10, 11, 13, 15)) {
                                 mode09Data = response?.let {
                                     ObdJ1979Mode09Data.decode(command, it)
                                 }

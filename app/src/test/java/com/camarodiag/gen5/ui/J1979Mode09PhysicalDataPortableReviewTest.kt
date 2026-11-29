@@ -67,6 +67,36 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         assertFalse(output.getBoolean("permits_programming"))
     }
 
+    @Test fun replaysExtendedIptAndRejectsCounterForgery(){
+        val counters=ByteArray(35)
+        counters[0]=0x49; counters[1]=8; counters[2]=16
+        counters[4]=10; counters[6]=20; counters[8]=3; counters[10]=6
+        val record=counters.joinToString("") { "%02X".format(it.toInt() and 255) }
+        val base=evidence()
+        base.put("info_type",8).put("request_hex","0908")
+            .put("response_hex",record)
+            .put("values",JSONArray(listOf(
+                "general_denominator=10","ignition_cycles=20","catalyst-bank-1=3/6",
+                "catalyst-bank-2=0/0","oxygen-sensor-bank-1=0/0",
+                "oxygen-sensor-bank-2=0/0","egr-vvt=0/0",
+                "secondary-air=0/0","evap=0/0"
+            )))
+        base.getJSONObject("availability")
+            .put("supported_info_types",JSONArray(listOf(2,4,8)))
+            .getJSONArray("exchanges").getJSONObject(0)
+            .put("response_hex","490051000000")
+        val proof=replay(base)
+        assertEquals(8,proof.infoType)
+        assertEquals(9,proof.values.size)
+        assertEquals("catalyst-bank-1=3/6",proof.values[2])
+        reject(JSONObject(base.toString()).put("values",
+            JSONArray(listOf("MONITOR_PASSED"))))
+        val wrong=JSONObject(base.toString())
+        wrong.getJSONObject("availability").put("supported_info_types",
+            JSONArray(listOf(2,4)))
+        reject(wrong)
+    }
+
     @Test fun rejectsForgeryAndCrossEcuScope(){
         reject(evidence().put("info_type",4))
         reject(evidence().put("values",JSONArray(listOf("INVENTED"))))

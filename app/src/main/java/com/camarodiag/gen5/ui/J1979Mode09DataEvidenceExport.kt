@@ -22,7 +22,7 @@ internal object J1979Mode09DataEvidenceExport {
         adapter: String,
         infoType: Int
     ): JSONObject? {
-        if (infoType !in setOf(2, 4, 6, 10)) return null
+        if (infoType !in setOf(2, 4, 6, 8, 10, 11, 13, 15)) return null
         val support = J1979Mode09CanEvidenceExport.encode(report, ecu, adapter)
             ?: return null
         val supportReplay = try {

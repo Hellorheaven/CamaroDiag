@@ -61,6 +61,42 @@ class J1979Mode09DataEvidenceExportTest {
         assertEquals(2, other.getInt("info_type"))
     }
 
+    @Test fun exportsExtendedIptWithIndependentEcuLocalSupport() {
+        val spark=ByteArray(35)
+        spark[0]=0x49; spark[1]=0x08; spark[2]=16
+        spark[4]=10; spark[6]=20; spark[8]=3; spark[10]=6
+        val raw=spark.joinToString("") { "%02X".format(it.toInt() and 255) }
+        val old=ecu()
+        val extended=old.copy(steps=old.steps.map { step ->
+            if(step.requestHex=="0900")step.copy(responseHex="490051000001")
+            else step
+        }+record("0908",raw,"RAW"))
+        val report=report(extended)
+        val json=requireNotNull(J1979Mode09DataEvidenceExport.encode(
+            report,extended,"ELM327_LOCAL",8))
+        assertEquals(8,json.getInt("info_type"))
+        assertEquals("general_denominator=10",json.getJSONArray("values").getString(0))
+        assertEquals("catalyst-bank-1=3/6",json.getJSONArray("values").getString(2))
+        val independent=J1979Mode09PhysicalDataPortableReview.review(
+            (json.toString()+"\n").toByteArray(Charsets.UTF_8))
+        assertEquals(8,independent.infoType)
+        assertEquals(2,independent.availabilityPages)
+        assertEquals(2024L,independent.responseCanId)
+        assertEquals(json.getJSONArray("values").getString(2),independent.values[2])
+        val unadvertised=extended.copy(steps=extended.steps.map { step ->
+            if(step.requestHex=="0900")step.copy(responseHex="490050000001")
+            else step
+        })
+        assertNull(J1979Mode09DataEvidenceExport.encode(
+            report(unadvertised),unadvertised,"ELM327_LOCAL",8))
+        val tampered=extended.copy(steps=extended.steps.map { step ->
+            if(step.requestHex=="0908")step.copy(mode09Data=
+                step.mode09Data?.copy(values=listOf("MONITOR_PASSED"))) else step
+        })
+        assertNull(J1979Mode09DataEvidenceExport.encode(
+            report(tampered),tampered,"ELM327_LOCAL",8))
+    }
+
     @Test fun refusesUnadvertisedAndUncorrelatedData() {
         val e=ecu()
         assertNull(J1979Mode09DataEvidenceExport.encode(report(e), e, "ELM", 6))

@@ -39,7 +39,7 @@ class ObdJ1979Mode09DataTest {
             "090B", response(11, ByteArray(36), 18)))
         assertEquals(10, diesel.values.size)
         assertEquals("fuel-system=0/0", diesel.values.last())
-        val tracking = response(13, ByteArray(3) +
+        val tracking = response(13, ByteArray(2) +
             "MODULE-BUILD-01".encodeToByteArray())
         assertEquals(listOf("MODULE-BUILD-01"),
             ObdJ1979Mode09Data.decode("090D", tracking)?.values)
