@@ -1349,4 +1349,6 @@
     <string name="j1979_pid_review_consistent">Mode %1$d: %2$d pages, %3$d advertised PIDs</string>
     <string name="j1979_pid_review_frame">Freeze frame number: %1$d</string>
     <string name="j1979_pid_can_export">Export Mode %1$d PID inventory — ECU %2$s</string>
+    <string name="j1979_mode08_review_consistent">Mode 08 inventory verified offline: %1$d pages, %2$d supported tests (no actuation).</string>
+    <string name="j1979_mode08_can_export">Export Mode 08 support inventory — ECU %1$s</string>
 </resources>

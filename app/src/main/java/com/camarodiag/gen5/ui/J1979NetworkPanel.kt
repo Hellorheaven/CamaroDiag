@@ -226,7 +226,8 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             }
         }
         portablePidReview?.let { review ->
-            Text(stringResource(R.string.j1979_pid_review_consistent,review.mode,review.pages,review.supported.size),fontSize=11.sp)
+            Text(if(review.mode==8)stringResource(R.string.j1979_mode08_review_consistent,review.pages,review.supported.size)
+                else stringResource(R.string.j1979_pid_review_consistent,review.mode,review.pages,review.supported.size),fontSize=11.sp)
             review.frame?.let { Text(stringResource(R.string.j1979_pid_review_frame,it),fontSize=11.sp) }
             Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
             OutlinedButton(onClick={
@@ -310,7 +311,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     }
                 }
                 if(captureContext!=null) {
-                    for(mode in listOf(1,2)){
+                    for(mode in listOf(1,2,8)){
                         val pidEvidence=remember(r,ecu,captureContext.adapterName,mode){
                             J1979PidPortableEvidence.export(r,ecu,captureContext.adapterName,mode)
                         }
@@ -321,7 +322,8 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                                 canReportFailed=false
                                 saveCanReport.launch("CamaroDiag_PID_Mode%02X_ECU_%X.json".format(Locale.ROOT,mode,ecu.responseId))
                             },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
-                                Text(stringResource(R.string.j1979_pid_can_export,mode,id(ecu.responseId)))
+                                Text(if(mode==8)stringResource(R.string.j1979_mode08_can_export,id(ecu.responseId))
+                                    else stringResource(R.string.j1979_pid_can_export,mode,id(ecu.responseId)))
                             }
                         }
                     }

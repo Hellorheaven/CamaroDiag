@@ -34,6 +34,32 @@ class J1979PidPortableEvidenceTest {
         assertEquals(proof.supported,review(fixture().put("source","J2534_PHYSICAL_CAN_LINK").put("adapter","J2534")).supported)
         assertEquals(proof.supported,review(fixture().put("source","ELM327_PHYSICAL_CAN_LINK").put("adapter","ELM327:profile=6")).supported)
     }
+    private fun controlFixture()=fixture().apply {
+        put("schema",J1979PidPortableEvidence.MODE08_SOURCE)
+        put("mode",8)
+        put("freeze_frame",JSONObject.NULL)
+        remove("supported_pids")
+        put("supported_tests",JSONArray(listOf(1,34)))
+        put("exchanges",JSONArray()
+            .put(JSONObject().put("page_base",0).put("request_hex","0800").put("response_hex","480080000001"))
+            .put(JSONObject().put("page_base",32).put("request_hex","0820").put("response_hex","482040000000")))
+    }
+    @Test fun mode08ReviewsOnlyControlIdentifiersNotContinuationPages(){
+        val proof=review(controlFixture())
+        assertEquals(8,proof.mode)
+        assertNull(proof.frame)
+        assertEquals(listOf(1,34),proof.supported)
+        val json=JSONObject(proof.json)
+        assertEquals(J1979PidPortableEvidence.MODE08_REVIEW,json.getString("schema"))
+        assertFalse(json.has("supported_pids"))
+        assertFalse(json.getBoolean("permits_programming"))
+        reject(controlFixture().put("supported_tests",JSONArray(listOf(1,32,34))))
+        reject(controlFixture().put("freeze_frame",0))
+        val unsafe=controlFixture()
+        unsafe.getJSONArray("exchanges").getJSONObject(0).put("request_hex","0801")
+        reject(unsafe)
+        reject(controlFixture().put("schema",J1979PidPortableEvidence.SOURCE_SCHEMA))
+    }
     @Test fun refusesForgedSelectorsSourcesAndInventory(){
         reject(fixture().put("freeze_frame",8))
         reject(fixture().put("mode",1))
