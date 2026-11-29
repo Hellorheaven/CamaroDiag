@@ -184,8 +184,29 @@ internal object J1979NetworkCampaign {
         val plan=requested.copy(selectedResponseIds=requested.selectedResponseIds.toList())
         require(plan.valid)
         val start=clock()
-        fun elapsed()=(clock()-start).coerceAtLeast(0)
-        fun remaining()=plan.budgetMs-elapsed()
+        var previousTick=start
+        var clockRegressed=false
+        // A decreasing or overflowing clock cannot reset a diagnostic budget.
+        // Fail closed instead of treating the new elapsed interval as zero.
+        fun elapsed():Long {
+            val tick=clock()
+            if(tick<previousTick){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            previousTick=tick
+            val delta=tick-start
+            if(delta<0L){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            return delta
+        }
+        fun remaining():Long {
+            val used=elapsed()
+            return if(clockRegressed || used>=plan.budgetMs)0 else plan.budgetMs-used
+        }
+        fun budgetReason()=if(clockRegressed)"CLOCK_REGRESSED"else "BUDGET_EXHAUSTED"
         suspend fun guard(){
             currentCoroutineContext().ensureActive()
             requireCurrent()
@@ -199,7 +220,7 @@ internal object J1979NetworkCampaign {
             val reply=discover(minOf(5000,remaining().coerceAtLeast(1)))
             guard()
             discovery=decodeDiscovery(plan,reply)
-            if(remaining()<=0)discovery=discovery.copy(completed=false,stopReason="BUDGET_EXHAUSTED")
+            if(remaining()<=0)discovery=discovery.copy(completed=false,stopReason=budgetReason())
             stop=discovery.stopReason
             if(stop==null&&!plan.selectedResponseIds.all { it in discovery.eligibleResponseIds })
                 stop="SELECTED_RESPONDER_UNVERIFIED"
@@ -219,9 +240,11 @@ internal object J1979NetworkCampaign {
             suspend fun read(request:ByteArray):J1979CampaignSemantics.Step?{
                 if(stop!=null)return null
                 guard()
-                if(remaining()<=0){stop="BUDGET_EXHAUSTED";return null}
+                if(remaining()<=0){stop=budgetReason();return null}
                 check(allowed(request))
-                val begun=clock()
+                val begun=elapsed()
+                val allowance=remaining()
+                if(allowance<=0){stop=budgetReason();return null}
                 val command=hex(request)
                 var reply:J1979LiveRecorder.Reply?=null
                 var response:String?=null
@@ -232,10 +255,10 @@ internal object J1979NetworkCampaign {
                 var status="NOT_TESTED"
                 var detail:String?=null
                 try {
-                    reply=exchange(target,request,minOf(2500,remaining()))
+                    reply=exchange(target,request,minOf(2500L,allowance))
                     response=reply.payload?.let(::hex)
                     guard()
-                    if(remaining()<=0){stop="BUDGET_EXHAUSTED";detail="LATE_RESPONSE"}
+                    if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
                     else if(response==null){status="TIMEOUT";detail="NO_DATA"}
                     else {
                         evidence=J1979CampaignSemantics.decodePositive(command,response)
@@ -301,8 +324,18 @@ internal object J1979NetworkCampaign {
                     }
                 }catch(_:CancellationException){status="NOT_TESTED";stop="CANCELLED";detail=stop;evidence=null;extended=null;multi=null;mode09Data=null}
                 catch(e:Exception){status="FAILED";stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.javaClass.simpleName;evidence=null;extended=null;multi=null;mode09Data=null}
+                val duration=(elapsed()-begun).coerceAtLeast(0)
+                if(clockRegressed){
+                    stop="CLOCK_REGRESSED"
+                    status="FAILED"
+                    detail=stop
+                    evidence=null
+                    extended=null
+                    multi=null
+                    mode09Data=null
+                }
                 steps+=J1979NetworkStep(command,response,reply?.raw,status,detail,
-                    (clock()-begun).coerceAtLeast(0),evidence,extended,multi,mode09Data)
+                    duration,evidence,extended,multi,mode09Data)
                 return evidence?.takeIf { status=="PASSED" }
             }
             suspend fun inventory(mode:Int,cached:J1979CampaignSemantics.Step?=null,members:Boolean=true){
@@ -328,7 +361,7 @@ internal object J1979NetworkCampaign {
             }
             try {
                 guard()
-                if(remaining()<=0)stop="BUDGET_EXHAUSTED"
+                if(remaining()<=0)stop=budgetReason()
                 else {
                     open(target,remaining())
                     val initial=read(byteArrayOf(1,0))
@@ -358,6 +391,8 @@ internal object J1979NetworkCampaign {
                 if(stop==null)"PASSED"else if(stop=="CANCELLED"||steps.isEmpty())"NOT_TESTED"else "FAILED",
                 stop,stop==null,steps.toList(),inventories.toList())
         }
-        return J1979NetworkReport(plan,discovery,reports,stop==null,stop,elapsed())
+        val total=elapsed()
+        if(clockRegressed && stop==null)stop="CLOCK_REGRESSED"
+        return J1979NetworkReport(plan,discovery,reports,stop==null,stop,total)
     }
 }

@@ -133,6 +133,57 @@ class J1979NetworkCampaignTest {
         assertFalse(result.ecus.first().steps.last { it.requestHex=="0904" }.status=="PASSED")
     }
 
+    @Test fun clockRegressionAfterDiscoveryPreventsOpeningAnyEcu()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        var clock=100L
+        var opened=0
+        val report=J1979NetworkCampaign.run(scoped,
+            { clock=99L; reply(two) },
+            {_,_-> opened++ },
+            {_,_,_-> error("Clock regression must prevent all ECU requests") },
+            {},clock={ clock })
+        assertFalse(report.completed)
+        assertEquals("CLOCK_REGRESSED",report.stopReason)
+        assertEquals(0,opened)
+        assertEquals("NOT_TESTED",report.ecus.single().status)
+        assertTrue(report.ecus.single().steps.isEmpty())
+    }
+
+    @Test fun clockRegressionDuringEcuOpenPreventsFirstPhysicalRequest()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        var clock=100L
+        var opened=0
+        var sent=0
+        val report=J1979NetworkCampaign.run(scoped,
+            { reply(two) },
+            {_,_-> opened++;clock=98L },
+            {_,_,_-> sent++;error("No physical request after a clock reset") },
+            {},clock={ clock })
+        assertEquals(1,opened)
+        assertEquals(0,sent)
+        assertFalse(report.completed)
+        assertEquals("CLOCK_REGRESSED",report.stopReason)
+        assertTrue(report.ecus.single().steps.isEmpty())
+    }
+
+    @Test fun latePhysicalResponseCannotBecomeQualifiedEvidence()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8),budgetMs=1000)
+        var clock=100L
+        var sent=0
+        val report=J1979NetworkCampaign.run(scoped,{reply(two)},
+            {_,_->},
+            {_,request,_->
+                sent++
+                clock=1200L
+                J1979LiveRecorder.Reply(bytes("410008000000"),"410008000000")
+            },{},clock={clock})
+        assertFalse(report.completed)
+        assertEquals("BUDGET_EXHAUSTED",report.stopReason)
+        assertEquals(1,sent)
+        assertTrue(report.ecus.single().steps.none { it.status=="PASSED" })
+        assertTrue(report.ecus.single().steps.first().detail=="LATE_RESPONSE")
+    }
+
     @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
         fun step(request:String,response:String)=J1979NetworkStep(
             request,response,null,"PASSED",null,0,null)
