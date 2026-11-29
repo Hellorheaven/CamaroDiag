@@ -231,6 +231,37 @@ int main(void) {
     live["finished_at_utc"]=cd::json::Value{std::string("2026-11-28T10:00:00.2000000+00:00")};
     const auto live_proof=verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,cd::json::Value{live},report_digest);
     assert(live_proof.at("declared_live_credential_authenticated").boolean()&&!live_proof.at("credential_independently_verified").boolean());
+    auto failed=live;
+    failed["capture_integrity_verified"]=cd::json::Value{false};
+    failed["summary"]=cd::json::Value{};
+    failed["result"]=cd::json::Value{};
+    failed["error"]=cd::json::Value{std::string("CU/3 cancellation after retained receipt")};
+    failed["client_proof_sent"]=cd::json::Value{false};
+    failed["cancelled"]=cd::json::Value{true};
+    failed["observed_vin"]=cd::json::Value{};
+    const auto failed_proof=verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,
+        cd::json::Value{failed},report_digest);
+    assert(failed_proof.at("consistent").boolean()&&!failed_proof.at("verified").boolean());
+    assert(!failed_proof.at("execution_completed").boolean());
+    assert(failed_proof.at("replayed").at("summary").at("completed").boolean());
+    auto require_failed_rejected=[&](const auto& input){
+        bool rejected=false;
+        try{(void)verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,
+            cd::json::Value{input},report_digest);}
+        catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    };
+    failed["summary"]=complete_portable.at("summary");
+    require_failed_rejected(failed); // Host cannot claim a replay summary it marked invalid.
+    failed["summary"]=cd::json::Value{};
+    failed["result"]=complete_portable.at("result");
+    require_failed_rejected(failed);
+    failed["result"]=cd::json::Value{};
+    failed["capture_integrity_verified"]=cd::json::Value{true};
+    require_failed_rejected(failed); // Client proof not sent.
+    failed["capture_integrity_verified"]=cd::json::Value{false};
+    failed["source"]=cd::json::Value{std::string("OFFLINE_CL1")};
+    require_failed_rejected(failed); // Offline never discards a valid terminal.
     live["finished_at_utc"]=cd::json::Value{std::string("2026-11-28T10:00:00.010Z")};
     bool complete_refused=false;
     try{(void)verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,cd::json::Value{live},report_digest);}
