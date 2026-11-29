@@ -59,11 +59,11 @@ jobs:
             test -s "$source/firmware.elf"
             cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-0.1.0-firmware.bin"
           done
-          sha256sum dist/*.bin > dist/SHA256SUMS.txt
+          (cd dist && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
           printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
           (cd dist && zip -q CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip *bin SHA256SUMS.txt FLASHING-INSTRUCTIONS.md BUILD-INFO.txt)
-          sha256sum dist/CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip > dist/BUNDLE-SHA256.txt
+          (cd dist && sha256sum CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip > BUNDLE-SHA256.txt)
           (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt)
       - name: Retain downloadable build artifacts
         uses: actions/upload-artifact@v4
