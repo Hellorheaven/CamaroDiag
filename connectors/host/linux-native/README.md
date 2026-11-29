@@ -764,3 +764,21 @@ camarodiag-native compare-legacy-live --recording first.llr --recording second.l
 ```
 
 Compare 2 à 16 acquisitions numériques originales de même VIN, protocole et source documentée. Un journal et sa capture reconstruite ne constituent pas deux acquisitions. Les canaux manquants restent nuls et les moyennes ne sont comparées que si leurs échelles sont compatibles. Les acquisitions ne sont pas synchronisées temporellement ; aucun verdict mécanique n'est calculé. Codes : 0 identités recontrôlées et recettes complètes, 7 acquisition incomplète, 2 identité non recontrôlée ou erreur. / Compare 2–16 original numeric recordings for the same declared VIN, protocol and response source. Duplicate recovered captures are rejected. Missing channels remain null, only comparable scales produce a mean range. No time alignment, diagnostic verdict or physical provenance.
+
+
+### Rapports CL/1 portables complets et interrompus / Portable full and interrupted CL/1 reports
+
+Les deux ponts exposent les mêmes arguments, indépendamment de la connexion ECU. Remplacer le nom de l'exécutable par `CamaroDiag.J2534Bridge.exe` sous Windows.
+
+```sh
+camarodiag-native --inspect-j1979-live-portable live.cl "$VIN" inspected.json
+camarodiag-native --verify-j1979-live-portable live.cl "$VIN" inspected.json proof.json
+camarodiag-native --inspect-j1979-live-portable-prefix interrupted.cl "$VIN" partial.json
+camarodiag-native --verify-j1979-live-portable-prefix interrupted.cl "$VIN" partial.json prefix-proof.json
+camarodiag-native --compare-j1979-cl1-scalar --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin "$VIN" --output comparison.json
+camarodiag-native --verify-j1979-cl1-scalar-comparison --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin "$VIN" --comparison comparison.json --output comparison-proof.json
+```
+
+Android propose ces inspections et vérifications depuis la recette SAE J1979, avec sélection SAF et VIN indépendant. Les rapports intégraux portables comprennent les observations, échantillons, inventaire et compteurs du terminal. La vérification du rapport intégral exige un terminal valide et une déclaration d'intégrité positive. Elle accepte les métadonnées historiques documentées mais ne certifie pas les déclarations d'authentification CU/3. Les préfixes n'admettent pas de terminal valide ; le dernier enregistrement incomplet n'est pas interprété. Codes 0 (campagne complète), 7 (preuve cohérente, campagne incomplète) et 2 (refus). Les commandes Linux historiques de résumé restent disponibles.
+
+Android exposes the operations from the SAE J1979 recipe with SAF file selection and independent VIN. Portable full reports retain every observation, sample, inventory and terminal counter. Full report verification requires a valid terminal and a positive integrity declaration. Historical host metadata is checked without authenticating the CU/3 credential. Prefix reports exclude complete terminals; the torn tail is not replayed. No output overwrites an existing file. Legacy Linux summary commands remain available. Exit 0: complete; 7: consistent incomplete; 2: rejected. The synthetic regressions were authored; cross-host build and physical acceptance remain to be performed.

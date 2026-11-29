@@ -26,6 +26,13 @@ Usage:
   CamaroDiag.J2534Bridge.exe --export-j1979-live-native-values-csv live.cl DOCUMENTED_VIN values.csv
   CamaroDiag.J2534Bridge.exe --verify-j1979-live-native-projection live.cl DOCUMENTED_VIN scalar.json [proof.json]
   CamaroDiag.J2534Bridge.exe --inspect-j1979-live-prefix interrupted.cl DOCUMENTED_VIN partial.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-portable live.cl DOCUMENTED_VIN inspected.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-live-portable live.cl DOCUMENTED_VIN inspected.json proof.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-portable-prefix interrupted.cl DOCUMENTED_VIN partial.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-live-portable-prefix interrupted.cl DOCUMENTED_VIN partial.json prefix-proof.json
+  CamaroDiag.J2534Bridge.exe --compare-j1979-cl1-scalar --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --output comparison.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-cl1-scalar-comparison --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --comparison comparison.json --output comparison-proof.json
+  Portable inspection: output paths must not exist; exit 0 means complete, 7 incomplete with consistent evidence, 2 rejection. No physical or credential authentication by offline replay.
   CamaroDiag.J2534Bridge.exe --j1979-freeze --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --frame 00 --frame 01 --pid 0C --confirm-physical-channel --output freeze.json
   CamaroDiag.J2534Bridge.exe --j1979-live --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --pid 05 --pid 0C --cycles 30 --interval-ms 1000 --confirm-physical-channel --output live.json --csv live.csv
   CamaroDiag.J2534Bridge.exe --j1979-legacy-live --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --pid 05 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-live.json --csv legacy-live.csv

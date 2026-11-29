@@ -159,6 +159,8 @@ internal static class J1979LiveNativeCli
 
     internal static J1979LiveNative.Report Inspect(string source,string vin,string destination,Func<bool>? current=null,bool portable=false)
     {
+        if(portable&&(File.GetAttributes(source)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)
+            throw new InvalidDataException("Regular original CL/1 source required");
         if(!J1979LiveNative.ValidVin(vin)||Path.GetFullPath(source).Equals(Path.GetFullPath(destination),StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Independent VIN and distinct new output required");
         if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
