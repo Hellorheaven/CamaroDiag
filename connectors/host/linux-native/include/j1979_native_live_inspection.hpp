@@ -25,6 +25,12 @@ std::string native_live_csv(const NativeLiveProjection&);
 // promoted to a configuration merely because a matching PID was selected.
 NativeLiveProjection project_cl1_live(std::span<const std::uint8_t> capture,
     Pair pair,std::string_view expected_vin);
+// Portable full terminal CL/1 receipt; negative terminal is still valid evidence.
+// Host authentication declarations in saved live reports are never replayed credentials.
+json::Value portable_cl1_complete(std::span<const std::uint8_t>,std::string_view independent_vin,
+    std::string_view capture_digest);
+json::Value verify_portable_cl1_complete(std::span<const std::uint8_t>,std::string_view independent_vin,
+    std::string_view capture_digest,const json::Value& saved,std::string_view report_digest);
 // Portable interrupted CL/1 receipt: same observation schema as Kotlin and C#.
 json::Value portable_cl1_prefix(std::span<const std::uint8_t>,std::string_view independent_vin,
     std::string_view capture_digest);

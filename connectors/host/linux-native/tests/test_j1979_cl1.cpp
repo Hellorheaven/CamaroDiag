@@ -216,6 +216,29 @@ int main(void) {
     rejects_comparison([&]{(void)compare_cl1_scalar(duplicate,{0x7e0,0x7e8},vin,false);});
     auto wrong=originals;wrong[1]=wrong[1].first(wrong[1].size()-1);
     rejects_comparison([&]{(void)compare_cl1_scalar(wrong,{0x7e0,0x7e8},vin,false);});
+    const auto complete_portable=portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest);
+    const auto& summary=complete_portable.at("summary");
+    assert(summary.at("completed").boolean()&&summary.at("raw").unsigned_integer()==4);
+    assert(complete_portable.at("result").at("observations").array().size()==7);
+    const auto complete_proof=verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,
+        cd::json::parse(cd::json::serialize(complete_portable)),report_digest);
+    assert(complete_proof.at("verified").boolean()&&complete_proof.at("execution_completed").boolean());
+    auto live=complete_portable.object();live["source"]=cd::json::Value{std::string("LIVE_USB_CU3")};
+    live["device_credential_authenticated"]=cd::json::Value{true};
+    live["client_proof_sent"]=cd::json::Value{true};live["cancelled"]=cd::json::Value{false};
+    live["observed_vin"]=cd::json::Value{std::string(vin)};
+    live["started_at_utc"]=cd::json::Value{std::string("2026-11-28T10:00:00.100Z")};
+    live["finished_at_utc"]=cd::json::Value{std::string("2026-11-28T10:00:00.2000000+00:00")};
+    const auto live_proof=verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,cd::json::Value{live},report_digest);
+    assert(live_proof.at("declared_live_credential_authenticated").boolean()&&!live_proof.at("credential_independently_verified").boolean());
+    live["finished_at_utc"]=cd::json::Value{std::string("2026-11-28T10:00:00.010Z")};
+    bool complete_refused=false;
+    try{(void)verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,cd::json::Value{live},report_digest);}
+    catch(const std::invalid_argument&){complete_refused=true;}assert(complete_refused);
+    auto partial_terminal=complete(Case::timeout);
+    const auto partial_portable=portable_cl1_complete({partial_terminal.bytes,partial_terminal.used},vin,capture_digest);
+    assert(partial_portable.at("capture_integrity_verified").boolean()&&!partial_portable.at("summary").at("completed").boolean());
+    assert(partial_portable.at("summary").at("stop_reason").string()=="SELECTED_RAW_PID_NO_RESPONSE");
     const auto cross_csv=export_cl1_raw_csv({cross.bytes,cross.used},vin);
     assert(cross_csv.source_completed&&cross_csv.samples==4);
     const std::string tail=std::string(",7E0,7E8,")+vin+",true\r\n";

@@ -2,6 +2,7 @@
 #include "cl1.h"
 #include "j1979_native_report_detail.hpp"
 #include <algorithm>
+#include <chrono>
 #include <array>
 #include <stdexcept>
 #include <string>
@@ -112,6 +113,46 @@ Value portable_observation(Bytes body){
         {"response_hex",response.empty()?Value{}:text(hex(response))}});
 }
 }
+namespace {
+struct PortableRows { Value profile;Array observations,samples; };
+PortableRows portable_rows(Bytes capture,const cl1_result& replay,bool terminal){
+    Array observations,samples,pids;
+    observations.reserve(replay.steps);samples.reserve(replay.samples);
+    for(unsigned i=0;i<replay.plan.pid_count;++i)pids.push_back(number(replay.plan.pids[i]));
+    require(replay.last_complete_offset<=capture.size(),"Invalid complete record boundary");
+    const auto complete=capture.first(replay.last_complete_offset);
+    std::size_t count=0;
+    bool saw_terminal=false;
+    for(std::size_t at=0;at<complete.size();){
+        require(complete.size()-at>=12,"Truncated complete CL/1 record");
+        const auto h=complete.subspan(at,8);
+        const auto size=u16(h,6);
+        require(size<=complete.size()-at-12,"CL/1 record exceeds complete boundary");
+        if(h[3]==2){
+            const auto body=complete.subspan(at+8,size);
+            auto row=portable_observation(body);
+            if(body[0]==4&&body[2]==1)
+                samples.push_back(object({{"cycle",row.at("cycle")},{"pid",row.at("pid")},
+                    {"elapsed_ms",row.at("elapsed_ms")},{"status",row.at("status")},
+                    {"response_hex",row.at("response_hex")}}));
+            observations.push_back(std::move(row));
+        }else if(h[3]==3){
+            require(terminal&&!saw_terminal&&at+size+12==complete.size(),"Unexpected portable terminal");
+            saw_terminal=true;
+        }else require(h[3]==1&&count==0,"Unexpected portable CL/1 record");
+        at+=size+12;++count;
+    }
+    require(saw_terminal==terminal&&count==replay.records&&observations.size()==replay.steps&&
+        samples.size()==replay.samples,"Portable CL/1 evidence counters differ from replay");
+    return {object({{"request_can_id",text(address(replay.plan.tx))},
+        {"response_can_id",text(address(replay.plan.rx))},{"extended",boolean(replay.plan.extended)},
+        {"expected_vin",text(replay.plan.vin)},{"selected_pids",Value{std::move(pids)}},
+        {"requested_cycles",number(replay.plan.cycles)},{"interval_ms",number(replay.plan.interval_ms)},
+        {"budget_ms",number(replay.plan.budget_ms)},{"raw_only",boolean(true)}}),
+        std::move(observations),std::move(samples)};
+}
+}
+
 json::Value portable_cl1_prefix(Bytes capture,std::string_view independent_vin,std::string_view digest){
     require(digest_valid(digest),"Independent CL/1 digest required");
     const std::string vin(independent_vin);
@@ -122,46 +163,18 @@ json::Value portable_cl1_prefix(Bytes capture,std::string_view independent_vin,s
         throw std::invalid_argument(failure.data());
     require(replay.prefix_integrity_verified&&!replay.terminal_present&&!replay.capture_integrity_verified&&
         !replay.completed&&replay.last_complete_offset<=capture.size(),"Interrupted CL/1 required");
-    Array observations,samples,pids;
-    observations.reserve(replay.steps);
-    samples.reserve(replay.samples);
-    for(unsigned i=0;i<replay.plan.pid_count;++i)pids.push_back(number(replay.plan.pids[i]));
-    const auto complete=capture.first(replay.last_complete_offset);
-    std::size_t count=0;
-    for(std::size_t at=0;at<complete.size();){
-        require(complete.size()-at>=12,"Invalid complete prefix offset");
-        const auto h=complete.subspan(at,8);
-        const auto size=u16(h,6);
-        require(size<=complete.size()-at-12,"Prefix record exceeds complete boundary");
-        if(h[3]==2){
-            const auto body=complete.subspan(at+8,size);
-            auto row=portable_observation(body);
-            if(body[0]==4&&body[2]==1){
-                samples.push_back(object({{"cycle",row.at("cycle")},{"pid",row.at("pid")},
-                    {"elapsed_ms",row.at("elapsed_ms")},{"status",row.at("status")},
-                    {"response_hex",row.at("response_hex")}}));
-            }
-            observations.push_back(std::move(row));
-        }else require(h[3]==1&&count==0,"Unexpected record in prefix");
-        at+=size+12;++count;
-    }
-    require(count==replay.records&&observations.size()==replay.steps&&samples.size()==replay.samples,
-        "Portable prefix counters differ from native replay");
+    auto rows=portable_rows(capture,replay,false);
     return object({
         {"schema",text("camarodiag-j1979-native-live-prefix-v1")},
         {"protocol",text("SAE-J1979")},{"source",text("OFFLINE_CL1_PREFIX")},
-        {"profile",object({{"request_can_id",text(address(replay.plan.tx))},
-            {"response_can_id",text(address(replay.plan.rx))},{"extended",boolean(replay.plan.extended)},
-            {"expected_vin",text(vin)},{"selected_pids",Value{std::move(pids)}},
-            {"requested_cycles",number(replay.plan.cycles)},{"interval_ms",number(replay.plan.interval_ms)},
-            {"budget_ms",number(replay.plan.budget_ms)},{"raw_only",boolean(true)}})},
+        {"profile",std::move(rows.profile)},
         {"initial_identity_verified_in_prefix",boolean(replay.initial_vin)},
         {"final_identity_observed_in_prefix",boolean(replay.final_vin)},
         {"complete_observations",number(replay.steps)},{"last_elapsed_ms",number(replay.duration_ms)},
         {"raw_bytes",number(replay.raw_bytes)},{"completed_cycles_in_prefix",number(replay.completed_cycles)},
         {"raw_samples_in_prefix",number(replay.raw_samples)},{"negative_samples_in_prefix",number(replay.negative_samples)},
         {"timeout_samples_in_prefix",number(replay.timeout_samples)},
-        {"observations",Value{std::move(observations)}},{"samples",Value{std::move(samples)}},
+        {"observations",Value{std::move(rows.observations)}},{"samples",Value{std::move(rows.samples)}},
         {"prefix_integrity_verified",boolean(true)},{"capture_integrity_verified",boolean(false)},
         {"execution_completed",boolean(false)},{"terminal_present",boolean(false)},
         {"expected_vin_independently_supplied",boolean(true)},{"complete_records",number(replay.records)},
@@ -186,6 +199,144 @@ json::Value verify_portable_cl1_prefix(Bytes capture,std::string_view vin,std::s
         {"report_sha256",text(report_digest)},{"complete_records",expected.at("complete_records")},
         {"discarded_tail_bytes",expected.at("discarded_tail_bytes")}});
 }
+
+namespace {
+Value portable_stop(unsigned code){
+    constexpr std::array<std::string_view,12> stops{"","INVALID_SCOPE","BUDGET_EXHAUSTED","CONTEXT_CHANGED",
+        "TRANSPORT_ERROR","VIN_UNVERIFIED","VIN_MISMATCH","SELECTED_PID_NOT_VERIFIED",
+        "SELECTED_RAW_PID_NO_RESPONSE","SINK_STOPPED","INVALID_SEQUENCE","EVIDENCE_LIMIT"};
+    require(code<stops.size(),"Invalid portable CL/1 stop code");
+    return code?text(stops[code]):Value{};
+}
+bool metadata_text(const Value& value,std::size_t max){
+    const auto& s=value.string();
+    return !s.empty()&&s.size()<=max&&std::none_of(s.begin(),s.end(),[](unsigned char c){
+        return c<32||c==127;
+    });
+}
+// Normalize declared UTC timestamps without treating them as recorded ECU time.
+// Both ISO forms emitted by the historical Python/Kotlin and C# hosts are accepted.
+std::pair<std::chrono::sys_seconds,std::uint32_t> metadata_utc(const Value& value){
+    const auto& s=value.string();
+    require(s.size()>=20&&s.size()<=64&&s[4]=='-'&&s[7]=='-'&&s[10]=='T'&&s[13]==':'&&s[16]==':',
+        "Invalid CL/1 declared UTC time");
+    auto digits=[&](std::size_t pos,std::size_t len){
+        unsigned n=0;
+        require(pos+len<=s.size(),"Incomplete UTC field");
+        for(std::size_t i=pos;i<pos+len;++i){
+            require(s[i]>='0'&&s[i]<='9',"Nondecimal UTC field");
+            n=n*10+static_cast<unsigned>(s[i]-'0');
+        }
+        return n;
+    };
+    const std::chrono::year_month_day day{std::chrono::year(static_cast<int>(digits(0,4))),
+        std::chrono::month(digits(5,2)),std::chrono::day(digits(8,2))};
+    const auto hours=digits(11,2),minutes=digits(14,2),seconds=digits(17,2);
+    require(day.ok()&&int(day.year())>=1&&hours<24&&minutes<60&&seconds<60,"Invalid declared UTC calendar time");
+    std::size_t at=19;
+    std::uint32_t fractional=0;
+    if(s[at]=='.'){
+        ++at;std::size_t count=0;
+        while(at<s.size()&&s[at]>='0'&&s[at]<='9'){
+            require(count<9,"Too many declared UTC fractional digits");
+            fractional=fractional*10+static_cast<unsigned>(s[at++]-'0');++count;
+        }
+        require(count>0,"Missing fractional seconds");
+        for(;count<9;++count)fractional*=10;
+    }
+    require(s.substr(at)=="Z"||s.substr(at)=="+00:00","UTC declaration required");
+    return {std::chrono::sys_days(day)+std::chrono::hours(hours)+std::chrono::minutes(minutes)+
+        std::chrono::seconds(seconds),fractional};
+}
+}
+json::Value portable_cl1_complete(Bytes capture,std::string_view independent_vin,std::string_view digest){
+    require(digest_valid(digest),"Independent CL/1 digest required");
+    const std::string vin(independent_vin);
+    require(vin.size()==17&&vin.find('\0')==std::string::npos,"Independent CL/1 VIN required");
+    cl1_result replay{};std::array<char,256> failure{};
+    if(cl1_inspect_complete(capture.data(),capture.size(),vin.c_str(),&replay,failure.data(),failure.size())!=0)
+        throw std::invalid_argument(failure.data());
+    require(replay.capture_integrity_verified&&replay.terminal_present&&replay.last_complete_offset==capture.size(),
+        "Valid complete terminal CL/1 required");
+    auto rows=portable_rows(capture,replay,true);
+    Array advertised,per_pid;
+    for(unsigned pid=1;pid<256;++pid)if(replay.advertised[pid])advertised.push_back(number(pid));
+    for(unsigned i=0;i<replay.plan.pid_count;++i)
+        per_pid.push_back(object({{"pid",number(replay.plan.pids[i])},{"count",number(replay.raw_per_pid[i])}}));
+    auto summary=object({{"stop_reason",portable_stop(replay.stop)},{"completed",boolean(replay.completed)},
+        {"initial_identity_verified",boolean(replay.initial_vin)},{"final_identity_verified",boolean(replay.final_vin)},
+        {"inventory_complete",boolean(replay.inventory_complete)},{"completed_cycles",number(replay.completed_cycles)},
+        {"steps",number(replay.steps)},{"samples",number(replay.samples)},{"raw",number(replay.raw_samples)},
+        {"negative",number(replay.negative_samples)},{"timeout",number(replay.timeout_samples)},
+        {"duration_ms",number(replay.duration_ms)},{"raw_bytes",number(replay.raw_bytes)},
+        {"advertised_pids",Value{std::move(advertised)}},{"raw_per_pid",Value{std::move(per_pid)}}});
+    auto result=object({{"schema",text("camarodiag-j1979-live-inspection-v1")},{"verified",boolean(true)},
+        {"raw_only",boolean(true)},{"declared_vin",text(vin)},
+        {"channel",object({{"kind",text("can")},{"tx",number(replay.plan.tx)},{"rx",number(replay.plan.rx)}})},
+        {"completed",boolean(replay.completed)},{"final_identity_verified",boolean(replay.final_vin)},
+        {"samples",Value{std::move(rows.samples)}},{"observations",Value{std::move(rows.observations)}},
+        {"physical_vehicle_verified",boolean(false)},{"authenticated",boolean(false)}});
+    return object({{"schema",text("camarodiag-functional-j1979-native-live-v1")},
+        {"protocol",text("SAE-J1979")},{"source",text("OFFLINE_CL1")},{"profile",std::move(rows.profile)},
+        {"capture_integrity_verified",boolean(true)},{"device_credential_authenticated",boolean(false)},
+        {"hardware_provenance_verified",boolean(false)},{"evidence_authenticated",boolean(false)},
+        {"physical_vehicle_verified",boolean(false)},{"permits_programming",boolean(false)},
+        {"observations_received",number(replay.steps)},{"summary",std::move(summary)},
+        {"result",std::move(result)},{"error",Value{}},{"capture_sha256",text(digest)}});
+}
+json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std::string_view capture_digest,
+    const json::Value& saved,std::string_view report_digest){
+    require(digest_valid(report_digest)&&report_digest!=capture_digest,"Distinct full report digest required");
+    const auto expected=portable_cl1_complete(capture,vin,capture_digest);
+    auto candidate=saved.object();
+    detail::no_claims(saved);
+    const auto& source=saved.at("source").string();
+    const bool live=source=="LIVE_USB_CU3";
+    require(live||source=="OFFLINE_CL1","Unknown CL/1 report source");
+    const bool declared=saved.at("device_credential_authenticated").boolean();
+    auto optional_flag=[&](std::string_view key,bool required){
+        const auto* v=saved.find(key);
+        require(v||!required,"Missing live declaration");
+        return v&&v->boolean();
+    };
+    const bool sent=optional_flag("client_proof_sent",live),cancelled=optional_flag("cancelled",live);
+    // This path is deliberately limited to reports claiming a verified terminal;
+    // host failures or unverified reports must not gain an integrity assertion.
+    require(!cancelled&&(live?(declared&&sent):(!declared&&!sent)),"Inconsistent live credential declaration");
+    require(saved.at("capture_integrity_verified").boolean()&&saved.at("error").null(),
+        "Unverified host report is not a portable complete receipt");
+    for(auto key:{"version","declared_connector","declared_ecu"})
+        if(const auto* value=saved.find(key))require(metadata_text(*value,1024),"Invalid declared CL/1 metadata");
+    if(const auto* v=saved.find("connection_generation"))
+        require(v->unsigned_integer()>0&&v->unsigned_integer()<=0x7fffffffffffffffull,"Invalid connection generation");
+    if(const auto* v=saved.find("host_elapsed_ms"))
+        require(v->unsigned_integer()<=0x7fffffffffffffffull,"Invalid host duration");
+    if(const auto* v=saved.find("raw_capture_name"))
+        require(v->null()||metadata_text(*v,1024),"Invalid capture filename declaration");
+    if(const auto* v=saved.find("observed_vin")){
+        const auto observed=expected.at("summary").at("initial_identity_verified").boolean()?text(vin):Value{};
+        require(detail::compare(*v,observed),"Observed VIN declaration differs from replay");
+    }
+    const auto* start=saved.find("started_at_utc");const auto* finish=saved.find("finished_at_utc");
+    if(start)(void)metadata_utc(*start);
+    if(finish)(void)metadata_utc(*finish);
+    if(start&&finish)require(metadata_utc(*start)<=metadata_utc(*finish),"Declared UTC timestamps reversed");
+    for(auto key:{"client_proof_sent","cancelled","host_elapsed_ms","raw_capture_name","version","declared_connector",
+        "declared_ecu","connection_generation","started_at_utc","finished_at_utc","observed_vin"})candidate.erase(key);
+    candidate["source"]=text("OFFLINE_CL1");
+    candidate["device_credential_authenticated"]=boolean(false);
+    require(detail::compare(Value{std::move(candidate)},expected),"Complete CL/1 report differs from original replay");
+    return object({{"schema",text("camarodiag-j1979-native-live-verification-v1")},
+        {"consistent",boolean(true)},{"verified",boolean(true)},
+        {"execution_completed",expected.at("summary").at("completed")},
+        {"capture_sha256",text(capture_digest)},{"report_sha256",text(report_digest)},
+        {"expected_vin_independently_supplied",boolean(true)},
+        {"declared_live_credential_authenticated",boolean(live&&declared)},
+        {"credential_independently_verified",boolean(false)},{"physical_vehicle_verified",boolean(false)},
+        {"hardware_provenance_verified",boolean(false)},{"permits_programming",boolean(false)},
+        {"replayed",expected}});
+}
+
 Cl1RawCsv export_cl1_raw_csv(Bytes capture,std::string_view expected_vin){
     const std::string vin(expected_vin);
     require(vin.size()==17&&vin.find('\0')==std::string::npos,"Independent CL/1 VIN required");
