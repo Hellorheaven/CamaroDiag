@@ -1,0 +1,159 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>
+/// Independent offline replay of a previously written physical SAE J1979
+/// Mode 09 availability report. The digest binds review to the exact input
+/// bytes; neither a digest nor a coherent ECU response authenticates the ECU.
+/// No adapter is enumerated and no transmit operation is possible here.
+/// </summary>
+internal static class ObdJ1979Mode09EvidenceReview
+{
+    internal const string Command = "--verify-j1979-mode09-report";
+    internal const string Schema = "camarodiag-j1979-mode09-evidence-review-v1";
+    private const int MaxEvidenceBytes = 64 * 1024;
+
+    private static InvalidDataException Invalid(string detail) =>
+        new("Invalid SAE J1979 Mode 09 evidence: " + detail);
+
+    internal static byte[] Review(ReadOnlySpan<byte> source)
+    {
+        if (source.Length is < 2 or > MaxEvidenceBytes)
+            throw Invalid("file size");
+
+        try
+        {
+            using var document = JsonDocument.Parse(source.ToArray(), new JsonDocumentOptions
+            {
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow,
+                MaxDepth = 16
+            });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object ||
+                root.GetProperty("schema").GetString() !=
+                    ObdJ1979VehicleInfoDiscoveryReport.Schema ||
+                root.GetProperty("protocol").GetString() != "SAE-J1979" ||
+                root.GetProperty("transport").GetString() != "ISO-15765-4-CLASSIC-CAN" ||
+                root.GetProperty("source").GetString() != "J2534_PHYSICAL_CAN_LINK" ||
+                root.GetProperty("result").GetString() != "OBSERVED_SUPPORT_PAGES" ||
+                root.GetProperty("physical_vehicle_verified").GetBoolean() ||
+                root.GetProperty("ecu_identity_verified").GetBoolean() ||
+                root.GetProperty("permits_programming").GetBoolean() ||
+                root.GetProperty("writes_executed").GetBoolean() ||
+                root.GetProperty("vin_observed").ValueKind != JsonValueKind.Null)
+                throw Invalid("schema, source, or unsupported physical qualification");
+
+            var baud = root.GetProperty("requested_baud").GetUInt32();
+            var tx = root.GetProperty("ecu_tx_can_id").GetUInt32();
+            var rx = root.GetProperty("ecu_rx_can_id").GetUInt32();
+            var adapter = root.GetProperty("adapter").GetString();
+            if (baud is not (250000 or 500000) ||
+                tx > 0x1FFF_FFFF || rx > 0x1FFF_FFFF || tx == rx ||
+                (tx > 0x7FF) != (rx > 0x7FF) ||
+                string.IsNullOrWhiteSpace(adapter) || adapter.Length > 256)
+                throw Invalid("ECU CAN address, adapter, or bitrate");
+
+            var exchanges = root.GetProperty("exchanges");
+            var listed = root.GetProperty("supported_info_types");
+            var count = root.GetProperty("page_count").GetInt32();
+            if (count is < 1 or > 8 ||
+                exchanges.ValueKind != JsonValueKind.Array ||
+                listed.ValueKind != JsonValueKind.Array ||
+                exchanges.GetArrayLength() != count ||
+                listed.GetArrayLength() > 256)
+                throw Invalid("page count or inventory bounds");
+
+            var reconstructed = new List<byte>(256);
+            for (var i = 0; i < count; i++)
+            {
+                var entry = exchanges[i];
+                var baseInfoType = checked((byte)(i * 0x20));
+                var request = ObdJ1979VehicleInfo.BuildSupportedPageRequest(baseInfoType);
+                if (entry.GetProperty("page_base").GetInt32() != baseInfoType ||
+                    entry.GetProperty("request_hex").GetString() !=
+                        Convert.ToHexString(request))
+                    throw Invalid("page order or transmitted request");
+
+                var hex = entry.GetProperty("response_hex").GetString();
+                if (hex is null || hex.Length != 12)
+                    throw Invalid("response length");
+                byte[] response;
+                try { response = Convert.FromHexString(hex); }
+                catch (FormatException) { throw Invalid("response hexadecimal encoding"); }
+
+                var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
+                if (i + 1 < count && !page.HasNextPage ||
+                    i + 1 == count && page.HasNextPage && i < 7)
+                    throw Invalid("truncated or surplus continuation page");
+                reconstructed.AddRange(page.InfoTypes);
+            }
+            if (reconstructed.Count != listed.GetArrayLength())
+                throw Invalid("InfoType count differs from raw responses");
+            for (var i = 0; i < reconstructed.Count; i++)
+            {
+                if (listed[i].GetInt32() != reconstructed[i])
+                    throw Invalid("InfoTypes differ from raw responses");
+            }
+
+            var review = new
+            {
+                schema = Schema,
+                protocol = "SAE-J1979",
+                source_schema = ObdJ1979VehicleInfoDiscoveryReport.Schema,
+                source_sha256 = Convert.ToHexString(SHA256.HashData(source)),
+                result = "CONSISTENT_OFFLINE",
+                page_count = count,
+                info_type_count = reconstructed.Count,
+                supported_info_types = reconstructed.Select(value => (int)value).ToArray(),
+                physical_vehicle_verified = false,
+                ecu_identity_verified = false,
+                permits_programming = false,
+                authenticity_verified = false
+            };
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(review);
+            if (bytes.Length > MaxEvidenceBytes)
+                throw Invalid("review output size");
+            return bytes;
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid Mode 09 JSON evidence", error);
+        }
+        catch (KeyNotFoundException error)
+        {
+            throw new InvalidDataException("Missing Mode 09 evidence property", error);
+        }
+        catch (InvalidOperationException error)
+        {
+            throw new InvalidDataException("Incorrect Mode 09 evidence field type", error);
+        }
+    }
+
+    internal static int Run(string[] args)
+    {
+        try
+        {
+            if (args.Length != 3 ||
+                !args[0].Equals(Command, StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(args[1]) || string.IsNullOrWhiteSpace(args[2]))
+                throw new ArgumentException(
+                    "Expected saved Mode 09 CAN report and a new offline review JSON path.");
+            var file = new FileInfo(args[1]);
+            if (file.Length is < 2 or > MaxEvidenceBytes)
+                throw Invalid("source exceeds the 64 KiB limit");
+            var source = File.ReadAllBytes(args[1]);
+            var review = Review(source);
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2], review);
+            return 0;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or
+            IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Console.Error.WriteLine("J1979 Mode 09 offline replay: " + error.Message);
+            return 2;
+        }
+    }
+}

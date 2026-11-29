@@ -152,6 +152,10 @@ Examples:
                               Explicit --expected-vin VIN required; no automatic fallback.
                               No OEM security bypass, flash recovery or vehicle tests.
 
+  --verify-j1979-mode09-report CAN_REPORT.json NEW_REVIEW.json
+    Offline replay of exact saved Mode 09 pages; SHA-256 binds the review to file bytes.
+    No adapter access, no ECU authentication or vehicle qualification.
+
 Use each option with the exact arguments described above. --help must be alone:
 mixing it with a programming command fails without contacting hardware.
 Raw UDS, flash and EEPROM operations are NOT enabled by this help.

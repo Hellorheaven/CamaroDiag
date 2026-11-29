@@ -163,6 +163,56 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence),
                 "Evidence file cannot be overwritten or silently replaced.");
         }
+        var reviewed = ObdJ1979Mode09EvidenceReview.Review(evidence);
+        using (var document = System.Text.Json.JsonDocument.Parse(reviewed))
+        {
+            var proof = document.RootElement;
+            Check(proof.GetProperty("result").GetString() == "CONSISTENT_OFFLINE" &&
+                proof.GetProperty("page_count").GetInt32() == 2 &&
+                proof.GetProperty("info_type_count").GetInt32() == 3 &&
+                proof.GetProperty("source_sha256").GetString() ==
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evidence)) &&
+                !proof.GetProperty("authenticity_verified").GetBoolean() &&
+                !proof.GetProperty("physical_vehicle_verified").GetBoolean(),
+                "Offline review binds the original bytes without claiming ECU authenticity.");
+        }
+        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-review-"))
+        {
+            var input = Path.Combine(folder.FullName, "observed.json");
+            var output = Path.Combine(folder.FullName, "review.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input, evidence);
+            Check(ObdJ1979Mode09EvidenceReview.Run(
+                [ObdJ1979Mode09EvidenceReview.Command, input, output]) == 0 &&
+                File.Exists(output), "Offline CLI replays saved evidence without a J2534 adapter.");
+            Check(ObdJ1979Mode09EvidenceReview.Run(
+                [ObdJ1979Mode09EvidenceReview.Command, input, output]) == 2,
+                "Existing offline replay cannot be overwritten.");
+            var corrupted = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("490080000001", "490040000001", StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(corrupted)),
+                "Tampering with raw response but not advertised InfoTypes is rejected.");
+            var fabricated = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("\\"physical_vehicle_verified\\":false",
+                    "\\"physical_vehicle_verified\\":true", StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(fabricated)),
+                "Unqualified source cannot claim a real-vehicle test.");
+            var missing = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("\\"response_hex\\":", "\\"not_the_response_hex\\":",
+                    StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(missing)),
+                "Missing physical TX/RX evidence is not accepted as success.");
+            var mixedOutput = Path.Combine(folder.FullName, "mixed.json");
+            Check(ObdJ1979Mode09EvidenceReview.Run(
+                [ObdJ1979Mode09EvidenceReview.Command, input, mixedOutput,
+                    "--j2534-standard"]) == 2 && !File.Exists(mixedOutput),
+                "A mixed verification/transmission command cannot access hardware.");
+        }
         var forged = found with {
             Exchanges = Array.AsReadOnly(new[] {
                 new ObdJ1979VehicleInfoDiscovery.Exchange(0, "0900", "490080000001"),

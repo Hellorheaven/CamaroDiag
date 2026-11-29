@@ -84,6 +84,14 @@ internal static class BridgeCommandLineHelpSelfTests
         Require(english.Contains("no hardware qualification", StringComparison.OrdinalIgnoreCase) &&
                 french.Contains("sans qualification matérielle", StringComparison.OrdinalIgnoreCase),
             "Mode 09 documentation does not claim vehicle validation.");
+        Require(english.Contains("--verify-j1979-mode09-report",
+                    StringComparison.Ordinal) &&
+                french.Contains("--verify-j1979-mode09-report",
+                    StringComparison.Ordinal),
+            "Mode 09 offline replay command documented in both languages.");
+        Require(english.Contains("SHA-256", StringComparison.Ordinal) &&
+                french.Contains("SHA-256", StringComparison.Ordinal),
+            "Offline review distinguishes byte-bound proof from ECU authentication.");
         Require(english.Contains("issue #115", StringComparison.Ordinal) &&
                 french.Contains("issue #115", StringComparison.Ordinal),
             "Windows/Linux CLI parity roadmap stays explicit");

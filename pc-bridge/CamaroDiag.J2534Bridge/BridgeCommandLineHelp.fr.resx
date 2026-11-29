@@ -154,6 +154,10 @@ Exemples :
                               --expected-vin VIN explicite ; aucun repli automatique.
                               Ni contournement OEM ni flash ou récupération qualifiés.
 
+  --verify-j1979-mode09-report RAPPORT_CAN.json NOUVELLE_REVUE.json
+    Rejeu indépendant des pages Mode 09 ; SHA-256 lie la revue aux octets du fichier.
+    Sans ouverture d'adaptateur, ni authentification ECU ou validation véhicule.
+
 Chaque commande nécessite ses paramètres exacts. Utiliser --help seul :
 une invocation mélangeant aide et programmation est refusée sans accès matériel.
 L'aide n'active ni flash, ni EEPROM, ni écriture UDS brute.

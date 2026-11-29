@@ -37,6 +37,11 @@ internal static class Program
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
 
+        // Independently verify an existing Mode 09 report entirely offline.
+        if (args.Contains(ObdJ1979Mode09EvidenceReview.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979Mode09EvidenceReview.Run(args);
+
         // Mode 09 bitmap inspection is offline and always wins over any driver path.
         if (args.Contains(ObdJ1979Mode09AvailabilityCli.Command,
                 StringComparer.OrdinalIgnoreCase))
