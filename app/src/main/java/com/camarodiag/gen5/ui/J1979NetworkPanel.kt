@@ -1,5 +1,7 @@
 package com.camarodiag.gen5.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Checkbox
@@ -8,6 +10,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
@@ -20,6 +28,76 @@ import java.util.Locale
 internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:VehicleProfile,
     epoch:Long,run:(J1979NetworkPlan,Long,VehicleProfile)->Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    var portableReview by remember(vehicle,epoch) {
+        mutableStateOf<J1979Mode09PortableReview.Review?>(null)
+    }
+    var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
+    var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
+    val writeReview = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { destination ->
+        val snapshot = portableReview
+        if (destination != null && snapshot != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        resolver.openOutputStream(destination, "w")?.use { stream ->
+                            stream.write(snapshot.json.toByteArray(Charsets.UTF_8))
+                            stream.flush()
+                        } ?: throw IOException("No review output stream")
+                    }
+                    reviewSaved = true
+                    reviewRejected = false
+                } catch (_: IOException) {
+                    reviewSaved = false
+                    reviewRejected = true
+                } catch (_: SecurityException) {
+                    reviewSaved = false
+                    reviewRejected = true
+                }
+            }
+        }
+    }
+    val chooseEvidence = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { source ->
+        if (source != null) {
+            scope.launch {
+                try {
+                    val bytes = withContext(Dispatchers.IO) {
+                        resolver.openInputStream(source)?.use { input ->
+                            val buffer = ByteArray(4096)
+                            val result = ByteArrayOutputStream()
+                            while (true) {
+                                val length = input.read(buffer)
+                                if (length < 0) break
+                                if (length == 0) continue
+                                require(result.size() + length <= 64 * 1024) {
+                                    "Mode 09 evidence size limit"
+                                }
+                                result.write(buffer, 0, length)
+                            }
+                            result.toByteArray()
+                        } ?: throw IOException("No evidence input stream")
+                    }
+                    portableReview = J1979Mode09PortableReview.review(bytes)
+                    reviewRejected = false
+                    reviewSaved = false
+                } catch (_: IllegalArgumentException) {
+                    portableReview = null
+                    reviewRejected = true
+                } catch (_: IOException) {
+                    portableReview = null
+                    reviewRejected = true
+                } catch (_: SecurityException) {
+                    portableReview = null
+                    reviewRejected = true
+                }
+            }
+        }
+    }
     var chosen by remember(protocol,vehicle,epoch) { mutableStateOf(setOf<Int>()) }
     var budget by remember { mutableStateOf("180") }
     var confirmed by remember(protocol,vehicle,epoch) { mutableStateOf(false) }
@@ -34,6 +112,32 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     }
     if(expanded){
         Text(stringResource(R.string.j1979_network_scope),fontSize=11.sp)
+        // Entirely offline import of Windows/Linux Mode 09 CAN evidence.
+        // No ELM, J2534, SocketCAN or diagnostic command is invoked.
+        OutlinedButton(
+            onClick = { chooseEvidence.launch(arrayOf("application/json","text/plain")) },
+            enabled = !state.running,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(R.string.j1979_mode09_import_review))
+        }
+        portableReview?.let { review ->
+            Text(stringResource(R.string.j1979_mode09_review_consistent,
+                review.pageCount, review.supportedInfoTypes.size),fontSize=11.sp)
+            Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
+            OutlinedButton(
+                onClick = {
+                    writeReview.launch("CamaroDiag_J1979_Mode09_Replay.json")
+                },
+                enabled = !state.running,modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.j1979_mode09_export_review))
+            }
+        }
+        if(reviewRejected)
+            Text(stringResource(R.string.j1979_mode09_review_rejected),fontSize=11.sp)
+        if(reviewSaved)
+            Text(stringResource(R.string.j1979_mode09_review_saved),fontSize=11.sp)
         OutlinedTextField(budget,{budget=it.take(3);confirmed=false},singleLine=true,
             label={Text(stringResource(R.string.j1979_live_budget))},enabled=!state.running,modifier=Modifier.fillMaxWidth())
         Row(verticalAlignment=Alignment.CenterVertically){
