@@ -766,6 +766,14 @@ camarodiag-native compare-legacy-live --recording first.llr --recording second.l
 Compare 2 à 16 acquisitions numériques originales de même VIN, protocole et source documentée. Un journal et sa capture reconstruite ne constituent pas deux acquisitions. Les canaux manquants restent nuls et les moyennes ne sont comparées que si leurs échelles sont compatibles. Les acquisitions ne sont pas synchronisées temporellement ; aucun verdict mécanique n'est calculé. Codes : 0 identités recontrôlées et recettes complètes, 7 acquisition incomplète, 2 identité non recontrôlée ou erreur. / Compare 2–16 original numeric recordings for the same declared VIN, protocol and response source. Duplicate recovered captures are rejected. Missing channels remain null, only comparable scales produce a mean range. No time alignment, diagnostic verdict or physical provenance.
 
 
+### Inventaire SAE J1979 Mode 06 CAN / Mode 06 MID availability
+
+```sh
+camarodiag-native --inspect-j1979-mode06-availability 0600 460080000001 availability.json
+```
+
+Le rapport JSON exporte les MID annoncés par une seule réponse déjà attribuée à un calculateur. Il ne démontre ni la provenance physique ni l'état des moniteurs. Pages MID 00, 20, ..., E0, écho exact et masque 32 bits validés. Code retour 0 = rapport créé ; 2 = réponse ou chemin refusé. / Decodes a four-byte MID bitmap already attributed to one selected ECU. No hardware provenance or monitor verdict is inferred; output must be a new file.
+
 ### Rapports CL/1 portables complets et interrompus / Portable full and interrupted CL/1 reports
 
 Les deux ponts exposent les mêmes arguments, indépendamment de la connexion ECU. Remplacer le nom de l'exécutable par `CamaroDiag.J2534Bridge.exe` sous Windows.

@@ -308,6 +308,13 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    Values mode06{{"request","0600"},{"response","460080000001"},{"output",proof}};
+    const auto availability=prepare(find("mode06-availability"),mode06);
+    assert((availability.args==std::vector<std::string>{"--inspect-j1979-mode06-availability",
+        "0600","460080000001",proof}));
+    assert(!availability.physical&&availability.confirmation.empty());
+    mode06["request"]="--confirm-physical-channel";
+    rejects([&]{(void)prepare(find("mode06-availability"),mode06);});
     auto portable_input=verify;portable_input.erase("report");
     auto portable_prefix=prepare(find("inspect-portable-cl1-prefix"),portable_input);
     assert((portable_prefix.args==std::vector<std::string>{"--inspect-j1979-live-portable-prefix",
