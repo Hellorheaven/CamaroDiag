@@ -1,6 +1,8 @@
 package com.camarodiag.connectors
 
 import java.util.Locale
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 
 /**
  * Separate engineering projection of an independently replayed CL/1 archive.
@@ -130,5 +132,89 @@ object J1979LiveScalarProjection {
             require(out.length<=40*1024*1024)
         }
         return out.toString().toByteArray(Charsets.UTF_8)
+    }
+}
+
+
+/** Compare verified original CL/1 recordings, not editable report values.
+ * Scalar definitions are intentionally context-free; missing values stay null.
+ * No temporal alignment, ECU authentication, or mechanical verdict is claimed. */
+object J1979ScalarComparison {
+    const val MAX_TOTAL_BYTES=64*1024*1024
+    data class Recording(val hash:String,val projection:J1979LiveScalarProjection.Projection)
+    data class Result(val vin:String,val tx:Int,val rx:Int,val extended:Boolean,val hashes:List<String>,
+        val allNumericComplete:Boolean,val document:Map<String,Any?>) {
+        fun report():Map<String,Any?> = document
+    }
+    fun validPair(tx:Int,rx:Int,extended:Boolean):Boolean =
+        if(extended) rx in 0x18DAF100..0x18DAF1EF&&rx and 255!=0xF1&&tx==(0x18DA00F1 or ((rx and 255) shl 8))
+        else rx in 0x7E8..0x7EF&&tx==rx-8
+
+    private fun sha(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(Locale.ROOT,it.toInt() and 255) }
+    private fun channel(c:J1979LiveScalarProjection.Channel):Map<String,Any?> = linkedMapOf(
+        "requested" to c.requested,"attempted" to c.attempted,"count" to c.count,"missing" to c.missing,
+        "minimum" to c.minimum,"maximum" to c.maximum,"mean" to c.mean,
+        "last_verified_value" to c.lastVerifiedValue,"last_verified_elapsed_ms" to c.lastVerifiedElapsedMs,
+        "outcomes" to c.outcomes.toSortedMap()
+    )
+    fun compare(originals:List<ByteArray>,vin:String,tx:Int,rx:Int,extended:Boolean,
+        current:()->Unit={}):Result {
+        require(CuWire.validVin(vin)&&validPair(tx,rx,extended)&&originals.size in 2..16)
+        var total=0
+        val hashes=HashSet<String>()
+        val recordings=ArrayList<Recording>()
+        for(original in originals) {
+            current()
+            require(original.isNotEmpty()&&original.size<=J1979LiveNativeReplay.MAX_CAPTURE&&original.size<=MAX_TOTAL_BYTES-total)
+            total+=original.size
+            val bytes=original.copyOf()
+            val hash=sha(bytes)
+            require(hashes.add(hash)) { "Duplicate original CL/1 capture" }
+            val replay=J1979LiveNativeReplay.decode(ByteArrayInputStream(bytes),null)
+            val profile=requireNotNull(replay.profile)
+            require(profile.tx==tx&&profile.rx==rx&&profile.extended==extended) { "CL/1 physical pair differs" }
+            val projected=J1979LiveScalarProjection.project(replay,vin)
+            recordings.add(Recording(hash,projected))
+        }
+        val indexed=recordings.map { run->run.projection.channels.associateBy { it.pid } }
+        val union=indexed.flatMap { it.keys }.toSortedSet()
+        val shared=union.filter { pid->indexed.all { it.containsKey(pid) } }
+        val identity=recordings.all { it.projection.identityRechecked }
+        val sourceComplete=recordings.all { it.projection.sourceCompleted }
+        val numericComplete=recordings.all { it.projection.numericProjectionComplete }
+        val comparison=union.map { pid->
+            current()
+            val selected=indexed.map { it[pid] }
+            val usable=selected.filterNotNull().filter { it.count>0 }
+            val definitions=usable.map { it.name to it.unit }.distinct()
+            val comparable=identity&&usable.size==recordings.size&&definitions.size==1
+            val means=if(comparable)usable.map { requireNotNull(it.mean) } else emptyList()
+            val range=if(comparable)means.maxOrNull()!!-means.minOrNull()!! else null
+            require(range==null||range.isFinite())
+            linkedMapOf<String,Any?>(
+                "pid" to pid,"name" to definitions.singleOrNull()?.first,"unit" to definitions.singleOrNull()?.second,
+                "recordings" to selected.map { it?.let(::channel) },
+                "recordings_with_numeric_values" to usable.size,
+                "comparable" to comparable,"mean_range" to range
+            )
+        }
+        val orderedHashes=recordings.map { it.hash }
+        val document=linkedMapOf<String,Any?>(
+            "schema" to "camarodiag-j1979-cl1-scalar-comparison-v1",
+            "vin" to vin,"tx" to tx,"rx" to rx,"extended" to extended,
+            "recordings" to recordings.map { r->linkedMapOf(
+                "capture_sha256" to r.hash,"original_capture_replayed" to true,
+                "identity_rechecked" to r.projection.identityRechecked,"source_completed" to r.projection.sourceCompleted,
+                "numeric_projection_complete" to r.projection.numericProjectionComplete,
+                "selected_pids" to r.projection.channels.map { it.pid }) },
+            "shared_pids" to shared,"channel_comparison" to comparison,
+            "all_identities_rechecked" to identity,"all_recordings_complete" to sourceComplete,
+            "all_numeric_complete" to numericComplete,"scope_independently_supplied" to true,
+            "time_aligned" to false,"diagnostic_verdict" to null,"physical_vehicle_verified" to false,
+            "authenticated" to false,"permits_programming" to false
+        )
+        current()
+        return Result(vin,tx,rx,extended,orderedHashes,numericComplete,document)
     }
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_compare_cl1_title">Compare CL/1 recordings</string>
+    <string name="j1979_compare_cl1_select">Select 2–4 original captures (%1$d selected)</string>
+    <string name="j1979_compare_cl1_tx">CAN request ID (hex)</string>
+    <string name="j1979_compare_cl1_rx">CAN response ID (hex)</string>
+    <string name="j1979_compare_cl1_extended">29-bit CAN identifiers</string>
+    <string name="j1979_compare_cl1_confirm">I confirm VIN %1$s and the selected CAN pair</string>
+    <string name="j1979_compare_cl1_run">Compare and export JSON</string>
+    <string name="j1979_compare_cl1_scope">Offline scalar comparison. Unknown values remain unavailable. No time alignment or vehicle diagnosis.</string>
+    <string name="j1979_compare_cl1_saved">Comparison saved. All requested scalar samples available.</string>
+    <string name="j1979_compare_cl1_partial">Comparison saved. Some measurements or identities remain unverified.</string>
+    <string name="j1979_compare_cl1_rejected">Comparison refused. Check original captures, VIN and CAN identifiers.</string>
+</resources>

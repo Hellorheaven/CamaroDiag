@@ -176,7 +176,11 @@ internal object J1979CatalogueJson {
         }
     }
 
-    fun encode(value: Any?): ByteArray {
+    fun encode(value: Any?): ByteArray = encodeValue(value,false)
+
+    /** Only measured reports may serialize finite engineering decimals. */
+    fun encodeReport(value:Any?):ByteArray=encodeValue(value,true)
+    private fun encodeValue(value:Any?,allowDecimal:Boolean):ByteArray {
         val out = StringBuilder()
         fun bounded() {
             require(out.length <= MAX_OUTPUT_CHARS) { "Projection size limit" }
@@ -208,6 +212,7 @@ internal object J1979CatalogueJson {
                 is Int -> out.append(node)
                 is Long -> out.append(node)
                 is BigInteger -> out.append(node.toString())
+                is Double -> { require(allowDecimal&&node.isFinite());out.append(node.toString()) }
                 is Map<*, *> -> {
                     out.append('{')
                     node.entries.forEachIndexed { i, entry ->

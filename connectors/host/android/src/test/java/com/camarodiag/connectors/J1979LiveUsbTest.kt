@@ -107,6 +107,20 @@ object J1979LiveUsbTest {
         check(projection.report()["physical_vehicle_verified"]==false)
         check(J1979LiveScalarProjection.csv(projection,"a".repeat(64)).toString(Charsets.UTF_8).contains("DOCUMENTED_SCALAR"))
         check(runCatching { J1979LiveScalarProjection.project(decoded,"1FA6P8TH0L5100000") }.isFailure)
+        val changedRows=bodies(profile)
+        changedRows[3][28]=0x52
+        changedRows[5][28]=0x53
+        val second=capture(changedRows)
+        val comparison=J1979ScalarComparison.compare(listOf(raw,second),VIN,0x7e0,0x7e8,false)
+        check(comparison.allNumericComplete&&comparison.hashes.distinct().size==2)
+        val channels=comparison.report()["channel_comparison"] as List<*>
+        val coolant=channels.first() as Map<*,*>
+        check(coolant["pid"]==5&&coolant["comparable"]==true&&coolant["mean_range"]==2.0)
+        check(comparison.report()["physical_vehicle_verified"]==false&&comparison.report()["time_aligned"]==false)
+        rejects { J1979ScalarComparison.compare(listOf(raw,raw.copyOf()),VIN,0x7e0,0x7e8,false) }
+        rejects { J1979ScalarComparison.compare(listOf(raw,second),VIN,0x7e1,0x7e9,false) }
+        rejects { J1979ScalarComparison.compare(listOf(raw,second),"1FA6P8TH0L5100000",0x7e0,0x7e8,false) }
+        rejects { J1979ScalarComparison.compare(listOf(raw,second.copyOf(second.size-1)),VIN,0x7e0,0x7e8,false) }
         val unverified=J1979LiveNativeReplay.Result(decoded.profile,decoded.observationsReceived,true,false,false,false,
             "OFFLINE_CL1",decoded.summary?.plus("final_identity_verified" to false),decoded.result,null,null)
         val partial=J1979LiveScalarProjection.project(unverified,VIN)

@@ -6975,6 +6975,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun compareFunctionalNativeScalar(requested:List<Uri>,tx:Int,rx:Int,extended:Boolean,
+        confirmedConnection:Long,confirmedVehicle:VehicleProfile) {
+        val captures=requested.toList()
+        val account=authenticatedAccountUid?:return
+        val generation=accountSessionGeneration
+        if(captures.size !in 2..4||captures.distinct().size!=captures.size||captures.any { it.scheme!="content" }||
+            !com.camarodiag.connectors.J1979ScalarComparison.validPair(tx,rx,extended)||
+            functionalCatalogueJob?.isActive==true||_functionalTestState.value.running||
+            confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
+            !J1979CatalogueProjection.validVin(confirmedVehicle.vin))return
+        fun current()=isCurrentAccountGeneration(generation)&&authenticatedAccountUid==account&&
+            currentLicenseLevel==LicenseLevel.OWNER&&confirmedConnection==connectionAttemptGeneration&&
+            confirmedVehicle==_vehicle.value&&!_functionalTestState.value.running
+        functionalCatalogueJob=viewModelScope.launch {
+            if(!confirmFunctionalTestOwner(account)||!current())return@launch
+            _connectionMessage.value=localizedContext.getString(R.string.j1979_catalogue_working)
+            try {
+                val (path,complete)=withContext(Dispatchers.IO) {
+                    val context=getApplication<Application>()
+                    val job=currentCoroutineContext()[Job]
+                    fun requireCurrent(){check(job?.isActive==true&&current())}
+                    val prepared=J1979ScalarComparisonFiles.prepare(context.contentResolver,captures,
+                        confirmedVehicle.vin,tx,rx,extended,::requireCurrent)
+                    val saved=CamaroDiagExportStorage.write(context,
+                        "CamaroDiag_SAE-J1979_CL1_COMPARISON_"+System.currentTimeMillis()+".json",
+                        "application/json",category=CamaroDiagExportStorage.Category.TESTS,
+                        beforePublish={
+                            requireCurrent()
+                            J1979ScalarComparisonFiles.revalidate(context.contentResolver,captures,prepared.hashes,::requireCurrent)
+                        },verifyStaged={input->PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)}) {
+                        stream->stream.write(prepared.bytes)
+                    }
+                    saved to prepared.complete
+                }
+                if(current())_connectionMessage.value=localizedContext.getString(
+                    if(complete)R.string.j1979_compare_cl1_saved else R.string.j1979_compare_cl1_partial)+"\n"+path
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(_:Exception){if(current())_connectionMessage.value=localizedContext.getString(R.string.j1979_compare_cl1_rejected)}
+        }
+    }
+
     fun verifyFunctionalNativeScalar(capture: Uri,report: Uri,
                                            confirmedConnection: Long,confirmedVehicle: VehicleProfile,raw:Boolean=false,csv:Boolean=false) =
         verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,raw,false,false,csv)

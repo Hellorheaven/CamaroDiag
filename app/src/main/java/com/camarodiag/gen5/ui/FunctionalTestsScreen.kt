@@ -63,6 +63,7 @@ fun FunctionalTestsScreen(
     onInspectNativeFreezePrefix: (android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeFreezePrefix: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeScalar: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
+    onCompareNativeScalar: (List<android.net.Uri>,Int,Int,Boolean,Long,VehicleProfile)->Unit,
     onVerifyNativeScalarCsv: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeRawCsv: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeMaintenance: (android.net.Uri,android.net.Uri,Long,VehicleProfile,Boolean)->Unit,
@@ -253,6 +254,7 @@ fun FunctionalTestsScreen(
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeFreezePrefix,freeze=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,onVerifyNativeFreezePrefix)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,onVerifyNativeScalar,scalar=true)
+                    J1979ScalarComparisonPanel(!state.running,vehicle,connectionGeneration,onCompareNativeScalar)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,onVerifyNativeScalarCsv,scalar=true,csv=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,onVerifyNativeRawCsv,scalar=true,raw=true)
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeMaintenance,maintenance=true)
