@@ -162,7 +162,7 @@ internal static class ObdJ1979Mode06
                 throw new InvalidDataException("Mode 06 MID bitmap exceeds FF.");
             ids.Add((byte)id);
         }
-        return new(request[1], ids,
+        return new(request[1], Array.AsReadOnly(ids.ToArray()),
             request[1] < 0xE0 && ids.Contains((byte)(request[1] + 0x20)));
     }
 
@@ -189,6 +189,6 @@ internal static class ObdJ1979Mode06
                 Word(response.Slice(offset + 5, 2)),
                 Word(response.Slice(offset + 7, 2))));
         }
-        return results;
+        return Array.AsReadOnly(results.ToArray());
     }
 }
