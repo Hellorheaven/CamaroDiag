@@ -48,25 +48,42 @@ internal object J1979LiveCompleteVerification {
         val declared=flag("device_credential_authenticated",true)
         val sent=flag("client_proof_sent",live)
         val cancelled=flag("cancelled",live)
-        require(!cancelled&&(if(live)declared&&sent else !declared&&!sent))
-        require(flag("capture_integrity_verified",true)&&"error" in actual&&actual["error"]==null)
+        val claimed=flag("capture_integrity_verified",true)
+        require(!sent||declared) { "A client proof requires a declared server credential" }
+        require("error" in actual)
+        val hostError=actual["error"]
+        if(!live)require(claimed&&!declared&&!sent&&!cancelled&&hostError==null)
+        else if(claimed)require(declared&&sent&&!cancelled&&hostError==null)
+        else {
+            require(actual["summary"]==null&&actual["result"]==null)
+            if(hostError!=null)text(hostError,8192)
+        }
         for(key in listOf("version","declared_connector","declared_ecu"))
             if(key in actual)text(actual[key],1024)
         if("connection_generation" in actual)integer(actual["connection_generation"],1)
         if("host_elapsed_ms" in actual)integer(actual["host_elapsed_ms"],0)
         if(actual["raw_capture_name"]!=null)text(actual["raw_capture_name"],1024)
         if("observed_vin" in actual)require(actual["observed_vin"]==
-            (if(summary["initial_identity_verified"]==true)vin else null))
+            (if(claimed&&summary["initial_identity_verified"]==true)vin else null))
         val start=if("started_at_utc" in actual)instant(actual["started_at_utc"]) else null
         val end=if("finished_at_utc" in actual)instant(actual["finished_at_utc"]) else null
         require(start==null||end==null||!end.isBefore(start))
         val normalized=actual.filterKeys { it !in metadata }.toMutableMap()
         normalized["source"]="OFFLINE_CL1"
         normalized["device_credential_authenticated"]=false
-        require(J1979ScalarVerification.matches(expected,normalized)) { "CL/1 report differs from independent replay" }
+        val normalizedReplay=expected.toMutableMap()
+        if(!claimed) {
+            normalizedReplay["capture_integrity_verified"]=false
+            normalizedReplay["summary"]=null
+            normalizedReplay["result"]=null
+            normalizedReplay["error"]=hostError
+        }
+        require(J1979ScalarVerification.matches(normalizedReplay,normalized)) {
+            "CL/1 host report differs from independent replay or its declared failure"
+        }
         val proof=linkedMapOf<String,Any?>(
-            "schema" to "camarodiag-j1979-native-live-verification-v1","consistent" to true,"verified" to true,
-            "execution_completed" to replay.completed(),"capture_sha256" to captureHash,"report_sha256" to reportHash,
+            "schema" to "camarodiag-j1979-native-live-verification-v1","consistent" to true,"verified" to claimed,
+            "execution_completed" to (claimed&&replay.completed()),"capture_sha256" to captureHash,"report_sha256" to reportHash,
             "expected_vin_independently_supplied" to true,"declared_live_credential_authenticated" to (live&&declared),
             "credential_independently_verified" to false,"physical_vehicle_verified" to false,
             "hardware_provenance_verified" to false,"permits_programming" to false,"replayed" to expected)
