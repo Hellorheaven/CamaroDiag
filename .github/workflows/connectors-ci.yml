@@ -44,6 +44,8 @@ jobs:
           /tmp/frame_receiver_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp -o /tmp/discovery_session_test
           /tmp/discovery_session_test
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -o /tmp/cd_firmware_update_session_test
+          /tmp/cd_firmware_update_session_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_record_test.cpp -o /tmp/journal_record_test
           /tmp/journal_record_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_writer_gate_test.cpp -o /tmp/journal_writer_gate_test
