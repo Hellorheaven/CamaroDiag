@@ -42,7 +42,8 @@ data class J1979NetworkStep(
     val status: String,val detail: String?,val durationMs: Long,
     val application: J1979CampaignSemantics.Step?,
     val extendedVehicleInfo: ObdJ1979ExtendedVehicleInfo.Result? = null,
-    val multiSignalRecord: ObdJ1979MultiSignal.Record? = null
+    val multiSignalRecord: ObdJ1979MultiSignal.Record? = null,
+    val mode09Data: ObdJ1979Mode09Data.Record? = null
 )
 data class J1979NetworkInventory(
     val mode: Int,val status: String,val advertised: List<Int>,val pages: Int
@@ -69,6 +70,16 @@ data class J1979NetworkEcu(
     val mode09Availability get() = ObdJ1979Mode09Availability.replay(steps.map {
         ObdJ1979Mode09Availability.Observation(it.requestHex,it.responseHex,it.status)
     })
+    // Decoded from the exact application bytes of this ECU, never the
+    // functional broadcast or another responder's advertised inventory.
+    // Availability and VIN validation remain independent prerequisites.
+    val mode09DataRecords get() = steps.mapNotNull { step ->
+        step.mode09Data?.takeIf {
+            step.status in setOf("PASSED", "RAW") &&
+                step.requestHex == it.requestHex &&
+                step.responseHex == it.responseHex
+        }
+    }
 }
 data class J1979NetworkReport(
     val plan: J1979NetworkPlan,val discovery: J1979NetworkDiscovery,
@@ -217,6 +228,7 @@ internal object J1979NetworkCampaign {
                 var evidence:J1979CampaignSemantics.Step?=null
                 var extended:ObdJ1979ExtendedVehicleInfo.Result?=null
                 var multi:ObdJ1979MultiSignal.Record?=null
+                var mode09Data:ObdJ1979Mode09Data.Record?=null
                 var status="NOT_TESTED"
                 var detail:String?=null
                 try {
@@ -262,6 +274,18 @@ internal object J1979NetworkCampaign {
                                 evidence=null
                                 stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             }
+                            if(status in setOf("RAW", "PASSED") && request.size==2 &&
+                                u(request[0])==9 && u(request[1]) in setOf(2, 4, 6, 10)) {
+                                mode09Data = response?.let {
+                                    ObdJ1979Mode09Data.decode(command, it)
+                                }
+                                if (mode09Data == null) {
+                                    status="FAILED"
+                                    detail="INVALID_MODE09_DATA"
+                                    evidence=null
+                                    stop="INVALID_MODE09_DATA"
+                                } else detail="MODE09_DATA_DECODED"
+                            }
                             if(status=="RAW" && request.size==2 && u(request[0])==9 &&
                                 u(request[1]) in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
                                 extended=reply.payload?.let { bytes ->
@@ -275,9 +299,10 @@ internal object J1979NetworkCampaign {
                             }
                         }
                     }
-                }catch(_:CancellationException){status="NOT_TESTED";stop="CANCELLED";detail=stop;evidence=null;extended=null;multi=null}
-                catch(e:Exception){status="FAILED";stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.javaClass.simpleName;evidence=null;extended=null}
-                steps+=J1979NetworkStep(command,response,reply?.raw,status,detail,(clock()-begun).coerceAtLeast(0),evidence,extended,multi)
+                }catch(_:CancellationException){status="NOT_TESTED";stop="CANCELLED";detail=stop;evidence=null;extended=null;multi=null;mode09Data=null}
+                catch(e:Exception){status="FAILED";stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.javaClass.simpleName;evidence=null;extended=null;multi=null;mode09Data=null}
+                steps+=J1979NetworkStep(command,response,reply?.raw,status,detail,
+                    (clock()-begun).coerceAtLeast(0),evidence,extended,multi,mode09Data)
                 return evidence?.takeIf { status=="PASSED" }
             }
             suspend fun inventory(mode:Int,cached:J1979CampaignSemantics.Step?=null,members:Boolean=true){

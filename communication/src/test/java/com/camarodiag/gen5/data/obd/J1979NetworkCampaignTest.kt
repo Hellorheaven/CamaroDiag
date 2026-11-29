@@ -49,7 +49,8 @@ class J1979NetworkCampaignTest {
                     "020200"->bytes("4202000000")
                     "0600"->bytes("460000000000")
                     "0800"->bytes("480080000000")
-                    "0900"->bytes("490040000000")
+                    "0900"->bytes("490050000000")
+                    "0904"->bytes("490401")+("CALID-123".padEnd(16,'\u0000')).toByteArray()
                     else->error("Unexpected request $command")
                 }
                 J1979LiveRecorder.Reply(data,ElmJ1979EvapTest.hex(data))
@@ -59,6 +60,13 @@ class J1979NetworkCampaignTest {
         assertEquals(listOf(60.0,40.0),report.ecus.map { ecu->ecu.steps.single { it.requestHex=="0105" }.application!!.measurement()!!.number })
         assertEquals(2,report.ecus.first().steps.count { it.requestHex=="0902" })
         assertFalse(reads.any { it.second=="0801" || it.second=="04" })
+        for(ecu in report.ecus) {
+            val data=ecu.mode09DataRecords
+            assertTrue(data.any { it.infoType==2 && it.values==listOf(vin) })
+            assertTrue(data.any { it.infoType==4 && it.values==listOf("CALID-123") })
+            assertEquals("COMPLETE",ecu.mode09Availability.status)
+            assertTrue(ecu.mode09Availability.supportedInfoTypes.containsAll(listOf(2,4)))
+        }
     }
     @Test fun unverifiedSelectionDoesNotOpenAnyEcu()=runBlocking {
         val report=J1979NetworkCampaign.run(plan.copy(selectedResponseIds=listOf(0x7EA)),{reply(two)},
@@ -92,6 +100,37 @@ class J1979NetworkCampaignTest {
         assertTrue(r.completed)
         assertTrue(r.ecus.isEmpty())
         assertEquals(2,r.discovery.eligibleResponseIds.size)
+    }
+
+    @Test fun malformedMode09DataCannotBeSilentlyReportedAsSuccessful()=runBlocking {
+        val scoped=J1979NetworkPlan(6,vin,listOf(0x7E8))
+        val one="7E8 06 41 00 08 00 00 00 CC"
+        val emitted=mutableListOf<String>()
+        val result=J1979NetworkCampaign.run(scoped,{reply(one)},
+            {_,_->},{_,req,_->
+                val command=ElmJ1979EvapTest.hex(req)
+                emitted+=command
+                val body=when(command) {
+                    "0100"->bytes("410008000000")
+                    "0902"->bytes("490201")+vin.toByteArray()
+                    "03"->bytes("4300")
+                    "07"->bytes("4700")
+                    "0A"->bytes("4A00")
+                    "0105"->bytes("410564")
+                    "020200"->bytes("4202000000")
+                    "0600"->bytes("460000000000")
+                    "0800"->bytes("480080000000")
+                    "0900"->bytes("490050000000")
+                    "0904"->bytes("490401")+("A\u0000B".padEnd(16,'\u0000')).toByteArray()
+                    else->error("Unexpected request $command")
+                }
+                J1979LiveRecorder.Reply(body,ElmJ1979EvapTest.hex(body))
+            },{})
+        assertFalse(result.completed)
+        assertEquals("INVALID_MODE09_DATA",result.stopReason)
+        assertTrue(emitted.contains("0904"))
+        assertEquals(0,result.ecus.first().mode09DataRecords.count { it.infoType==4 })
+        assertFalse(result.ecus.first().steps.last { it.requestHex=="0904" }.status=="PASSED")
     }
 
     @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
