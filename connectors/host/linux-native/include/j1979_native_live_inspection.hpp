@@ -36,6 +36,11 @@ Cl1RawCsv export_cl1_raw_csv(std::span<const std::uint8_t>,std::string_view inde
 // Portable scalar subset shared by Android and Windows. The richer native
 // projection is intentionally a different schema.
 NativeLiveProjection project_cl1_scalar(std::span<const std::uint8_t>,Pair,std::string_view vin,std::string_view digest);
+// Common scalar comparison contract for Android, Windows and Linux.
+json::Value compare_cl1_scalar(std::span<const std::span<const std::uint8_t>> originals,Pair pair,
+    std::string_view vin,bool extended);
+json::Value verify_cl1_scalar_comparison(std::span<const std::span<const std::uint8_t>> originals,Pair pair,
+    std::string_view vin,bool extended,std::span<const std::uint8_t> candidate);
 std::string cl1_scalar_csv(const NativeLiveProjection&);
 bool verify_cl1_scalar(const NativeLiveProjection&,const json::Value& saved);
 // Portable CSV: exact row order, evidence fields and quoting, finite numeric tolerance only.

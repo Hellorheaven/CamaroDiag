@@ -87,7 +87,7 @@ static fixture complete(Case variant=Case::success) {
 }
 // Exact two-PID chronology used by the Android and Windows synthetic
 // CU/3 tests. Independently generated CL/1 frames, not captured hardware.
-static fixture portable_fixture(){
+static fixture portable_fixture(unsigned offset=0){
     fixture f{};
     uint8_t plan[CL1_PLAN_SIZE]{};
     le32(plan,0x7e0);le32(plan+4,0x7e8);memcpy(plan+9,vin,17);
@@ -97,7 +97,7 @@ static fixture portable_fixture(){
     uint8_t identity[20]{0x49,2,1};memcpy(identity+3,vin,17);
     const uint8_t vq[]{9,2},iq[]{1,0},tq[]{1,5},rq[]{1,12};
     const uint8_t bitmap[]{0x41,0,8,0x10,0,0};
-    const uint8_t t1[]{0x41,5,0x50},t2[]{0x41,5,0x51};
+    const uint8_t t1[]{0x41,5,static_cast<uint8_t>(0x50+offset)},t2[]{0x41,5,static_cast<uint8_t>(0x51+offset)};
     const uint8_t r1[]{0x41,12,0x12,0x34},r2[]{0x41,12,0x12,0x35};
     // Use 100 ms timeout exactly as both other hosts; the test helper
     // usually uses 1000 ms and therefore must not be used for this plan.
@@ -170,6 +170,24 @@ int main(void) {
     // Compare two independently replayed recordings, never user-edited
     // engineering data. Different evidence digests are required.
     const auto cross=portable_fixture();
+    const auto warmer=portable_fixture(2);
+    using Bytes=std::span<const std::uint8_t>;
+    std::array<Bytes,2> originals{Bytes(cross.bytes,cross.used),Bytes(warmer.bytes,warmer.used)};
+    const auto compared=compare_cl1_scalar(originals,{0x7e0,0x7e8},vin,false);
+    assert(compared.at("all_numeric_complete").boolean()&&compared.at("all_identities_rechecked").boolean());
+    assert(compared.at("channel_comparison").array().at(0).at("mean_range").finite_number()==2);
+    assert(!compared.at("time_aligned").boolean()&&!compared.at("physical_vehicle_verified").boolean());
+    const auto saved=cd::json::serialize(compared);
+    const auto saved_bytes=Bytes(reinterpret_cast<const std::uint8_t*>(saved.data()),saved.size());
+    assert(verify_cl1_scalar_comparison(originals,{0x7e0,0x7e8},vin,false,saved_bytes).at("consistent").boolean());
+    auto rejects_comparison=[&](auto action){bool rejected=false;try{action();}catch(const std::invalid_argument&){rejected=true;}assert(rejected);};
+    auto reversed=originals;std::swap(reversed[0],reversed[1]);
+    rejects_comparison([&]{(void)verify_cl1_scalar_comparison(reversed,{0x7e0,0x7e8},vin,false,saved_bytes);});
+    rejects_comparison([&]{(void)compare_cl1_scalar(originals,{0x7e0,0x7e8},vin,true);});
+    auto duplicate=originals;duplicate[1]=duplicate[0];
+    rejects_comparison([&]{(void)compare_cl1_scalar(duplicate,{0x7e0,0x7e8},vin,false);});
+    auto wrong=originals;wrong[1]=wrong[1].first(wrong[1].size()-1);
+    rejects_comparison([&]{(void)compare_cl1_scalar(wrong,{0x7e0,0x7e8},vin,false);});
     const auto cross_csv=export_cl1_raw_csv({cross.bytes,cross.used},vin);
     assert(cross_csv.source_completed&&cross_csv.samples==4);
     const std::string tail=std::string(",7E0,7E8,")+vin+",true\r\n";

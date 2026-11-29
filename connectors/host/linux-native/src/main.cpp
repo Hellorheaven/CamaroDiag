@@ -3305,6 +3305,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-live --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
         "  camarodiag-native export-cl1-live-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native verify-cl1-live-projection --capture CAPTURE.cl --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native --compare-j1979-cl1-scalar --capture A.cl --capture B.cl --tx 7E0 --rx 7E8 --vin VIN --output COMPARISON.json [--extended]\n"
+        "  camarodiag-native --verify-j1979-cl1-scalar-comparison --capture A.cl --capture B.cl --tx 7E0 --rx 7E8 --vin VIN --comparison COMPARISON.json --output PROOF.json [--extended]\n"
         "  camarodiag-native project-cl1-scalar --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.json\n"
         "  camarodiag-native export-cl1-scalar-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.csv\n"
         "  camarodiag-native verify-cl1-scalar --capture CAPTURE.cl --projection SCALAR.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
@@ -3634,6 +3636,65 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static int cl1_comparison_cli(int argc,char** argv,bool verify){
+    std::vector<const char*> paths;
+    const char *vin=nullptr,*tx=nullptr,*rx=nullptr,*output=nullptr,*candidate=nullptr;
+    bool extended=false;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(key=="--extended"){
+            if(extended)return error("Duplicate extended flag");
+            extended=true;continue;
+        }
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))return error("Missing CL/1 comparison option");
+        const char* value=argv[i++];
+        if(key=="--capture"&&paths.size()<16)paths.push_back(value);
+        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--tx"&&!tx)tx=value;
+        else if(key=="--rx"&&!rx)rx=value;
+        else if(key=="--output"&&!output)output=value;
+        else if(key=="--comparison"&&verify&&!candidate)candidate=value;
+        else return error("Unexpected or duplicate CL/1 comparison option");
+    }
+    uint32_t t=0,r=0;
+    if(paths.size()<2||!vin||!tx||!rx||!output||(verify&&!candidate)||
+        strlen(tx)>8||strlen(rx)>8||!hex_uint32(tx,&t)||!hex_uint32(rx,&r)||!cf1_valid_vin(vin))
+        return error("Two to sixteen CL/1 originals, independent VIN, CAN TX/RX and output required");
+    try{
+        constexpr std::size_t maximum=CL1_MAX_CAPTURE,total_limit=64u*1024u*1024u,report_limit=32u*1024u*1024u;
+        std::size_t total=0;
+        std::vector<input> snapshots(paths.size());
+        std::vector<std::span<const std::uint8_t>> originals;
+        for(std::size_t i=0;i<paths.size();++i){
+            auto& snapshot=snapshots[i];
+            if(!load_regular(paths[i],maximum,&snapshot)||snapshot.length>total_limit-total)
+                return error("Bounded original CL/1 required");
+            for(std::size_t j=0;j<i;++j)if(!separate(&snapshot,&snapshots[j]))
+                return error("Original CL/1 paths alias the same file");
+            total+=snapshot.length;originals.emplace_back(snapshot.bytes.get(),snapshot.length);
+        }
+        input saved{};
+        if(verify){
+            if(!load_regular(candidate,report_limit,&saved))return error("Bounded comparison report required");
+            for(const auto& original:snapshots)if(!separate(&original,&saved))
+                return error("Comparison report aliases original capture");
+        }
+        const cd::network::Pair pair{t,r};
+        const auto result=verify?cd::network::history::verify_cl1_scalar_comparison(originals,pair,vin,extended,
+            {saved.bytes.get(),saved.length}):cd::network::history::compare_cl1_scalar(originals,pair,vin,extended);
+        const auto& hashes=result.at(verify?"capture_sha256":"recordings").array();
+        for(std::size_t i=0;i<paths.size();++i){
+            const auto& hash=verify?hashes.at(i):hashes.at(i).at("capture_sha256");
+            if(hash.string()!=snapshots[i].digest||!recheck_input(paths[i],maximum,snapshots[i]))
+                return error("Original CL/1 changed before publication");
+        }
+        if(verify&&(result.at("comparison_sha256").string()!=saved.digest||!recheck_input(candidate,report_limit,saved)))
+            return error("Comparison report changed before publication");
+        const auto data=cd::json::serialize(result)+"\n";
+        if(!atomic_create(output,data.data(),data.size()))return error("CL/1 comparison output unavailable");
+        return result.at("all_numeric_complete").boolean()?0:7;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int cl1_numeric_cli(int argc,char** argv,std::string_view operation){
     const char *capture=nullptr,*vin=nullptr,*tx=nullptr,*rx=nullptr,*output=nullptr,*projection=nullptr;
     const bool scalar=operation=="project-cl1-scalar"||operation=="export-cl1-scalar-csv"||
@@ -4101,6 +4162,8 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")||
         !strcmp(argv[1],"--verify-j1979-live-native-values-csv")))
         return cl1_scalar_compat_cli(argc,argv,argv[1]);
+    if(argc>=2&&!strcmp(argv[1],"--compare-j1979-cl1-scalar"))return cl1_comparison_cli(argc,argv,false);
+    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-cl1-scalar-comparison"))return cl1_comparison_cli(argc,argv,true);
     if(argc>=2&&(!strcmp(argv[1],"project-cl1-live")||!strcmp(argv[1],"export-cl1-live-csv")||
         !strcmp(argv[1],"verify-cl1-live-projection")||!strcmp(argv[1],"project-cl1-scalar")||
         !strcmp(argv[1],"export-cl1-scalar-csv")||!strcmp(argv[1],"verify-cl1-scalar")||!strcmp(argv[1],"verify-cl1-scalar-csv")))

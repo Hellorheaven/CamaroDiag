@@ -211,7 +211,7 @@ test-j1979-live: build/j1979_native_live_comparison.o build/j1979_native_live_pr
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 test-j1979-cl1: build/j1979_cl1_scalar.o build/j1979_native_live_comparison.o build/test_j1979_cl1.o build/cl1.o build/cf1.o build/j1979_cl1_projection.o build/j1979_native_live_projection.o build/j1979_native_live_inspection.o build/native_json.o build/j1979_live.o build/j1979_can.o build/j1979_policy.o $(DECODER_OBJECTS)
-	$(CXX) $(LDFLAGS) $^ -o $@
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 clean:
 	rm -rf build

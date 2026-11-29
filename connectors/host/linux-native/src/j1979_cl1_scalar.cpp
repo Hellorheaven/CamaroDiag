@@ -1,6 +1,9 @@
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_native_report_detail.hpp"
 #include "j1979_measurement.h"
+#include "cl1.h"
+#include <openssl/evp.h>
+#include <set>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -138,6 +141,135 @@ NativeLiveProjection project_cl1_scalar(std::span<const std::uint8_t> capture,Pa
         {"authenticated",flag(false)},{"permits_programming",flag(false)},
         {"capture_sha256",str(digest)},{"expected_vin_independently_supplied",flag(true)},
         {"samples",arr(std::move(rows))},{"channels",arr(std::move(summary))}}),complete};
+}
+namespace {
+using Original=std::span<const std::uint8_t>;
+std::string capture_hash(Original bytes){
+    std::array<unsigned char,32> digest{};unsigned length=0;
+    require(EVP_Digest(bytes.data(),bytes.size(),digest.data(),&length,EVP_sha256(),nullptr)==1&&length==digest.size(),
+        "CL/1 SHA-256 unavailable");
+    constexpr char alphabet[]="0123456789abcdef";
+    std::string text;
+    for(auto byte:digest){text+=alphabet[byte>>4];text+=alphabet[byte&15];}
+    return text;
+}
+bool comparison_pair(Pair pair,bool extended){
+    return extended?pair.rx>=0x18daf100u&&pair.rx<=0x18daf1efu&&
+        pair.tx==(0x18da00f1u|((pair.rx&255u)<<8)):
+        pair.rx>=0x7e8u&&pair.rx<=0x7efu&&pair.tx==pair.rx-8;
+}
+struct ScalarRecording {
+    std::string hash;
+    bool identity{},source_complete{},numeric_complete{};
+    std::vector<unsigned> order;
+    std::map<unsigned,Value> channels;
+};
+Value selected_pids(const std::vector<unsigned>& pids){
+    Array result;
+    for(auto pid:pids)result.push_back(integer(pid));
+    return arr(std::move(result));
+}
+ScalarRecording recording(Original bytes,Pair pair,std::string_view vin,bool extended){
+    require(!bytes.empty()&&bytes.size()<=CL1_MAX_CAPTURE,"Bounded original CL/1 required");
+    const auto hash=capture_hash(bytes);
+    const auto projected=project_cl1_scalar(bytes,pair,vin,hash);
+    // The scope header has been fully validated by the original replay.
+    require(bytes.size()>16&&bytes[16]==static_cast<std::uint8_t>(extended),"CL/1 extended addressing differs");
+    const auto& report=projected.report;
+    ScalarRecording result{};
+    result.hash=hash;result.identity=report.at("identity_rechecked").boolean();
+    result.source_complete=report.at("source_completed").boolean();
+    result.numeric_complete=projected.complete;
+    for(const auto& channel:report.at("channels").array()){
+        const auto pid=static_cast<unsigned>(channel.at("pid").unsigned_integer());
+        require(pid>0&&pid<=255&&pid%32!=0,"Invalid scalar comparison PID");
+        require(result.channels.emplace(pid,channel).second,"Repeated scalar channel");
+        result.order.push_back(pid);
+    }
+    require(!result.order.empty()&&result.order.size()<=32,"Invalid CL/1 comparison selection");
+    return result;
+}
+}
+json::Value compare_cl1_scalar(std::span<const std::span<const std::uint8_t>> originals,Pair pair,
+    std::string_view vin,bool extended){
+    require(originals.size()>=2&&originals.size()<=16&&comparison_pair(pair,extended),
+        "Two to sixteen original CL/1 files and independent physical CAN pair required");
+    constexpr std::size_t total_limit=64u*1024u*1024u;
+    std::size_t total=0;
+    std::vector<ScalarRecording> runs;
+    std::set<std::string> hashes;
+    std::set<unsigned> all_pids;
+    Array evidence;
+    bool all_identity=true,all_source=true,all_numeric=true;
+    for(const auto bytes:originals){
+        require(bytes.size()<=total_limit-total,"CL/1 comparison total byte limit");
+        total+=bytes.size();
+        auto run=recording(bytes,pair,vin,extended);
+        require(hashes.insert(run.hash).second,"Duplicate original CL/1 capture");
+        all_pids.insert(run.order.begin(),run.order.end());
+        all_identity=all_identity&&run.identity;all_source=all_source&&run.source_complete;
+        all_numeric=all_numeric&&run.numeric_complete;
+        evidence.push_back(obj({{"capture_sha256",str(run.hash)},{"original_capture_replayed",flag(true)},
+            {"identity_rechecked",flag(run.identity)},{"source_completed",flag(run.source_complete)},
+            {"numeric_projection_complete",flag(run.numeric_complete)},{"selected_pids",selected_pids(run.order)}}));
+        runs.push_back(std::move(run));
+    }
+    Array shared,comparison;
+    for(auto pid:all_pids){
+        if(std::all_of(runs.begin(),runs.end(),[&](const auto& run){return run.channels.contains(pid);}))
+            shared.push_back(integer(pid));
+        Array channels;
+        std::set<std::pair<std::string,std::string>> definitions;
+        std::vector<double> means;
+        for(const auto& run:runs){
+            const auto found=run.channels.find(pid);
+            if(found==run.channels.end()){channels.emplace_back();continue;}
+            auto row=found->second.object();
+            if(row.at("count").unsigned_integer()>0){
+                definitions.emplace(row.at("name").string(),row.at("unit").string());
+                means.push_back(row.at("mean").finite_number());
+            }
+            row.erase("pid");row.erase("name");row.erase("unit");
+            channels.push_back(obj(std::move(row)));
+        }
+        const bool comparable=all_identity&&means.size()==runs.size()&&definitions.size()==1;
+        Value range;
+        if(comparable){
+            const auto [low,high]=std::minmax_element(means.begin(),means.end());
+            range=real(*high-*low);
+        }
+        comparison.push_back(obj({{"pid",integer(pid)},
+            {"name",definitions.size()==1?str(definitions.begin()->first):Value{}},
+            {"unit",definitions.size()==1?str(definitions.begin()->second):Value{}},
+            {"recordings",arr(std::move(channels))},{"recordings_with_numeric_values",integer(means.size())},
+            {"comparable",flag(comparable)},{"mean_range",std::move(range)}}));
+    }
+    return obj({{"schema",str("camarodiag-j1979-cl1-scalar-comparison-v1")},{"vin",str(vin)},
+        {"tx",integer(pair.tx)},{"rx",integer(pair.rx)},{"extended",flag(extended)},
+        {"recordings",arr(std::move(evidence))},{"shared_pids",arr(std::move(shared))},
+        {"channel_comparison",arr(std::move(comparison))},{"all_identities_rechecked",flag(all_identity)},
+        {"all_recordings_complete",flag(all_source)},{"all_numeric_complete",flag(all_numeric)},
+        {"scope_independently_supplied",flag(true)},{"time_aligned",flag(false)},{"diagnostic_verdict",Value{}},
+        {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}});
+}
+json::Value verify_cl1_scalar_comparison(std::span<const std::span<const std::uint8_t>> originals,Pair pair,
+    std::string_view vin,bool extended,std::span<const std::uint8_t> candidate){
+    require(!candidate.empty()&&candidate.size()<=32u*1024u*1024u,"Bounded comparison report required");
+    const auto expected=compare_cl1_scalar(originals,pair,vin,extended);
+    const auto supplied=json::parse_report({reinterpret_cast<const char*>(candidate.data()),candidate.size()},32u*1024u*1024u);
+    no_claims(supplied);
+    const auto hash=capture_hash(candidate);
+    Array hashes;
+    for(const auto& source:expected.at("recordings").array()){
+        require(hash!=source.at("capture_sha256").string(),"Comparison report aliases original capture");
+        hashes.push_back(source.at("capture_sha256"));
+    }
+    require(compare(supplied,expected),"Comparison report differs from original CL/1 replay");
+    return obj({{"schema",str("camarodiag-j1979-cl1-scalar-comparison-verification-v1")},{"consistent",flag(true)},
+        {"capture_sha256",arr(std::move(hashes))},{"comparison_sha256",str(hash)},
+        {"all_numeric_complete",expected.at("all_numeric_complete")},
+        {"all_identities_rechecked",expected.at("all_identities_rechecked")},
+        {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}});
 }
 std::string cl1_scalar_csv(const NativeLiveProjection& p){
     const auto& root=p.report;

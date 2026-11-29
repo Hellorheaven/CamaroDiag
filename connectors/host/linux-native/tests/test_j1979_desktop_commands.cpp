@@ -308,6 +308,14 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    Values cl1_compare{{"first-recording",capture},{"second-recording",report},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
+    const auto cl1_comparison=prepare(find("compare-cl1-scalar"),cl1_compare);
+    assert(!cl1_comparison.physical&&cl1_comparison.confirmation.empty());
+    assert(std::count(cl1_comparison.args.begin(),cl1_comparison.args.end(),"--capture")==2);
+    cl1_compare["comparison"]=second;
+    assert(prepare(find("verify-cl1-comparison"),cl1_compare).args.front()=="--verify-j1979-cl1-scalar-comparison");
+    cl1_compare["comparison"]=report;
+    rejects([&]{(void)prepare(find("verify-cl1-comparison"),cl1_compare);});
     Values compare_legacy{{"first-recording",capture},{"second-recording",report},{"protocol","2"},{"source","10"},{"vin",values["vin"]},{"output",proof}};
     const auto legacy_comparison=prepare(find("compare-legacy-live"),compare_legacy);
     assert(!legacy_comparison.physical&&legacy_comparison.confirmation.empty());
