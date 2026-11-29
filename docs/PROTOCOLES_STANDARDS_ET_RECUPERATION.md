@@ -328,6 +328,11 @@ Sur la branche unique de la PR #95, des codecs **logiciels** supplémentaires so
 **À développer** : construction complète des requêtes par service et version normative, profil des PID/InfoType et métadonnées J1979DA, décodage des réponses distinctes des services 03/07/0A par transport, recherche multi-ECU et gestion des timeouts, raccordement aux liens SAE J1850/K-Line/CAN et à l'interface, puis tests interopérabilité et matériel. Les codecs n'accordent aucune capacité de programmation OEM.
 
 
+
+### SAE J1979 Mode 09 — découverte des InfoTypes par ECU (PR #117)
+
+La commande `--j1979-mode09-info` réutilise les paramètres physiques CAN/J2534 de `--j1979-pids`, mais réalise uniquement des requêtes **09 00, 09 20, ...** sur le même ECU. Elle s'arrête dès que le bit de continuation n'est plus annoncé ; une page manquante, une réponse négative, une page d'un autre ECU ou une annulation interrompent la découverte. Chaque réponse est corrélée à la page demandée, et les résultats sont conservés sans mutation. Les requêtes sont en lecture seule : **les InfoTypes annoncés ne prouvent ni la présence d'une information particulière, ni les droits d'écriture, ni une validation matérielle**. L'exemple d'adresse 7E0/7E8 est illustratif et doit correspondre au calculateur réellement ciblé.
+
 ## SAE J1979 : découverte physique des PID (lot protocole 23/11/2026)
 
 La commande Windows `--j1979-pids` utilise un canal **CAN brut SAE J2534** avec un moteur ISO-TP (sans double segmentation). Elle demande explicitement l'adaptateur, le débit et une paire physique TX/RX. Le moteur envoie successivement les pages 00, 20, 40, ... E0 des PID annoncés, sur **un ECU**; un échec de réponse n'est pas converti en liste vide. Les requêtes sont uniquement celles des modes 01 et 02, et un index de freeze frame est exigé pour le mode 02 lorsqu'il diffère de zéro.
@@ -337,6 +342,7 @@ Exemple de syntaxe, adresses illustratives (pas de validation sur véhicule) :
 ```text
 CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000
 CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000
 CamaroDiag.J2534Bridge.exe --isotp-exchange --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --fd false --payload 0902 --j1979-decode true
 ```
 

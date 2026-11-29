@@ -273,3 +273,18 @@ Pour examiner un checkpoint CDJ/1 local de 64 octets : onglet Récupération ECU
 
 ### Journal du boîtier en USB (prototype isolé)
 Dans l'onglet CamaroDiagConnectors, sélectionner explicitement un port COM et le firmware de service `esp32s3-journal-export`, sans ECU ni véhicule connecté, puis exporter un fichier `.cdj` inédit. En ligne de commande : `CamaroDiag.J2534Bridge.exe --capture-connector-checkpoint COM5 checkpoint.cdj --isolated`. Les fichiers existants ne sont jamais écrasés. Le journal 64 octets est compatible avec le lecteur hors ligne Android/Windows. Absence de journal, corruption et état de récupération ne donnent aucune autorisation de programmation. Ne jamais reflasher un boîtier en opération ni effacer NVS. Qualification réelle sur carte encore requise.
+
+### SAE J1979 Mode 09 physical InfoType discovery
+
+The Windows bridge supports a read-only, physically addressed J2534 CAN/ISO-TP
+discovery of Mode 09 InfoType availability pages, without broadcasting or
+assuming an absent ECU supports a feature:
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000
+```
+
+The example CAN IDs are illustrative, not confirmed for any vehicle. The
+command requests 09 00 followed by 09 20, 09 40, etc. **only** when the ECU
+advertises the next page. It rejects mismatched replies and does not imply
+calibration-write permission, ECU compatibility, or hardware validation.
