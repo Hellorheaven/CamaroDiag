@@ -25,6 +25,48 @@ std::string digest(Bytes b){
     return result;
 }
 }
+json::Value verify_journal_capture(Bytes journal,Bytes candidate,Protocol protocol,unsigned source,std::string_view vin){
+    const auto evidence=inspect_journal(journal,protocol,source,vin);
+    require(evidence.terminal&&!evidence.torn_bytes&&!evidence.capture.empty(),"Sealed original legacy journal required");
+    require(!candidate.empty()&&candidate.size()<=journal_max_bytes,"Bounded legacy candidate capture required");
+    const auto journal_hash=digest(journal),recovered_hash=digest(evidence.capture),candidate_hash=digest(candidate);
+    require(journal_hash!=candidate_hash,"Journal and candidate must be distinct evidence");
+    bool execution_completed=false,identity_rechecked=false;
+    std::string_view kind;
+    switch(evidence.kind){
+    case JournalKind::scan:{
+        kind="LSR/1";
+        const auto r=inspect_scan_capture(evidence.capture,protocol,source,vin);
+        execution_completed=r.completed;identity_rechecked=r.identity_rechecked;
+        break;
+    }
+    case JournalKind::freeze:{
+        kind="LFR/1";
+        const auto r=inspect_freeze_capture(evidence.capture,protocol,source,vin);
+        execution_completed=r.completed;identity_rechecked=r.identity_rechecked;
+        break;
+    }
+    case JournalKind::live:{
+        kind="LLR/1";
+        const auto r=inspect_live_capture(evidence.capture,protocol,source,vin);
+        execution_completed=r.completed;identity_rechecked=r.identity_rechecked;
+        break;
+    }
+    }
+    const bool equal=std::ranges::equal(candidate,evidence.capture);
+    return Value{Value::Object{
+        {"schema",str("camarodiag-j1979-legacy-journal-capture-verification-v1")},
+        {"capture_kind",str(kind)},{"consistent",flag(equal)},
+        {"journal_sha256",str(journal_hash)},{"recovered_capture_sha256",str(recovered_hash)},
+        {"candidate_capture_sha256",str(candidate_hash)},
+        {"observations",Value{json::Integer{std::to_string(evidence.observations)}}},
+        {"journal_terminal_verified",flag(true)},{"candidate_capture_verified",flag(equal)},
+        {"execution_completed",flag(equal&&execution_completed&&identity_rechecked)},
+        {"identity_rechecked",flag(equal&&identity_rechecked)},
+        {"scope_independently_supplied",flag(true)},
+        {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}
+    }};
+}
 LiveJournalProjection project_live_journal(Bytes bytes,Protocol protocol,unsigned source,std::string_view vin){
     const auto evidence=inspect_journal(bytes,protocol,source,vin);
     require(evidence.kind==JournalKind::live&&evidence.terminal&&!evidence.torn_bytes&&!evidence.capture.empty(),

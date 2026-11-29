@@ -3,6 +3,9 @@
 #include "native_json.hpp"
 
 namespace cd::legacy {
+// Correlate a sealed LJ/1 with a separately retained LSR/LFR/LLR capture.
+// A sealed recording is not necessarily a completed diagnostic execution.
+json::Value verify_journal_capture(Bytes journal,Bytes candidate,Protocol,unsigned source,std::string_view vin);
 struct LiveJournalProjection {
     json::Value report;
     std::string csv,raw_csv,journal_sha256,capture_sha256;

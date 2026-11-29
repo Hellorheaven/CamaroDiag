@@ -96,6 +96,11 @@ void journal_round_trip(Protocol protocol,const LivePlan& plan,const Trace& trac
     const auto original=file.bytes();
     const auto projected=project_live_journal(original,protocol,0x10,VIN);
     assert(projected.completed&&projected.samples==2&&projected.csv==csv);
+    const auto capture=encode_live_capture({protocol,0x10,plan,trace});
+    const auto correlation=verify_journal_capture(original,capture,protocol,0x10,VIN);
+    assert(correlation.at("consistent").boolean()&&correlation.at("execution_completed").boolean());
+    assert(correlation.at("identity_rechecked").boolean());
+    assert(correlation.at("capture_kind").string()=="LLR/1");
     const auto proof=verify_live_journal_csv(projected,csv);
     assert(proof.at("consistent").boolean()&&proof.at("execution_completed").boolean());
     assert(!proof.at("physical_vehicle_verified").boolean());
