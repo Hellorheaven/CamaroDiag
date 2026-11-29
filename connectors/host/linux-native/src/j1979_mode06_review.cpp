@@ -237,4 +237,77 @@ int verify_physical_cli(int argc,char** argv) noexcept {
         return 0;
     }catch(...){std::cerr<<"Mode 06 evidence review failed\n";return 2;}
 }
+bool replay_inventory_report(std::string_view input,std::string& proof) noexcept {
+    proof.clear();
+    try{
+        require(!input.empty()&&input.size()<=64u*1024u,"Invalid Mode 06 inventory size");
+        const auto root=cd::json::parse(input,64u*1024u);
+        const auto tx=root.at("ecu_tx_can_id").unsigned_integer();
+        const auto rx=root.at("ecu_rx_can_id").unsigned_integer();
+        const auto baud=root.at("requested_baud").unsigned_integer();
+        require(tx<=0x1fffffff&&rx<=0x1fffffff&&(baud==250000||baud==500000),
+            "Invalid Mode 06 inventory scope");
+        Capture capture{};
+        const auto& pages=root.at("availability").array();
+        require(!pages.empty()&&pages.size()<=8,"Invalid Mode 06 inventory page count");
+        auto bytes=[](std::string_view s,std::size_t n){
+            require(s.size()==n*2,"Invalid inventory hex width");
+            std::vector<std::uint8_t> data;
+            auto digit=[](char c)->unsigned{
+                if(c>='0'&&c<='9')return static_cast<unsigned>(c-'0');
+                if(c>='A'&&c<='F')return static_cast<unsigned>(c-'A'+10);
+                throw std::invalid_argument("Noncanonical inventory hex");
+            };
+            for(std::size_t i=0;i<s.size();i+=2)
+                data.push_back(static_cast<std::uint8_t>(digit(s[i])*16+digit(s[i+1])));
+            return data;
+        };
+        for(const auto& entry:pages){
+            Page p{};
+            require(decode_page(bytes(entry.at("request_hex").string(),2),
+                bytes(entry.at("response_hex").string(),6),p),"Invalid Mode 06 support page");
+            capture.supported.insert(capture.supported.end(),p.mids.begin(),p.mids.end());
+            capture.pages.push_back(std::move(p));
+        }
+        const auto& source=root.at("source").string();
+        const auto& adapter=root.at("adapter").string();
+        std::string expected;
+        if(source=="SOCKETCAN_PHYSICAL_LINK"){
+            require(adapter.starts_with("SocketCAN:"),"Missing SocketCAN interface");
+            expected=socket_inventory_report(capture,static_cast<std::uint32_t>(tx),
+                static_cast<std::uint32_t>(rx),static_cast<unsigned>(baud),std::string_view(adapter).substr(10));
+        }else{
+            require(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")&&
+                adapter.size()==15&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM inventory profile");
+            expected=elm_inventory_report(capture,static_cast<std::uint32_t>(tx),
+                static_cast<std::uint32_t>(rx),static_cast<unsigned>(adapter.back()-'0'));
+        }
+        require(cd::json::serialize(root)==cd::json::serialize(cd::json::parse(expected)),
+            "Mode 06 inventory fields differ from exact replay");
+        char digest[65]{};
+        require(cd::evidenceio::sha256({reinterpret_cast<const unsigned char*>(input.data()),input.size()},digest),
+            "Cannot hash inventory evidence");
+        proof=cd::json::serialize(Value{Value::Object{
+            {"schema",text("camarodiag-j1979-mode06-availability-review-v1")},
+            {"result",text("CONSISTENT_OFFLINE")},{"source_sha256",text(digest)},
+            {"supported_mids",root.at("supported_mids")},{"page_count",root.at("page_count")},
+            {"ecu_tx_can_id",root.at("ecu_tx_can_id")},{"ecu_rx_can_id",root.at("ecu_rx_can_id")},
+            {"authenticity_verified",Value{false}},{"physical_vehicle_verified",Value{false}},
+            {"ecu_identity_verified",Value{false}},{"monitor_verdict",Value{}},
+            {"permits_programming",Value{false}}
+        }},64u*1024u)+"\n";
+        return true;
+    }catch(...){proof.clear();return false;}
+}
+int verify_inventory_cli(int argc,char** argv) noexcept{
+    if(argc!=4||!argv||!argv[2]||!argv[3])return 2;
+    cd::evidenceio::Snapshot input{},again{};
+    if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,input))return 2;
+    std::string proof;
+    if(!replay_inventory_report({reinterpret_cast<const char*>(input.bytes.get()),input.length},proof)||
+       !cd::evidenceio::read_snapshot(argv[2],64u*1024u,again)||
+       !cd::evidenceio::same_snapshot(input,again))return 2;
+    return cd::evidenceio::create_new(argv[3],
+        {reinterpret_cast<const unsigned char*>(proof.data()),proof.size()})?0:2;
+}
 }

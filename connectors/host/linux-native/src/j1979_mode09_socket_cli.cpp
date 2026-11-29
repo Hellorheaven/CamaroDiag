@@ -39,7 +39,7 @@ struct Options{
     std::uint32_t tx{},rx{};
     unsigned baud{},budget{},profile{},serial_baud{};
     std::uint8_t infoType{},mid{};
-    bool approved{},readData{},readMonitor{},elm{};
+    bool approved{},readData{},readMonitor{},inventoryMonitor{},elm{};
 };
 bool number(std::string_view text,std::uint32_t& out,int base){
     if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
@@ -56,13 +56,16 @@ bool parse(int argc,char** argv,Options& o){
     if(command!="--j1979-mode09-socketcan" &&
        command!="--j1979-mode09-read" &&
        command!="--j1979-mode06-read" &&
+       command!="--j1979-mode06-discover" &&
+       command!="--j1979-mode06-elm-discover" &&
        command!="--j1979-mode06-elm-read" &&
        command!="--j1979-mode09-elm-discover" &&
        command!="--j1979-mode09-elm-read")return false;
-    o.elm=command=="--j1979-mode06-elm-read"||
+    o.elm=command=="--j1979-mode06-elm-read"||command=="--j1979-mode06-elm-discover"||
         command=="--j1979-mode09-elm-discover"||command=="--j1979-mode09-elm-read";
     o.readData=command=="--j1979-mode09-read"||command=="--j1979-mode09-elm-read";
     o.readMonitor=command=="--j1979-mode06-read"||command=="--j1979-mode06-elm-read";
+    o.inventoryMonitor=command=="--j1979-mode06-discover"||command=="--j1979-mode06-elm-discover";
     bool has_if=false,has_tx=false,has_rx=false,has_baud=false,
          has_budget=false,has_output=false,has_info=false,has_mid=false,
          has_port=false,has_profile=false,has_serial_baud=false;
@@ -139,6 +142,9 @@ int read_elm(const Options& o){
     if(o.readMonitor){
         const auto capture=cd::j1979::mode06::discover_and_read(exchange,active,now_ms,o.budget,o.mid);
         report=cd::j1979::mode06::elm_report(capture,o.tx,o.rx,o.profile);
+    }else if(o.inventoryMonitor){
+        const auto capture=cd::j1979::mode06::discover_physical(exchange,active,now_ms,o.budget);
+        report=cd::j1979::mode06::elm_inventory_report(capture,o.tx,o.rx,o.profile);
     }else if(o.readData){
         const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
         report=elm_data_report(capture,o.tx,o.rx,o.profile);
@@ -164,18 +170,18 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
     try{
         Options o{};
         if(!parse(argc,argv,o)){
-            std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read "
+            std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read OR --j1979-mode06-discover "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
                 "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n"
-                "ELM: --j1979-mode06-elm-read OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read "
+                "ELM: --j1979-mode06-elm-read OR --j1979-mode06-elm-discover OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read "
                 "--port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 "
                 "--timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
         }
-        std::cerr<<(o.readMonitor?"Read-only Mode 06":"Read-only Mode 09")
+        std::cerr<<((o.readMonitor||o.inventoryMonitor)?"Read-only Mode 06":"Read-only Mode 09")
                  <<" on selected ECU and "<<(o.elm?"fixed ELM CAN adapter":"SocketCAN interface")<<". "
                    "Confirm vehicle stationary and interface correct; Type yes: ";
         char consent[16]{};
@@ -225,6 +231,15 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             std::cout<<"Read-only Mode 06 MID "<<static_cast<unsigned>(o.mid)
                 <<" observed on one selected ECU. No monitor verdict or vehicle verification.\n";
             return 0;
+        }
+        if(o.inventoryMonitor){
+            const auto capture=cd::j1979::mode06::discover_physical(exchange,
+                [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
+            if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
+            const auto report=cd::j1979::mode06::socket_inventory_report(capture,o.tx,o.rx,o.baud,o.interface);
+            if(!cd::evidenceio::create_new(o.output.c_str(),
+                {reinterpret_cast<const unsigned char*>(report.data()),report.size()}))return 2;
+            std::cout<<"Mode 06 inventory saved; no monitor verdict.\n";return 0;
         }
         if(o.readData){
             const auto data=discover_and_read_data(exchange,

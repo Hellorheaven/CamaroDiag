@@ -58,6 +58,10 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
         cd::j1979::mode06::Review r{};
         need(cd::j1979::mode06::replay_physical_report(report,r),"Invalid Mode 06 application report");
         pages=&root.at("availability").array();selected=true;
+    }else if(schema=="camarodiag-j1979-mode06-availability-can-v1"){
+        std::string proof;
+        need(cd::j1979::mode06::replay_inventory_report(report,proof),"Invalid Mode 06 inventory report");
+        pages=&root.at("availability").array();
     }else if(schema=="camarodiag-j1979-mode09-availability-can-v1"){
         cd::j1979::mode09::Review r{};
         need(cd::j1979::mode09::replay_can_report(report,r),"Invalid Mode 09 inventory report");

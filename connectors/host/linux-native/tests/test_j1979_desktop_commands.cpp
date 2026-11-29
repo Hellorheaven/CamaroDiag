@@ -333,6 +333,7 @@ int main(){
     rejects([&]{(void)prepare(find("can-mode06-read"),bad_monitor);});
     auto socket_info=socket_monitor;socket_info.erase("mid");
     assert(prepare(find("can-mode09-discover"),socket_info).physical);
+    assert(prepare(find("can-mode06-discover"),socket_info).physical);
     socket_info["info-type"]="02";
     for(const auto* type:{"02","04","06","08","0A","0B","0D","0F"}){
         socket_info["info-type"]=type;
@@ -360,10 +361,11 @@ int main(){
     rejects([&]{(void)prepare(find("elm-mode06-read"),elm_bad);});
     elm_monitor.erase("mid");
     assert(prepare(find("elm-mode09-discover"),elm_monitor).physical);
+    assert(prepare(find("elm-mode06-discover"),elm_monitor).physical);
     elm_monitor["info-type"]="06";
     assert(prepare(find("elm-mode09-read"),elm_monitor).physical);
     Values socket_review{{"report",report},{"output",proof}};
-    for(const auto* id:{"verify-mode06-physical","verify-mode09-physical","verify-mode09-data"}){
+    for(const auto* id:{"verify-mode06-inventory","verify-mode06-physical","verify-mode09-physical","verify-mode09-data"}){
         const auto inv=prepare(find(id),socket_review);
         assert(!inv.physical&&inv.confirmation.empty()&&inv.args.size()==3);
         assert(inv.args[1]==report&&inv.args[2]==proof);

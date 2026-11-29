@@ -1,5 +1,7 @@
 #include "j1979_elm_monitor_evidence.hpp"
 #include "j1979_mode09_physical.hpp"
+#include "j1979_mode06_physical.hpp"
+#include "j1979_mode06_review.hpp"
 #include "native_json.hpp"
 #include <cassert>
 #include <stdexcept>
@@ -58,4 +60,25 @@ int main(){
     rejects([&]{monitor::verify(report,changed);});
     rejects([&]{monitor::capture(scope,rows,socket_report(report_data,scope.tx,scope.rx,500000,"can0"));});
     rejects([&]{monitor::capture(Scope{8,scope.tx,scope.rx},rows,report);});
+    namespace m6=cd::j1979::mode06;
+    auto monitorRows=setup();
+    auto p=page(0,false);p.request={6,0};p.response={0x46,0,0x80,0,0,0};
+    p.command="020600";p.raw="7E8 06 46 00 80 00 00 00";
+    monitorRows.push_back(p);
+    m6::Capture inventory{};m6::Page monitorPage{};
+    assert(m6::decode_page(p.request,p.response,monitorPage));
+    inventory.pages={monitorPage};inventory.supported=monitorPage.mids;
+    const auto inventoryReport=m6::elm_inventory_report(inventory,scope.tx,scope.rx,scope.profile);
+    std::string proof;
+    assert(m6::replay_inventory_report(inventoryReport,proof));
+    const auto monitorTrace=monitor::capture(scope,monitorRows,inventoryReport);
+    assert(cd::json::parse(monitor::verify(inventoryReport,monitorTrace)).at("diagnostic_rows").unsigned_integer()==1);
+    auto changedInventory=inventoryReport;
+    const auto marker=changedInventory.find("\"supported_mids\":[1]");
+    assert(marker!=std::string::npos);
+    changedInventory.replace(marker,20,"\"supported_mids\":[2]");
+    assert(!m6::replay_inventory_report(changedInventory,proof));
+    assert(proof.empty());
+    auto otherMonitor=monitorRows;otherMonitor.back().raw="7E9 06 46 00 80 00 00 00";
+    rejects([&]{monitor::capture(scope,otherMonitor,inventoryReport);});
 }

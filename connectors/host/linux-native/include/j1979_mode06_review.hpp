@@ -15,4 +15,6 @@ struct Review {
 bool replay_physical_report(std::string_view,Review&) noexcept;
 std::string review_report(const Review&);
 int verify_physical_cli(int argc,char** argv) noexcept;
+bool replay_inventory_report(std::string_view input,std::string& proof) noexcept;
+int verify_inventory_cli(int argc,char** argv) noexcept;
 }

@@ -28,6 +28,10 @@ using Exchange=std::function<int(std::span<const std::uint8_t>,
 bool decode_page(std::span<const std::uint8_t>,std::span<const std::uint8_t>,Page&);
 Capture discover_and_read(Exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget_ms,std::uint8_t mid);
+Capture discover_physical(Exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget_ms);
+std::string socket_inventory_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned baud,std::string_view interface);
+std::string elm_inventory_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned profile);
 std::string socket_report(const Capture&,std::uint32_t tx,std::uint32_t rx,
     unsigned baud,std::string_view interface);
 std::string elm_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned profile);

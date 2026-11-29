@@ -846,3 +846,13 @@ Offline verification of the paired ELM report and transcript:
     ./camarodiag-native --verify-j1979-elm-monitor-trace REPORT.json TRACE.json NEW_REVIEW.json
 
 Le rejeu vérifie le profil, la séquence de configuration AT, les trames ISO-TP sélectionnées, les échanges applicatifs et les empreintes SHA-256 des deux fichiers. Il ne certifie pas l’identité physique, l’authenticité des données ou les droits de programmation.
+
+### Inventaire physique des moniteurs Mode 06
+
+Avant de choisir un MID, l'utilisateur peut interroger uniquement les pages de disponibilité du calculateur sélectionné :
+
+    ./camarodiag-native --j1979-mode06-discover --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json mids.json --confirm-physical-channel
+    ./camarodiag-native --j1979-mode06-elm-discover --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --output-json mids-elm.json --trace-output mids-trace.json --confirm-physical-channel
+    ./camarodiag-native --verify-j1979-mode06-inventory mids.json review.json
+
+The Qt operation catalogue exposes both inventory recipes and offline replay. Inventory does not read an individual monitor or imply that a monitor completed. The ELM inventory is also eligible for raw transcript correlation. Every selected read still independently checks current ECU availability.

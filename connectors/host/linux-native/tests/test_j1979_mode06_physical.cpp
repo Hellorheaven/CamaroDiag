@@ -54,6 +54,17 @@ int main() {
         catch(const std::invalid_argument&){invalid=true;}
         assert(invalid);
     }
+    requests=0;now=10000;
+    const auto inventory=cd::j1979::mode06::discover_physical(exchange,[&]{return current;},
+        [&]{return now;},10000);
+    assert(requests==2&&inventory.pages.size()==2&&inventory.tests.empty()&&inventory.selected_mid==0);
+    const auto inv=cd::json::parse(cd::j1979::mode06::socket_inventory_report(inventory,0x7e0,0x7e8,500000,"can0"));
+    assert(inv.at("page_count").unsigned_integer()==2&&inv.at("monitor_verdict").null());
+    assert(inv.at("supported_mids").array().size()==inventory.supported.size());
+    bool invalidInventory=false;
+    try{(void)cd::j1979::mode06::socket_inventory_report(capture,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){invalidInventory=true;}
+    assert(invalidInventory);
     auto changed=capture;
     changed.tests[0].encoded_value=101;
     bool rejected=false;

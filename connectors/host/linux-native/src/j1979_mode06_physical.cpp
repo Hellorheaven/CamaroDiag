@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <iomanip>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -63,6 +64,7 @@ cd::json::Value text(std::string_view s) {
 }
 cd::json::Value decimal(double n) {
     std::ostringstream stream;
+    stream.imbue(std::locale::classic());
     stream<<std::setprecision(17)<<n;
     auto value=stream.str();
     if(value.find_first_of(".eE")==std::string::npos)value+=".0";
@@ -88,9 +90,9 @@ bool decode_page(std::span<const std::uint8_t> request,
     output.next=decoded->next_page_advertised;
     return true;
 }
-Capture discover_and_read(Exchange exchange,std::function<bool()> current,
-    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid) {
-    require(exchange&&current&&clock&&budget>=100&&budget<=30000&&mid!=0&&mid%32!=0,
+static Capture acquire(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid,bool selected) {
+    require(exchange&&current&&clock&&budget>=100&&budget<=30000&&(!selected||(mid!=0&&mid%32!=0)),
         "Physical Mode 06 ECU and selected test MID required");
     const auto start=clock();
     require(start!=0,"Mode 06 physical monotonic clock unavailable");
@@ -128,6 +130,7 @@ Capture discover_and_read(Exchange exchange,std::function<bool()> current,
         if(!result.pages.back().next){completed=true;break;}
     }
     require(completed,"Mode 06 physical monitor support pages incomplete");
+    if(!selected)return result;
     require(std::find(result.supported.begin(),result.supported.end(),mid)!=
         result.supported.end(),"Mode 06 monitor not advertised by selected ECU");
     const std::array<std::uint8_t,2> request{6,mid};
@@ -137,6 +140,14 @@ Capture discover_and_read(Exchange exchange,std::function<bool()> current,
     result.request_hex=hex(request);
     result.response_hex=hex(response);
     return result;
+}
+Capture discover_and_read(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid){
+    return acquire(std::move(exchange),std::move(current),std::move(clock),budget,mid,true);
+}
+Capture discover_physical(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget){
+    return acquire(std::move(exchange),std::move(current),std::move(clock),budget,0,false);
 }
 static std::string physical_report(const Capture& capture,std::uint32_t tx,
     std::uint32_t rx,unsigned baud,std::string_view source,std::string_view adapter) {
@@ -240,6 +251,51 @@ std::string elm_report(const Capture& capture,std::uint32_t tx,std::uint32_t rx,
     require(profile>=6&&profile<=9&&((profile==7||profile==9)==(tx>0x7ff)),
         "ELM profile/addressing mismatch");
     return physical_report(capture,tx,rx,profile<=7?500000u:250000u,
+        "ELM327_PHYSICAL_CAN_LINK","ELM327:profile="+std::to_string(profile));
+}
+static std::string inventory_report(const Capture& capture,std::uint32_t tx,std::uint32_t rx,
+    unsigned baud,std::string_view source,std::string_view adapter){
+    require(cd_j1979_native_physical_pair(tx,rx,tx>0x7ff)&&(baud==250000||baud==500000)&&
+        !capture.pages.empty()&&capture.pages.size()<=8&&capture.selected_mid==0&&
+        capture.tests.empty()&&capture.request_hex.empty()&&capture.response_hex.empty(),
+        "Mode 06 inventory must contain only support pages");
+    using V=cd::json::Value;
+    V::Array pages,mids;
+    std::vector<std::uint8_t> supported;
+    for(std::size_t i=0;i<capture.pages.size();++i){
+        const auto& p=capture.pages[i];
+        Page checked{};
+        require(decode_page(unhex(p.request_hex),unhex(p.response_hex),checked)&&
+            p.base_mid==i*32&&checked.base_mid==p.base_mid&&checked.mids==p.mids&&
+            checked.next==p.next&&(i+1<capture.pages.size()?p.next:!p.next),
+            "Mode 06 inventory page mismatch or missing continuation");
+        supported.insert(supported.end(),checked.mids.begin(),checked.mids.end());
+        pages.emplace_back(V{V::Object{{"base_mid",integer(p.base_mid)},
+            {"request_hex",text(p.request_hex)},{"response_hex",text(p.response_hex)}}});
+    }
+    require(supported==capture.supported,"Mode 06 MID inventory differs from raw pages");
+    for(auto mid:supported)mids.emplace_back(integer(mid));
+    return cd::json::serialize(V{V::Object{
+        {"schema",text("camarodiag-j1979-mode06-availability-can-v1")},
+        {"protocol",text("SAE-J1979")},{"transport",text("ISO-15765-4-CLASSIC-CAN")},
+        {"source",text(source)},{"adapter",text(adapter)},{"requested_baud",integer(baud)},
+        {"ecu_tx_can_id",integer(tx)},{"ecu_rx_can_id",integer(rx)},
+        {"result",text("OBSERVED_SUPPORT_PAGES")},{"page_count",integer(pages.size())},
+        {"availability",V{std::move(pages)}},{"supported_mids",V{std::move(mids)}},
+        {"vin_observed",V{}},{"monitor_verdict",V{}},
+        {"physical_vehicle_verified",V{false}},{"ecu_identity_verified",V{false}},
+        {"permits_programming",V{false}},{"writes_executed",V{false}}
+    }},64u*1024u)+"\n";
+}
+std::string socket_inventory_report(const Capture& c,std::uint32_t tx,std::uint32_t rx,
+    unsigned baud,std::string_view interface){
+    require(interface_name(interface),"Invalid SocketCAN interface");
+    return inventory_report(c,tx,rx,baud,"SOCKETCAN_PHYSICAL_LINK","SocketCAN:"+std::string(interface));
+}
+std::string elm_inventory_report(const Capture& c,std::uint32_t tx,std::uint32_t rx,unsigned profile){
+    require(profile>=6&&profile<=9&&((profile==7||profile==9)==(tx>0x7ff)),
+        "ELM profile/addressing mismatch");
+    return inventory_report(c,tx,rx,profile<=7?500000u:250000u,
         "ELM327_PHYSICAL_CAN_LINK","ELM327:profile="+std::to_string(profile));
 }
 }
