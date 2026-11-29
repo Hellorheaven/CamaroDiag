@@ -45,7 +45,7 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
         const auto rc=exchange(request,response,std::min(2500u,remaining));
         if(!current())throw std::runtime_error("CANCELLED");
         const auto after=clock();
-        if(after<before||after-start>budget)
+        if(after<before||after-start>=budget)
             throw std::runtime_error("LATE_RESPONSE_OR_CLOCK_ERROR");
         previous=after;
         if(rc!=0)throw std::runtime_error(rc==1?"NO_ECU_REPLY":"CAN_TRANSPORT_ERROR");

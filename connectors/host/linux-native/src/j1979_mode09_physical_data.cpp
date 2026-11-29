@@ -30,8 +30,20 @@ DataCapture discover_and_read_data(Exchange exchange,
         "Selected read-only Mode 09 data type, callbacks and budget required");
     const auto start=clock();
     require(start!=0,"Physical ECU clock unavailable");
+    // The support-page scan and the subsequent data read share one hard
+    // deadline. Restarting the monotonic budget during nested discovery
+    // could otherwise allow a physical transmission after the caller's
+    // already consumed time window.
+    bool firstClock=true;
+    auto anchoredClock=[&]() -> std::uint64_t {
+        if(firstClock){
+            firstClock=false;
+            return start;
+        }
+        return clock();
+    };
     DataCapture result{};
-    result.availability=discover_physical(exchange,current,clock,budget_ms);
+    result.availability=discover_physical(exchange,current,anchoredClock,budget_ms);
     require(current(),"Mode 09 ECU context was cancelled after discovery");
     if(std::find(result.availability.supported.begin(),
         result.availability.supported.end(),info_type)==
@@ -47,7 +59,7 @@ DataCapture discover_and_read_data(Exchange exchange,
     const auto rc=exchange(request,response,std::min(2500u,remaining));
     require(current(),"Mode 09 ECU context revoked during data read");
     const auto after=clock();
-    if(after<before||after-start>budget_ms)
+    if(after<before||after-start>=budget_ms)
         throw std::runtime_error("Late or regressed Mode 09 data response");
     if(rc!=0)throw std::runtime_error(
         rc==1?"Mode 09 data ECU timeout":"Mode 09 data transport error");

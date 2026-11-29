@@ -96,5 +96,31 @@ int main(){
     try{(void)discover_and_read_data(late,current,clock,1000,6);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==2);
+    // A nested discovery must inherit the caller's first clock tick,
+    // rather than extending the budget by starting a second deadline.
+    sends=0;active=true;failed=false;
+    unsigned clockReads=0;
+    auto discontinuous=[&]() -> std::uint64_t {
+        return ++clockReads==1 ? 100u : 200u;
+    };
+    auto forbidden=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>&,unsigned)->int{
+        ++sends;return 0;
+    };
+    try{(void)discover_and_read_data(forbidden,current,discontinuous,100,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==0);
+    // Even a syntactically correct data reply exactly at deadline is late.
+    sends=0;tick=100;clockReads=0;failed=false;
+    auto endTime=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;
+        if(req[1]==0){response={0x49,0,4,0,0,0};tick=110;}
+        else {response={0x49,6,1,1,0x23,0x45,0x67};tick=1100;}
+        return 0;
+    };
+    try{(void)discover_and_read_data(endTime,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
     return 0;
 }

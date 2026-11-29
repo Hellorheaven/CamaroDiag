@@ -68,5 +68,15 @@ int main(){
     try{(void)discover_physical(late,[&]{return active;},[&]{return clock;},1000);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==1);
+    // The exact deadline is expired, not an inclusive observation window.
+    clock=100;sends=0;failed=false;
+    auto boundary=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& rx,unsigned)->int{
+        ++sends;rx={0x49,0,0,0,0,0};clock=1100;return 0;
+    };
+    try{(void)discover_physical(boundary,[&]{return active;},
+        [&]{return clock;},1000);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
     return 0;
 }
