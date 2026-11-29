@@ -99,6 +99,14 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Check(list.Pages.Count == 2 &&
             list.SupportedPids.SequenceEqual(new byte[] { 0x01, 0x20, 0x21 }),
             "Continuation bit fetches exactly two pages in order.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)list.SupportedPids).Clear(),
+            "Discovered PID set is a fixed ECU observation.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979PidSupport.Page>)list.Pages).Clear(),
+            "Discovered page history cannot be erased by a caller.");
+        Check(list.SupportedPids.Count == 3 && list.Pages.Count == 2,
+            "Discovery remains intact after a rejected edit.");
         Check(twoPages.SentPayloads.Count == 2 &&
             twoPages.SentPayloads[0].SequenceEqual(new byte[] {0x01, 0x00}) &&
             twoPages.SentPayloads[1].SequenceEqual(new byte[] {0x01, 0x20}),

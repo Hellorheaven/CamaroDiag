@@ -44,15 +44,18 @@ internal static class ObdJ1979PidDiscovery
                 throw new TimeoutException("SAE J1979 PID discovery timed out after TX.");
             var response = await IsoTpCanFdSession.ReceiveAsync(
                 link, settings, remaining, token);
+            token.ThrowIfCancellationRequested();
             var page = ObdJ1979PidSupport.Decode(request, response);
             pages.Add(page);
             pids.AddRange(page.SupportedPids);
             if (!page.HasNextPage)
-                return new Discovery(mode, freezeFrame, pages, pids);
+                return new Discovery(mode, freezeFrame,
+                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()));
         }
 
         // All eight possible pages were read. A bit beyond FF is invalid
         // and is rejected by ObdJ1979PidSupport, not wrapped into PID 00.
-        return new Discovery(mode, freezeFrame, pages, pids);
+        return new Discovery(mode, freezeFrame,
+                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()));
     }
 }

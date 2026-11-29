@@ -68,6 +68,24 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
             responders.Count == 2 && responders[0].ResponseId == 0x7E8 &&
             responders[1].ResponseId == 0x7E9,
             "Single request finds multiple ECUs and deduplicates traffic.");
+        var contradictory = new FakeCan();
+        contradictory.Incoming.Enqueue(sample);
+        contradictory.Incoming.Enqueue(Rx(0x7E8, 6, 0x41, 0, 0x40, 0, 0, 0, 0));
+        var rejectedConflict = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                contradictory, TimeSpan.FromSeconds(1), CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (InvalidDataException) { rejectedConflict = true; }
+        Check(rejectedConflict && contradictory.Outgoing.Count == 1,
+            "Conflicting support advertisements from one ECU are not silently overwritten.");
+        var immutable = false;
+        try { ((IList<ObdJ1979FunctionalCanDiscovery.DiscoveredEcu>)responders).Clear(); }
+        catch (NotSupportedException) { immutable = true; }
+        Check(immutable && responders.Count == 2,
+            "Discovered ECU list is immutable after scan.");
         var silent = new FakeCan();
         Check(ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
             silent, TimeSpan.FromSeconds(1), CancellationToken.None)

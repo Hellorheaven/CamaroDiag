@@ -45,9 +45,20 @@ internal static class ObdJ1979FunctionalCanDiscovery
             IsoTpCanFdSession.CanFrame candidate;
             try { candidate = await link.ReceiveAsync(remaining, token); }
             catch (TimeoutException) { break; }
+            token.ThrowIfCancellationRequested();
             var ecu = TryDecode(candidate);
-            if (ecu is not null) responders[ecu.ResponseId] = ecu;
+            if (ecu is null) continue;
+            if (responders.TryGetValue(ecu.ResponseId, out var previous))
+            {
+                if (previous.NextPage != ecu.NextPage ||
+                    !previous.SupportedPids.SequenceEqual(ecu.SupportedPids))
+                    throw new InvalidDataException(
+                        "Conflicting SAE J1979 support pages from one CAN responder.");
+                continue;
+            }
+            responders.Add(ecu.ResponseId, ecu);
         }
-        return responders.Values.OrderBy(x => x.ResponseId).ToArray();
+        token.ThrowIfCancellationRequested();
+        return Array.AsReadOnly(responders.Values.OrderBy(x => x.ResponseId).ToArray());
     }
 }
