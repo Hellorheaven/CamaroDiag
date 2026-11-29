@@ -9,6 +9,12 @@ internal sealed partial class BridgeDesktopForm
 {
     private readonly Button functionalRunMode09 = Button(J1979RecipeText("Mode09Run"));
     private readonly Button functionalReviewMode09 = Button(J1979RecipeText("Mode09Review"));
+    private readonly Button functionalRunMode09Data = Button(J1979RecipeText("Mode09DataRun"));
+    private readonly Button functionalReviewMode09Data = Button(J1979RecipeText("Mode09DataReview"));
+    private readonly ComboBox functionalMode09DataType = new()
+    {
+        Width = 132, DropDownStyle = ComboBoxStyle.DropDownList
+    };
 
     /// <summary>
     /// Independent review of a saved Windows, Linux or Android Mode 09 report.
@@ -20,11 +26,17 @@ internal sealed partial class BridgeDesktopForm
             "CamaroDiag_Mode09_OfflineReview.json",
             bytes=>ObdJ1979Mode09EvidenceReview.Review(bytes));
 
+    private async Task ReviewWindowsMode09DataAsync() =>
+        await ReviewWindowsJ1979EvidenceAsync(
+            "Mode09DataReview", "Mode09DataReviewSaved", "Mode09DataReviewFailed",
+            "CamaroDiag_Mode09_Data_OfflineReview.json",
+            bytes => ObdJ1979Mode09PhysicalDataReview.Review(bytes));
+
     /// <summary>
     /// Read-only, operator-initiated Mode 09 availability discovery for the
     /// exact CAN ECU selected in the functional testing panel.
     /// </summary>
-    private async Task RunWindowsMode09Async()
+    private async Task RunWindowsMode09Async(byte? infoType = null)
     {
         if (functionalCancellation is not null || busy ||
             DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
@@ -60,22 +72,37 @@ internal sealed partial class BridgeDesktopForm
             return;
         }
 
+        var originalRequestText = requestId.Text.Trim();
+        var originalResponseText = responseId.Text.Trim();
+        var originalProfileText = protocol.SelectedItem?.ToString();
+        var selectedDataType = functionalMode09DataType.SelectedIndex;
+        var expires = functionalAuthorizedUntil;
+        if (infoType.HasValue &&
+            (selectedDataType is < 0 or > 3 ||
+             infoType.Value != new byte[] {0x02, 0x04, 0x06, 0x0A}[selectedDataType]))
+        {
+            ShowError(J1979RecipeText("InvalidChannel"));
+            return;
+        }
         using var dialog = new SaveFileDialog
         {
             Filter=J1979RecipeText("JsonFilter"), DefaultExt="json",
-            AddExtension=true, FileName="CamaroDiag_Mode09_InfoTypes.json",
+            AddExtension=true, FileName=infoType.HasValue
+                ? "CamaroDiag_Mode09_ECU_Data.json"
+                : "CamaroDiag_Mode09_InfoTypes.json",
             OverwritePrompt=false, Title=J1979RecipeText("Mode09ChooseFile")
         };
         if (dialog.ShowDialog(this) != DialogResult.OK ||
             File.Exists(dialog.FileName) ||
             DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
-            !ReferenceEquals(selected,adapter.SelectedItem))
+            !ReferenceEquals(selected,adapter.SelectedItem) ||
+            requestId.Text.Trim() != originalRequestText ||
+            responseId.Text.Trim() != originalResponseText ||
+            protocol.SelectedItem?.ToString() != originalProfileText ||
+            !functionalEcmProfileConfirmed.Checked ||
+            functionalMode09DataType.SelectedIndex != selectedDataType)
             return;
         var outputPath=dialog.FileName;
-        var originalRequestText=requestId.Text.Trim();
-        var originalResponseText=responseId.Text.Trim();
-        var originalProfileText=protocol.SelectedItem?.ToString();
-        var expires=functionalAuthorizedUntil;
         var chosenCan=selectedChannel;
         using var cancellation=new CancellationTokenSource();
         functionalCancellation=cancellation;
@@ -86,6 +113,7 @@ internal sealed partial class BridgeDesktopForm
             functionalRunClear.Enabled = functionalRunLegacy.Enabled =
             functionalRunLegacyMutation.Enabled = functionalGoogleSignIn.Enabled =
             functionalExport.Enabled = false;
+        functionalMode09DataType.Enabled = false;
         functionalCancel.Enabled=true;
         functionalResults.Text=J1979RecipeText("Running");
 
@@ -110,28 +138,49 @@ internal sealed partial class BridgeDesktopForm
                     pattern,checked((uint)chosenCan.ResponseCanId));
                 driver.ConfigureFilter(mask,pattern);
                 var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
-                var result=await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(link,
-                    settings,TimeSpan.FromSeconds(10),cancellation.Token);
+                if (infoType is byte chosenInfo)
+                {
+                    var capture = await ObdJ1979Mode09PhysicalData.ReadAsync(
+                        link, settings, chosenInfo, TimeSpan.FromSeconds(10), cancellation.Token);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    var evidence = ObdJ1979Mode09PhysicalData.Encode(
+                        capture, settings, baud, selected.Adapter.DisplayName);
+                    // Independently replay the serialized record, including
+                    // the matching ECU availability bitmap, before saving.
+                    _ = ObdJ1979Mode09PhysicalDataReview.Review(evidence);
+                    var rows = new[] {$"09 {chosenInfo:X2}: " +
+                        string.Join(", ", capture.Data.Values)};
+                    return (Descriptions: rows, Bytes: evidence);
+                }
+                var result=await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(
+                    link,settings,TimeSpan.FromSeconds(10),cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
-                var evidence=ObdJ1979VehicleInfoDiscoveryReport.Encode(
+                var availability=ObdJ1979VehicleInfoDiscoveryReport.Encode(
                     result,settings,baud,selected.Adapter.DisplayName);
-                return (Result:result,Bytes:evidence);
+                _ = ObdJ1979Mode09EvidenceReview.Review(availability);
+                var descriptions = result.Pages.Select(page =>
+                    $"09 {page.BaseInfoType:X2}: " +
+                    string.Join(",",page.InfoTypes.Select(value=>value.ToString("X2"))))
+                    .ToArray();
+                return (Descriptions:descriptions,Bytes:availability);
             },cancellation.Token);
             if (IsDisposed || Disposing || cancellation.IsCancellationRequested ||
                 DateTimeOffset.UtcNow >= expires || functionalAuthorizedUntil != expires ||
                 !ReferenceEquals(selected,adapter.SelectedItem) ||
                 requestId.Text.Trim() != originalRequestText ||
                 responseId.Text.Trim() != originalResponseText ||
-                protocol.SelectedItem?.ToString() != originalProfileText)
+                protocol.SelectedItem?.ToString() != originalProfileText ||
+                !functionalEcmProfileConfirmed.Checked ||
+                functionalMode09DataType.SelectedIndex != selectedDataType)
                 throw new OperationCanceledException();
 
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(outputPath,found.Bytes);
             var message=new StringBuilder();
-            message.AppendLine(J1979RecipeText("Mode09Saved"));
+            message.AppendLine(J1979RecipeText(
+                infoType.HasValue ? "Mode09DataSaved" : "Mode09Saved"));
             message.AppendLine(outputPath);
-            foreach (var page in found.Result.Pages)
-                message.AppendLine($"09 {page.BaseInfoType:X2}: " +
-                    string.Join(",",page.InfoTypes.Select(value=>value.ToString("X2"))));
+            foreach (var description in found.Descriptions)
+                message.AppendLine(description);
             message.AppendLine(J1979RecipeText("Mode09Limits"));
             functionalResults.Text=message.ToString();
         }
@@ -154,6 +203,7 @@ internal sealed partial class BridgeDesktopForm
             if(!IsDisposed&&!Disposing)
             {
                 functionalCancel.Enabled=false;
+                functionalMode09DataType.Enabled = true;
                 functionalGoogleSignIn.Enabled=true;
                 functionalRunLive.Enabled = functionalRunNetwork.Enabled =
                     functionalRunNativeUsb.Enabled = functionalRunAll.Enabled =

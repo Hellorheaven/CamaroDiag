@@ -77,7 +77,18 @@ internal sealed partial class BridgeDesktopForm
         extraRecipes.Controls.Add(functionalRunLegacy);
         extraRecipes.Controls.Add(functionalRunNativeUsb);
         extraRecipes.Controls.Add(functionalRunNetwork);
+        functionalMode09DataType.Items.AddRange(new object[]
+        {
+            J1979RecipeText("Mode09DataType02"),
+            J1979RecipeText("Mode09DataType04"),
+            J1979RecipeText("Mode09DataType06"),
+            J1979RecipeText("Mode09DataType0A")
+        });
+        functionalMode09DataType.SelectedIndex = 0;
         extraRecipes.Controls.Add(functionalRunMode09);
+        extraRecipes.Controls.Add(functionalMode09DataType);
+        extraRecipes.Controls.Add(functionalRunMode09Data);
+        extraRecipes.Controls.Add(functionalReviewMode09Data);
         extraRecipes.Controls.Add(functionalReviewMode09);
         extraRecipes.Controls.Add(functionalReviewPid);
         extraRecipes.Controls.Add(functionalRunLive);
@@ -127,6 +138,14 @@ internal sealed partial class BridgeDesktopForm
         functionalRunJ1979.Click += async (_, _) => await RunWindowsJ1979Async();
         functionalRunNetwork.Click += async (_, _) => await RunWindowsNetworkAsync();
         functionalRunMode09.Click += async (_, _) => await RunWindowsMode09Async();
+        functionalRunMode09Data.Click += async (_, _) =>
+        {
+            var index = functionalMode09DataType.SelectedIndex;
+            if (index is >= 0 and <= 3)
+                await RunWindowsMode09Async(new byte[] {0x02, 0x04, 0x06, 0x0A}[index]);
+        };
+        functionalReviewMode09Data.Click += async (_, _) =>
+            await ReviewWindowsMode09DataAsync();
         functionalReviewMode09.Click += async (_, _) => await ReviewWindowsMode09Async();
         functionalReviewPid.Click += async (_, _) => await ReviewWindowsPidAsync();
         functionalRunLive.Click += async (_, _) => await RunWindowsLiveAsync();
@@ -138,11 +157,13 @@ internal sealed partial class BridgeDesktopForm
         functionalRunLegacyFreeze.Enabled=functionalRunLegacy.Enabled;
         functionalRunLive.EnabledChanged += (_, _) =>
         {
-            functionalRunFreeze.Enabled = functionalRunMode09.Enabled = functionalRunLive.Enabled;
+            functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
+                functionalRunMode09Data.Enabled = functionalRunLive.Enabled;
             functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
             if (!functionalRunLive.Enabled) { completedFreeze = null; completedLegacyFreeze=null; }
         };
-        functionalRunFreeze.Enabled = functionalRunMode09.Enabled = functionalRunLive.Enabled;
+        functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
+            functionalRunMode09Data.Enabled = functionalRunLive.Enabled;
         functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
         functionalRunNativeUsb.Click += async (_, _) => await RunWindowsNativeUsbAsync();
         functionalRunNativeFreeze.Click += async (_, _) => await RunWindowsNativeFreezeAsync();

@@ -54,6 +54,20 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             try{action();}catch(T){rejected=true;}
             Check(rejected,reason);
         }
+        var resources = new System.Resources.ResourceManager(
+            "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
+            typeof(ObdJ1979Mode09PhysicalDataSelfTests).Assembly);
+        foreach (var key in new[] {"Mode09DataRun", "Mode09DataReview",
+            "Mode09DataReviewSaved", "Mode09DataReviewFailed",
+            "Mode09DataSaved", "Mode09DataType02", "Mode09DataType04",
+            "Mode09DataType06", "Mode09DataType0A"})
+        {
+            Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
+                !string.IsNullOrWhiteSpace(resources.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("en-US"))),
+                "complete localized Mode 09 physical data UI resources.");
+        }
         var cli=new[]{
             ObdJ1979Mode09PhysicalData.Command,
             "--adapter-index","0","--tx-id","7E0","--rx-id","7E8",

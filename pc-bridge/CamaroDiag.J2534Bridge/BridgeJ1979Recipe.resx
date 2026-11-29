@@ -287,4 +287,13 @@
   <data name="PidReview" xml:space="preserve"><value>Check saved PID support report</value></data>
   <data name="PidReviewSaved" xml:space="preserve"><value>Offline PID support review saved. No ECU contacted.</value></data>
   <data name="PidReviewFailed" xml:space="preserve"><value>Saved PID report rejected. Check ECU address, mode, frame and exact responses.</value></data>
+  <data name="Mode09DataRun" xml:space="preserve"><value>Read Mode 09 ECU data</value></data>
+  <data name="Mode09DataReview" xml:space="preserve"><value>Review Mode 09 ECU data</value></data>
+  <data name="Mode09DataReviewSaved" xml:space="preserve"><value>Mode 09 ECU data verified offline. No diagnostic request sent.</value></data>
+  <data name="Mode09DataReviewFailed" xml:space="preserve"><value>Mode 09 ECU data could not be independently verified.</value></data>
+  <data name="Mode09DataSaved" xml:space="preserve"><value>Correlated Mode 09 ECU data saved with complete support-page evidence.</value></data>
+  <data name="Mode09DataType02" xml:space="preserve"><value>02 VIN</value></data>
+  <data name="Mode09DataType04" xml:space="preserve"><value>04 CALID</value></data>
+  <data name="Mode09DataType06" xml:space="preserve"><value>06 CVN</value></data>
+  <data name="Mode09DataType0A" xml:space="preserve"><value>0A ECU name</value></data>
 </root>
