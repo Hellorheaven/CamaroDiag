@@ -88,7 +88,11 @@ class J1979Mode09CanEvidenceExportTest {
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(forgedMutation), forgedMutation, "ELM"))
 
-        val invalid = ecu(page2 = "492000000000")
+        // An empty but correlated final bitmap is a valid observation.
+        val empty = ecu(page2 = "492000000000")
+        val emptyDocument = requireNotNull(J1979Mode09CanEvidenceExport.encode(report(empty), empty, "ELM"))
+        assertEquals(listOf(1, 32), J1979Mode09PortableReview.review(emptyDocument.toString().toByteArray()).supportedInfoTypes)
+        val invalid = ecu(page2 = "494000000000")
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(invalid), invalid, "ELM"))
         val failed = ecu(success = false)

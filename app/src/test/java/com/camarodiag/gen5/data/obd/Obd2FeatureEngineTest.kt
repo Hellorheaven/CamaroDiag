@@ -77,6 +77,7 @@ class Obd2FeatureEngineTest {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             commands += command
             when (command) {
+                "ATDPN" -> "6"
                 "0100", "0101" -> if (command == "0101") "NO DATA" else "4100000000"
                 else -> "NO DATA"
             }
@@ -625,11 +626,11 @@ class Obd2FeatureEngineTest {
         val values = engine.readLiveData(setOf(0x24))
 
         assertEquals(2, values.size)
-        assertEquals("O2 Bank 1 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("1.00", values[0].value)
-        assertEquals("lambda", values[0].unit)
-        assertEquals("O2 Bank 1 sensor 1 voltage", values[1].name)
-        assertEquals("2.00", values[1].value)
+        assertEquals("wideband-o2-sensor-1-equivalence-ratio", values[0].name)
+        assertEquals("1", values[0].value)
+        assertEquals("ratio", values[0].unit)
+        assertEquals("wideband-o2-sensor-1-voltage", values[1].name)
+        assertEquals("2", values[1].value)
         assertEquals("V", values[1].unit)
     }
 
@@ -642,23 +643,23 @@ class Obd2FeatureEngineTest {
         val values = engine.readLiveData(setOf(0x34))
 
         assertEquals(2, values.size)
-        assertEquals("O2 Bank 1 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("1.00", values[0].value)
-        assertEquals("O2 Bank 1 sensor 1 current", values[1].name)
-        assertEquals("0.00", values[1].value)
+        assertEquals("wideband-o2-sensor-1-equivalence-ratio", values[0].name)
+        assertEquals("1", values[0].value)
+        assertEquals("wideband-o2-sensor-1-current", values[1].name)
+        assertEquals("0", values[1].value)
         assertEquals("mA", values[1].unit)
     }
 
     @Test
-    fun labelsWidebandOxygenSensorsByBankAndPosition() = runBlocking {
+    fun labelsWidebandOxygenSensorsByStandardOrdinal() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             if (command == "0128") "4128 80 00 40 00" else "NO DATA"
         })
 
         val values = engine.readLiveData(setOf(0x28))
 
-        assertEquals("O2 Bank 2 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("O2 Bank 2 sensor 1 voltage", values[1].name)
+        assertEquals("wideband-o2-sensor-5-equivalence-ratio", values[0].name)
+        assertEquals("wideband-o2-sensor-5-voltage", values[1].name)
     }
 
     @Test
@@ -1014,7 +1015,7 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun physicalScannerKeepsWidebandVoltageAndCurrentBanksDistinct() = runBlocking {
+    fun physicalScannerKeepsWidebandVoltageAndCurrentOrdinalsDistinct() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
                 "0128" -> "412880008000"
@@ -1024,16 +1025,16 @@ class Obd2FeatureEngineTest {
             }
         })
         val values = engine.readLiveData(setOf(0x28, 0x34, 0x38))
-        val bankTwoVoltage = values.filter { it.pid == 0x28 }
-        assertEquals(setOf("lambda", "V"), bankTwoVoltage.map { it.unit }.toSet())
-        assertTrue(bankTwoVoltage.all { it.name.contains("Bank 2 sensor 1") })
-        val bankOneCurrent = values.filter { it.pid == 0x34 }
-        assertEquals(setOf("lambda", "mA"), bankOneCurrent.map { it.unit }.toSet())
-        assertTrue(bankOneCurrent.all { it.name.contains("Bank 1 sensor 1") })
-        val bankTwoCurrent = values.filter { it.pid == 0x38 }
-        assertEquals(setOf("lambda", "mA"), bankTwoCurrent.map { it.unit }.toSet())
-        assertTrue(bankTwoCurrent.all { it.name.contains("Bank 2 sensor 1") })
-        assertEquals("0.00", bankTwoCurrent.single { it.unit == "mA" }.value)
+        val sensorFiveVoltage = values.filter { it.pid == 0x28 }
+        assertEquals(setOf("ratio", "V"), sensorFiveVoltage.map { it.unit }.toSet())
+        assertTrue(sensorFiveVoltage.all { it.name.contains("wideband-o2-sensor-5-") })
+        val sensorOneCurrent = values.filter { it.pid == 0x34 }
+        assertEquals(setOf("ratio", "mA"), sensorOneCurrent.map { it.unit }.toSet())
+        assertTrue(sensorOneCurrent.all { it.name.contains("wideband-o2-sensor-1-") })
+        val sensorFiveCurrent = values.filter { it.pid == 0x38 }
+        assertEquals(setOf("ratio", "mA"), sensorFiveCurrent.map { it.unit }.toSet())
+        assertTrue(sensorFiveCurrent.all { it.name.contains("wideband-o2-sensor-5-") })
+        assertEquals("0", sensorFiveCurrent.single { it.unit == "mA" }.value)
     }
 
     @Test

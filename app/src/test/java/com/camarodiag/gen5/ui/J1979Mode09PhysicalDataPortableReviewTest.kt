@@ -111,7 +111,13 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         reject(evidence().put("permits_programming",true))
         reject(evidence().put("vin_observed",vin))
         reject(evidence().put("adapter",1))
-        reject(evidence().put("info_type",2.0))
+        // JSONObject normalizes 2.0 to 2 when serializing; test the actual noncanonical wire token.
+        val decimalType = evidence().toString().replace("\"info_type\":2", "\"info_type\":2.0")
+        assertTrue(decimalType.contains("\"info_type\":2.0"))
+        try {
+            J1979Mode09PhysicalDataPortableReview.review(decimalType.toByteArray(Charsets.UTF_8))
+            fail("Noncanonical decimal InfoType accepted")
+        } catch (_: IllegalArgumentException) {}
         reject(evidence().put("unexpected","other"))
         val tampered=evidence()
         tampered.getJSONObject("availability").put("supported_info_types",JSONArray(listOf(4)))
