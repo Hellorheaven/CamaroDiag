@@ -21,7 +21,8 @@ internal static class ObdJ1979VehicleInfoSelfTests
             catch (T) { thrown = true; }
             Check(thrown, name);
         }
-        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-"))
+        var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-");
+        try
         {
             var output = Path.Combine(folder.FullName, "page.json");
             Check(ObdJ1979Mode09AvailabilityCli.Run(
@@ -59,6 +60,10 @@ internal static class ObdJ1979VehicleInfoSelfTests
                 [ObdJ1979Mode09AvailabilityCli.Command, "0900", "490080000000",
                     mixed, "--isotp-exchange"]) == 2 && !File.Exists(mixed),
                 "Mixed offline/active commands cannot open the J2534 driver.");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
         var available = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x54, 0, 0, 0x01]);

@@ -234,7 +234,8 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 !root.GetProperty("permits_programming").GetBoolean(),
                 "Portable JSON identifies exact physical target and never claims ECU qualification.");
         }
-        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-evidence-"))
+        var folder = Directory.CreateTempSubdirectory("j1979-mode09-evidence-");
+        try
         {
             var output = Path.Combine(folder.FullName, "mode09.json");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence);
@@ -243,6 +244,10 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             Reject<IOException>(() =>
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence),
                 "Evidence file cannot be overwritten or silently replaced.");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
         var elmEvidence = System.Text.Encoding.UTF8.GetString(evidence)
             .Replace("J2534_PHYSICAL_CAN_LINK", "ELM327_PHYSICAL_CAN_LINK",
@@ -266,7 +271,8 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 !proof.GetProperty("physical_vehicle_verified").GetBoolean(),
                 "Offline review binds the original bytes without claiming ECU authenticity.");
         }
-        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-review-"))
+        var folder = Directory.CreateTempSubdirectory("j1979-mode09-review-");
+        try
         {
             var input = Path.Combine(folder.FullName, "observed.json");
             var output = Path.Combine(folder.FullName, "review.json");
@@ -325,6 +331,10 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 [ObdJ1979Mode09EvidenceReview.Command, input, mixedOutput,
                     "--j2534-standard"]) == 2 && !File.Exists(mixedOutput),
                 "A mixed verification/transmission command cannot access hardware.");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
         }
         var forged = found with {
             Exchanges = Array.AsReadOnly(new[] {
