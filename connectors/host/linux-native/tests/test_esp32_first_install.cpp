@@ -1,4 +1,5 @@
-#include "esp32_first_install_policy.hpp"
+#include "esp32_first_install_package.hpp"
+#include <sstream>
 #include "esp32s3_rom_probe.hpp"
 #include <cassert>
 using namespace cd::esp32_first_install;
@@ -33,6 +34,20 @@ int main(){
     std::vector<std::uint8_t> sig(n);assert(EVP_DigestSign(ctx.get(),sig.data(),&n,canonical.data(),canonical.size())==1);sig.resize(n);
     const auto yes=[](){return true;};const auto no=[](){return false;};
     auto verify=[&](){return Verified::verify(p,sig,*key,d,150,yes);};
+    std::string package(reinterpret_cast<const char*>(canonical.data()),canonical.size());
+    const std::array<std::uint8_t,2> sig_size{static_cast<std::uint8_t>(sig.size()),static_cast<std::uint8_t>(sig.size()>>8)};
+    package.append(reinterpret_cast<const char*>(sig_size.data()),sig_size.size());
+    package.append(reinterpret_cast<const char*>(sig.data()),sig.size());
+    for(const auto& s:p.segments)package.append(reinterpret_cast<const char*>(s.data.data()),s.data.size());
+    const auto parse=[](const std::string& bytes){std::istringstream stream(bytes,std::ios::binary);return Package::read(stream);};
+    assert(parse(package).verify(*key,d,150,yes)->consume(150,yes,[&]{return d;},[](const Nonce&){return true;})[3].data==p.segments[3].data);
+    for(auto size:{std::size_t(0),std::size_t(251),package.size()-1})
+        reject([&]{(void)parse(package.substr(0,size));});
+    reject([&]{(void)parse(package+"x");});
+    auto damaged=package;damaged.back()^=1;reject([&]{(void)parse(damaged);});
+    damaged=package;damaged[99]=127;reject([&]{(void)parse(damaged);});
+    damaged=package;damaged[254]^=1;reject([&]{(void)parse(damaged).verify(*key,d,150,yes);});
+    reject([&]{(void)parse(package).verify(*key,d,150,no);});
     reject([&]{(void)Verified::verify(p,sig,*key,d,150,no);});
     reject([&]{(void)Verified::verify(p,sig,*key,d,300,yes);});
     d.blank_verified=false;reject([&]{(void)verify();});d.blank_verified=true;

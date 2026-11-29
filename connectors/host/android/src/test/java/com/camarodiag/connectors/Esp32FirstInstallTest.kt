@@ -35,6 +35,18 @@ object Esp32FirstInstallTest {
         val sig=Signature.getInstance("SHA256withRSA").apply{initSign(keys.private);update(canonical)}.sign()
         fun verify(permit:Esp32FirstInstallPolicy.Permit=p,dv:Esp32FirstInstallPolicy.Device=device,now:Long=150,owner:Boolean=true)=
             Esp32FirstInstallPolicy.verify(permit,sig,keys.public as RSAPublicKey,dv,now,{owner})
+        val packageBytes=canonical+byteArrayOf(sig.size.toByte(),(sig.size ushr 8).toByte())+
+            sig+p.segments.fold(ByteArray(0)){acc,s->acc+s.data}
+        fun parse(bytes:ByteArray)=Esp32FirstInstallPackage.read(bytes.inputStream())
+        check(parse(packageBytes).verify(keys.public as RSAPublicKey,device,150,{true})
+            .consume(150,{true},{device},{true})[3].data.contentEquals(p.segments[3].data))
+        for(size in listOf(0,251,packageBytes.size-1))reject{parse(packageBytes.copyOf(size))}
+        reject{parse(packageBytes+byteArrayOf(1))}
+        reject{parse(packageBytes.copyOf().apply{this[lastIndex]=(this[lastIndex].toInt() xor 1).toByte()})}
+        reject{parse(packageBytes.copyOf().apply{this[99]=127})}
+        reject{parse(packageBytes.copyOf().apply{this[254]=(this[254].toInt() xor 1).toByte()})
+            .verify(keys.public as RSAPublicKey,device,150,{true})}
+        reject{parse(packageBytes).verify(keys.public as RSAPublicKey,device,150,{false})}
         reject{verify(owner=false)};reject{verify(now=300)};reject{verify(dv=device.copy(blankVerified=false))}
         reject{verify(dv=device.copy(qualifiedUsb=false))};reject{verify(dv=device.copy(revision=4))}
         reject{verify(permit=p.copy(version=2))}

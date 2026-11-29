@@ -1,1 +1,1 @@
-V48: validate native USB transport compilation and ROM command deadline handling on all three hosts.
+V48: test strict signed first-install container parser on Kotlin, C# and C++20, including truncation, trailing bytes, tampering, bad signature and denied owner.

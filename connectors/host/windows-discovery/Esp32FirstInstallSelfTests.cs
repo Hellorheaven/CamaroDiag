@@ -31,6 +31,17 @@ internal static class Esp32FirstInstallSelfTests
         var sig=key.SignData(canonical,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         Esp32FirstInstallPolicy.Verified Verify(Esp32FirstInstallPolicy.Permit? permit=null,Esp32FirstInstallPolicy.Device? device=null,long now=150,bool owner=true)
             =>Esp32FirstInstallPolicy.Verify(permit??p,sig,key,device??d,now,()=>owner);
+        byte[] package=[..canonical,(byte)sig.Length,(byte)(sig.Length>>8),..sig,..p.Segments.SelectMany(s=>s.Data)];
+        Esp32FirstInstallPackage.Package Parse(byte[] bytes){
+            using var stream=new MemoryStream(bytes,false);return Esp32FirstInstallPackage.Read(stream);
+        }
+        Check(Parse(package).Verify(key,d,150,()=>true).Consume(150,()=>true,()=>d,_=>true)[3].Data.AsSpan().SequenceEqual(p.Segments[3].Data));
+        foreach(int size in new[]{0,251,package.Length-1})Reject(()=>Parse(package[..size]));
+        Reject(()=>Parse([..package,1]));
+        var damaged=package.ToArray();damaged[^1]^=1;Reject(()=>Parse(damaged));
+        damaged=package.ToArray();damaged[99]=127;Reject(()=>Parse(damaged));
+        damaged=package.ToArray();damaged[254]^=1;Reject(()=>Parse(damaged).Verify(key,d,150,()=>true));
+        Reject(()=>Parse(package).Verify(key,d,150,()=>false));
         Reject(()=>Verify(owner:false));Reject(()=>Verify(now:300));
         Reject(()=>Verify(device:d with{BlankVerified=false}));Reject(()=>Verify(device:d with{QualifiedUsb=false}));
         Reject(()=>Verify(device:d with{Revision=4}));Reject(()=>Verify(p with{Version=2}));
