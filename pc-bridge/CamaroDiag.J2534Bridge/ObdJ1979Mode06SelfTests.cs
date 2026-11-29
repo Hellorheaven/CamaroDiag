@@ -56,6 +56,38 @@ internal static class ObdJ1979Mode06SelfTests
                 "Mixed active diagnostic flags rejected before opening a driver");
         }
 
+        using(var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-tests-"))
+        {
+            string path=Path.Combine(folder.FullName,"tests.json");
+            string raw="462180240064000000C82181240065000000C8";
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.TestsCommand,"0621",raw,path])==0,
+                "Mode 06 multiple test values exported by offline bridge");
+            using(var report=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)))
+            {
+                var root=report.RootElement;
+                Check(root.GetProperty("schema").GetString()=="camarodiag-j1979-mode06-tests-v1"&&
+                    root.GetProperty("record_count").GetInt32()==2&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("unit").GetString()=="count"&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("value").GetDouble()==100d&&
+                    root.GetProperty("records")[1].GetProperty("value_encoded").GetInt32()==101&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("monitor_verdict").ValueKind==
+                        System.Text.Json.JsonValueKind.Null&&
+                    root.GetProperty("ecu_attribution_verified").GetBoolean()==false,
+                    "Mode 06 raw fields, scaling and absence of physical or diagnostic verdict");
+            }
+            foreach(var invalid in new[]{
+                new[]{"0620",raw},new[]{"0621",raw[..^2]},
+                new[]{"0621","462280240064000000C8"},
+                new[]{"0621","462180240064000000C8G0"},
+                new[]{"0621",raw+"00"}})
+            {
+                string rejectedPath=Path.Combine(folder.FullName,Guid.NewGuid().ToString("N")+".json");
+                Check(ObdJ1979Mode06AvailabilityCli.Run(
+                    [ObdJ1979Mode06AvailabilityCli.TestsCommand,invalid[0],invalid[1],rejectedPath])==2&&
+                    !File.Exists(rejectedPath),"Mode 06 wrong MID or malformed bounded tests rejected");
+            }
+        }
         var availability = ObdJ1979Mode06.DecodeAvailability(
             [0x06, 0x00], [0x46, 0x00, 0x80, 0, 0, 0x01]);
         Check(availability.BaseId == 0 &&

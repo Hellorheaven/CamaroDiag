@@ -308,6 +308,11 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    Values mode06_tests{{"request","0621"},{"response","462180240064000000C82181240065000000C8"},{"output",proof}};
+    const auto tests_cli=prepare(find("mode06-tests"),mode06_tests);
+    assert((tests_cli.args==std::vector<std::string>{
+        "--inspect-j1979-mode06-tests","0621","462180240064000000C82181240065000000C8",proof}));
+    assert(!tests_cli.physical&&tests_cli.confirmation.empty());
     Values mode06{{"request","0600"},{"response","460080000001"},{"output",proof}};
     const auto availability=prepare(find("mode06-availability"),mode06);
     assert((availability.args==std::vector<std::string>{"--inspect-j1979-mode06-availability",

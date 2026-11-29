@@ -770,9 +770,10 @@ Compare 2 à 16 acquisitions numériques originales de même VIN, protocole et s
 
 ```sh
 camarodiag-native --inspect-j1979-mode06-availability 0600 460080000001 availability.json
+camarodiag-native --inspect-j1979-mode06-tests 0621 462180240064000000C82181240065000000C8 tests.json
 ```
 
-Le rapport JSON exporte les MID annoncés par une seule réponse déjà attribuée à un calculateur. Il ne démontre ni la provenance physique ni l'état des moniteurs. Pages MID 00, 20, ..., E0, écho exact et masque 32 bits validés. Code retour 0 = rapport créé ; 2 = réponse ou chemin refusé. / Decodes a four-byte MID bitmap already attributed to one selected ECU. No hardware provenance or monitor verdict is inferred; output must be a new file.
+Le rapport JSON exporte les MID annoncés par une seule réponse déjà attribuée à un calculateur. Il ne démontre ni la provenance physique ni l'état des moniteurs. Pages MID 00, 20, ..., E0, écho exact et masque 32 bits validés. Code retour 0 = rapport créé ; 2 = réponse ou chemin refusé. / Decodes four-byte MID availability and one or more nine-byte test records from a selected ECU. Known historical Annex E scaling factors are explicitly labeled and unknown IDs remain raw. No hardware provenance, compliance conclusion, or monitor verdict is inferred; output must be a new file.
 
 ### Rapports CL/1 portables complets et interrompus / Portable full and interrupted CL/1 reports
 
