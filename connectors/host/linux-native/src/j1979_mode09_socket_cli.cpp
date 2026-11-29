@@ -1,5 +1,6 @@
 #include "j1979_mode09_physical.hpp"
 #include "j1979_mode06_physical.hpp"
+#include "j1979_elm_can.hpp"
 #include "j1979_can.h"
 #include "j1979_isotp.h"
 #include "j1979_socketcan_bitrate.hpp"
@@ -32,11 +33,11 @@ struct Link{
     ~Link(){j1979_isotp_close(&value);}
 };
 struct Options{
-    std::string interface,output;
+    std::string interface,port,output;
     std::uint32_t tx{},rx{};
-    unsigned baud{},budget{};
+    unsigned baud{},budget{},profile{},serial_baud{};
     std::uint8_t infoType{},mid{};
-    bool approved{},readData{},readMonitor{};
+    bool approved{},readData{},readMonitor{},elm{};
 };
 bool number(std::string_view text,std::uint32_t& out,int base){
     if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
@@ -52,11 +53,17 @@ bool parse(int argc,char** argv,Options& o){
     const std::string_view command(argv[1]);
     if(command!="--j1979-mode09-socketcan" &&
        command!="--j1979-mode09-read" &&
-       command!="--j1979-mode06-read")return false;
-    o.readData=command=="--j1979-mode09-read";
-    o.readMonitor=command=="--j1979-mode06-read";
+       command!="--j1979-mode06-read" &&
+       command!="--j1979-mode06-elm-read" &&
+       command!="--j1979-mode09-elm-discover" &&
+       command!="--j1979-mode09-elm-read")return false;
+    o.elm=command=="--j1979-mode06-elm-read"||
+        command=="--j1979-mode09-elm-discover"||command=="--j1979-mode09-elm-read";
+    o.readData=command=="--j1979-mode09-read"||command=="--j1979-mode09-elm-read";
+    o.readMonitor=command=="--j1979-mode06-read"||command=="--j1979-mode06-elm-read";
     bool has_if=false,has_tx=false,has_rx=false,has_baud=false,
-         has_budget=false,has_output=false,has_info=false,has_mid=false;
+         has_budget=false,has_output=false,has_info=false,has_mid=false,
+         has_port=false,has_profile=false,has_serial_baud=false;
     for(int i=2;i<argc;++i){
         const std::string_view option(argv[i]?argv[i]:"");
         if(option=="--confirm-physical-channel"){
@@ -67,6 +74,9 @@ bool parse(int argc,char** argv,Options& o){
         const std::string_view value(argv[++i]);
         std::uint32_t v{};
         if(option=="--interface"&&!has_if){o.interface=value;has_if=true;}
+        else if(option=="--port"&&!has_port){o.port=value;has_port=true;}
+        else if(option=="--profile"&&!has_profile&&number(value,v,10)){o.profile=v;has_profile=true;}
+        else if(option=="--serial-baud"&&!has_serial_baud&&number(value,v,10)){o.serial_baud=v;has_serial_baud=true;}
         else if(option=="--output-json"&&!has_output){o.output=value;has_output=true;}
         else if(option=="--tx"&&!has_tx&&number(value,v,16)){o.tx=v;has_tx=true;}
         else if(option=="--rx"&&!has_rx&&number(value,v,16)){o.rx=v;has_rx=true;}
@@ -81,17 +91,61 @@ bool parse(int argc,char** argv,Options& o){
             o.mid=static_cast<std::uint8_t>(v);has_mid=true;
         }else return false;
     }
-    return o.approved&&has_if&&has_tx&&has_rx&&has_baud&&has_budget&&
+    const bool transport=o.elm?
+        (!has_if&&!has_baud&&has_port&&has_profile&&has_serial_baud&&
+         o.port.starts_with("/dev/")&&o.port.size()<=4096&&
+         o.serial_baud>=1200&&o.serial_baud<=1000000&&
+         cd::elmcan::Scope{o.profile,o.tx,o.rx}.valid()):
+        (has_if&&has_baud&&!has_port&&!has_profile&&!has_serial_baud&&
+         j1979_isotp_valid_interface(o.interface.c_str())&&
+         (o.baud==250000||o.baud==500000));
+    return o.approved&&has_tx&&has_rx&&has_budget&&transport&&
         has_output&&(o.readData==has_info)&&(o.readMonitor==has_mid)&&
-        j1979_isotp_valid_interface(o.interface.c_str())&&
         j1979_can_physical_pair(o.tx,o.rx)&&
-        (o.baud==250000||o.baud==500000)&&
         o.budget>=100&&o.budget<=30000&&!o.output.empty();
 }
 std::uint64_t now_ms(){
     const auto elapsed=std::chrono::steady_clock::now().time_since_epoch();
     return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+}
+int read_elm(const Options& o){
+    auto current=[](){return !cancelled;};
+    auto link=cd::legacy::serial_link(o.port,o.serial_baud,current);
+    if(!link)throw std::runtime_error("Cannot open selected ELM serial interface");
+    cd::elmcan::Session session(*link,{o.profile,o.tx,o.rx},current);
+    // Setup has its own bounded AT-command deadlines. The diagnostic
+    // timeout starts only after the exact fixed CAN protocol is confirmed.
+    session.configure();
+    auto exchange=[&](std::span<const std::uint8_t> req,
+                      std::vector<std::uint8_t>& response,unsigned timeout){
+        std::array<std::uint8_t,4095> buffer{};
+        auto n=buffer.size();
+        const auto status=session.exchange(req,buffer,n,timeout);
+        if(status==0&&n>0&&n<=buffer.size())response.assign(buffer.begin(),buffer.begin()+n);
+        else if(status==0)return -1;
+        return status;
+    };
+    auto active=[&]{return session.current();};
+    std::string report;
+    if(o.readMonitor){
+        const auto capture=cd::j1979::mode06::discover_and_read(exchange,active,now_ms,o.budget,o.mid);
+        report=cd::j1979::mode06::elm_report(capture,o.tx,o.rx,o.profile);
+    }else if(o.readData){
+        const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
+        report=elm_data_report(capture,o.tx,o.rx,o.profile);
+    }else{
+        const auto capture=discover_physical(exchange,active,now_ms,o.budget);
+        report=elm_report(capture,o.tx,o.rx,o.profile);
+    }
+    if(!active())throw std::runtime_error("ELM context revoked before report");
+    if(!link->finish())throw std::runtime_error("ELM local serial retirement could not be verified");
+    if(cancelled)return 2;
+    const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+    if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()}))
+        throw std::runtime_error("ELM evidence requires a new JSON file");
+    std::cout<<"Read-only ELM CAN report saved. No vehicle identity or physical qualification.\n";
+    return 0;
 }
 }
 int socket_discovery_cli(int argc,char** argv) noexcept{
@@ -101,17 +155,21 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
-                "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n";return 2;
+                "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n"
+                "ELM: --j1979-mode06-elm-read OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read "
+                "--port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 "
+                "--timeout-ms 10000 --output-json NEW.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
         }
         std::cerr<<(o.readMonitor?"Read-only Mode 06":"Read-only Mode 09")
-                 <<" on selected ECU and SocketCAN interface. "
+                 <<" on selected ECU and "<<(o.elm?"fixed ELM CAN adapter":"SocketCAN interface")<<". "
                    "Confirm vehicle stationary and interface correct; Type yes: ";
         char consent[16]{};
         if(!fgets(consent,sizeof(consent),stdin)||std::strcmp(consent,"yes\n"))return 2;
         cancelled=0;SignalScope guard{};
+        if(o.elm)return read_elm(o);
         // The caller-declared --baud is not evidence of SocketCAN bit timing.
         // Fail closed for a different, absent, virtual, or DOWN interface,
         // before sending a single diagnostic request.

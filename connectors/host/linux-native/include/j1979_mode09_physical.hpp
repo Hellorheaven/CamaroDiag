@@ -17,6 +17,7 @@ Capture discover_physical(Exchange,std::function<bool()>,
     std::function<std::uint64_t()>,unsigned budget_ms);
 std::string socket_report(const Capture&,std::uint32_t tx,std::uint32_t rx,
     unsigned declared_baud,std::string_view interface);
+std::string elm_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned profile);
 // Same ECU, same transport and a single cumulative clock budget.
 struct DataCapture {
     Capture availability;
@@ -29,5 +30,6 @@ DataCapture discover_and_read_data(Exchange,
 std::string socket_data_report(const DataCapture&,
     std::uint32_t tx, std::uint32_t rx,
     unsigned declared_baud, std::string_view interface);
+std::string elm_data_report(const DataCapture&,std::uint32_t tx,std::uint32_t rx,unsigned profile);
 int socket_discovery_cli(int argc,char** argv) noexcept;
 }

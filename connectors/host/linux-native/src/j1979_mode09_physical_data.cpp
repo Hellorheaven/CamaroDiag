@@ -78,27 +78,25 @@ DataCapture discover_and_read_data(Exchange exchange,
         throw std::runtime_error("Mode 09 reply is not correlated to the selected InfoType");
     return result;
 }
-std::string socket_data_report(const DataCapture& capture,
-    std::uint32_t tx,std::uint32_t rx,
-    unsigned baud,std::string_view interface){
+static std::string physical_data_report(const DataCapture& capture,
+    const std::string& availability){
     require(std::find(capture.availability.supported.begin(),
         capture.availability.supported.end(),capture.data.info_type)!=
             capture.availability.supported.end(),
         "Requested Mode 09 InfoType is not in physical ECU availability");
     // Re-decode both independent pieces before binding them into one
     // physical-capture report. Neither alone establishes ECU identity.
-    const auto support=cd::json::parse(socket_report(
-        capture.availability,tx,rx,baud,interface),64u*1024u);
+    const auto support=cd::json::parse(availability,64u*1024u);
     const auto value=cd::json::parse(data_report(capture.data),64u*1024u);
     const cd::json::Value root{cd::json::Value::Object{
         {"schema",text("camarodiag-j1979-mode09-read-can-v1")},
         {"protocol",text("SAE-J1979")},
         {"transport",text("ISO-15765-4-CLASSIC-CAN")},
-        {"source",text("SOCKETCAN_PHYSICAL_LINK")},
-        {"adapter",text(std::string("SocketCAN:")+std::string(interface))},
-        {"requested_baud",integer(baud)},
-        {"ecu_tx_can_id",integer(tx)},
-        {"ecu_rx_can_id",integer(rx)},
+        {"source",support.at("source")},
+        {"adapter",support.at("adapter")},
+        {"requested_baud",support.at("requested_baud")},
+        {"ecu_tx_can_id",support.at("ecu_tx_can_id")},
+        {"ecu_rx_can_id",support.at("ecu_rx_can_id")},
         {"result",text("OBSERVED_INFO_TYPE")},
         {"info_type",integer(capture.data.info_type)},
         {"request_hex",value.at("request_hex")},
@@ -112,5 +110,13 @@ std::string socket_data_report(const DataCapture& capture,
         {"writes_executed",cd::json::Value{false}}
     }};
     return cd::json::serialize(root,64u*1024u)+"\n";
+}
+std::string socket_data_report(const DataCapture& capture,
+    std::uint32_t tx,std::uint32_t rx,unsigned baud,std::string_view interface){
+    return physical_data_report(capture,socket_report(capture.availability,tx,rx,baud,interface));
+}
+std::string elm_data_report(const DataCapture& capture,
+    std::uint32_t tx,std::uint32_t rx,unsigned profile){
+    return physical_data_report(capture,elm_report(capture.availability,tx,rx,profile));
 }
 }

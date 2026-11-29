@@ -42,6 +42,18 @@ int main() {
     assert(parsed.at("monitor_verdict").null());
     assert(!parsed.at("physical_vehicle_verified").boolean());
 
+    const auto elm=cd::json::parse_report(cd::j1979::mode06::elm_report(capture,0x7e0,0x7e8,6));
+    assert(elm.at("source").string()=="ELM327_PHYSICAL_CAN_LINK");
+    assert(elm.at("requested_baud").unsigned_integer()==500000);
+    assert(elm.at("adapter").string()=="ELM327:profile=6");
+    assert(cd::json::parse_report(cd::j1979::mode06::elm_report(capture,0x18da10f1,0x18daf110,9))
+        .at("requested_baud").unsigned_integer()==250000);
+    for(const auto profile:{0u,5u,7u,9u,10u}){
+        bool invalid=false;
+        try{(void)cd::j1979::mode06::elm_report(capture,0x7e0,0x7e8,profile);}
+        catch(const std::invalid_argument&){invalid=true;}
+        assert(invalid);
+    }
     auto changed=capture;
     changed.tests[0].encoded_value=101;
     bool rejected=false;

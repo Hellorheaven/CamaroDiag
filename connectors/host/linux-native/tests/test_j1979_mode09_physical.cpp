@@ -24,6 +24,14 @@ int main(){
     assert(doc.find("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"")!=std::string::npos);
     assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
     assert(doc.find("\"page_count\":2")!=std::string::npos);
+    const auto elm=elm_report(found,0x7e0,0x7e8,8);
+    assert(elm.find("\"source\":\"ELM327_PHYSICAL_CAN_LINK\"")!=std::string::npos);
+    assert(elm.find("\"requested_baud\":250000")!=std::string::npos);
+    assert(elm.find("\"adapter\":\"ELM327:profile=8\"")!=std::string::npos);
+    bool badProfile=false;
+    try{(void)elm_report(found,0x7e0,0x7e8,7);}
+    catch(const std::invalid_argument&){badProfile=true;}
+    assert(badProfile);
     assert(physical_pair(0x7e0,0x7e8));
     assert(physical_pair(0x7e7,0x7ef));
     assert(physical_pair(0x18da10f1,0x18daf110));

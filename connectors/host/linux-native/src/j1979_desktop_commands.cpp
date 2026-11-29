@@ -28,10 +28,12 @@ Field protocol(){return f("protocol","Protocole legacy (1–5)","--protocol",K::
 Field source(){return f("source","Source legacy (hex, 2 chiffres)","--source",K::can_id,"10");}
 Field output(){return f("output","Nouveau fichier de sortie","--output",K::output_file,"");}
 Field socket_evidence_output(){return f("output","Nouveau rapport JSON","--output-json",K::output_file);}
-std::vector<Field> socket_monitor_fields(std::string_view selection){
-    std::vector<Field> fields{interface(),tx(),rx(),
-        f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000),
-        f("timeout","Délai global (ms)","--timeout-ms",K::decimal,"10000",true,100,30000)};
+std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=false){
+    std::vector<Field> fields;
+    if(elm)fields={port(),f("baud","Vitesse série (bit/s)","--serial-baud",K::decimal,"38400",true,1200,1000000),profile(),tx(),rx()};
+    else fields={interface(),tx(),rx(),
+        f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000)};
+    fields.push_back(f("timeout","Délai global de lecture (ms)","--timeout-ms",K::decimal,"10000",true,100,30000));
     if(selection=="mid")fields.push_back(f("mid","MID hexadécimal annoncé","--mid",K::text,"21"));
     if(selection=="info-type")fields.push_back(f("info-type","InfoType hexadécimal annoncé","--info-type",K::text,"02"));
     fields.push_back(socket_evidence_output());
@@ -182,6 +184,9 @@ const std::vector<Operation>& operations(){
         op("can-mode06-read","CAN — Moniteur Mode 06","Lecture du MID annoncé sur un ECU choisi ; aucun verdict de moniteur ni validation du véhicule.","--j1979-mode06-read",socket_monitor_fields("mid"),physical),
         op("can-mode09-discover","CAN — Informations véhicule disponibles","Inventaire des InfoTypes annoncés par un ECU choisi.","--j1979-mode09-socketcan",socket_monitor_fields(""),physical),
         op("can-mode09-read","CAN — Informations véhicule","Lecture d’un InfoType annoncé sur un ECU choisi ; identité du véhicule non attestée.","--j1979-mode09-read",socket_monitor_fields("info-type"),physical),
+        op("elm-mode06-read","ELM CAN — Moniteur Mode 06","Lecture du MID annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode06-elm-read",socket_monitor_fields("mid",true),physical),
+        op("elm-mode09-discover","ELM CAN — Informations véhicule disponibles","Inventaire sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-discover",socket_monitor_fields("",true),physical),
+        op("elm-mode09-read","ELM CAN — Informations véhicule","Lecture d’un InfoType annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-read",socket_monitor_fields("info-type",true),physical),
         op("verify-mode06-physical","Hors ligne — Rapport Mode 06","Rejoue les octets et compare les données dérivées du rapport.","--verify-j1979-mode06-report",{positional(report()),positional(output())}),
         op("verify-mode09-physical","Hors ligne — Inventaire Mode 09","Rejoue les pages de disponibilité du rapport.","--verify-j1979-mode09-report",{positional(report()),positional(output())}),
         op("verify-mode09-data","Hors ligne — Données Mode 09","Rejoue l’InfoType sélectionné depuis les octets du rapport.","--verify-j1979-mode09-data-report",{positional(report()),positional(output())}),

@@ -59,9 +59,9 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
     }
     return result;
 }
-std::string socket_report(const Capture& capture,std::uint32_t tx,
-    std::uint32_t rx,unsigned baud,std::string_view interface){
-    require(physical_pair(tx,rx)&&ifname(interface)&&
+static std::string physical_report(const Capture& capture,std::uint32_t tx,
+    std::uint32_t rx,unsigned baud,std::string_view source,std::string_view adapter){
+    require(physical_pair(tx,rx)&&
         (baud==250000||baud==500000)&&!capture.pages.empty()&&
         capture.pages.size()<=8&&capture.supported.size()<=256,
         "Invalid selected physical ECU scope or incomplete Mode 09 evidence");
@@ -82,10 +82,10 @@ std::string socket_report(const Capture& capture,std::uint32_t tx,
     output<<"{\"schema\":\"camarodiag-j1979-mode09-availability-can-v1\","
           <<"\"protocol\":\"SAE-J1979\","
           <<"\"transport\":\"ISO-15765-4-CLASSIC-CAN\","
-          <<"\"adapter\":\"SocketCAN:"<<interface<<"\","
+          <<"\"adapter\":\""<<adapter<<"\","
           <<"\"requested_baud\":"<<baud<<","
           <<"\"ecu_tx_can_id\":"<<tx<<",\"ecu_rx_can_id\":"<<rx<<","
-          <<"\"source\":\"SOCKETCAN_PHYSICAL_LINK\","
+          <<"\"source\":\""<<source<<"\","
           <<"\"result\":\"OBSERVED_SUPPORT_PAGES\","
           <<"\"page_count\":"<<capture.pages.size()<<","
           <<"\"supported_info_types\":[";
@@ -108,5 +108,17 @@ std::string socket_report(const Capture& capture,std::uint32_t tx,
     const auto result=output.str();
     require(result.size()<=64*1024,"Mode 09 report size limit");
     return result;
+}
+std::string socket_report(const Capture& capture,std::uint32_t tx,std::uint32_t rx,
+    unsigned baud,std::string_view interface){
+    require(ifname(interface),"Invalid SocketCAN interface");
+    return physical_report(capture,tx,rx,baud,"SOCKETCAN_PHYSICAL_LINK",
+        std::string("SocketCAN:")+std::string(interface));
+}
+std::string elm_report(const Capture& capture,std::uint32_t tx,std::uint32_t rx,unsigned profile){
+    require(profile>=6&&profile<=9&&((profile==7||profile==9)==(tx>0x7ff)),
+        "ELM profile/addressing mismatch");
+    return physical_report(capture,tx,rx,profile<=7?500000u:250000u,
+        "ELM327_PHYSICAL_CAN_LINK","ELM327:profile="+std::to_string(profile));
 }
 }

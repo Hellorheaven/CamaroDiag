@@ -834,3 +834,9 @@ conserve les preuves applicatives par page et indique SOCKETCAN_PHYSICAL_LINK.
 The Qt desktop lists physical SocketCAN monitor reads (Mode 06), InfoType discovery and data reads (Mode 09), and independent offline review of each JSON report. Select the ECU pair and the configured CAN bitrate (250 or 500 kbit/s), set a bounded global timeout and a new destination. The CLI checks the real interface configuration and requires separate interactive consent. Mode 06 accepts a single non-bitmap MID; Mode 09 data accepts 02, 04, 06, 08, 0A, 0B, 0D or 0F. Offline review never accesses the vehicle, overwrites the source or establishes vehicle identity or physical qualification.
 
 L’interface Qt expose les lectures Mode 06/09 sur un ECU choisi et le rejeu hors ligne des rapports JSON. Débit réel contrôlé par le moteur, confirmation interactive séparée et nouvelle destination obligatoires. Aucune conclusion de conformité physique ni verdict automatique de moniteur.
+
+### Mode 06/09 via ELM CAN (Linux)
+
+The same read-only recipes are available through a fixed ELM CAN profile (6/7/8/9). Serial baud and bus profile are distinct; the engine verifies ATDPN, selects the exact CAN pair, reassembles ISO-TP replies, and checks the advertised MID or InfoType before reading. Reports identify the ELM source and profile rather than SocketCAN and remain compatible with the application-byte review commands. Setup has per-command time limits; the specified diagnostic budget covers discovery and the selected read. No ELM raw AT transcript is persisted by these three commands yet; application-byte report replay is not independent evidence of adapter negotiation or physical identity.
+
+Recettes Mode 06/09 disponibles en CLI et interface Qt avec profil ELM fixe, consentement, portée physique et destination nouvelle. Le rapport désigne la source ELM ; le rejeu applicatif ne certifie ni le véhicule ni la négociation réelle de l’adaptateur. Aucun effacement ou actionnement.

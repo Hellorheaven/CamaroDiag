@@ -32,6 +32,12 @@ int main(){
         std::string::npos);
     assert(doc.find("\"availability\":{")!=std::string::npos);
     assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    const auto elm=elm_data_report(found,0x7e0,0x7e8,6);
+    const std::string source="\"source\":\"ELM327_PHYSICAL_CAN_LINK\"";
+    const auto first=elm.find(source);
+    assert(first!=std::string::npos&&elm.find(source,first+source.size())!=std::string::npos);
+    assert(elm.find("SocketCAN:")==std::string::npos);
+    assert(elm.find("01234567")!=std::string::npos);
     bool failed=false;
     try{(void)socket_data_report(found,0x7e0,0x7e9,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
