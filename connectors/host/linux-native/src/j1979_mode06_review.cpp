@@ -1,0 +1,239 @@
+#include "j1979_mode06_review.hpp"
+#include "j1979_mode06_physical.hpp"
+#include "j1979_monitor_scaling.h"
+#include "j1979_policy.h"
+#include "native_evidence_io.hpp"
+#include "native_json.hpp"
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cstdint>
+#include <iostream>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace cd::j1979::mode06 {
+namespace {
+using cd::json::Value;
+void require(bool yes,const char* why) {
+    if(!yes)throw std::invalid_argument(why);
+}
+bool upper_hex(std::string_view value) {
+    return !value.empty()&&value.size()%2==0&&
+        std::all_of(value.begin(),value.end(),[](char c) {
+            return (c>='0'&&c<='9')||(c>='A'&&c<='F');
+        });
+}
+std::vector<std::uint8_t> unhex(std::string_view input,std::size_t maximum) {
+    require(input.size()<=maximum*2&&upper_hex(input),"Uncanonical Mode 06 application bytes");
+    std::vector<std::uint8_t> decoded;
+    decoded.reserve(input.size()/2);
+    for(std::size_t i=0;i<input.size();i+=2) {
+        auto nibble=[](char ch)->unsigned {
+            return ch>='0'&&ch<='9'?static_cast<unsigned>(ch-'0'):
+                static_cast<unsigned>(ch-'A'+10);
+        };
+        decoded.push_back(static_cast<std::uint8_t>(nibble(input[i])*16+nibble(input[i+1])));
+    }
+    return decoded;
+}
+Value text(std::string_view s){return Value{std::string(s)};}
+Value number(std::uint64_t n){return Value{cd::json::Integer{std::to_string(n)}};}
+bool ifname(std::string_view s) {
+    if(s.empty()||s.size()>15)return false;
+    for(char ch:s)if(!(ch>='a'&&ch<='z')&&!(ch>='A'&&ch<='Z')&&
+        !(ch>='0'&&ch<='9')&&ch!='-'&&ch!='_'&&ch!='.')return false;
+    return true;
+}
+void validate(const Value& root,Review& proof) {
+    cd::json::fields(root,{"schema","protocol","transport","source","adapter",
+        "requested_baud","ecu_tx_can_id","ecu_rx_can_id","result",
+        "selected_mid","request_hex","response_hex","supported_mids",
+        "availability","records","vin_observed","physical_vehicle_verified",
+        "ecu_identity_verified","monitor_verdict","permits_programming",
+        "writes_executed"});
+    require(root.at("schema").string()=="camarodiag-j1979-mode06-read-can-v1"&&
+        root.at("protocol").string()=="SAE-J1979"&&
+        root.at("transport").string()=="ISO-15765-4-CLASSIC-CAN"&&
+        root.at("result").string()=="OBSERVED_MONITOR_TESTS",
+        "Unexpected physical Mode 06 acquisition schema");
+    const auto& source=root.at("source").string();
+    require(source=="J2534_PHYSICAL_CAN_LINK"||
+        source=="SOCKETCAN_PHYSICAL_LINK",
+        "Unrecognized SAE J1979 Mode 06 acquisition source");
+    const auto& adapter=root.at("adapter").string();
+    require(!adapter.empty()&&adapter.size()<=256,
+        "Mode 06 adapter identity absent or unbounded");
+    if(source=="SOCKETCAN_PHYSICAL_LINK")
+        require(adapter.starts_with("SocketCAN:")&&ifname(
+            std::string_view(adapter).substr(10)),
+            "SocketCAN source must identify one exact interface");
+    require(root.at("vin_observed").null()&&
+        !root.at("physical_vehicle_verified").boolean()&&
+        !root.at("ecu_identity_verified").boolean()&&
+        root.at("monitor_verdict").null()&&
+        !root.at("permits_programming").boolean()&&
+        !root.at("writes_executed").boolean(),
+        "Unverified ECU identity, monitor verdict or mutation asserted");
+    const auto baud=root.at("requested_baud").unsigned_integer();
+    require(baud==250000||baud==500000,"Unsupported Mode 06 classic CAN bitrate");
+    const auto tx=root.at("ecu_tx_can_id").unsigned_integer();
+    const auto rx=root.at("ecu_rx_can_id").unsigned_integer();
+    require(tx<=0x1fffffffu&&rx<=0x1fffffffu&&
+        cd_j1979_native_physical_pair(static_cast<std::uint32_t>(tx),
+            static_cast<std::uint32_t>(rx),tx>0x7ffu),
+        "Mode 06 report uses an unrelated or functional CAN address");
+
+    const auto& pages=root.at("availability").array();
+    require(pages.size()>=1&&pages.size()<=8,
+        "Mode 06 selected ECU support pages incomplete");
+    std::vector<std::uint8_t> inventory;
+    for(std::size_t i=0;i<pages.size();++i) {
+        const auto& sourcePage=pages[i];
+        cd::json::fields(sourcePage,{"base_mid","request_hex","response_hex"});
+        require(sourcePage.at("base_mid").unsigned_integer()==i*32,
+            "Mode 06 support pages are out of order");
+        const auto& txHex=sourcePage.at("request_hex").string();
+        const auto& rxHex=sourcePage.at("response_hex").string();
+        const auto txBytes=unhex(txHex,2),rxBytes=unhex(rxHex,6);
+        Page decoded{};
+        require(decode_page(txBytes,rxBytes,decoded)&&
+            decoded.request_hex==txHex&&decoded.response_hex==rxHex&&
+            (i+1<pages.size()?decoded.next:!decoded.next),
+            "Mode 06 availability does not match exact ECU bytes");
+        inventory.insert(inventory.end(),decoded.mids.begin(),decoded.mids.end());
+    }
+    const auto& declared=root.at("supported_mids").array();
+    require(declared.size()==inventory.size()&&declared.size()<=255,
+        "Mode 06 selected ECU inventory length differs from raw pages");
+    for(std::size_t i=0;i<inventory.size();++i)
+        require(declared[i].unsigned_integer()==inventory[i],
+            "Mode 06 declared MID was not advertised by ECU");
+
+    const auto selected=root.at("selected_mid").unsigned_integer();
+    require(selected>=1&&selected<=255&&selected%32!=0 &&
+        std::find(inventory.begin(),inventory.end(),static_cast<std::uint8_t>(selected))!=
+            inventory.end(),"Mode 06 data requested an unadvertised MID");
+    const auto& request=root.at("request_hex").string();
+    const auto& response=root.at("response_hex").string();
+    const auto requestBytes=unhex(request,2),responseBytes=unhex(response,4095);
+    require(requestBytes.size()==2&&requestBytes[0]==6&&requestBytes[1]==selected &&
+        responseBytes.size()<=4095,
+        "Mode 06 test request does not match selected MID");
+    const auto count=j1979_monitor_count(
+        requestBytes.data(),responseBytes.data(),responseBytes.size());
+    require(count>=1&&count<=455,"Malformed physical Mode 06 test records");
+    const auto& rows=root.at("records").array();
+    require(rows.size()==count,"Mode 06 record count not correlated to raw ECU bytes");
+    for(std::size_t i=0;i<count;++i) {
+        j1979_monitor_record decoded{};
+        require(j1979_monitor_decode(requestBytes.data(),responseBytes.data(),
+            responseBytes.size(),i,&decoded),"Mode 06 raw test replay failed");
+        const auto& row=rows[i];
+        cd::json::fields(row,{"record_index","monitor_id","test_id",
+            "unit_scaling_id","value_encoded","minimum_encoded",
+            "maximum_encoded","scaled"});
+        require(row.at("record_index").unsigned_integer()==i &&
+            row.at("monitor_id").unsigned_integer()==decoded.monitor_id &&
+            row.at("test_id").unsigned_integer()==decoded.test_id &&
+            row.at("unit_scaling_id").unsigned_integer()==decoded.scaling_id &&
+            row.at("value_encoded").unsigned_integer()==decoded.encoded_value &&
+            row.at("minimum_encoded").unsigned_integer()==decoded.encoded_minimum &&
+            row.at("maximum_encoded").unsigned_integer()==decoded.encoded_maximum,
+            "Mode 06 decoded test fields disagree with original bytes");
+        const auto& scaled=row.at("scaled");
+        if(!decoded.scaled) {
+            require(scaled.null(),"Unknown monitor UASID invented a scaling rule");
+            continue;
+        }
+        cd::json::fields(scaled,{"definition","unit","value","minimum",
+            "maximum","numeric_relation","monitor_verdict"});
+        require(scaled.at("definition").string()=="ISO15031-5:2006-ANNEX-E-SUBSET"&&
+            scaled.at("unit").string()==decoded.unit&&
+            scaled.at("value").finite_number()==decoded.value&&
+            scaled.at("minimum").finite_number()==decoded.minimum&&
+            scaled.at("maximum").finite_number()==decoded.maximum&&
+            scaled.at("numeric_relation").string()==
+                j1979_monitor_relation_name(decoded.relation)&&
+            scaled.at("monitor_verdict").null(),
+            "Mode 06 scaled monitor fields disagree with exact RX");
+    }
+    proof.selected_mid=static_cast<std::uint8_t>(selected);
+    proof.availability_pages=static_cast<unsigned>(pages.size());
+    proof.record_count=static_cast<unsigned>(count);
+    proof.ecu_tx_can_id=static_cast<std::uint32_t>(tx);
+    proof.ecu_rx_can_id=static_cast<std::uint32_t>(rx);
+}
+}
+bool replay_physical_report(std::string_view input,Review& out) noexcept {
+    out={};
+    if(input.size()<2||input.size()>64u*1024u)return false;
+    try {
+        const auto root=cd::json::parse_report(input,64u*1024u);
+        Review proof{};
+        validate(root,proof);
+        char digest[65]{};
+        const auto* bytes=reinterpret_cast<const unsigned char*>(input.data());
+        if(!cd::evidenceio::sha256({bytes,input.size()},digest))return false;
+        proof.source_sha256=digest;
+        std::transform(proof.source_sha256.begin(),proof.source_sha256.end(),
+            proof.source_sha256.begin(),[](unsigned char c){
+                return static_cast<char>(std::toupper(c));
+            });
+        out=std::move(proof);
+        return true;
+    }catch(...){return false;}
+}
+std::string review_report(const Review& proof) {
+    require(proof.source_sha256.size()==64&&proof.availability_pages>=1&&
+        proof.availability_pages<=8&&proof.record_count>=1&&proof.record_count<=455,
+        "Mode 06 review certificate incomplete");
+    const Value report{Value::Object{
+        {"schema",text("camarodiag-j1979-mode06-review-v1")},
+        {"protocol",text("SAE-J1979")},
+        {"source_schema",text("camarodiag-j1979-mode06-read-can-v1")},
+        {"source_sha256",text(proof.source_sha256)},
+        {"result",text("CONSISTENT_OFFLINE")},
+        {"selected_mid",number(proof.selected_mid)},
+        {"availability_pages",number(proof.availability_pages)},
+        {"record_count",number(proof.record_count)},
+        {"ecu_tx_can_id",number(proof.ecu_tx_can_id)},
+        {"ecu_rx_can_id",number(proof.ecu_rx_can_id)},
+        {"physical_vehicle_verified",Value{false}},
+        {"ecu_identity_verified",Value{false}},
+        {"authenticity_verified",Value{false}},
+        {"monitor_verdict",Value{}},
+        {"permits_programming",Value{false}}
+    }};
+    return cd::json::serialize(report,64u*1024u)+"\n";
+}
+int verify_physical_cli(int argc,char** argv) noexcept {
+    if(argc!=4||!argv||!argv[1]||!argv[2]||!argv[3]||
+        std::string_view(argv[1])!="--verify-j1979-mode06-report"||
+        !*argv[2]||!*argv[3]){
+        std::cerr<<"Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json\n";
+        return 2;
+    }
+    cd::evidenceio::Snapshot snapshot{};
+    if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,snapshot)) {
+        std::cerr<<"Mode 06 source must be a bounded regular file\n";return 2;
+    }
+    try {
+        Review result{};
+        const std::string_view source(
+            reinterpret_cast<const char*>(snapshot.bytes.get()),snapshot.length);
+        if(!replay_physical_report(source,result)) {
+            std::cerr<<"Invalid physical Mode 06 ECU evidence\n";return 2;
+        }
+        const auto report=review_report(result);
+        const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+        if(!cd::evidenceio::create_new(argv[3],{bytes,report.size()})){
+            std::cerr<<"Mode 06 proof destination must be a new file\n";return 2;
+        }
+        return 0;
+    }catch(...){std::cerr<<"Mode 06 evidence review failed\n";return 2;}
+}
+}

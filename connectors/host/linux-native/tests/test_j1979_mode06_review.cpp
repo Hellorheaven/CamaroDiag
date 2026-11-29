@@ -1,0 +1,75 @@
+#include "j1979_mode06_physical.hpp"
+#include "j1979_mode06_review.hpp"
+#include "j1979_monitor_scaling.h"
+#include "native_json.hpp"
+#include <cassert>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+using cd::j1979::mode06::Capture;
+using cd::j1979::mode06::Page;
+using cd::j1979::mode06::Review;
+using cd::j1979::mode06::replay_physical_report;
+using cd::j1979::mode06::socket_report;
+
+int main(){
+    const std::uint8_t support0[]={6,0},support0rx[]={0x46,0,0x80,0,0,1};
+    const std::uint8_t support20[]={6,0x20},support20rx[]={0x46,0x20,0x80,0,0,0};
+    Page p0{},p20{};
+    assert(cd::j1979::mode06::decode_page(support0,support0rx,p0));
+    assert(cd::j1979::mode06::decode_page(support20,support20rx,p20));
+    const std::uint8_t selected[]={6,0x21};
+    const std::uint8_t raw[]={0x46,0x21,0x80,0x24,0,100,0,0,0,200};
+    j1979_monitor_record monitor{};
+    assert(j1979_monitor_decode(selected,raw,sizeof(raw),0,&monitor));
+    Capture report{};
+    report.pages={p0,p20};
+    report.supported={1,0x20,0x21};
+    report.selected_mid=0x21;
+    report.request_hex="0621";
+    report.response_hex="462180240064000000C8";
+    report.tests={monitor};
+    const auto source=socket_report(report,0x7e0,0x7e8,500000,"can0");
+    Review result{};
+    assert(replay_physical_report(source,result));
+    assert(result.selected_mid==33&&result.record_count==1);
+    assert(result.availability_pages==2&&result.source_sha256.size()==64);
+    const auto proof=cd::json::parse(
+        cd::j1979::mode06::review_report(result));
+    assert(proof.at("source_sha256").string()==result.source_sha256);
+    assert(proof.at("monitor_verdict").null());
+    assert(!proof.at("physical_vehicle_verified").boolean());
+    auto tamper=[&](std::string from,std::string to) {
+        auto changed=source;
+        const auto pos=changed.find(from);
+        assert(pos!=std::string::npos);
+        changed.replace(pos,from.size(),to);
+        Review invalid{};
+        assert(!replay_physical_report(changed,invalid));
+        assert(invalid.source_sha256.empty());
+    };
+    tamper("\"selected_mid\":33","\"selected_mid\":34");
+    tamper("\"response_hex\":\"462180240064000000C8\"",
+        "\"response_hex\":\"462180240065000000C8\"");
+    tamper("\"response_hex\":\"462080000000\"",
+        "\"response_hex\":\"462000000000\"");
+    tamper("\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2025");
+    tamper("\"physical_vehicle_verified\":false",
+        "\"physical_vehicle_verified\":true");
+    tamper("\"monitor_verdict\":null",
+        "\"monitor_verdict\":\"PASSED\"");
+    tamper("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"",
+        "\"source\":\"UNKNOWN\"");
+    tamper("\"adapter\":\"SocketCAN:can0\"",
+        "\"adapter\":\"unscoped\"");
+    tamper("\"value_encoded\":100","\"value_encoded\":101");
+    tamper("\"base_mid\":0",
+        "\"base_mid\":0,\"duplicate\":false");
+    tamper("\"schema\":\"camarodiag-j1979-mode06-read-can-v1\"",
+        "\"schema\":\"unknown\"");
+    tamper("\"selected_mid\":33",
+        "\"selected_mid\":33,\"selected_mid\":33");
+    assert(!replay_physical_report(std::string(64*1024+1,'x'),result));
+    return 0;
+}
