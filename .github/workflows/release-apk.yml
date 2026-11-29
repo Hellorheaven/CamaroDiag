@@ -4,7 +4,9 @@ on:
   push:
     branches:
       - main
+      - chore/unified-ci
     paths:
+      - '.github/release-v47-request.txt'
       - 'app/**'
       - 'communication/**'
       - 'core/**'
@@ -44,7 +46,11 @@ concurrency:
 
 jobs:
   authorize-source:
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/chore/unified-ci')
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.ref == 'refs/heads/chore/unified-ci' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.0.47')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,7 +58,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Verify the accepted PR revision and protocol
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && github.event_name == 'workflow_dispatch'
         uses: actions/github-script@v8
         env:
           ACCEPTANCE_ID: ${{ inputs.acceptance_run_id }}
@@ -86,12 +92,40 @@ jobs:
                 throw Error('Missing or unsuccessful acceptance job: ' + name);
               }
             }
+      - name: Authorize the explicit APK-only release request before protocol closure
+        if: github.ref != 'refs/heads/main' && github.event_name == 'push'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
+            if (pr.state !== 'open' || pr.head.repo?.full_name !== owner + '/' + repo ||
+                pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
+              throw Error('Release request must be the exact current PR 117 head');
+            }
+            const {data: marker} = await github.rest.repos.getContent({
+              owner, repo, ref: context.sha, path: '.github/release-v47-request.txt'
+            });
+            const lines = Buffer.from(marker.content, 'base64').toString('utf8').trim().split(/\r?\n/);
+            if (lines[0] !== 'release: v2.0.47' || !lines.includes('versionCode: 64') ||
+                !lines.includes('scope: android-apk-only') ||
+                !lines.includes('protocol-closure: pending')) {
+              throw Error('Missing explicit release request');
+            }
+            const {data: comparison} = await github.rest.repos.compareCommits({
+              owner, repo, base: context.payload.before, head: context.sha
+            });
+            if (!comparison.files?.some(f => f.filename === '.github/release-v47-request.txt')) {
+              throw Error('A fresh release marker is required');
+            }
+            core.notice('Explicit owner-requested APK snapshot; no protocol closure or hardware qualification claimed.');
       - name: Accept main release source
         if: github.ref == 'refs/heads/main'
         run: echo "Building main revision $GITHUB_SHA"
 
   windows-preflight:
     needs: authorize-source
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -112,7 +146,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'J2534 Release self-tests failed' }
 
   release:
-    needs: windows-preflight
+    needs: [authorize-source, windows-preflight]
+    if: >-
+      always() && needs.authorize-source.result == 'success' &&
+      (needs.windows-preflight.result == 'success' ||
+      (github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' && needs.windows-preflight.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -327,6 +365,7 @@ jobs:
           git push origin "$TAG_NAME"
 
       - name: Stage Android APK on a draft release
+        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67 # v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -349,9 +388,60 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Stage the owner-requested APK-only draft
+        if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push'
+        uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
+          body: |
+            Signed Android APK — version 2.0.47 (versionCode 64).
+            Owner-requested release snapshot of PR #117.
+            Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
+            SAE J1979 development continues; no claim of full protocol closure or hardware qualification.
+          files: |
+            app/build/outputs/apk/release/CamaroDiag-release.apk
+            app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
+            app/build/outputs/apk/release/CamaroDiag-release.apk.signature.txt
+          draft: true
+          fail_on_unmatched_files: true
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and publish the APK-only release
+        if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push'
+        uses: actions/github-script@v8
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const tag = process.env.RELEASE_TAG;
+            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
+            if (tag !== 'v2.0.47' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
+              throw Error('Incorrect release revision');
+            }
+            const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
+            if (pr.state !== 'open' || pr.head.sha !== context.sha) throw Error('PR advanced during publication');
+            const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
+            const matches = releases.filter(r => r.tag_name === tag);
+            if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) throw Error('Expected one release draft');
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: matches[0].id, per_page: 100
+            });
+            for (const name of ['CamaroDiag-release.apk', 'CamaroDiag-release.apk.sha256', 'CamaroDiag-release.apk.signature.txt']) {
+              const found = assets.filter(a => a.name === name);
+              if (found.length !== 1 || found[0].state !== 'uploaded' || found[0].size <= 0) {
+                throw Error('Missing or incomplete APK release asset: ' + name);
+              }
+            }
+            await github.rest.repos.updateRelease({owner, repo, release_id: matches[0].id, draft: false});
+            core.notice('Published signed v2.0.47 from ' + context.sha);
+
   bridge-installers:
     needs: release
-    if: needs.release.result == 'success'
+    if: needs.release.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     permissions:
       contents: write

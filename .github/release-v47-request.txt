@@ -1,0 +1,6 @@
+release: v2.0.47
+versionCode: 64
+scope: android-apk-only
+protocol-closure: pending
+pull-request: 117
+owner-decision: 2026-11-29; publish APK before continuing development
