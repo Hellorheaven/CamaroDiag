@@ -21,8 +21,8 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
         settings.Validate();
         if (settings.CanFd || settings.TxFrameLength != 8 ||
             settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
-            settings.MixedAddressing || settings.TxId == settings.RxId ||
-            (settings.TxId > 0x7FF) != (settings.RxId > 0x7FF) ||
+            settings.MixedAddressing ||
+            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(settings.TxId, settings.RxId) ||
             baud is not (250000 or 500000))
             throw new InvalidDataException(
                 "SAE J1979 Mode 09 evidence requires exact classic CAN addressing and bitrate.");

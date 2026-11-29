@@ -76,6 +76,19 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 System.Globalization.CultureInfo.GetCultureInfo("en-US"))),
                 "Mode 09 graphical workflow has complete FR/EN resources.");
         }
+        foreach (var (tx, rx, expected) in new (uint Tx, uint Rx, bool Expected)[] {
+            (0x7E0, 0x7E8, true), (0x7E7, 0x7EF, true),
+            (0x18DA10F1, 0x18DAF110, true),
+            (0x18DAEFF1, 0x18DAF1EF, true),
+            (0x7DF, 0x7E8, false), (0x7E0, 0x7E9, false),
+            (0x18DA10F1, 0x18DAF111, false),
+            (0x18DAF1F1, 0x18DAF1F1, false),
+            (0x18DAF0F1, 0x18DAF1F0, false),
+            (0x1FFFFFFF, 0x18DAF110, false),
+            (0x7E0, 0x18DAF110, false)
+        })
+            Check(ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(tx, rx) == expected,
+                "Only canonical 11/29-bit physical Mode 09 CAN pairs are accepted.");
         var cliArguments = new[] {
             StandardProtocolCli.J1979Mode09DiscoveryCommand,
             "--adapter-index", "0", "--tx-id", "7E0", "--rx-id", "7E8",
@@ -142,6 +155,10 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             new(0x7E0, 0x7E8, 8, false), 500000, "SIMULATED_VCI");
         Reject<InvalidDataException>(() =>
             ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
+                new(0x7E0, 0x7E9, 8, false), 500000, "SIMULATED_VCI"),
+            "Export rejects noncorrelated physical ECU addresses.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
                 new(0x7E0, 0x7E8, 8, true), 500000, "SIMULATED_VCI"),
             "CAN-FD cannot be mislabeled as classic SAE J1979 evidence.");
         Reject<InvalidDataException>(() =>
@@ -203,6 +220,13 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             Check(ObdJ1979Mode09EvidenceReview.Run(
                 [ObdJ1979Mode09EvidenceReview.Command, input, output]) == 2,
                 "Existing offline replay cannot be overwritten.");
+            var unmatchedPair = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":2025",
+                    StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(unmatchedPair)),
+                "Offline review rejects an ECU response ID unrelated to the requested ECU.");
             var corrupted = System.Text.Encoding.UTF8.GetString(evidence)
                 .Replace("490080000001", "490040000001", StringComparison.Ordinal);
             Reject<InvalidDataException>(() =>

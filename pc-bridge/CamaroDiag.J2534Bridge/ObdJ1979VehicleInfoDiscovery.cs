@@ -16,6 +16,18 @@ internal static class ObdJ1979VehicleInfoDiscovery
         IReadOnlyList<byte> SupportedInfoTypes,
         IReadOnlyList<Exchange> Exchanges);
 
+    // Exact SAE J1979 physical CAN pair (never a functional broadcast address).
+    internal static bool IsPhysicalPair(uint tx, uint rx)
+    {
+        if (tx <= 0x7FF)
+            return tx is >= 0x7E0 and <= 0x7E7 && rx == tx + 8;
+        if (tx > 0x1FFFFFFF || rx > 0x1FFFFFFF ||
+            (tx & 0x1FFF00FF) != 0x18DA00F1)
+            return false;
+        var ecu = (tx >> 8) & 0xFF;
+        return ecu < 0xF0 && rx == (0x18DAF100 | ecu);
+    }
+
     internal static async Task<Discovery> DiscoverAsync(
         IsoTpCanFdSession.ICanLink link,
         IsoTpCanFdSession.Settings settings,
@@ -27,8 +39,8 @@ internal static class ObdJ1979VehicleInfoDiscovery
         settings.Validate();
         if (settings.CanFd || settings.TxFrameLength != 8 ||
             settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
-            settings.MixedAddressing || settings.TxId == settings.RxId ||
-            (settings.TxId > 0x7FF) != (settings.RxId > 0x7FF))
+            settings.MixedAddressing ||
+            !IsPhysicalPair(settings.TxId, settings.RxId))
             throw new ArgumentException(
                 "SAE J1979 Mode 09 discovery requires a classic physical CAN ECU pair.",
                 nameof(settings));

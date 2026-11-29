@@ -89,8 +89,7 @@ internal static class ObdJ1979Mode09EvidenceReview
             var rx = root.GetProperty("ecu_rx_can_id").GetUInt32();
             var adapter = root.GetProperty("adapter").GetString();
             if (baud is not (250000 or 500000) ||
-                tx > 0x1FFF_FFFF || rx > 0x1FFF_FFFF || tx == rx ||
-                (tx > 0x7FF) != (rx > 0x7FF) ||
+                !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(tx, rx) ||
                 string.IsNullOrWhiteSpace(adapter) || adapter.Length > 256)
                 throw Invalid("ECU CAN address, adapter, or bitrate");
 
