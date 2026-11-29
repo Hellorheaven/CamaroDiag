@@ -15,4 +15,5 @@
     <string name="j1979_live_complete_inspect_title">Inspecter une capture CL/1 avec terminal</string>
     <string name="j1979_live_complete_inspect_run">Rejouer et exporter le rapport intégral</string>
     <string name="j1979_live_complete_inspect_saved">Rapport CL/1 enregistré. Consultez l’état de la campagne dans le rapport.</string>
+    <string name="j1979_live_complete_verify_host_failed">Capture CL/1 originale rejouée. Le rapport hôte déclare un échec ou une annulation : intégrité et exécution non vérifiées.</string>
 </resources>

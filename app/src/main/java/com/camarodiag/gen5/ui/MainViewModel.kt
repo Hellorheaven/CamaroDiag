@@ -7046,7 +7046,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if(!confirmFunctionalTestOwner(account)||!current())return@launch
             _connectionMessage.value=localizedContext.getString(R.string.j1979_catalogue_working)
             try {
-                val (path,consistent)=withContext(Dispatchers.IO) {
+                val (path,outcome)=withContext(Dispatchers.IO) {
                     val context=getApplication<Application>()
                     val resolver=context.contentResolver
                     val job=currentCoroutineContext()[Job]
@@ -7075,10 +7075,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },verifyStaged={
                             input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)
                         }) { stream -> stream.write(prepared.bytes) }
-                    saved to prepared.consistent
+                    saved to (prepared.consistent to prepared.hostVerified)
                 }
+                val (consistent,hostVerified)=outcome
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(livePrefix)R.string.j1979_live_prefix_verify_saved else if(liveComplete)R.string.j1979_live_complete_verify_saved else if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
+                    if(livePrefix)R.string.j1979_live_prefix_verify_saved else if(liveComplete) {
+                        if(hostVerified==true)R.string.j1979_live_complete_verify_saved
+                        else R.string.j1979_live_complete_verify_host_failed
+                    } else if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
                         if(consistent)R.string.j1979_raw_csv_verify_saved else R.string.j1979_raw_csv_verify_mismatch
                     } else R.string.j1979_scalar_verify_saved)+"\n"+path
             }catch(cancelled:CancellationException){throw cancelled}

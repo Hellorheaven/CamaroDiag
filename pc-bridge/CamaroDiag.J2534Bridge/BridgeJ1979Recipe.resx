@@ -275,4 +275,5 @@
   <data name="LiveNativeReportVerify" xml:space="preserve"><value>Verify full CL/1 terminal report</value></data>
   <data name="LiveNativeReportVerified" xml:space="preserve"><value>Full CL/1 report matches original recording. Host credential declarations are not independently authenticated.</value></data>
   <data name="LiveNativeReportRejected" xml:space="preserve"><value>Full CL/1 report rejected. Check the original terminal recording, VIN and report.</value></data>
+  <data name="LiveNativeHostNotVerified" xml:space="preserve"><value>Original CL/1 replayed. Saved host report declares failure or cancellation; host integrity is not verified.</value></data>
 </root>
