@@ -23,7 +23,12 @@ internal object J1979CatalogueCsv {
         null->null
         is Int->v
         is Long->Math.toIntExact(v)
-        is BigInteger->v.intValueExact()
+        is BigInteger->{
+            // intValueExact is only available on Android API 31+. A signed
+            // Int fits exactly iff BigInteger.bitLength() <= 31.
+            if(v.bitLength()>31)throw ArithmeticException("BigInteger out of Int range")
+            v.toInt()
+        }
         else->error("Invalid projection integer")
     }
     private fun exact(v:Any?,signed:Boolean):String? {
