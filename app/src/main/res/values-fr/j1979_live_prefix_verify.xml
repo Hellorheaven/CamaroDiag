@@ -6,4 +6,10 @@
     <string name="j1979_live_prefix_verify_scope">Vérifie uniquement les enregistrements originaux complets. Une capture interrompue ne prouve ni la fin de la campagne ni la provenance physique.</string>
     <string name="j1979_live_prefix_verify_saved">Rapport du préfixe vérifié. La capture reste incomplète.</string>
     <string name="j1979_live_prefix_verify_rejected">Vérification refusée. Vérifiez la capture originale, le VIN et le rapport.</string>
+    <string name="j1979_live_complete_verify_title">Vérifier le rapport intégral CL/1</string>
+    <string name="j1979_live_complete_verify_report">JSON du rapport CL/1 enregistré</string>
+    <string name="j1979_live_complete_verify_run">Rejouer la capture originale et exporter la preuve</string>
+    <string name="j1979_live_complete_verify_scope">Exige un terminal valide. Un terminal négatif reste incomplet. Les déclarations d’authentification du connecteur ne sont pas vérifiées indépendamment.</string>
+    <string name="j1979_live_complete_verify_saved">Le rapport CL/1 correspond à la capture originale avec terminal. Consultez la preuve pour l’état réel de la campagne.</string>
+    <string name="j1979_live_complete_verify_rejected">Rapport CL/1 refusé. Vérifiez la capture originale, le VIN indépendant et le rapport.</string>
 </resources>

@@ -49,14 +49,15 @@ internal object J1979NativePrefixFiles {
     const val MAX_LIVE_PREFIX_REPORT=64*1024*1024
 
     fun prepareLiveVerification(resolver:ContentResolver,capture:Uri,report:Uri,vin:String,
-        current:()->Unit):J1979ScalarVerification.Verified {
+        current:()->Unit,prefix:Boolean=true):J1979ScalarVerification.Verified {
         require(capture!=report&&capture.scheme=="content"&&report.scheme=="content")
         val original=ByteArrayOutputStream()
         val candidate=ByteArrayOutputStream()
         read(resolver,capture,current,J1979LiveNativeReplay.MAX_CAPTURE) { b,n -> original.write(b,0,n) }
         read(resolver,report,current,MAX_LIVE_PREFIX_REPORT) { b,n -> candidate.write(b,0,n) }
         current()
-        val verified=J1979LivePrefixVerification.verify(original.toByteArray(),candidate.toByteArray(),vin)
+        val verified=if(prefix)J1979LivePrefixVerification.verify(original.toByteArray(),candidate.toByteArray(),vin)
+        else J1979LiveCompleteVerification.verify(original.toByteArray(),candidate.toByteArray(),vin)
         revalidateLiveVerification(resolver,capture,report,verified.captureSha,verified.reportSha,current)
         return verified
     }

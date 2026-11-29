@@ -24,8 +24,9 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 @Composable
 internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile,generation:Long,
     verify:(Uri,Uri,Long,VehicleProfile)->Unit,scalar:Boolean=false,raw:Boolean=false,
-    maintenance:Boolean=false,interrupted:Boolean=false,csv:Boolean=false,livePrefix:Boolean=false) {
-    require(!livePrefix||!(scalar||raw||maintenance||interrupted||csv))
+    maintenance:Boolean=false,interrupted:Boolean=false,csv:Boolean=false,livePrefix:Boolean=false,liveComplete:Boolean=false) {
+    val liveReport=livePrefix||liveComplete
+    require(!(livePrefix&&liveComplete)&&(!liveReport||!(scalar||raw||maintenance||interrupted||csv)))
     require(!csv||(scalar&&!raw&&!maintenance))
     require((!raw||scalar)&&(!interrupted||maintenance)&&!(scalar&&maintenance))
     var expanded by remember { mutableStateOf(false) }
@@ -54,7 +55,7 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
         capture?.scheme=="content" && report?.scheme=="content" &&
         J1979CatalogueProjection.validVin(vehicle.vin)
     OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) {
-        Text(stringResource(if(livePrefix) R.string.j1979_live_prefix_verify_title else if(interrupted) R.string.j1979_cm1_prefix_verify_title else if(maintenance) R.string.j1979_cm1_verify_title else if(raw) R.string.j1979_raw_csv_verify_title else if(csv) R.string.j1979_scalar_csv_verify_title else if(scalar) R.string.j1979_scalar_verify_title else R.string.j1979_freeze_prefix_verify_title))
+        Text(stringResource(if(liveComplete) R.string.j1979_live_complete_verify_title else if(livePrefix) R.string.j1979_live_prefix_verify_title else if(interrupted) R.string.j1979_cm1_prefix_verify_title else if(maintenance) R.string.j1979_cm1_verify_title else if(raw) R.string.j1979_raw_csv_verify_title else if(csv) R.string.j1979_scalar_csv_verify_title else if(scalar) R.string.j1979_scalar_verify_title else R.string.j1979_freeze_prefix_verify_title))
     }
     if(!expanded)return
     Column(verticalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()) {
@@ -62,7 +63,7 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
             capturePending=current
             capturePicker.launch(arrayOf("*/*"))
         },enabled=enabled&&!picking,modifier=Modifier.fillMaxWidth()) {
-            Text(stringResource(if(livePrefix) R.string.j1979_native_prefix_select else if(maintenance) R.string.j1979_native_maintenance_select else if(scalar) R.string.j1979_scalar_verify_capture else R.string.j1979_freeze_prefix_verify_capture)+" — "+
+            Text(stringResource(if(liveComplete) R.string.j1979_scalar_verify_capture else if(livePrefix) R.string.j1979_native_prefix_select else if(maintenance) R.string.j1979_native_maintenance_select else if(scalar) R.string.j1979_scalar_verify_capture else R.string.j1979_freeze_prefix_verify_capture)+" — "+
                 stringResource(if(capture==null) R.string.j1979_catalogue_not_selected
                     else R.string.j1979_catalogue_selected))
         }
@@ -71,13 +72,13 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
             reportPicker.launch(if(raw||csv)arrayOf("text/csv","text/comma-separated-values","text/plain","application/octet-stream") else
                 arrayOf("application/json","text/plain","application/octet-stream"))
         },enabled=enabled&&!picking,modifier=Modifier.fillMaxWidth()) {
-            Text(stringResource(if(livePrefix) R.string.j1979_live_prefix_verify_report else if(maintenance) R.string.j1979_cm1_verify_report else if(raw) R.string.j1979_raw_csv_verify_report else if(csv) R.string.j1979_scalar_csv_verify_report else if(scalar) R.string.j1979_scalar_verify_report else R.string.j1979_freeze_prefix_verify_report)+" — "+
+            Text(stringResource(if(liveComplete) R.string.j1979_live_complete_verify_report else if(livePrefix) R.string.j1979_live_prefix_verify_report else if(maintenance) R.string.j1979_cm1_verify_report else if(raw) R.string.j1979_raw_csv_verify_report else if(csv) R.string.j1979_scalar_csv_verify_report else if(scalar) R.string.j1979_scalar_verify_report else R.string.j1979_freeze_prefix_verify_report)+" — "+
                 stringResource(if(report==null) R.string.j1979_catalogue_not_selected
                     else R.string.j1979_catalogue_selected))
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
             Checkbox(checked=confirmed,onCheckedChange={confirmed=it},enabled=enabled&&!picking)
-            Text(stringResource(if(livePrefix||maintenance) R.string.j1979_native_prefix_confirm else if(scalar) R.string.j1979_scalar_verify_confirm else R.string.j1979_freeze_prefix_verify_confirm,vehicle.vin))
+            Text(stringResource(if(liveReport||maintenance) R.string.j1979_native_prefix_confirm else if(scalar) R.string.j1979_scalar_verify_confirm else R.string.j1979_freeze_prefix_verify_confirm,vehicle.vin))
         }
         OutlinedButton(onClick={
             val raw=capture
@@ -87,8 +88,8 @@ internal fun J1979FreezePrefixVerifyPanel(enabled:Boolean,vehicle:VehicleProfile
                 verify(raw,json,generation,vehicle)
             }
         },enabled=enabled&&!picking&&confirmed&&valid,modifier=Modifier.fillMaxWidth()) {
-            Text(stringResource(if(livePrefix) R.string.j1979_live_prefix_verify_run else if(maintenance) R.string.j1979_cm1_verify_run else if(raw) R.string.j1979_raw_csv_verify_run else if(scalar) R.string.j1979_scalar_verify_run else R.string.j1979_freeze_prefix_verify_run))
+            Text(stringResource(if(liveComplete) R.string.j1979_live_complete_verify_run else if(livePrefix) R.string.j1979_live_prefix_verify_run else if(maintenance) R.string.j1979_cm1_verify_run else if(raw) R.string.j1979_raw_csv_verify_run else if(scalar) R.string.j1979_scalar_verify_run else R.string.j1979_freeze_prefix_verify_run))
         }
-        Text(stringResource(if(livePrefix) R.string.j1979_live_prefix_verify_scope else if(maintenance) R.string.j1979_cm1_verify_scope else if(raw) R.string.j1979_raw_csv_verify_scope else if(scalar) R.string.j1979_scalar_verify_scope else R.string.j1979_freeze_prefix_verify_scope),fontSize=11.sp)
+        Text(stringResource(if(liveComplete) R.string.j1979_live_complete_verify_scope else if(livePrefix) R.string.j1979_live_prefix_verify_scope else if(maintenance) R.string.j1979_cm1_verify_scope else if(raw) R.string.j1979_raw_csv_verify_scope else if(scalar) R.string.j1979_scalar_verify_scope else R.string.j1979_freeze_prefix_verify_scope),fontSize=11.sp)
     }
 }
