@@ -828,3 +828,9 @@ choisie et au budget configuré :
 La vitesse est déclarée par l’opérateur ; vérifier séparément le réglage réel
 de can0. Aucun test matériel n’est réputé réussi sans recette réelle. Le rapport
 conserve les preuves applicatives par page et indique SOCKETCAN_PHYSICAL_LINK.
+
+### Mode 06 / Mode 09 desktop operations
+
+The Qt desktop lists physical SocketCAN monitor reads (Mode 06), InfoType discovery and data reads (Mode 09), and independent offline review of each JSON report. Select the ECU pair and the configured CAN bitrate (250 or 500 kbit/s), set a bounded global timeout and a new destination. The CLI checks the real interface configuration and requires separate interactive consent. Mode 06 accepts a single non-bitmap MID; Mode 09 data accepts 02, 04, 06, 08, 0A, 0B, 0D or 0F. Offline review never accesses the vehicle, overwrites the source or establishes vehicle identity or physical qualification.
+
+L’interface Qt expose les lectures Mode 06/09 sur un ECU choisi et le rejeu hors ligne des rapports JSON. Débit réel contrôlé par le moteur, confirmation interactive séparée et nouvelle destination obligatoires. Aucune conclusion de conformité physique ni verdict automatique de moniteur.

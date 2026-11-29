@@ -106,8 +106,9 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
         }
-        std::cerr<<"Read-only Mode 09 on selected ECU and SocketCAN interface. "
-                    "Confirm vehicle stationary and interface correct; type yes: ";
+        std::cerr<<(o.readMonitor?"Read-only Mode 06":"Read-only Mode 09")
+                 <<" on selected ECU and SocketCAN interface. "
+                   "Confirm vehicle stationary and interface correct; Type yes: ";
         char consent[16]{};
         if(!fgets(consent,sizeof(consent),stdin)||std::strcmp(consent,"yes\n"))return 2;
         cancelled=0;SignalScope guard{};
@@ -186,7 +187,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             <<". Real vehicle, ECU identity and write permissions NOT verified.\n";
         return 0;
     }catch(const std::exception& e){
-        std::cerr<<"Mode 09 SocketCAN: "<<e.what()<<"\n";return 2;
-    }catch(...){std::cerr<<"Mode 09 SocketCAN failed\n";return 2;}
+        std::cerr<<"J1979 Mode 06/09 SocketCAN: "<<e.what()<<"\n";return 2;
+    }catch(...){std::cerr<<"J1979 Mode 06/09 SocketCAN failed\n";return 2;}
 }
 }

@@ -27,6 +27,16 @@ Field profile(){return f("profile","Profil ELM CAN (6–9)","--profile",K::profi
 Field protocol(){return f("protocol","Protocole legacy (1–5)","--protocol",K::protocol,"2");}
 Field source(){return f("source","Source legacy (hex, 2 chiffres)","--source",K::can_id,"10");}
 Field output(){return f("output","Nouveau fichier de sortie","--output",K::output_file,"");}
+Field socket_evidence_output(){return f("output","Nouveau rapport JSON","--output-json",K::output_file);}
+std::vector<Field> socket_monitor_fields(std::string_view selection){
+    std::vector<Field> fields{interface(),tx(),rx(),
+        f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000),
+        f("timeout","Délai global (ms)","--timeout-ms",K::decimal,"10000",true,100,30000)};
+    if(selection=="mid")fields.push_back(f("mid","MID hexadécimal annoncé","--mid",K::text,"21"));
+    if(selection=="info-type")fields.push_back(f("info-type","InfoType hexadécimal annoncé","--info-type",K::text,"02"));
+    fields.push_back(socket_evidence_output());
+    return fields;
+}
 Field report(){return f("report","Rapport source","--report",K::input_file,"");}
 Field capture(bool physical){return f("capture",physical?"Nouvelle capture":"Capture source","--capture",physical?K::output_file:K::input_file,"");}
 Field budget(unsigned initial=180000){return f("budget","Budget (ms)","--budget-ms",K::decimal,std::to_string(initial),false,1000,600000);}
@@ -169,6 +179,12 @@ const std::vector<Operation>& operations(){
         op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Journal SCJ obligatoire dans l’interface.","--j1979-can",{interface(),tx(),rx(),vin(),budget(),journal(true),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
+        op("can-mode06-read","CAN — Moniteur Mode 06","Lecture du MID annoncé sur un ECU choisi ; aucun verdict de moniteur ni validation du véhicule.","--j1979-mode06-read",socket_monitor_fields("mid"),physical),
+        op("can-mode09-discover","CAN — Informations véhicule disponibles","Inventaire des InfoTypes annoncés par un ECU choisi.","--j1979-mode09-socketcan",socket_monitor_fields(""),physical),
+        op("can-mode09-read","CAN — Informations véhicule","Lecture d’un InfoType annoncé sur un ECU choisi ; identité du véhicule non attestée.","--j1979-mode09-read",socket_monitor_fields("info-type"),physical),
+        op("verify-mode06-physical","Hors ligne — Rapport Mode 06","Rejoue les octets et compare les données dérivées du rapport.","--verify-j1979-mode06-report",{positional(report()),positional(output())}),
+        op("verify-mode09-physical","Hors ligne — Inventaire Mode 09","Rejoue les pages de disponibilité du rapport.","--verify-j1979-mode09-report",{positional(report()),positional(output())}),
+        op("verify-mode09-data","Hors ligne — Données Mode 09","Rejoue l’InfoType sélectionné depuis les octets du rapport.","--verify-j1979-mode09-data-report",{positional(report()),positional(output())}),
         op("can-freeze","CAN — Trames figées","Lecture Mode 02 sur le calculateur choisi.","--j1979-freeze-can",{interface(),tx(),rx(),vin(),extended(),frames(),pids(),budget(60000),capture(true),output()},physical),
         op("elm-scan","ELM CAN — Lecture ECU","Profil ELM imposé, réponses ISO-TP, journal adaptateur facultatif.","--j1979-elm-can",{port(),baud(),profile(),tx(),rx(),vin(),budget(),adapter_capture(),adapter_journal(),campaign(),output()},physical),
         op("elm-freeze","ELM CAN — Trames figées","Lecture Mode 02 sur un profil ELM fixé et un calculateur choisi.","--j1979-elm-can-freeze",{port(),baud(),profile(),tx(),rx(),vin(),extended(),frames(),pids(),budget(60000),capture(true),adapter_capture(),adapter_journal(),output()},physical),
@@ -363,6 +379,15 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(clean(value),"Valeur invalide : "+field.label);
         if(field.kind==K::vin)require(value.size()==17&&j1979_can_valid_vin(value.c_str()),"VIN invalide");
         else if(field.kind==K::text){
+            if(field.key=="mid"){
+                const auto n=parse(value,16,1,255,"MID invalide");
+                require(value.size()==2&&n%32!=0,"MID de test sur deux chiffres requis, hors bitmap");
+            }
+            if(field.key=="info-type"){
+                const auto n=parse(value,16,1,255,"InfoType invalide");
+                require(value.size()==2&&(n==2||n==4||n==6||n==8||n==10||n==11||n==13||n==15),
+                    "InfoType de données pris en charge requis");
+            }
             if(field.key=="operation")require(value=="clear"||value=="evap","Opération clear ou evap requise");
             if(field.key=="journal-name")require(value.size()<=96&&value!="."&&value!=".."&&
                 value!=".maintenance.lock"&&value!="RECOVERY_REQUIRED"&&
@@ -383,6 +408,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }else if(field.kind==K::decimal||field.kind==K::protocol||field.kind==K::profile){
             const auto n=parse(value,10,field.kind==K::protocol?1:field.kind==K::profile?6:field.minimum,
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
+            if(field.key=="baud"&&(op.id=="can-mode06-read"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
+                require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
         }else if(field.kind==K::legacy_sources){

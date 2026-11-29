@@ -308,6 +308,52 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    Values socket_monitor{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"baud","500000"},
+        {"timeout","10000"},{"mid","21"},{"output",proof}};
+    const auto physical_monitor=prepare(find("can-mode06-read"),socket_monitor);
+    assert(physical_monitor.physical&&physical_monitor.confirmation=="--confirm-physical-channel");
+    assert((physical_monitor.args==std::vector<std::string>{
+        "--j1979-mode06-read","--interface","can0","--tx","7E0","--rx","7E8","--baud","500000",
+        "--timeout-ms","10000","--mid","21","--output-json",proof,"--confirm-physical-channel"}));
+    for(const auto* mid:{"00","20","E0","100","1","GG","--mid"}){
+        auto bad=socket_monitor;bad["mid"]=mid;
+        rejects([&]{(void)prepare(find("can-mode06-read"),bad);});
+    }
+    for(const auto* baud:{"300000","38400","500001","0"}){
+        auto bad=socket_monitor;bad["baud"]=baud;
+        rejects([&]{(void)prepare(find("can-mode06-read"),bad);});
+    }
+    for(const auto* timeout:{"99","30001","-1"}){
+        auto bad=socket_monitor;bad["timeout"]=timeout;
+        rejects([&]{(void)prepare(find("can-mode06-read"),bad);});
+    }
+    auto bad_monitor=socket_monitor;bad_monitor["rx"]="7E9";
+    rejects([&]{(void)prepare(find("can-mode06-read"),bad_monitor);});
+    bad_monitor=socket_monitor;bad_monitor["output"]=report;
+    rejects([&]{(void)prepare(find("can-mode06-read"),bad_monitor);});
+    auto socket_info=socket_monitor;socket_info.erase("mid");
+    assert(prepare(find("can-mode09-discover"),socket_info).physical);
+    socket_info["info-type"]="02";
+    for(const auto* type:{"02","04","06","08","0A","0B","0D","0F"}){
+        socket_info["info-type"]=type;
+        const auto inv=prepare(find("can-mode09-read"),socket_info);
+        assert(inv.physical&&inv.args.front()=="--j1979-mode09-read");
+        assert(inv.args.back()=="--confirm-physical-channel");
+    }
+    for(const auto* type:{"00","01","20","FF","100","A","GG"}){
+        socket_info["info-type"]=type;
+        rejects([&]{(void)prepare(find("can-mode09-read"),socket_info);});
+    }
+    socket_info["info-type"]="02";
+    rejects([&]{(void)prepare(find("can-mode09-discover"),socket_info);});
+    Values socket_review{{"report",report},{"output",proof}};
+    for(const auto* id:{"verify-mode06-physical","verify-mode09-physical","verify-mode09-data"}){
+        const auto inv=prepare(find(id),socket_review);
+        assert(!inv.physical&&inv.confirmation.empty()&&inv.args.size()==3);
+        assert(inv.args[1]==report&&inv.args[2]==proof);
+        auto bad=socket_review;bad["output"]=report;
+        rejects([&]{(void)prepare(find(id),bad);});
+    }
     Values mode06_tests{{"request","0621"},{"response","462180240064000000C82181240065000000C8"},{"output",proof}};
     const auto tests_cli=prepare(find("mode06-tests"),mode06_tests);
     assert((tests_cli.args==std::vector<std::string>{
