@@ -1,5 +1,13 @@
 # Règles durables de développement — CamaroDiag
 
+## Directive propriétaire — premier flash et mises à jour USB-C (29/11/2026)
+
+- **Android, pont Windows et pont Linux doivent tous trois installer le premier firmware sur ESP32-S3 vierge ET effectuer les mises à jour suivantes**, uniquement via USB-C. Un PC n'est pas limité au dépannage. Aucune écriture du firmware connecteur par Wi-Fi, BLE, J2534 ni via un ECU.
+- **Premier flash réservé exclusivement au propriétaire via l'un de ses deux comptes autorisés.** Ne pas inventer les identifiants de comptes. Vérification serveur d'identités immuables, autorisation ciblée FIRST_INSTALL à durée limitée, refus par défaut tant que les comptes ne sont pas configurés, aucune clé secrète côté client/dépôt. Les droits de première installation ne doivent pas être implicites pour tous les comptes.
+- **ESP32 vierge :** le bootloader ROM n'obéit pas aux règles d'accès de nos applications. L'exclusivité logicielle des trois clients ne garantit pas l'impossibilité de flasher physiquement avec un autre outil. Une exclusivité matérielle demande préprovisionnement, secure boot/eFuses/configuration du mode ROM, avec consentement explicite avant opérations irréversibles. Ne jamais annoncer une sécurité matérielle inexistante.
+- Voir [spécification V48 et limites ROM/eFuse](docs/FIRMWARE_ANDROID_PREFLIGHT_V48.md). Ne pas déclarer le premier flash réellement utilisable avant build pertinent et validation matérielle décidée par le propriétaire. Préserver la PR #117 ouverte.
+
+
 ## Dérogation release intermédiaire — décision propriétaire du 29/11/2026 (prioritaire)
 
 - En développement normal, conserver la règle du 25/11 : écrire les tests au fil du code, regrouper les travaux et ne lancer la campagne complète de validation qu'à la clôture effective du chantier ou du protocole.
