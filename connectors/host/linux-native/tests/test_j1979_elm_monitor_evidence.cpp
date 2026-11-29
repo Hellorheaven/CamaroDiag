@@ -64,6 +64,16 @@ int main(){
     assert(pid::allows_bitmap(freeze.request,2,7));
     assert(!pid::allows_bitmap(freeze.request,2,8));
     assert(!pid::allows_bitmap(std::vector<uint8_t>{2,0x0c,7},2,7));
+    auto controlRows=setup();
+    Observation control=freeze;
+    control.request={8,0};control.response={0x48,0,0x80,0,0,0};
+    control.command="020800";control.raw="7E8 06 48 00 80 00 00 00";
+    controlRows.push_back(control);
+    pid::Inventory controls{8,0,{pid::decode(control.request,control.response)},{1}};
+    const auto controlReport=pid::encode(controls,{scope.tx,scope.rx,500000,"ELM327_PHYSICAL_CAN_LINK","ELM327:profile=6"});
+    const auto controlTrace=monitor::capture(scope,controlRows,controlReport);
+    assert(cd::json::parse(monitor::verify(controlReport,controlTrace)).at("diagnostic_rows").unsigned_integer()==1);
+    controlRows.back().request={8,1};rejects([&]{monitor::capture(scope,controlRows,controlReport);});
     auto bad=rows;bad[14].raw="A6";rejects([&]{monitor::capture(scope,bad,report);});
     bad=rows;bad.back().raw="7E9 06 49 20 80 00 00 00";rejects([&]{monitor::capture(scope,bad,report);});
     bad=rows;bad.pop_back();rejects([&]{monitor::capture(scope,bad,report);});

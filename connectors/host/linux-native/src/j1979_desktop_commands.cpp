@@ -186,6 +186,9 @@ const std::vector<Operation>& operations(){
         op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Journal SCJ obligatoire dans l’interface.","--j1979-can",{interface(),tx(),rx(),vin(),budget(),journal(true),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
+        op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
+        op("elm-mode08-inventory","ELM CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule avec trace brute.","--j1979-mode08-elm-discover",socket_monitor_fields("",true),physical),
+        op("verify-mode08-inventory","Hors ligne — Inventaire Mode 08","Rejoue uniquement les pages de disponibilité des tests.","--verify-j1979-mode08-inventory",{positional(report()),positional(output())}),
         op("can-pid-inventory","CAN — PID disponibles Modes 01/02","Inventaire physique des PID annoncés, avec numéro de trame explicite en Mode 02.","--j1979-pids",socket_monitor_fields("pid"),physical),
         op("elm-pid-inventory","ELM CAN — PID disponibles Modes 01/02","Inventaire des PID et conservation de la trace ELM.","--j1979-elm-pids",socket_monitor_fields("pid",true),physical),
         op("verify-pid-inventory","Hors ligne — Inventaire PID Modes 01/02","Vérifie les bitmaps et le sélecteur de trame du rapport.","--verify-j1979-pids-report",{positional(report()),positional(output())}),
@@ -429,7 +432,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }else if(field.kind==K::decimal||field.kind==K::protocol||field.kind==K::profile){
             const auto n=parse(value,10,field.kind==K::protocol?1:field.kind==K::profile?6:field.minimum,
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
-            if(field.key=="baud"&&(op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
+            if(field.key=="baud"&&(op.id=="can-mode08-inventory"||op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;

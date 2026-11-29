@@ -56,7 +56,7 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
     const auto& schema=root.at("schema").string();
     const A* pages=nullptr;
     bool selected=false,campaign=false;
-    if(schema=="camarodiag-j1979-pid-availability-can-v1"){
+    if(schema=="camarodiag-j1979-pid-availability-can-v1"||schema=="camarodiag-j1979-mode08-availability-can-v1"){
         (void)cd::j1979::pid::review(report);
         pages=&root.at("exchanges").array();
     }else if(schema=="camarodiag-j1979-mode06-read-can-v1"){

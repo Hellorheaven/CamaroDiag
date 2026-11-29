@@ -176,7 +176,7 @@ int j1979_isotp_exchange(void *context,const uint8_t *request,size_t n,uint8_t *
     return exchange_scoped(context,request,n,response,size,timeout,nullptr);
 }
 int j1979_isotp_exchange_pid_bitmap(void* context,const uint8_t* request,size_t n,uint8_t* response,size_t* size,unsigned timeout,unsigned mode,unsigned frame){
-    if(mode!=1&&mode!=2){if(size)*size=0;return -1;}
+    if(mode!=1&&mode!=2&&mode!=8){if(size)*size=0;return -1;}
     return exchange_scoped(context,request,n,response,size,timeout,nullptr,mode,frame);
 }
 namespace cd::hostfreeze {

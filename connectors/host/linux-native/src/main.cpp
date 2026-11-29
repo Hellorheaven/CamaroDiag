@@ -3334,6 +3334,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-mode09-elm-read --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --info-type 06 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
         "  camarodiag-native --verify-j1979-elm-monitor-trace REPORT.json TRACE.json REVIEW.json\n"
         "  camarodiag-native --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json\n"
+        "  camarodiag-native --j1979-mode08-discover --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json NEW.json --confirm-physical-channel\n"
+        "  camarodiag-native --j1979-mode08-elm-discover --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
+        "  camarodiag-native --verify-j1979-mode08-inventory SOURCE.json NEW_REVIEW.json\n"
         "  camarodiag-native --j1979-pids --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --j1979-mode 1 --output-json NEW.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-elm-pids --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --j1979-mode 2 --freeze-frame 7 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
         "  camarodiag-native --verify-j1979-pids-report SOURCE.json NEW_REVIEW.json\n"
@@ -4352,8 +4355,9 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"--j1979-mode09-elm-read")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-elm-monitor-trace"))return cd::elmcan::monitor::verify_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode06-report"))return cd::j1979::mode06::verify_physical_cli(argc,argv);
-    if(argc>=2&&(!strcmp(argv[1],"--j1979-pids")||!strcmp(argv[1],"--j1979-elm-pids")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
-    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-pids-report"))return cd::j1979::pid::verify_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"--j1979-pids")||!strcmp(argv[1],"--j1979-elm-pids")||
+        !strcmp(argv[1],"--j1979-mode08-discover")||!strcmp(argv[1],"--j1979-mode08-elm-discover")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"--verify-j1979-pids-report")||!strcmp(argv[1],"--verify-j1979-mode08-inventory")))return cd::j1979::pid::verify_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-report"))return cd::j1979::mode09::verify_can_report_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-data-report"))return cd::j1979::mode09::verify_physical_data_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-data"))return cd::j1979::mode09::inspect_data_cli(argc,argv);

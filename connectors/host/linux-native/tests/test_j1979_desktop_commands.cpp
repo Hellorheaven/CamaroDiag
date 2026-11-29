@@ -332,6 +332,9 @@ int main(){
     bad_monitor=socket_monitor;bad_monitor["output"]=report;
     rejects([&]{(void)prepare(find("can-mode06-read"),bad_monitor);});
     auto socket_info=socket_monitor;socket_info.erase("mid");
+    assert(prepare(find("can-mode08-inventory"),socket_info).args.front()=="--j1979-mode08-discover");
+    auto badControl=socket_info;badControl["mode"]="8";
+    rejects([&]{(void)prepare(find("can-mode08-inventory"),badControl);});
     auto pid=socket_info;pid["mode"]="1";
     assert(prepare(find("can-pid-inventory"),pid).args.front()=="--j1979-pids");
     pid["freeze-frame"]="0";
@@ -377,7 +380,7 @@ int main(){
     elm_monitor["info-type"]="06";
     assert(prepare(find("elm-mode09-read"),elm_monitor).physical);
     Values socket_review{{"report",report},{"output",proof}};
-    for(const auto* id:{"verify-pid-inventory","verify-mode06-campaign","verify-mode06-inventory","verify-mode06-physical","verify-mode09-physical","verify-mode09-data"}){
+    for(const auto* id:{"verify-mode08-inventory","verify-pid-inventory","verify-mode06-campaign","verify-mode06-inventory","verify-mode06-physical","verify-mode09-physical","verify-mode09-data"}){
         const auto inv=prepare(find(id),socket_review);
         assert(!inv.physical&&inv.confirmation.empty()&&inv.args.size()==3);
         assert(inv.args[1]==report&&inv.args[2]==proof);

@@ -14,7 +14,11 @@ using V=cd::json::Value;
 using A=V::Array;
 using O=V::Object;
 using Data=std::vector<std::uint8_t>;
-constexpr std::string_view schema="camarodiag-j1979-pid-availability-can-v1";
+constexpr std::string_view pid_schema="camarodiag-j1979-pid-availability-can-v1";
+constexpr std::string_view mode08_schema="camarodiag-j1979-mode08-availability-can-v1";
+constexpr std::string_view schema(unsigned mode){return mode==8?mode08_schema:pid_schema;}
+constexpr const char* list_key(unsigned mode){return mode==8?"supported_tests":"supported_pids";}
+constexpr std::string_view review_schema(unsigned mode){return mode==8?"camarodiag-j1979-mode08-availability-review-v1":"camarodiag-j1979-pid-evidence-review-v1";}
 void require(bool ok,const char* reason){if(!ok)throw std::invalid_argument(reason);}
 V text(std::string_view s){return V{std::string(s)};}
 V number(unsigned n){return V{cd::json::Integer{std::to_string(n)}};}
@@ -63,15 +67,15 @@ void validate_scope(const Scope& s){
             "ELM profile contradicts physical CAN scope");
     }
 }
-A list(const Data& pids){
+A list(const Data& pids,unsigned mode){
     A result;
-    for(auto p:pids)result.emplace_back(number(p));
+    for(auto p:pids)if(mode!=8||p%32!=0)result.emplace_back(number(p));
     return result;
 }
 V selector(unsigned mode,unsigned frame){return mode==2?number(frame):V{};}
 }
 Data request(unsigned mode,unsigned base,unsigned frame){
-    require((mode==1||mode==2)&&base<=0xe0&&base%32==0&&frame<=255&&
+    require((mode==1||mode==2||mode==8)&&base<=0xe0&&base%32==0&&frame<=255&&
         (mode==2||frame==0),"PID support mode/page/frame invalid");
     Data out{static_cast<std::uint8_t>(mode),static_cast<std::uint8_t>(base)};
     if(mode==2)out.push_back(static_cast<std::uint8_t>(frame));
@@ -134,19 +138,19 @@ std::string encode(const Inventory& inventory,const Scope& s){
     }
     require(supported==inventory.supported,"PID inventory differs from ECU bitmap");
     return cd::json::serialize(V{O{
-        {"schema",text(schema)},{"protocol",text("SAE-J1979")},
+        {"schema",text(schema(inventory.mode))},{"protocol",text("SAE-J1979")},
         {"transport",text("ISO-15765-4-CLASSIC-CAN")},{"adapter",text(s.adapter)},
         {"requested_baud",number(s.baud)},{"ecu_tx_can_id",number(s.tx)},{"ecu_rx_can_id",number(s.rx)},
         {"source",text(s.source)},{"result",text("OBSERVED_SUPPORT_PAGES")},
         {"mode",number(inventory.mode)},{"freeze_frame",selector(inventory.mode,inventory.frame)},
-        {"page_count",number(static_cast<unsigned>(pages.size()))},{"supported_pids",V{list(supported)}},
+        {"page_count",number(static_cast<unsigned>(pages.size()))},{list_key(inventory.mode),V{list(supported,inventory.mode)}},
         {"exchanges",V{std::move(pages)}},{"vin_observed",V{}},{"physical_vehicle_verified",V{false}},
         {"ecu_identity_verified",V{false}},{"permits_programming",V{false}},{"writes_executed",V{false}}
     }},max_report)+"\n";
 }
 std::string review(std::string_view input){
     const auto root=cd::json::parse(input,max_report);
-    const auto mode=bounded(root.at("mode"),2);
+    const auto mode=bounded(root.at("mode"),8);
     const auto& frame=root.at("freeze_frame");
     require(mode==2||frame.null(),"Mode 01 has no freeze frame");
     const auto f=mode==2?bounded(frame,255):0u;
@@ -157,7 +161,7 @@ std::string review(std::string_view input){
     require(!rows.empty()&&rows.size()<=8,"Invalid PID page count");
     Inventory rebuilt{static_cast<std::uint8_t>(mode),static_cast<std::uint8_t>(f),{},{}};
     for(const auto& row:rows){
-        const auto width=mode==1?2u:3u;
+        const auto width=mode==2?3u:2u;
         auto page=decode(unhex(row.at("request_hex").string(),width),
             unhex(row.at("response_hex").string(),width+4));
         rebuilt.supported.insert(rebuilt.supported.end(),page.pids.begin(),page.pids.end());
@@ -172,10 +176,10 @@ std::string review(std::string_view input){
     std::string hash(digest);
     std::transform(hash.begin(),hash.end(),hash.begin(),[](unsigned char ch){return static_cast<char>(std::toupper(ch));});
     return cd::json::serialize(V{O{
-        {"schema",text("camarodiag-j1979-pid-evidence-review-v1")},{"protocol",text("SAE-J1979")},
-        {"source_schema",text(schema)},{"source_sha256",text(hash)},{"result",text("CONSISTENT_OFFLINE")},
+        {"schema",text(review_schema(mode))},{"protocol",text("SAE-J1979")},
+        {"source_schema",text(schema(mode))},{"source_sha256",text(hash)},{"result",text("CONSISTENT_OFFLINE")},
         {"mode",number(mode)},{"freeze_frame",selector(mode,f)},
-        {"page_count",number(static_cast<unsigned>(rows.size()))},{"supported_pids",V{list(rebuilt.supported)}},
+        {"page_count",number(static_cast<unsigned>(rows.size()))},{list_key(mode),V{list(rebuilt.supported,mode)}},
         {"physical_vehicle_verified",V{false}},{"ecu_identity_verified",V{false}},
         {"permits_programming",V{false}},{"authenticity_verified",V{false}}
     }},max_report)+"\n";
@@ -183,10 +187,13 @@ std::string review(std::string_view input){
 int verify_cli(int argc,char** argv) noexcept{
     try{
         require(argc==4&&argv&&argv[1]&&argv[2]&&argv[3]&&
-            std::string_view(argv[1])=="--verify-j1979-pids-report","Expected PID source and new proof path");
+            (std::string_view(argv[1])=="--verify-j1979-pids-report"||std::string_view(argv[1])=="--verify-j1979-mode08-inventory"),"Expected inventory source and new proof path");
         cd::evidenceio::Snapshot input{},again{};
         require(cd::evidenceio::read_snapshot(argv[2],max_report,input),"PID source must be bounded regular file");
         const auto proof=review({reinterpret_cast<const char*>(input.bytes.get()),input.length});
+        const auto reviewed=cd::json::parse(proof,max_report);
+        require((reviewed.at("mode").unsigned_integer()==8)==(std::string_view(argv[1])=="--verify-j1979-mode08-inventory"),
+            "Inventory command does not match source kind");
         require(cd::evidenceio::read_snapshot(argv[2],max_report,again)&&
             cd::evidenceio::same_snapshot(input,again),"PID source changed during review");
         require(cd::evidenceio::create_new(argv[3],{reinterpret_cast<const unsigned char*>(proof.data()),proof.size()}),

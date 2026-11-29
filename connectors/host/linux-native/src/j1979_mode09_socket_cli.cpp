@@ -71,7 +71,8 @@ bool number(std::string_view text,std::uint32_t& out,int base){
 bool parse(int argc,char** argv,Options& o){
     if(argc<3||!argv||!argv[1])return false;
     const std::string_view command(argv[1]);
-    if(command!="--j1979-pids" && command!="--j1979-elm-pids" &&
+    if(command!="--j1979-mode08-discover"&&command!="--j1979-mode08-elm-discover"&&
+       command!="--j1979-pids" && command!="--j1979-elm-pids" &&
        command!="--j1979-mode09-socketcan" &&
        command!="--j1979-mode09-read" &&
        command!="--j1979-mode06-read" &&
@@ -83,7 +84,9 @@ bool parse(int argc,char** argv,Options& o){
        command!="--j1979-mode09-elm-discover" &&
        command!="--j1979-mode09-elm-read")return false;
     const bool pid=command=="--j1979-pids"||command=="--j1979-elm-pids";
-    o.elm=command=="--j1979-elm-pids"||command=="--j1979-mode06-elm-campaign"||command=="--j1979-mode06-elm-read"||command=="--j1979-mode06-elm-discover"||
+    const bool controls=command=="--j1979-mode08-discover"||command=="--j1979-mode08-elm-discover";
+    if(controls)o.pidMode=8;
+    o.elm=command=="--j1979-mode08-elm-discover"||command=="--j1979-elm-pids"||command=="--j1979-mode06-elm-campaign"||command=="--j1979-mode06-elm-read"||command=="--j1979-mode06-elm-discover"||
         command=="--j1979-mode09-elm-discover"||command=="--j1979-mode09-elm-read";
     o.readData=command=="--j1979-mode09-read"||command=="--j1979-mode09-elm-read";
     o.readMonitor=command=="--j1979-mode06-read"||command=="--j1979-mode06-elm-read";
@@ -228,7 +231,8 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
     try{
         Options o{};
         if(!parse(argc,argv,o)){
-            std::cerr<<"PID support: --j1979-pids (SocketCAN) OR --j1979-elm-pids (serial ELM) "
+            std::cerr<<"Mode 08 read-only support: --j1979-mode08-discover OR --j1979-mode08-elm-discover (no mode/frame flags).\n"
+                "PID support: --j1979-pids (SocketCAN) OR --j1979-elm-pids (serial ELM) "
                 "--j1979-mode 1|2 [--freeze-frame 0..255 (required for Mode 2)] with the corresponding transport options below.\n"
                 "Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read OR --j1979-mode06-discover OR --j1979-mode06-campaign "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
@@ -241,7 +245,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
         }
-        std::cerr<<(o.pidMode?"Read-only Mode 01/02 PID inventory":(o.readMonitor||o.inventoryMonitor||o.campaignMonitor)?"Read-only Mode 06":"Read-only Mode 09")
+        std::cerr<<(o.pidMode==8?"Read-only Mode 08 control inventory":o.pidMode?"Read-only Mode 01/02 PID inventory":(o.readMonitor||o.inventoryMonitor||o.campaignMonitor)?"Read-only Mode 06":"Read-only Mode 09")
                  <<" on selected ECU and "<<(o.elm?"fixed ELM CAN adapter":"SocketCAN interface")<<". "
                    "Confirm vehicle stationary and interface correct; Type yes: ";
         char consent[16]{};
@@ -288,7 +292,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             j1979_isotp_close(&link.value);
             validate_report(o,report);
             if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
-            std::cout<<"PID inventory saved: "<<inventory.supported.size()<<" advertised identifiers. No measurement or ECU authentication.\n";
+            std::cout<<"Read-only inventory saved. No actuator execution, measurement or ECU authentication.\n";
             return 0;
         }
         if(o.readMonitor){
