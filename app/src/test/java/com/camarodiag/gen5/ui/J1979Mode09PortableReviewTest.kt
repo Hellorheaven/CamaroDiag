@@ -65,6 +65,9 @@ class J1979Mode09PortableReviewTest {
         val review = J1979Mode09PortableReview.review(socket.toByteArray())
         assertEquals("SOCKETCAN_PHYSICAL_LINK", review.source)
         assertEquals(listOf(1,32,33), review.supportedInfoTypes)
+        val elm = changed("J2534_PHYSICAL_CAN_LINK", "ELM327_PHYSICAL_CAN_LINK")
+        assertEquals("ELM327_PHYSICAL_CAN_LINK",
+            J1979Mode09PortableReview.review(elm.toByteArray()).source)
         val extended = changed("\"ecu_tx_can_id\":2016", "\"ecu_tx_can_id\":416944369")
             .replace("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":417001744")
         assertEquals(2,J1979Mode09PortableReview.review(extended.toByteArray()).pageCount)

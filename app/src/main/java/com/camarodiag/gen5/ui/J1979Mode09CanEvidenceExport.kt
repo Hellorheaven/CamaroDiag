@@ -1,0 +1,88 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.J1979NetworkEcu
+import com.camarodiag.gen5.data.obd.J1979NetworkReport
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Exports exactly one independently observed ELM327 physical ECU's Mode 09
+ * support-page observations into the Windows/Linux interoperable CAN schema.
+ * A functional broadcast or merged responder inventory is not sufficient.
+ *
+ * Export is allowed only after the network campaign and target ECU completed
+ * with the same independently observed VIN. It never authorizes programming
+ * or claims that the vehicle was tested/qualified on genuine hardware.
+ */
+internal object J1979Mode09CanEvidenceExport {
+    internal fun encode(
+        report: J1979NetworkReport,
+        ecu: J1979NetworkEcu,
+        adapter: String
+    ): JSONObject? {
+        val plan = report.plan
+        if (plan.protocol !in 6..9 || adapter.isBlank() || adapter.length > 256 ||
+            !plan.valid || !report.completed || !report.discovery.completed ||
+            report.discovery.protocol != plan.protocol ||
+            report.discovery.observedProtocol != plan.protocol ||
+            !ecu.completed || ecu.status != "PASSED" ||
+            ecu.stopReason != null || ecu.observedVin != plan.vin ||
+            report.ecus.none { it === ecu } ||
+            !plan.selectedResponseIds.contains(ecu.responseId) ||
+            !report.discovery.eligibleResponseIds.contains(ecu.responseId))
+            return null
+
+        val tx = ecu.requestId.toLong()
+        val rx = ecu.responseId.toLong()
+        val extended = plan.protocol == 7 || plan.protocol == 9
+        if (!J1979Mode09PortableReview.physicalPair(tx, rx) ||
+            (tx > 0x7FF) != extended)
+            return null
+
+        val availability = ecu.mode09Availability
+        if (availability.status != "COMPLETE" ||
+            availability.pages.size !in 1..8 ||
+            availability.pages.any { it.responseHex.length != 12 })
+            return null
+
+        // The decoded inventory is independently replayed from ECU-local
+        // chronological steps. The bytes below are those received, not
+        // synthesized from a catalogue or from another responder.
+        val pages = availability.pages
+        val inventory = availability.supportedInfoTypes
+        if (inventory.size > 256 || pages.sumOf { it.supportedInfoTypes.size } != inventory.size)
+            return null
+        val exchanges = JSONArray()
+        for ((index, page) in pages.withIndex()) {
+            if (page.baseInfoType != index * 32 ||
+                page.requestHex != "%02X%02X".format(java.util.Locale.ROOT, 9, index * 32) ||
+                (index + 1 < pages.size && !page.hasNextPage) ||
+                (index == pages.lastIndex && page.hasNextPage && index < 7))
+                return null
+            exchanges.put(JSONObject()
+                .put("page_base", page.baseInfoType)
+                .put("request_hex", page.requestHex)
+                .put("response_hex", page.responseHex))
+        }
+        // Complete network status and a stable VIN were prerequisites for
+        // export, but no source-provided VIN is used to forge identity.
+        return JSONObject()
+            .put("schema", J1979Mode09PortableReview.SOURCE_SCHEMA)
+            .put("protocol", "SAE-J1979")
+            .put("transport", "ISO-15765-4-CLASSIC-CAN")
+            .put("adapter", adapter)
+            .put("requested_baud", if (plan.protocol == 6 || plan.protocol == 7) 500000 else 250000)
+            .put("ecu_tx_can_id", tx)
+            .put("ecu_rx_can_id", rx)
+            .put("source", "ELM327_PHYSICAL_CAN_LINK")
+            .put("result", "OBSERVED_SUPPORT_PAGES")
+            .put("page_count", pages.size)
+            .put("supported_info_types", JSONArray(inventory))
+            .put("exchanges", exchanges)
+            .put("vin_observed", JSONObject.NULL)
+            .put("physical_vehicle_verified", false)
+            .put("ecu_identity_verified", false)
+            .put("permits_programming", false)
+            .put("writes_executed", false)
+    }
+}

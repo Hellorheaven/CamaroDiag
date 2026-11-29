@@ -132,7 +132,7 @@ internal object J1979Mode09PortableReview {
             ?: throw IllegalArgumentException("Unbounded integer evidence field")
     }
 
-    private fun physicalPair(tx: Long, rx: Long): Boolean {
+    internal fun physicalPair(tx: Long, rx: Long): Boolean {
         if (tx in 0..0x7FF)
             return tx in 0x7E0..0x7E7 && rx == tx + 8
         if (tx !in 0..0x1FFFFFFF || rx !in 0..0x1FFFFFFF ||
@@ -174,7 +174,8 @@ internal object J1979Mode09PortableReview {
             }
             val source = root.getString("source")
             require(source == "J2534_PHYSICAL_CAN_LINK" ||
-                source == "SOCKETCAN_PHYSICAL_LINK") {
+                source == "SOCKETCAN_PHYSICAL_LINK" ||
+                source == "ELM327_PHYSICAL_CAN_LINK") {
                 "Unrecognized acquisition source"
             }
             val adapter = root.getString("adapter")

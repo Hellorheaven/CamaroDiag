@@ -1,0 +1,102 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.J1979NetworkDiscovery
+import com.camarodiag.gen5.data.obd.J1979NetworkEcu
+import com.camarodiag.gen5.data.obd.J1979NetworkFrame
+import com.camarodiag.gen5.data.obd.J1979NetworkPlan
+import com.camarodiag.gen5.data.obd.J1979NetworkReport
+import com.camarodiag.gen5.data.obd.J1979NetworkResponder
+import com.camarodiag.gen5.data.obd.J1979NetworkStep
+import org.junit.Assert.*
+import org.junit.Test
+
+class J1979Mode09CanEvidenceExportTest {
+    private val vin = "1G1FA1RXXR0123456"
+    private val plan = J1979NetworkPlan(
+        protocol = 6, vin = vin, selectedResponseIds = listOf(0x7E8)
+    )
+    private val responder = J1979NetworkResponder(
+        requestId = 0x7E0, responseId = 0x7E8, status = "PASSED",
+        detail = null, supportedPids = listOf(1,32), nextPage = true,
+        negativeCode = null, frames = emptyList<J1979NetworkFrame>()
+    )
+    private val discovery = J1979NetworkDiscovery(
+        protocol = 6, observedProtocol = 6, rawProtocol = "6",
+        rawResponse = null, requestSent = true, completed = true,
+        stopReason = null, responders = listOf(responder),
+        frames = emptyList(), ignoredFrames = 0
+    )
+
+    private fun ecu(
+        rx: Int = 0x7E8,
+        actualVin: String? = vin,
+        page2: String = "492080000000",
+        success: Boolean = true
+    ): J1979NetworkEcu {
+        val observations = listOf(
+            J1979NetworkStep("0900", "490080000001", null,
+                "PASSED", null, 2, null),
+            J1979NetworkStep("0920", page2, null,
+                "PASSED", null, 2, null)
+        )
+        return J1979NetworkEcu(
+            requestId = 0x7E0, responseId = rx, observedVin = actualVin,
+            status = if (success) "PASSED" else "FAILED",
+            stopReason = if (success) null else "ERROR",
+            completed = success, steps = observations, inventories = emptyList()
+        )
+    }
+
+    private fun report(ecu: J1979NetworkEcu, completed: Boolean = true) =
+        J1979NetworkReport(plan, discovery, listOf(ecu), completed,
+            if (completed) null else "CANCELLED", 250)
+
+    @Test fun exportsEcuCorrelatedAndroidEvidenceToWindowsLinuxSchema() {
+        val e = ecu()
+        val document = requireNotNull(J1979Mode09CanEvidenceExport.encode(
+            report(e), e, "ANDROID_ELM327"))
+        assertEquals("ELM327_PHYSICAL_CAN_LINK", document.getString("source"))
+        assertEquals(2, document.getJSONArray("exchanges").length())
+        assertEquals(2024L, document.getLong("ecu_rx_can_id"))
+        assertFalse(document.getBoolean("physical_vehicle_verified"))
+        assertTrue(document.isNull("vin_observed"))
+        val reviewed = J1979Mode09PortableReview.review(
+            (document.toString() + "\n").toByteArray())
+        assertEquals(listOf(1, 32, 33), reviewed.supportedInfoTypes)
+        assertEquals(2, reviewed.pageCount)
+    }
+
+    @Test fun refusesPartialTamperedAndUnverifiedSourceContexts() {
+        val e = ecu()
+        assertNull(J1979Mode09CanEvidenceExport.encode(report(e, false), e, "ELM"))
+        assertNull(J1979Mode09CanEvidenceExport.encode(report(e), e, ""))
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(e), e.copy(observedVin = "1G1FAKE0000000000"), "ELM"))
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(e), e.copy(responseId = 0x7E9), "ELM"))
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(e), e.copy(steps = listOf(e.steps.first())), "ELM"))
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(e), e.copy(steps = e.steps + e.steps.last()), "ELM"))
+        val invalid = ecu(page2 = "492000000000")
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(invalid), invalid, "ELM"))
+        val failed = ecu(success = false)
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(failed), failed, "ELM"))
+    }
+
+    @Test fun rejectsMixedResponderOrForgedNetworkMembership() {
+        val e = ecu()
+        val absent = report(e).copy(ecus = emptyList())
+        assertNull(J1979Mode09CanEvidenceExport.encode(absent,e,"ELM"))
+        val incomplete = report(e).copy(discovery = discovery.copy(completed = false))
+        assertNull(J1979Mode09CanEvidenceExport.encode(incomplete,e,"ELM"))
+        val wrongProtocol = report(e).copy(discovery =
+            discovery.copy(observedProtocol = 7))
+        assertNull(J1979Mode09CanEvidenceExport.encode(wrongProtocol,e,"ELM"))
+        val unknownEcu = report(e).copy(discovery =
+            discovery.copy(responders = emptyList()))
+        assertNull(J1979Mode09CanEvidenceExport.encode(unknownEcu,e,"ELM"))
+    }
+}
