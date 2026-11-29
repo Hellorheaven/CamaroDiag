@@ -78,6 +78,7 @@ internal sealed partial class BridgeDesktopForm
         extraRecipes.Controls.Add(functionalRunNativeUsb);
         extraRecipes.Controls.Add(functionalRunNetwork);
         extraRecipes.Controls.Add(functionalRunMode09);
+        extraRecipes.Controls.Add(functionalReviewMode09);
         extraRecipes.Controls.Add(functionalRunLive);
         var freezeActions=new FlowLayoutPanel { Dock=DockStyle.Fill };
         freezeActions.Controls.Add(functionalRunFreeze);freezeActions.Controls.Add(functionalRunLegacyFreeze);
@@ -125,6 +126,7 @@ internal sealed partial class BridgeDesktopForm
         functionalRunJ1979.Click += async (_, _) => await RunWindowsJ1979Async();
         functionalRunNetwork.Click += async (_, _) => await RunWindowsNetworkAsync();
         functionalRunMode09.Click += async (_, _) => await RunWindowsMode09Async();
+        functionalReviewMode09.Click += async (_, _) => await ReviewWindowsMode09Async();
         functionalRunLive.Click += async (_, _) => await RunWindowsLiveAsync();
         functionalProjectCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync();
         functionalVerifyCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync(true);

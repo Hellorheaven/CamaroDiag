@@ -281,4 +281,7 @@
   <data name="Mode09ChooseFile" xml:space="preserve"><value>Save new Mode 09 CAN evidence (JSON)</value></data>
   <data name="Mode09Saved" xml:space="preserve"><value>Mode 09 availability saved with exact ECU TX/RX evidence.</value></data>
   <data name="Mode09Limits" xml:space="preserve"><value>Read-only; InfoType support is not vehicle validation, identity or programming permission.</value></data>
+  <data name="Mode09Review" xml:space="preserve"><value>Review saved Mode 09 report</value></data>
+  <data name="Mode09ReviewSaved" xml:space="preserve"><value>Offline Mode 09 review saved. No ECU contacted.</value></data>
+  <data name="Mode09ReviewFailed" xml:space="preserve"><value>Saved Mode 09 evidence rejected. Check file, ECU address and exact replies.</value></data>
 </root>

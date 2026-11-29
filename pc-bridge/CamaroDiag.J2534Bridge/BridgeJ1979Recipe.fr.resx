@@ -281,4 +281,7 @@
   <data name="Mode09ChooseFile" xml:space="preserve"><value>Enregistrer une nouvelle preuve CAN Mode 09 (JSON)</value></data>
   <data name="Mode09Saved" xml:space="preserve"><value>Disponibilité Mode 09 enregistrée avec preuves ECU TX/RX exactes.</value></data>
   <data name="Mode09Limits" xml:space="preserve"><value>Lecture seule ; disponibilité ne signifie ni validation véhicule, ni identité ou droit d'écriture.</value></data>
+  <data name="Mode09Review" xml:space="preserve"><value>Vérifier un rapport Mode 09</value></data>
+  <data name="Mode09ReviewSaved" xml:space="preserve"><value>Vérification Mode 09 hors ligne enregistrée. Aucun calculateur contacté.</value></data>
+  <data name="Mode09ReviewFailed" xml:space="preserve"><value>Preuve Mode 09 refusée. Vérifiez le fichier, les adresses ECU et les réponses exactes.</value></data>
 </root>
