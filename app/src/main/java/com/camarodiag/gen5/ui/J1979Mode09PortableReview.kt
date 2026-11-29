@@ -42,79 +42,13 @@ internal object J1979Mode09PortableReview {
         val json: String
     )
 
-    private data class Scope(val keys: MutableSet<String>?)
-
     /**
-     * Android versions of org.json differ in their handling of duplicate
-     * object fields. Check each object key, including decoded Unicode escapes,
-     * before allowing the platform JSON parser to consume the document.
+     * Strict JSON grammar before org.json, which accepts extensions on some
+     * Android releases. Bound nesting independently of the input byte limit;
+     * decode keys before checking uniqueness, including escaped aliases.
      */
     internal fun uniqueKeys(document: String) {
-        val contexts = ArrayDeque<Scope>()
-        var index = 0
-        var completed = false
-        var rootSeen = false
-        while (index < document.length) {
-            if (completed) {
-                require(document[index].isWhitespace()) {
-                    "Trailing JSON content is not part of the original report"
-                }
-                index++
-                continue
-            }
-            when (document[index]) {
-                '{' -> {
-                    if (contexts.isEmpty()) {
-                        require(!rootSeen) { "Multiple JSON root objects" }
-                        rootSeen = true
-                    }
-                    contexts.addLast(Scope(HashSet()))
-                }
-                '[' -> contexts.addLast(Scope(null))
-                '}' -> {
-                    require(contexts.isNotEmpty() && contexts.last().keys != null) {
-                        "Malformed JSON object scope"
-                    }
-                    contexts.removeLast()
-                    if (contexts.isEmpty()) completed = true
-                }
-                ']' -> {
-                    require(contexts.isNotEmpty() && contexts.last().keys == null) {
-                        "Malformed JSON array scope"
-                    }
-                    contexts.removeLast()
-                }
-                '"' -> {
-                    val start = index
-                    index++
-                    var escaped = false
-                    while (index < document.length) {
-                        val ch = document[index]
-                        if (escaped) escaped = false
-                        else if (ch == '\\') escaped = true
-                        else if (ch == '"') break
-                        index++
-                    }
-                    require(index < document.length) { "Unterminated JSON string" }
-                    val literal = document.substring(start, index + 1)
-                    var next = index + 1
-                    while (next < document.length && document[next].isWhitespace()) next++
-                    if (next < document.length && document[next] == ':') {
-                        require(contexts.isNotEmpty() && contexts.last().keys != null) {
-                            "Property outside JSON object"
-                        }
-                        val key = JSONArray("[$literal]").getString(0)
-                        require(contexts.last().keys!!.add(key)) {
-                            "Ambiguous duplicate JSON property"
-                        }
-                    }
-                }
-            }
-            index++
-        }
-        require(contexts.isEmpty() && completed && rootSeen) {
-            "Expected one complete JSON evidence object"
-        }
+        StrictEvidenceJson(document).validate()
     }
 
     private fun exactKeys(objectValue: JSONObject, keys: Set<String>) {

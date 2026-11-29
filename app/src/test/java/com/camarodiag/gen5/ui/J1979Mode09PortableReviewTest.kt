@@ -134,6 +134,26 @@ class J1979Mode09PortableReviewTest {
             "\"response_hex\":\"49208000000g\""))
     }
 
+    @Test fun rejectsPlatformJsonExtensionsAndExcessiveDepth() {
+        reject(changed("\"page_count\":2", "\"page_count\":02"))
+        reject(changed("\"page_count\":2", "\"page_count\":+2"))
+        reject(changed("\"page_count\":2", "\"page_count\":0x2"))
+        reject(changed("\"page_count\":2", "\"page_count\":2,"))
+        reject(changed("\"protocol\":\"SAE-J1979\"", "'protocol':'SAE-J1979'"))
+        reject(changed("\"protocol\":\"SAE-J1979\"", "protocol:\"SAE-J1979\""))
+        reject(changed("\"protocol\":\"SAE-J1979\"", "\"protocol\":/*comment*/\"SAE-J1979\""))
+        reject(changed("\"protocol\":\"SAE-J1979\"", "\"protocol\"=\"SAE-J1979\""))
+        reject(changed("\"protocol\":\"SAE-J1979\"", "\"protocol\":\"SAE-J1979\";"))
+        reject(changed("\"supported_info_types\":[1,32,33]", "\"supported_info_types\":[1,32,33,]"))
+        reject(changed("SIMULATED_J2534", "\\uD800"))
+        reject(changed("SIMULATED_J2534", "\\uDC00"))
+        reject(changed("SIMULATED_J2534", "\\q"))
+        reject(fixture + "\u00a0")
+        reject("{\"nested\":" + "[".repeat(33) + "0" + "]".repeat(33) + "}")
+        val valid = changed("SIMULATED_J2534", "VCI\\uD83D\\uDE80")
+        assertEquals(2, J1979Mode09PortableReview.review(valid.toByteArray()).pageCount)
+    }
+
     @Test fun rejectsExcessiveOrMalformedUtf8Evidence() {
         try {
             J1979Mode09PortableReview.review(ByteArray(64 * 1024 + 1))
