@@ -9,6 +9,7 @@
 #include <iostream>
 #include <span>
 #include <sstream>
+#include <locale>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -59,6 +60,20 @@ void validate(const Value& input,Review& out){
         physical_pair(static_cast<std::uint32_t>(tx),
                       static_cast<std::uint32_t>(rx)),
         "Evidence contains an unrelated or functional CAN address pair");
+    const auto& source=input.at("source").string();
+    if(source=="SOCKETCAN_PHYSICAL_LINK"){
+        require(adapter.starts_with("SocketCAN:")&&adapter.size()>10&&adapter.size()<=25,
+            "Invalid SocketCAN interface attribution");
+        for(char ch:std::string_view(adapter).substr(10))
+            require((ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||
+                (ch>='0'&&ch<='9')||ch=='_'||ch=='-'||ch=='.',"Invalid SocketCAN interface");
+    }
+    if(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")){
+        require(adapter.size()==16&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM profile");
+        const auto p=adapter.back();
+        require(baud==(p=='6'||p=='7'?500000u:250000u)&&(tx>0x7ff)==(p=='7'||p=='9'),
+            "ELM profile does not match CAN scope");
+    }
     const auto count=input.at("page_count").unsigned_integer();
     require(count>=1&&count<=8,"Invalid Mode 09 page count");
     const auto& exchanges=input.at("exchanges").array();
@@ -79,7 +94,7 @@ void validate(const Value& input,Review& out){
             request=="09"+encode_byte(base),"Wrong Mode 09 request");
         Page page;
         require(decode(request,reply,page),"Malformed Mode 09 response");
-        require(i+1<count?page.next:(!page.next||i==7),
+        require(i+1<count?page.next:!page.next,
             "Missing or unexpected continuation page");
         rebuilt.insert(rebuilt.end(),page.types.begin(),page.types.end());
     }
@@ -113,6 +128,7 @@ std::string review_report(const Review& r){
         r.source_sha256.size()==64&&uppercase_hex(r.source_sha256),
         "Invalid replay result");
     std::ostringstream o;
+    o.imbue(std::locale::classic());
     o<<"{\"schema\":\"camarodiag-j1979-mode09-evidence-review-v1\","
      <<"\"protocol\":\"SAE-J1979\","
      <<"\"source_schema\":\"camarodiag-j1979-mode09-availability-can-v1\","

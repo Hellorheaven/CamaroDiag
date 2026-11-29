@@ -59,10 +59,11 @@ DataCapture discover_and_read_data(Exchange exchange,
     const std::array<std::uint8_t,2> request{9,info_type};
     std::vector<std::uint8_t> response;
     const auto remaining=budget_ms-static_cast<unsigned>(before-start);
-    const auto rc=exchange(request,response,std::min(2500u,remaining));
+    const auto limit=std::min(2500u,remaining);
+    const auto rc=exchange(request,response,limit);
     require(current(),"Mode 09 ECU context revoked during data read");
     const auto after=clock();
-    if(after<before||after-start>=budget_ms)
+    if(after<before||after-start>=budget_ms||after-before>=limit)
         throw std::runtime_error("Late or regressed Mode 09 data response");
     if(rc!=0)throw std::runtime_error(
         rc==1?"Mode 09 data ECU timeout":"Mode 09 data transport error");

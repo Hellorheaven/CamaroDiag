@@ -26,7 +26,14 @@ int main() {
         assert(request[1]==(requests==0?0:requests==1?0x20:0x21));
         response=replies[requests++];
         now+=2;
-        return 0;
+        requests=0;now=10000;current=true;rejected=false;
+    auto lateExchange=[&](std::span<const std::uint8_t>,std::vector<std::uint8_t>& response,unsigned limit)->int{
+        ++requests;response={0x46,0,0x80,0,0,0};now+=limit;return 0;
+    };
+    try{(void)cd::j1979::mode06::discover_physical(lateExchange,[&]{return current;},[&]{return now;},10000);}
+    catch(const std::runtime_error&){rejected=true;}
+    assert(rejected&&requests==1);
+    return 0;
     };
     auto capture=discover_and_read(exchange,[&]{return current;},
         [&]{return now;},10000,0x21);

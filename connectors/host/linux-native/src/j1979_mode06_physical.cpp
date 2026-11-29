@@ -1,3 +1,4 @@
+#include "j1979_monitor_deadline.hpp"
 #include "j1979_mode06_physical.hpp"
 #include "j1979_monitor_availability.hpp"
 #include "j1979_policy.h"
@@ -94,22 +95,12 @@ static Capture acquire(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t mid,bool selected) {
     require(exchange&&current&&clock&&budget>=100&&budget<=30000&&(!selected||(mid!=0&&mid%32!=0)),
         "Physical Mode 06 ECU and selected test MID required");
-    const auto start=clock();
-    require(start!=0,"Mode 06 physical monotonic clock unavailable");
-    auto previous=start;
+    cd::j1979::MonitorDeadline deadline(current,clock,budget);
     auto one=[&](const std::array<std::uint8_t,2>& request){
-        require(current(),"Physical Mode 06 ECU context no longer current");
-        const auto before=clock();
-        if(before<previous||before<start||before-start>=budget)
-            throw std::runtime_error("Physical Mode 06 deadline/clock exceeded before TX");
-        const auto remaining=budget-static_cast<unsigned>(before-start);
+        const auto limit=deadline.begin();
         std::vector<std::uint8_t> response;
-        const auto rc=exchange(request,response,std::min(2500u,remaining));
-        require(current(),"Mode 06 ECU context revoked during RX");
-        const auto after=clock();
-        if(after<before||after<start||after-start>=budget)
-            throw std::runtime_error("Physical Mode 06 late response/clock regression");
-        previous=after;
+        const auto rc=exchange(request,response,limit);
+        deadline.finish();
         if(rc!=0)throw std::runtime_error(
             rc==1?"Physical Mode 06 ECU timed out":"Physical Mode 06 CAN transport error");
         require(!response.empty()&&response.size()<=4095,

@@ -90,5 +90,18 @@ int main(){
     try{(void)discover_physical(exchange,[&]{return active;},[&]{return clock;},1000);}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed&&sends==0);
+    clock=100;sends=0;active=true;failed=false;
+    auto lateExchange=[&](std::span<const std::uint8_t>,std::vector<std::uint8_t>& rx,unsigned limit)->int{
+        ++sends;rx={0x49,0,0x80,0,0,0};clock+=limit;return 0;
+    };
+    try{(void)discover_physical(lateExchange,[&]{return active;},[&]{return clock;},10000);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
+    auto wrongPage=found;
+    wrongPage.pages[0].request_hex="0920";wrongPage.pages[0].response_hex="492080000001";
+    failed=false;
+    try{(void)socket_report(wrongPage,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
     return 0;
 }

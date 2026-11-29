@@ -1,7 +1,9 @@
+#include "j1979_monitor_deadline.hpp"
 #include "j1979_mode09_physical.hpp"
 #include <algorithm>
 #include <array>
 #include <sstream>
+#include <locale>
 #include <stdexcept>
 namespace cd::j1979::mode09 {
 namespace {
@@ -31,24 +33,14 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget){
     require(exchange&&current&&clock&&budget>=100&&budget<=30000,
         "Explicit physical ECU exchange and bounded time budget required");
-    const auto start=clock();auto previous=start;
-    require(start!=0,"Physical ECU clock unavailable");
+    cd::j1979::MonitorDeadline deadline(current,clock,budget);
     Capture result{};
     for(unsigned index=0;index<8;++index){
-        if(!current())throw std::runtime_error("CANCELLED");
-        const auto before=clock();
-        if(before<previous||before<start||before-start>=budget)
-            throw std::runtime_error("BUDGET_OR_CLOCK_EXPIRED");
-        previous=before;
-        const auto remaining=budget-static_cast<unsigned>(before-start);
+        const auto limit=deadline.begin();
         const std::array<std::uint8_t,2> request{9,static_cast<std::uint8_t>(index*32)};
         std::vector<std::uint8_t> response;
-        const auto rc=exchange(request,response,std::min(2500u,remaining));
-        if(!current())throw std::runtime_error("CANCELLED");
-        const auto after=clock();
-        if(after<before||after-start>=budget)
-            throw std::runtime_error("LATE_RESPONSE_OR_CLOCK_ERROR");
-        previous=after;
+        const auto rc=exchange(request,response,limit);
+        deadline.finish();
         if(rc!=0)throw std::runtime_error(rc==1?"NO_ECU_REPLY":"CAN_TRANSPORT_ERROR");
         if(response.size()!=6)throw std::runtime_error("INVALID_MODE09_RESPONSE_LENGTH");
         Page page{};
@@ -58,7 +50,7 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
         result.pages.push_back(std::move(page));
         if(!result.pages.back().next)return result;
     }
-    return result;
+    throw std::runtime_error("Incomplete Mode 09 availability chain");
 }
 static std::string physical_report(const Capture& capture,std::uint32_t tx,
     std::uint32_t rx,unsigned baud,std::string_view source,std::string_view adapter){
@@ -70,16 +62,17 @@ static std::string physical_report(const Capture& capture,std::uint32_t tx,
     for(std::size_t i=0;i<capture.pages.size();++i){
         const auto& page=capture.pages[i];
         Page checked{};
-        require(page.base==i*32&&decode(page.request_hex,page.response_hex,checked)&&
+        require(page.base==i*32&&decode(page.request_hex,page.response_hex,checked)&&checked.base==page.base&&
             checked.request_hex==page.request_hex&&
             checked.response_hex==page.response_hex&&
             checked.next==page.next&&checked.types==page.types&&
-            (i+1<capture.pages.size()?checked.next:(!checked.next||i==7)),
+            (i+1<capture.pages.size()?checked.next:!checked.next),
             "Mode 09 evidence does not match original application frames");
         observed.insert(observed.end(),checked.types.begin(),checked.types.end());
     }
     require(observed==capture.supported,"Mode 09 inventory differs from raw TX/RX");
     std::ostringstream output;
+    output.imbue(std::locale::classic());
     output<<"{\"schema\":\"camarodiag-j1979-mode09-availability-can-v1\","
           <<"\"protocol\":\"SAE-J1979\","
           <<"\"transport\":\"ISO-15765-4-CLASSIC-CAN\","
