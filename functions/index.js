@@ -8,3 +8,5 @@ exports.adminGetAccount = admin.adminGetAccount;
 exports.adminUpdateAccount = admin.adminUpdateAccount;
 
 exports.adminListAccounts = admin.adminListAccounts;
+const firstInstall = require("./connector-first-install");
+exports.checkConnectorFirstInstallOwner = firstInstall.checkConnectorFirstInstallOwner;
