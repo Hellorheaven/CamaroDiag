@@ -65,6 +65,48 @@ Les Camaro 2012 et véhicules récents sur CAN ne sont pas des candidats pour le
 On a confirmed legacy emissions link, run the independent J1979 recipe with a compatible interface. Only advertised oxygen sensors/test IDs are read; optional bitmap absence leaves coverage untested. The report retains encoded records, not ECU attribution or monitor completion. No automatic Mode 04/08.
 Reference: ISO 15031-5:2006, sections 6.5 and 6.6 (https://studylib.net/doc/25827573/iso-15031-5-2006).
 
+### Mode 06 physique — interopérabilité Android / Windows / Linux
+
+Le chemin Mode 06 CAN est lié à **un seul ECU sélectionné**, son CAN ID
+physique, le débit effectivement vérifié et la preuve d'annonce des MID.
+Il existe désormais sur les trois produits :
+
+- **Android Kotlin / ELM327** : après une campagne réseau complète avec
+  protocole négocié et VIN stable, saisir les deux caractères hexadécimaux
+  d'un MID figurant dans les observations du calculateur, puis exporter sa
+  preuve. Un MID non annoncé, un doublon, une réponse incomplète ou un
+  calculateur non qualifié par la campagne interdit la création du fichier.
+  Les pages de continuation ne sont jamais envoyées une deuxième fois comme
+  demandes de données ordinaires.
+- **Windows C# / J2534** :
+  `--j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --confirm-physical-channel yes --output-json NOUVEAU.json`.
+  La même fonction et la vérification indépendante sont accessibles dans
+  l'interface des recettes privées.
+- **Linux C++20 / SocketCAN** :
+  `camarodiag-native --j1979-mode06-read --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NOUVEAU.json --confirm-physical-channel`.
+  L'opérateur local doit confirmer, le noyau doit attester le débit déclaré
+  et les réponses ISO-TP sont bornées ; aucun repli automatique n'est permis.
+
+Les vérificateurs Windows et Linux disposent de
+`--verify-j1979-mode06-report SOURCE.json NOUVELLE_REVUE.json`.
+L'application Android vérifie et exporte également une revue hors ligne.
+La revue ne contacte aucun véhicule ; elle rejoue chaque page de support
+et chaque résultat de moniteur à partir des octets applicatifs bruts,
+exige les IDs physiques cohérents et calcule le SHA-256 exact de la source.
+Trois marqueurs d'acquisition sont distingués :
+`J2534_PHYSICAL_CAN_LINK`, `SOCKETCAN_PHYSICAL_LINK` et
+`ELM327_PHYSICAL_CAN_LINK`. Aucun de ces marqueurs n'authentifie le
+véhicule ou le calculateur ; les comparaisons numériques de moniteurs ne
+valident pas l'achèvement réglementaire d'un contrôle.
+
+Mode 06 physical CAN — cross-host contract: one explicitly selected ECU
+and advertised MID only, no actuator/mutation or automatic fallback.
+Windows J2534, Linux SocketCAN and Android ELM327 retain exact application
+TX/RX and the complete ECU-local MID bitmap transcript in a compatible JSON
+schema. Their independent offline replay computes the original SHA-256, not
+hardware or regulatory qualification. Automated regressions are written,
+**not run** until the single SAE J1979 closure gate.
+
 ### Windows — Mode 06 MID physique avec preuve indépendante
 
 Dans le pont J2534 Windows, la commande de lecture seule

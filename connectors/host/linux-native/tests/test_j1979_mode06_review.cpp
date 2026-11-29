@@ -40,6 +40,20 @@ int main(){
     assert(proof.at("source_sha256").string()==result.source_sha256);
     assert(proof.at("monitor_verdict").null());
     assert(!proof.at("physical_vehicle_verified").boolean());
+    // An Android ELM327 capture uses the identical physical application
+    // transcript and schema, with its own explicit source attribution.
+    auto elm=source;
+    const auto sourceTag=elm.find("SOCKETCAN_PHYSICAL_LINK");
+    assert(sourceTag!=std::string::npos);
+    elm.replace(sourceTag,std::string("SOCKETCAN_PHYSICAL_LINK").size(),
+        "ELM327_PHYSICAL_CAN_LINK");
+    const auto adapter=elm.find("SocketCAN:can0");
+    assert(adapter!=std::string::npos);
+    elm.replace(adapter,std::string("SocketCAN:can0").size(),"ANDROID_ELM327");
+    Review elmReview{};
+    assert(replay_physical_report(elm,elmReview));
+    assert(elmReview.selected_mid==33&&elmReview.record_count==1);
+    assert(elmReview.ecu_tx_can_id==0x7e0&&elmReview.ecu_rx_can_id==0x7e8);
     auto tamper=[&](std::string from,std::string to) {
         auto changed=source;
         const auto pos=changed.find(from);
