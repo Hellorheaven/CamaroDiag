@@ -180,10 +180,12 @@ internal object J1979CatalogueJson {
 
     /** Only measured reports may serialize finite engineering decimals. */
     fun encodeReport(value:Any?):ByteArray=encodeValue(value,true)
-    private fun encodeValue(value:Any?,allowDecimal:Boolean):ByteArray {
+    /** Large raw CL/1 observations may appear twice (observation and sample lists). */
+    fun encodeLivePrefix(value:Any?):ByteArray=encodeValue(value,false,64*1024*1024)
+    private fun encodeValue(value:Any?,allowDecimal:Boolean,maxOutput:Int=MAX_OUTPUT_CHARS):ByteArray {
         val out = StringBuilder()
         fun bounded() {
-            require(out.length <= MAX_OUTPUT_CHARS) { "Projection size limit" }
+            require(out.length <= maxOutput) { "Projection size limit" }
         }
         fun quote(value: String) {
             out.append('"')
@@ -236,7 +238,7 @@ internal object J1979CatalogueJson {
         }
         append(value, 0)
         return out.toString().toByteArray(StandardCharsets.UTF_8).also {
-            require(it.size <= MAX_OUTPUT_CHARS) { "Projection size limit" }
+            require(it.size <= maxOutput) { "Projection size limit" }
         }
     }
 

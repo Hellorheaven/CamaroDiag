@@ -308,6 +308,15 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    auto portable_prefix=prepare(find("inspect-portable-cl1-prefix"),verify);
+    assert((portable_prefix.args==std::vector<std::string>{"--inspect-j1979-live-portable-prefix",
+        capture,values["vin"],proof}));
+    auto portable_verify=prepare(find("verify-portable-cl1-prefix"),verify);
+    assert((portable_verify.args==std::vector<std::string>{"--verify-j1979-live-portable-prefix",
+        capture,values["vin"],report,proof}));
+    assert(!portable_verify.physical&&portable_verify.confirmation.empty());
+    auto same_prefix=verify;same_prefix["report"]=capture;
+    rejects([&]{(void)prepare(find("verify-portable-cl1-prefix"),same_prefix);});
     Values cl1_compare{{"first-recording",capture},{"second-recording",report},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
     const auto cl1_comparison=prepare(find("compare-cl1-scalar"),cl1_compare);
     assert(!cl1_comparison.physical&&cl1_comparison.confirmation.empty());

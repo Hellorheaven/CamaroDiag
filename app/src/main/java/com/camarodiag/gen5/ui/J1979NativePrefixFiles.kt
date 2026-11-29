@@ -212,7 +212,7 @@ internal object J1979NativePrefixFiles {
         report["capture_sha256"]=hash
         require(report["prefix_integrity_verified"]==true&&report["capture_integrity_verified"]==false&&
             report["execution_completed"]==false&&report["terminal_present"]==false)
-        val output=J1979CatalogueJson.encode(report)
+        val output=J1979CatalogueJson.encodeLivePrefix(report)
         check(digest(resolver,uri,current)==hash) { "CL/1 changed during prefix inspection" }
         current()
         return Prepared(report.toMap(),output,hash)

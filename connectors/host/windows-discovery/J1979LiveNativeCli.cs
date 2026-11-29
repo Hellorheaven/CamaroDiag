@@ -342,7 +342,7 @@ internal static class J1979LiveNativeCli
         if(digest!=Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant())
             throw new InvalidDataException("CL/1 changed during prefix inspection");
         byte[] data=JsonSerializer.SerializeToUtf8Bytes(report,new JsonSerializerOptions{
-            WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
+            PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
         if(data.Length>MaximumProjectionBytes)throw new InvalidDataException("Prefix report exceeds byte limit");
         if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);

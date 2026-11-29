@@ -96,7 +96,7 @@ internal static class J1979LiveNativeSelfTests
             var verified=J1979LiveNativeCli.VerifyPrefix(source,Vin,report,proof);
             Check(Equals(verified["consistent"],true)&&Equals(verified["execution_completed"],false),"prefix proof remains partial");
             string text=File.ReadAllText(report);
-            File.WriteAllText(report,text.Replace("\"execution_completed\": false","\"execution_completed\": true"));
+            File.WriteAllText(report,text.Replace("\"execution_completed\":false","\"execution_completed\":true"));
             bool refused=false;
             try{J1979LiveNativeCli.VerifyPrefix(source,Vin,report,proof+".bad");}
             catch(InvalidDataException){refused=true;}
