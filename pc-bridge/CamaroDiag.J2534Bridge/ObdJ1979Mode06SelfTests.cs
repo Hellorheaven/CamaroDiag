@@ -19,6 +19,43 @@ internal static class ObdJ1979Mode06SelfTests
             Check(rejected, name);
         }
 
+        // Windows uses the same four-argument command as Linux. No adapter is opened.
+        using(var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-"))
+        {
+            string jsonPath=Path.Combine(folder.FullName,"availability.json");
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",jsonPath])==0,
+                "Mode 06 offline report exported");
+            using(var document=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(jsonPath)))
+            {
+                var json=document.RootElement;
+                Check(json.GetProperty("schema").GetString()=="camarodiag-j1979-mode06-availability-v1"&&
+                    json.GetProperty("request_hex").GetString()=="0600"&&
+                    json.GetProperty("response_hex").GetString()=="460080000001"&&
+                    json.GetProperty("monitor_ids").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual([1,32])&&
+                    json.GetProperty("next_page_advertised").GetBoolean()&&
+                    !json.GetProperty("physical_vehicle_verified").GetBoolean()&&
+                    json.GetProperty("monitor_verdict").ValueKind==System.Text.Json.JsonValueKind.Null,
+                    "Mode 06 cross-platform report fields and provenance bounds");
+            }
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",jsonPath])==2,
+                "Existing report is never overwritten");
+            foreach(var invalid in new[]{new[]{"0600","462080000001"},
+                new[]{"06E0","46E000000001"},new[]{"0621","462180000001"},
+                new[]{"060","460080000001"},new[]{"0600","46008000000G"}})
+            {
+                string candidate=Path.Combine(folder.FullName,Guid.NewGuid().ToString("N")+".json");
+                Check(ObdJ1979Mode06AvailabilityCli.Run(
+                    [ObdJ1979Mode06AvailabilityCli.Command,invalid[0],invalid[1],candidate])==2&&
+                    !File.Exists(candidate),"Wrong echo, overflow, test MID, truncated and bad hex rejected");
+            }
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",
+                    Path.Combine(folder.FullName,"mixed.json"),"--j2534"])==2,
+                "Mixed active diagnostic flags rejected before opening a driver");
+        }
+
         var availability = ObdJ1979Mode06.DecodeAvailability(
             [0x06, 0x00], [0x46, 0x00, 0x80, 0, 0, 0x01]);
         Check(availability.BaseId == 0 &&

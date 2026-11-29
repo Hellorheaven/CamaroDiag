@@ -20,6 +20,7 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native-prefix interrupted.cf DOCUMENTED_VIN partial.json
   CamaroDiag.J2534Bridge.exe --verify-j1979-freeze-native-prefix interrupted.cf partial.json verified.json DOCUMENTED_VIN
   CamaroDiag.J2534Bridge.exe --j1979-live-native --port COM5 --key-file host.key --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --pid 05 --pid 0C --cycles 30 --interval-ms 1000 --confirm-physical-channel --capture live.cl --output live.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-mode06-availability 0600 460080000001 availability.json
   CamaroDiag.J2534Bridge.exe --inspect-j1979-live-native live.cl DOCUMENTED_VIN inspected.json
   CamaroDiag.J2534Bridge.exe --export-j1979-live-native-csv live.cl DOCUMENTED_VIN live.csv
   CamaroDiag.J2534Bridge.exe --project-j1979-live-native live.cl DOCUMENTED_VIN scalar.json
