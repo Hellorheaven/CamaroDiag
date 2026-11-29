@@ -123,6 +123,33 @@ class J1979ReadEvidence {
     return true;
   }
 
+  // Basic Mode 09 identity data: CALID/CVN records and ECU name.
+  // Use the same bounded record layout as the native host decoder.
+  static bool paddedAscii(const uint8_t* data,size_t size){
+    if(!data||!size)return false;
+    while(size&&data[size-1]==0)--size;
+    if(!size)return false;
+    for(size_t i=0;i<size;++i)if(data[i]<0x20||data[i]>0x7e)return false;
+    return true;
+  }
+
+  static bool validBasicInfo(uint8_t type,const uint8_t* reply,size_t len){
+    if(!reply||len<3)return false;
+    const size_t count=reply[2];
+    switch(type){
+      case 4:
+        if(count<1||count>16||len!=3+16*count)return false;
+        for(size_t i=0;i<count;++i)if(!paddedAscii(reply+3+i*16,16))return false;
+        return true;
+      case 6:
+        return count>=1&&count<=64&&len==3+4*count;
+      case 10:
+        return count==1&&len==23&&reply[7]=='-'&&
+          paddedAscii(reply+3,4)&&paddedAscii(reply+8,15);
+      default:return false;
+    }
+  }
+
   static bool validExtendedInfo(uint8_t type,const uint8_t* reply,size_t len){
     if(len<3)return false;
     const size_t count=reply[2];
@@ -258,9 +285,8 @@ class J1979ReadEvidence {
       }
       if(req[1]==8||req[1]==11||req[1]==13||req[1]==15)
         return validExtendedInfo(req[1],reply,len)?Result::Raw:Result::Invalid;
-      size_t width=req[1]==4?16u:req[1]==6?4u:req[1]==10?20u:0u;
-      if(width)return len>=3&&reply[2]>0&&len==3u+reply[2]*width?
-        Result::Positive:Result::Invalid;
+      if(req[1]==4||req[1]==6||req[1]==10)
+        return validBasicInfo(req[1],reply,len)?Result::Positive:Result::Invalid;
       return len>2?Result::Raw:Result::Invalid;
     }
     return Result::Invalid;
