@@ -65,12 +65,12 @@ internal object J1979Mode09PhysicalDataPortableReview {
     fun review(original: ByteArray): Review {
         require(original.size in 2..64 * 1024) { "Mode 09 data report size limit" }
         try {
-            val text = StandardCharsets.UTF_8.newDecoder()
+            val documentText = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(original)).toString()
-            J1979Mode09PortableReview.uniqueKeys(text)
-            val root = JSONObject(text)
+            J1979Mode09PortableReview.uniqueKeys(documentText)
+            val root = JSONObject(documentText)
             exactKeys(root, ROOT_FIELDS)
             require(text(root, "schema") == SOURCE_SCHEMA &&
                 text(root, "protocol") == "SAE-J1979" &&

@@ -1340,4 +1340,5 @@
     <string name="j1979_mode09_can_failed">Mode 09 report could not be saved.</string>
     <string name="j1979_mode09_data_export">Export Mode 09 %1$s ECU %2$s data</string>
     <string name="j1979_mode09_data_value">Mode 09 %1$s: %2$s (observed only)</string>
+    <string name="j1979_mode09_data_review_consistent">Mode 09 %1$s ECU %2$s data: offline proof consistent</string>
 </resources>

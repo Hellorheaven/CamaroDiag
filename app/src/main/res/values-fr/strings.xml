@@ -1343,4 +1343,5 @@
     <string name="j1979_mode09_can_failed">Le rapport Mode 09 n’a pas pu être enregistré.</string>
     <string name="j1979_mode09_data_export">Exporter données Mode 09 %1$s ECU %2$s</string>
     <string name="j1979_mode09_data_value">Mode 09 %1$s : %2$s (observation seulement)</string>
+    <string name="j1979_mode09_data_review_consistent">Mode 09 %1$s ECU %2$s : preuve hors ligne cohérente</string>
 </resources>

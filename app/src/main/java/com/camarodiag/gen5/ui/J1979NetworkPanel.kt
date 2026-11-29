@@ -33,6 +33,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var portableReview by remember(vehicle,epoch) {
         mutableStateOf<J1979Mode09PortableReview.Review?>(null)
     }
+    var portableDataReview by remember(vehicle,epoch) {
+        mutableStateOf<J1979Mode09PhysicalDataPortableReview.Review?>(null)
+    }
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
@@ -67,13 +70,13 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     val writeReview = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { destination ->
-        val snapshot = portableReview
+        val snapshot = portableDataReview?.json ?: portableReview?.json
         if (destination != null && snapshot != null) {
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
                         resolver.openOutputStream(destination, "w")?.use { stream ->
-                            stream.write(snapshot.json.toByteArray(Charsets.UTF_8))
+                            stream.write(snapshot.toByteArray(Charsets.UTF_8))
                             stream.flush()
                         } ?: throw IOException("No review output stream")
                     }
@@ -111,17 +114,26 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                             result.toByteArray()
                         } ?: throw IOException("No evidence input stream")
                     }
-                    portableReview = J1979Mode09PortableReview.review(bytes)
+                    val supportReview = runCatching {
+                        J1979Mode09PortableReview.review(bytes)
+                    }.getOrNull()
+                    val dataReview = if (supportReview == null)
+                        J1979Mode09PhysicalDataPortableReview.review(bytes) else null
+                    portableReview = supportReview
+                    portableDataReview = dataReview
                     reviewRejected = false
                     reviewSaved = false
                 } catch (_: IllegalArgumentException) {
                     portableReview = null
+                    portableDataReview = null
                     reviewRejected = true
                 } catch (_: IOException) {
                     portableReview = null
+                    portableDataReview = null
                     reviewRejected = true
                 } catch (_: SecurityException) {
                     portableReview = null
+                    portableDataReview = null
                     reviewRejected = true
                 }
             }
@@ -160,6 +172,21 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 },
                 enabled = !state.running,modifier = Modifier.fillMaxWidth()
             ) {
+                Text(stringResource(R.string.j1979_mode09_export_review))
+            }
+        }
+        portableDataReview?.let { review ->
+            Text(stringResource(R.string.j1979_mode09_data_review_consistent,
+                "%02X".format(Locale.ROOT,review.infoType),
+                review.responseCanId.toString(16).uppercase(Locale.ROOT)),
+                fontSize=11.sp)
+            Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
+            OutlinedButton(
+                onClick={
+                    writeReview.launch("CamaroDiag_J1979_Mode09_Data_Replay.json")
+                },
+                enabled=!state.running,modifier=Modifier.fillMaxWidth()
+            ){
                 Text(stringResource(R.string.j1979_mode09_export_review))
             }
         }
@@ -235,7 +262,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                         if(dataProof!=null) {
                             OutlinedButton(
                                 onClick={
-                                    pendingCanReport=dataProof.toString()+"\\n"
+                                    pendingCanReport=dataProof.toString()+"\n"
                                     canReportSaved=false
                                     canReportFailed=false
                                     saveCanReport.launch(
