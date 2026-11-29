@@ -249,6 +249,12 @@ fun FirmwareUpdateCard(
             !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isLegacyKklUsbLabel(it)
     }
     var chosen by remember(compatible) { mutableStateOf(compatible.firstOrNull()) }
+    var benchChecking by remember { mutableStateOf(false) }
+    var benchDownloading by remember { mutableStateOf(false) }
+    var benchImage by remember { mutableStateOf<CamaroDiagBenchFirmwareImage?>(null) }
+    var benchMessage by remember { mutableStateOf<String?>(null) }
+    val benchScope = rememberCoroutineScope()
+    val benchContext = LocalContext.current
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -290,6 +296,54 @@ fun FirmwareUpdateCard(
             connectionStatus?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
             }
+            // A read-only bench download never changes connector or vehicle state.
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !benchChecking && !benchDownloading && !isBusy,
+                onClick = {
+                    benchScope.launch {
+                        benchChecking = true
+                        benchImage = null
+                        benchMessage = null
+                        try {
+                            benchImage = CamaroDiagFirmwareBenchDownloads.latestBenchImage()
+                            benchMessage = if (benchImage == null)
+                                benchContext.getString(R.string.firmware_update_bench_missing)
+                            else benchContext.getString(
+                                R.string.firmware_update_bench_found, benchImage!!.assetName
+                            )
+                        } catch (_: Exception) {
+                            benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
+                        } finally {
+                            benchChecking = false
+                        }
+                    }
+                }
+            ) {
+                Text(stringResource(R.string.firmware_update_bench_check))
+            }
+            benchImage?.let { image ->
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !benchChecking && !benchDownloading && !isBusy,
+                    onClick = {
+                        benchScope.launch {
+                            benchDownloading = true
+                            try {
+                                CamaroDiagFirmwareBenchDownloads.stageBenchImage(benchContext, image)
+                                benchMessage = benchContext.getString(R.string.firmware_update_bench_verified)
+                            } catch (_: Exception) {
+                                benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
+                            } finally {
+                                benchDownloading = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.firmware_update_bench_download))
+                }
+            }
+            benchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text(stringResource(R.string.firmware_update_unavailable),
                 style = MaterialTheme.typography.bodyMedium)
             Button(modifier = Modifier.fillMaxWidth(), onClick = {}, enabled = false) {

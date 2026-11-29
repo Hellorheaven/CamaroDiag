@@ -1409,4 +1409,10 @@
     <string name="j1979_mode08_review_consistent">Mode 08 inventory verified offline: %1$d pages, %2$d supported tests (no actuation).</string>
     <string name="j1979_mode08_can_export">Export Mode 08 support inventory — ECU %1$s</string>
     <string name="j1979_mode06_campaign_extract">Extract selected MID from campaign</string>
+    <string name="firmware_update_bench_check">Check official bench firmware release</string>
+    <string name="firmware_update_bench_found">Bench firmware available: %1$s. Not authenticated for flashing.</string>
+    <string name="firmware_update_bench_missing">No compatible official bench image was found.</string>
+    <string name="firmware_update_bench_download">Download and verify bench image (no flashing)</string>
+    <string name="firmware_update_bench_verified">Bench image downloaded. Size and SHA-256 verified; vendor signature and board authentication are NOT verified. Flash remains unavailable.</string>
+    <string name="firmware_update_bench_error">The firmware could not be checked or verified; nothing will be flashed.</string>
 </resources>

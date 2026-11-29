@@ -1412,4 +1412,10 @@
     <string name="j1979_mode08_review_consistent">Inventaire Mode 08 vérifié hors ligne : %1$d pages, %2$d tests annoncés (aucun actionnement).</string>
     <string name="j1979_mode08_can_export">Exporter les tests Mode 08 annoncés — ECU %1$s</string>
     <string name="j1979_mode06_campaign_extract">Extraire le MID sélectionné de la campagne</string>
+    <string name="firmware_update_bench_check">Chercher le firmware officiel de banc</string>
+    <string name="firmware_update_bench_found">Firmware de banc disponible : %1$s. Non authentifié pour le flash.</string>
+    <string name="firmware_update_bench_missing">Aucune image de banc officielle compatible trouvée.</string>
+    <string name="firmware_update_bench_download">Télécharger et vérifier (sans flasher)</string>
+    <string name="firmware_update_bench_verified">Image de banc téléchargée. Taille et SHA-256 vérifiés ; signature de l’éditeur et identité du boîtier NON vérifiées. Flash toujours indisponible.</string>
+    <string name="firmware_update_bench_error">Impossible de contrôler ou vérifier le firmware ; aucun flash ne sera effectué.</string>
 </resources>
