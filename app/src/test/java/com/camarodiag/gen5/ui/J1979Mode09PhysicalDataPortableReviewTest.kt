@@ -121,6 +121,81 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         reject(differentEcu)
     }
 
+    private fun campaign(): JSONObject = support()
+        .put("schema", J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
+        .put("result", "OBSERVED_IMPLEMENTED_INFO_TYPES")
+        .put("supported_info_types", JSONArray(listOf(1,2,6)))
+        .put("exchanges",JSONArray().put(JSONObject().put("page_base",0)
+            .put("request_hex","0900").put("response_hex","4900C4000000")))
+        .put("observed_count",2)
+        .put("unimplemented_info_types",JSONArray(listOf(1)))
+        .put("observations",JSONArray()
+            .put(JSONObject().put("info_type",2).put("request_hex","0902")
+                .put("response_hex",vinReply).put("values",JSONArray(listOf(vin))))
+            .put(JSONObject().put("info_type",6).put("request_hex","0906")
+                .put("response_hex","49060112345678").put("values",JSONArray(listOf("12345678")))))
+
+    private fun rejectCampaign(source: JSONObject) {
+        try {
+            J1979Mode09CampaignPortableReview.review(source.toString().toByteArray())
+            fail("Forged campaign accepted")
+        } catch (_: IllegalArgumentException) {}
+    }
+
+    @Test fun completeCampaignReplayAndExtraction() {
+        val source=campaign()
+        val bytes=source.toString().toByteArray()
+        val proof=J1979Mode09CampaignPortableReview.review(bytes)
+        assertEquals(listOf(2,6),proof.observedInfoTypes)
+        assertEquals(listOf(1),proof.unimplementedInfoTypes)
+        assertEquals(2024L,proof.responseCanId)
+        val expectedDigest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        assertEquals(expectedDigest,proof.sourceSha256)
+        val selected=J1979Mode09CampaignPortableReview.extract(bytes,6)
+        assertEquals(listOf("12345678"),
+            J1979Mode09PhysicalDataPortableReview.review(selected.toByteArray()).values)
+        try {
+            J1979Mode09CampaignPortableReview.extract(bytes,1)
+            fail("Unimplemented InfoType extracted")
+        } catch (_: IllegalArgumentException) {}
+        val empty=campaign().put("supported_info_types",JSONArray(listOf(1)))
+            .put("observed_count",0).put("observations",JSONArray())
+        empty.getJSONArray("exchanges").getJSONObject(0).put("response_hex","490080000000")
+        assertEquals(emptyList<Int>(),J1979Mode09CampaignPortableReview.review(
+            empty.toString().toByteArray()).observedInfoTypes)
+    }
+
+    @Test fun rejectsPartialAndForgedCampaignEvenWhenSelectedRecordIsValid() {
+        rejectCampaign(campaign().put("observed_count",1))
+        rejectCampaign(campaign().put("observed_count","2"))
+        rejectCampaign(campaign().put("unimplemented_info_types",JSONArray()))
+        rejectCampaign(campaign().put("unimplemented_info_types",JSONArray(listOf("1"))))
+        rejectCampaign(campaign().put("unimplemented_info_types",JSONArray(listOf(1,6))))
+        rejectCampaign(campaign().put("physical_vehicle_verified",true))
+        rejectCampaign(campaign().put("writes_executed",true))
+        rejectCampaign(campaign().put("ecu_rx_can_id",2025))
+        rejectCampaign(campaign().put("unexpected","extra"))
+        val missing=campaign()
+        missing.getJSONArray("observations").remove(1)
+        rejectCampaign(missing)
+        val bad=campaign()
+        bad.getJSONArray("observations").getJSONObject(1)
+            .put("values",JSONArray(listOf("00000000")))
+        rejectCampaign(bad)
+        try {
+            J1979Mode09CampaignPortableReview.extract(bad.toString().toByteArray(),2)
+            fail("Selected record extracted from corrupt complete campaign")
+        } catch (_: IllegalArgumentException) {}
+        val swapped=campaign()
+        val original=swapped.getJSONArray("observations")
+        swapped.put("observations",JSONArray().put(original.get(1)).put(original.get(0)))
+        rejectCampaign(swapped)
+        val duplicate=campaign()
+        duplicate.getJSONArray("observations").put(1,duplicate.getJSONArray("observations").get(0))
+        rejectCampaign(duplicate)
+    }
+
     @Test fun rejectsAmbiguousJsonAndMalformedUtf8(){
         val source=evidence().toString()
         val duplicated=source.replaceFirst("\"schema\":",

@@ -103,7 +103,7 @@ internal object J1979Mode09CampaignPortableReview {
                 rows.add(row)
             }
             val sha = MessageDigest.getInstance("SHA-256").digest(original)
-                .joinToString("") { "%02X".format(Locale.ROOT,it.toInt() and 255) }
+                .joinToString("") { "%02x".format(Locale.ROOT,it.toInt() and 255) }
             val proof = JSONObject().put("schema", REVIEW_SCHEMA)
                 .put("result", "CONSISTENT_OFFLINE")
                 .put("source_sha256", sha)

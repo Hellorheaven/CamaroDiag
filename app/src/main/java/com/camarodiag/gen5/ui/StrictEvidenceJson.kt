@@ -31,7 +31,7 @@ internal class StrictEvidenceJson(private val source: String) {
 
     private fun value(depth: Int) {
         space()
-        when (peek()) {
+        when (peek() ?: invalid()) {
             '{' -> objectValue(depth)
             '[' -> arrayValue(depth)
             '"' -> string(false)
@@ -96,10 +96,10 @@ internal class StrictEvidenceJson(private val source: String) {
     private fun unicodeEscape(): Char {
         var value = 0
         repeat(4) {
-            val digit = when (val ch = peek()) {
-                in '0'..'9' -> ch!! - '0'
-                in 'a'..'f' -> ch!! - 'a' + 10
-                in 'A'..'F' -> ch!! - 'A' + 10
+            val digit = when (val ch = peek() ?: invalid()) {
+                in '0'..'9' -> ch - '0'
+                in 'a'..'f' -> ch - 'a' + 10
+                in 'A'..'F' -> ch - 'A' + 10
                 else -> invalid()
             }
             index++
