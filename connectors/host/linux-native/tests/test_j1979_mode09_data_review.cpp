@@ -1,0 +1,83 @@
+// Cross-host Mode 09 physical evidence replay synthetic fixtures.
+#include "j1979_mode09_data_review.hpp"
+#include "j1979_mode09_data.hpp"
+#include <cassert>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace {
+std::string mutate(std::string input,std::string_view from,std::string_view to){
+    const auto pos=input.find(from);
+    assert(pos!=std::string::npos);
+    input.replace(pos,from.size(),to);
+    return input;
+}
+void reject(std::string_view evidence){
+    cd::j1979::mode09::DataReview out;
+    assert(!cd::j1979::mode09::replay_physical_data(evidence,out));
+    assert(out.values.empty()&&out.source_sha256.empty());
+}
+}
+int main(){
+    using namespace cd::j1979::mode09;
+    Capture available{};
+    Page page{};
+    assert(decode("0900","490004000000",page));
+    available.pages.push_back(page);
+    available.supported.push_back(6);
+    DataRecord data{};
+    assert(decode_data("0906","49060101234567",data));
+    const auto evidence=socket_data_report({available,data},
+        0x7e0,0x7e8,500000,"can0");
+    DataReview review{};
+    assert(replay_physical_data(evidence,review));
+    assert(review.info_type==6&&review.availability_pages==1&&
+        review.values.size()==1&&review.values[0]=="01234567"&&
+        review.source_sha256.size()==64);
+    const auto proof=physical_data_review_report(review);
+    assert(proof.find("\"result\":\"CONSISTENT_OFFLINE\"")!=
+        std::string::npos);
+    assert(proof.find("\"authenticity_verified\":false")!=
+        std::string::npos);
+    reject(mutate(evidence,"\"request_hex\":\"0906\"",
+        "\"request_hex\":\"0904\""));
+    reject(mutate(evidence,"\"response_hex\":\"49060101234567\"",
+        "\"response_hex\":\"49060101234568\""));
+    reject(mutate(evidence,"\"values\":[\"01234567\"]",
+        "\"values\":[\"DEADBEEF\"]"));
+    reject(mutate(evidence,"\"supported_info_types\":[6]",
+        "\"supported_info_types\":[1]"));
+    reject(mutate(evidence,"\"physical_vehicle_verified\":false",
+        "\"physical_vehicle_verified\":true"));
+    reject(mutate(evidence,"\"source\":\"SOCKETCAN_PHYSICAL_LINK\"",
+        "\"source\":\"UNKNOWN\""));
+    reject(mutate(evidence,"\"request_hex\":\"0906\"",
+        "\"request_hex\":\"0906\",\"request_hex\":\"0906\""));
+    reject(mutate(evidence,"\"ecu_rx_can_id\":2024",
+        "\"ecu_rx_can_id\":2025"));
+    char folder[]="/tmp/camarodiag-mode09-physical-review-XXXXXX";
+    assert(mkdtemp(folder)!=nullptr);
+    const auto source=(std::filesystem::path(folder)/"physical.json").string();
+    const auto dest=(std::filesystem::path(folder)/"review.json").string();
+    {std::ofstream file(source,std::ios::binary);file<<evidence;assert(file.good());}
+    std::vector<char> a(source.begin(),source.end());a.push_back(0);
+    std::vector<char> b(dest.begin(),dest.end());b.push_back(0);
+    char app[]="camarodiag-native",command[]="--verify-j1979-mode09-data-report";
+    char* args[]{app,command,a.data(),b.data()};
+    assert(verify_physical_data_cli(4,args)==0);
+    std::ifstream file(dest,std::ios::binary);
+    const std::string written((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
+    assert(written==proof);
+    assert(verify_physical_data_cli(4,args)==2);
+    assert(verify_physical_data_cli(3,args)==2);
+    assert(std::filesystem::remove(dest));
+    assert(std::filesystem::remove(source));
+    assert(std::filesystem::remove(folder));
+    return 0;
+}
