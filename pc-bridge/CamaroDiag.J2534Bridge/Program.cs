@@ -37,6 +37,10 @@ internal static class Program
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
 
+        if (args.Contains(ObdJ1979Mode09PhysicalDataReview.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979Mode09PhysicalDataReview.Run(args);
+
         // Independently verify an existing Mode 09 report entirely offline.
         if (args.Contains(ObdJ1979Mode09EvidenceReview.Command,
                 StringComparer.OrdinalIgnoreCase))

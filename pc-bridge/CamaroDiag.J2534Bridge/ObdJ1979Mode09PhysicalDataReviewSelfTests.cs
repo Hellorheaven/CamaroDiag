@@ -1,0 +1,94 @@
+using System.Text;
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Independent synthetic bytes only, final J1979 gate deferred.</summary>
+internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
+{
+    internal static int Run()
+    {
+        var checks=0;
+        void Check(bool ok,string title)
+        {
+            checks++;
+            if(!ok)throw new InvalidOperationException("J1979 Mode09 review: "+title);
+        }
+        void Reject(byte[] bytes,string title)
+        {
+            var failed=false;
+            try{ObdJ1979Mode09PhysicalDataReview.Review(bytes);}
+            catch(InvalidDataException){failed=true;}
+            Check(failed,title);
+        }
+        byte[] Alter(byte[] source,string from,string to)
+        {
+            var text=Encoding.UTF8.GetString(source);
+            Check(text.Contains(from,StringComparison.Ordinal),
+                "tampering fixture exists: "+from);
+            return Encoding.UTF8.GetBytes(text.Replace(from,to,StringComparison.Ordinal));
+        }
+        var request=ObdJ1979VehicleInfo.BuildSupportedPageRequest(0);
+        var payload=new byte[]{0x49,0,4,0,0,0};
+        var page=ObdJ1979VehicleInfo.DecodeSupportedPage(request,payload);
+        var available=new ObdJ1979VehicleInfoDiscovery.Discovery(
+            Array.AsReadOnly(new[]{page}), Array.AsReadOnly(new byte[]{6}),
+            Array.AsReadOnly(new[]{new ObdJ1979VehicleInfoDiscovery.Exchange(
+                0,"0900","490004000000")}));
+        var data=ObdJ1979Mode09DataCli.Decode("0906","49060101234567");
+        var scope=new IsoTpCanFdSession.Settings(0x7E0,0x7E8,8,false);
+        var source=ObdJ1979Mode09PhysicalData.Encode(
+            new ObdJ1979Mode09PhysicalData.Capture(available,data),
+            scope,500000,"SIMULATED_J2534");
+        var result=ObdJ1979Mode09PhysicalDataReview.Review(source);
+        using(var json=JsonDocument.Parse(result))
+        {
+            var root=json.RootElement;
+            Check(root.GetProperty("schema").GetString()==
+                ObdJ1979Mode09PhysicalDataReview.Schema &&
+                root.GetProperty("result").GetString()=="CONSISTENT_OFFLINE" &&
+                root.GetProperty("info_type").GetInt32()==6 &&
+                root.GetProperty("values")[0].GetString()=="01234567" &&
+                root.GetProperty("source_sha256").GetString()==
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(source)) &&
+                !root.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                !root.GetProperty("authenticity_verified").GetBoolean(),
+                "offline replay verifies complete physical CAN evidence without hardware claims.");
+        }
+        Reject(Alter(source,"\"request_hex\":\"0906\"",
+            "\"request_hex\":\"0904\""),"request/response correlation is mandatory.");
+        Reject(Alter(source,"\"response_hex\":\"49060101234567\"",
+            "\"response_hex\":\"49060101234568\""),
+            "physical decoded values cannot be detached from original raw bytes.");
+        Reject(Alter(source,"\"values\":[\"01234567\"]",
+            "\"values\":[\"DEADBEEF\"]"),"reported calibration number must match raw payload.");
+        Reject(Alter(source,"\"ecu_rx_can_id\":2024",
+            "\"ecu_rx_can_id\":2025"),"altered physical pair cannot pass replay.");
+        Reject(Alter(source,"\"physical_vehicle_verified\":false",
+            "\"physical_vehicle_verified\":true"),"hardware qualification cannot be forged.");
+        Reject(Alter(source,"\"source\":\"J2534_PHYSICAL_CAN_LINK\"",
+            "\"source\":\"UNKNOWN\""),"unknown evidence source is rejected.");
+        Reject(Alter(source,"\"request_hex\":\"0906\"",
+            "\"request_hex\":\"0906\",\"request_hex\":\"0906\""),
+            "duplicated JSON keys are rejected recursively.");
+        Reject(Alter(source,"\"supported_info_types\":[6]",
+            "\"supported_info_types\":[1]"),
+            "data InfoType must be advertised by this physical ECU.");
+        var folder=Directory.CreateTempSubdirectory("j1979-mode09-data-proof-");
+        try
+        {
+            var input=Path.Combine(folder.FullName,"physical.json");
+            var output=Path.Combine(folder.FullName,"review.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input,source);
+            Check(ObdJ1979Mode09PhysicalDataReview.Run(
+                [ObdJ1979Mode09PhysicalDataReview.Command,input,output])==0 &&
+                File.Exists(output),
+                "independent review can be persisted without hardware access.");
+            Check(ObdJ1979Mode09PhysicalDataReview.Run(
+                [ObdJ1979Mode09PhysicalDataReview.Command,input,output])==2,
+                "reviewer refuses to replace an existing proof.");
+        }
+        finally{folder.Delete(recursive:true);}
+        return checks;
+    }
+}
