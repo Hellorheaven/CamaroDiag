@@ -11,6 +11,8 @@ import java.io.IOException
  * publication. URI identity is insufficient: the core also rejects identical bytes. */
 internal object J1979ScalarComparisonFiles {
     const val MAX_REPORT_BYTES=32*1024*1024
+    const val MAX_RECORDINGS=16
+    fun validCount(n:Int)=n in 2..MAX_RECORDINGS
     data class Prepared(val bytes:ByteArray,val hashes:List<String>,val complete:Boolean,val candidateHash:String?=null)
     private fun read(resolver:ContentResolver,uri:Uri,current:()->Unit,max:Int=J1979LiveNativeReplay.MAX_CAPTURE):ByteArray {
         current()
@@ -33,7 +35,7 @@ internal object J1979ScalarComparisonFiles {
     }
     fun prepare(resolver:ContentResolver,sources:List<Uri>,vin:String,tx:Int,rx:Int,extended:Boolean,
         current:()->Unit,candidate:Uri?=null):Prepared {
-        require(sources.size in 2..4&&sources.distinct().size==sources.size)
+        require(validCount(sources.size)&&sources.distinct().size==sources.size)
         require(candidate==null||(candidate.scheme=="content"&&candidate !in sources))
         val originals=ArrayList<ByteArray>()
         var total=0

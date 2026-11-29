@@ -34,7 +34,7 @@ internal fun J1979ScalarComparisonPanel(enabled:Boolean,vehicle:VehicleProfile,g
     val current by rememberUpdatedState(vehicle to generation)
     val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if(pending==current) {
-            sources=uris.takeIf { it.size in 2..4&&it.distinct().size==it.size&&it.all { u->u.scheme=="content" } }.orEmpty()
+            sources=uris.takeIf { J1979ScalarComparisonFiles.validCount(it.size)&&it.distinct().size==it.size&&it.all { u->u.scheme=="content" } }.orEmpty()
             confirmed=false
         }
         pending=null
@@ -50,7 +50,7 @@ internal fun J1979ScalarComparisonPanel(enabled:Boolean,vehicle:VehicleProfile,g
     fun id(s:String)=s.takeIf { it.matches(Regex("[0-9A-Fa-f]{1,8}")) }?.toIntOrNull(16)
     val t=id(tx);val r=id(rx)
     val valid=t!=null&&r!=null&&com.camarodiag.connectors.J1979ScalarComparison.validPair(t,r,extended)&&
-        J1979CatalogueProjection.validVin(vehicle.vin)&&sources.size in 2..4&&(!verify||(candidate!=null&&candidate !in sources))
+        J1979CatalogueProjection.validVin(vehicle.vin)&&J1979ScalarComparisonFiles.validCount(sources.size)&&(!verify||(candidate!=null&&candidate !in sources))
     OutlinedButton(onClick={expanded=!expanded},modifier=Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.j1979_compare_cl1_title))
     }

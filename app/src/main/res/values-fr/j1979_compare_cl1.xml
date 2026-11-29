@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="j1979_compare_cl1_title">Comparer les acquisitions CL/1</string>
-    <string name="j1979_compare_cl1_select">Sélectionner 2 à 4 captures originales (%1$d sélectionnées)</string>
+    <string name="j1979_compare_cl1_select">Sélectionner 2 à 16 captures originales (%1$d sélectionnées)</string>
     <string name="j1979_compare_cl1_tx">Identifiant CAN requête (hex)</string>
     <string name="j1979_compare_cl1_rx">Identifiant CAN réponse (hex)</string>
     <string name="j1979_compare_cl1_extended">Identifiants CAN 29 bits</string>

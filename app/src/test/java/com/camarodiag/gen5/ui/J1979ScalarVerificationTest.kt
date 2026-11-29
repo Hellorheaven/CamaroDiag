@@ -6,6 +6,14 @@ import org.junit.Test
 class J1979ScalarVerificationTest {
     private fun parse(s:String)=J1979CatalogueJson.parse(s.toByteArray(),4096)
 
+    @Test fun androidSupportsTheSameBoundedComparisonSizeAsDesktop() {
+        for(size in listOf(-1,0,1,17,Int.MAX_VALUE))
+            assertFalse(J1979ScalarComparisonFiles.validCount(size))
+        for(size in 2..16)assertTrue(J1979ScalarComparisonFiles.validCount(size))
+        assertEquals(16,J1979ScalarComparisonFiles.MAX_RECORDINGS)
+        assertEquals(64*1024*1024,com.camarodiag.connectors.J1979ScalarComparison.MAX_TOTAL_BYTES)
+    }
+
     @Test fun strictFieldsAndPortableNumericRepresentation() {
         val expected=linkedMapOf("count" to 2,"number" to 1726.0,"physical_vehicle_verified" to false,
             "samples" to listOf(mapOf("pid" to 12,"number" to 1726.0)))

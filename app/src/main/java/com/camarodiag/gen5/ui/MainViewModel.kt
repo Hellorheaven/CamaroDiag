@@ -6980,7 +6980,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val captures=requested.toList()
         val account=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
-        if(captures.size !in 2..4||captures.distinct().size!=captures.size||captures.any { it.scheme!="content" }||
+        if(!J1979ScalarComparisonFiles.validCount(captures.size)||captures.distinct().size!=captures.size||captures.any { it.scheme!="content" }||
             (candidate!=null&&(candidate.scheme!="content"||candidate in captures))||
             !com.camarodiag.connectors.J1979ScalarComparison.validPair(tx,rx,extended)||
             functionalCatalogueJob?.isActive==true||_functionalTestState.value.running||
