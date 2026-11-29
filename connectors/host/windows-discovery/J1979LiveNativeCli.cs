@@ -10,6 +10,7 @@ namespace CamaroDiagConnectors.Windows;
 internal static class J1979LiveNativeCli
 {
     internal const string CaptureCommand="--j1979-live-native",InspectCommand="--inspect-j1979-live-native",CsvCommand="--export-j1979-live-native-csv",PrefixCommand="--inspect-j1979-live-prefix";
+    internal const string PortablePrefixCommand="--inspect-j1979-live-portable-prefix",VerifyPortablePrefixCommand="--verify-j1979-live-portable-prefix";
     internal const string CompareScalarCommand="--compare-j1979-cl1-scalar",VerifyComparisonCommand="--verify-j1979-cl1-scalar-comparison";
     internal const string ScalarCommand="--project-j1979-live-native",ScalarCsvCommand="--export-j1979-live-native-values-csv";
     internal const string VerifyScalarCommand="--verify-j1979-live-native-projection",VerifyScalarCsvCommand="--verify-j1979-live-native-values-csv";
@@ -342,10 +343,55 @@ internal static class J1979LiveNativeCli
             throw new InvalidDataException("CL/1 changed during prefix inspection");
         byte[] data=JsonSerializer.SerializeToUtf8Bytes(report,new JsonSerializerOptions{
             WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
-        if(data.Length>128*1024*1024)throw new InvalidDataException("Prefix report exceeds byte limit");
+        if(data.Length>MaximumProjectionBytes)throw new InvalidDataException("Prefix report exceeds byte limit");
         if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         output.Write(data);output.Flush(true);return report;
+    }
+
+    internal static Dictionary<string,object?> VerifyPrefix(string source,string vin,string reportPath,string destination,Func<bool>? current=null)
+    {
+        if(!J1979LiveNative.ValidVin(vin)||new[]{source,reportPath,destination}.Select(Path.GetFullPath)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Count()!=3)
+            throw new ArgumentException("Independent VIN and distinct original prefix, report and proof required");
+        void Check(){if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");}
+        Check();
+        foreach(var path in new[]{source,reportPath})
+            if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)
+                throw new InvalidDataException("Regular original and report required");
+        using var capture=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read);
+        using var candidate=new FileStream(reportPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(capture.Length is <=0 or >J1979LiveNative.MaximumCapture||candidate.Length is <=0 or >MaximumProjectionBytes)
+            throw new InvalidDataException("CL/1 prefix or report exceeds byte limit");
+        byte[] raw=new byte[(int)capture.Length];capture.ReadExactly(raw);
+        if(capture.ReadByte()!=-1)throw new InvalidDataException("Original prefix changed");
+        byte[] supplied=new byte[(int)candidate.Length];candidate.ReadExactly(supplied);
+        if(candidate.ReadByte()!=-1)throw new InvalidDataException("Candidate prefix report changed");
+        byte[] captureHash=SHA256.HashData(raw),reportHash=SHA256.HashData(supplied);
+        string captureDigest=Convert.ToHexString(captureHash).ToLowerInvariant();
+        string reportDigest=Convert.ToHexString(reportHash).ToLowerInvariant();
+        if(captureDigest==reportDigest)throw new InvalidDataException("Report aliases original prefix");
+        Check();
+        var expected=J1979LiveNative.InspectPrefix(raw,vin);
+        expected["capture_sha256"]=captureDigest;
+        byte[] canonical=JsonSerializer.SerializeToUtf8Bytes(expected,new JsonSerializerOptions{
+            PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
+        J1979PortableScalarVerification.Verify(canonical,supplied);
+        capture.Position=0;candidate.Position=0;
+        if(!CryptographicOperations.FixedTimeEquals(captureHash,SHA256.HashData(capture))||
+            !CryptographicOperations.FixedTimeEquals(reportHash,SHA256.HashData(candidate)))
+            throw new InvalidDataException("Original CL/1 or report changed before publication");
+        var proof=new Dictionary<string,object?>{
+            ["schema"]="camarodiag-j1979-native-live-prefix-verification-v1",["consistent"]=true,
+            ["prefix_integrity_verified"]=true,["capture_integrity_verified"]=false,["execution_completed"]=false,
+            ["terminal_present"]=false,["physical_vehicle_verified"]=false,["hardware_provenance_verified"]=false,
+            ["evidence_authenticated"]=false,["permits_programming"]=false,["capture_sha256"]=captureDigest,
+            ["report_sha256"]=reportDigest,["complete_records"]=expected["complete_records"],
+            ["discarded_tail_bytes"]=expected["discarded_tail_bytes"]};
+        Check();
+        using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        output.Write(JsonSerializer.SerializeToUtf8Bytes(proof));output.Flush(true);
+        return proof;
     }
 
     internal static int Run(string[] args)
@@ -377,7 +423,13 @@ internal static class J1979LiveNativeCli
                 Console.WriteLine(JsonSerializer.Serialize(new{projection.IdentityRechecked,projection.NumericProjectionComplete}));
                 return projection.NumericProjectionComplete?0:7;
             }
-            if(args[0]==PrefixCommand)
+            if(args[0]==VerifyPortablePrefixCommand)
+            {
+                if(args.Length!=5)throw new ArgumentException("Expected CL/1 prefix, VIN, saved JSON report and new proof");
+                Console.WriteLine(JsonSerializer.Serialize(VerifyPrefix(args[1],args[2],args[3],args[4])));
+                return 7;
+            }
+            if(args[0] is PrefixCommand or PortablePrefixCommand)
             {
                 if(args.Length!=4)throw new ArgumentException("Expected CL/1 source, independent VIN and new JSON output");
                 var prefix=InspectPrefix(args[1],args[2],args[3]);

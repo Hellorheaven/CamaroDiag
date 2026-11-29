@@ -86,6 +86,29 @@ internal static class J1979LiveNativeSelfTests
             catch(InvalidDataException){rejected=true;}
             Check(rejected,"invalid prefix rejected");
         }
+        var directory=Directory.CreateTempSubdirectory("camarodiag-cl1-prefix-");
+        try
+        {
+            string source=Path.Combine(directory.FullName,"partial.cl"),report=Path.Combine(directory.FullName,"report.json");
+            string proof=Path.Combine(directory.FullName,"proof.json");
+            File.WriteAllBytes(source,[..original,..terminal[..5]]);
+            J1979LiveNativeCli.InspectPrefix(source,Vin,report);
+            var verified=J1979LiveNativeCli.VerifyPrefix(source,Vin,report,proof);
+            Check(Equals(verified["consistent"],true)&&Equals(verified["execution_completed"],false),"prefix proof remains partial");
+            string text=File.ReadAllText(report);
+            File.WriteAllText(report,text.Replace("\"execution_completed\": false","\"execution_completed\": true"));
+            bool refused=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,report,proof+".bad");}
+            catch(InvalidDataException){refused=true;}
+            Check(refused&&!File.Exists(proof+".bad"),"prefix completion claim rejected");
+            File.WriteAllText(report,text);
+            File.WriteAllBytes(source,full);
+            refused=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,report,proof+".full");}
+            catch(InvalidDataException){refused=true;}
+            Check(refused&&!File.Exists(proof+".full"),"terminal cannot enter prefix verifier");
+        }
+        finally{directory.Delete(true);}
         byte[] corrupt=original.ToArray();corrupt[^1]^=1;
         Reject(corrupt);Reject(full);Reject([..full,0]);Reject([..original,(byte)'X']);
         Reject([..original,(byte)'C',(byte)'L',2]);Reject(original,"1FA6P8TH0L5100000");
