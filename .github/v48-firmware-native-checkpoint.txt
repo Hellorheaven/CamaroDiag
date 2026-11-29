@@ -1,1 +1,1 @@
-V48: test strict signed first-install container parser on Kotlin, C# and C++20, including truncation, trailing bytes, tampering, bad signature and denied owner.
+V48: test local persistent nonce reservations, repeated admission and refusal of pre-existing marker files; run targeted native package and first-install tests.

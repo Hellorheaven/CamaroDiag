@@ -6,7 +6,23 @@ internal static class Esp32FirstInstallSelfTests
     static void Check(bool value){if(!value)throw new Exception("First-install fixture failed");}
     static void Reject(Action action){try{action();}catch(IOException){return;}throw new Exception("Expected rejection");}
     static byte[] Image(){var b=new byte[32];b[0]=0xe9;b[12]=9;return b;}
+    private static void LedgerTest(){
+        var dir=Directory.CreateTempSubdirectory("cd-nonce-");
+        try{
+            var ledger=new Esp32FirstInstallNonceLedger(dir.FullName);
+            byte[] n=[7,..new byte[31]];
+            Check(!ledger.Consume(new byte[32]));
+            Check(ledger.Consume(n));
+            Check(!ledger.Consume(n));
+            Check(!new Esp32FirstInstallNonceLedger(dir.FullName).Consume(n));
+            n[0]=8;
+            File.WriteAllBytes(Path.Combine(dir.FullName,Convert.ToHexString(n).ToLowerInvariant()+".used"),[]);
+            Check(!ledger.Consume(n));
+            n[0]=9;Check(ledger.Consume(n));
+        }finally{dir.Delete(true);}
+    }
     internal static void Run(){
+        LedgerTest();
         var raw=new byte[32];raw[0]=1;raw[1]=0x14;raw[2]=24;raw[20]=9;raw[24]=3;
         var decoder=new Esp32S3RomProbe.Decoder();
         byte[]? decoded=null;

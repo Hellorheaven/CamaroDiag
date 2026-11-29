@@ -9,7 +9,24 @@ import java.security.interfaces.RSAPublicKey
 object Esp32FirstInstallTest {
     private fun reject(f:()->Unit){try{f();error("Expected rejection")}catch(_:IOException){}}
     private fun image()=ByteArray(32).apply{this[0]=0xe9.toByte();this[12]=9}
+    private fun ledgerTest(){
+        val dir=java.nio.file.Files.createTempDirectory("cd-nonce-").toRealPath()
+        try {
+            val ledger=Esp32FirstInstallNonceLedger(dir)
+            val n=ByteArray(32).apply{this[0]=7}
+            check(!ledger.consume(ByteArray(32)))
+            check(ledger.consume(n))
+            check(!ledger.consume(n))
+            check(!Esp32FirstInstallNonceLedger(dir).consume(n))
+            n[0]=8
+            val name="08"+"00".repeat(31)+".used"
+            java.nio.file.Files.createFile(dir.resolve(name))
+            check(!ledger.consume(n))
+            n[0]=9;check(ledger.consume(n))
+        }finally{dir.toFile().deleteRecursively()}
+    }
     @JvmStatic fun main(args:Array<String>){
+        ledgerTest()
         val security=ByteArray(32).apply{this[0]=1;this[1]=0x14;this[2]=24;this[20]=9;this[24]=3}
         val wire=Esp32S3RomProbe.slip(security)
         val decoder=Esp32S3RomProbe.Decoder()

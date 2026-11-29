@@ -1,12 +1,36 @@
 #include "esp32_first_install_package.hpp"
 #include <sstream>
+#include <filesystem>
+#include <cstdlib>
+#include "esp32_first_install_nonce_ledger.hpp"
 #include "esp32s3_rom_probe.hpp"
 #include <cassert>
 using namespace cd::esp32_first_install;
 namespace rom=cd::esp32_rom_probe;
 template<class F>void reject(F f){bool denied=false;try{f();}catch(const std::runtime_error&){denied=true;}assert(denied);}
 std::vector<std::uint8_t> image(){std::vector<std::uint8_t> b(32);b[0]=0xe9;b[12]=9;return b;}
+void nonce_ledger_test(){
+    char pattern[]="/tmp/cd-first-install-ledger-XXXXXX";
+    const auto* created=mkdtemp(pattern);assert(created);
+    const std::filesystem::path dir(created);
+    NonceLedger ledger(dir.string());
+    Nonce n{};n[0]=7;
+    assert(!ledger.consume(Nonce{}));
+    assert(ledger.consume(n));
+    assert(!ledger.consume(n));
+    assert(!NonceLedger(dir.string()).consume(n));
+    n[0]=8;
+    std::string name="08"+std::string(62,'0')+".used";
+    std::filesystem::create_symlink("/dev/null",dir/name);
+    assert(!ledger.consume(n));
+    assert(chmod(dir.c_str(),0755)==0);
+    n[0]=9;assert(!ledger.consume(n));
+    assert(chmod(dir.c_str(),0700)==0);
+    assert(ledger.consume(n));
+    std::filesystem::remove_all(dir);
+}
 int main(){
+    nonce_ledger_test();
     std::vector<std::uint8_t> raw(32);raw[0]=1;raw[1]=0x14;raw[2]=24;raw[20]=9;raw[24]=3;
     rom::Decoder decoder;std::optional<std::vector<std::uint8_t>> decoded;
     for(auto b:rom::slip(raw))if(auto v=decoder.feed(b))decoded=std::move(v);
