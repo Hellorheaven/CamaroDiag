@@ -303,11 +303,23 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
         return v&&v->boolean();
     };
     const bool sent=optional_flag("client_proof_sent",live),cancelled=optional_flag("cancelled",live);
-    // This path is deliberately limited to reports claiming a verified terminal;
-    // host failures or unverified reports must not gain an integrity assertion.
-    require(!cancelled&&(live?(declared&&sent):(!declared&&!sent)),"Inconsistent live credential declaration");
-    require(saved.at("capture_integrity_verified").boolean()&&saved.at("error").null(),
-        "Unverified host report is not a portable complete receipt");
+    // A complete original may accompany a host report marked unverified after a
+    // failed or cancelled CU/3 session. That report can be consistent without
+    // inheriting the independently replayed terminal's success or credential.
+    const bool claimed=saved.at("capture_integrity_verified").boolean();
+    const auto& host_error=saved.at("error");
+    require(!sent||declared,"Client proof cannot precede declared server authentication");
+    if(!live){
+        require(claimed&&!declared&&!sent&&!cancelled&&host_error.null(),
+            "Offline CL/1 must retain original terminal result");
+    }else if(claimed){
+        require(declared&&sent&&!cancelled&&host_error.null(),
+            "Claimed live CL/1 receipt lacks host credential declaration");
+    }else{
+        require(saved.at("summary").null()&&saved.at("result").null()&&
+            (host_error.null()||metadata_text(host_error,8192)),
+            "Failed live host cannot publish verified summary or invalid error");
+    }
     for(auto key:{"version","declared_connector","declared_ecu"})
         if(const auto* value=saved.find(key))require(metadata_text(*value,1024),"Invalid declared CL/1 metadata");
     if(const auto* v=saved.find("connection_generation"))
@@ -317,7 +329,7 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
     if(const auto* v=saved.find("raw_capture_name"))
         require(v->null()||metadata_text(*v,1024),"Invalid capture filename declaration");
     if(const auto* v=saved.find("observed_vin")){
-        const auto observed=expected.at("summary").at("initial_identity_verified").boolean()?text(vin):Value{};
+        const auto observed=(claimed&&expected.at("summary").at("initial_identity_verified").boolean())?text(vin):Value{};
         require(detail::compare(*v,observed),"Observed VIN declaration differs from replay");
     }
     const auto* start=saved.find("started_at_utc");const auto* finish=saved.find("finished_at_utc");
@@ -328,10 +340,18 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
         "declared_ecu","connection_generation","started_at_utc","finished_at_utc","observed_vin"})candidate.erase(key);
     candidate["source"]=text("OFFLINE_CL1");
     candidate["device_credential_authenticated"]=boolean(false);
-    require(detail::compare(Value{std::move(candidate)},expected),"Complete CL/1 report differs from original replay");
+    auto normalized=expected.object();
+    if(!claimed){
+        normalized["capture_integrity_verified"]=boolean(false);
+        normalized["summary"]=Value{};
+        normalized["result"]=Value{};
+        normalized["error"]=host_error;
+    }
+    require(detail::compare(Value{std::move(candidate)},Value{std::move(normalized)}),
+        "CL/1 host report differs from original replay or its declared failure");
     return object({{"schema",text("camarodiag-j1979-native-live-verification-v1")},
-        {"consistent",boolean(true)},{"verified",boolean(true)},
-        {"execution_completed",expected.at("summary").at("completed")},
+        {"consistent",boolean(true)},{"verified",boolean(claimed)},
+        {"execution_completed",boolean(claimed&&expected.at("summary").at("completed").boolean())},
         {"capture_sha256",text(capture_digest)},{"report_sha256",text(report_digest)},
         {"expected_vin_independently_supplied",boolean(true)},
         {"declared_live_credential_authenticated",boolean(live&&declared)},
