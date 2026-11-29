@@ -278,7 +278,7 @@ bool replay_inventory_report(std::string_view input,std::string& proof) noexcept
                 static_cast<std::uint32_t>(rx),static_cast<unsigned>(baud),std::string_view(adapter).substr(10));
         }else{
             require(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")&&
-                adapter.size()==15&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM inventory profile");
+                adapter.size()==16&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM inventory profile");
             expected=elm_inventory_report(capture,static_cast<std::uint32_t>(tx),
                 static_cast<std::uint32_t>(rx),static_cast<unsigned>(adapter.back()-'0'));
         }

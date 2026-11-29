@@ -103,6 +103,22 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
         Reject<ArgumentException>(()=>ObdJ1979Mode06Physical.Parse(
             args.Concat(new[]{"--payload","0400"}).ToArray()),"no raw/mutating payload accepted.");
         var settings=new IsoTpCanFdSession.Settings(0x7E0,0x7E8,8,false);
+        var inventoryLink=new Link();
+        inventoryLink.Reply(0x46,0,0x80,0,0,1);
+        inventoryLink.Reply(0x46,0x20,0x80,0,0,0);
+        var inventory=ObdJ1979Mode06Physical.DiscoverAsync(inventoryLink,settings,
+            TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+        Check(inventoryLink.Requests.SequenceEqual(["0600","0620"])&&inventory.Mid==0&&
+            inventory.Tests.Count==0&&inventory.SupportedMids.Contains((byte)0x21),"inventory sends only support pages");
+        var inventoryBytes=ObdJ1979Mode06Physical.Encode(inventory,settings,500000,"SIMULATED");
+        using(var inventoryProof=JsonDocument.Parse(ObdJ1979Mode06PhysicalReview.Review(inventoryBytes)))
+            Check(inventoryProof.RootElement.GetProperty("page_count").GetInt32()==2,"independent inventory replay");
+        // Use an explicit option vector rather than inferring physical consent.
+        var discoverArgs=new[]{ObdJ1979Mode06Physical.DiscoverCommand,
+            "--adapter-index","0","--tx-id","7E0","--rx-id","7E8","--baud","500000",
+            "--timeout-ms","5000","--output-json","new.json","--confirm-physical-channel","yes"};
+        Check(ObdJ1979Mode06Physical.Parse(discoverArgs).Mid==0,"inventory CLI requires no selected MID");
+        Reject<ArgumentException>(()=>ObdJ1979Mode06Physical.Parse(discoverArgs.Concat(new[]{"--mid","21"}).ToArray()),"inventory cannot read selected MID");
         var link=new Link();
         link.Reply(0x46,0,0x80,0,0,1); // MID 01 and continuation 20
         link.Reply(0x46,0x20,0x80,0,0,0); // MID 21

@@ -300,6 +300,8 @@
   <data name="Mode09DataType0B" xml:space="preserve"><value>0B compteurs IPT diesel</value></data>
   <data name="Mode09DataType0D" xml:space="preserve"><value>0D identifiant de suivi</value></data>
   <data name="Mode09DataType0F" xml:space="preserve"><value>0F identifiant de suivi</value></data>
+  <data name="Mode06Discover" xml:space="preserve"><value>Découvrir les MID Mode 06</value></data>
+  <data name="Mode06InventorySaved" xml:space="preserve"><value>Inventaire des MID Mode 06 enregistré.</value></data>
   <data name="Mode06Run" xml:space="preserve"><value>Lire un moniteur Mode 06</value></data>
   <data name="Mode06Review" xml:space="preserve"><value>Vérifier les preuves Mode 06</value></data>
   <data name="Mode06Mid" xml:space="preserve"><value>MID hex</value></data>

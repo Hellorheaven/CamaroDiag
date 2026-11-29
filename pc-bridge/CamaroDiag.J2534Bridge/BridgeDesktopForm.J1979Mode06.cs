@@ -7,6 +7,7 @@ namespace CamaroDiag.J2534Bridge;
 
 internal sealed partial class BridgeDesktopForm
 {
+    private readonly Button functionalDiscoverMode06=Button(J1979RecipeText("Mode06Discover"));
     private readonly Button functionalRunMode06=Button(J1979RecipeText("Mode06Run"));
     private readonly Button functionalReviewMode06=Button(J1979RecipeText("Mode06Review"));
     private readonly TextBox functionalMode06Mid=new() {
@@ -24,7 +25,7 @@ internal sealed partial class BridgeDesktopForm
     /// All application frames are independently replayed before writing
     /// any evidence. This does not assert monitor completion or ECU identity.
     /// </summary>
-    private async Task RunWindowsMode06Async()
+    private async Task RunWindowsMode06Async(bool inventory=false)
     {
         if(functionalCancellation is not null || busy ||
            DateTimeOffset.UtcNow>=functionalAuthorizedUntil ||
@@ -36,9 +37,10 @@ internal sealed partial class BridgeDesktopForm
             return;
         }
         var midText=functionalMode06Mid.Text.Trim();
-        if(midText.Length!=2 || !byte.TryParse(midText,
-            NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var mid) ||
-            mid==0 || mid%32==0)
+        byte mid=0;
+        if(!inventory&&(midText.Length!=2 || !byte.TryParse(midText,
+            NumberStyles.HexNumber,CultureInfo.InvariantCulture,out mid) ||
+            mid==0 || mid%32==0))
         {
             ShowError(J1979RecipeText("InvalidChannel"));
             return;
@@ -75,7 +77,7 @@ internal sealed partial class BridgeDesktopForm
         using var dialog=new SaveFileDialog{
             Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
             AddExtension=true,OverwritePrompt=false,
-            FileName="CamaroDiag_Mode06_Monitor.json",
+            FileName=inventory?"CamaroDiag_Mode06_Inventory.json":"CamaroDiag_Mode06_Monitor.json",
             Title=J1979RecipeText("Mode06ChooseFile")
         };
         if(dialog.ShowDialog(this)!=DialogResult.OK || File.Exists(dialog.FileName) ||
@@ -91,6 +93,7 @@ internal sealed partial class BridgeDesktopForm
         using var cancellation=new CancellationTokenSource();
         functionalCancellation=cancellation;
         busy=true;
+        functionalDiscoverMode06.Enabled=false;
         functionalRunMode06.Enabled=false;
         functionalReviewMode06.Enabled=false;
         functionalMode06Mid.Enabled=false;
@@ -117,15 +120,16 @@ internal sealed partial class BridgeDesktopForm
                     pattern,checked((uint)channel.ResponseCanId));
                 driver.ConfigureFilter(mask,pattern);
                 var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
-                var proof=await ObdJ1979Mode06Physical.ReadAsync(
-                    link,settings,mid,TimeSpan.FromSeconds(10),cancellation.Token);
+                var proof=inventory
+                    ? await ObdJ1979Mode06Physical.DiscoverAsync(link,settings,TimeSpan.FromSeconds(10),cancellation.Token)
+                    : await ObdJ1979Mode06Physical.ReadAsync(link,settings,mid,TimeSpan.FromSeconds(10),cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 var raw=ObdJ1979Mode06Physical.Encode(
                     proof,settings,baud,selected.Adapter.DisplayName);
                 // Independent replay of EVERY support page and result is a
                 // prerequisite for presenting a saved acquisition.
                 _=ObdJ1979Mode06PhysicalReview.Review(raw);
-                return (bytes:raw,testCount:proof.Tests.Count);
+                return (bytes:raw,testCount:proof.Tests.Count,mids:proof.SupportedMids);
             },cancellation.Token);
             if(IsDisposed||Disposing||cancellation.IsCancellationRequested ||
                DateTimeOffset.UtcNow>=expires || functionalAuthorizedUntil!=expires ||
@@ -138,9 +142,9 @@ internal sealed partial class BridgeDesktopForm
                 throw new OperationCanceledException();
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output,captured.bytes);
             var message=new StringBuilder();
-            message.AppendLine(J1979RecipeText("Mode06Saved"));
+            message.AppendLine(J1979RecipeText(inventory?"Mode06InventorySaved":"Mode06Saved"));
             message.AppendLine(output);
-            message.AppendLine($"06 {mid:X2}: {captured.testCount}");
+            message.AppendLine(inventory?string.Join(", ",captured.mids.Select(x=>x.ToString("X2",CultureInfo.InvariantCulture))):$"06 {mid:X2}: {captured.testCount}");
             message.AppendLine(J1979RecipeText("Mode06Limits"));
             functionalResults.Text=message.ToString();
         }
@@ -167,7 +171,7 @@ internal sealed partial class BridgeDesktopForm
                 functionalCancel.Enabled=false;
                 functionalMode06Mid.Enabled=true;
                 functionalReviewMode06.Enabled=true;
-                functionalRunMode06.Enabled=DateTimeOffset.UtcNow<functionalAuthorizedUntil;
+                functionalDiscoverMode06.Enabled=functionalRunMode06.Enabled=DateTimeOffset.UtcNow<functionalAuthorizedUntil;
             }
         }
     }

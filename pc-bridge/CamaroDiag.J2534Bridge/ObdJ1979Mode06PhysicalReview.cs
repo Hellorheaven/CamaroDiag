@@ -11,6 +11,7 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979Mode06PhysicalReview
 {
     internal const string Command="--verify-j1979-mode06-report";
+    internal const string InventoryCommand="--verify-j1979-mode06-inventory";
     internal const string Schema="camarodiag-j1979-mode06-review-v1";
 
     private static InvalidDataException Invalid(string reason)=>
@@ -95,7 +96,7 @@ internal static class ObdJ1979Mode06PhysicalReview
             var original=document.RootElement;
             Strict(original);
             if(original.ValueKind!=JsonValueKind.Object ||
-               original.GetProperty("schema").GetString()!=ObdJ1979Mode06Physical.Schema ||
+               original.GetProperty("schema").GetString() is not (ObdJ1979Mode06Physical.Schema or ObdJ1979Mode06Physical.InventorySchema) ||
                original.GetProperty("source").GetString() is not
                    ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK" or
                     "ELM327_PHYSICAL_CAN_LINK"))
@@ -122,11 +123,12 @@ internal static class ObdJ1979Mode06PhysicalReview
                 inventory.AddRange(page.MonitorIds);
             }
             var supported=inventory.Distinct().Order().ToArray();
-            var mid=original.GetProperty("selected_mid").GetByte();
-            var request=original.GetProperty("request_hex").GetString() ?? "";
-            var response=original.GetProperty("response_hex").GetString() ?? "";
-            var tests=ObdJ1979Mode06.DecodeTests(
-                Convert.FromHexString(request),Convert.FromHexString(response));
+            var isInventory=original.GetProperty("schema").GetString()==ObdJ1979Mode06Physical.InventorySchema;
+            var mid=isInventory?(byte)0:original.GetProperty("selected_mid").GetByte();
+            var request=isInventory?"":original.GetProperty("request_hex").GetString() ?? "";
+            var response=isInventory?"":original.GetProperty("response_hex").GetString() ?? "";
+            IReadOnlyList<ObdJ1979Mode06.Test> tests=isInventory?Array.Empty<ObdJ1979Mode06.Test>():
+                ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
             var capture=new ObdJ1979Mode06Physical.Capture(
                 Array.AsReadOnly(exchanges.ToArray()),
                 Array.AsReadOnly(supported),mid,request,response,tests);
@@ -140,6 +142,15 @@ internal static class ObdJ1979Mode06PhysicalReview
                 capture,settings,baud,adapter,sourceClass);
             using var canonical=JsonDocument.Parse(rederived);
             Match(original,canonical.RootElement);
+            if(isInventory)
+                return JsonSerializer.SerializeToUtf8Bytes(new{
+                    schema="camarodiag-j1979-mode06-availability-review-v1",
+                    result="CONSISTENT_OFFLINE",source_sha256=Convert.ToHexString(SHA256.HashData(source)).ToLowerInvariant(),
+                    supported_mids=supported.Select(x=>(int)x).ToArray(),page_count=exchanges.Count,
+                    ecu_tx_can_id=settings.TxId,ecu_rx_can_id=settings.RxId,authenticity_verified=false,
+                    physical_vehicle_verified=false,ecu_identity_verified=false,monitor_verdict=(string?)null,
+                    permits_programming=false
+                });
             var proof=new {
                 schema=Schema,protocol="SAE-J1979",
                 source_schema=ObdJ1979Mode06Physical.Schema,
@@ -167,7 +178,8 @@ internal static class ObdJ1979Mode06PhysicalReview
         try
         {
             if(args.Length!=3 ||
-               !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) ||
+               (!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) &&
+                !args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase)) ||
                string.IsNullOrWhiteSpace(args[1]) ||
                string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json");
