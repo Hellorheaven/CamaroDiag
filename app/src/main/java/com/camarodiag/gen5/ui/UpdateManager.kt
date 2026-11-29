@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -217,6 +218,88 @@ private object CamaroDiagUpdateChecker {
 }
 
 @Composable
+fun AboutAppCard() {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
+            Text(stringResource(R.string.about_build, BuildConfig.VERSION_CODE))
+        }
+    }
+}
+
+/**
+ * The ESP32-S3 prototype currently exposes discovery only (PING/CAPS/STATUS).
+ * The flash action is intentionally unavailable until a secure, qualified USB
+ * update transport, image authenticity check and post-write verification exist.
+ * This screen must never masquerade as a working firmware flasher.
+ */
+@Composable
+fun FirmwareUpdateCard(
+    usbDevices: List<String>,
+    adapterName: String,
+    firmwareVersion: String?,
+    connectionStatus: String?,
+    isBusy: Boolean,
+    onRefreshDevices: () -> Unit,
+    onInspectDevice: (String) -> Unit
+) {
+    val compatible = usbDevices.filter {
+        com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isConnectorUsbLabel(it) &&
+            !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isLegacyKklUsbLabel(it)
+    }
+    var chosen by remember(compatible) { mutableStateOf(compatible.firstOrNull()) }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.firmware_update_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.firmware_update_intro),
+                style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(), enabled = !isBusy, onClick = onRefreshDevices
+            ) {
+                Text(stringResource(R.string.firmware_update_refresh))
+            }
+            if (compatible.isEmpty()) {
+                Text(stringResource(R.string.firmware_update_not_found))
+            } else {
+                // Show only USB connectors returned by live enumeration, never
+                // a guessed device or a cached Bluetooth OBD identifier.
+                compatible.forEach { device ->
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isBusy,
+                        onClick = { chosen = device }
+                    ) {
+                        Text((if (chosen == device) "✓ " else "") + device)
+                    }
+                }
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isBusy && chosen != null,
+                    onClick = { chosen?.let(onInspectDevice) }
+                ) {
+                    Text(stringResource(R.string.firmware_update_inspect))
+                }
+            }
+            if (adapterName.contains("CamaroDiagConnectors", ignoreCase = true) &&
+                !firmwareVersion.isNullOrBlank()
+            ) {
+                Text(stringResource(R.string.firmware_update_detected_version, firmwareVersion))
+            }
+            connectionStatus?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(stringResource(R.string.firmware_update_unavailable),
+                style = MaterialTheme.typography.bodyMedium)
+            Button(modifier = Modifier.fillMaxWidth(), onClick = {}, enabled = false) {
+                Text(stringResource(R.string.firmware_update_install))
+            }
+        }
+    }
+}
+
+@Composable
 fun AboutUpdateCard() {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -231,6 +314,7 @@ fun AboutUpdateCard() {
     var openInstallerOnCompletion by remember { mutableStateOf(false) }
     var downloadedApk by remember { mutableStateOf<File?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var showStorageDetails by remember { mutableStateOf(false) }
     var installRequested by remember { mutableStateOf(false) }
 
     val latestInstallRequested = rememberUpdatedState(installRequested)
@@ -393,10 +477,14 @@ fun AboutUpdateCard() {
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(stringResource(R.string.about_title))
+            Text(stringResource(R.string.app_update_title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
-            Text(stringResource(R.string.about_build, BuildConfig.VERSION_CODE))
-            Text(archivePath)
+            Text(stringResource(R.string.app_update_intro))
+            TextButton(onClick = { showStorageDetails = !showStorageDetails }) {
+                Text(stringResource(if (showStorageDetails) R.string.app_update_hide_storage
+                    else R.string.app_update_show_storage))
+            }
+            if (showStorageDetails) Text(archivePath)
             if (downloading && !showDownloadDialog) {
                 TextButton(onClick = { showDownloadDialog = true }) {
                     Text(stringResource(R.string.update_downloading))
@@ -406,8 +494,9 @@ fun AboutUpdateCard() {
             update?.let {
                 Text(stringResource(R.string.update_version_available, it.version))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !recoveringDownload && !checking && !downloading,
                     onClick = {
                         scope.launch {
@@ -443,6 +532,7 @@ fun AboutUpdateCard() {
                 }
                 if (update != null && downloadedApk == null) {
                     Button(
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = !recoveringDownload && !downloading,
                         onClick = {
                             val available = update
@@ -482,6 +572,7 @@ fun AboutUpdateCard() {
                 val staged = downloadedApk
                 if (staged != null && staged.isFile) {
                     Button(
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = !checking && !downloading,
                         onClick = {
                             scope.launch {

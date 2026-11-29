@@ -111,6 +111,7 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     FUNCTIONAL_TESTS("Functional Tests", "Tests fonctionnels", R.string.tab_functional_tests),
     DEBUG_DOWNLOADS("Debug Builds", "Versions Debug", R.string.tab_debug_builds),
     LICENSE("License", "Licence", R.string.tab_license),
+    UPDATES("Updates", "Mises à jour", R.string.tab_updates),
     GUIDE("Guide", "Guide", R.string.tab_guide),
     CONTROL("Controls", "Pilotage", R.string.tab_controls),
     ABOUT("About", "À propos", R.string.about_title),
@@ -129,7 +130,7 @@ internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Bool
         ActionMenuSection(R.string.menu_group_owner,
             if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS) else emptyList()),
         ActionMenuSection(R.string.menu_group_information,
-            listOf(DiagTab.GUIDE) +
+            listOf(DiagTab.GUIDE, DiagTab.UPDATES) +
                 (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
                 listOf(DiagTab.ABOUT))
     ).filter { it.tabs.isNotEmpty() }
@@ -549,6 +550,7 @@ fun CamaroDiagApp(
                         DiagTab.FUNCTIONAL_TESTS,
                         DiagTab.DEBUG_DOWNLOADS,
                         DiagTab.LICENSE,
+                        DiagTab.UPDATES,
                         DiagTab.GUIDE,
                         DiagTab.CONTROL,
                         DiagTab.ABOUT,
@@ -844,8 +846,22 @@ fun CamaroDiagApp(
                 )
                 DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
                 DiagTab.MILEAGE -> MileageScreen(mileageReport, { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } })
-                DiagTab.ABOUT -> LazyColumn {
+                DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { AboutUpdateCard() }
+                    item {
+                        FirmwareUpdateCard(
+                            usbDevices = usbDevices,
+                            adapterName = adapter.deviceName,
+                            firmwareVersion = adapter.firmwareId,
+                            connectionStatus = connError,
+                            isBusy = isBusy,
+                            onRefreshDevices = { viewModel.refreshPairedDevices() },
+                            onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
+                        )
+                    }
+                }
+                DiagTab.ABOUT -> LazyColumn {
+                    item { AboutAppCard() }
                 }
                 DiagTab.OBD_SCAN -> ObdScanScreen(
                     report = obdScanReport,

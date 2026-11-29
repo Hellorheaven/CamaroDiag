@@ -18,7 +18,7 @@ class ActionMenuGuideTest {
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
                 DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
                 DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS,
-                DiagTab.GUIDE, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
+                DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
     }
 
     @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {
@@ -29,7 +29,8 @@ class ActionMenuGuideTest {
             assertFalse(DiagTab.DEBUG_DOWNLOADS in tabs)
             assertEquals(licenseEnabled, DiagTab.LICENSE in tabs)
             assertEquals(DiagTab.ABOUT, tabs.last())
-            assertEquals(DiagTab.GUIDE, tabs[tabs.size - (if (licenseEnabled) 3 else 2)])
+            assertTrue(DiagTab.UPDATES in tabs)
+            assertEquals(DiagTab.GUIDE, tabs[tabs.size - (if (licenseEnabled) 4 else 3)])
         }
     }
 
