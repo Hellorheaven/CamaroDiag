@@ -3318,6 +3318,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-cl1-live-projection --capture CAPTURE.cl --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "  camarodiag-native --j1979-mode09-socketcan --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json NEW.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-mode09-read --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json NEW.json --confirm-physical-channel\n"
+        "  camarodiag-native --j1979-mode06-read --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NEW.json --confirm-physical-channel\n"
         "  camarodiag-native --verify-j1979-mode09-report MODE09-CAN.json REVIEW.json\n"
         "  camarodiag-native --inspect-j1979-mode09-data 0902 4902013147314641315258585230313233343536 mode09-data.json\n"
         "  camarodiag-native --verify-j1979-mode09-data-report PHYSICAL.json NEW_REVIEW.json\n"
@@ -4320,6 +4321,7 @@ static int mode06_tests_cli(int argc,char** argv){
 int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-socketcan"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-read"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--j1979-mode06-read"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-report"))return cd::j1979::mode09::verify_can_report_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-data-report"))return cd::j1979::mode09::verify_physical_data_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-data"))return cd::j1979::mode09::inspect_data_cli(argc,argv);

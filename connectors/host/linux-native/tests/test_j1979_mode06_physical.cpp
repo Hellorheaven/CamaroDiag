@@ -1,0 +1,102 @@
+#include "j1979_mode06_physical.hpp"
+#include "native_json.hpp"
+#include <cassert>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using cd::j1979::mode06::Capture;
+using cd::j1979::mode06::discover_and_read;
+using cd::j1979::mode06::socket_report;
+
+int main() {
+    std::uint64_t now=10000;
+    bool current=true;
+    unsigned requests=0;
+    const std::vector<std::vector<std::uint8_t>> replies{
+        {0x46,0,0x80,0,0,1},{0x46,0x20,0x80,0,0,0},
+        {0x46,0x21,0x80,0x24,0,100,0,0,0,200}
+    };
+    auto exchange=[&](std::span<const std::uint8_t> request,
+        std::vector<std::uint8_t>& response,unsigned timeout)->int{
+        assert(timeout<=2500&&timeout>0);
+        assert(requests<replies.size());
+        assert(request.size()==2&&request[0]==6);
+        assert(request[1]==(requests==0?0:requests==1?0x20:0x21));
+        response=replies[requests++];
+        now+=2;
+        return 0;
+    };
+    auto capture=discover_and_read(exchange,[&]{return current;},
+        [&]{return now;},10000,0x21);
+    assert(requests==3&&capture.pages.size()==2&&capture.tests.size()==1);
+    assert(capture.tests[0].encoded_value==100&&capture.tests[0].scaled);
+    const auto report=socket_report(capture,0x7e0,0x7e8,500000,"can0");
+    const auto parsed=cd::json::parse_report(report);
+    assert(parsed.at("schema").string()=="camarodiag-j1979-mode06-read-can-v1");
+    assert(parsed.at("selected_mid").unsigned_integer()==33);
+    assert(parsed.at("records").array().size()==1);
+    assert(parsed.at("availability").array().size()==2);
+    assert(parsed.at("records").array()[0].at("scaled").at("unit").string()=="count");
+    assert(parsed.at("monitor_verdict").null());
+    assert(!parsed.at("physical_vehicle_verified").boolean());
+
+    auto changed=capture;
+    changed.tests[0].encoded_value=101;
+    bool rejected=false;
+    try{socket_report(changed,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+    changed=capture;changed.pages[1].response_hex="462000000000";
+    rejected=false;
+    try{socket_report(changed,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+    rejected=false;
+    try{socket_report(capture,0x7df,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+
+    requests=0;now=10000;
+    auto missing=[&](std::span<const std::uint8_t> request,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        assert(request[1]==0&&requests==0);requests++;
+        response={0x46,0,0x80,0,0,0};return 0;
+    };
+    rejected=false;
+    try{discover_and_read(missing,[&]{return current;},[&]{return now;},10000,0x21);}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected&&requests==1);
+
+    requests=0;now=10000;
+    auto cancel=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        requests++;response={0x46,0,0x80,0,0,1};current=false;return 0;
+    };
+    rejected=false;
+    try{discover_and_read(cancel,[&]{return current;},[&]{return now;},10000,0x21);}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected&&requests==1);current=true;
+
+    requests=0;now=10000;
+    auto oversized=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        requests++;response.assign(4096,0x46);return 0;
+    };
+    rejected=false;
+    try{discover_and_read(oversized,[&]{return current;},[&]{return now;},10000,0x21);}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected&&requests==1);
+
+    requests=0;now=10000;
+    auto late=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        requests++;response={0x46,0,0x80,0,0,0};now+=10000;return 0;
+    };
+    rejected=false;
+    try{discover_and_read(late,[&]{return current;},[&]{return now;},10000,0x21);}
+    catch(const std::runtime_error&){rejected=true;}
+    assert(rejected&&requests==1);
+    return 0;
+}

@@ -1,4 +1,5 @@
 #include "j1979_mode09_physical.hpp"
+#include "j1979_mode06_physical.hpp"
 #include "j1979_can.h"
 #include "j1979_isotp.h"
 #include "j1979_socketcan_bitrate.hpp"
@@ -34,8 +35,8 @@ struct Options{
     std::string interface,output;
     std::uint32_t tx{},rx{};
     unsigned baud{},budget{};
-    std::uint8_t infoType{};
-    bool approved{},readData{};
+    std::uint8_t infoType{},mid{};
+    bool approved{},readData{},readMonitor{};
 };
 bool number(std::string_view text,std::uint32_t& out,int base){
     if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
@@ -50,10 +51,12 @@ bool parse(int argc,char** argv,Options& o){
     if(argc<3||!argv||!argv[1])return false;
     const std::string_view command(argv[1]);
     if(command!="--j1979-mode09-socketcan" &&
-       command!="--j1979-mode09-read")return false;
+       command!="--j1979-mode09-read" &&
+       command!="--j1979-mode06-read")return false;
     o.readData=command=="--j1979-mode09-read";
+    o.readMonitor=command=="--j1979-mode06-read";
     bool has_if=false,has_tx=false,has_rx=false,has_baud=false,
-         has_budget=false,has_output=false,has_info=false;
+         has_budget=false,has_output=false,has_info=false,has_mid=false;
     for(int i=2;i<argc;++i){
         const std::string_view option(argv[i]?argv[i]:"");
         if(option=="--confirm-physical-channel"){
@@ -73,10 +76,13 @@ bool parse(int argc,char** argv,Options& o){
         }else if(option=="--info-type"&&!has_info&&value.size()==2&&
                  number(value,v,16)&&(v==2||v==4||v==6||v==8||v==10||v==11||v==13||v==15)){
             o.infoType=static_cast<std::uint8_t>(v);has_info=true;
+        }else if(option=="--mid"&&!has_mid&&o.readMonitor&&value.size()==2&&
+                 number(value,v,16)&&v>=1&&v<=255&&v%32!=0){
+            o.mid=static_cast<std::uint8_t>(v);has_mid=true;
         }else return false;
     }
     return o.approved&&has_if&&has_tx&&has_rx&&has_baud&&has_budget&&
-        has_output&&(o.readData==has_info)&&
+        has_output&&(o.readData==has_info)&&(o.readMonitor==has_mid)&&
         j1979_isotp_valid_interface(o.interface.c_str())&&
         j1979_can_physical_pair(o.tx,o.rx)&&
         (o.baud==250000||o.baud==500000)&&
@@ -92,10 +98,10 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
     try{
         Options o{};
         if(!parse(argc,argv,o)){
-            std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read "
+            std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
-                "[--info-type 02|04|06|08|0A|0B|0D|0F] --confirm-physical-channel\n";return 2;
+                "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
@@ -131,6 +137,24 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 reply.assign(buffer.begin(),buffer.begin()+size);
             return status;
         };
+        if(o.readMonitor){
+            const auto captured=cd::j1979::mode06::discover_and_read(exchange,
+                [&]{return j1979_isotp_current(&link.value);},
+                now_ms,o.budget,o.mid);
+            if(!j1979_isotp_current(&link.value) ||
+               !cd::j1979::socketcan::matches_configured_bitrate(
+                   o.interface,o.baud))return 2;
+            const auto report=cd::j1979::mode06::socket_report(
+                captured,o.tx,o.rx,o.baud,o.interface);
+            const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+            if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+                std::cerr<<"Mode 06 physical monitor report requires a new JSON file\n";
+                return 2;
+            }
+            std::cout<<"Read-only Mode 06 MID "<<static_cast<unsigned>(o.mid)
+                <<" observed on one selected ECU. No monitor verdict or vehicle verification.\n";
+            return 0;
+        }
         if(o.readData){
             const auto data=discover_and_read_data(exchange,
                 [&]{return j1979_isotp_current(&link.value);},
