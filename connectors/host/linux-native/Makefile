@@ -256,7 +256,7 @@ test-j1979-mode09-availability: build/test_j1979_mode09_availability.o build/j19
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 # Independent C++20 Mode 09 CAN report replay.
-test-j1979-mode09-review: build/test_j1979_mode09_review.o build/j1979_mode09_review.o build/j1979_mode09_availability.o build/native_evidence_io.o build/native_json.o
+test-j1979-mode09-review: build/test_j1979_mode09_review.o build/j1979_mode09_review.o build/j1979_mode09_physical.o build/j1979_mode09_availability.o build/native_evidence_io.o build/native_json.o
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 # Mode 09 physical state-machine test with an injected read-only ECU.

@@ -490,3 +490,10 @@ puis fixent l'empreinte SHA-256 des octets originaux dans un **nouveau** JSON.
 Ils n'ouvrent aucun calculateur pour le rejeu. Un résultat
 `CONSISTENT_OFFLINE` ne remplace ni une campagne d'essais physiques ni
 l'attestation d'identité ECU. Aucun test matériel n'est déclaré exécuté ici.
+
+La qualification logicielle des vérificateurs Linux doit relier explicitement la
+fonction de validation d'appairage physique depuis le module natif Mode 09,
+y compris pour la cible de test autonome `test-j1979-mode09-review`.
+La preuve d'export est non destructive mais une interruption d'écriture via
+le fournisseur documentaire mobile peut laisser un document partiel :
+l'interface ne revendique pas une absence de modification sans relecture.
