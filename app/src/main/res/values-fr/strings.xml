@@ -52,10 +52,10 @@
     <string name="app_update_intro">Recherchez la dernière version signée. Télécharger l’APK ne signifie pas qu’il est installé : confirmez l’installation dans Android.</string>
     <string name="app_update_show_storage">Afficher le dossier APK</string>
     <string name="app_update_hide_storage">Masquer le dossier APK</string>
-    <string name="firmware_update_title">Firmware CamaroDiagConnectors</string>
-    <string name="firmware_update_intro">Firmware USB du boîtier CamaroDiagConnectors ESP32-S3, et non du calculateur du véhicule. Sélectionnez un boîtier détecté pour consulter son identité en lecture seule.</string>
+    <string name="firmware_update_title">Firmware CamaroDiag Connectors</string>
+    <string name="firmware_update_intro">Firmware USB du boîtier CamaroDiag Connectors ESP32-S3, et non du calculateur du véhicule. Sélectionnez un boîtier détecté pour consulter son identité en lecture seule.</string>
     <string name="firmware_update_refresh">Rechercher les boîtiers USB</string>
-    <string name="firmware_update_not_found">Aucun boîtier USB CamaroDiagConnectors détecté. Connectez-le puis actualisez la liste.</string>
+    <string name="firmware_update_not_found">Aucun boîtier USB CamaroDiag Connectors détecté. Connectez-le puis actualisez la liste.</string>
     <string name="firmware_update_inspect">Lire la version du boîtier</string>
     <string name="firmware_update_detected_version">Firmware indiqué par le boîtier : %1$s</string>
     <string name="firmware_update_unavailable">La mise à jour du firmware n’est pas encore prise en charge : le prototype ne sait répondre qu’à la découverte. Il faut un transport de mise à jour authentifié, une image signée vérifiée, une reprise sur erreur et un contrôle après flash avant d’activer cette action.</string>

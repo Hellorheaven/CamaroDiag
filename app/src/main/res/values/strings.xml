@@ -52,10 +52,10 @@
     <string name="app_update_intro">Check the latest signed release. Downloading the APK does not mean it has been installed; confirm in the Android system installer.</string>
     <string name="app_update_show_storage">Show APK folder</string>
     <string name="app_update_hide_storage">Hide APK folder</string>
-    <string name="firmware_update_title">CamaroDiagConnectors firmware</string>
-    <string name="firmware_update_intro">USB firmware for the CamaroDiagConnectors ESP32-S3 adapter, not the vehicle ECU. Select a detected connector to inspect its read-only firmware identity.</string>
+    <string name="firmware_update_title">CamaroDiag Connectors firmware</string>
+    <string name="firmware_update_intro">USB firmware for the CamaroDiag Connectors ESP32-S3 adapter, not the vehicle ECU. Select a detected connector to inspect its read-only firmware identity.</string>
     <string name="firmware_update_refresh">Find USB connectors</string>
-    <string name="firmware_update_not_found">No CamaroDiagConnectors USB device detected. Connect the adapter and refresh the list.</string>
+    <string name="firmware_update_not_found">No CamaroDiag Connectors USB device detected. Connect the adapter and refresh the list.</string>
     <string name="firmware_update_inspect">Read connector version</string>
     <string name="firmware_update_detected_version">Current reported firmware: %1$s</string>
     <string name="firmware_update_unavailable">Firmware flashing is not yet supported: the prototype responds to discovery only. An authenticated update transport, verified signed image, recovery and post-flash checks are required before flashing can be enabled.</string>

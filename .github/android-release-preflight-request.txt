@@ -3,4 +3,5 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-reason: Validate Android Debug catalogue and About owner menu changes; produce a downloadable Debug artifact only; no Release publication authorization until remaining functional corrections are complete.
+previous-debug-run: 46319217772
+reason: Correct firmware resource brand spelling in FR/EN after 2 LocaleResourcesIntegrityTest failures. Targeted Debug catalogue tests passed. Preflight only; remaining V48 delivery corrections still pending.
