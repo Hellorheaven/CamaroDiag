@@ -1,0 +1,52 @@
+package com.camarodiag.connectors
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.security.interfaces.RSAPublicKey
+
+object Esp32FirstInstallTest {
+    private fun reject(f:()->Unit){try{f();error("Expected rejection")}catch(_:IOException){}}
+    private fun image()=ByteArray(32).apply{this[0]=0xe9.toByte();this[12]=9}
+    @JvmStatic fun main(args:Array<String>){
+        val security=ByteArray(32).apply{this[0]=1;this[1]=0x14;this[2]=24;this[20]=9;this[24]=3}
+        val wire=Esp32S3RomProbe.slip(security)
+        val decoder=Esp32S3RomProbe.Decoder()
+        val decoded=wire.mapNotNull{decoder.feed(it.toInt() and 255)}.single()
+        check(Esp32S3RomProbe.securityInfo(decoded).ecoVersion==3L)
+        val escape=byteArrayOf(0xc0.toByte(),0xdb.toByte(),1)
+        val d=Esp32S3RomProbe.Decoder()
+        check(Esp32S3RomProbe.slip(escape).mapNotNull{d.feed(it.toInt() and 255)}.single().contentEquals(escape))
+        reject{Esp32S3RomProbe.request(2)}
+        reject{Esp32S3RomProbe.securityInfo(security.copyOf().apply{this[20]=5})}
+        reject{Esp32S3RomProbe.securityInfo(security.copyOf().apply{this[28]=1})}
+        val board=ByteArray(16).apply{this[0]=8};val nonce=ByteArray(32).apply{this[0]=2}
+        val table=ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN).apply{
+            put(0xaa.toByte());put(0x50.toByte());put(0.toByte());put(0x10.toByte());putInt(0x10000);putInt(0x140000)
+        }.array()
+        val p=Esp32FirstInstallPolicy.Permit(board,nonce,3,8388608,1,100,300,listOf(
+            Esp32FirstInstallPolicy.Segment(0,image()),Esp32FirstInstallPolicy.Segment(0x8000,table),
+            Esp32FirstInstallPolicy.Segment(0xe000,ByteArray(32)),Esp32FirstInstallPolicy.Segment(0x10000,image())))
+        val device=Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true)
+        val keys=KeyPairGenerator.getInstance("RSA").apply{initialize(2048)}.generateKeyPair()
+        val canonical=Esp32FirstInstallPolicy.signingBytes(p)
+        check(canonical.size==252&&canonical[56]==9.toByte()&&canonical[88]==4.toByte())
+        val sig=Signature.getInstance("SHA256withRSA").apply{initSign(keys.private);update(canonical)}.sign()
+        fun verify(permit:Esp32FirstInstallPolicy.Permit=p,dv:Esp32FirstInstallPolicy.Device=device,now:Long=150,owner:Boolean=true)=
+            Esp32FirstInstallPolicy.verify(permit,sig,keys.public as RSAPublicKey,dv,now,{owner})
+        reject{verify(owner=false)};reject{verify(now=300)};reject{verify(dv=device.copy(blankVerified=false))}
+        reject{verify(dv=device.copy(qualifiedUsb=false))};reject{verify(dv=device.copy(revision=4))}
+        reject{verify(permit=p.copy(version=2))}
+        reject{verify(permit=p.copy(segments=p.segments.dropLast(1)))}
+        reject{verify().consume(150,{false},{device},{true})}
+        reject{verify().consume(150,{true},{device},{false})}
+        val verified=verify()
+        p.segments[3].data[1]=42
+        val segments=verified.consume(150,{true},{device},{true})
+        check(segments[3].data[1]==0.toByte())
+        reject{verified.consume(150,{true},{device},{true})}
+        reject{verify()}
+        println("Kotlin ROM probe and first-install authorization fixtures passed")
+    }
+}

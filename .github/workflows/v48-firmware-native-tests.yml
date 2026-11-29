@@ -21,6 +21,8 @@ jobs:
           set -euo pipefail
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_connector_firmware_update.cpp -lcrypto -o /tmp/cdu-host
           /tmp/cdu-host
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install.cpp -lcrypto -o /tmp/cd-first-install
+          /tmp/cd-first-install
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,6 +33,8 @@ jobs:
           command -v kotlinc
           kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/cdu-kotlin.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/test/java/com/camarodiag/connectors/ConnectorFirmwareUpdateTest.kt
           java -ea -cp /tmp/cdu-kotlin.jar com.camarodiag.connectors.ConnectorFirmwareUpdateTest
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/first-install.jar connectors/host/android/src/main/java/com/camarodiag/connectors/Esp32*.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirstInstallTest.kt
+          java -ea -cp /tmp/first-install.jar com.camarodiag.connectors.Esp32FirstInstallTest
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -38,11 +42,12 @@ jobs:
         run: |
           set -euo pipefail
           dotnet new console -o /tmp/cdu-csharp --framework net8.0 --no-restore
-          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs /tmp/cdu-csharp/
+          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs connectors/host/windows-discovery/Esp32*.cs /tmp/cdu-csharp/
           cp pc-bridge/CamaroDiag.J2534Bridge/WindowsDebugCatalog*.cs /tmp/cdu-csharp/
           cp pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs /tmp/cdu-csharp/
           cat > /tmp/cdu-csharp/Program.cs <<'EOF'
           CamaroDiagConnectors.Windows.ConnectorFirmwareUpdateSelfTests.Run();
+          CamaroDiagConnectors.Windows.Esp32FirstInstallSelfTests.Run();
           CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
           EOF
           dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true

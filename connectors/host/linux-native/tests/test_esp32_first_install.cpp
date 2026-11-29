@@ -1,0 +1,49 @@
+#include "esp32_first_install_policy.hpp"
+#include "esp32s3_rom_probe.hpp"
+#include <cassert>
+using namespace cd::esp32_first_install;
+namespace rom=cd::esp32_rom_probe;
+template<class F>void reject(F f){bool denied=false;try{f();}catch(const std::runtime_error&){denied=true;}assert(denied);}
+std::vector<std::uint8_t> image(){std::vector<std::uint8_t> b(32);b[0]=0xe9;b[12]=9;return b;}
+int main(){
+    std::vector<std::uint8_t> raw(32);raw[0]=1;raw[1]=0x14;raw[2]=24;raw[20]=9;raw[24]=3;
+    rom::Decoder decoder;std::optional<std::vector<std::uint8_t>> decoded;
+    for(auto b:rom::slip(raw))if(auto v=decoder.feed(b))decoded=std::move(v);
+    assert(decoded&&rom::security_info(*decoded).eco_version==3);
+    std::vector<std::uint8_t> escaped{0xc0,0xdb,1};rom::Decoder d2;decoded.reset();
+    for(auto b:rom::slip(escaped))if(auto v=d2.feed(b))decoded=std::move(v);
+    assert(decoded&&*decoded==escaped);
+    reject([]{(void)rom::request(2);});
+    raw[20]=5;reject([&]{(void)rom::security_info(raw);});raw[20]=9;
+    raw[28]=1;reject([&]{(void)rom::security_info(raw);});
+    Permit p{};p.board[0]=8;p.nonce[0]=2;p.revision=3;p.flash_bytes=8388608;p.version=1;p.issued=100;p.expires=300;
+    std::vector<std::uint8_t> table(32);table[0]=0xaa;table[1]=0x50;table[3]=0x10;
+    w::put32(table.data()+4,0x10000);w::put32(table.data()+8,0x140000);
+    p.segments={{0,image()},{0x8000,table},{0xe000,std::vector<std::uint8_t>(32)},{0x10000,image()}};
+    Device d{p.board,p.nonce,3,8388608,true,true};
+    std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> gen(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA,nullptr),&EVP_PKEY_CTX_free);
+    EVP_PKEY* ptr=nullptr;
+    assert(gen&&EVP_PKEY_keygen_init(gen.get())==1&&EVP_PKEY_CTX_set_rsa_keygen_bits(gen.get(),2048)==1&&EVP_PKEY_keygen(gen.get(),&ptr)==1);
+    std::unique_ptr<EVP_PKEY,decltype(&EVP_PKEY_free)> key(ptr,&EVP_PKEY_free);
+    const auto canonical=signing_bytes(p);assert(canonical.size()==252&&canonical[56]==9&&canonical[88]==4);
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
+    std::size_t n=0;
+    assert(ctx&&EVP_DigestSignInit(ctx.get(),nullptr,EVP_sha256(),nullptr,key.get())==1&&
+        EVP_DigestSign(ctx.get(),nullptr,&n,canonical.data(),canonical.size())==1);
+    std::vector<std::uint8_t> sig(n);assert(EVP_DigestSign(ctx.get(),sig.data(),&n,canonical.data(),canonical.size())==1);sig.resize(n);
+    const auto yes=[](){return true;};const auto no=[](){return false;};
+    auto verify=[&](){return Verified::verify(p,sig,*key,d,150,yes);};
+    reject([&]{(void)Verified::verify(p,sig,*key,d,150,no);});
+    reject([&]{(void)Verified::verify(p,sig,*key,d,300,yes);});
+    d.blank_verified=false;reject([&]{(void)verify();});d.blank_verified=true;
+    d.qualified_usb=false;reject([&]{(void)verify();});d.qualified_usb=true;
+    d.revision=4;reject([&]{(void)verify();});d.revision=3;
+    p.version=2;reject([&]{(void)verify();});p.version=1;
+    auto saved=p.segments.back();p.segments.pop_back();reject([&]{(void)verify();});p.segments.push_back(saved);
+    auto device=[&]{return d;};auto consume=[](const Nonce&){return true;};
+    reject([&]{(void)verify()->consume(150,no,device,consume);});
+    reject([&]{(void)verify()->consume(150,yes,device,[](const Nonce&){return false;});});
+    auto v=verify();p.segments[3].data[1]=42;
+    assert(v->consume(150,yes,device,consume)[3].data[1]==0);
+    reject([&]{(void)v->consume(150,yes,device,consume);});reject([&]{(void)verify();});
+}

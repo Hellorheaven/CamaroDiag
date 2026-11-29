@@ -1,0 +1,46 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+namespace CamaroDiagConnectors.Windows;
+internal static class Esp32FirstInstallSelfTests
+{
+    static void Check(bool value){if(!value)throw new Exception("First-install fixture failed");}
+    static void Reject(Action action){try{action();}catch(IOException){return;}throw new Exception("Expected rejection");}
+    static byte[] Image(){var b=new byte[32];b[0]=0xe9;b[12]=9;return b;}
+    internal static void Run(){
+        var raw=new byte[32];raw[0]=1;raw[1]=0x14;raw[2]=24;raw[20]=9;raw[24]=3;
+        var decoder=new Esp32S3RomProbe.Decoder();
+        byte[]? decoded=null;
+        foreach(byte b in Esp32S3RomProbe.Slip(raw))decoded=decoder.Feed(b)??decoded;
+        Check(decoded!=null&&Esp32S3RomProbe.ParseSecurityInfo(decoded).EcoVersion==3);
+        byte[] escaped=[0xc0,0xdb,1];decoder=new Esp32S3RomProbe.Decoder();decoded=null;
+        foreach(byte b in Esp32S3RomProbe.Slip(escaped))decoded=decoder.Feed(b)??decoded;
+        Check(decoded!=null&&decoded.AsSpan().SequenceEqual(escaped));
+        Reject(()=>Esp32S3RomProbe.Request(2));
+        raw[20]=5;Reject(()=>Esp32S3RomProbe.ParseSecurityInfo(raw));raw[20]=9;
+        raw[28]=1;Reject(()=>Esp32S3RomProbe.ParseSecurityInfo(raw));
+        byte[] board=[8,..new byte[15]],nonce=[2,..new byte[31]];
+        var table=new byte[32];table[0]=0xaa;table[1]=0x50;table[3]=0x10;
+        BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(4),0x10000);
+        BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(8),0x140000);
+        var p=new Esp32FirstInstallPolicy.Permit(board,nonce,3,8388608,1,100,300,
+            [new(0,Image()),new(0x8000,table),new(0xe000,new byte[32]),new(0x10000,Image())]);
+        var d=new Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true);
+        using var key=RSA.Create(2048);
+        var canonical=Esp32FirstInstallPolicy.SigningBytes(p);
+        Check(canonical.Length==252&&canonical[56]==9&&canonical[88]==4);
+        var sig=key.SignData(canonical,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        Esp32FirstInstallPolicy.Verified Verify(Esp32FirstInstallPolicy.Permit? permit=null,Esp32FirstInstallPolicy.Device? device=null,long now=150,bool owner=true)
+            =>Esp32FirstInstallPolicy.Verify(permit??p,sig,key,device??d,now,()=>owner);
+        Reject(()=>Verify(owner:false));Reject(()=>Verify(now:300));
+        Reject(()=>Verify(device:d with{BlankVerified=false}));Reject(()=>Verify(device:d with{QualifiedUsb=false}));
+        Reject(()=>Verify(device:d with{Revision=4}));Reject(()=>Verify(p with{Version=2}));
+        Reject(()=>Verify(p with{Segments=p.Segments.Take(3).ToArray()}));
+        Reject(()=>Verify().Consume(150,()=>false,()=>d,_=>true));
+        Reject(()=>Verify().Consume(150,()=>true,()=>d,_=>false));
+        var verified=Verify();
+        p.Segments[3].Data[1]=42;
+        Check(verified.Consume(150,()=>true,()=>d,_=>true)[3].Data[1]==0);
+        Reject(()=>verified.Consume(150,()=>true,()=>d,_=>true));Reject(()=>Verify());
+        Console.WriteLine("C# ROM probe and first-install authorization fixtures passed");
+    }
+}
