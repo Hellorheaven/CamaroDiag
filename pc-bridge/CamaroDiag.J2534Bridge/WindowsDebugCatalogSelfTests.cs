@@ -24,7 +24,7 @@ internal static class WindowsDebugCatalogSelfTests
             Asset(5, windows, nameSha: new string('b', 40)), Asset(6, windows)
         }));
         var result = WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now);
-        if (result?.Id != 6 || result.BrowserUrl !=
+        if (result is null || result.Id != 6 || result.BrowserUrl !=
             "https://github.com/Hellorheaven/CamaroDiag/actions/runs/123/artifacts/6")
             throw new InvalidOperationException("Windows-only Debug filtering failed.");
         if (WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now.AddMonths(2)) is not null ||
