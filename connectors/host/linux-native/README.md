@@ -743,3 +743,13 @@ camarodiag-native --verify-j1979-legacy-live-journal-csv 2 10 "$VIN" session.lj 
 ```
 
 Les chemins de sortie doivent être nouveaux et distincts. Le code 0 indique un export identique et une acquisition complète ; 7 indique un export identique mais une acquisition incomplète ; 2 indique une incohérence (ou un échec). Ces preuves ne certifient ni l'authenticité ni une recette physique. / Output paths must be new and distinct. Exit 0 means identical export and completed acquisition; 7 means identical export but incomplete acquisition; 2 means mismatch (or failure). These proofs do not certify authenticity or physical acceptance.
+
+
+### Rapprochement des preuves legacy / Legacy evidence correlation
+
+```sh
+camarodiag-native --verify-j1979-legacy-journal-capture 2 10 "$VIN" session.lj session.llr capture-proof.json
+camarodiag-native --verify-j1979-legacy-journal-report 2 10 "$VIN" session.lj session.llr session.json report-proof.json
+```
+
+Les mêmes commandes acceptent LSR/1 (scan), LFR/1 (freeze) et LLR/1 (live). La capture est reconstruite depuis le terminal LJ/1 ; le rapport natif est ensuite reconstruit à partir de cette capture. Les trois fichiers doivent être distincts ; un rapport historique Python ne constitue pas un rapport natif identique. / The same commands accept LSR/1, LFR/1 and LLR/1. The capture is reconstructed from the LJ/1 terminal; the native report is then independently replayed. All files must be distinct; historical Python reports are not byte-identical native reports. Exit 0: complete; 7: consistent but incomplete; 2: mismatch or error. No vehicle connection or proof of authenticity.

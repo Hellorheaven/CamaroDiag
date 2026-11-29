@@ -2896,23 +2896,31 @@ static int legacy_live_journal_cli(int argc,char** argv,std::string_view command
     }catch(const std::exception& e){return error(e.what());}
 }
 
-static int legacy_journal_capture_cli(int argc,char** argv){
+static int legacy_journal_capture_cli(int argc,char** argv,bool report_mode=false){
     uint32_t p=0,n=0;
-    if(argc!=8||!decimal_uint32(argv[2],&p)||p<1||p>5||
+    if(argc!=(report_mode?9:8)||!decimal_uint32(argv[2],&p)||p<1||p>5||
         strlen(argv[3])!=2||!hex_uint32(argv[3],&n)||!cd::legacy::valid_source(n)||!cf1_valid_vin(argv[4]))
         return error("Independent legacy protocol, source, VIN, sealed journal, capture and proof required");
     try{
-        input journal{},capture{};
+        input journal{},capture{},report{};
         constexpr auto limit=cd::legacy::journal_max_bytes;
+        constexpr auto report_limit=64u*1024u*1024u;
         if(!load_regular(argv[5],limit,&journal)||!load_regular(argv[6],limit,&capture)||!separate(&journal,&capture))
             return error("Distinct bounded journal and capture files required");
-        const auto proof=cd::legacy::verify_journal_capture({journal.bytes.get(),journal.length},
-            {capture.bytes.get(),capture.length},static_cast<cd::legacy::Protocol>(p),n,argv[4]);
+        if(report_mode&&(!load_regular(argv[7],report_limit,&report)||!separate(&journal,&report)||!separate(&capture,&report)))
+            return error("Distinct bounded original legacy report required");
+        const cd::legacy::Bytes j{journal.bytes.get(),journal.length},c{capture.bytes.get(),capture.length};
+        const auto protocol=static_cast<cd::legacy::Protocol>(p);
+        const auto proof=report_mode?cd::legacy::verify_journal_report(j,c,
+            {reinterpret_cast<const char*>(report.bytes.get()),report.length},protocol,n,argv[4]):
+            cd::legacy::verify_journal_capture(j,c,protocol,n,argv[4]);
+        if(report_mode&&(proof.at("report_sha256").string()!=report.digest||!recheck_input(argv[7],report_limit,report)))
+            return error("Original legacy report changed");
         if(proof.at("journal_sha256").string()!=journal.digest||proof.at("candidate_capture_sha256").string()!=capture.digest||
             !recheck_input(argv[5],limit,journal)||!recheck_input(argv[6],limit,capture))
             return error("Legacy journal or capture changed");
         const auto bytes=cd::json::serialize(proof)+"\n";
-        if(!atomic_create(argv[7],bytes.data(),bytes.size()))return error("Legacy capture proof unavailable");
+        if(!atomic_create(argv[report_mode?8:7],bytes.data(),bytes.size()))return error("Legacy capture proof unavailable");
         return !proof.at("consistent").boolean()?2:proof.at("execution_completed").boolean()?0:7;
     }catch(const std::exception& e){return error(e.what());}
 }
@@ -3267,6 +3275,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-legacy-live-journal-raw-csv 2 10 VIN SESSION.lj RAW.csv PROOF.json\n"
         "  camarodiag-native --recover-j1979-legacy-journal PROTOCOL SOURCE VIN JOURNAL.lj CAPTURE\n"
         "  camarodiag-native --verify-j1979-legacy-journal-capture PROTOCOL SOURCE VIN JOURNAL.lj CAPTURE PROOF.json\n"
+        "  camarodiag-native --verify-j1979-legacy-journal-report PROTOCOL SOURCE VIN JOURNAL.lj CAPTURE REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-legacy-scan PROTOCOL SOURCE VIN CAPTURE.lsr REPORT.json\n"
         "  camarodiag-native --verify-j1979-legacy-scan PROTOCOL SOURCE VIN CAPTURE.lsr REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-historical-can-maintenance VIN REPORT.json BASELINE.json|- PROOF.json\n"
@@ -4074,6 +4083,7 @@ int main(int argc, char **argv) {
         return legacy_live_journal_cli(argc,argv,argv[1]);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-journal"))return legacy_journal_cli(argv[2],argv[3],argv[4],argv[5],argv[6],false);
     if (argc>=2 && !strcmp(argv[1],"--verify-j1979-legacy-journal-capture"))return legacy_journal_capture_cli(argc,argv);
+    if (argc>=2 && !strcmp(argv[1],"--verify-j1979-legacy-journal-report"))return legacy_journal_capture_cli(argc,argv,true);
     if (argc==7 && !strcmp(argv[1],"--recover-j1979-legacy-journal"))return legacy_journal_cli(argv[2],argv[3],argv[4],argv[5],argv[6],true);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-scan"))return legacy_scan_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-scan"))return legacy_scan_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);

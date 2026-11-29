@@ -67,6 +67,39 @@ json::Value verify_journal_capture(Bytes journal,Bytes candidate,Protocol protoc
         {"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)}
     }};
 }
+json::Value verify_journal_report(Bytes journal,Bytes candidate,std::string_view report,
+    Protocol protocol,unsigned source,std::string_view vin){
+    require(!report.empty()&&report.size()<=64u*1024u*1024u,"Bounded legacy report required");
+    auto proof=verify_journal_capture(journal,candidate,protocol,source,vin).object();
+    const auto report_hash=digest(Bytes(reinterpret_cast<const std::uint8_t*>(report.data()),report.size()));
+    require(report_hash!=proof.at("journal_sha256").string()&&report_hash!=proof.at("candidate_capture_sha256").string(),
+        "Report must be separate from original binary evidence");
+    const bool capture_matches=proof.at("consistent").boolean();
+    std::string expected;
+    std::optional<bool> stable_frames;
+    if(capture_matches){
+        const auto kind=proof.at("capture_kind").string();
+        if(kind=="LSR/1")expected=scan_report(inspect_scan_capture(candidate,protocol,source,vin));
+        else if(kind=="LFR/1"){
+            const auto result=inspect_freeze_capture(candidate,protocol,source,vin);
+            stable_frames=result.all_frames_stable;
+            expected=freeze_report(result);
+        }else if(kind=="LLR/1")expected=live_report(inspect_live_capture(candidate,protocol,source,vin));
+        else throw std::invalid_argument("Unexpected legacy capture kind");
+        require(!expected.empty()&&expected.size()<=64u*1024u*1024u,"Native report reconstruction exceeds bound");
+    }
+    const bool report_matches=capture_matches&&report==expected;
+    const bool completed=report_matches&&proof.at("execution_completed").boolean();
+    const bool identity=report_matches&&proof.at("identity_rechecked").boolean();
+    proof["schema"]=str("camarodiag-j1979-legacy-journal-report-verification-v1");
+    proof["consistent"]=flag(report_matches);
+    proof["report_verified"]=flag(report_matches);
+    proof["report_sha256"]=str(report_hash);
+    proof["execution_completed"]=flag(completed);
+    proof["identity_rechecked"]=flag(identity);
+    proof["all_frames_stable"]=report_matches&&stable_frames?flag(*stable_frames):Value{};
+    return Value{std::move(proof)};
+}
 LiveJournalProjection project_live_journal(Bytes bytes,Protocol protocol,unsigned source,std::string_view vin){
     const auto evidence=inspect_journal(bytes,protocol,source,vin);
     require(evidence.kind==JournalKind::live&&evidence.terminal&&!evidence.torn_bytes&&!evidence.capture.empty(),

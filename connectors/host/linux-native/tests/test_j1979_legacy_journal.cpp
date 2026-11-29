@@ -40,10 +40,22 @@ void check_complete(const Data& bytes,const Data& expected,JournalKind kind,unsi
     assert(proof.at("observations").unsigned_integer()==count);
     assert(proof.at("candidate_capture_sha256").string()==proof.at("recovered_capture_sha256").string());
     assert(!proof.at("authenticated").boolean()&&!proof.at("physical_vehicle_verified").boolean());
+    std::string report;
+    switch(kind){
+    case JournalKind::scan:report=scan_report(inspect_scan_capture(expected,protocol,source,vin));break;
+    case JournalKind::freeze:report=freeze_report(inspect_freeze_capture(expected,protocol,source,vin));break;
+    case JournalKind::live:report=live_report(inspect_live_capture(expected,protocol,source,vin));break;
+    }
+    const auto full=verify_journal_report(bytes,expected,report,protocol,source,vin);
+    assert(full.at("consistent").boolean()&&full.at("report_verified").boolean());
+    assert(!full.at("execution_completed").boolean());
+    assert(full.at("report_sha256").string().size()==64);
+    assert(!verify_journal_report(bytes,expected,report+"\n",protocol,source,vin).at("consistent").boolean());
     auto bad_capture=expected;bad_capture.back()^=1;
     const auto mismatch=verify_journal_capture(bytes,bad_capture,protocol,source,vin);
     assert(!mismatch.at("consistent").boolean()&&!mismatch.at("candidate_capture_verified").boolean());
     assert(!mismatch.at("identity_rechecked").boolean());
+    assert(!verify_journal_report(bytes,bad_capture,report,protocol,source,vin).at("report_verified").boolean());
     rejects([&]{(void)verify_journal_capture(bytes,bytes,protocol,source,vin);});
     rejects([&]{(void)verify_journal_capture(Bytes(bytes).first(bytes.size()-1),expected,protocol,source,vin);});
     rejects([&]{(void)verify_journal_capture(bytes,expected,protocol,0x11,vin);});

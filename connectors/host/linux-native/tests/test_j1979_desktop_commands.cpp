@@ -256,6 +256,13 @@ int main(){
     const auto jc=prepare(find("verify-legacy-journal-capture"),journal_capture);
     assert(!jc.physical&&jc.confirmation.empty());
     assert((jc.args==std::vector<std::string>{"--verify-j1979-legacy-journal-capture","2","10",values["vin"],capture,report,proof}));
+    journal_capture["report"]=second;
+    const auto triple=prepare(find("verify-legacy-journal-report"),journal_capture);
+    assert(!triple.physical&&triple.confirmation.empty());
+    assert((triple.args==std::vector<std::string>{"--verify-j1979-legacy-journal-report","2","10",values["vin"],capture,report,second,proof}));
+    journal_capture["report"]=report;
+    rejects([&]{(void)prepare(find("verify-legacy-journal-report"),journal_capture);});
+    journal_capture.erase("report");
     journal_capture["capture"]=capture;
     rejects([&]{(void)prepare(find("verify-legacy-journal-capture"),journal_capture);});
     auto raw_lj=legacy_lj;raw_lj["csv"]=report;
