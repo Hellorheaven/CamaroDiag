@@ -45,6 +45,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  repair-v47-update-metadata:
+    # One-time repair of the already authorized and published V47 notes only.
+    if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' && github.event.head_commit.message == 'fix(release): repair V47 Android updater metadata'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Restore Android updater-compatible metadata without changing signed assets
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const tag = 'v2.0.47';
+            const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
+            if (ref.object.type !== 'commit' || ref.object.sha !== '5fb7e0d2dbe30315240d6f5ab2dbed28455efaa1') throw Error('Unexpected V47 tag');
+            const {data: release} = await github.rest.repos.getLatestRelease({owner, repo});
+            if (release.id !== 462618354 || release.tag_name !== tag || release.draft || release.prerelease) throw Error('Unexpected latest release');
+            const snapshot = r => JSON.stringify(r.assets.map(a => [a.id, a.name, a.size, a.state, a.digest || null]).sort((a,b) => a[0] - b[0]));
+            const assets = snapshot(release);
+            if (!release.assets.some(a => a.name === 'CamaroDiag-release.apk' && a.size === 56332647 && a.state === 'uploaded')) throw Error('Unexpected APK');
+            const body = release.body || '';
+            if (!body.includes('version 2.0.47 (versionCode 64)')) throw Error('Unexpected release notes');
+            const existing = /Android versionCode\s*:\s*(\d+)/i.exec(body);
+            if (existing && existing[1] !== '64') throw Error('Conflicting versionCode');
+            if (!existing) await github.rest.repos.updateRelease({owner, repo, release_id: release.id, body: body.trimEnd() + '\n\nAndroid versionCode: 64\n'});
+            const {data: verified} = await github.rest.repos.getLatestRelease({owner, repo});
+            if (verified.id !== release.id || verified.tag_name !== tag || verified.draft || verified.prerelease || snapshot(verified) !== assets ||
+                /Android versionCode\s*:\s*(\d+)/i.exec(verified.body || '')?.[1] !== '64') throw Error('Metadata repair verification failed');
+            core.notice('V47 updater metadata verified; APK and other assets unchanged.');
+
   authorize-source:
     if: >-
       github.ref == 'refs/heads/main' ||
@@ -396,6 +426,7 @@ jobs:
           name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
           body: |
             Signed Android APK — version 2.0.47 (versionCode 64).
+            Android versionCode: 64
             Owner-requested release snapshot of PR #117.
             Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
             SAE J1979 development continues; no claim of full protocol closure or hardware qualification.
@@ -427,6 +458,7 @@ jobs:
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) throw Error('Expected one release draft');
+            if (!/Android versionCode\s*:\s*64\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
