@@ -115,6 +115,65 @@ public:
         tree_->expandToDepth(0);
     }
 };
+class DebugAbout final:public QWidget{
+    QProcess* process_{};
+    QPushButton *check_{},*download_{};
+    QLabel* status_{};
+    QString executable_,run_,artifact_;
+    QByteArray output_;
+    bool opening_{};
+    QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);}
+    void invalidate(){run_.clear();artifact_.clear();download_->setVisible(false);download_->setEnabled(false);}
+    void complete(int code,QProcess::ExitStatus exit){
+        check_->setEnabled(true);
+        if(code!=0||exit!=QProcess::NormalExit||output_.size()>65536){
+            invalidate();status_->setText(tr2("Connexion propriétaire refusée ou artefact indisponible.","Owner sign-in rejected or artifact unavailable."));return;
+        }
+        const auto doc=QJsonDocument::fromJson(output_);
+        const auto obj=doc.object();const auto state=obj.value("status").toString();
+        if(opening_&&state=="opened"){
+            invalidate();status_->setText(tr2("Téléchargement ouvert dans GitHub. Actualisez pour recommencer.","GitHub download opened. Refresh to start again."));return;
+        }
+        if(!opening_&&state=="available"){
+            const auto run=obj.value("run").toInteger(),id=obj.value("id").toInteger();
+            const auto commit=obj.value("commit").toString();
+            if(run>0&&id>0&&commit.size()==40){
+                run_=QString::number(run);artifact_=QString::number(id);
+                status_->setText(tr2("Version Debug disponible · commit ","Debug build available · commit ")+commit.left(12));
+                download_->setVisible(true);download_->setEnabled(true);return;
+            }
+        }
+        invalidate();status_->setText(tr2("Aucun artefact Debug compatible disponible.","No compatible Debug artifact available."));
+    }
+    void start(bool opening){
+        if(process_->state()!=QProcess::NotRunning)return;
+        const QString run=run_,id=artifact_;
+        invalidate();opening_=opening;output_.clear();check_->setEnabled(false);
+        status_->setText(tr2("Vérification du compte Google propriétaire dans le navigateur…","Verifying the Google owner account in your browser…"));
+        QStringList args;
+        if(opening)args={"--open-debug-update","desktop",run,id};
+        else args={"--check-debug-updates","desktop"};
+        process_->start(executable_,args);
+    }
+public:
+    explicit DebugAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
+        auto* layout=new QVBoxLayout(this);
+        check_=new QPushButton(tr2("Connexion propriétaire","Owner sign-in"));
+        download_=new QPushButton(tr2("Télécharger le Debug sur GitHub","Download Debug from GitHub"));
+        status_=new QLabel;status_->setWordWrap(true);
+        layout->addWidget(check_);layout->addWidget(download_);layout->addWidget(status_);
+        process_=new QProcess(this);invalidate();
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{
+            const auto data=process_->readAllStandardOutput();
+            if(data.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}output_.append(data);
+        });
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){complete(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)complete(2,QProcess::CrashExit);});
+        connect(check_,&QPushButton::clicked,this,[this]{start(false);});
+        connect(download_,&QPushButton::clicked,this,[this]{if(!run_.isEmpty()&&!artifact_.isEmpty())start(true);});
+    }
+};
 class ReleaseAbout final:public QWidget{
     QProcess* query_{};
     QProcess* command_{};
@@ -164,6 +223,7 @@ public:
         download_=new QPushButton(tr2("Enregistrer le paquet vérifié","Save verified package"));
         check_->setEnabled(false);download_->setEnabled(false);
         layout->addWidget(version_);layout->addWidget(check_);layout->addWidget(download_);layout->addWidget(status_);
+        layout->addWidget(new DebugAbout(executable_));
         layout->addStretch();
         command_=new QProcess(this);query_=new QProcess(this);
         connect(command_,&QProcess::readyReadStandardOutput,this,[this]{

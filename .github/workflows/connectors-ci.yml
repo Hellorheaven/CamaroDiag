@@ -166,14 +166,14 @@ jobs:
       - name: Retain Linux CLI Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979_*.deb
           if-no-files-found: error
           retention-days: 30
       - name: Retain Linux desktop Debug package
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
           path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979-desktop_*.deb
           if-no-files-found: error
           retention-days: 30
