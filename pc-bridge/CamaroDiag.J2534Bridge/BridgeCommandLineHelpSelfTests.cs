@@ -73,6 +73,17 @@ internal static class BridgeCommandLineHelpSelfTests
         Require(BridgeCommandLineHelp.Run(["--doip-exchange", "--help"]) == 2,
             "Help with DoIP UDS exchange cannot reach any socket or ECU.");
 
+        foreach (var option in new[] {"--j1979-mode09-info",
+            "--inspect-j1979-mode09-availability", "--output-json", "--timeout-ms"})
+            Require(english.Contains(option, StringComparison.Ordinal) &&
+                    french.Contains(option, StringComparison.Ordinal),
+                "Mode 09 CLI and evidence options are localized in both help resources.");
+        Require(english.Contains("no adapter", StringComparison.OrdinalIgnoreCase) &&
+                french.Contains("sans ouverture", StringComparison.OrdinalIgnoreCase),
+            "Offline Mode 09 inspection is clearly distinguished from physical CAN discovery.");
+        Require(english.Contains("no hardware qualification", StringComparison.OrdinalIgnoreCase) &&
+                french.Contains("sans qualification matérielle", StringComparison.OrdinalIgnoreCase),
+            "Mode 09 documentation does not claim vehicle validation.");
         Require(english.Contains("issue #115", StringComparison.Ordinal) &&
                 french.Contains("issue #115", StringComparison.Ordinal),
             "Windows/Linux CLI parity roadmap stays explicit");

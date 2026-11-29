@@ -158,5 +158,11 @@ Chaque commande nécessite ses paramètres exacts. Utiliser --help seul :
 une invocation mélangeant aide et programmation est refusée sans accès matériel.
 L'aide n'active ni flash, ni EEPROM, ni écriture UDS brute.
 Les simulations ne valident pas les calculateurs physiques.
-Pont Linux x64/ARM64 avec CLI identique prévu dans l'issue #115.</value></data>
+Pont Linux x64/ARM64 avec CLI identique prévu dans l'issue #115.SAE J1979 Mode 09 — disponibilité des informations :
+  --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000 [--output-json NOUVEAU.json]
+    Découverte en lecture seule d’un ECU physique ISO-TP ; preuves TX/RX sans qualification matérielle.
+  --inspect-j1979-mode09-availability 0920 492080000001 NOUVEAU.json
+    Inspection hors ligne d’une page Mode 09, sans ouverture de pilote ni identité ECU supposée.
+
+</value></data>
 </root>

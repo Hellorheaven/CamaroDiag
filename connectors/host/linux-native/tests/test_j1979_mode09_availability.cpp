@@ -2,6 +2,7 @@
 #include "j1979_mode09_availability.hpp"
 #include <cassert>
 #include <cstring>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>

@@ -527,3 +527,32 @@ Références documentaires indépendantes : [Linux ISO-TP](https://docs.kernel.o
 ## Reprise SAE J1979 après clôture logicielle DoIP (26/11/2026)
 
 Le protocole actif est SAE J1979 classique. Scan Android Mode 01 : lecture de tous les PID annoncés hors pages de support, conservation des octets bruts même sans définition et export JSON `mode01Reads` avec attribution, éligibilité et nombre de valeurs décodées. Les réponses contradictoires ou anonymes non attribuables ne deviennent pas des mesures. Aucun service mutateur lancé par le scan. Ce lot n'est pas la clôture J1979 ; compléter les services et raccordements applicables avant validation groupée.
+
+## SAE J1979 Mode 09 — disponibilité par ECU, preuves et rejeu Windows/Linux
+
+La découverte physique Windows s'effectue sur **un ECU explicitement ciblé** ; les pages
+`09 20`, `09 40` etc. ne sont demandées que si la page précédente annonce sa continuité.
+L'exécution prend un budget borné et refuse réponse négative, mauvais écho et annulation.
+Les informations annoncées ne constituent jamais une preuve d'identité, de droit d'écriture
+ou de compatibilité opérationnelle.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000 --output-json preuve-mode09.json
+CamaroDiag.J2534Bridge.exe --inspect-j1979-mode09-availability 0920 492080000001 preuve-hors-ligne.json
+camarodiag-native --inspect-j1979-mode09-availability 0920 492080000001 preuve-linux.json
+```
+
+Les adresses CAN sont **des exemples**, pas une compatibilité Camaro 2012 confirmée.
+La commande d'inspection hors ligne n'ouvre aucun matériel : son export
+`camarodiag-j1979-mode09-availability-offline-v1` identifie explicitement la
+source comme observations fournies et conserve la requête/réponse hexadécimales.
+Un chemin de preuve déjà existant est refusé. L'export Windows après découverte
+utilise un autre schéma, `camarodiag-j1979-mode09-availability-can-v1`, avec
+les adresses TX/RX, le débit demandé et les échanges exacts. Dans les deux cas,
+`physical_vehicle_verified=false` et `permits_programming=false`.
+
+**Limite :** ni la découverte des pages, ni l'inspection des données fournies
+ne réalisent le scan exhaustif de tous les services SAE J1979, l'identification
+VIN, un test réel sur calculateur, une recette de mise en conformité, ni une
+validation de signature constructeurs. La recette finale reste séparée.
+

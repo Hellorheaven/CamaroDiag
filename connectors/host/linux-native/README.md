@@ -791,3 +791,18 @@ camarodiag-native --verify-j1979-cl1-scalar-comparison --capture first.cl --capt
 Android propose ces inspections et vérifications depuis la recette SAE J1979, avec sélection SAF et VIN indépendant. Les rapports intégraux portables comprennent les observations, échantillons, inventaire et compteurs du terminal. La vérification du rapport intégral exige un terminal CL/1 valide ; si le rapport hôte CU/3 déclare un échec ou une annulation, la cohérence de ce rapport peut être établie sans valider son intégrité ni la réussite de la campagne. Elle accepte les métadonnées historiques documentées mais ne certifie pas les déclarations d'authentification CU/3. Les préfixes n'admettent pas de terminal valide ; le dernier enregistrement incomplet n'est pas interprété. Codes 0 (campagne complète), 7 (preuve cohérente, campagne incomplète) et 2 (refus). Les commandes Linux historiques de résumé restent disponibles.
 
 Android exposes the operations from the SAE J1979 recipe with SAF file selection and independent VIN. Portable full reports retain every observation, sample, inventory and terminal counter. Full report verification requires a valid CL/1 terminal. A CU/3 host report declaring failure or cancellation may still be consistent with the saved original, but never inherits a verified integrity or campaign-completion claim. Verification proofs expose `original_terminal_completed` separately from `execution_completed`, plus explicit host failure and cancellation declarations; a failed host must state a bounded error or cancellation. Historical host metadata is checked without authenticating the CU/3 credential. Prefix reports exclude complete terminals; the torn tail is not replayed. No output overwrites an existing file. Legacy Linux summary commands remain available. Exit 0: complete; 7: consistent incomplete; 2: rejected. The synthetic regressions were authored; cross-host build and physical acceptance remain to be performed.
+
+## SAE J1979 Mode 09 — inspection hors ligne (C++20)
+
+Le pont Linux fournit maintenant l'équivalent de l'inspection Windows, sans ouverture
+de `can0` ni pilote constructeur :
+
+```sh
+./camarodiag-native --inspect-j1979-mode09-availability 0920 492080000001 rapport.json
+```
+
+Les octets sont des exemples synthétiques. L'outil contrôle l'écho de page,
+les quatre octets du masque et les débordements, conserve la trame d'entrée,
+et écrit un nouveau JSON non écrasant. `physical_vehicle_verified=false` ; aucun
+service d'écriture ou droit ECU n'est déduit. Le même schéma d'export
+`camarodiag-j1979-mode09-availability-offline-v1` est utilisé côté Windows.

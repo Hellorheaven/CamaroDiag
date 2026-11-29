@@ -156,5 +156,11 @@ Use each option with the exact arguments described above. --help must be alone:
 mixing it with a programming command fails without contacting hardware.
 Raw UDS, flash and EEPROM operations are NOT enabled by this help.
 A simulated pass does not qualify the device on a real ECU.
-Linux x64/ARM64 bridge and matching CLI remain planned in issue #115.</value></data>
+Linux x64/ARM64 bridge and matching CLI remain planned in issue #115.SAE J1979 Mode 09 availability:
+  --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000 [--output-json NEW.json]
+    Read-only physical ECU ISO-TP page discovery; TX/RX reported, no hardware qualification inferred.
+  --inspect-j1979-mode09-availability 0920 492080000001 NEW.json
+    Offline Mode 09 bitmap inspection; no adapter is opened, no ECU origin inferred.
+
+</value></data>
 </root>
