@@ -13,11 +13,11 @@ object Esp32FirstInstallTest {
         val security=ByteArray(32).apply{this[0]=1;this[1]=0x14;this[2]=24;this[20]=9;this[24]=3}
         val wire=Esp32S3RomProbe.slip(security)
         val decoder=Esp32S3RomProbe.Decoder()
-        val decoded=wire.mapNotNull{decoder.feed(it.toInt() and 255)}.single()
+        val decoded=wire.asIterable().mapNotNull{decoder.feed(it.toInt() and 255)}.single()
         check(Esp32S3RomProbe.securityInfo(decoded).ecoVersion==3L)
         val escape=byteArrayOf(0xc0.toByte(),0xdb.toByte(),1)
         val d=Esp32S3RomProbe.Decoder()
-        check(Esp32S3RomProbe.slip(escape).mapNotNull{d.feed(it.toInt() and 255)}.single().contentEquals(escape))
+        check(Esp32S3RomProbe.slip(escape).asIterable().mapNotNull{d.feed(it.toInt() and 255)}.single().contentEquals(escape))
         reject{Esp32S3RomProbe.request(2)}
         reject{Esp32S3RomProbe.securityInfo(security.copyOf().apply{this[20]=5})}
         reject{Esp32S3RomProbe.securityInfo(security.copyOf().apply{this[28]=1})}
