@@ -142,6 +142,19 @@ internal object J1979Mode09PortableReview {
         return ecu < 0xF0 && rx == (0x18DAF100 or ecu)
     }
 
+    internal fun validAdapterScope(source: String, adapter: String, baud: Long, tx: Long): Boolean {
+        if (adapter.isBlank() || adapter.length > 256) return false
+        if (source == "SOCKETCAN_PHYSICAL_LINK")
+            return Regex("SocketCAN:[A-Za-z0-9_.-]{1,15}").matches(adapter)
+        if (source == "ELM327_PHYSICAL_CAN_LINK" && adapter.startsWith("ELM327:profile=")) {
+            val profile = adapter.removePrefix("ELM327:profile=")
+            if (profile !in setOf("6", "7", "8", "9")) return false
+            return baud == (if (profile == "6" || profile == "7") 500000L else 250000L) &&
+                (tx > 0x7FF) == (profile == "7" || profile == "9")
+        }
+        return source == "J2534_PHYSICAL_CAN_LINK" || source == "ELM327_PHYSICAL_CAN_LINK"
+    }
+
     private fun requireFalse(objectValue: JSONObject, key: String) {
         require(objectValue.get(key) === java.lang.Boolean.FALSE) {
             "Evidence cannot claim vehicle verification, ECU identity or write privileges"
@@ -178,6 +191,7 @@ internal object J1979Mode09PortableReview {
                 source == "ELM327_PHYSICAL_CAN_LINK") {
                 "Unrecognized acquisition source"
             }
+            require(root.get("adapter") is String)
             val adapter = root.getString("adapter")
             require(adapter.isNotBlank() && adapter.length <= 256)
             val baud = integer(root, "requested_baud")
@@ -187,6 +201,7 @@ internal object J1979Mode09PortableReview {
             require(physicalPair(tx, rx)) {
                 "The recorded response ID does not belong to the selected physical ECU"
             }
+            require(validAdapterScope(source, adapter, baud, tx)) { "Adapter scope disagrees with CAN evidence" }
             require(root.get("vin_observed") === JSONObject.NULL)
             for (name in listOf("physical_vehicle_verified", "ecu_identity_verified",
                 "permits_programming", "writes_executed"))
@@ -213,7 +228,7 @@ internal object J1979Mode09PortableReview {
                 require(index + 1 == pageCount || page.hasNextPage) {
                     "A support-page continuation was not advertised by the ECU"
                 }
-                require(index + 1 != pageCount || !page.hasNextPage || index == 7) {
+                require(index + 1 != pageCount || !page.hasNextPage) {
                     "A requested support-page continuation was omitted"
                 }
                 rebuilt.addAll(page.supportedInfoTypes)

@@ -83,7 +83,7 @@ internal object J1979Mode09CanEvidenceExport {
             if (page.baseInfoType != index * 32 ||
                 page.requestHex != "%02X%02X".format(java.util.Locale.ROOT, 9, index * 32) ||
                 (index + 1 < pages.size && !page.hasNextPage) ||
-                (index == pages.lastIndex && page.hasNextPage && index < 7))
+                (index == pages.lastIndex && page.hasNextPage))
                 return null
             exchanges.put(JSONObject()
                 .put("page_base", page.baseInfoType)

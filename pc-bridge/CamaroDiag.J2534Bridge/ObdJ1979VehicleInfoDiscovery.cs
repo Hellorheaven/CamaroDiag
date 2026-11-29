@@ -85,8 +85,6 @@ internal static class ObdJ1979VehicleInfoDiscovery
         }
 
         token.ThrowIfCancellationRequested();
-        return new Discovery(Array.AsReadOnly(pages.ToArray()),
-            Array.AsReadOnly(types.ToArray()),
-                    Array.AsReadOnly(exchanges.ToArray()));
+        throw new InvalidDataException("Mode 09 support-page chain exceeds its address space.");
     }
 }

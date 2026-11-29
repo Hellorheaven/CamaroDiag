@@ -288,5 +288,5 @@ test-j1979-mode06-review: build/test_j1979_mode06_review.o build/j1979_mode06_re
 test-j1979-mode06-physical: build/test_j1979_mode06_physical.o build/j1979_mode06_physical.o build/j1979_monitor_scaling.o build/native_json.o build/j1979_policy.o
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
-test-j1979-mode09-physical: build/test_j1979_mode09_physical.o build/j1979_mode09_physical.o build/j1979_mode09_availability.o
+test-j1979-mode09-physical: build/test_j1979_mode09_physical.o build/j1979_mode09_physical.o build/j1979_mode09_availability.o build/native_evidence_io.o
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@

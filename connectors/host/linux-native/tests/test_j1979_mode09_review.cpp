@@ -47,7 +47,14 @@ int main(){
     Review elmProof;
     assert(replay_can_report(elm,elmProof));
     assert(elmProof.pages==2&&elmProof.supported==r.supported);
-    const auto socket=replace(input,"J2534_PHYSICAL_CAN_LINK","SOCKETCAN_PHYSICAL_LINK");
+    const auto wrongSocket=replace(input,"J2534_PHYSICAL_CAN_LINK","SOCKETCAN_PHYSICAL_LINK");
+    reject(wrongSocket);
+    const auto socket=replace(wrongSocket,"SIMULATED_J2534","SocketCAN:can0");
+    const auto fixedElm=replace(elm,"SIMULATED_J2534","ELM327:profile=6");
+    assert(replay_can_report(fixedElm,elmProof));
+    reject(replace(fixedElm,"profile=6","profile=7"));
+    reject(replace(fixedElm,"profile=6","profile=8"));
+    reject(replace(fixedElm,"profile=6","profile=06"));
     Review socketProof;
     assert(replay_can_report(socket,socketProof));
     assert(socketProof.pages==2&&socketProof.supported==r.supported);

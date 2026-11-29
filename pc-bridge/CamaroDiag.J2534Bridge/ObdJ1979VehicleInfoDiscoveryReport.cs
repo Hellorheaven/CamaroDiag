@@ -61,7 +61,7 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
             if (verified.HasNextPage != page.HasNextPage ||
                 !verified.InfoTypes.SequenceEqual(page.InfoTypes) ||
                 (i + 1 < discovery.Pages.Count && !page.HasNextPage) ||
-                (i + 1 == discovery.Pages.Count && page.HasNextPage && i < 7))
+                (i + 1 == discovery.Pages.Count && page.HasNextPage))
                 throw new InvalidDataException("Mode 09 reported page and raw evidence disagree.");
             observed.AddRange(verified.InfoTypes);
         }

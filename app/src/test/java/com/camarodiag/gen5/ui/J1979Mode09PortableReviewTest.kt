@@ -62,6 +62,7 @@ class J1979Mode09PortableReviewTest {
 
     @Test fun linuxSocketCanReportUsesSamePortableSchema() {
         val socket = changed("J2534_PHYSICAL_CAN_LINK", "SOCKETCAN_PHYSICAL_LINK")
+            .replace("SIMULATED_J2534", "SocketCAN:can0")
         val review = J1979Mode09PortableReview.review(socket.toByteArray())
         assertEquals("SOCKETCAN_PHYSICAL_LINK", review.source)
         assertEquals(listOf(1,32,33), review.supportedInfoTypes)
@@ -71,6 +72,18 @@ class J1979Mode09PortableReviewTest {
         val extended = changed("\"ecu_tx_can_id\":2016", "\"ecu_tx_can_id\":416944369")
             .replace("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":417001744")
         assertEquals(2,J1979Mode09PortableReview.review(extended.toByteArray()).pageCount)
+    }
+
+    @Test fun rejectsInconsistentAdapterScope() {
+        val socket = changed("J2534_PHYSICAL_CAN_LINK", "SOCKETCAN_PHYSICAL_LINK")
+        reject(socket)
+        reject(socket.replace("SIMULATED_J2534", "SocketCAN:../can0"))
+        val elm = changed("J2534_PHYSICAL_CAN_LINK", "ELM327_PHYSICAL_CAN_LINK")
+            .replace("SIMULATED_J2534", "ELM327:profile=6")
+        assertEquals(2, J1979Mode09PortableReview.review(elm.toByteArray()).pageCount)
+        reject(elm.replace("profile=6", "profile=7"))
+        reject(elm.replace("profile=6", "profile=8"))
+        reject(elm.replace("profile=6", "profile=06"))
     }
 
     @Test fun rejectsMalformedPhysicalAddressPairAndUnqualifiedClaims() {

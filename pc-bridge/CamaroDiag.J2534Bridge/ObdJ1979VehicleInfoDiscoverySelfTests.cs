@@ -258,6 +258,23 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             System.Text.Json.JsonDocument.Parse(elmReview).RootElement
                 .GetProperty("result").GetString() == "CONSISTENT_OFFLINE",
             "Windows verifies portable Android ECU-local ELM327 Mode 09 evidence.");
+        var scopedElm = elmEvidence.Replace("SIMULATED_VCI", "ELM327:profile=6", StringComparison.Ordinal);
+        Check(ObdJ1979Mode09EvidenceReview.Review(System.Text.Encoding.UTF8.GetBytes(scopedElm)).Length > 100,
+            "Fixed ELM profile is consistent with 11-bit 500 kbit/s CAN.");
+        foreach (var profile in new[] { "7", "8", "06", "10" })
+            Reject<InvalidDataException>(() => ObdJ1979Mode09EvidenceReview.Review(
+                System.Text.Encoding.UTF8.GetBytes(scopedElm.Replace("profile=6", "profile=" + profile,
+                    StringComparison.Ordinal))), "Inconsistent ELM profile rejected.");
+        var socketEvidence = System.Text.Encoding.UTF8.GetString(evidence)
+            .Replace("J2534_PHYSICAL_CAN_LINK", "SOCKETCAN_PHYSICAL_LINK", StringComparison.Ordinal);
+        Reject<InvalidDataException>(() => ObdJ1979Mode09EvidenceReview.Review(
+            System.Text.Encoding.UTF8.GetBytes(socketEvidence)), "SocketCAN interface label required.");
+        Check(ObdJ1979Mode09EvidenceReview.Review(System.Text.Encoding.UTF8.GetBytes(
+            socketEvidence.Replace("SIMULATED_VCI", "SocketCAN:can0", StringComparison.Ordinal))).Length > 100,
+            "Linux SocketCAN evidence remains interoperable.");
+        Reject<InvalidDataException>(() => ObdJ1979Mode09EvidenceReview.Review(
+            System.Text.Encoding.UTF8.GetBytes(elmEvidence.Replace("\"page_base\":0",
+                "\"extra\":0,\"page_base\":0", StringComparison.Ordinal))), "Unknown exchange property rejected.");
         var reviewed = ObdJ1979Mode09EvidenceReview.Review(evidence);
         using (var document = System.Text.Json.JsonDocument.Parse(reviewed))
         {

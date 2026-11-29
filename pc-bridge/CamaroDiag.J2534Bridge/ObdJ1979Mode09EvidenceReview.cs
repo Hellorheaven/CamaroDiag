@@ -94,6 +94,20 @@ internal static class ObdJ1979Mode09EvidenceReview
                 string.IsNullOrWhiteSpace(adapter) || adapter.Length > 256)
                 throw Invalid("ECU CAN address, adapter, or bitrate");
 
+            var sourceKind = root.GetProperty("source").GetString();
+            if (sourceKind == "SOCKETCAN_PHYSICAL_LINK" &&
+                !System.Text.RegularExpressions.Regex.IsMatch(adapter, @"\ASocketCAN:[A-Za-z0-9_.-]{1,15}\z"))
+                throw Invalid("SocketCAN adapter scope");
+            if (sourceKind == "ELM327_PHYSICAL_CAN_LINK" &&
+                adapter.StartsWith("ELM327:profile=", StringComparison.Ordinal))
+            {
+                var profile = adapter["ELM327:profile=".Length..];
+                if (profile is not ("6" or "7" or "8" or "9") ||
+                    baud != (profile is "6" or "7" ? 500000u : 250000u) ||
+                    (tx > 0x7FF) != (profile is "7" or "9"))
+                    throw Invalid("ELM fixed profile disagrees with CAN scope");
+            }
+
             var exchanges = root.GetProperty("exchanges");
             var listed = root.GetProperty("supported_info_types");
             var count = root.GetProperty("page_count").GetInt32();
@@ -108,6 +122,7 @@ internal static class ObdJ1979Mode09EvidenceReview
             for (var i = 0; i < count; i++)
             {
                 var entry = exchanges[i];
+                RequireExactly(entry, "page_base", "request_hex", "response_hex");
                 var baseInfoType = checked((byte)(i * 0x20));
                 var request = ObdJ1979VehicleInfo.BuildSupportedPageRequest(baseInfoType);
                 if (entry.GetProperty("page_base").GetInt32() != baseInfoType ||
@@ -125,7 +140,7 @@ internal static class ObdJ1979Mode09EvidenceReview
 
                 var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
                 if (i + 1 < count && !page.HasNextPage ||
-                    i + 1 == count && page.HasNextPage && i < 7)
+                    i + 1 == count && page.HasNextPage)
                     throw Invalid("truncated or surplus continuation page");
                 reconstructed.AddRange(page.InfoTypes);
             }
