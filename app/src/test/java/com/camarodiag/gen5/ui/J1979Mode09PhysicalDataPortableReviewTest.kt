@@ -6,7 +6,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class J1979Mode09PhysicalDataPortableReviewTest {
-    private val vin="1G1FA1RXXR0123456"
+    // Include a VIN byte with an A-F hex digit so lowercase corruption actually changes the wire.
+    private val vin="1G1FA1RZXR0123456"
     private val vinReply="490201"+vin.toByteArray(Charsets.US_ASCII)
         .joinToString("") { "%02X".format(it.toInt() and 255) }
     private fun support():JSONObject=JSONObject()
@@ -101,7 +102,9 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         reject(evidence().put("info_type",4))
         reject(evidence().put("values",JSONArray(listOf("INVENTED"))))
         reject(evidence().put("response_hex","490201"))
-        reject(evidence().put("response_hex",vinReply.lowercase()))
+        val lowercaseReply = vinReply.lowercase(java.util.Locale.ROOT)
+        assertNotEquals(vinReply, lowercaseReply)
+        reject(evidence().put("response_hex",lowercaseReply))
         reject(evidence().put("ecu_rx_can_id",2025))
         reject(evidence().put("requested_baud",250000))
         reject(evidence().put("source","SOCKETCAN_PHYSICAL_LINK"))
