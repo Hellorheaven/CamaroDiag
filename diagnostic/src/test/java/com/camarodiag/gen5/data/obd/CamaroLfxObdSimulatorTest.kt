@@ -69,7 +69,19 @@ class CamaroLfxObdSimulatorTest {
             it.pid == 0x0C && it.value == "750.00" && it.responder == "7E8"
         })
         assertTrue(report.liveData.any { it.pid == 0x22 && it.value == "79.00" })
-        assertTrue(report.liveData.any { it.pid == 0x24 && it.name.contains("Bank 1 sensor 1") })
+        // PID 24 provides two independent values for the ordinal sensor.
+        // Neither the PID nor its raw values establish a bank assignment.
+        val wideband = report.liveData.filter { it.pid == 0x24 }
+        assertEquals(setOf("wideband-o2-sensor-1-equivalence-ratio", "wideband-o2-sensor-1-voltage"),
+            wideband.map { it.name }.toSet())
+        assertEquals(2, wideband.size)
+        assertTrue(wideband.all { it.responder == "7E8" && it.raw == listOf(0x80, 0, 0x40, 0) })
+        val ratio = wideband.single { it.name.endsWith("equivalence-ratio") }
+        val voltage = wideband.single { it.name.endsWith("voltage") }
+        assertEquals("ratio", ratio.unit)
+        assertEquals("V", voltage.unit)
+        assertEquals(1.0, ratio.value.toDouble(), 0.000001)
+        assertEquals(2.0, voltage.value.toDouble(), 0.000001)
         assertEquals("P0171", report.freezeFrameDtc?.code)
         assertEquals(listOf(0x0B, 0xB8), report.freezeFrame[0x0C])
         assertEquals(listOf(0x7F), report.freezeFrame[0x05])

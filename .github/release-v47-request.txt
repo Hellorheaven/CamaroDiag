@@ -8,3 +8,6 @@ retry: 2; resolve duplicate Android USB readiness resource in both locales
 previous-run: 46293799595
 retry: 3; canonical Kotlin packages for legacy reads and status tests; nested type constructors and coroutine cancellation import
 previous-run: 46294033681
+
+retry: 4; align synthetic LFX regression with ordinal wideband oxygen sensor fields and verify ratio, voltage, responder, raw bytes
+previous-run: 46294556468
