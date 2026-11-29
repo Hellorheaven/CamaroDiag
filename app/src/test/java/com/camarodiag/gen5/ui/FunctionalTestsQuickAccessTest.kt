@@ -24,6 +24,16 @@ class FunctionalTestsQuickAccessTest {
             Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
 
+    @Test fun individualReadTestsAppearBeforeExpertSettings() {
+        val direct = source.indexOf("onClick = { onRunProtocol(protocol, null) }")
+        val expert = source.indexOf("if (showDetailedTests) {")
+        assertTrue(direct >= 0 && direct < expert)
+        assertTrue(source.contains("it.implemented && it.isJ1979Recipe"))
+        assertTrue(source.contains("protocol.expectedLegacyElmProtocol == liveProtocol"))
+        assertTrue(source.contains("if (showOfflineEvidence) {"))
+        assertTrue(source.contains("if (showPhysicalDetails) {"))
+    }
+
     @Test fun allVehicleMutationsKeepTheirIndividualConsentFlows() {
         assertTrue(source.contains("EcuWriteConsentFlow.approvalForContext"))
         assertTrue(source.contains("onRunClear(it, epoch, profile)"))

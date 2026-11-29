@@ -1415,4 +1415,10 @@
     <string name="firmware_update_bench_download">Download and verify bench image (no flashing)</string>
     <string name="firmware_update_bench_verified">Bench image downloaded. Size and SHA-256 verified; vendor signature and board authentication are NOT verified. Flash remains unavailable.</string>
     <string name="firmware_update_bench_error">The firmware could not be checked or verified; nothing will be flashed.</string>
+    <string name="functional_quick_individual">Individual tests</string>
+    <string name="functional_quick_individual_hint">Run a read-only protocol test directly. Unavailable legacy routes remain disabled. DoIP needs its connection settings.</string>
+    <string name="functional_show_evidence">Offline evidence and verification</string>
+    <string name="functional_hide_evidence">Hide offline verification</string>
+    <string name="functional_show_mutations">Separate write tests</string>
+    <string name="functional_hide_mutations">Hide write tests</string>
 </resources>

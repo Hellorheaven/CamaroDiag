@@ -86,6 +86,8 @@ fun FunctionalTestsScreen(
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
     var showDetailedTests by remember { mutableStateOf(false) }
+    var showOfflineEvidence by remember { mutableStateOf(false) }
+    var showPhysicalDetails by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("") }
     var tester by remember { mutableStateOf("") }
     var ecu by remember { mutableStateOf("") }
@@ -105,6 +107,7 @@ fun FunctionalTestsScreen(
     var legacyStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
     LaunchedEffect(vehicle, connectionGeneration, legacyAvailableProtocol, selected) {
         legacyPending = null
+        showPhysicalDetails = false
         legacyProfileConfirmed = false
         engineSource = ""
         readSource = ""
@@ -222,6 +225,26 @@ fun FunctionalTestsScreen(
                         }
                     }
                 }
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.functional_quick_individual), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.functional_quick_individual_hint), style = MaterialTheme.typography.bodySmall)
+                        for (protocol in FunctionalProtocol.entries.filter { it.implemented && it.isJ1979Recipe }) {
+                            val compatible = protocol.expectedLegacyElmProtocol == null ||
+                                protocol.expectedLegacyElmProtocol == liveProtocol
+                            OutlinedButton(
+                                onClick = { onRunProtocol(protocol, null) },
+                                enabled = !state.running && compatible,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(protocol.title) }
+                        }
+                        OutlinedButton(
+                            onClick = { selected = FunctionalProtocol.DOIP; showDetailedTests = true },
+                            enabled = !state.running,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(FunctionalProtocol.DOIP.title) }
+                    }
+                }
                 OutlinedButton(
                     onClick = { showDetailedTests = !showDetailedTests },
                     modifier = Modifier.fillMaxWidth()
@@ -290,6 +313,10 @@ fun FunctionalTestsScreen(
                 if (selected == FunctionalProtocol.J1979) {
                     J1979NetworkPanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunNetwork)
                     J1979LivePanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunLive,onExportLiveCsv)
+                    OutlinedButton(onClick = { showOfflineEvidence = !showOfflineEvidence }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(if (showOfflineEvidence) R.string.functional_hide_evidence else R.string.functional_show_evidence))
+                    }
+                    if (showOfflineEvidence) {
                     J1979CataloguePanel(!state.running,vehicle,connectionGeneration,onProjectCatalogue,onVerifyCatalogue)
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativePrefix)
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeLiveComplete,liveComplete=true)
@@ -305,8 +332,13 @@ fun FunctionalTestsScreen(
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeMaintenancePrefix,maintenance=true,interrupted=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,{ a,b,g,v -> onVerifyNativeMaintenance(a,b,g,v,false) },maintenance=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,{ a,b,g,v -> onVerifyNativeMaintenance(a,b,g,v,true) },maintenance=true,interrupted=true)
+                    }
                     J1979FreezePanel(liveProtocol?.takeIf { it in 1..9 },state,vehicle,connectionGeneration,onRunFreeze)
                     NativeUsbFunctionalPanel(nativeUsbEnabled && !state.running, connectionGeneration, vehicle, onRunNativeUsb,onRunFreeze=onRunNativeFreeze,onRunLive=onRunNativeLive,onRunMaintenance=onRunNativeMaintenance)
+                    OutlinedButton(onClick = { showPhysicalDetails = !showPhysicalDetails }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(if (showPhysicalDetails) R.string.functional_hide_mutations else R.string.functional_show_mutations))
+                    }
+                    if (showPhysicalDetails) {
                     Text(stringResource(R.string.functional_evap_scope), style = MaterialTheme.typography.bodySmall)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(evapConfirmedProfile, { evapConfirmedProfile = it },
@@ -330,6 +362,7 @@ fun FunctionalTestsScreen(
                         vehicle.vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")),
                         modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.functional_clear_run))
+                    }
                     }
                 }
                 if (legacyProtocol != null) {

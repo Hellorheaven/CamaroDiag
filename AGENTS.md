@@ -6,6 +6,15 @@
 - Firebase Auth sert uniquement à identifier les utilisateurs et à vérifier leurs droits existants dans les applications. Afficher et autoriser la consultation/le téléchargement Debug dans À propos uniquement aux propriétaires (`owner_functional_tests === true`). Les téléchargements restent des artefacts GitHub, avec leurs propres conditions d'accès. Ne pas modifier le canal Release public.
 - Cette clarification ne modifie pas les exigences distinctes de sécurité du premier flash ESP32-S3 déjà consignées ci-dessous.
 
+## Refonte ergonomique obligatoire avant V48 — confirmation propriétaire du 30/11/2026 (prioritaire)
+
+- Terminer les écrans de tests : parcours simple, Tout lancer pour les tests compatibles non mutateurs, lancement individuel visible, paramètres experts uniquement si nécessaires, résultats lisibles et export des preuves. Conserver les contrôles de compatibilité et les confirmations individuelles d'écriture.
+- Refaire la cartographie ECU ; conserver la compatibilité et la sécurité des opérations.
+- Écran CAN : écoute/capture réelle et envoi direct sur transport compatible, avec protections existantes. Un historique OBD n'est pas une écoute brute.
+- Menus organisés par tâche, Licence et À propos en bas. Moderniser le Guide selon les fonctions et connecteurs réellement pris en charge.
+- Finaliser les mises à jour APK, Debug et ESP32-S3. Artefacts GitHub exclusivement, Firebase pour les droits existants. Premier flash et mise à jour du connecteur uniquement USB-C sur Android, Windows et Linux, sans ECU.
+- Tous ces critères s'ajoutent aux corrections V48 déjà consignées et doivent être réalisés et validés avant publication. Garder PR #117 ouverte.
+
 ## Priorité livraison V48 — décision propriétaire du 29/11/2026 à 23h37 (prioritaire)
 
 - La V47 est publiée. Le propriétaire demande explicitement la livraison de l'APK Release intermédiaire v2.0.48 **après les corrections demandées, mais avant la fin de la PR #117**. Ne pas attendre la clôture intégrale de J1979 ou de la PR pour publier cette version ; ne pas fusionner ni fermer la PR. Cette demande constitue l'autorisation de dérogation pour l'APK V48, sous réserve des contrôles pertinents.
