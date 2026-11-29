@@ -1,0 +1,48 @@
+name: V48 native connector firmware targeted tests
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/v48-firmware-native-tests.yml'
+      - '.github/v48-firmware-native-checkpoint.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-firmware-codecs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: C++20 Linux host and firmware endpoint integration
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_connector_firmware_update.cpp -lcrypto -o /tmp/cdu-host
+          /tmp/cdu-host
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Kotlin firmware transfer fixtures
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/cdu-kotlin.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/test/java/com/camarodiag/connectors/ConnectorFirmwareUpdateTest.kt
+          java -ea -cp /tmp/cdu-kotlin.jar com.camarodiag.connectors.ConnectorFirmwareUpdateTest
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: C# firmware and Windows artifact policy fixtures
+        run: |
+          set -euo pipefail
+          dotnet new console -o /tmp/cdu-csharp --framework net8.0 --no-restore
+          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs /tmp/cdu-csharp/
+          cp pc-bridge/CamaroDiag.J2534Bridge/WindowsDebugCatalog*.cs /tmp/cdu-csharp/
+          cp pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs /tmp/cdu-csharp/
+          cat > /tmp/cdu-csharp/Program.cs <<'EOF'
+          CamaroDiagConnectors.Windows.ConnectorFirmwareUpdateSelfTests.Run();
+          CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
+          EOF
+          dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true

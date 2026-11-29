@@ -59,6 +59,7 @@ internal static class SelfTests
     }
     internal static int Run()
     {
+        ConnectorFirmwareUpdateSelfTests.Run();
         ConnectorTlsReferenceSelfTests.Run();
         J1979UsbSelfTests.Run();
         J1979FreezeNativeSelfTests.Run();
