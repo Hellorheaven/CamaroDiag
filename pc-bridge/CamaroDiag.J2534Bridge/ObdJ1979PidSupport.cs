@@ -16,6 +16,10 @@ internal static class ObdJ1979PidSupport
         byte freezeFrameNumber = 0)
     {
         ValidatePage(mode, pageBase);
+        if (mode == 0x01 && freezeFrameNumber != 0)
+            throw new ArgumentException(
+                "Mode 01 PID availability does not accept a freeze-frame selector.",
+                nameof(freezeFrameNumber));
         return mode == 0x02 ?
             ObdJ1979Transaction.Request(mode, [pageBase, freezeFrameNumber]) :
             ObdJ1979Transaction.Request(mode, [pageBase]);
