@@ -80,6 +80,18 @@ int main(){
     assert(!accepts(fixture(4,500000,ARPHRD_CAN,true,false)));
     assert(!accepts(fixture(4,500000,ARPHRD_CAN,true,true,false)));
     assert(!accepts(valid,0,500000));
+    assert(!accepts(valid,4,0));
+    // A syntactically valid CAN message with a contradictory repeated
+    // bitrate entry is never accepted as authoritative.
+    auto duplicate_speed=valid;
+    auto mismatch=fixture(4,250000);
+    append(duplicate_speed,mismatch);
+    assert(!accepts(duplicate_speed));
+    // Cut a nested CAN timing attribute or corrupt its announced size.
+    for(std::size_t n=0;n<valid.size();++n){
+        Bytes prefix(valid.begin(),valid.begin()+n);
+        assert(!accepts(prefix));
+    }
     assert(!accepts(valid,4,125000));
     auto wrong_sequence=valid;
     nlmsghdr h{};

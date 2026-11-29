@@ -143,8 +143,11 @@ bool matches_configured_bitrate(std::string_view interface,
     unsigned expected_baud) noexcept {
     if(!interface_name(interface) ||
         (expected_baud!=250000 && expected_baud!=500000))return false;
-    const auto owned_name=std::string(interface);
-    const auto index=if_nametoindex(owned_name.c_str());
+    // No allocation in a noexcept preflight. A failed local environment
+    // inspection must reject the diagnostic exchange, never terminate it.
+    char owned_name[IF_NAMESIZE]{};
+    std::memcpy(owned_name,interface.data(),interface.size());
+    const auto index=if_nametoindex(owned_name);
     if(!index)return false;
     Fd socket{::socket(AF_NETLINK,SOCK_RAW|SOCK_CLOEXEC,NETLINK_ROUTE)};
     if(socket.get()<0)return false;
@@ -170,17 +173,22 @@ bool matches_configured_bitrate(std::string_view interface,
     pollfd readable{};
     readable.fd=socket.get();
     readable.events=POLLIN;
-    int polled;
-    do {
-        polled=::poll(&readable,1,static_cast<int>(max_timeout_ms));
-    } while(polled<0&&errno==EINTR);
+    // Even repeated EINTR must fail closed; never loop indefinitely while
+    // the operator is cancelling a physical diagnostic transaction.
+    const int polled=::poll(&readable,1,static_cast<int>(max_timeout_ms));
     if(polled!=1 || !(readable.revents&POLLIN) ||
         (readable.revents&(POLLERR|POLLHUP|POLLNVAL)))return false;
     alignas(nlmsghdr) std::array<std::byte,8192> buffer{};
-    const auto n=::recv(socket.get(),buffer.data(),buffer.size(),
-        MSG_DONTWAIT|MSG_TRUNC);
-    if(n<=0||static_cast<std::size_t>(n)>buffer.size())return false;
-    if(if_nametoindex(owned_name.c_str())!=index)return false;
+    sockaddr_nl sender{};
+    socklen_t sender_size=sizeof(sender);
+    const auto n=::recvfrom(socket.get(),buffer.data(),buffer.size(),
+        MSG_DONTWAIT|MSG_TRUNC,reinterpret_cast<sockaddr*>(&sender),&sender_size);
+    // Only the kernel (port ID zero) may attest the interface bit timing.
+    // A userspace-injected netlink datagram must never qualify ECU evidence.
+    if(n<=0||static_cast<std::size_t>(n)>buffer.size()||
+        sender_size<sizeof(sockaddr_nl)||sender.nl_family!=AF_NETLINK||
+        sender.nl_pid!=0)return false;
+    if(if_nametoindex(owned_name)!=index)return false;
     return matches_link_message({buffer.data(),
         static_cast<std::size_t>(n)},index,expected_baud);
 }

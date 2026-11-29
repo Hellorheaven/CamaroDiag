@@ -121,6 +121,10 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 std::vector<std::uint8_t>& reply,unsigned timeout)->int{
             std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD+1> buffer{};
             std::size_t size=buffer.size();
+            // Revalidate immediately before each Mode 09 TX; the operator's
+            // earlier preflight is not a permanent interface-speed guarantee.
+            if(!cd::j1979::socketcan::matches_configured_bitrate(
+                o.interface,o.baud))return -1;
             const int status=j1979_isotp_exchange(&link.value,request.data(),request.size(),
                 buffer.data(),&size,timeout);
             if(status==0&&size<=buffer.size())
