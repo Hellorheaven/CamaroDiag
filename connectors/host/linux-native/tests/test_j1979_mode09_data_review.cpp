@@ -44,6 +44,25 @@ int main(){
         std::string::npos);
     assert(proof.find("\"authenticity_verified\":false")!=
         std::string::npos);
+    // Replay the complete physical IPT record, not a made-up monitor verdict.
+    Page sparkPage{};
+    assert(decode("0900","490001000000",sparkPage));
+    Capture sparkCapture{};
+    sparkCapture.pages.push_back(sparkPage);
+    sparkCapture.supported.push_back(8);
+    DataRecord sparkData{};
+    const auto sparkRaw=std::string("490810")+std::string(64,'0');
+    assert(decode_data("0908",sparkRaw,sparkData));
+    const auto sparkEvidence=socket_data_report(
+        {sparkCapture,sparkData},0x7e0,0x7e8,500000,"can0");
+    DataReview sparkReview{};
+    assert(replay_physical_data(sparkEvidence,sparkReview));
+    assert(sparkReview.info_type==8&&sparkReview.values.size()==9&&
+        sparkReview.values.front()=="general_denominator=0");
+    reject(mutate(sparkEvidence,"general_denominator=0",
+        "general_denominator=1"));
+    reject(mutate(sparkEvidence,"\"info_type\":8",
+        "\"info_type\":9"));
     reject(mutate(evidence,"\"request_hex\":\"0906\"",
         "\"request_hex\":\"0904\""));
     reject(mutate(evidence,"\"response_hex\":\"49060101234567\"",

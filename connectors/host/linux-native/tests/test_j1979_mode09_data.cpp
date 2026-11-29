@@ -58,7 +58,7 @@ int main(){
     const auto diesel_rx=reply(11,std::string(36,'\0'),18);
     assert(decode_data("090B",diesel_rx,item)&&item.values.size()==10&&
         item.values.back()=="fuel-system=0/0");
-    const auto record13=reply(13,std::string(3,'\0')+"MODULE-BUILD-01");
+    const auto record13=reply(13,std::string(2,'\0')+"MODULE-BUILD-01");
     assert(decode_data("090D",record13,item)&&item.values.size()==1&&
         item.values[0]=="MODULE-BUILD-01");
     const auto record15=reply(15,"ABCDEFGHIJKLMNOPQ");

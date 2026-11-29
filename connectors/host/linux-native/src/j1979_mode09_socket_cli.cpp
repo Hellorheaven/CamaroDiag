@@ -71,7 +71,7 @@ bool parse(int argc,char** argv,Options& o){
         else if(option=="--timeout-ms"&&!has_budget&&number(value,v,10)){
             o.budget=v;has_budget=true;
         }else if(option=="--info-type"&&!has_info&&value.size()==2&&
-                 number(value,v,16)&&(v==2||v==4||v==6||v==10)){
+                 number(value,v,16)&&(v==2||v==4||v==6||v==8||v==10||v==11||v==13||v==15)){
             o.infoType=static_cast<std::uint8_t>(v);has_info=true;
         }else return false;
     }
@@ -95,7 +95,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
-                "[--info-type 02|04|06|0A] --confirm-physical-channel\n";return 2;
+                "[--info-type 02|04|06|08|0A|0B|0D|0F] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;

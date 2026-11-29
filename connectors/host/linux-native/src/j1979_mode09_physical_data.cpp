@@ -25,7 +25,8 @@ DataCapture discover_and_read_data(Exchange exchange,
     std::function<std::uint64_t()> clock,
     unsigned budget_ms,std::uint8_t info_type) {
     require(exchange&&current&&clock&&budget_ms>=100&&budget_ms<=30000&&
-        (info_type==2||info_type==4||info_type==6||info_type==10),
+        (info_type==2||info_type==4||info_type==6||info_type==8||
+         info_type==10||info_type==11||info_type==13||info_type==15),
         "Selected read-only Mode 09 data type, callbacks and budget required");
     const auto start=clock();
     require(start!=0,"Physical ECU clock unavailable");

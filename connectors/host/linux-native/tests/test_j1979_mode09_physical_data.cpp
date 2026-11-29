@@ -44,6 +44,30 @@ int main(){
     try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
+    // A 35-byte spark IPT record is accepted only after its own
+    // selected ECU has advertised InfoType 08, without a second ECU scan.
+    sends=0;tick=100;active=true;
+    auto ipt=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned timeout)->int{
+        assert(req.size()==2&&req[0]==9&&timeout>0&&timeout<=2500);
+        if(sends++==0){
+            assert(req[1]==0);
+            response={0x49,0,0x01,0,0,0};
+        }else{
+            assert(req[1]==8);
+            response=std::vector<std::uint8_t>(35);
+            response[0]=0x49;response[1]=8;response[2]=16;
+            response[4]=10;response[6]=20;response[8]=3;response[10]=6;
+        }
+        tick+=10;return 0;
+    };
+    auto tracking=discover_and_read_data(ipt,current,clock,1000,8);
+    assert(sends==2&&tracking.data.values.size()==9);
+    assert(tracking.data.values[2]=="catalyst-bank-1=3/6");
+    const auto tracking_json=socket_data_report(
+        tracking,0x7e0,0x7e8,500000,"can0");
+    assert(tracking_json.find("\"info_type\":8")!=std::string::npos);
+    assert(tracking_json.find("general_denominator=10")!=std::string::npos);
     sends=0;tick=100;failed=false;
     auto unsupported=[&](std::span<const std::uint8_t> req,
         std::vector<std::uint8_t>& response,unsigned)->int{
