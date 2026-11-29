@@ -46,6 +46,29 @@ internal object J1979NativePrefixFiles {
         return J1979DocumentedCatalogue.digestText(sha.digest())
     }
 
+    const val MAX_LIVE_PREFIX_REPORT=64*1024*1024
+
+    fun prepareLiveVerification(resolver:ContentResolver,capture:Uri,report:Uri,vin:String,
+        current:()->Unit):J1979ScalarVerification.Verified {
+        require(capture!=report&&capture.scheme=="content"&&report.scheme=="content")
+        val original=ByteArrayOutputStream()
+        val candidate=ByteArrayOutputStream()
+        read(resolver,capture,current,J1979LiveNativeReplay.MAX_CAPTURE) { b,n -> original.write(b,0,n) }
+        read(resolver,report,current,MAX_LIVE_PREFIX_REPORT) { b,n -> candidate.write(b,0,n) }
+        current()
+        val verified=J1979LivePrefixVerification.verify(original.toByteArray(),candidate.toByteArray(),vin)
+        revalidateLiveVerification(resolver,capture,report,verified.captureSha,verified.reportSha,current)
+        return verified
+    }
+
+    fun revalidateLiveVerification(resolver:ContentResolver,capture:Uri,report:Uri,
+        captureHash:String,reportHash:String,current:()->Unit) {
+        require(capture!=report)
+        check(digest(resolver,capture,current)==captureHash) { "CL/1 original prefix changed" }
+        check(digest(resolver,report,current,MAX_LIVE_PREFIX_REPORT)==reportHash) { "CL/1 prefix report changed" }
+        current()
+    }
+
     fun prepareMaintenance(resolver: ContentResolver,uri: Uri,vin: String,current:()->Unit,prefix:Boolean=false): Prepared {
         require(J1979CatalogueProjection.validVin(vin))
         val raw=ByteArrayOutputStream()

@@ -7026,9 +7026,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         confirmedVehicle:VehicleProfile,prefix:Boolean) =
         verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,false,true,prefix)
 
+    fun verifyFunctionalNativeLivePrefix(capture:Uri,report:Uri,confirmedConnection:Long,confirmedVehicle:VehicleProfile) =
+        verifyFunctionalNativeEvidence(capture,report,confirmedConnection,confirmedVehicle,false,false,false,livePrefix=true)
+
     private fun verifyFunctionalNativeEvidence(capture:Uri,report:Uri,confirmedConnection:Long,
-        confirmedVehicle:VehicleProfile,raw:Boolean,maintenance:Boolean,prefix:Boolean,csv:Boolean=false) {
-        require(!(csv&&(raw||maintenance)))
+        confirmedVehicle:VehicleProfile,raw:Boolean,maintenance:Boolean,prefix:Boolean,csv:Boolean=false,livePrefix:Boolean=false) {
+        require(!(csv&&(raw||maintenance||livePrefix))&&!(livePrefix&&(raw||maintenance||prefix)))
         val account=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
         if(capture.scheme!="content"||report.scheme!="content"||capture==report||
@@ -7047,20 +7050,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val resolver=context.contentResolver
                     val job=currentCoroutineContext()[Job]
                     fun requireCurrent(){check(job?.isActive==true&&current())}
-                    val prepared=if(maintenance)J1979NativePrefixFiles.prepareMaintenanceVerification(
+                    val prepared=if(livePrefix)J1979NativePrefixFiles.prepareLiveVerification(
+                        resolver,capture,report,confirmedVehicle.vin,::requireCurrent)
+                    else if(maintenance)J1979NativePrefixFiles.prepareMaintenanceVerification(
                         resolver,capture,report,confirmedVehicle.vin,::requireCurrent,prefix)
                     else J1979NativePrefixFiles.prepareScalarVerification(
                         resolver,capture,report,confirmedVehicle.vin,::requireCurrent,raw,csv)
                     requireCurrent()
                     val saved=CamaroDiagExportStorage.write(context,
-                        (if(maintenance) {
+                        (if(livePrefix)"CamaroDiag_SAE-J1979_CL1_PREFIX_VERIFICATION_" else if(maintenance) {
                             if(prefix)"CamaroDiag_SAE-J1979_CM1_PREFIX_VERIFICATION_" else "CamaroDiag_SAE-J1979_CM1_VERIFICATION_"
                         } else if(raw)"CamaroDiag_SAE-J1979_CL1_RAW_CSV_VERIFICATION_" else if(csv)"CamaroDiag_SAE-J1979_CL1_SCALAR_CSV_VERIFICATION_" else "CamaroDiag_SAE-J1979_CL1_SCALAR_VERIFICATION_")+
                             System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
                             requireCurrent()
-                            if(maintenance)J1979NativePrefixFiles.revalidateMaintenanceVerification(resolver,
+                            if(livePrefix)J1979NativePrefixFiles.revalidateLiveVerification(resolver,
+                                capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent)
+                            else if(maintenance)J1979NativePrefixFiles.revalidateMaintenanceVerification(resolver,
                                 capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent)
                             else J1979NativePrefixFiles.revalidateScalarVerification(resolver,
                                 capture,report,prepared.captureSha,prepared.reportSha,::requireCurrent,raw,csv)
@@ -7070,13 +7077,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     saved to prepared.consistent
                 }
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
+                    if(livePrefix)R.string.j1979_live_prefix_verify_saved else if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
                         if(consistent)R.string.j1979_raw_csv_verify_saved else R.string.j1979_raw_csv_verify_mismatch
                     } else R.string.j1979_scalar_verify_saved)+"\n"+path
             }catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(maintenance)R.string.j1979_cm1_verify_rejected else if(raw)R.string.j1979_raw_csv_verify_rejected else R.string.j1979_scalar_verify_rejected)
+                    if(livePrefix)R.string.j1979_live_prefix_verify_rejected else if(maintenance)R.string.j1979_cm1_verify_rejected else if(raw)R.string.j1979_raw_csv_verify_rejected else R.string.j1979_scalar_verify_rejected)
             }
         }
     }

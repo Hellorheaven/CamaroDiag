@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_live_prefix_verify_title">Vérifier une acquisition CL/1 interrompue</string>
+    <string name="j1979_live_prefix_verify_report">JSON du préfixe CL/1 enregistré</string>
+    <string name="j1979_live_prefix_verify_run">Rejouer et exporter la preuve du préfixe</string>
+    <string name="j1979_live_prefix_verify_scope">Vérifie uniquement les enregistrements originaux complets. Une capture interrompue ne prouve ni la fin de la campagne ni la provenance physique.</string>
+    <string name="j1979_live_prefix_verify_saved">Rapport du préfixe vérifié. La capture reste incomplète.</string>
+    <string name="j1979_live_prefix_verify_rejected">Vérification refusée. Vérifiez la capture originale, le VIN et le rapport.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_live_prefix_verify_title">Verify interrupted CL/1 recording</string>
+    <string name="j1979_live_prefix_verify_report">Saved CL/1 prefix JSON</string>
+    <string name="j1979_live_prefix_verify_run">Replay and export prefix proof</string>
+    <string name="j1979_live_prefix_verify_scope">Checks complete original records only. Interrupted evidence never proves execution completion or physical provenance.</string>
+    <string name="j1979_live_prefix_verify_saved">Prefix report verified. Recording remains incomplete.</string>
+    <string name="j1979_live_prefix_verify_rejected">Prefix verification refused. Check original recording, VIN and report.</string>
+</resources>
