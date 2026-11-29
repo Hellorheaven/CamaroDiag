@@ -10,9 +10,11 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979VehicleInfoDiscovery
 {
+    internal sealed record Exchange(byte PageBase, string RequestHex, string ResponseHex);
     internal sealed record Discovery(
         IReadOnlyList<ObdJ1979VehicleInfo.SupportedPage> Pages,
-        IReadOnlyList<byte> SupportedInfoTypes);
+        IReadOnlyList<byte> SupportedInfoTypes,
+        IReadOnlyList<Exchange> Exchanges);
 
     internal static async Task<Discovery> DiscoverAsync(
         IsoTpCanFdSession.ICanLink link,
@@ -26,6 +28,7 @@ internal static class ObdJ1979VehicleInfoDiscovery
 
         var pages = new List<ObdJ1979VehicleInfo.SupportedPage>(8);
         var types = new List<byte>();
+        var exchanges = new List<Exchange>(8);
         var watch = Stopwatch.StartNew();
 
         for (var index = 0; index < 8; index++)
@@ -52,16 +55,22 @@ internal static class ObdJ1979VehicleInfoDiscovery
                 throw new TimeoutException("Mode 09 availability response arrived after deadline.");
 
             var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
+            // Preserve the exact application payloads, not a later reconstruction
+            // from decoded ECU capabilities. Strings are immutable snapshots.
+            exchanges.Add(new Exchange(page.BaseInfoType,
+                Convert.ToHexString(request), Convert.ToHexString(response)));
             pages.Add(page);
             types.AddRange(page.InfoTypes);
 
             if (!page.HasNextPage)
                 return new Discovery(Array.AsReadOnly(pages.ToArray()),
-                    Array.AsReadOnly(types.ToArray()));
+                    Array.AsReadOnly(types.ToArray()),
+                    Array.AsReadOnly(exchanges.ToArray()));
         }
 
         token.ThrowIfCancellationRequested();
         return new Discovery(Array.AsReadOnly(pages.ToArray()),
-            Array.AsReadOnly(types.ToArray()));
+            Array.AsReadOnly(types.ToArray()),
+                    Array.AsReadOnly(exchanges.ToArray()));
     }
 }

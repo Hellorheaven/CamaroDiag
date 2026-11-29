@@ -96,6 +96,15 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
         Check(found.Pages.Count == 2 &&
             found.SupportedInfoTypes.SequenceEqual(new byte[] {1, 0x20, 0x21}),
             "Mode 09 follows exactly the announced page.");
+        Check(found.Exchanges.Count == 2 &&
+            found.Exchanges[0] is { PageBase: 0, RequestHex: "0900",
+                ResponseHex: "490080000001" } &&
+            found.Exchanges[1] is { PageBase: 0x20, RequestHex: "0920",
+                ResponseHex: "492080000000" },
+            "Exact per-page application TX/RX evidence survives discovery.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979VehicleInfoDiscovery.Exchange>)found.Exchanges).Clear(),
+            "Mode 09 exchange evidence cannot be removed by the caller.");
         Check(link.Requests.Count == 2 &&
             link.Requests[0].SequenceEqual(new byte[] {9, 0}) &&
             link.Requests[1].SequenceEqual(new byte[] {9, 0x20}),
