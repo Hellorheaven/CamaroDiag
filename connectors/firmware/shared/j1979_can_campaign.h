@@ -72,7 +72,14 @@ class J1979CanCampaign {
       if(elapsed>=budgetMs){s.end=End::Budget;return false;}
       const uint32_t remaining=budgetMs-elapsed;
       scratch.state=State::Fault;scratch.responseSize=0;scratch.elapsedMs=0;
-      if(link.active())link.exchange(request,size,remaining<1800u?remaining:1800u,scratch);
+      const uint32_t limit=remaining<1800u?remaining:1800u;
+      if(link.active()&&link.matches(tx,rx,extended))link.exchange(request,size,limit,scratch);
+      const uint32_t completed=uint32_t(link.monotonicMs()-started);
+      if(!link.active()||!link.matches(tx,rx,extended)||completed<elapsed||
+         ((scratch.state==State::Positive||scratch.state==State::Raw||scratch.state==State::Negative)&&
+          (completed>=budgetMs||completed-elapsed>=limit||scratch.elapsedMs>=limit))){
+        scratch.state=State::Fault;scratch.responseSize=0;
+      }
       // Independently check the application result before using its bytes
       // as bitmap or identity evidence, even for an alternate transport.
       using R=J1979ReadEvidence::Result;

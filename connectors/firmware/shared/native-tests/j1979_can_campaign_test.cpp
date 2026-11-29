@@ -61,6 +61,26 @@ class Sink final:public C::Sink{
     ++count;return !stopAfter||count<stopAfter;
   }
 };
+class UntrustedApplication final:public C::ApplicationLink {
+ public:
+  unsigned calls=0,variant=0;
+  uint32_t now=100;
+  bool active()override{return variant!=1||calls==0;}
+  bool matches(uint32_t tx,uint32_t rx,bool ext)const override{
+    return tx==0x7e0&&rx==0x7e8&&!ext&&(variant!=2||calls==0);
+  }
+  uint32_t monotonicMs()override{return now;}
+  void exchange(const uint8_t*,size_t,uint32_t limit,C::Exchange::Result& out)override{
+    ++calls;
+    out.state=C::State::Positive;
+    const uint8_t reply[]={0x41,0,0,0,0,0};
+    std::memcpy(out.response,reply,sizeof(reply));out.responseSize=sizeof(reply);
+    out.elapsedMs=variant==3?limit:1;
+    if(variant==4)now+=limit;
+    else if(variant==5)--now;
+    else ++now;
+  }
+};
 int main(){
   C::Exchange::Result scratch;
   Fake f;Sink sink;
@@ -87,6 +107,12 @@ int main(){
   Fake bad;Sink d;bad.failSend=true;
   auto failed=C::run(bad,0x7e0,0x7e8,false,10000,d,scratch);
   assert(failed.end==C::End::LinkFault&&!failed.transportObserved&&d.count==1);
+  for(unsigned variant=1;variant<=5;++variant){
+    UntrustedApplication badApp;badApp.variant=variant;Sink rejected;
+    auto result=C::runApplication(badApp,0x7e0,0x7e8,false,10000,rejected,scratch);
+    assert(result.end==C::End::LinkFault&&!result.transportObserved);
+    assert(result.steps==1&&badApp.calls==1&&scratch.responseSize==0);
+  }
   Fake invalid;Sink e;
   assert(C::run(invalid,0x7df,0x7e8,false,10000,e,scratch).end==C::End::LinkFault);
   assert(invalid.requests.empty());

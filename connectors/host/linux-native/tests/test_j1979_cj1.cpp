@@ -67,6 +67,22 @@ Data complete(unsigned flags=231,bool swap=false,bool wrong_width=false){
     terminal(d,10,1,flags,9,9);
     return d;
 }
+Data status_campaign(unsigned variant=0){
+    auto d=start();
+    Data identity{0x49,2,1};identity.insert(identity.end(),vin.begin(),vin.end());
+    obs(d,1,1,{1,0},{0x41,0,0x20,0,0,4});
+    obs(d,2,1,{9,2},identity);
+    obs(d,3,1,{3},{0x43,0});obs(d,4,1,{7},{0x47,0});obs(d,5,1,{10},{0x4a,0});
+    if(variant==1)obs(d,6,2,{1,3},{0x41,3,2});
+    else obs(d,6,variant==3?1:2,{1,3},{0x41,3,2,8});
+    obs(d,7,2,{1,0x1e},{0x41,0x1e,static_cast<uint8_t>(variant==2?2:1)});
+    obs(d,8,1,{2,2,0},{0x42,2,0,0,0});
+    obs(d,9,1,{6,0},{0x46,0,0,0,0,0});
+    obs(d,10,1,{8,0},{0x48,0,0,0,0,0});
+    obs(d,11,1,{9,0},{0x49,0,0,0,0,0});
+    terminal(d,12,1,231,11,9,2);
+    return d;
+}
 cd::json::Value historic_report(const cd::cj1::Evidence& e,bool live=false){
     using cd::json::Value;
     auto root=cd::json::parse_report(cd::cj1::report(e,vin,std::string(64,'a'))).object();
@@ -177,6 +193,9 @@ void historical_checks(){
 }
 int main(){
     historical_checks();historical_export_checks();native_report_checks();
+    assert(cd::cj1::inspect(status_campaign()).integrity_verified);
+    for(unsigned variant=1;variant<=3;++variant)
+        assert(!cd::cj1::inspect(status_campaign(variant)).integrity_verified);
     assert(cd::cj1::valid_profile({0x7e0,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7df,0x7e8,10000,false}));
     assert(!cd::cj1::valid_profile({0x7e0,0x7e8,0,false}));

@@ -1,5 +1,6 @@
 #include "j1979_cj1.hpp"
 #include "j1979_policy.h"
+#include "j1979_read_evidence.h"
 #include "j1979_measurement.h"
 #include "j1979_monitor_scaling.h"
 #include "j1979_vehicle_info.h"
@@ -22,8 +23,6 @@ constexpr std::array<std::string_view,6> ends{"","COMPLETE","INITIAL_UNVERIFIED"
 constexpr std::array<std::string_view,8> flags{"transport_observed","pid_inventory_complete","freeze_trigger_observed",
     "freeze_frame_present","freeze_inventory_complete","monitor_inventory_complete","control_inventory_complete",
     "identity_inventory_complete"};
-constexpr auto one=std::to_array<unsigned>({4,5,6,7,8,9,10,11,13,14,15,17,19,29,44,45,46,47,48,51,69,70,71,72,73,74,75,76,82,90,91,92,97,98});
-constexpr auto two=std::to_array<unsigned>({12,16,31,33,34,35,49,50,60,61,62,63,66,67,68,77,78,83,84,89,93,94,99});
 void require(bool ok,const char* message){if(!ok)throw std::invalid_argument(message);}
 unsigned u16(Bytes b,std::size_t p){return unsigned(b[p])|unsigned(b[p+1])<<8;}
 std::uint32_t u32(Bytes b,std::size_t p){return std::uint32_t(b[p])|std::uint32_t(b[p+1])<<8|
@@ -39,38 +38,9 @@ std::string hex(Bytes b){
 }
 bool vin_valid(std::string_view s){return cd_j1979_native_vin(s.data(),s.size());}
 unsigned positive(Bytes q,Bytes r){
-    if(r.empty()||r[0]!=q[0]+64u)return 0;
-    const unsigned mode=q[0];
-    if(mode==3||mode==7||mode==10){
-        if(r.size()<2||r.size()!=2u+2u*r[1])return 0;
-        for(std::size_t i=2;i<r.size();i+=2)if(r[i]==0&&r[i+1]==0)return 0;
-        return 1;
-    }
-    if(r.size()<2||r[1]!=q[1])return 0;
-    const unsigned pid=q[1],off=mode==2?3:2;
-    if(mode==2&&(r.size()<3||r[2]!=q[2]))return 0;
-    if(pid%32==0)return r.size()==off+4&&!(pid==224&&(r.back()&1))?1:0;
-    if(mode==1||mode==2){
-        if((pid>=6&&pid<=9)||(pid>=0x55&&pid<=0x58)){
-            if(r.size()==off+1)return pid<0x55?1:2;
-            return r.size()==off+2?2:0;
-        }
-        const unsigned width=mode==2&&pid==2?2:pid==1||pid==0xa6?4:
-            std::binary_search(one.begin(),one.end(),pid)?1:std::binary_search(two.begin(),two.end(),pid)?2:0;
-        return width?(r.size()==off+width?1:0):(r.size()>off?2:0);
-    }
-    if(mode==6){
-        if(r.size()<10||(r.size()-1)%9)return 0;
-        for(std::size_t i=1;i<r.size();i+=9)if(r[i]!=pid)return 0;
-        return 1;
-    }
-    if(mode==9){
-        if(pid==2)return r.size()==20&&r[2]==1&&vin_valid(std::string_view(
-            reinterpret_cast<const char*>(r.data()+3),17))?1:0;
-        const unsigned width=pid==4?16:pid==6?4:pid==10?20:0;
-        return width?(r.size()>=3&&r[2]&&r.size()==3u+r[2]*width?1:0):(r.size()>2?2:0);
-    }
-    return 0;
+    using E=cd::J1979ReadEvidence;
+    const auto result=E::classify(E::Variant::ClassicCan,q.data(),q.size(),r.data(),r.size());
+    return result==E::Result::Positive?1u:result==E::Result::Raw?2u:0u;
 }
 Step step(Bytes b,unsigned seq){
     require(b.size()>=9,"Truncated CJ/1 observation");

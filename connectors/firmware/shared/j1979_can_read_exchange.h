@@ -64,6 +64,8 @@ class J1979CanReadExchange {
     if(output.state==State::Waiting){session.abort();output.state=State::Fault;}
     output.elapsedMs=uint32_t(link.monotonicMs()-start);
     if(output.state==State::Positive||output.state==State::Negative||output.state==State::Raw){
+      if(!link.active()){output.state=State::Fault;return;}
+      if(output.elapsedMs>=timeout){output.state=State::Timeout;return;}
       output.responseSize=session.responseSize();
       std::memcpy(output.response,session.response(),output.responseSize);
     }
