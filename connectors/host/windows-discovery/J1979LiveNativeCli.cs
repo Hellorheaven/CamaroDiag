@@ -444,14 +444,28 @@ internal static class J1979LiveNativeCli
         bool live=source=="LIVE_USB_CU3";
         J1979LiveNative.Require(live||source=="OFFLINE_CL1","Unknown CL/1 report source");
         bool declared=Flag("device_credential_authenticated",true),sent=Flag("client_proof_sent",live),cancelled=Flag("cancelled",live);
-        J1979LiveNative.Require(!cancelled&&(live?declared&&sent:!declared&&!sent)&&
-            Flag("capture_integrity_verified",true)&&Required("error").ValueKind==JsonValueKind.Null,"Invalid CL/1 integrity or credential declaration");
+        bool claimed=Flag("capture_integrity_verified",true);
+        JsonElement error=Required("error");
+        J1979LiveNative.Require(!sent||declared,"Client proof cannot precede declared server authentication");
+        if(!live)
+            J1979LiveNative.Require(claimed&&!declared&&!sent&&!cancelled&&error.ValueKind==JsonValueKind.Null,
+                "Offline CL/1 must preserve original terminal result");
+        else if(claimed)
+            J1979LiveNative.Require(declared&&sent&&!cancelled&&error.ValueKind==JsonValueKind.Null,
+                "Claimed live CL/1 integrity lacks host credential declaration");
+        else
+            J1979LiveNative.Require(Required("summary").ValueKind==JsonValueKind.Null&&
+                Required("result").ValueKind==JsonValueKind.Null&&
+                error.ValueKind is JsonValueKind.Null or JsonValueKind.String,
+                "Failed live host report includes verified result or malformed error");
         static bool Text(JsonElement value,int limit)
         {
             if(value.ValueKind!=JsonValueKind.String)return false;
             string s=value.GetString()!;
             return s.Length>0&&s.Length<=limit&&s.All(c=>c>=32&&c!=127);
         }
+        if(!claimed&&error.ValueKind==JsonValueKind.String)
+            J1979LiveNative.Require(Text(error,8192),"Invalid CU/3 host failure description");
         foreach(string key in new[]{"version","declared_connector","declared_ecu"})
             if(fields.TryGetValue(key,out var value))J1979LiveNative.Require(Text(value,1024),"Invalid CL/1 declared metadata");
         foreach(string key in new[]{"connection_generation","host_elapsed_ms"})
@@ -462,7 +476,7 @@ internal static class J1979LiveNativeCli
         if(fields.TryGetValue("raw_capture_name",out var name))
             J1979LiveNative.Require(name.ValueKind==JsonValueKind.Null||Text(name,1024),"Invalid CL/1 capture filename");
         if(fields.TryGetValue("observed_vin",out var observed))
-            J1979LiveNative.Require(replay.Summary!.InitialIdentityVerified?
+            J1979LiveNative.Require(claimed&&replay.Summary!.InitialIdentityVerified?
                 observed.ValueKind==JsonValueKind.String&&observed.GetString()==vin:observed.ValueKind==JsonValueKind.Null,
                 "Observed VIN differs from replay");
         static (DateTimeOffset Whole,int Nano) Instant(JsonElement value)
@@ -485,10 +499,19 @@ internal static class J1979LiveNativeCli
             "declared_ecu","connection_generation","started_at_utc","finished_at_utc","observed_vin"})fields.Remove(key);
         fields["source"]=JsonSerializer.SerializeToElement("OFFLINE_CL1");
         fields["device_credential_authenticated"]=JsonSerializer.SerializeToElement(false);
-        J1979PortableScalarVerification.Verify(Encoding.UTF8.GetBytes(canonical),JsonSerializer.SerializeToUtf8Bytes(fields));
+        var normalized=JsonSerializer.Deserialize<Dictionary<string,JsonElement>>(canonical)!;
+        if(!claimed)
+        {
+            normalized["capture_integrity_verified"]=JsonSerializer.SerializeToElement(false);
+            normalized["summary"]=JsonSerializer.SerializeToElement<object?>(null);
+            normalized["result"]=JsonSerializer.SerializeToElement<object?>(null);
+            normalized["error"]=error;
+        }
+        J1979PortableScalarVerification.Verify(JsonSerializer.SerializeToUtf8Bytes(normalized),
+            JsonSerializer.SerializeToUtf8Bytes(fields));
         return new(){
-            ["schema"]="camarodiag-j1979-native-live-verification-v1",["consistent"]=true,["verified"]=true,
-            ["execution_completed"]=replay.Summary!.Completed,["capture_sha256"]=captureDigest,["report_sha256"]=reportDigest,
+            ["schema"]="camarodiag-j1979-native-live-verification-v1",["consistent"]=true,["verified"]=claimed,
+            ["execution_completed"]=claimed&&replay.Summary!.Completed,["capture_sha256"]=captureDigest,["report_sha256"]=reportDigest,
             ["expected_vin_independently_supplied"]=true,["declared_live_credential_authenticated"]=live&&declared,
             ["credential_independently_verified"]=false,["physical_vehicle_verified"]=false,["hardware_provenance_verified"]=false,
             ["permits_programming"]=false,["replayed"]=expected.RootElement.Clone()
