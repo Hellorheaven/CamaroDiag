@@ -82,6 +82,8 @@ data class J1979FreezeReport(
 internal object J1979FreezeCampaign {
     const val MAX_RESPONSE = 4095
     const val MAX_RAW = 256 * 1024
+    private const val MAX_TOTAL_RAW = 16 * 1024 * 1024
+    private const val MAX_TOTAL_APPLICATION = 16 * 1024 * 1024
     private const val MAX_STEPS = 8 * (8 + 2 + 247) + 2
 
     data class Read(
@@ -92,7 +94,7 @@ internal object J1979FreezeCampaign {
     internal class AdapterReplyError(val raw: String,cause: Throwable) : IllegalStateException("Invalid adapter reply",cause)
 
     private val outcomes = setOf("RECEIVED","TIMEOUT","TRANSPORT_ERROR","BUDGET",
-        "CANCELLED","CONTEXT_CHANGED","LATE_RESPONSE")
+        "CANCELLED","CONTEXT_CHANGED","LATE_RESPONSE","CLOCK_REGRESSED")
     private val scalarPids = setOf(
         0x04,0x05,0x0a,0x0c,0x0d,0x0e,0x0f,0x11,0x1f,0x21,0x22,
         0x23,0x2c,0x2d,0x2e,0x2f,0x30,0x31,0x32,0x33,0x3c,0x3d,
@@ -147,7 +149,10 @@ internal object J1979FreezeCampaign {
             return row(if (read.outcome == "TRANSPORT_ERROR") "FAILED" else "NOT_TESTED",read.outcome)
         val response = requireNotNull(read.response)
         if (response.size == 3 && u(response[0]) == 0x7f && response[1] == request[0] &&
-            u(response[2]) !in setOf(0,0x78)) return row("NOT_TESTED","NRC_" + hex(u(response[2])))
+            u(response[2]) == 0x78)
+            return row("NOT_TESTED","PENDING_WITHOUT_FINAL_RESPONSE")
+        if (response.size == 3 && u(response[0]) == 0x7f && response[1] == request[0] &&
+            u(response[2]) != 0) return row("NOT_TESTED","NRC_" + hex(u(response[2])))
         if (request.contentEquals(byteArrayOf(9,2))) {
             val observed = vin(response) ?: return row("FAILED","INVALID_VIN")
             return row("PASSED",evidence = J1979FreezeEvidence(vin=observed))
@@ -195,8 +200,13 @@ internal object J1979FreezeCampaign {
             steps += row
             when (row.transportOutcome) {
                 "BUDGET","LATE_RESPONSE" -> stop = "BUDGET_EXHAUSTED"
-                "TRANSPORT_ERROR","CANCELLED","CONTEXT_CHANGED" -> stop = row.transportOutcome
+                "TRANSPORT_ERROR","CANCELLED","CONTEXT_CHANGED","CLOCK_REGRESSED" ->
+                    stop = row.transportOutcome
             }
+            if (row.detail == "PENDING_WITHOUT_FINAL_RESPONSE")
+                stop = "PENDING_WITHOUT_FINAL_RESPONSE"
+            else if (row.status == "FAILED" && stop == null)
+                stop = "INVALID_APPLICATION_RESPONSE"
             return row
         }
 
@@ -271,11 +281,18 @@ internal object J1979FreezeCampaign {
             if (stop == null && finalVin != firstVin)
                 stop = if (finalVin == null) "FINAL_VIN_UNVERIFIED" else "FINAL_VIN_MISMATCH"
         }
-        val completed = stop == null && frames.size == plan.frames.size
+        // A recipe with all requested frame numbers visited is NOT necessarily
+        // a successful capture: PARTIAL, CHANGED and UNAVAILABLE cannot be
+        // reported as completed simply because the frame loop ended.
+        val framesComplete = frames.size == plan.frames.size &&
+            frames.all { it.status in setOf("COMPLETE","ABSENT") }
+        if (stop == null && !framesComplete) stop = "FREEZE_FRAME_INCOMPLETE"
+        val completed = stop == null && framesComplete &&
+            firstVin == plan.target.vin && finalVin == firstVin
         return J1979FreezeResult(plan,firstVin,finalVin,completed,stop,
-            completed && firstVin == finalVin && firstVin == plan.target.vin,frames.toList(),
+            completed && firstVin == finalVin,frames.toList(),
             steps.toList(),plan.frames.drop(frames.size),
-            completed && frames.all { it.status in setOf("COMPLETE","ABSENT") },elapsed())
+            completed && framesComplete,elapsed())
     }
 
     suspend fun run(requested: J1979FreezePlan,
@@ -284,13 +301,36 @@ internal object J1979FreezeCampaign {
         requestTimeout: (ByteArray)->Long = { 2500L }): J1979FreezeResult {
         val plan = requested.pinned()
         val started = clock()
-        fun elapsed() = (clock()-started).coerceAtLeast(0)
+        var previousTick=started
+        var clockRegressed=false
+        fun elapsed():Long {
+            val tick=clock()
+            if (tick<previousTick){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            previousTick=tick
+            val duration=tick-started
+            if(duration<0L){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            return duration
+        }
+        var totalRaw=0
+        var totalApplication=0
         return execute(plan,observe={ request ->
             val begin = elapsed()
             var attempted = false
             var raw: String? = null
-            fun observed(outcome: String,response: ByteArray? = null) =
-                Read(outcome,response,(elapsed()-begin).coerceAtLeast(0),attempted,raw)
+            fun observed(outcome: String,response: ByteArray? = null): Read {
+                val duration=(elapsed()-begin).coerceAtLeast(0)
+                // Never attach a response to a regressed clock; it cannot be
+                // attributed to the original ECU read deadline.
+                return if(clockRegressed)
+                    Read("CLOCK_REGRESSED",null,duration,attempted,null)
+                else Read(outcome,response,duration,attempted,raw)
+            }
             suspend fun stillCurrent(): Boolean = try {
                 currentCoroutineContext().ensureActive()
                 guard()
@@ -315,14 +355,26 @@ internal object J1979FreezeCampaign {
                         // owner generation changed. Never accept those bytes.
                         guard()
                         currentCoroutineContext().ensureActive()
-                        raw = reply.raw?.take(MAX_RAW)
-                        val response = reply.payload
-                        when {
-                            (reply.raw?.length ?: 0) > MAX_RAW || (response?.size ?: 0) > MAX_RESPONSE ||
-                                response?.isEmpty() == true -> observed("TRANSPORT_ERROR")
-                            response == null -> observed("TIMEOUT")
-                            elapsed() >= plan.budgetMs -> observed("LATE_RESPONSE",response)
-                            else -> observed("RECEIVED",response)
+                        val size=reply.payload?.size ?: 0
+                        val chars=reply.raw?.length ?: 0
+                        val withinBounds=size<=MAX_RESPONSE && chars<=MAX_RAW &&
+                            size<=MAX_TOTAL_APPLICATION-totalApplication &&
+                            chars<=MAX_TOTAL_RAW-totalRaw
+                        if(!withinBounds){
+                            // Do not preserve a truncated transcript as proof
+                            // of a complete raw adapter response.
+                            observed("TRANSPORT_ERROR")
+                        }else{
+                            totalApplication+=size
+                            totalRaw+=chars
+                            raw=reply.raw
+                            val response=reply.payload
+                            when {
+                                response?.isEmpty()==true -> observed("TRANSPORT_ERROR")
+                                response==null -> observed("TIMEOUT")
+                                elapsed() >= plan.budgetMs -> observed("LATE_RESPONSE",response)
+                                else -> observed("RECEIVED",response)
+                            }
                         }
                     }
                 }

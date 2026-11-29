@@ -127,6 +127,61 @@ class J1979FreezeCampaignTest {
             assertNull(J1979FreezeCampaign.fixedProtocol(raw))
     }
 
+    @Test fun malformedResponseCannotQualifyAnOtherwiseVisitedFreezeFrame()=runBlocking {
+        val requests=mutableListOf<String>()
+        val one=plan.copy(frames=listOf(0))
+        val result=J1979FreezeCampaign.execute(one,observe={ req ->
+            requests+=hex(req)
+            received(if(hex(req)=="020000")bytes("420100000000") else reply(req))
+        })
+        assertFalse(result.completed)
+        assertFalse(result.allFramesStable)
+        assertEquals("INVALID_APPLICATION_RESPONSE",result.stopReason)
+        assertEquals(listOf("0902","020000"),requests)
+        assertTrue(result.steps.last().status=="FAILED")
+    }
+
+    @Test fun pendingNegativeResponseStopsBeforeAnyNewFreezePid()=runBlocking {
+        val requests=mutableListOf<String>()
+        val result=J1979FreezeCampaign.execute(plan,observe={ req ->
+            requests+=hex(req)
+            received(if(hex(req)=="020000")bytes("7F0278") else reply(req))
+        })
+        assertFalse(result.completed)
+        assertEquals("PENDING_WITHOUT_FINAL_RESPONSE",result.stopReason)
+        assertEquals(listOf("0902","020000"),requests)
+        assertEquals("NOT_TESTED",result.steps.last().status)
+        assertTrue(result.frames.single().status=="UNAVAILABLE")
+    }
+
+    @Test fun unfinishedOrChangedFramesNeverSetCompletedFlag()=runBlocking {
+        var count=0
+        val result=J1979FreezeCampaign.execute(plan,observe={ req ->
+            received(if(hex(req)=="020200" && ++count==2)
+                bytes("4202000302") else reply(req))
+        })
+        assertFalse(result.completed)
+        assertEquals("FREEZE_FRAME_INCOMPLETE",result.stopReason)
+        assertFalse(result.allFramesStable)
+        assertEquals("CHANGED",result.frames.first().status)
+    }
+
+    @Test fun clockRegressionDuringPhysicalFreezeRequestDiscardsReceivedBytes()=runBlocking {
+        var now=100L
+        var sends=0
+        val result=J1979FreezeCampaign.run(plan,exchange={ _,_ ->
+            sends++
+            now=99L
+            J1979LiveRecorder.Reply(vinReply(),"490201")
+        },guard={},clock={now})
+        assertFalse(result.completed)
+        assertEquals("CLOCK_REGRESSED",result.stopReason)
+        assertEquals(1,sends)
+        assertEquals("CLOCK_REGRESSED",result.steps.single().transportOutcome)
+        assertNull(result.steps.single().responseHex)
+        assertNull(result.initialVin)
+    }
+
     @Test fun explicitPlanRejectsWrongScope() {
         assertTrue(plan.valid)
         assertFalse(plan.copy(frames=listOf(0,0)).valid)
