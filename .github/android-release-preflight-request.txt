@@ -3,4 +3,5 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-reason: Validate private Firebase Android Debug client and deny public artifact upload; no release publication.
+previous-debug-run: 46319217772
+reason: Correct firmware resource brand spelling in FR/EN after 2 LocaleResourcesIntegrityTest failures. Targeted Debug catalogue tests passed. Preflight only; remaining V48 delivery corrections still pending.

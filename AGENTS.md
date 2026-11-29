@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Distribution Debug et Release — clarification propriétaire (prioritaire)
+
+- GitHub Actions et GitHub Releases restent les seuls emplacements de stockage et de distribution des APK, installateurs Windows/Linux et artefacts de build. Ne pas créer de stockage Firebase, proxy, nouveau service de téléchargement, manifestes de distribution Firebase ni règles Storage pour ce besoin.
+- Firebase Auth sert uniquement à identifier les utilisateurs et à vérifier leurs droits existants dans les applications. Afficher et autoriser la consultation/le téléchargement Debug dans À propos uniquement aux propriétaires (`owner_functional_tests === true`). Les téléchargements restent des artefacts GitHub, avec leurs propres conditions d'accès. Ne pas modifier le canal Release public.
+- Cette clarification ne modifie pas les exigences distinctes de sécurité du premier flash ESP32-S3 déjà consignées ci-dessous.
+
 ## Priorité livraison V48 — décision propriétaire du 29/11/2026 à 23h37 (prioritaire)
 
 - La V47 est publiée. Le propriétaire demande explicitement la livraison de l'APK Release intermédiaire v2.0.48 **après les corrections demandées, mais avant la fin de la PR #117**. Ne pas attendre la clôture intégrale de J1979 ou de la PR pour publier cette version ; ne pas fusionner ni fermer la PR. Cette demande constitue l'autorisation de dérogation pour l'APK V48, sous réserve des contrôles pertinents.

@@ -1415,12 +1415,4 @@
     <string name="firmware_update_bench_download">Download and verify bench image (no flashing)</string>
     <string name="firmware_update_bench_verified">Bench image downloaded. Size and SHA-256 verified; vendor signature and board authentication are NOT verified. Flash remains unavailable.</string>
     <string name="firmware_update_bench_error">The firmware could not be checked or verified; nothing will be flashed.</string>
-    <string name="private_debug_intro">Private Android Debug builds. A recent owner Google sign-in is required; reconnect if access expires.</string>
-    <string name="private_debug_error">Private Debug service unavailable or owner authorization expired.</string>
-    <string name="private_debug_saved">APK exported. Keep it private.</string>
-    <string name="private_debug_download">Download and verify Debug APK</string>
-    <string name="private_debug_verified">APK integrity and known signing certificate verified.</string>
-    <string name="private_debug_unknown_signer">APK integrity verified, but the signing certificate is not the current app certificate. Verify its provenance before a separate manual installation.</string>
-    <string name="private_debug_export">Export verified APK</string>
-    <string name="private_debug_install">Install Debug APK</string>
 </resources>

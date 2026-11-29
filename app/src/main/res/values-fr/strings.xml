@@ -1418,12 +1418,4 @@
     <string name="firmware_update_bench_download">Télécharger et vérifier (sans flasher)</string>
     <string name="firmware_update_bench_verified">Image de banc téléchargée. Taille et SHA-256 vérifiés ; signature de l’éditeur et identité du boîtier NON vérifiées. Flash toujours indisponible.</string>
     <string name="firmware_update_bench_error">Impossible de contrôler ou vérifier le firmware ; aucun flash ne sera effectué.</string>
-    <string name="private_debug_intro">Versions Android Debug privées. Une connexion Google propriétaire récente est requise ; reconnectez-vous si elle expire.</string>
-    <string name="private_debug_error">Service Debug privé indisponible ou autorisation propriétaire expirée.</string>
-    <string name="private_debug_saved">APK exporté. Conservez-le dans un espace privé.</string>
-    <string name="private_debug_download">Télécharger et vérifier l’APK Debug</string>
-    <string name="private_debug_verified">Intégrité de l’APK et certificat de signature connu vérifiés.</string>
-    <string name="private_debug_unknown_signer">Intégrité de l’APK vérifiée, mais le certificat diffère de celui de l’application actuelle. Vérifiez sa provenance avant toute installation manuelle séparée.</string>
-    <string name="private_debug_export">Exporter l’APK vérifié</string>
-    <string name="private_debug_install">Installer l’APK Debug</string>
 </resources>
