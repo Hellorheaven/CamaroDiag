@@ -80,7 +80,7 @@ inline SecurityInfo probe(UsbRomLink& usb){
         for(;;){
             const auto left=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count();
             require(left>0,"ROM response timeout");
-            const int b=usb.read_byte(static_cast<unsigned>(std::min<decltype(left)>(left,1000)));
+            const int b=usb.read_byte(static_cast<unsigned>(left));
             require(b>=0,"ROM disconnected");
             if(auto raw=decoder.feed(b))return *raw;
         }

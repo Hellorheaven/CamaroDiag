@@ -84,7 +84,7 @@ object Esp32S3RomProbe {
             while(true){
                 val remain=(deadline-System.nanoTime())/1_000_000
                 if(remain<=0)reject("ROM response timeout")
-                val value=link.readByte(minOf(remain,1000).toInt())
+                val value=link.readByte(remain.toInt())
                 if(value<0)reject("ROM disconnected")
                 decoder.feed(value)?.let{return it}
             }

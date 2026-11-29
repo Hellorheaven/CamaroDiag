@@ -46,7 +46,8 @@ jobs:
         run: |
           set -euo pipefail
           dotnet new console -o /tmp/cdu-csharp --framework net8.0 --no-restore
-          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs connectors/host/windows-discovery/Esp32*.cs /tmp/cdu-csharp/
+          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs connectors/host/windows-discovery/Esp32*.cs connectors/host/windows-discovery/FirmwareUsbSerial.cs /tmp/cdu-csharp/
+          dotnet add /tmp/cdu-csharp package System.IO.Ports --version 8.0.0
           cp pc-bridge/CamaroDiag.J2534Bridge/WindowsDebugCatalog*.cs /tmp/cdu-csharp/
           cp pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs /tmp/cdu-csharp/
           cat > /tmp/cdu-csharp/Program.cs <<'EOF'

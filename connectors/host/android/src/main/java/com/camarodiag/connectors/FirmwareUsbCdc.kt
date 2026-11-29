@@ -65,7 +65,7 @@ internal class FirmwareUsbCdc private constructor(
         return ByteArray(28){
             val left=end-SystemClock.elapsedRealtime()
             if(left<=0)throw SocketTimeoutException("CDU ACK deadline")
-            readByte(minOf(left,1000).toInt()).toByte()
+            readByte(left.toInt()).toByte()
         }.also{check()}
     }
     override fun close(){

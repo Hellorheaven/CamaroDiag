@@ -1,1 +1,1 @@
-First install: fix Kotlin primitive-array SLIP fixture, rerun targeted C++20/Kotlin/C# tests after run 46324466578.
+V48: validate native USB transport compilation and ROM command deadline handling on all three hosts.

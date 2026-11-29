@@ -43,7 +43,7 @@ class Protocol {
             check_();
             const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(deadline-Clock::now()).count();
             require(remaining>0,"ROM command timeout");
-            auto raw=decoder_.feed(link_.read_byte(static_cast<unsigned>(std::min<std::int64_t>(remaining,1000))));
+            auto raw=decoder_.feed(link_.read_byte(static_cast<unsigned>(remaining)));
             if(raw)return *raw;
         }
     }

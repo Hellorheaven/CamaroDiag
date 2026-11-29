@@ -39,7 +39,7 @@ internal static class Esp32FirstInstallRom
                 while(raw==null){
                     check();long remaining=deadline-Environment.TickCount64;
                     Require(remaining>0,"ROM timeout");
-                    raw=decoder.Feed(link.ReadByte((int)Math.Min(remaining,1000)));
+                    raw=decoder.Feed(link.ReadByte((int)remaining));
                 }
                 if(skipSync&&raw.Length>1&&raw[1]==8)Esp32S3RomProbe.Response(raw,8,0);
                 else {var b=Esp32S3RomProbe.Response(raw,op,expected);check();return b;}

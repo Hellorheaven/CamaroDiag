@@ -70,7 +70,7 @@ internal static class Esp32S3RomProbe
                 while(true){
                     long remain=deadline-Environment.TickCount64;
                     if(remain<=0)throw new IOException("ROM response timeout");
-                    int value=link.ReadByte((int)Math.Min(remain,1000));
+                    int value=link.ReadByte((int)remain);
                     if(value<0)throw new IOException("ROM disconnected");
                     var packet=decoder.Feed(value);if(packet!=null)return packet;
                 }

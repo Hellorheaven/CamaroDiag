@@ -42,7 +42,7 @@ object Esp32FirstInstallRom {
                     check()
                     val remaining=(deadline-System.nanoTime())/1_000_000
                     requireIo(remaining>0,"ROM timeout")
-                    packet=decoder.feed(link.readByte(minOf(remaining,1000).toInt()))
+                    packet=decoder.feed(link.readByte(remaining.toInt()))
                 }
                 if(skipSync&&packet.size>1&&packet[1]==8.toByte())Esp32S3RomProbe.response(packet,8,0)
                 else {
