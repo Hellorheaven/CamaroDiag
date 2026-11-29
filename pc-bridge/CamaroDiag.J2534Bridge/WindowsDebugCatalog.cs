@@ -1,4 +1,5 @@
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -55,10 +56,11 @@ internal static class WindowsDebugCatalog
         return active;
     }
 
-    internal static Artifact? SelectArtifact(JsonElement entries, Pull pull, DateTimeOffset now)
+    internal static Artifact? SelectArtifact(JsonElement entries, Pull pull, DateTimeOffset now, string architecture)
     {
         Artifact? best = null;
-        var pattern = new Regex("^CamaroDiag-J2534-Bridge-debug-pr-" + pull.Number + "-([0-9a-f]{40})$",
+        if (architecture is not ("x64" or "x86")) return null;
+        var pattern = new Regex("^CamaroDiag-J2534-Bridge-debug-" + architecture + "-pr-" + pull.Number + "-([0-9a-f]{40})$",
             RegexOptions.CultureInvariant);
         foreach (var item in entries.EnumerateArray())
         {
@@ -74,7 +76,7 @@ internal static class WindowsDebugCatalog
                 !DateTimeOffset.TryParse(item.GetProperty("created_at").GetString(), out var created) ||
                 !DateTimeOffset.TryParse(item.GetProperty("expires_at").GetString(), out var expires) ||
                 expires <= now || created > now || expires <= created) continue;
-            if (best is null || created > best.CreatedAt)
+            if (best is null || created > best.CreatedAt || (created == best.CreatedAt && id > best.Id))
                 best = new Artifact(id, runId, match.Groups[1].Value, created, expires);
         }
         return best;
@@ -82,17 +84,28 @@ internal static class WindowsDebugCatalog
 
     internal static async Task<Artifact?> FetchAsync()
     {
+        // Match the running bridge architecture, not OS bitness: the driver
+        // and bridge may deliberately be x86 on 64-bit Windows.
+        var arch = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => "x64",
+            Architecture.X86 => "x86",
+            _ => null
+        };
+        if (arch is null) return null;
         using var pulls = await FetchJsonAsync(Api + "/pulls?state=open&per_page=100");
         var pull = SelectPull(pulls.RootElement);
         if (pull is null) return null;
+        Artifact? best = null;
         for (var page = 1; page <= 4; page++)
         {
             using var data = await FetchJsonAsync(Api + "/actions/artifacts?per_page=100&page=" + page);
             var entries = data.RootElement.GetProperty("artifacts");
-            var selected = SelectArtifact(entries, pull, DateTimeOffset.UtcNow);
-            if (selected is not null) return selected;
+            var selected = SelectArtifact(entries, pull, DateTimeOffset.UtcNow, arch);
+            if (selected is not null && (best is null || selected.CreatedAt > best.CreatedAt ||
+                (selected.CreatedAt == best.CreatedAt && selected.Id > best.Id))) best = selected;
             if (entries.GetArrayLength() < 100) break;
         }
-        return null;
+        return best;
     }
 }

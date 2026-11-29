@@ -426,13 +426,19 @@ jobs:
             if ((Get-Item $installer).Length -lt 4096) { throw "Invalid $arch Windows installer size" }
           }
 
-      - name: Upload Windows Debug installers for this PR commit
+      - name: Upload Windows x64 Debug installer
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-J2534-Bridge-debug-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ needs.evaluate-build-checkpoint.outputs.validated_sha }}
-          path: |
-            dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x64.exe
-            dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x86.exe
+          name: CamaroDiag-J2534-Bridge-debug-x64-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ needs.evaluate-build-checkpoint.outputs.validated_sha }}
+          path: dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x64.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows x86 Debug installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-J2534-Bridge-debug-x86-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ needs.evaluate-build-checkpoint.outputs.validated_sha }}
+          path: dist/CamaroDiag-J2534-Bridge-Setup-debug-pr*-x86.exe
           if-no-files-found: error
           retention-days: 30
 

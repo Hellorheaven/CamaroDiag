@@ -16,19 +16,24 @@ internal static class WindowsDebugCatalogSelfTests
             created_at = "2026-11-28T12:00:00Z", expires_at = "2026-12-28T12:00:00Z",
             workflow_run = new { id = 123, head_branch = branch, head_sha = sha }
         };
-        const string windows = "CamaroDiag-J2534-Bridge-debug";
+        const string windows = "CamaroDiag-J2534-Bridge-debug-x64";
         using var mixed = JsonDocument.Parse(JsonSerializer.Serialize(new[]
         {
             Asset(1, "CamaroDiag-debug"), Asset(2, windows, branch: "main"),
             Asset(3, windows, expired: true), Asset(4, windows, size: 0),
-            Asset(5, windows, nameSha: new string('b', 40)), Asset(6, windows)
+            Asset(5, windows, nameSha: new string('b', 40)), Asset(6, windows),
+            Asset(7, "CamaroDiag-J2534-Bridge-debug-x86"),
+            Asset(8, "CamaroDiag-J2534-Bridge-debug")
         }));
-        var result = WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now);
+        var result = WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now, "x64");
         if (result is null || result.Id != 6 || result.BrowserUrl !=
             "https://github.com/Hellorheaven/CamaroDiag/actions/runs/123/artifacts/6")
             throw new InvalidOperationException("Windows-only Debug filtering failed.");
-        if (WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now.AddMonths(2)) is not null ||
-            WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull with { Number = 116 }, now) is not null)
+        if (WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now.AddMonths(2), "x64") is not null ||
+            WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull with { Number = 116 }, now, "x64") is not null)
             throw new InvalidOperationException("Expired or unrelated Windows Debug accepted.");
+        if (WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now, "x86")?.Id != 7 ||
+            WindowsDebugCatalog.SelectArtifact(mixed.RootElement, pull, now, "arm64") is not null)
+            throw new InvalidOperationException("Windows Debug architecture isolation failed.");
     }
 }
