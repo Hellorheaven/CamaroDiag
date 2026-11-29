@@ -47,7 +47,9 @@ concurrency:
 jobs:
   repair-v47-update-metadata:
     # One-time repair of the already authorized and published V47 notes only.
-    if: github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' && github.event.head_commit.message == 'fix(release): repair V47 Android updater metadata'
+    if: >-
+      github.ref == 'refs/heads/chore/unified-ci' && github.event_name == 'push' &&
+      github.event.head_commit.message == 'fix(release): repair V47 Android updater metadata'
     runs-on: ubuntu-latest
     permissions:
       contents: write
