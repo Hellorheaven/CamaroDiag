@@ -1,0 +1,206 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.J1979Mode06Portable
+import com.camarodiag.gen5.data.obd.ObdCanMonitorRecords
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Independent, read-only physical Mode 06 evidence replay for Windows J2534
+ * and Linux SocketCAN reports. The original file is untrusted. No adapter
+ * is opened; no numeric monitor comparison is a regulatory test verdict.
+ */
+internal object J1979Mode06PortableReview {
+    const val SOURCE_SCHEMA="camarodiag-j1979-mode06-read-can-v1"
+    const val REVIEW_SCHEMA="camarodiag-j1979-mode06-review-v1"
+    private val ROOT_FIELDS=setOf("schema","protocol","transport","source",
+        "adapter","requested_baud","ecu_tx_can_id","ecu_rx_can_id","result",
+        "selected_mid","request_hex","response_hex","supported_mids",
+        "availability","records","vin_observed","physical_vehicle_verified",
+        "ecu_identity_verified","monitor_verdict","permits_programming",
+        "writes_executed")
+    private val PAGE_FIELDS=setOf("base_mid","request_hex","response_hex")
+    private val TEST_FIELDS=setOf("record_index","monitor_id","test_id",
+        "unit_scaling_id","value_encoded","minimum_encoded","maximum_encoded","scaled")
+    private val SCALED_FIELDS=setOf("definition","unit","value","minimum",
+        "maximum","numeric_relation","monitor_verdict")
+    private val HEX=Regex("[0-9A-F]+")
+    private val NUMBER=Regex("(0|[1-9][0-9]*)")
+
+    data class Review(
+        val sourceSha256:String,val requestCanId:Long,val responseCanId:Long,
+        val source:String,val mid:Int,val recordCount:Int,val availabilityPages:Int,
+        val json:String
+    )
+
+    private fun exactKeys(value:JSONObject,fields:Set<String>) {
+        require(value.keys().asSequence().toSet()==fields) {
+            "SAE J1979 Mode 06 source has unknown or missing fields"
+        }
+    }
+    private fun number(value:JSONObject,key:String):Long {
+        val raw=value.get(key)
+        require(raw is Number && NUMBER.matches(raw.toString())) {
+            "Mode 06 integer source fields must use unsigned decimal notation"
+        }
+        return raw.toString().toLongOrNull()
+            ?:throw IllegalArgumentException("Unbounded Mode 06 numeric field")
+    }
+    private fun text(value:JSONObject,key:String):String {
+        val raw=value.get(key)
+        require(raw is String) { "Mode 06 expected string field" }
+        return raw
+    }
+    private fun falseFlag(value:JSONObject,key:String) {
+        require(value.get(key)===java.lang.Boolean.FALSE) {
+            "Mode 06 report cannot claim vehicle verification or programming"
+        }
+    }
+    private fun hex(value:JSONObject,key:String,minimum:Int,maximum:Int):String {
+        val raw=text(value,key)
+        require(raw.length in minimum..maximum && raw.length%2==0 &&
+            HEX.matches(raw)) { "Uncanonical or unbounded Mode 06 application bytes" }
+        return raw
+    }
+    private fun scaledNumber(value:JSONObject,key:String,expected:Double) {
+        val observed=value.get(key)
+        require(observed is Number && observed.toDouble().isFinite() &&
+            observed.toDouble()==expected) {
+            "Mode 06 engineering value cannot be detached from raw response"
+        }
+    }
+
+    fun review(original:ByteArray):Review {
+        require(original.size in 2..64*1024) { "Mode 06 source size limit" }
+        try {
+            val decoded=StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(original)).toString()
+            J1979Mode09PortableReview.uniqueKeys(decoded)
+            val root=JSONObject(decoded)
+            exactKeys(root,ROOT_FIELDS)
+            require(text(root,"schema")==SOURCE_SCHEMA &&
+                text(root,"protocol")=="SAE-J1979" &&
+                text(root,"transport")=="ISO-15765-4-CLASSIC-CAN" &&
+                text(root,"result")=="OBSERVED_MONITOR_TESTS")
+            val source=text(root,"source")
+            require(source in setOf("J2534_PHYSICAL_CAN_LINK",
+                "SOCKETCAN_PHYSICAL_LINK")) { "Unrecognized physical CAN source" }
+            val adapter=text(root,"adapter")
+            require(adapter.isNotBlank() && adapter.length<=256)
+            if(source=="SOCKETCAN_PHYSICAL_LINK")
+                require(adapter.startsWith("SocketCAN:") &&
+                    adapter.removePrefix("SocketCAN:").matches(
+                        Regex("[A-Za-z0-9_.-]{1,15}")))
+            require(number(root,"requested_baud") in listOf(250000L,500000L))
+            val tx=number(root,"ecu_tx_can_id")
+            val rx=number(root,"ecu_rx_can_id")
+            require(J1979Mode09PortableReview.physicalPair(tx,rx)) {
+                "Mode 06 physical ECU address was not selected or correlated"
+            }
+            require(root.get("vin_observed")===JSONObject.NULL &&
+                root.get("monitor_verdict")===JSONObject.NULL)
+            for(name in listOf("physical_vehicle_verified","ecu_identity_verified",
+                "permits_programming","writes_executed"))falseFlag(root,name)
+
+            val pages=root.get("availability")
+            require(pages is JSONArray && pages.length() in 1..8)
+            val supported=ArrayList<Int>(255)
+            for(index in 0 until pages.length()) {
+                val page=pages.get(index)
+                require(page is JSONObject)
+                exactKeys(page,PAGE_FIELDS)
+                val base=index*32
+                require(number(page,"base_mid")==base.toLong())
+                val request=hex(page,"request_hex",4,4)
+                val response=hex(page,"response_hex",12,12)
+                require(request=="06%02X".format(Locale.ROOT,base))
+                val reconstructed=J1979Mode06Portable.availability(request,response)
+                    ?:throw IllegalArgumentException("Unrelated Mode 06 support-page response")
+                @Suppress("UNCHECKED_CAST")
+                val ids=reconstructed["monitor_ids"] as List<Int>
+                val next=reconstructed["next_page_advertised"] as Boolean
+                require(index+1<pages.length() && next ||
+                    index+1==pages.length() && !next) {
+                    "Incomplete or extra Mode 06 ECU support page"
+                }
+                supported.addAll(ids)
+            }
+            val claimed=root.get("supported_mids")
+            require(claimed is JSONArray && claimed.length()==supported.size &&
+                claimed.length()<=255)
+            for(index in supported.indices)
+                require(claimed.get(index) is Number &&
+                    claimed.get(index).toString()==supported[index].toString()) {
+                    "Mode 06 MID was not announced by this ECU"
+                }
+
+            val mid=number(root,"selected_mid").toInt()
+            require(mid in 1..255 && mid%32!=0 && mid in supported)
+            val request=hex(root,"request_hex",4,4)
+            val response=hex(root,"response_hex",20,8190)
+            require(request=="06%02X".format(Locale.ROOT,mid))
+            val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+            require(observed.isNotEmpty() && observed.size<=455) {
+                "Mode 06 physical test records incomplete"
+            }
+            val records=root.get("records")
+            require(records is JSONArray && records.length()==observed.size)
+            for(index in observed.indices) {
+                val entry=records.get(index)
+                require(entry is JSONObject)
+                exactKeys(entry,TEST_FIELDS)
+                val actual=observed[index].result
+                require(number(entry,"record_index")==index.toLong() &&
+                    number(entry,"monitor_id")==actual.mid.toLong() &&
+                    number(entry,"test_id")==actual.tid.toLong() &&
+                    number(entry,"unit_scaling_id")==actual.uasid.toLong() &&
+                    number(entry,"value_encoded")==actual.value.toLong() &&
+                    number(entry,"minimum_encoded")==actual.minimum.toLong() &&
+                    number(entry,"maximum_encoded")==actual.maximum.toLong()) {
+                    "Mode 06 monitor record does not agree with raw application data"
+                }
+                val scaled=entry.get("scaled")
+                val expected=actual.scaled()
+                if(expected==null) {
+                    require(scaled===JSONObject.NULL)
+                }else {
+                    require(scaled is JSONObject)
+                    exactKeys(scaled,SCALED_FIELDS)
+                    require(text(scaled,"definition")==
+                        "ISO15031-5:2006-ANNEX-E-SUBSET" &&
+                        text(scaled,"unit")==expected.unit &&
+                        text(scaled,"numeric_relation")==expected.numericRelation &&
+                        scaled.get("monitor_verdict")===JSONObject.NULL)
+                    scaledNumber(scaled,"value",expected.value)
+                    scaledNumber(scaled,"minimum",expected.minimum)
+                    scaledNumber(scaled,"maximum",expected.maximum)
+                }
+            }
+            val digest=MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02X".format(Locale.ROOT,it.toInt() and 255) }
+            val proof=JSONObject()
+                .put("schema",REVIEW_SCHEMA).put("protocol","SAE-J1979")
+                .put("source_schema",SOURCE_SCHEMA).put("source_sha256",digest)
+                .put("result","CONSISTENT_OFFLINE")
+                .put("selected_mid",mid).put("availability_pages",pages.length())
+                .put("record_count",observed.size)
+                .put("ecu_tx_can_id",tx).put("ecu_rx_can_id",rx)
+                .put("physical_vehicle_verified",false)
+                .put("ecu_identity_verified",false)
+                .put("authenticity_verified",false)
+                .put("monitor_verdict",JSONObject.NULL)
+                .put("permits_programming",false).toString()+"\n"
+            return Review(digest,tx,rx,source,mid,observed.size,pages.length(),proof)
+        }catch(e:IllegalArgumentException){throw e}
+        catch(e:Exception){
+            throw IllegalArgumentException("Invalid SAE J1979 Mode 06 physical evidence",e)
+        }
+    }
+}

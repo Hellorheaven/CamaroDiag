@@ -1332,7 +1332,7 @@
     <string name="j1979_mode09_status">Mode 09 InfoTypes — %1$s</string>
     <string name="j1979_mode09_page">Page InfoType 0x%1$s : %2$s</string>
     <string name="j1979_mode09_scope">La disponibilité est propre au calculateur, en lecture seule, sans qualification du véhicule ni autorisation de programmation.</string>
-    <string name="j1979_mode09_import_review">Vérifier un rapport Mode 09 enregistré</string>
+    <string name="j1979_mode09_import_review">Vérifier un rapport Mode 06 ou Mode 09 enregistré</string>
     <string name="j1979_mode09_export_review">Exporter la vérification hors ligne (JSON)</string>
     <string name="j1979_mode09_review_consistent">Fichier cohérent : %1$d pages, %2$d types d’informations</string>
     <string name="j1979_mode09_review_scope">Contrôle des données hors ligne uniquement. Ni l’identité ECU ni le véhicule réel ne sont validés.</string>
@@ -1344,4 +1344,5 @@
     <string name="j1979_mode09_data_export">Exporter données Mode 09 %1$s ECU %2$s</string>
     <string name="j1979_mode09_data_value">Mode 09 %1$s : %2$s (observation seulement)</string>
     <string name="j1979_mode09_data_review_consistent">Mode 09 %1$s ECU %2$s : preuve hors ligne cohérente</string>
+    <string name="j1979_mode06_review_consistent">Mode 06 MID %1$s : %2$d résultats, ECU %3$s — rejeu hors ligne cohérent</string>
 </resources>

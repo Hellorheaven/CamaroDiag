@@ -35,6 +35,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var portableDataReview by remember(vehicle,epoch) {
         mutableStateOf<J1979Mode09PhysicalDataPortableReview.Review?>(null)
     }
+    var portableMode06Review by remember(vehicle,epoch) {
+        mutableStateOf<J1979Mode06PortableReview.Review?>(null)
+    }
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
@@ -109,23 +112,30 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     val supportReview = runCatching {
                         J1979Mode09PortableReview.review(bytes)
                     }.getOrNull()
-                    val dataReview = if (supportReview == null)
-                        J1979Mode09PhysicalDataPortableReview.review(bytes) else null
+                    val dataReview = if (supportReview == null) runCatching {
+                        J1979Mode09PhysicalDataPortableReview.review(bytes)
+                    }.getOrNull() else null
+                    val mode06Review = if (supportReview == null && dataReview == null)
+                        J1979Mode06PortableReview.review(bytes) else null
                     portableReview = supportReview
                     portableDataReview = dataReview
+                    portableMode06Review = mode06Review
                     reviewRejected = false
                     reviewSaved = false
                 } catch (_: IllegalArgumentException) {
                     portableReview = null
                     portableDataReview = null
+                    portableMode06Review = null
                     reviewRejected = true
                 } catch (_: IOException) {
                     portableReview = null
                     portableDataReview = null
+                    portableMode06Review = null
                     reviewRejected = true
                 } catch (_: SecurityException) {
                     portableReview = null
                     portableDataReview = null
+                    portableMode06Review = null
                     reviewRejected = true
                 }
             }
@@ -181,6 +191,19 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 },
                 enabled=!state.running,modifier=Modifier.fillMaxWidth()
             ){
+                Text(stringResource(R.string.j1979_mode09_export_review))
+            }
+        }
+        portableMode06Review?.let { review ->
+            Text(stringResource(R.string.j1979_mode06_review_consistent,
+                "%02X".format(Locale.ROOT,review.mid),review.recordCount,
+                review.responseCanId.toString(16).uppercase(Locale.ROOT)),
+                fontSize=11.sp)
+            Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
+            OutlinedButton(onClick={
+                pendingReviewReport = review.json
+                writeReview.launch("CamaroDiag_J1979_Mode06_Replay.json")
+            },enabled=!state.running,modifier=Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.j1979_mode09_export_review))
             }
         }

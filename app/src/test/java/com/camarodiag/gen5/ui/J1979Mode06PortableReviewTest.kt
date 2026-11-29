@@ -1,0 +1,112 @@
+package com.camarodiag.gen5.ui
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class J1979Mode06PortableReviewTest {
+    private fun physical():JSONObject {
+        val monitor=JSONObject()
+            .put("record_index",0).put("monitor_id",33)
+            .put("test_id",128).put("unit_scaling_id",36)
+            .put("value_encoded",100).put("minimum_encoded",0)
+            .put("maximum_encoded",200)
+            .put("scaled",JSONObject()
+                .put("definition","ISO15031-5:2006-ANNEX-E-SUBSET")
+                .put("unit","count").put("value",100)
+                .put("minimum",0).put("maximum",200)
+                .put("numeric_relation","WITHIN")
+                .put("monitor_verdict",JSONObject.NULL))
+        return JSONObject()
+            .put("schema",J1979Mode06PortableReview.SOURCE_SCHEMA)
+            .put("protocol","SAE-J1979")
+            .put("transport","ISO-15765-4-CLASSIC-CAN")
+            .put("source","J2534_PHYSICAL_CAN_LINK")
+            .put("adapter","SYNTHETIC_J2534")
+            .put("requested_baud",500000)
+            .put("ecu_tx_can_id",2016).put("ecu_rx_can_id",2024)
+            .put("result","OBSERVED_MONITOR_TESTS")
+            .put("selected_mid",33)
+            .put("request_hex","0621")
+            .put("response_hex","462180240064000000C8")
+            .put("supported_mids",JSONArray(listOf(1,32,33)))
+            .put("availability",JSONArray()
+                .put(JSONObject().put("base_mid",0)
+                    .put("request_hex","0600").put("response_hex","460080000001"))
+                .put(JSONObject().put("base_mid",32)
+                    .put("request_hex","0620").put("response_hex","462080000000")))
+            .put("records",JSONArray().put(monitor))
+            .put("vin_observed",JSONObject.NULL)
+            .put("physical_vehicle_verified",false)
+            .put("ecu_identity_verified",false)
+            .put("monitor_verdict",JSONObject.NULL)
+            .put("permits_programming",false)
+            .put("writes_executed",false)
+    }
+    private fun read(json:JSONObject)=J1979Mode06PortableReview.review(
+        (json.toString()+"\n").toByteArray(Charsets.UTF_8))
+    private fun reject(json:JSONObject){
+        try{read(json);fail("Altered Mode 06 physical evidence accepted")}
+        catch(_:IllegalArgumentException){}
+    }
+    @Test fun replaysAllPhysicalPagesAndMonitorValues() {
+        val evidence=physical()
+        val result=read(evidence)
+        assertEquals(33,result.mid)
+        assertEquals(2,result.availabilityPages)
+        assertEquals(1,result.recordCount)
+        assertEquals(2016L,result.requestCanId)
+        assertEquals(2024L,result.responseCanId)
+        assertEquals(64,result.sourceSha256.length)
+        val output=JSONObject(result.json)
+        assertEquals("CONSISTENT_OFFLINE",output.getString("result"))
+        assertEquals(result.sourceSha256,output.getString("source_sha256"))
+        assertFalse(output.getBoolean("physical_vehicle_verified"))
+        assertFalse(output.getBoolean("authenticity_verified"))
+        assertTrue(output.isNull("monitor_verdict"))
+    }
+    @Test fun replaysLinuxSocketCanSource() {
+        val evidence=physical().put("source","SOCKETCAN_PHYSICAL_LINK")
+            .put("adapter","SocketCAN:can0")
+        assertEquals("SOCKETCAN_PHYSICAL_LINK",read(evidence).source)
+        reject(evidence.put("adapter","somewhere else"))
+    }
+    @Test fun rejectsUnadvertisedOrMutatedPhysicalMonitor() {
+        reject(physical().put("selected_mid",34))
+        reject(physical().put("response_hex","462180240065000000C8"))
+        reject(physical().put("request_hex","0622"))
+        reject(physical().put("supported_mids",JSONArray(listOf(1,32,34))))
+        val alteredPage=physical()
+        alteredPage.getJSONArray("availability").getJSONObject(1)
+            .put("response_hex","462000000000")
+        reject(alteredPage)
+        reject(physical().put("ecu_rx_can_id",2025))
+        reject(physical().put("requested_baud",125000))
+        reject(physical().put("physical_vehicle_verified",true))
+        reject(physical().put("monitor_verdict","PASSED"))
+        reject(physical().put("permits_programming",true))
+        reject(physical().put("vin_observed","INVENTED"))
+        reject(physical().put("source","UNVERIFIED"))
+        reject(physical().put("new_field","INJECTED"))
+        val forged=physical()
+        forged.getJSONArray("records").getJSONObject(0)
+            .getJSONObject("scaled").put("value",101)
+        reject(forged)
+    }
+    @Test fun refusesDuplicatesAndInvalidSourceBytes() {
+        val original=physical().toString()
+        val duplicate=original.replaceFirst("\"schema\":",
+            "\"schema\":\"UNKNOWN\",\"schema\":")
+        try{
+            J1979Mode06PortableReview.review(duplicate.toByteArray())
+            fail("Duplicate JSON field accepted")
+        }catch(_:IllegalArgumentException){}
+        for(payload in listOf((original+" {}").toByteArray(Charsets.UTF_8),
+            byteArrayOf(0x7B,0x22,0xFF.toByte()),
+            ByteArray(64*1024+1))) {
+            try{J1979Mode06PortableReview.review(payload);fail("Invalid source accepted")}
+            catch(_:IllegalArgumentException){}
+        }
+    }
+}
