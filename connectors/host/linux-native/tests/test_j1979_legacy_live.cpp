@@ -127,6 +127,7 @@ void compare_recordings(Protocol p){
     std::array<Bytes,2> input{first,second};
     const auto result=compare_live_recordings(input,p,0x10,VIN);
     assert(result.at("all_identities_rechecked").boolean()&&result.at("all_recordings_complete").boolean());
+    assert(result.at("all_recordings_numeric_coverage_complete").boolean());
     assert(!result.at("time_aligned").boolean()&&!result.at("physical_vehicle_verified").boolean());
     assert(result.at("shared_pids").array().size()==1);
     const auto& channel=result.at("channel_comparison").array().at(0);
@@ -170,6 +171,21 @@ void compare_recordings(Protocol p){
     assert(!unverified.at("all_identities_rechecked").boolean());
     assert(unverified.at("channel_comparison").array().at(0).at("mean_range").null());
     assert(unverified.at("channel_comparison").array().at(0).at("recordings").array().at(1).null());
+    assert(!unverified.at("all_recordings_numeric_coverage_complete").boolean());
+    // One valid response is sufficient for the transport recipe to finish,
+    // but a missed sample cannot be counted as full engineering coverage.
+    auto missed=second_trace;
+    missed[7].exchange.raw=wire(p,0x20,{0x41,12,0x22,0x60});
+    const auto partial=encode_live_capture({p,0x10,plan(),missed});
+    input={first,partial};
+    const auto partial_comparison=compare_live_recordings(input,p,0x10,VIN);
+    assert(partial_comparison.at("all_recordings_complete").boolean());
+    assert(!partial_comparison.at("all_recordings_numeric_coverage_complete").boolean());
+    const auto& coverage=partial_comparison.at("pid_coverage").array().at(0).at("recordings").array().at(1);
+    assert(coverage.at("attempted").unsigned_integer()==2);
+    assert(coverage.at("samples_with_numeric_values").unsigned_integer()==1);
+    assert(coverage.at("attempts_without_numeric_values").unsigned_integer()==1);
+    assert(coverage.at("status_counts").at("TIMEOUT").unsigned_integer()==1);
     const auto raw=encode_live_capture({p,0x10,plan(true),second_trace});
     input={first,raw};
     rejects([&]{(void)compare_live_recordings(input,p,0x10,VIN);});

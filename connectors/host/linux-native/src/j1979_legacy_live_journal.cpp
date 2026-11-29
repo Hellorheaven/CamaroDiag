@@ -125,10 +125,11 @@ Value ids(const std::set<unsigned>& values){
 }
 struct ComparisonRecording {
     std::string source_sha,capture_sha;
-    bool journal{},complete{},identity{};
+    bool journal{},complete{},identity{},numeric_coverage_complete{};
     unsigned cycles{},completed_cycles{};
     std::set<unsigned> selected;
-    std::map<unsigned,unsigned> attempted;
+    std::map<unsigned,unsigned> attempted,numeric_samples;
+    std::map<unsigned,std::map<std::string,unsigned>> statuses;
     std::map<Key,Value> channels;
     cd::j1979::Context context;
 };
@@ -175,6 +176,21 @@ ComparisonRecording read_recording(Bytes bytes,Protocol protocol,unsigned source
     if(out.identity)out.context=cd::j1979::derive_context(admission);
     for(const auto& sample:run.samples)++out.attempted[sample.pid];
     const auto report=json::parse_report(live_report(run),64u*1024u*1024u);
+    for(const auto& sample:report.at("observations").array()){
+        const auto p=sample.at("pid").unsigned_integer();
+        require(p<=255&&out.selected.contains(static_cast<unsigned>(p)),"Legacy sample outside comparison scope");
+        const auto pid=static_cast<unsigned>(p);
+        ++out.statuses[pid][sample.at("status").string()];
+        bool usable=false;
+        for(const auto& signal:sample.at("signals").array())
+            if(!signal.at("number").null()){
+                require(out.identity&&sample.at("status").string()=="PASSED","Numeric sample lacks verified identity");
+                (void)signal.at("number").finite_number();usable=true;
+            }
+        if(usable)++out.numeric_samples[pid];
+    }
+    out.numeric_coverage_complete=out.complete&&std::all_of(out.selected.begin(),out.selected.end(),
+        [&](unsigned p){return out.numeric_samples[p]==out.cycles;});
     for(const auto& row:report.at("signal_summary").array()){
         const auto raw_pid=row.at("pid").unsigned_integer();
         require(raw_pid>0&&raw_pid<=255&&out.selected.contains(static_cast<unsigned>(raw_pid)),
@@ -201,7 +217,7 @@ json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol pr
     std::set<Key> keys;
     std::set<unsigned> shared,selected;
     Array sources;
-    bool all_complete=true,all_identity=true;
+    bool all_complete=true,all_identity=true,all_numeric=true;
     std::size_t total=0;
     for(auto original:originals){
         require(original.size()<=128u*1024u*1024u-total,"Legacy comparison total input limit");
@@ -219,11 +235,13 @@ json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol pr
         selected.insert(run.selected.begin(),run.selected.end());
         for(const auto& [key,row]:run.channels){(void)row;keys.insert(key);}
         all_complete=all_complete&&run.complete;all_identity=all_identity&&run.identity;
+        all_numeric=all_numeric&&run.numeric_coverage_complete;
         sources.push_back(Value{Object{
             {"source_sha256",str(run.source_sha)},{"capture_sha256",str(run.capture_sha)},
             {"source_kind",str(run.journal?"LJ/1":"LLR/1")},{"journal_terminal_verified",flag(run.journal)},
             {"original_capture_replayed",flag(true)},{"identity_rechecked",flag(run.identity)},
-            {"execution_completed",flag(run.complete)},{"requested_cycles",integer(run.cycles)},
+            {"execution_completed",flag(run.complete)},{"numeric_coverage_complete",flag(run.numeric_coverage_complete)},
+            {"requested_cycles",integer(run.cycles)},
             {"completed_cycles",integer(run.completed_cycles)},{"selected_pids",ids(run.selected)}
         }});
         runs.push_back(std::move(run));
@@ -236,8 +254,16 @@ json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol pr
             const auto pos=run.attempted.find(p);
             const unsigned attempted=pos==run.attempted.end()?0:pos->second;
             require(attempted<=run.cycles,"Legacy attempted samples exceed planned cycles");
+            const auto numeric_pos=run.numeric_samples.find(p);
+            const unsigned numeric=numeric_pos==run.numeric_samples.end()?0:numeric_pos->second;
+            require(numeric<=attempted,"Legacy numeric sample count exceeds attempts");
+            Object counts;
+            const auto status_pos=run.statuses.find(p);
+            if(status_pos!=run.statuses.end())for(const auto& [status,count]:status_pos->second)counts.emplace(status,integer(count));
             recordings.push_back(Value{Object{{"requested",integer(run.cycles)},
-                {"attempted",integer(attempted)},{"unattempted",integer(run.cycles-attempted)}}});
+                {"attempted",integer(attempted)},{"unattempted",integer(run.cycles-attempted)},
+                {"samples_with_numeric_values",integer(numeric)},{"attempts_without_numeric_values",integer(attempted-numeric)},
+                {"status_counts",Value{std::move(counts)}}}});
         }
         coverage.push_back(Value{Object{{"pid",integer(p)},{"recordings",Value{std::move(recordings)}}}});
     }
@@ -276,6 +302,7 @@ json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol pr
         {"recordings",Value{std::move(sources)}},{"shared_pids",ids(shared)},
         {"pid_coverage",Value{std::move(coverage)}},{"channel_comparison",Value{std::move(channels)}},
         {"all_identities_rechecked",flag(all_identity)},{"all_recordings_complete",flag(all_complete)},
+        {"all_recordings_numeric_coverage_complete",flag(all_numeric)},
         {"physically_addressed",flag(false)},{"physical_vehicle_verified",flag(false)},
         {"scope_independently_supplied",flag(true)},{"time_aligned",flag(false)},
         {"authenticated",flag(false)},{"permits_programming",flag(false)},{"diagnostic_verdict",Value{}}
@@ -298,6 +325,7 @@ json::Value verify_live_comparison(std::span<const Bytes> originals,Bytes candid
         {"consistent",flag(consistent)},{"comparison_sha256",str(hash)},{"recordings",Value{std::move(sources)}},
         {"all_identities_rechecked",flag(consistent&&canonical.at("all_identities_rechecked").boolean())},
         {"all_recordings_complete",flag(consistent&&canonical.at("all_recordings_complete").boolean())},
+        {"all_recordings_numeric_coverage_complete",flag(consistent&&canonical.at("all_recordings_numeric_coverage_complete").boolean())},
         {"original_captures_replayed",flag(true)},{"physical_vehicle_verified",flag(false)},
         {"authenticated",flag(false)},{"permits_programming",flag(false)}
     }};
