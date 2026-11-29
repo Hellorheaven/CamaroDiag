@@ -1,0 +1,119 @@
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Software-only Mode 09 CAN availability exchange; no adapter/ECU used.</summary>
+internal static class ObdJ1979VehicleInfoDiscoverySelfTests
+{
+    private sealed class FakeLink : IsoTpCanFdSession.ICanLink
+    {
+        internal readonly Queue<IsoTpCanFdSession.CanFrame> Responses = new();
+        internal readonly List<byte[]> Requests = new();
+        internal Action? AfterReceive;
+
+        public Task SendAsync(IsoTpCanFdSession.CanFrame frame, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (frame.Id != 0x7E0 || frame.IsFd || frame.Data.Length != 8)
+                throw new InvalidOperationException("Unexpected physical ECU or CAN frame.");
+            var length = frame.Data[0];
+            if (length is < 1 or > 7)
+                throw new InvalidOperationException("Expected one ISO-TP single frame.");
+            Requests.Add(frame.Data.AsSpan(1, length).ToArray());
+            return Task.CompletedTask;
+        }
+
+        public Task<IsoTpCanFdSession.CanFrame> ReceiveAsync(
+            TimeSpan timeout, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (Responses.Count == 0)
+                throw new TimeoutException("Mock ECU silent.");
+            var frame = Responses.Dequeue();
+            AfterReceive?.Invoke();
+            return Task.FromResult(frame);
+        }
+
+        public Task WaitMinimumSeparationAsync(
+            TimeSpan minimum, CancellationToken token) => Task.CompletedTask;
+
+        internal void Add(params byte[] payload)
+        {
+            var frame = new byte[8];
+            frame[0] = checked((byte)payload.Length);
+            payload.CopyTo(frame, 1);
+            Responses.Enqueue(new(0x7E8, false, frame));
+        }
+    }
+
+    internal static int Run()
+    {
+        var checks = 0;
+        void Check(bool condition, string title)
+        {
+            checks++;
+            if (!condition) throw new InvalidOperationException("J1979 Mode09 discovery: " + title);
+        }
+        void Reject<T>(Action action, string title) where T : Exception
+        {
+            var rejected = false;
+            try { action(); } catch (T) { rejected = true; }
+            Check(rejected, title);
+        }
+        static ObdJ1979VehicleInfoDiscovery.Discovery Discover(
+            FakeLink fake, CancellationToken token = default) =>
+            ObdJ1979VehicleInfoDiscovery.DiscoverAsync(fake,
+                new(0x7E0, 0x7E8, 8, false),
+                TimeSpan.FromSeconds(2), token).GetAwaiter().GetResult();
+
+        var link = new FakeLink();
+        link.Add(0x49, 0x00, 0x80, 0, 0, 1);
+        link.Add(0x49, 0x20, 0x80, 0, 0, 0);
+        var found = Discover(link);
+        Check(found.Pages.Count == 2 &&
+            found.SupportedInfoTypes.SequenceEqual(new byte[] {1, 0x20, 0x21}),
+            "Mode 09 follows exactly the announced page.");
+        Check(link.Requests.Count == 2 &&
+            link.Requests[0].SequenceEqual(new byte[] {9, 0}) &&
+            link.Requests[1].SequenceEqual(new byte[] {9, 0x20}),
+            "Next Mode 09 page is sent to the same physical ECU.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)found.SupportedInfoTypes).Clear(),
+            "Mode 09 discovery is a fixed observation.");
+
+        var noNext = new FakeLink();
+        noNext.Add(0x49, 0, 0x40, 0, 0, 0);
+        Check(Discover(noNext).Pages.Count == 1 && noNext.Requests.Count == 1,
+            "Unannounced follow-up page is never requested.");
+
+        var wrongPage = new FakeLink();
+        wrongPage.Add(0x49, 0, 0, 0, 0, 1);
+        wrongPage.Add(0x49, 0, 0x80, 0, 0, 0);
+        Reject<InvalidDataException>(() => Discover(wrongPage),
+            "An ECU cannot answer a previous page as the requested next page.");
+
+        var negative = new FakeLink();
+        negative.Add(0x7F, 0x09, 0x12);
+        Reject<InvalidDataException>(() => Discover(negative),
+            "Negative ECU reply cannot become an empty availability bitmap.");
+
+        var silent = new FakeLink();
+        Reject<TimeoutException>(() => Discover(silent),
+            "Silent ECU is reported as a timeout.");
+
+        using var cancelOnReceive = new CancellationTokenSource();
+        var interrupted = new FakeLink();
+        interrupted.Add(0x49, 0, 0x80, 0, 0, 1);
+        interrupted.AfterReceive = cancelOnReceive.Cancel;
+        Reject<OperationCanceledException>(() => Discover(interrupted, cancelOnReceive.Token),
+            "Cancellation after receiving but before recording data suppresses the result.");
+        Check(interrupted.Requests.Count == 1,
+            "Cancellation cannot trigger a further request.");
+
+        using var preCancel = new CancellationTokenSource();
+        preCancel.Cancel();
+        var noSend = new FakeLink();
+        Reject<OperationCanceledException>(() => Discover(noSend, preCancel.Token),
+            "Cancellation before discovery suppresses TX.");
+        Check(noSend.Requests.Count == 0, "No frame emitted after pre-cancellation.");
+        return checks;
+    }
+}

@@ -1,0 +1,67 @@
+using System.Diagnostics;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>
+/// Read-only SAE J1979 classic Mode 09 supported InfoType discovery for one
+/// selected physical CAN ECU. Never broadcasts, switches ECU, or infers absent
+/// pages. This exchanges real ISO-TP application payloads through the caller's
+/// currently selected link; it does not certify the underlying adapter.
+/// </summary>
+internal static class ObdJ1979VehicleInfoDiscovery
+{
+    internal sealed record Discovery(
+        IReadOnlyList<ObdJ1979VehicleInfo.SupportedPage> Pages,
+        IReadOnlyList<byte> SupportedInfoTypes);
+
+    internal static async Task<Discovery> DiscoverAsync(
+        IsoTpCanFdSession.ICanLink link,
+        IsoTpCanFdSession.Settings settings,
+        TimeSpan timeout, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(link);
+        if (timeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout));
+        settings.Validate();
+
+        var pages = new List<ObdJ1979VehicleInfo.SupportedPage>(8);
+        var types = new List<byte>();
+        var watch = Stopwatch.StartNew();
+
+        for (var index = 0; index < 8; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var remaining = timeout - watch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+                throw new TimeoutException("SAE J1979 Mode 09 availability discovery timed out.");
+
+            var request = ObdJ1979VehicleInfo.BuildSupportedPageRequest(
+                checked((byte)(index * 0x20)));
+            await IsoTpCanFdSession.SendAsync(link, settings, request,
+                remaining, token);
+
+            token.ThrowIfCancellationRequested();
+            remaining = timeout - watch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+                throw new TimeoutException("Mode 09 availability discovery timed out after TX.");
+
+            var response = await IsoTpCanFdSession.ReceiveAsync(
+                link, settings, remaining, token);
+            token.ThrowIfCancellationRequested();
+            if (watch.Elapsed > timeout)
+                throw new TimeoutException("Mode 09 availability response arrived after deadline.");
+
+            var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
+            pages.Add(page);
+            types.AddRange(page.InfoTypes);
+
+            if (!page.HasNextPage)
+                return new Discovery(Array.AsReadOnly(pages.ToArray()),
+                    Array.AsReadOnly(types.ToArray()));
+        }
+
+        token.ThrowIfCancellationRequested();
+        return new Discovery(Array.AsReadOnly(pages.ToArray()),
+            Array.AsReadOnly(types.ToArray()));
+    }
+}
