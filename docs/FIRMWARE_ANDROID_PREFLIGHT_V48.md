@@ -82,3 +82,7 @@ FirmwareUsbCdc ouvre explicitement le profil USB natif Espressif 303A:1001, vér
 ### Paquets complets de premier flash sur GitHub Actions
 
 Le workflow construit désormais deux archives de banc indépendantes comprenant bootloader, partitions, boot_app0 et application, avec offsets explicites, SHA-256 et SHA source. Le validateur C++20 réutilise le contrôle de disposition FIRST_INSTALL sur les composants issus du build réel (profil 8 Mio). Les archives sont distinctes des images de mise à jour et restent non signées/non autorisées. Aucun fichier ni clé n'est envoyé à Firebase.
+
+### Conteneur de premier flash signé CDFI1MAN
+
+Format binaire borné : 252 octets canoniques CDFI1MAN, longueur de signature u16 little-endian, signature RSA, quatre composants exacts dans l'ordre du manifeste. Aucun chemin d'archive, aucune clé publique embarquée. Les parseurs Kotlin/C#/C++20 rejettent les tailles/offsets hors profil, hashes erronés, données tronquées ou excédentaires et manifestes non canoniques. La lecture seule n'autorise rien : vérification avec une clé provisionnée séparément, propriétaire actuel, preuve matérielle, nonce et confirmation restent obligatoires. Aucun service Firebase ajouté.
