@@ -50,10 +50,11 @@ jobs:
           node --check functions/entitlement-policy.js
           node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
       - name: Run targeted Debug catalogue and owner menu regressions
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --stacktrace --warning-mode=fail
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.PrivateDebugPolicyTest' --stacktrace --warning-mode=fail
       - name: Validate Android unit tests, lint and Debug APK
         run: ./gradlew testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
       - name: Retain validated Android Debug APK for the active PR
+        if: false # Owner-only builds must never be published as public Actions artifacts.
         uses: actions/upload-artifact@v7
         with:
           name: CamaroDiag-debug-pr-117-${{ github.sha }}

@@ -1,0 +1,8 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Owner Debug objects are accessed exclusively by the Admin SDK callables.
+    match /private-debug/{path=**} { allow read, write: if false; }
+    match /{path=**} { allow read, write: if false; }
+  }
+}

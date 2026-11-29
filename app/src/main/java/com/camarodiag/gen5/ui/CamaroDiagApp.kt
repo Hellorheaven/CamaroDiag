@@ -847,7 +847,7 @@ fun CamaroDiagApp(
                 DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
                 DiagTab.MILEAGE -> MileageScreen(mileageReport, { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } })
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item { AboutUpdateCard() }
+                    if (!com.camarodiag.gen5.BuildConfig.DEBUG) item { AboutUpdateCard() }
                     item {
                         FirmwareUpdateCard(
                             usbDevices = usbDevices,
@@ -862,7 +862,7 @@ fun CamaroDiagApp(
                 }
                 DiagTab.ABOUT -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { AboutAppCard() }
-                    item { AboutUpdateCard() }
+                    if (!com.camarodiag.gen5.BuildConfig.DEBUG) item { AboutUpdateCard() }
                     if (ownerTestsAllowed) item { DebugDownloadsScreen() }
                 }
                 DiagTab.OBD_SCAN -> ObdScanScreen(

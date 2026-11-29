@@ -1,162 +1,137 @@
 package com.camarodiag.gen5.ui
 
 import android.content.Intent
-import android.content.ActivityNotFoundException
+import android.provider.Settings
+import androidx.core.content.FileProvider
 import androidx.core.net.toUri
-import com.camarodiag.gen5.R
-import androidx.compose.ui.res.stringResource
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.camarodiag.gen5.R
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import com.google.firebase.auth.FirebaseAuth
-import com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.Instant
 
-/**
- * Owner-only entry point. The parent navigates here only after the Firebase
- * ID-token claim "owner_functional_tests" has been verified by CamaroAuthGate.
- * GitHub Actions requires its OWN GitHub account session to download ZIP files.
- */
-private suspend fun hasCurrentDebugOwner(): Boolean = suspendCancellableCoroutine { continuation ->
-    val auth = FirebaseAuth.getInstance()
-    val user = auth.currentUser
-    if (user == null || !user.isEmailVerified) {
-        continuation.resume(false)
-    } else {
-        user.getIdToken(true).addOnCompleteListener { task ->
-            val allowed = task.isSuccessful && auth.currentUser === user &&
-                OwnerFunctionalTestPolicy.isAllowed(
-                    user.providerData.map { it.providerId }, task.result?.claims.orEmpty()
-                )
-            if (continuation.isActive) continuation.resume(allowed)
-        }
-    }
-}
-
+/** Private callable-only distribution. Never falls back to public Actions artifacts. */
 @Composable
 internal fun DebugDownloadsScreen() {
-    val errorText = stringResource(R.string.debug_builds_error)
-    val browserError = stringResource(R.string.debug_builds_no_browser)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    var listing by remember { mutableStateOf(DebugBuildListing()) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val failure = stringResource(R.string.private_debug_error)
+    val saved = stringResource(R.string.private_debug_saved)
+    var loading by remember { mutableStateOf(false) }
+    var build by remember { mutableStateOf<PrivateDebugBuild?>(null) }
+    var file by remember { mutableStateOf<File?>(null) }
+    var progress by remember { mutableLongStateOf(0L) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var signerKnown by remember { mutableStateOf(false) }
+    val latestFile by rememberUpdatedState(file)
+    DisposableEffect(Unit) { onDispose { latestFile?.delete() } }
 
     suspend fun refresh() {
         loading = true
-        error = null
-        try {
-            check(hasCurrentDebugOwner())
-            val fetched = DebugBuildCatalog.fetchLatest(DebugBuildPlatform.ANDROID)
-            check(hasCurrentDebugOwner())
-            listing = fetched
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            listing = DebugBuildListing()
-            error = errorText
-        } finally {
-            loading = false
-        }
+        file?.delete()
+        file = null
+        build = null
+        signerKnown = false
+        progress = 0
+        message = null
+        try { build = PrivateDebugClient.latest() }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { message = failure }
+        finally { loading = false }
     }
-
     LaunchedEffect(Unit) { refresh() }
 
-    fun openDownload(artifact: DebugBuildArtifact) = scope.launch {
-        if (!hasCurrentDebugOwner() || listing.android != artifact ||
-            !runCatching { java.time.Instant.parse(artifact.expiresAt).isAfter(java.time.Instant.now()) }.getOrDefault(false)) {
-            listing = DebugBuildListing()
-            error = errorText
-            return@launch
-        }
-        // The selected link is constructed from validated numeric GitHub IDs;
-        // never accept an arbitrary URL from remote JSON.
-        try {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, artifact.downloadPage().toUri())
-            )
-        } catch (_: ActivityNotFoundException) {
-            error = browserError
-        } catch (_: SecurityException) {
-            error = browserError
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.android.package-archive")) { uri ->
+        val current = build
+        val cached = file
+        if (uri != null && current != null && cached != null) {
+            scope.launch {
+                loading = true
+                try {
+                    check(PrivateDebugClient.latest() == current)
+                    withContext(Dispatchers.IO) {
+                        val output = checkNotNull(context.contentResolver.openOutputStream(uri, "w"))
+                        output.use { dest -> cached.inputStream().use { src -> src.copyTo(dest) } }
+                    }
+                    message = saved
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { message = failure }
+                finally { loading = false }
+            }
         }
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleLarge)
-        OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
-            Text(stringResource(R.string.debug_builds_refresh))
-        }
-        if (loading) CircularProgressIndicator()
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        DebugArtifactCard(
-            title = stringResource(R.string.tab_debug_builds),
-            description = stringResource(R.string.debug_builds_android_archive),
-            artifact = listing.android,
-            enabled = !loading,
-            onOpen = { openDownload(it) }
-        )
-        Text(stringResource(R.string.debug_builds_caution), style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun DebugArtifactCard(
-    title: String,
-    description: String,
-    artifact: DebugBuildArtifact?,
-    enabled: Boolean,
-    onOpen: (DebugBuildArtifact) -> Unit
-) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall)
-            if (artifact == null) {
-                Text(
-                    stringResource(R.string.debug_builds_unavailable),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                Text(
-                    "Commit: " + artifact.headSha.take(12) +
-                        " · " + stringResource(R.string.debug_builds_created) + ": " + artifact.createdAt,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    stringResource(R.string.debug_builds_expires) + ": " + artifact.expiresAt,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(onClick = { onOpen(artifact) }, enabled = enabled) {
-                    Text(
-                        stringResource(R.string.debug_builds_download)
-                    )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.private_debug_intro))
+            OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !loading) {
+                Text(stringResource(R.string.debug_builds_refresh))
+            }
+            val selected = build
+            if (selected == null && !loading) Text(stringResource(R.string.debug_builds_unavailable))
+            if (selected != null) {
+                Text(stringResource(R.string.about_version, selected.version))
+                Text("Commit: " + selected.commit.take(12))
+                Text(stringResource(R.string.debug_builds_expires) + ": " + Instant.ofEpochSecond(selected.expiresAt))
+                Button(enabled = !loading, onClick = {
+                    scope.launch {
+                        loading = true; progress = 0; message = null
+                        file?.delete(); file = null; signerKnown = false
+                        try {
+                            val staged = PrivateDebugClient.download(context, selected) { progress = it }
+                            file = staged
+                            signerKnown = PrivateDebugClient.signerMatches(context, staged, selected)
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { file?.delete(); file = null; message = failure }
+                        finally { loading = false }
+                    }
+                }) { Text(stringResource(R.string.private_debug_download)) }
+                if (loading) LinearProgressIndicator(progress = { (progress.toDouble() / selected.size).toFloat().coerceIn(0f, 1f) })
+                if (file != null) {
+                    Text(stringResource(if (signerKnown) R.string.private_debug_verified else R.string.private_debug_unknown_signer))
+                    OutlinedButton(enabled = !loading, onClick = { export.launch("CamaroDiag-debug-${selected.version}.apk") }) {
+                        Text(stringResource(R.string.private_debug_export))
+                    }
+                    if (signerKnown) Button(enabled = !loading, onClick = {
+                        scope.launch {
+                            loading = true
+                            try {
+                                val cached = checkNotNull(file)
+                                check(PrivateDebugClient.latest() == selected && PrivateDebugClient.signerMatches(context, cached, selected))
+                                if (!context.packageManager.canRequestPackageInstalls()) {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()))
+                                } else {
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", cached)
+                                    context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                                }
+                            } catch (cancelled: CancellationException) { throw cancelled }
+                            catch (_: Exception) { message = failure }
+                            finally { loading = false }
+                        }
+                    }) { Text(stringResource(R.string.private_debug_install)) }
                 }
             }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
