@@ -10,6 +10,7 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979PidEvidenceReport
 {
     internal const string Schema="camarodiag-j1979-pid-availability-can-v1";
+    internal const string Mode08Schema="camarodiag-j1979-mode08-availability-can-v1";
 
     internal static byte[] Encode(ObdJ1979PidDiscovery.Discovery discovery,
         IsoTpCanFdSession.Settings settings,uint baud,string adapter)
@@ -17,8 +18,8 @@ internal static class ObdJ1979PidEvidenceReport
         ArgumentNullException.ThrowIfNull(discovery);
         ArgumentException.ThrowIfNullOrWhiteSpace(adapter);
         settings.Validate();
-        if (discovery.Mode is not (0x01 or 0x02) ||
-            discovery.Mode==1&&discovery.FreezeFrame!=0 ||
+        if (discovery.Mode is not (0x01 or 0x02 or 0x08) ||
+            discovery.Mode!=2&&discovery.FreezeFrame!=0 ||
             settings.CanFd || settings.TxFrameLength!=8 ||
             settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
             settings.MixedAddressing ||
@@ -43,7 +44,7 @@ internal static class ObdJ1979PidEvidenceReport
                 exchange.PageBase!=expectedBase ||
                 exchange.RequestHex!=Convert.ToHexString(request) ||
                 !ObdJ1979VehicleInfoDiscoveryReport.CanonicalUpperHex(exchange.ResponseHex) ||
-                exchange.ResponseHex.Length!=(discovery.Mode==1?12:14))
+                exchange.ResponseHex.Length!=(discovery.Mode==2?14:12))
                 throw new InvalidDataException("SAE J1979 PID evidence has missing or reordered pages.");
             byte[] response;
             try { response=Convert.FromHexString(exchange.ResponseHex); }
@@ -63,7 +64,7 @@ internal static class ObdJ1979PidEvidenceReport
             throw new InvalidDataException("Mode 01/02 reported PID inventory differs from ECU raw evidence.");
 
         var report=new {
-            schema=Schema,
+            schema=discovery.Mode==8?Mode08Schema:Schema,
             protocol="SAE-J1979",
             transport="ISO-15765-4-CLASSIC-CAN",
             adapter,
@@ -87,7 +88,13 @@ internal static class ObdJ1979PidEvidenceReport
             permits_programming=false,
             writes_executed=false
         };
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(report);
+        var node=JsonSerializer.SerializeToNode(report)!.AsObject();
+        if(discovery.Mode==8)
+        {
+            node.Remove("supported_pids");
+            node["supported_tests"]=JsonSerializer.SerializeToNode(observed.Where(id=>id%32!=0).Select(id=>(int)id).ToArray());
+        }
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(node);
         if(bytes.Length>64*1024)
             throw new InvalidDataException("Mode 01/02 proof exceeds 64KiB.");
         return bytes;

@@ -22,12 +22,12 @@ internal static class ObdJ1979PidDiscovery
         TimeSpan timeout, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(link);
-        if (mode is not (0x01 or 0x02))
-            throw new ArgumentException("Discovery requires J1979 mode 01 or 02.", nameof(mode));
-        if (mode == 0x01 && freezeFrame != 0)
+        if (mode is not (0x01 or 0x02 or 0x08))
+            throw new ArgumentException("Discovery requires J1979 mode 01, 02 or 08.", nameof(mode));
+        if (mode != 0x02 && freezeFrame != 0)
             throw new ArgumentException(
                 "SAE J1979 Mode 01 has no freeze-frame selector.", nameof(freezeFrame));
-        if (timeout <= TimeSpan.Zero)
+        if (timeout <= TimeSpan.Zero || timeout > TimeSpan.FromSeconds(30))
             throw new ArgumentOutOfRangeException(nameof(timeout));
         settings.Validate();
         if (settings.CanFd || settings.TxFrameLength != 8 ||

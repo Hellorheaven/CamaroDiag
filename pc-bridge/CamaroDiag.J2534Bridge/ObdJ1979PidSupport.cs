@@ -16,7 +16,7 @@ internal static class ObdJ1979PidSupport
         byte freezeFrameNumber = 0)
     {
         ValidatePage(mode, pageBase);
-        if (mode == 0x01 && freezeFrameNumber != 0)
+        if (mode != 0x02 && freezeFrameNumber != 0)
             throw new ArgumentException(
                 "Mode 01 PID availability does not accept a freeze-frame selector.",
                 nameof(freezeFrameNumber));
@@ -61,9 +61,9 @@ internal static class ObdJ1979PidSupport
 
     private static void ValidatePage(byte mode, byte pageBase)
     {
-        if (mode is not (0x01 or 0x02) ||
+        if (mode is not (0x01 or 0x02 or 0x08) ||
             pageBase > 0xE0 || pageBase % 0x20 != 0)
             throw new ArgumentException(
-                "Supported PID bitmap pages require Mode 01/02 and base 00..E0 by 20.");
+                "Supported PID bitmap pages require Mode 01/02/08 and base 00..E0 by 20.");
     }
 }

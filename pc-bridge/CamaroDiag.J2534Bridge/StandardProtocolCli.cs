@@ -16,6 +16,7 @@ internal static class StandardProtocolCli
     internal const string DoIpStatusCommand = "--doip-status";
     internal const string ObdCanDiscoverCommand = "--obd-discover-can";
     internal const string J1979PidDiscoveryCommand = "--j1979-pids";
+    internal const string J1979Mode08DiscoveryCommand = "--j1979-mode08-discover";
     internal const string J1979Mode09DiscoveryCommand = "--j1979-mode09-info";
     internal const string J1979FunctionalDiscoveryCommand = "--j1979-discover-can";
     internal const string ObdProtocolAutoDetectCommand = "--obd-auto-detect-can";
@@ -35,14 +36,21 @@ internal static class StandardProtocolCli
     {
         // Dedicated physical PID command never falls through to a different
         // TX-capable command because its input contains an unknown flag.
-        if (args.Length > 0 &&
-            args[0].Equals(J1979PidDiscoveryCommand,StringComparison.OrdinalIgnoreCase))
+        var mode08=args.Length>0&&args[0].Equals(J1979Mode08DiscoveryCommand,StringComparison.OrdinalIgnoreCase);
+        if (mode08 || (args.Length > 0 &&
+            args[0].Equals(J1979PidDiscoveryCommand,StringComparison.OrdinalIgnoreCase)))
         {
             var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
                 "--adapter-index", "--tx-id", "--rx-id", "--baud",
                 "--j1979-mode", "--freeze-frame", "--timeout-ms",
                 "--extended", "--output-json"
             };
+            if(mode08)
+            {
+                allowed.Remove("--j1979-mode");
+                allowed.Remove("--freeze-frame");
+                allowed.Add("--confirm-physical-channel");
+            }
             var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (args.Length % 2 == 0)
                 throw new ArgumentException("Malformed physical PID CLI option count.");
@@ -68,7 +76,7 @@ internal static class StandardProtocolCli
         var tx = CanId(Required(args, "--tx-id"));
         var rx = CanId(Required(args, "--rx-id"));
         var baud = Number(Required(args, "--baud"));
-        var mode = checked((byte)Number(Optional(args, "--j1979-mode") ?? "1"));
+        var mode = mode08?(byte)8:checked((byte)Number(Optional(args, "--j1979-mode") ?? "1"));
         var frame = checked((byte)Number(Optional(args, "--freeze-frame") ?? "0"));
         var extended = bool.Parse(Optional(args, "--extended") ?? "false");
         var timeout = int.Parse(Optional(args, "--timeout-ms") ?? "5000",
@@ -77,7 +85,9 @@ internal static class StandardProtocolCli
             timeout is < 100 or > 30000 ||
             !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(tx,rx) ||
             extended != (tx > 0x7FF) ||
-            mode is not (0x01 or 0x02) || (mode == 1 && frame != 0) ||
+            (!mode08&&mode is not (0x01 or 0x02)) || (mode != 2 && frame != 0) ||
+            (mode08&&(Optional(args,"--confirm-physical-channel")!="yes"||
+                string.IsNullOrWhiteSpace(Optional(args,"--output-json")))) ||
             tx > (extended ? 0x1FFF_FFFFu : 0x7FFu) ||
             rx > (extended ? 0x1FFF_FFFFu : 0x7FFu) ||
             tx == rx ||
@@ -107,6 +117,8 @@ internal static class StandardProtocolCli
             var frame = o.FreezeFrame;
             var extended = o.Extended;
             var timeoutMs = o.TimeoutMs;
+            if(o.OutputJson is string output && (File.Exists(output)||Directory.Exists(output)))
+                throw new IOException("Evidence destination already exists.");
             var adapters = J2534Registry.Discover();
             if (adapterIndex >= adapters.Count)
                 throw new ArgumentOutOfRangeException(nameof(adapterIndex));
@@ -128,6 +140,7 @@ internal static class StandardProtocolCli
             {
                 var evidence = ObdJ1979PidEvidenceReport.Encode(discovery,
                     o.Settings,o.Baud,adapters[adapterIndex].DisplayName);
+                _=ObdJ1979PidEvidenceReview.Review(evidence);
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination,evidence);
             }
             foreach (var page in discovery.Pages)

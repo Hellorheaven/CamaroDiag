@@ -297,6 +297,30 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 "Mode 02 reports frame identity without borrowing Mode 01 support.");
         }
 
+        var controls = new FakeLink();
+        controls.AddResponse(0x48,0,0x80,0,0,1);
+        controls.AddResponse(0x48,0x20,0x40,0,0,0);
+        var inventory=Discover(controls,8);
+        Check(controls.SentPayloads.Select(x=>Convert.ToHexString(x)).SequenceEqual(new[]{"0800","0820"}),
+            "Mode 08 emits support bitmaps only, never a control request.");
+        var controlProof=ObdJ1979PidEvidenceReport.Encode(inventory,new(0x7E0,0x7E8,8,false),500000,"SIMULATED_J2534");
+        using(var doc=System.Text.Json.JsonDocument.Parse(ObdJ1979PidEvidenceReview.Review(controlProof)))
+        {
+            Check(doc.RootElement.GetProperty("schema").GetString()==ObdJ1979PidEvidenceReview.Mode08Schema &&
+                doc.RootElement.GetProperty("supported_tests").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(new[]{1,34}) &&
+                !doc.RootElement.GetProperty("permits_programming").GetBoolean(),
+                "Mode 08 replay distinguishes control IDs from continuation pages.");
+        }
+        Reject<ArgumentException>(()=>ObdJ1979PidSupport.BuildRequest(8,1),"Actuator request cannot enter inventory codec.");
+        Reject<ArgumentException>(()=>Discover(new FakeLink(),8,1),"Mode 08 has no frame selector.");
+        var mode08Cli=new[]{StandardProtocolCli.J1979Mode08DiscoveryCommand,"--adapter-index","0","--tx-id","7E0",
+            "--rx-id","7E8","--baud","500000","--confirm-physical-channel","yes","--output-json","mode08.json"};
+        Check(StandardProtocolCli.ParseJ1979PidDiscovery(mode08Cli).Mode==8,"Dedicated Mode 08 physical CLI.");
+        Reject<ArgumentException>(()=>StandardProtocolCli.ParseJ1979PidDiscovery(mode08Cli.Concat(new[]{"--j1979-mode","1"}).ToArray()),
+            "Mode 08 CLI rejects mode override.");
+        Reject<ArgumentException>(()=>StandardProtocolCli.ParseJ1979PidDiscovery(mode08Cli.Select(x=>x=="yes"?"no":x).ToArray()),
+            "Mode 08 CLI requires explicit channel confirmation.");
+
         var pendingMode01 = new FakeLink();
         pendingMode01.AddResponse(0x7F, 0x01, 0x78);
         pendingMode01.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);

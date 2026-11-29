@@ -53,7 +53,7 @@ internal static class Program
         // Mode 01/02 PID availability reports are replayed offline before any
         // diagnostic hardware can be enumerated or contacted.
         if(args.Contains(ObdJ1979PidEvidenceReview.Command,
-                StringComparer.OrdinalIgnoreCase))
+                StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979PidEvidenceReview.Mode08Command,StringComparer.OrdinalIgnoreCase))
             return ObdJ1979PidEvidenceReview.Run(args);
 
         // Complete Mode 09 data records are inspected offline before hardware routing.
@@ -176,7 +176,7 @@ internal static class Program
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979Mode09DiscoveryAsync(args);
         if (args.Contains(StandardProtocolCli.J1979PidDiscoveryCommand,
-            StringComparer.OrdinalIgnoreCase))
+            StringComparer.OrdinalIgnoreCase)||args.Contains(StandardProtocolCli.J1979Mode08DiscoveryCommand,StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979PidDiscoveryAsync(args);
         if (args.Contains(StandardProtocolCli.ObdCanDiscoverCommand,
             StringComparer.OrdinalIgnoreCase))

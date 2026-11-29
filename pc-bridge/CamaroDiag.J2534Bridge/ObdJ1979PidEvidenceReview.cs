@@ -11,6 +11,8 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979PidEvidenceReview
 {
     internal const string Command="--verify-j1979-pids-report";
+    internal const string Mode08Command="--verify-j1979-mode08-inventory";
+    internal const string Mode08Schema="camarodiag-j1979-mode08-availability-review-v1";
     internal const string Schema="camarodiag-j1979-pid-evidence-review-v1";
     private const int MaxBytes=64*1024;
 
@@ -57,14 +59,16 @@ internal static class ObdJ1979PidEvidenceReview
             });
             var root=document.RootElement;
             NoDuplicates(root);
+            var mode08=root.GetProperty("schema").GetString()==ObdJ1979PidEvidenceReport.Mode08Schema;
+            var listKey=mode08?"supported_tests":"supported_pids";
             Exactly(root,"schema","protocol","transport","adapter",
                 "requested_baud","ecu_tx_can_id","ecu_rx_can_id",
                 "source","result","mode","freeze_frame","page_count",
-                "supported_pids","exchanges","vin_observed",
+                listKey,"exchanges","vin_observed",
                 "physical_vehicle_verified","ecu_identity_verified",
                 "permits_programming","writes_executed");
 
-            if(root.GetProperty("schema").GetString()!=ObdJ1979PidEvidenceReport.Schema ||
+            if(root.GetProperty("schema").GetString()!=(mode08?ObdJ1979PidEvidenceReport.Mode08Schema:ObdJ1979PidEvidenceReport.Schema) ||
                 root.GetProperty("protocol").GetString()!="SAE-J1979" ||
                 root.GetProperty("transport").GetString()!="ISO-15765-4-CLASSIC-CAN" ||
                 root.GetProperty("source").GetString() is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK" or "ELM327_PHYSICAL_CAN_LINK") ||
@@ -101,17 +105,17 @@ internal static class ObdJ1979PidEvidenceReview
                     throw Bad("ELM profile contradicts physical CAN scope");
             }
             var number=root.GetProperty("mode").GetInt32();
-            if(number is not (1 or 2))throw Bad("unsupported PID availability mode");
+            if(mode08?number!=8:number is not (1 or 2))throw Bad("unsupported PID availability mode");
             var mode=(byte)number;
             var selector=root.GetProperty("freeze_frame");
-            if(mode==1&&selector.ValueKind!=JsonValueKind.Null)
+            if(mode!=2&&selector.ValueKind!=JsonValueKind.Null)
                 throw Bad("Mode 01 cannot include a freeze frame");
             var freezeFrame=mode==2?
                 checked((byte)selector.GetInt32()):(byte)0;
 
             var count=root.GetProperty("page_count").GetInt32();
             var exchangeList=root.GetProperty("exchanges");
-            var pids=root.GetProperty("supported_pids");
+            var pids=root.GetProperty(listKey);
             if(count is <1 or >8 || exchangeList.ValueKind!=JsonValueKind.Array ||
                 pids.ValueKind!=JsonValueKind.Array ||
                 exchangeList.GetArrayLength()!=count || pids.GetArrayLength()>256)
@@ -129,7 +133,7 @@ internal static class ObdJ1979PidEvidenceReview
                 var responseHex=entry.GetProperty("response_hex").GetString();
                 if(entry.GetProperty("page_base").GetInt32()!=basePid ||
                     actual!=expected || responseHex is null ||
-                    responseHex.Length!=(mode==1?12:14) ||
+                    responseHex.Length!=(mode==2?14:12) ||
                     !ObdJ1979VehicleInfoDiscoveryReport.CanonicalUpperHex(responseHex))
                     throw Bad("inconsistent page request or response encoding");
                 var reply=Convert.FromHexString(responseHex);
@@ -139,26 +143,33 @@ internal static class ObdJ1979PidEvidenceReview
                     throw Bad("missing or invented continuation");
                 rebuilt.AddRange(page.SupportedPids);
             }
-            if(rebuilt.Count!=pids.GetArrayLength())throw Bad("supported PID count");
-            for(var index=0;index<rebuilt.Count;index++)
-                if(pids[index].GetInt32()!=rebuilt[index])
+            var listed=mode08?rebuilt.Where(id=>id%32!=0).ToArray():rebuilt.ToArray();
+            if(listed.Length!=pids.GetArrayLength())throw Bad("supported identifier count");
+            for(var index=0;index<listed.Length;index++)
+                if(pids[index].GetInt32()!=listed[index])
                     throw Bad("supported PID list is not derived from raw ECU responses");
 
-            return JsonSerializer.SerializeToUtf8Bytes(new{
-                schema=Schema,
+            var node=JsonSerializer.SerializeToNode(new{
+                schema=mode08?Mode08Schema:Schema,
                 protocol="SAE-J1979",
-                source_schema=ObdJ1979PidEvidenceReport.Schema,
+                source_schema=mode08?ObdJ1979PidEvidenceReport.Mode08Schema:ObdJ1979PidEvidenceReport.Schema,
                 source_sha256=Convert.ToHexString(SHA256.HashData(input)),
                 result="CONSISTENT_OFFLINE",
                 mode=number,
                 freeze_frame=mode==2?(int?)freezeFrame:null,
                 page_count=count,
-                supported_pids=rebuilt.Select(pid=>(int)pid).ToArray(),
+                supported_pids=listed.Select(pid=>(int)pid).ToArray(),
                 physical_vehicle_verified=false,
                 ecu_identity_verified=false,
                 permits_programming=false,
                 authenticity_verified=false
-            });
+            })!.AsObject();
+            if(mode08)
+            {
+                node.Remove("supported_pids");
+                node["supported_tests"]=JsonSerializer.SerializeToNode(listed.Select(id=>(int)id).ToArray());
+            }
+            return JsonSerializer.SerializeToUtf8Bytes(node);
         }
         catch(JsonException error){throw new InvalidDataException("Invalid J1979 PID JSON",error);}
         catch(InvalidOperationException error){throw new InvalidDataException("Invalid J1979 PID JSON data",error);}
@@ -171,11 +182,16 @@ internal static class ObdJ1979PidEvidenceReview
     {
         try
         {
-            if(args.Length!=3 || !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) ||
+            if(args.Length!=3 || !(args[0].Equals(Command,StringComparison.OrdinalIgnoreCase)||
+                    args[0].Equals(Mode08Command,StringComparison.OrdinalIgnoreCase)) ||
                 string.IsNullOrWhiteSpace(args[1]) || string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Expected source PID report and new offline review JSON destination.");
             var source=ObdJ1979BoundedEvidenceFile.Read(args[1],MaxBytes);
             var proof=Review(source);
+            using var parsed=JsonDocument.Parse(proof);
+            if((parsed.RootElement.GetProperty("schema").GetString()==Mode08Schema)!=
+                args[0].Equals(Mode08Command,StringComparison.OrdinalIgnoreCase))
+                throw Bad("review command does not match source inventory mode");
             if(!source.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],MaxBytes)))
                 throw Bad("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],proof);
