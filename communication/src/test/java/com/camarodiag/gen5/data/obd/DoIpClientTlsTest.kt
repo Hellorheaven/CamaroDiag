@@ -109,6 +109,13 @@ class DoIpClientTlsTest {
                             } catch (error: SSLHandshakeException) {
                                 if (mode != "wrong-trust") throw error
                                 false
+                            } catch (error: java.net.SocketException) {
+                                // On the rejected-trust path JSSE may close/reset the peer
+                                // before its fatal TLS alert reaches the server. The client
+                                // below must STILL independently fail with SSLHandshakeException.
+                                // Successful modes must never tolerate any transport error.
+                                if (mode != "wrong-trust") throw error
+                                false
                             }
                         }
                         val clientContext = context(arrayOf(manager), trust(if (mode == "wrong-trust") client else server))
