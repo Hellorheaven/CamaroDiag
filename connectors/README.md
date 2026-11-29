@@ -47,7 +47,7 @@ Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent u
 cd host/python
 python -m unittest discover -s tests -v
 ```
-Voir [découverte USB binaire](docs/user/usb-binary-discovery.md) et [Android](host/android/README.md). Pour tenter la découverte USB sur une carte ESP32-S3 **isolée du véhicule** : flasher `firmware/esp32s3` avec PlatformIO (compilation et qualification physique distinctes), installer `pyserial`, puis `python -m camarodiagconnectors --port COM5 ping`.
+Voir [découverte USB binaire](docs/user/usb-binary-discovery.md), [Android](host/android/README.md) et [images de développement ESP32-S3 pour banc uniquement](docs/user/flasher-prototype-esp32s3.md). Pour tenter la découverte USB sur une carte ESP32-S3 **isolée du véhicule** : flasher `firmware/esp32s3` avec PlatformIO (compilation et qualification physique distinctes), installer `pyserial`, puis `python -m camarodiagconnectors --port COM5 ping`.
 
 ## Gouvernance
 Code, tests et suivi logiciel centralisés dans CamaroDiag (#80, PR #95). Matériel, schémas, PCB et documents de validation également centralisés ici. Exécuter les commandes depuis `connectors/`.
