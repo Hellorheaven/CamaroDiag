@@ -49,7 +49,7 @@ internal object J1979Mode09PortableReview {
      * object fields. Check each object key, including decoded Unicode escapes,
      * before allowing the platform JSON parser to consume the document.
      */
-    private fun uniqueKeys(document: String) {
+    internal fun uniqueKeys(document: String) {
         val contexts = ArrayDeque<Scope>()
         var index = 0
         var completed = false
