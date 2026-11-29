@@ -11,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,12 +38,16 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
+    var pendingReviewReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
     var canReportSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var canReportFailed by remember(vehicle,epoch) { mutableStateOf(false) }
     val saveCanReport = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { destination ->
+        // Consume the exact document selected at launch. A later ECU report
+        // must not be substituted for an already opened system file picker.
         val snapshot = pendingCanReport
+        pendingCanReport = null
         if (destination != null && snapshot != null) {
             scope.launch {
                 try {
@@ -63,14 +66,14 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     canReportSaved = false
                     canReportFailed = true
                 }
-                pendingCanReport = null
             }
         }
     }
     val writeReview = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { destination ->
-        val snapshot = portableDataReview?.json ?: portableReview?.json
+        val snapshot = pendingReviewReport
+        pendingReviewReport = null
         if (destination != null && snapshot != null) {
             scope.launch {
                 try {
@@ -100,18 +103,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 try {
                     val bytes = withContext(Dispatchers.IO) {
                         resolver.openInputStream(source)?.use { input ->
-                            val buffer = ByteArray(4096)
-                            val result = ByteArrayOutputStream()
-                            while (true) {
-                                val length = input.read(buffer)
-                                if (length < 0) break
-                                if (length == 0) continue
-                                require(result.size() + length <= 64 * 1024) {
-                                    "Mode 09 evidence size limit"
-                                }
-                                result.write(buffer, 0, length)
-                            }
-                            result.toByteArray()
+                            J1979Mode09BoundedInput.read(input)
                         } ?: throw IOException("No evidence input stream")
                     }
                     val supportReview = runCatching {
@@ -168,6 +160,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
             OutlinedButton(
                 onClick = {
+                    pendingReviewReport = review.json
                     writeReview.launch("CamaroDiag_J1979_Mode09_Replay.json")
                 },
                 enabled = !state.running,modifier = Modifier.fillMaxWidth()
@@ -183,6 +176,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
             OutlinedButton(
                 onClick={
+                    pendingReviewReport = review.json
                     writeReview.launch("CamaroDiag_J1979_Mode09_Data_Replay.json")
                 },
                 enabled=!state.running,modifier=Modifier.fillMaxWidth()
