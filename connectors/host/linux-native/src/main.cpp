@@ -3325,6 +3325,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native compare-native-live --report A.json --report B.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
         "    Sources: --cl1 CAPTURE.cl, --scj JOURNAL.scj, --ecp CAMPAIGN.ecp or --report RAW.json; 2 to 16 sources.\n"
         "    Specify --profile 6/7/8/9 for all ECP sources. Identical replayed raw reports cannot count twice.\n"
+        "  camarodiag-native compare-legacy-live --recording A.llr --recording B.lj --protocol 2 --source 10 --vin VIN --output PROOF.json\n"
+        "    Compare 2 to 16 original numeric legacy recordings; no time alignment or diagnostic verdict.\n"
         "  camarodiag-native compare-live --report A.json --report B.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-native-freeze --capture CAPTURE.cf --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native export-j1979-capture --input CAPTURE.cj --vehicle VEHICLE --ecu ECU --connector CONNECTOR [--vin VIN] --output REPORT.json\n"
@@ -3907,6 +3909,51 @@ static int compare_native_live_cli(int argc,char** argv){
         return result.at("all_identities_rechecked").boolean()?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int compare_legacy_live_cli(int argc,char** argv){
+    const char* output=nullptr;const char* vin=nullptr;const char* protocol=nullptr;const char* source=nullptr;
+    std::vector<const char*> paths;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||std::string_view(argv[i]).starts_with("--"))return error("Missing legacy comparison option");
+        const char* value=argv[i++];
+        if(key=="--recording"&&paths.size()<16)paths.push_back(value);
+        else if(key=="--output"&&!output)output=value;
+        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--protocol"&&!protocol)protocol=value;
+        else if(key=="--source"&&!source)source=value;
+        else return error("Unexpected or duplicate legacy comparison option");
+    }
+    uint32_t p=0,n=0;
+    if(paths.size()<2||!output||!vin||!protocol||!source||
+        !decimal_uint32(protocol,&p)||p<1||p>5||strlen(source)!=2||
+        !hex_uint32(source,&n)||!cd::legacy::valid_source(n)||!cf1_valid_vin(vin))
+        return error("Select 2 to 16 original recordings and independent legacy protocol/source/VIN");
+    try{
+        constexpr auto maximum=cd::legacy::journal_max_bytes;
+        constexpr std::size_t total_limit=128u*1024u*1024u;
+        std::size_t total=0;
+        std::vector<input> snapshots(paths.size());
+        std::vector<cd::legacy::Bytes> originals;
+        for(std::size_t i=0;i<paths.size();++i){
+            auto& in=snapshots[i];
+            if(!load_regular(paths[i],maximum,&in)||in.length>total_limit-total)
+                return error("Bounded original legacy live input required");
+            for(std::size_t j=0;j<i;++j)if(!separate(&in,&snapshots[j]))
+                return error("Legacy recordings alias the same file");
+            total+=in.length;originals.emplace_back(in.bytes.get(),in.length);
+        }
+        const auto result=cd::legacy::compare_live_recordings(originals,static_cast<cd::legacy::Protocol>(p),n,vin);
+        const auto& recorded=result.at("recordings").array();
+        for(std::size_t i=0;i<paths.size();++i)
+            if(recorded.at(i).at("source_sha256").string()!=snapshots[i].digest||
+                !recheck_input(paths[i],maximum,snapshots[i]))
+                return error("Legacy recording changed");
+        const auto proof=cd::json::serialize(result)+"\n";
+        if(!atomic_create(output,proof.data(),proof.size()))return error("Legacy comparison output unavailable");
+        return result.at("all_identities_rechecked").boolean()?
+            (result.at("all_recordings_complete").boolean()?0:7):2;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int compare_live_compat_cli(int argc,char** argv){
     std::vector<const char*> paths;
     const char* output=nullptr;std::optional<std::string> vin;
@@ -4053,6 +4100,7 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"verify-live-evidence")||!strcmp(argv[1],"verify-live-evidence-csv")||!strcmp(argv[1],"export-raw-live-csv")||
         !strcmp(argv[1],"verify-raw-live-csv")))return live_evidence_cli(argc,argv,argv[1]);
     if(argc>=2&&!strcmp(argv[1],"compare-native-live"))return compare_native_live_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"compare-legacy-live"))return compare_legacy_live_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"compare-live"))return compare_live_compat_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-can-mutation"))return historical_maintenance_compat_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-mutation"))return historical_maintenance_compat_cli(argc,argv,false);

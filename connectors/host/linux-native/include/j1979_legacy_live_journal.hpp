@@ -8,6 +8,9 @@ namespace cd::legacy {
 json::Value verify_journal_capture(Bytes journal,Bytes candidate,Protocol,unsigned source,std::string_view vin);
 // Bind the independently retained native report as a third evidence object.
 json::Value verify_journal_report(Bytes journal,Bytes candidate,std::string_view report,Protocol,unsigned source,std::string_view vin);
+// Each original is a complete LLR/1 capture or a sealed live LJ/1 journal.
+// Reject duplicate recovered captures, even when stored in different formats.
+json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol,unsigned source,std::string_view vin);
 struct LiveJournalProjection {
     json::Value report;
     std::string csv,raw_csv,journal_sha256,capture_sha256;

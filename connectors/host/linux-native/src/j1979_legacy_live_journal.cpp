@@ -3,6 +3,14 @@
 #include <openssl/evp.h>
 #include <array>
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <iterator>
+#include <locale>
+#include <map>
+#include <set>
+#include <sstream>
+#include <tuple>
 
 namespace cd::legacy {
 namespace {
@@ -99,6 +107,179 @@ json::Value verify_journal_report(Bytes journal,Bytes candidate,std::string_view
     proof["identity_rechecked"]=flag(identity);
     proof["all_frames_stable"]=report_matches&&stable_frames?flag(*stable_frames):Value{};
     return Value{std::move(proof)};
+}
+namespace {
+using Object=Value::Object;
+using Array=Value::Array;
+using Key=std::tuple<unsigned,std::string,std::string>;
+Value integer(std::size_t n){return Value{json::Integer{std::to_string(n)}};}
+Value decimal(double n){
+    require(std::isfinite(n),"Nonfinite legacy comparison value");
+    std::ostringstream text;text.imbue(std::locale::classic());
+    text<<std::scientific<<std::setprecision(16)<<n;
+    return Value{json::Decimal{text.str()}};
+}
+Value ids(const std::set<unsigned>& values){
+    Array result;for(auto value:values)result.push_back(integer(value));
+    return Value{std::move(result)};
+}
+struct ComparisonRecording {
+    std::string source_sha,capture_sha;
+    bool journal{},complete{},identity{};
+    unsigned cycles{},completed_cycles{};
+    std::set<unsigned> selected;
+    std::map<unsigned,unsigned> attempted;
+    std::map<Key,Value> channels;
+    cd::j1979::Context context;
+};
+// Compare only the configuration used by the channel's PID, not unrelated
+// ECU parameters. An upper bank requires the same positively observed layout.
+std::optional<std::string> scale_signature(const ComparisonRecording& r,const Key& key){
+    const auto& [pid,name,unit]=key;(void)unit;
+    if(cd::j1979::trim_pid(pid)){
+        if(name.ends_with("-bank-3")||name.ends_with("-bank-4")){
+            if(r.context.layout.state!=cd::j1979::LayoutState::verified||!r.context.layout.value)return {};
+            return "VERIFIED_LAYOUT:"+std::to_string(*r.context.layout.value);
+        }
+        return "DEFINED_LOWER_BANK";
+    }
+    if(const auto dep=cd::j1979::dependency(pid)){
+        const auto& configuration=*dep==0x4f?r.context.scaling.pid4f:r.context.scaling.pid50;
+        if(configuration.state==cd::j1979::RangeState::unverified)return {};
+        if(configuration.state==cd::j1979::RangeState::default_unsupported)return "DEFAULT";
+        return "ECU_CONFIGURATION:"+hex(configuration.data);
+    }
+    return "STANDARD";
+}
+ComparisonRecording read_recording(Bytes bytes,Protocol protocol,unsigned source,std::string_view vin){
+    require(bytes.size()>=4&&bytes.size()<=journal_max_bytes,"Bounded original legacy live recording required");
+    ComparisonRecording out{};out.source_sha=digest(bytes);
+    Data recovered;
+    if(bytes[0]=='L'&&bytes[1]=='J'&&bytes[2]==1){
+        const auto evidence=inspect_journal(bytes,protocol,source,vin);
+        require(evidence.kind==JournalKind::live&&evidence.terminal&&!evidence.torn_bytes&&!evidence.capture.empty(),
+            "Sealed original live journal required");
+        recovered=evidence.capture;bytes=recovered;out.journal=true;
+    }
+    out.capture_sha=digest(bytes);
+    const auto run=inspect_live_capture(bytes,protocol,source,vin);
+    require(!run.plan.raw_only,"Numeric comparison requires original numeric recording");
+    out.identity=run.identity_rechecked;
+    out.complete=run.completed&&out.identity;
+    out.cycles=run.plan.cycles;out.completed_cycles=run.completed_cycles;
+    out.selected.insert(run.plan.pids.begin(),run.plan.pids.end());
+    require(run.context_requests.size()==run.context_responses.size(),"Legacy context evidence length differs");
+    std::vector<cd::j1979::Observation> admission;
+    for(std::size_t i=0;i<run.context_requests.size();++i)
+        admission.push_back({run.context_requests[i],run.context_responses[i],!run.context_responses[i].empty(),true});
+    if(out.identity)out.context=cd::j1979::derive_context(admission);
+    for(const auto& sample:run.samples)++out.attempted[sample.pid];
+    const auto report=json::parse_report(live_report(run),64u*1024u*1024u);
+    for(const auto& row:report.at("signal_summary").array()){
+        const auto raw_pid=row.at("pid").unsigned_integer();
+        require(raw_pid>0&&raw_pid<=255&&out.selected.contains(static_cast<unsigned>(raw_pid)),
+            "Legacy comparison channel outside scope");
+        const auto p=static_cast<unsigned>(raw_pid);
+        const auto count=row.at("count").unsigned_integer(),attempted=row.at("attempted").unsigned_integer();
+        require(out.identity&&count>0&&count<=attempted&&attempted==out.attempted[p]&&
+            row.at("missing").unsigned_integer()==attempted-count,"Invalid legacy channel coverage");
+        const auto mean=row.at("mean").finite_number();
+        require(row.at("minimum").finite_number()<=mean&&mean<=row.at("maximum").finite_number(),
+            "Invalid legacy channel statistics");
+        Key key{p,row.at("name").string(),row.at("unit").string()};
+        require(out.channels.emplace(std::move(key),row).second,"Duplicate legacy channel");
+    }
+    require(out.channels.size()<=1024,"Legacy comparison channel limit");
+    return out;
+}
+}
+json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol protocol,unsigned source,std::string_view vin){
+    require(originals.size()>=2&&originals.size()<=16&&valid_protocol(protocol)&&valid_source(source),
+        "Select two to sixteen original legacy live recordings");
+    std::vector<ComparisonRecording> runs;
+    std::set<std::string> source_digests,capture_digests;
+    std::set<Key> keys;
+    std::set<unsigned> shared,selected;
+    Array sources;
+    bool all_complete=true,all_identity=true;
+    std::size_t total=0;
+    for(auto original:originals){
+        require(original.size()<=128u*1024u*1024u-total,"Legacy comparison total input limit");
+        total+=original.size();
+        auto run=read_recording(original,protocol,source,vin);
+        require(source_digests.insert(run.source_sha).second&&capture_digests.insert(run.capture_sha).second,
+            "Duplicate original or recovered legacy capture");
+        if(runs.empty())shared=run.selected;
+        else{
+            std::set<unsigned> intersection;
+            std::set_intersection(shared.begin(),shared.end(),run.selected.begin(),run.selected.end(),
+                std::inserter(intersection,intersection.end()));
+            shared=std::move(intersection);
+        }
+        selected.insert(run.selected.begin(),run.selected.end());
+        for(const auto& [key,row]:run.channels){(void)row;keys.insert(key);}
+        all_complete=all_complete&&run.complete;all_identity=all_identity&&run.identity;
+        sources.push_back(Value{Object{
+            {"source_sha256",str(run.source_sha)},{"capture_sha256",str(run.capture_sha)},
+            {"source_kind",str(run.journal?"LJ/1":"LLR/1")},{"journal_terminal_verified",flag(run.journal)},
+            {"original_capture_replayed",flag(true)},{"identity_rechecked",flag(run.identity)},
+            {"execution_completed",flag(run.complete)},{"requested_cycles",integer(run.cycles)},
+            {"completed_cycles",integer(run.completed_cycles)},{"selected_pids",ids(run.selected)}
+        }});
+        runs.push_back(std::move(run));
+    }
+    Array coverage,channels;
+    for(auto p:selected){
+        Array recordings;
+        for(const auto& run:runs){
+            if(!run.selected.contains(p)){recordings.emplace_back();continue;}
+            const auto pos=run.attempted.find(p);
+            const unsigned attempted=pos==run.attempted.end()?0:pos->second;
+            require(attempted<=run.cycles,"Legacy attempted samples exceed planned cycles");
+            recordings.push_back(Value{Object{{"requested",integer(run.cycles)},
+                {"attempted",integer(attempted)},{"unattempted",integer(run.cycles-attempted)}}});
+        }
+        coverage.push_back(Value{Object{{"pid",integer(p)},{"recordings",Value{std::move(recordings)}}}});
+    }
+    for(const auto& key:keys){
+        const auto& [pid,name,unit]=key;
+        Array rows;
+        std::set<std::string> scales;
+        std::vector<double> means;
+        bool known_scale=true;
+        for(const auto& run:runs){
+            const auto it=run.channels.find(key);
+            if(it==run.channels.end()){rows.emplace_back();continue;}
+            auto row=it->second.object();
+            const auto scale=scale_signature(run,key);
+            known_scale=known_scale&&scale.has_value();
+            if(scale)scales.insert(*scale);
+            row.emplace("scale_signature",scale?str(*scale):Value{});
+            means.push_back(it->second.at("mean").finite_number());
+            rows.push_back(Value{std::move(row)});
+        }
+        const bool comparable=all_identity&&known_scale&&means.size()==runs.size()&&scales.size()==1;
+        Value range;
+        if(comparable){
+            const auto [lo,hi]=std::minmax_element(means.begin(),means.end());
+            range=decimal(*hi-*lo);
+        }
+        channels.push_back(Value{Object{{"pid",integer(pid)},{"name",str(name)},{"unit",str(unit)},
+            {"recordings",Value{std::move(rows)}},{"recordings_with_channel",integer(means.size())},
+            {"all_recordings_have_channel",flag(means.size()==runs.size())},
+            {"comparable",flag(comparable)},{"mean_range",std::move(range)}}});
+    }
+    return Value{Object{
+        {"schema",str("camarodiag-j1979-legacy-live-comparison-v1")},{"protocol",str("SAE-J1979")},
+        {"expected_protocol",integer(static_cast<unsigned>(protocol))},{"declared_vin",str(vin)},
+        {"selected_response_source",str(hex(std::array<std::uint8_t,1>{static_cast<std::uint8_t>(source)}))},
+        {"recordings",Value{std::move(sources)}},{"shared_pids",ids(shared)},
+        {"pid_coverage",Value{std::move(coverage)}},{"channel_comparison",Value{std::move(channels)}},
+        {"all_identities_rechecked",flag(all_identity)},{"all_recordings_complete",flag(all_complete)},
+        {"physically_addressed",flag(false)},{"physical_vehicle_verified",flag(false)},
+        {"scope_independently_supplied",flag(true)},{"time_aligned",flag(false)},
+        {"authenticated",flag(false)},{"permits_programming",flag(false)},{"diagnostic_verdict",Value{}}
+    }};
 }
 LiveJournalProjection project_live_journal(Bytes bytes,Protocol protocol,unsigned source,std::string_view vin){
     const auto evidence=inspect_journal(bytes,protocol,source,vin);

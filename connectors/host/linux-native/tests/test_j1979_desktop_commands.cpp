@@ -308,6 +308,12 @@ int main(){
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
     invalid=verify;invalid["confirm"]="true";
     rejects([&]{(void)prepare(find("verify-native-live"),invalid);});
+    Values compare_legacy{{"first-recording",capture},{"second-recording",report},{"protocol","2"},{"source","10"},{"vin",values["vin"]},{"output",proof}};
+    const auto legacy_comparison=prepare(find("compare-legacy-live"),compare_legacy);
+    assert(!legacy_comparison.physical&&legacy_comparison.confirmation.empty());
+    assert(std::count(legacy_comparison.args.begin(),legacy_comparison.args.end(),"--recording")==2);
+    compare_legacy["second-recording"]=capture;
+    rejects([&]{(void)prepare(find("compare-legacy-live"),compare_legacy);});
     Values compare{{"report",report},{"second-report",second},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
     ready=prepare(find("compare-native-live"),compare);
     assert(std::count(ready.args.begin(),ready.args.end(),"--report")==2);
