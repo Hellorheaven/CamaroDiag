@@ -127,9 +127,11 @@ jobs:
           TARGET_IMAGE: ${{ matrix.image }}
         run: |
           set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cd-linux-debug"
           docker run --rm --platform "$TARGET_PLATFORM" \
             -e TARGET_ARCH -e DEBIAN_FRONTEND=noninteractive \
-            -v "$GITHUB_WORKSPACE:/source:ro" "$TARGET_IMAGE" sh -ec '
+            -v "$GITHUB_WORKSPACE:/source:ro" \
+            -v "$RUNNER_TEMP/cd-linux-debug:/artifacts" "$TARGET_IMAGE" sh -ec '
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential pkg-config libssl-dev libcurl4-openssl-dev qt6-base-dev \
@@ -159,7 +161,22 @@ jobs:
               test -f /tmp/installed/usr/share/applications/camarodiag-j1979.desktop
               /tmp/installed/usr/bin/camarodiag-native --help
               QT_QPA_PLATFORM=offscreen /tmp/installed/usr/bin/camarodiag-j1979-desktop --self-test-ui
+              cp out/*.deb /artifacts/
             '
+      - name: Retain Linux CLI Debug package
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-Linux-cli-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979_*.deb
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain Linux desktop Debug package
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-Linux-desktop-debug-${{ matrix.architecture }}-${{ matrix.image == 'ubuntu:24.04' && 'ubuntu24' || 'debian13' }}-pr-${{ inputs.pr_number || github.event.pull_request.number || 'manual' }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/cd-linux-debug/camarodiag-native-j1979-desktop_*.deb
+          if-no-files-found: error
+          retention-days: 30
   esp32-build:
     runs-on: ubuntu-latest
     steps:

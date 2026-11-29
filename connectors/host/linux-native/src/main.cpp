@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "linux_release_catalog.hpp"
+#include "linux_debug_catalog.hpp"
 #include "j1979_mode06_review.hpp"
 #include "j1979_pid_availability.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
@@ -3254,6 +3255,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native --check-debug-updates cli|desktop\n"
+        "  camarodiag-native --open-debug-update cli|desktop RUN_ID ARTIFACT_ID\n"
         "  camarodiag-native --check-updates release INSTALLED_VERSION cli|desktop\n"
         "  camarodiag-native --download-update release INSTALLED_VERSION cli|desktop EXPECTED_VERSION NEW.deb\n"
         "  camarodiag-native --j1979-can-discover --interface can0 --window-ms 1500 --output responders.json --confirm-functional-scope [--extended]\n"
@@ -4369,6 +4372,7 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    if(argc>=2&&(!strcmp(argv[1],"--check-debug-updates")||!strcmp(argv[1],"--open-debug-update")))return cd::debug::cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--check-updates")||!strcmp(argv[1],"--download-update")))return cd::updates::check_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-socketcan"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--j1979-mode09-campaign")||!strcmp(argv[1],"--j1979-mode09-elm-campaign")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
