@@ -70,8 +70,8 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             "--baud", "500000", "--timeout-ms", "2000"
         };
         var parsed = StandardProtocolCli.ParseJ1979Mode09Discovery(cliArguments);
-        Check(parsed.Settings.TxId == 0x7E0 && parsed.Settings.RxId == 0x7E8 &&
-            parsed.Mode == 1 && parsed.FreezeFrame == 0,
+        Check(parsed.Link.Settings.TxId == 0x7E0 && parsed.Link.Settings.RxId == 0x7E8 &&
+            parsed.Link.Mode == 1 && parsed.Link.FreezeFrame == 0 && parsed.OutputJson is null,
             "Mode 09 CLI reuses validated physical J2534 CAN settings.");
         Reject<ArgumentException>(() =>
             StandardProtocolCli.ParseJ1979Mode09Discovery(
@@ -89,6 +89,19 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             StandardProtocolCli.ParseJ1979Mode09Discovery(
                 cliArguments.Concat(new[] {"--payload", "04"}).ToArray()),
             "Mode 09 discovery cannot carry an arbitrary mutating payload.");
+        var jsonOptions = StandardProtocolCli.ParseJ1979Mode09Discovery(
+            cliArguments.Concat(new[] {"--output-json", "evidence.json"}).ToArray());
+        Check(jsonOptions.OutputJson == "evidence.json",
+            "Mode 09 CLI accepts an explicit new JSON evidence destination.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--output-json", "one.json",
+                    "--output-json", "two.json"}).ToArray()),
+            "Duplicate evidence destinations are rejected before any driver is opened.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--unknown-option", "true"}).ToArray()),
+            "Unknown CLI options are rejected before opening J2534.");
         var link = new FakeLink();
         link.Add(0x49, 0x00, 0x80, 0, 0, 1);
         link.Add(0x49, 0x20, 0x80, 0, 0, 0);
