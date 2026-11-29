@@ -41,6 +41,12 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var portablePidReview by remember(vehicle,epoch) {
         mutableStateOf<J1979PidPortableEvidence.Review?>(null)
     }
+    var portableMode09Campaign by remember(vehicle,epoch) {
+        mutableStateOf<J1979Mode09CampaignPortableReview.Review?>(null)
+    }
+    var importedMode09Campaign by remember(vehicle,epoch) { mutableStateOf<ByteArray?>(null) }
+    var campaignExtractType by remember(vehicle,epoch) { mutableStateOf("") }
+    var importingEvidence by remember(vehicle,epoch) { mutableStateOf(false) }
     var importedCampaign by remember(vehicle,epoch) { mutableStateOf<ByteArray?>(null) }
     var campaignExtractMid by remember(vehicle,epoch) { mutableStateOf("") }
     var extractingCampaign by remember(vehicle,epoch) { mutableStateOf(false) }
@@ -109,7 +115,10 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     ) { source ->
         if (source != null) {
             importedCampaign=null
+            importedMode09Campaign=null
+            campaignExtractType=""
             campaignExtractMid=""
+            importingEvidence=true
             scope.launch {
                 try {
                     val bytes = withContext(Dispatchers.IO) {
@@ -117,17 +126,28 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                             J1979Mode09BoundedInput.read(input,J1979Mode06PortableReview.MAX_CAMPAIGN_BYTES)
                         } ?: throw IOException("No evidence input stream")
                     }
-                    val supportReview = runCatching {
-                        J1979Mode09PortableReview.review(bytes)
-                    }.getOrNull()
-                    val dataReview = if (supportReview == null) runCatching {
-                        J1979Mode09PhysicalDataPortableReview.review(bytes)
-                    }.getOrNull() else null
-                    val pidReview=if(supportReview==null&&dataReview==null) runCatching {
-                        J1979PidPortableEvidence.review(bytes)
-                    }.getOrNull() else null
-                    val mode06Review = if (supportReview == null && dataReview == null&&pidReview==null)
-                        J1979Mode06PortableReview.review(bytes) else null
+                    val supportReview = withContext(Dispatchers.Default) {
+                        runCatching { J1979Mode09PortableReview.review(bytes) }.getOrNull()
+                    }
+                    val dataReview = if (supportReview == null) withContext(Dispatchers.Default) {
+                        runCatching { J1979Mode09PhysicalDataPortableReview.review(bytes) }.getOrNull()
+                    } else null
+                    val campaignReview = if (supportReview == null && dataReview == null)
+                        withContext(Dispatchers.Default) {
+                            runCatching { J1979Mode09CampaignPortableReview.review(bytes) }.getOrNull()
+                        } else null
+                    val pidReview=if(supportReview==null&&dataReview==null&&campaignReview==null)
+                        withContext(Dispatchers.Default) {
+                            runCatching { J1979PidPortableEvidence.review(bytes) }.getOrNull()
+                        } else null
+                    val mode06Review = if (supportReview == null && dataReview == null &&
+                        campaignReview==null && pidReview==null)
+                        withContext(Dispatchers.Default) { J1979Mode06PortableReview.review(bytes) }
+                        else null
+                    portableMode09Campaign=campaignReview
+                    importedMode09Campaign=bytes.takeIf { campaignReview!=null }
+                    campaignExtractType=campaignReview?.observedInfoTypes?.firstOrNull()
+                        ?.let { "%02X".format(Locale.ROOT,it) }.orEmpty()
                     portablePidReview=pidReview
                     portableReview = supportReview
                     portableDataReview = dataReview
@@ -142,20 +162,26 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     portableDataReview = null
                     portableMode06Review = null
                     portablePidReview = null
+                    portableMode09Campaign = null
+                    importedMode09Campaign = null
                     reviewRejected = true
                 } catch (_: IOException) {
                     portableReview = null
                     portableDataReview = null
                     portableMode06Review = null
                     portablePidReview = null
+                    portableMode09Campaign = null
+                    importedMode09Campaign = null
                     reviewRejected = true
                 } catch (_: SecurityException) {
                     portableReview = null
                     portableDataReview = null
                     portableMode06Review = null
                     portablePidReview = null
+                    portableMode09Campaign = null
+                    importedMode09Campaign = null
                     reviewRejected = true
-                }
+                } finally { importingEvidence=false }
             }
         }
     }
@@ -180,7 +206,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
         // No ELM, J2534, SocketCAN or diagnostic command is invoked.
         OutlinedButton(
             onClick = { chooseEvidence.launch(arrayOf("application/json","text/plain")) },
-            enabled = !state.running&&!extractingCampaign,
+            enabled = !state.running&&!extractingCampaign&&!importingEvidence,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.j1979_mode09_import_review))
@@ -212,6 +238,51 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 },
                 enabled=!state.running,modifier=Modifier.fillMaxWidth()
             ){
+                Text(stringResource(R.string.j1979_mode09_export_review))
+            }
+        }
+        portableMode09Campaign?.let { review ->
+            Text(stringResource(R.string.j1979_mode09_campaign_consistent,
+                review.pageCount,review.observedInfoTypes.size),fontSize=11.sp)
+            if(review.unimplementedInfoTypes.isNotEmpty())
+                Text(stringResource(R.string.j1979_mode09_campaign_unknown,
+                    review.unimplementedInfoTypes.joinToString(" ") { "%02X".format(Locale.ROOT,it) }),
+                    fontSize=11.sp)
+            Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
+            val type=campaignExtractType.toIntOrNull(16)
+            val valid=campaignExtractType.length==2&&type!=null&&type in review.observedInfoTypes
+            OutlinedTextField(campaignExtractType,
+                {campaignExtractType=it.uppercase(Locale.ROOT).take(2)},
+                singleLine=true,label={Text(stringResource(R.string.j1979_mode09_campaign_type))},
+                enabled=!state.running&&!extractingCampaign&&!importingEvidence,
+                modifier=Modifier.fillMaxWidth())
+            OutlinedButton(onClick={
+                val bytes=importedMode09Campaign
+                if(bytes!=null&&type!=null&&!extractingCampaign&&!importingEvidence){
+                    extractingCampaign=true
+                    scope.launch {
+                        try {
+                            val selected=withContext(Dispatchers.Default){
+                                J1979Mode09CampaignPortableReview.extract(bytes,type)
+                            }
+                            if(importedMode09Campaign===bytes){
+                                pendingCanReport=selected
+                                canReportSaved=false
+                                canReportFailed=false
+                                saveCanReport.launch("CamaroDiag_Mode09_%02X_Extracted.json".format(Locale.ROOT,type))
+                            }
+                        } catch (_: IllegalArgumentException) { reviewRejected=true }
+                        finally { extractingCampaign=false }
+                    }
+                }
+            },enabled=valid&&!state.running&&!extractingCampaign&&!importingEvidence&&
+                importedMode09Campaign!=null,modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.j1979_mode09_campaign_extract))
+            }
+            OutlinedButton(onClick={
+                pendingReviewReport=review.json
+                writeReview.launch("CamaroDiag_J1979_Mode09_Campaign_Replay.json")
+            },enabled=!state.running&&!importingEvidence,modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.j1979_mode09_export_review))
             }
         }
@@ -413,6 +484,19 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 }
                 if(captureContext!=null && transferable!=null) {
                     val adapter = captureContext.adapterName
+                    val campaign09=remember(r,ecu,adapter){
+                        J1979Mode09DataEvidenceExport.encodeCampaign(r,ecu,adapter)
+                    }
+                    if(campaign09!=null){
+                        OutlinedButton(onClick={
+                            pendingCanReport=campaign09.toString()+"\n"
+                            canReportSaved=false
+                            canReportFailed=false
+                            saveCanReport.launch("CamaroDiag_Mode09_Campaign_ECU_%X.json".format(Locale.ROOT,ecu.responseId))
+                        },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.j1979_mode09_campaign_export,id(ecu.responseId)))
+                        }
+                    }
                     ecu.mode09DataRecords.map { it.infoType }.distinct().forEach { type ->
                         val dataProof=J1979Mode09DataEvidenceExport.encode(r,ecu,adapter,type)
                         if(dataProof!=null) {

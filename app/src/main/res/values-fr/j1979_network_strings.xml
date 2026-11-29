@@ -10,4 +10,9 @@
     <string name="j1979_network_steps">Requêtes enregistrées : %1$d</string>
     <string name="j1979_mode06_inventory_export">Exporter inventaire Mode 06 — ECU %1$s</string>
     <string name="j1979_mode06_inventory_consistent">Inventaire Mode 06 rejoué : %1$d pages, %2$d MID.</string>
+    <string name="j1979_mode09_campaign_consistent">Campagne mode 09 : %1$d pages de disponibilité, %2$d InfoTypes observés. Rejeu hors ligne cohérent.</string>
+    <string name="j1979_mode09_campaign_unknown">InfoTypes annoncés sans décodeur : %1$s</string>
+    <string name="j1979_mode09_campaign_type">InfoType observé (hex)</string>
+    <string name="j1979_mode09_campaign_extract">Extraire la preuve mode 09 sélectionnée</string>
+    <string name="j1979_mode09_campaign_export">Exporter la campagne complète mode 09 — ECU %1$s</string>
 </resources>
