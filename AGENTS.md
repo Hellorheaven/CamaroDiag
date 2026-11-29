@@ -1,5 +1,16 @@
 # Règles durables de développement — CamaroDiag
 
+## Dérogation release intermédiaire — décision propriétaire du 29/11/2026 (prioritaire)
+
+- En développement normal, conserver la règle du 25/11 : écrire les tests au fil du code, regrouper les travaux et ne lancer la campagne complète de validation qu'à la clôture effective du chantier ou du protocole.
+- Si le propriétaire demande une release avant cette clôture, **présenter une demande de dérogation explicite et limitée à cette version** : version et artefacts visés, protocole/chantier encore incomplet, périmètre des tests nécessaires, limites connues et éventuels risques. Ne demander qu'une seule décision ; si l'accord explicite couvre déjà ce périmètre, ne pas le redemander. Sans accord, conserver la règle générale.
+- Après accord, analyser automatiquement les fichiers modifiés et leurs dépendances, corriger les causes réelles et exécuter d'abord les tests ciblés des corrections. Regrouper les correctifs liés ; élargir les tests uniquement si les dépendances ou résultats le justifient. Valider ensuite l'ensemble du périmètre de l'artefact demandé en Debug (tests, analyse statique et compilation), puis sa compilation Release, signature et intégrité. Ne pas lancer de campagne multiplateforme sans rapport avec l'artefact ; ne pas ignorer une dépendance réellement nécessaire.
+- La dérogation autorise uniquement la préparation et la publication de l'artefact expressément demandé. Aucun contournement des tests pertinents, des contrôles de sécurité ou de signature ; aucun merge ni fermeture de PR ; aucune déclaration fictive de clôture du protocole ou de recette physique. Vérifier le SHA réellement testé et l'artefact publié. Une erreur pertinente bloque la publication et déclenche une correction suivie des tests appropriés.
+- La V47 Android (v2.0.47, versionCode 64) bénéficie déjà de l'accord explicite du propriétaire pour une publication avant clôture SAE J1979 et pour les tests préalables ciblés. Utiliser la procédure APK-only autorisée sur PR117 ; ne pas redemander l'accord pour le même périmètre. Revenir à la règle générale dès publication ou abandon explicite de la version.
+- Optimiser de manière autonome l'ordre des opérations et le coût des validations dans le périmètre autorisé, vérifier les résultats réels et communiquer les blocages utiles. Ne jamais prétendre qu'une tâche non exécutée est en cours en arrière-plan.
+
+Cette section constitue une exception ponctuelle aux règles de clôture et de CI ci-dessous, sans les supprimer. Elle ne change pas les autres règles de sûreté, d'architecture, de branche ou de qualification.
+
 ## Ordre d'exécution obligatoire — décision propriétaire du 28/11/2026 (priorité maximale)
 
 1. Reprendre la PR #117 et son HEAD réel, sans créer une autre branche ou PR.
