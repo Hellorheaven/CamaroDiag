@@ -86,7 +86,7 @@ static j1979_live_step *query(const j1979_live_plan *p,j1979_live_result *r,
         snprintf(s->detail,sizeof(s->detail),"CONTEXT_CHANGED");
         halt(r,"CONTEXT_CHANGED");return s;
     }
-    if (end<now || end-now>timeout) {
+    if (end<now || end-now>timeout || (rc==0 && end-now==timeout)) {
         snprintf(s->detail,sizeof(s->detail),"EXCHANGE_DEADLINE_EXCEEDED");
         halt(r,"TRANSPORT_ERROR");return s;
     }
@@ -105,7 +105,10 @@ static j1979_live_step *query(const j1979_live_plan *p,j1979_live_result *r,
         snprintf(s->status,sizeof(s->status),"FAILED");
         halt(r,"WRONG_ECU_RESPONSE");return s;
     }
-    if (mode==1) {
+    // Raw-only sampling matches the historical host and CL/1 contract:
+    // preserve any correlated nonempty payload, including newer PID layouts.
+    // VIN, support pages and numeric samples retain their strict checks.
+    if (mode==1 && !(p->raw_recording_only && !strcmp(phase,"SAMPLE"))) {
         j1979_can_step shape{};
         if (!j1979_can_classify_read(s->request,2,s->response,s->response_size,&shape)) {
             snprintf(s->status,sizeof(s->status),"FAILED");
@@ -193,6 +196,8 @@ static bool admit_context(const j1979_live_plan *p,j1979_live_result *r,uint64_t
 }
 static bool delay_until(const j1979_live_plan *p,j1979_live_result *r,
                         uint64_t start,uint64_t target) {
+    unsigned stalled=0;
+    uint64_t previous=0;
     for (;;) {
         if (!current(p)) {halt(r,"CONTEXT_CHANGED");return false;}
         uint64_t now=tick(p);
@@ -200,6 +205,12 @@ static bool delay_until(const j1979_live_plan *p,j1979_live_result *r,
             halt(r,"BUDGET_EXHAUSTED");return false;
         }
         if (now>=target) return true;
+        // A broken injected scheduler/clock must not create an infinite
+        // loop. Normal monotonic millisecond quantization allows brief stalls.
+        if (previous && now<=previous) {
+            if (++stalled>=32) {halt(r,"CANCELLED");return false;}
+        } else stalled=0;
+        previous=now;
         unsigned slice=target-now>100?100:(unsigned)(target-now);
         if (!slice) slice=1;
         if (p->wait) {

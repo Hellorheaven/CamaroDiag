@@ -80,7 +80,7 @@ class Replay{
             set(s.detail,r.reason);halt("BUDGET_EXHAUSTED");return;
         }
         if(r.reason=="EXCHANGE_DEADLINE_EXCEEDED"){
-            require(r.duration>timeout&&r.end<plan_.channel.budget_ms,"Native exchange deadline claim differs");
+            require((r.duration>timeout||(r.duration==timeout&&!r.response.empty()))&&r.end<plan_.channel.budget_ms,"Native exchange deadline claim differs");
             set(s.detail,r.reason);halt("TRANSPORT_ERROR");return;
         }
         if(r.response.empty()&&r.status=="NOT_TESTED"&&r.reason.empty()&&lost_response(declared_stop_)){
@@ -92,7 +92,8 @@ class Replay{
             set(s.detail,r.reason);
             halt(declared_stop_);return;
         }
-        require(r.end<plan_.channel.budget_ms&&r.duration<=timeout,"Native accepted exchange outside deadline");
+        require(r.end<plan_.channel.budget_ms&&r.duration<=timeout&&
+            (r.response.empty()||r.duration<timeout),"Native accepted exchange outside deadline");
         if(r.response.empty()){
             require(r.status=="TIMEOUT"&&r.reason.empty(),"Native response missing without known timeout");
             set(s.status,"TIMEOUT");return;
@@ -106,7 +107,7 @@ class Replay{
         if(b.size()<3||b[0]!=r.request[0]+0x40||b[1]!=r.request[1]){
             set(s.status,"FAILED");halt("WRONG_ECU_RESPONSE");return;
         }
-        if(r.request[0]==1){
+        if(r.request[0]==1&&!(plan_.raw_recording_only&&r.phase=="SAMPLE")){
             j1979_can_step shape{};
             if(!j1979_can_classify_read(r.request.data(),r.request.size(),b.data(),b.size(),&shape)){
                 set(s.status,"FAILED");set(s.detail,shape.detail);halt(shape.detail);return;

@@ -18,6 +18,7 @@ typedef struct {
     unsigned clock_reads{}, stall_at_read{}, stall_ms{};
     uint8_t pressure_range{};
     bool scaling_fixture{};
+    bool boundary_sample{},stalled_wait{};
     uint8_t emitted[64][2];
 } fake;
 static uint64_t clock_fake(void *ctx) {
@@ -32,7 +33,7 @@ static bool current_fake(void *ctx) {
 static bool wait_fake(void *ctx,unsigned milliseconds) {
     auto *f = static_cast<fake *>(ctx);
     assert(milliseconds>0 && milliseconds<=100);
-    f->clock+=milliseconds;
+    if(!f->stalled_wait)f->clock+=milliseconds;
     return true;
 }
 static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
@@ -42,7 +43,7 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
     assert(request[0]==1 || request[0]==9);
     assert(f->requests<sizeof(f->emitted)/sizeof(f->emitted[0]));
     memcpy(f->emitted[f->requests++],request,2);
-    f->clock+=9;
+    f->clock+=(f->boundary_sample&&request[0]==1&&request[1]==0x0c)?timeout:9;
     if (request[0]==9 && request[1]==2) {
         ++f->vin_requests;
         assert(*length>=20);
@@ -292,6 +293,29 @@ int main(void) {
     assert(r.raw_samples==0 && r.missing_samples==1 && f.requests==3);
     check_replay(p,r);
     j1979_live_free(&r);
+
+    // Raw-only mode must preserve a future/unknown width without assigning
+    // an RPM value, even if the selected numeric catalogue knows this PID.
+    f=fake{};f.clock=1000;f.malformed_sample=true;
+    p=plan(&f);p.raw_recording_only=true;
+    assert(j1979_live_record(&p,&r)==0&&r.completed&&r.raw_samples==4);
+    assert(r.steps[2].response_size==3&&!strcmp(r.steps[2].status,"RAW"));
+    auto exactRaw=cd::json::parse_report(json_report(p,r));
+    assert(exactRaw.at("steps").array()[2].at("measurement").null());
+    check_replay(p,r);j1979_live_free(&r);
+
+    f=fake{};f.clock=1000;f.boundary_sample=true;
+    p=plan(&f);p.raw_recording_only=true;
+    assert(j1979_live_record(&p,&r)==0&&!r.completed&&f.requests==3);
+    assert(!strcmp(r.stop_reason,"TRANSPORT_ERROR")&&
+        !strcmp(r.steps[2].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    check_replay(p,r);j1979_live_free(&r);
+
+    f=fake{};f.clock=1000;f.stalled_wait=true;
+    p=plan(&f);
+    assert(j1979_live_record(&p,&r)==0&&!r.completed&&r.cycles_completed==1);
+    assert(!strcmp(r.stop_reason,"CANCELLED")&&f.requests==4);
+    check_replay(p,r);j1979_live_free(&r);
 
     // Identical selected PIDs with different ECU configuration bytes
     // cannot be combined into one comparable engineering series.
