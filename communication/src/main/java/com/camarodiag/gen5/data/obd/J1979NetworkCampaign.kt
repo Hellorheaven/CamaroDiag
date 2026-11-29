@@ -89,6 +89,7 @@ data class J1979NetworkReport(
 internal object J1979NetworkCampaign {
     private const val MAX_DISCOVERY_FRAMES=512
     private const val MAX_RAW_LENGTH=256*1024
+    private const val MAX_PROTOCOL_TEXT=4096
     // Classic ISO-TP application payloads stop at 4095 bytes. The ELM text
     // and the sum of retained snapshots have separate, tighter memory limits.
     // Every limit is checked before hex conversion or retaining a frame.
@@ -100,7 +101,8 @@ internal object J1979NetworkCampaign {
     internal data class DiscoveryReply(val raw: String,val protocolResponse: String)
     private fun hex(bytes: ByteArray)=ElmJ1979EvapTest.hex(bytes)
     private fun u(value: Byte)=value.toInt() and 255
-    private fun fixedProtocol(raw: String): Int? = raw.replace('>','\n').lineSequence()
+    private fun fixedProtocol(raw: String): Int? = raw.takeIf { it.length<=MAX_PROTOCOL_TEXT }
+        ?.replace('>','\n')?.lineSequence()
         .map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() && it!="ATDPN" }
         .toList().singleOrNull()?.takeIf { it.matches(Regex("[6-9]")) }?.toInt()
 
@@ -170,9 +172,12 @@ internal object J1979NetworkCampaign {
                     negativeCode=null,frames=evidence)
             else first.copy(frames=evidence)
         }
+        if(stop==null&&reply.protocolResponse.length>MAX_PROTOCOL_TEXT)
+            stop="PROTOCOL_RESPONSE_LIMIT"
         if(stop==null&&observed!=plan.protocol)stop="PROTOCOL_UNVERIFIED"
         if(stop==null&&responders.none { it.status=="PASSED" })stop="NO_VERIFIED_RESPONDER"
-        return J1979NetworkDiscovery(plan.protocol,observed,reply.protocolResponse,
+        return J1979NetworkDiscovery(plan.protocol,observed,
+            reply.protocolResponse.take(MAX_PROTOCOL_TEXT),
             reply.raw.take(MAX_RAW_LENGTH),true,stop==null,stop,responders,frames,ignored)
     }
 

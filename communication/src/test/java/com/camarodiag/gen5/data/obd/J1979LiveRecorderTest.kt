@@ -175,6 +175,18 @@ class J1979LiveRecorderTest {
         assertNull(report.observations.single().value)
     }
 
+    @Test fun unboundedProtocolNegotiationNeverStartsSampling()=runBlocking {
+        val sent=mutableListOf<String>()
+        val report=J1979LiveRecorder.run(plan,{req,_->
+            sent+=ElmJ1979EvapTest.hex(req)
+            normal(req)
+        },{"6".repeat(4097)},{})
+        assertEquals("PROTOCOL_RESPONSE_LIMIT",report.stopReason)
+        assertNull(report.protocolResponse)
+        assertEquals(listOf("0902"),sent)
+        assertTrue(report.observations.isEmpty())
+    }
+
     @Test fun validatesPhysicalAddressAndNumericSelection() {
         assertEquals(0x18DA10F1,J1979LiveTarget(7,0x18DAF110,vin).requestId)
         assertNull(J1979LiveTarget(7,0x7E8,vin).requestId)

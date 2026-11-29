@@ -66,6 +66,7 @@ internal object J1979LiveRecorder {
     data class Reply(val payload: ByteArray?,val raw: String?)
     private class EvidenceBoundExceeded : RuntimeException()
     private class DeadlineExpired : RuntimeException()
+    private const val MAX_PROTOCOL_TEXT=4096
     private const val MAX_APPLICATION_BYTES=4095
     private const val MAX_NORMAL_RAW_CHARS=16*1024
     private const val MAX_RAW_CAPTURE_CHARS=256*1024
@@ -337,7 +338,12 @@ internal object J1979LiveRecorder {
         }
         suspend fun protocol(): Boolean {
             if(!active())return false
-            protocolRaw=verifyProtocol(minOf(1500,remaining()))
+            val reply=verifyProtocol(minOf(1500,remaining()))
+            if(reply.length>MAX_PROTOCOL_TEXT){
+                stop="PROTOCOL_RESPONSE_LIMIT"
+                return false
+            }
+            protocolRaw=reply
             if(!active())return false
             val values=protocolRaw.orEmpty().replace('>','\n').lineSequence()
                 .map { it.trim().uppercase(Locale.ROOT) }

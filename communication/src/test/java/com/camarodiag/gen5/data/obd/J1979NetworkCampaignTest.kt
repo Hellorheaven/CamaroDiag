@@ -238,6 +238,19 @@ class J1979NetworkCampaignTest {
         assertTrue(ecu.mode09DataRecords.isEmpty())
     }
 
+    @Test fun unboundedProtocolNegotiationTextIsRejectedBeforeOpeningEcu()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        var opened=0
+        val oversized=J1979NetworkCampaign.run(scoped,{
+            J1979NetworkCampaign.DiscoveryReply(two,"6".repeat(4097))
+        },{_,_->opened++},{_,_,_->error("No ECU transport expected")},{})
+        assertEquals("PROTOCOL_RESPONSE_LIMIT",oversized.stopReason)
+        assertFalse(oversized.completed)
+        assertEquals(0,opened)
+        assertEquals(4096,oversized.discovery.rawProtocol?.length)
+        assertEquals("NOT_TESTED",oversized.ecus.single().status)
+    }
+
     @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
         fun step(request:String,response:String)=J1979NetworkStep(
             request,response,null,"PASSED",null,0,null)
