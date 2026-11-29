@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <fcntl.h>
 #include <limits>
+#include <stdexcept>
 #include <openssl/evp.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -117,25 +118,50 @@ bool same_snapshot(const Snapshot& a,const Snapshot& b)noexcept{
 bool separate(const Snapshot& a,const Snapshot& b)noexcept{
     return a.bytes&&b.bytes&&(a.device!=b.device||a.inode!=b.inode);
 }
+ReservedOutput::ReservedOutput(const char* path){
+    if(!path||!*path)throw std::invalid_argument("Empty evidence destination");
+    path_=path;
+    const std::filesystem::path requested(path_);
+    name_=requested.filename().string();
+    if(name_.empty()||name_=="."||name_=="..")throw std::invalid_argument("Invalid evidence file name");
+    const auto parent=requested.parent_path().empty()?std::filesystem::path("."):requested.parent_path();
+    directory_=open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    if(directory_<0)throw std::runtime_error("Cannot open evidence parent directory");
+    file_=openat(directory_,name_.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(file_<0||!empty()||fsync(file_)||fsync(directory_)){
+        if(file_>=0)(void)close(file_);
+        (void)close(directory_);file_=directory_=-1;
+        throw std::runtime_error("Cannot reserve new private evidence destination");
+    }
+}
+ReservedOutput::~ReservedOutput(){
+    if(file_>=0)(void)close(file_);
+    if(directory_>=0)(void)close(directory_);
+}
+bool ReservedOutput::empty()const noexcept{
+    struct stat state{};
+    return !attempted_&&file_>=0&&directory_>=0&&
+        private_destination(file_,directory_,name_.c_str(),path_.c_str(),state)&&state.st_size==0;
+}
+bool ReservedOutput::preserved(std::span<const unsigned char> bytes)const noexcept{
+    if(bytes.empty()||bytes.size()>static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))return false;
+    struct stat before{},after{};
+    return attempted_&&file_>=0&&directory_>=0&&
+        private_destination(file_,directory_,name_.c_str(),path_.c_str(),before)&&
+        before.st_size>=0&&static_cast<std::uint64_t>(before.st_size)==bytes.size()&&
+        verify_bytes(file_,bytes)&&private_destination(file_,directory_,name_.c_str(),path_.c_str(),after)&&
+        unchanged(before,after);
+}
+bool ReservedOutput::persist(std::span<const unsigned char> bytes)noexcept{
+    if(!empty()||bytes.empty()||bytes.size()>static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))return false;
+    attempted_=true;
+    return write_exact(file_,bytes)&&fsync(file_)==0&&preserved(bytes)&&fsync(directory_)==0;
+}
 bool create_new(const char* path,std::span<const unsigned char> bytes)noexcept{
     if(!path||!*path||bytes.empty()||bytes.size()>static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()))return false;
     try{
-        const std::filesystem::path requested(path);
-        const auto name=requested.filename().string();
-        if(name.empty()||name=="."||name=="..")return false;
-        const auto parent=requested.parent_path().empty()?std::filesystem::path("."):requested.parent_path();
-        Descriptor dir(open(parent.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC));
-        if(!dir.valid())return false;
-        Descriptor fd(openat(dir.get(),name.c_str(),O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600));
-        if(!fd.valid())return false;
-        struct stat reserved{},written{},after{};
-        if(!private_destination(fd.get(),dir.get(),name.c_str(),path,reserved)||reserved.st_size!=0||
-            fsync(fd.get())||fsync(dir.get())||!write_exact(fd.get(),bytes)||fsync(fd.get())||
-            !private_destination(fd.get(),dir.get(),name.c_str(),path,written)||
-            !identity(reserved,written)||written.st_size<0||static_cast<std::uint64_t>(written.st_size)!=bytes.size()||
-            !verify_bytes(fd.get(),bytes)||!private_destination(fd.get(),dir.get(),name.c_str(),path,after)||
-            !unchanged(written,after)||fsync(dir.get())||!fd.finish())return false;
-        return dir.finish();
+        ReservedOutput destination(path);
+        return destination.persist(bytes);
     }catch(...){return false;}
 }
 }

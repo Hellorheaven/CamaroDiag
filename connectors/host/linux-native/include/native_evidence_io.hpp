@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <sys/types.h>
 #include <time.h>
 namespace cd::evidenceio {
@@ -20,6 +21,23 @@ bool sha256(std::span<const unsigned char>,char (&digest)[65]) noexcept;
 bool read_snapshot(const char* path,std::size_t maximum,Snapshot&) noexcept;
 bool same_snapshot(const Snapshot&,const Snapshot&) noexcept;
 bool separate(const Snapshot&,const Snapshot&) noexcept;
+// Reserve a new private file before opening a diagnostic transport.
+// The descriptor and parent directory remain open until publication.
+// A failure may leave an empty or partial file; no automatic deletion,
+// truncation, path replacement or second write is permitted.
+class ReservedOutput {
+    int file_{-1},directory_{-1};
+    std::string path_,name_;
+    bool attempted_{false};
+public:
+    explicit ReservedOutput(const char* path);
+    ~ReservedOutput();
+    ReservedOutput(const ReservedOutput&)=delete;
+    ReservedOutput& operator=(const ReservedOutput&)=delete;
+    bool empty()const noexcept;
+    bool persist(std::span<const unsigned char>) noexcept;
+    bool preserved(std::span<const unsigned char>)const noexcept;
+};
 // Exclusive private destination, file and parent fsync, exact readback.
 // Preserve a partial output on failure rather than unlinking a name which
 // may no longer refer to the original descriptor. Never overwrite.

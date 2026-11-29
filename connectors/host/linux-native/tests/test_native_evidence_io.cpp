@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <stdexcept>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -63,6 +64,43 @@ int main(){
     assert(!create_new(t.file("zero").c_str(),{}));
     assert(!create_new(t.file("missing/sub").c_str(),bytes(content)));
     assert(!read_snapshot(nullptr,4,other)&&!other.bytes);
+    const auto reserved=t.file("reserved");
+    {
+        ReservedOutput destination(reserved.c_str());
+        assert(destination.empty());
+        bool rejected=false;
+        try{ReservedOutput duplicate(reserved.c_str());}
+        catch(const std::runtime_error&){rejected=true;}
+        assert(rejected&&destination.empty());
+        assert(destination.persist(bytes(content)));
+        assert(!destination.empty()&&destination.preserved(bytes(content)));
+        assert(!destination.persist(bytes("different")));
+        assert(!destination.preserved(bytes("different")));
+        assert(read_snapshot(reserved.c_str(),3,other));
+        assert(other.length==3);
+    }
+    const auto altered=t.file("altered");
+    {
+        ReservedOutput destination(altered.c_str());
+        assert(destination.empty());
+        {std::ofstream writer(altered);writer<<"not ours";}
+        assert(!destination.empty());
+        assert(!destination.persist(bytes(content)));
+    }
+    const auto displaced=t.file("displaced"),replacement=t.file("replacement");
+    {
+        ReservedOutput destination(displaced.c_str());
+        assert(!rename(displaced.c_str(),replacement.c_str()));
+        assert(create_new(displaced.c_str(),bytes("other")));
+        assert(!destination.empty()&&!destination.persist(bytes(content)));
+        assert(read_snapshot(displaced.c_str(),5,other)&&other.length==5);
+    }
+    const auto linked=t.file("linked"),alias=t.file("alias");
+    {
+        ReservedOutput destination(linked.c_str());
+        assert(!link(linked.c_str(),alias.c_str()));
+        assert(!destination.empty()&&!destination.persist(bytes(content)));
+    }
     char digest[65]{};
     assert(sha256({},digest));
     assert(std::string_view(digest)=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");

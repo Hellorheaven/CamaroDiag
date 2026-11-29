@@ -1,8 +1,12 @@
 #include "j1979_mode09_physical.hpp"
 #include "j1979_mode06_physical.hpp"
+#include "j1979_mode06_review.hpp"
+#include "j1979_mode09_review.hpp"
+#include "j1979_mode09_data_review.hpp"
 #include "j1979_elm_can.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
-#include <filesystem>
+#include <memory>
+#include <stdexcept>
 #include "j1979_can.h"
 #include "j1979_isotp.h"
 #include "j1979_socketcan_bitrate.hpp"
@@ -25,9 +29,22 @@ namespace {
 volatile std::sig_atomic_t cancelled=0;
 void interrupt(int){cancelled=1;}
 struct SignalScope{
-    using Handler=void(*)(int);
-    Handler prior{std::signal(SIGINT,interrupt)};
-    ~SignalScope(){if(prior!=SIG_ERR)std::signal(SIGINT,prior);}
+    struct sigaction previous_int{},previous_term{};
+    SignalScope(){
+        struct sigaction action{};
+        action.sa_handler=interrupt;
+        sigemptyset(&action.sa_mask);
+        if(sigaction(SIGINT,&action,&previous_int)!=0)
+            throw std::runtime_error("Cannot install SIGINT handler");
+        if(sigaction(SIGTERM,&action,&previous_term)!=0){
+            (void)sigaction(SIGINT,&previous_int,nullptr);
+            throw std::runtime_error("Cannot install SIGTERM handler");
+        }
+    }
+    ~SignalScope(){
+        (void)sigaction(SIGTERM,&previous_term,nullptr);
+        (void)sigaction(SIGINT,&previous_int,nullptr);
+    }
 };
 struct Link{
     j1979_isotp_link value{};
@@ -115,13 +132,29 @@ std::uint64_t now_ms(){
     return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
 }
-int read_elm(const Options& o){
-    namespace fs=std::filesystem;
-    if(fs::weakly_canonical(o.output)==fs::weakly_canonical(o.trace)||
-       fs::symlink_status(o.output).type()!=fs::file_type::not_found||
-       fs::symlink_status(o.trace).type()!=fs::file_type::not_found)
-        throw std::invalid_argument("Distinct new report and transcript paths required");
-    auto current=[](){return !cancelled;};
+std::span<const unsigned char> bytes(std::string_view text){
+    return {reinterpret_cast<const unsigned char*>(text.data()),text.size()};
+}
+void validate_report(const Options& o,std::string_view report){
+    bool valid=false;
+    if(o.readMonitor){
+        cd::j1979::mode06::Review proof{};
+        valid=cd::j1979::mode06::replay_physical_report(report,proof);
+    }else if(o.inventoryMonitor){
+        std::string proof;
+        valid=cd::j1979::mode06::replay_inventory_report(report,proof);
+    }else if(o.readData){
+        DataReview proof{};
+        valid=replay_physical_data(report,proof);
+    }else{
+        Review proof{};
+        valid=replay_can_report(report,proof);
+    }
+    if(!valid)throw std::runtime_error("Independent application evidence replay failed");
+}
+int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
+    cd::evidenceio::ReservedOutput& trace){
+    auto current=[&](){return !cancelled&&output.empty()&&trace.empty();};
     auto link=cd::legacy::serial_link(o.port,o.serial_baud,current);
     if(!link)throw std::runtime_error("Cannot open selected ELM serial interface");
     cd::elmcan::Session session(*link,{o.profile,o.tx,o.rx},current);
@@ -155,13 +188,15 @@ int read_elm(const Options& o){
     if(!active())throw std::runtime_error("ELM context revoked before report");
     if(!link->finish())throw std::runtime_error("ELM local serial retirement could not be verified");
     if(cancelled)return 2;
+    validate_report(o,report);
     const auto transcript=cd::elmcan::monitor::capture(session.scope(),session.evidence(),report);
-    if(!cd::evidenceio::create_new(o.trace.c_str(),
-        {reinterpret_cast<const unsigned char*>(transcript.data()),transcript.size()}))
-        throw std::runtime_error("ELM transcript requires a new JSON file");
-    const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
-    if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()}))
-        throw std::runtime_error("ELM evidence requires a new JSON file");
+    if(cancelled||!output.empty()||!trace.empty())return 2;
+    if(!trace.persist(bytes(transcript)))
+        throw std::runtime_error("ELM transcript reservation or readback failed");
+    if(cancelled||!trace.preserved(bytes(transcript)))return 2;
+    if(!output.persist(bytes(report))||!trace.preserved(bytes(transcript))||
+       !output.preserved(bytes(report))||cancelled)
+        throw std::runtime_error("ELM evidence publication could not be verified");
     std::cout<<"Read-only ELM CAN report and raw transcript saved. No vehicle identity or physical qualification.\n";
     return 0;
 }
@@ -187,7 +222,11 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         char consent[16]{};
         if(!fgets(consent,sizeof(consent),stdin)||std::strcmp(consent,"yes\n"))return 2;
         cancelled=0;SignalScope guard{};
-        if(o.elm)return read_elm(o);
+        cd::evidenceio::ReservedOutput output(o.output.c_str());
+        if(o.elm){
+            cd::evidenceio::ReservedOutput trace(o.trace.c_str());
+            return read_elm(o,output,trace);
+        }
         // The caller-declared --baud is not evidence of SocketCAN bit timing.
         // Fail closed for a different, absent, virtual, or DOWN interface,
         // before sending a single diagnostic request.
@@ -206,7 +245,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             std::size_t size=buffer.size();
             // Revalidate immediately before each Mode 09 TX; the operator's
             // earlier preflight is not a permanent interface-speed guarantee.
-            if(!cd::j1979::socketcan::matches_configured_bitrate(
+            if(cancelled||!output.empty()||!cd::j1979::socketcan::matches_configured_bitrate(
                 o.interface,o.baud))return -1;
             const int status=j1979_isotp_exchange(&link.value,request.data(),request.size(),
                 buffer.data(),&size,timeout);
@@ -216,15 +255,16 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         };
         if(o.readMonitor){
             const auto captured=cd::j1979::mode06::discover_and_read(exchange,
-                [&]{return j1979_isotp_current(&link.value);},
+                [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},
                 now_ms,o.budget,o.mid);
             if(!j1979_isotp_current(&link.value) ||
                !cd::j1979::socketcan::matches_configured_bitrate(
                    o.interface,o.baud))return 2;
             const auto report=cd::j1979::mode06::socket_report(
                 captured,o.tx,o.rx,o.baud,o.interface);
-            const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
-            if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+            j1979_isotp_close(&link.value);
+            validate_report(o,report);
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
                 std::cerr<<"Mode 06 physical monitor report requires a new JSON file\n";
                 return 2;
             }
@@ -234,23 +274,25 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         }
         if(o.inventoryMonitor){
             const auto capture=cd::j1979::mode06::discover_physical(exchange,
-                [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
+                [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},now_ms,o.budget);
             if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
             const auto report=cd::j1979::mode06::socket_inventory_report(capture,o.tx,o.rx,o.baud,o.interface);
-            if(!cd::evidenceio::create_new(o.output.c_str(),
-                {reinterpret_cast<const unsigned char*>(report.data()),report.size()}))return 2;
+            j1979_isotp_close(&link.value);
+            validate_report(o,report);
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report)))return 2;
             std::cout<<"Mode 06 inventory saved; no monitor verdict.\n";return 0;
         }
         if(o.readData){
             const auto data=discover_and_read_data(exchange,
-                [&]{return j1979_isotp_current(&link.value);},
+                [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},
                 now_ms,o.budget,o.infoType);
             if(!j1979_isotp_current(&link.value) ||
                !cd::j1979::socketcan::matches_configured_bitrate(
                    o.interface,o.baud))return 2;
             const auto report=socket_data_report(data,o.tx,o.rx,o.baud,o.interface);
-            const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
-            if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+            j1979_isotp_close(&link.value);
+            validate_report(o,report);
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
                 std::cerr<<"Physical Mode 09 data needs a new verified JSON file\n";return 2;
             }
             std::cout<<"Mode 09 InfoType "<<static_cast<unsigned>(o.infoType)
@@ -259,13 +301,14 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             return 0;
         }
         const auto pages=discover_physical(exchange,
-            [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
+            [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},now_ms,o.budget);
         if(!j1979_isotp_current(&link.value) ||
            !cd::j1979::socketcan::matches_configured_bitrate(
                o.interface,o.baud))return 2;
         const auto report=socket_report(pages,o.tx,o.rx,o.baud,o.interface);
-        const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
-        if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+        j1979_isotp_close(&link.value);
+        validate_report(o,report);
+        if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))){
             std::cerr<<"Mode 09 evidence must be saved to a new verified file\n";return 2;
         }
         std::cout<<"Mode 09 pages: "<<pages.pages.size()
