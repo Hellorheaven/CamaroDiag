@@ -16,6 +16,42 @@ import org.json.JSONObject
 internal object J1979Mode09DataEvidenceExport {
     const val SCHEMA = "camarodiag-j1979-mode09-read-can-v1"
 
+    /** Export all implemented advertised types, never a partial successful subset. */
+    internal fun encodeCampaign(
+        report: J1979NetworkReport, ecu: J1979NetworkEcu, adapter: String
+    ): JSONObject? {
+        val support = J1979Mode09CanEvidenceExport.encode(report, ecu, adapter) ?: return null
+        return try {
+            val replay = J1979Mode09PortableReview.review(support.toString().toByteArray(Charsets.UTF_8))
+            val types = replay.supportedInfoTypes.filter { it % 32 != 0 }
+            val implemented = types.filter { it in J1979Mode09CampaignPortableReview.IMPLEMENTED }
+            val unknown = types.filterNot { it in J1979Mode09CampaignPortableReview.IMPLEMENTED }
+            val observations = JSONArray()
+            for (type in implemented) {
+                val selected = encode(report, ecu, adapter, type) ?: return null
+                observations.put(JSONObject()
+                    .put("info_type", type)
+                    .put("request_hex", selected.get("request_hex"))
+                    .put("response_hex", selected.get("response_hex"))
+                    .put("values", selected.get("values")))
+            }
+            val candidate = JSONObject(support.toString())
+                .put("schema", J1979Mode09CampaignPortableReview.SOURCE_SCHEMA)
+                .put("result", "OBSERVED_IMPLEMENTED_INFO_TYPES")
+                .put("observed_count", implemented.size)
+                .put("observations", observations)
+                .put("unimplemented_info_types", JSONArray(unknown))
+            val reviewed = J1979Mode09CampaignPortableReview.review(
+                (candidate.toString() + "\n").toByteArray(Charsets.UTF_8))
+            if (reviewed.requestCanId != replay.requestCanId ||
+                reviewed.responseCanId != replay.responseCanId ||
+                reviewed.observedInfoTypes != implemented ||
+                reviewed.unimplementedInfoTypes != unknown) null else candidate
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
     internal fun encode(
         report: J1979NetworkReport,
         ecu: J1979NetworkEcu,

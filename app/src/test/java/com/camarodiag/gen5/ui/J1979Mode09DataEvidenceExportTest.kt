@@ -98,6 +98,22 @@ class J1979Mode09DataEvidenceExportTest {
             report(tampered),tampered,"ELM327_LOCAL",8))
     }
 
+    @Test fun campaignContainsAllImplementedAndSeparatelyListsUnknown() {
+        val e = ecu()
+        val source = requireNotNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(e), e, "ELM"))
+        val bytes = source.toString().toByteArray(Charsets.UTF_8)
+        val reviewed = J1979Mode09CampaignPortableReview.review(bytes)
+        assertEquals(listOf(2,4), reviewed.observedInfoTypes)
+        assertEquals(listOf(33), reviewed.unimplementedInfoTypes)
+        assertEquals(2, reviewed.pageCount)
+        val extracted = J1979Mode09CampaignPortableReview.extract(bytes, 4)
+        val data = J1979Mode09PhysicalDataPortableReview.review(extracted.toByteArray(Charsets.UTF_8))
+        assertEquals(listOf("CALID-123"), data.values)
+        val missing = e.copy(steps=e.steps.filter { it.requestHex!="0904" })
+        assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(missing),missing,"ELM"))
+        assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(e).copy(completed=false),e,"ELM"))
+    }
+
     @Test fun refusesUnadvertisedAndUncorrelatedData() {
         val e=ecu()
         assertNull(J1979Mode09DataEvidenceExport.encode(report(e), e, "ELM", 6))
