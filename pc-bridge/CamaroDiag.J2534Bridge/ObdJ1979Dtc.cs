@@ -59,7 +59,7 @@ internal static class ObdJ1979Dtc
 
         if (bytes[requiredBytes..].IndexOfAnyExcept((byte)0) >= 0)
             throw new InvalidDataException("Nonzero bytes after declared CAN DTC count.");
-        return result;
+        return Array.AsReadOnly(result.ToArray());
     }
 
     internal static IReadOnlyList<Code> DecodePairs(ReadOnlySpan<byte> bytes)
@@ -72,6 +72,6 @@ internal static class ObdJ1979Dtc
             var raw = (ushort)(bytes[offset] << 8 | bytes[offset + 1]);
             if (raw != 0) result.Add(Decode(raw));
         }
-        return result;
+        return Array.AsReadOnly(result.ToArray());
     }
 }

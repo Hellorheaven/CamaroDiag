@@ -26,6 +26,9 @@ internal static class ObdJ1979VehicleInfoSelfTests
         Check(available.InfoTypes.SequenceEqual(new byte[] { 0x02, 0x04, 0x06, 0x20 }) &&
             available.HasNextPage,
             "Mode 09 bitmap enumerates InfoTypes without invented availability.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)available.InfoTypes)[0] = 0x0F,
+            "Mode 09 InfoType availability is immutable after decoding.");
         var noNext = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x40, 0, 0, 0]);
         Check(noNext.InfoTypes.SequenceEqual(new byte[] { 2 }) &&
@@ -42,9 +45,15 @@ internal static class ObdJ1979VehicleInfoSelfTests
         var decodedIds = ObdJ1979VehicleInfo.DecodeCalibrationIds(ids);
         Check(decodedIds.Identifiers.SequenceEqual(new[] { first, second }),
             "Two CALID records must preserve order and exact ASCII values.");
+        Reject<NotSupportedException>(() =>
+            ((IList<string>)decodedIds.Identifiers).Clear(),
+            "Mode 09 CALID snapshot cannot be cleared.");
         var padded = new byte[] { 0x49, 0x04, 0x01 }
             .Concat(Encoding.ASCII.GetBytes("CAL-A"))
             .Concat(new byte[11]).ToArray();
+        Reject<NotSupportedException>(() =>
+            ((IList<string>)cvns.HexValues)[0] = "00000000",
+            "Mode 09 CVN snapshot cannot be overwritten.");
         Check(ObdJ1979VehicleInfo.DecodeCalibrationIds(padded)
             .Identifiers.Single() == "CAL-A",
             "Only trailing NUL padding may be removed.");

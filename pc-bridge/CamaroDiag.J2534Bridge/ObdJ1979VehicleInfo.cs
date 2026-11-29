@@ -23,7 +23,7 @@ internal static class ObdJ1979VehicleInfo
         for (var bit = 0; bit < 32; bit++)
             if ((response[2 + bit / 8] & (0x80 >> (bit % 8))) != 0)
                 supported.Add(checked((byte)(bit + 1)));
-        return new(supported, supported.Contains(0x20));
+        return new(Array.AsReadOnly(supported.ToArray()), supported.Contains(0x20));
     }
 
     internal static CalibrationIds DecodeCalibrationIds(ReadOnlySpan<byte> response)
@@ -35,7 +35,7 @@ internal static class ObdJ1979VehicleInfo
         {
             identifiers.Add(ReadPaddedAscii(response.Slice(3 + i * 16, 16)));
         }
-        return new(identifiers);
+        return new(Array.AsReadOnly(identifiers.ToArray()));
     }
 
     internal static string DecodeEcuName(ReadOnlySpan<byte> response)
@@ -65,7 +65,7 @@ internal static class ObdJ1979VehicleInfo
         var values = new List<string>(count);
         for (var i = 0; i < count; i++)
             values.Add(Convert.ToHexString(response.Slice(3 + i * 4, 4)));
-        return new(values);
+        return new(Array.AsReadOnly(values.ToArray()));
     }
 
     private static int ReadCount(ReadOnlySpan<byte> reply, byte infoType, int width)
