@@ -82,6 +82,18 @@ void live(){
     assert(projection.report.at("journal_sha256").string()==projection.journal_sha256);
     assert(projection.report.at("capture_sha256").string()==projection.capture_sha256);
     assert(projection.csv.starts_with("cycle,pid_hex"));
+    const auto csv_proof=verify_live_journal_csv(projection,projection.csv);
+    assert(csv_proof.at("consistent").boolean()&&!csv_proof.at("execution_completed").boolean());
+    assert(csv_proof.at("journal_sha256").string()==projection.journal_sha256);
+    assert(csv_proof.at("capture_sha256").string()==projection.capture_sha256);
+    assert(csv_proof.at("csv_sha256").string().size()==64);
+    assert(!csv_proof.at("authenticated").boolean()&&!csv_proof.at("physical_vehicle_verified").boolean());
+    const auto altered_csv=verify_live_journal_csv(projection,projection.csv+"\n");
+    assert(!altered_csv.at("consistent").boolean());
+    assert(altered_csv.at("csv_sha256").string()!=csv_proof.at("csv_sha256").string());
+    assert(!verify_live_journal_csv(projection,"").at("consistent").boolean());
+    auto invalid_projection=projection;invalid_projection.csv.clear();
+    rejects([&]{(void)verify_live_journal_csv(invalid_projection,projection.csv);});
     assert(verify_live_journal(projection,projection.report,std::string(64,'a')).at("consistent").boolean());
     auto changed=projection.report.object();
     changed["journal_sha256"]=cd::json::Value{std::string(64,'b')};

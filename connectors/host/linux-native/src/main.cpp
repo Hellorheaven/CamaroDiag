@@ -2858,7 +2858,8 @@ static int elm_freeze_cli(int argc,char** argv){
 static int legacy_live_journal_cli(int argc,char** argv,std::string_view command){
     const bool raw_verify=command=="--verify-j1979-legacy-live-journal-raw-csv";
     const bool raw_export=command=="--export-j1979-legacy-live-journal-raw-csv";
-    const bool verify=command=="--verify-j1979-legacy-live-journal"||raw_verify;
+    const bool csv_verify=command=="--verify-j1979-legacy-live-journal-csv";
+    const bool verify=command=="--verify-j1979-legacy-live-journal"||raw_verify||csv_verify;
     const bool csv=command=="--export-j1979-legacy-live-journal-csv"||raw_export;
     uint32_t p=0,n=0;
     if(argc!=(verify?8:7)||!decimal_uint32(argv[2],&p)||p<1||p>5||
@@ -2878,7 +2879,9 @@ static int legacy_live_journal_cli(int argc,char** argv,std::string_view command
                 return error("Distinct bounded legacy live report required");
             const std::string_view supplied(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length);
             const auto proof=raw_verify?cd::legacy::verify_raw_live_journal_csv(result,supplied,candidate.digest):
+                csv_verify?cd::legacy::verify_live_journal_csv(result,supplied):
                 cd::legacy::verify_live_journal(result,cd::json::parse_report(supplied,max_report),candidate.digest);
+            if(csv_verify&&proof.at("csv_sha256").string()!=candidate.digest)return error("Legacy CSV digest differs");
             consistent=proof.at("consistent").boolean();
             bytes=cd::json::serialize(proof)+"\n";
             if(!recheck_input(argv[6],max_report,candidate))return error("Legacy live report changed");
@@ -2888,7 +2891,7 @@ static int legacy_live_journal_cli(int argc,char** argv,std::string_view command
         }
         if(!recheck_input(path,cd::legacy::journal_max_bytes,journal))return error("Legacy live journal changed");
         if(!atomic_create(output,bytes.data(),bytes.size()))return error("Legacy live journal output unavailable");
-        return !consistent?2:result.completed?0:(raw_verify||raw_export)?7:2;
+        return !consistent?2:result.completed?0:(raw_verify||raw_export||csv_verify)?7:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 
@@ -3236,6 +3239,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-legacy-journal PROTOCOL SOURCE VIN JOURNAL.lj REPORT.json\n"
         "  camarodiag-native --project-j1979-legacy-live-journal 2 10 VIN SESSION.lj NUMERIC.json\n"
         "  camarodiag-native --export-j1979-legacy-live-journal-csv 2 10 VIN SESSION.lj SAMPLES.csv\n"
+        "  camarodiag-native --verify-j1979-legacy-live-journal-csv 2 10 VIN SESSION.lj SAMPLES.csv PROOF.json\n"
         "  camarodiag-native --verify-j1979-legacy-live-journal 2 10 VIN SESSION.lj NUMERIC.json PROOF.json\n"
         "  camarodiag-native --export-j1979-legacy-live-journal-raw-csv 2 10 VIN SESSION.lj RAW.csv\n"
         "  camarodiag-native --verify-j1979-legacy-live-journal-raw-csv 2 10 VIN SESSION.lj RAW.csv PROOF.json\n"
@@ -4039,7 +4043,8 @@ int main(int argc, char **argv) {
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-legacy-live-journal")||
-        !strcmp(argv[1],"--export-j1979-legacy-live-journal-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal")||
+        !strcmp(argv[1],"--export-j1979-legacy-live-journal-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal-csv")||
+        !strcmp(argv[1],"--verify-j1979-legacy-live-journal")||
         !strcmp(argv[1],"--export-j1979-legacy-live-journal-raw-csv")||!strcmp(argv[1],"--verify-j1979-legacy-live-journal-raw-csv")))
         return legacy_live_journal_cli(argc,argv,argv[1]);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-journal"))return legacy_journal_cli(argv[2],argv[3],argv[4],argv[5],argv[6],false);

@@ -253,6 +253,11 @@ int main(){
     rejects([&]{(void)prepare(find("verify-legacy-live-journal"),legacy_lj);});
     assert(prepare(find("csv-legacy-raw-journal"),legacy_lj).args.front()=="--export-j1979-legacy-live-journal-raw-csv");
     auto raw_lj=legacy_lj;raw_lj["csv"]=report;
+    const auto lj_csv=prepare(find("verify-csv-legacy-live-journal"),raw_lj);
+    assert(!lj_csv.physical&&lj_csv.confirmation.empty());
+    assert((lj_csv.args==std::vector<std::string>{"--verify-j1979-legacy-live-journal-csv","2","10",values["vin"],capture,report,proof}));
+    auto aliased_lj=raw_lj;aliased_lj["csv"]=capture;
+    rejects([&]{(void)prepare(find("verify-csv-legacy-live-journal"),aliased_lj);});
     assert(prepare(find("verify-csv-legacy-raw-journal"),raw_lj).args.front()=="--verify-j1979-legacy-live-journal-raw-csv");
     raw_lj["csv"]=capture;
     rejects([&]{(void)prepare(find("verify-csv-legacy-raw-journal"),raw_lj);});
