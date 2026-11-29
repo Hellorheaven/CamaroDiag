@@ -1428,4 +1428,12 @@
     <string name="cal_map_search">Rechercher une cartographie par nom ou identifiant</string>
     <string name="cal_map_results">%1$d cartographies sur %2$d</string>
     <string name="cal_map_save_before_select">Appliquez ou annulez les modifications avant de changer de cartographie.</string>
+    <string name="can_hide_capture_details">Masquer les détails de capture</string>
+    <string name="can_show_capture_details">Détails de capture</string>
+    <string name="can_hide_command_log">Masquer l’historique des commandes</string>
+    <string name="can_show_command_log">Historique des commandes (OBD et adaptateur)</string>
+    <string name="can_hide_advanced_filters">Masquer les filtres avancés</string>
+    <string name="can_show_advanced_filters">Filtres avancés</string>
+    <string name="can_frame_timestamp">Horodatage : %1$s</string>
+    <string name="can_frame_byte">Octet %1$s</string>
 </resources>

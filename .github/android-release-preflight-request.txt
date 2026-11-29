@@ -3,5 +3,5 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-previous-debug-run: 46320382287
-reason: Recheck negative DoIP mutual TLS server socket reset; preserve mandatory client certificate rejection and successful handshake assertions. Android Debug preflight only.
+previous-debug-run: 46320767290
+reason: Validate V48 test, calibration and CAN interface changes plus GitHub-only distribution guard. Debug preflight only; not release authorization.

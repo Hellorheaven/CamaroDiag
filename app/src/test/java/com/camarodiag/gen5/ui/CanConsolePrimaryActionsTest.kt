@@ -22,6 +22,13 @@ class CanConsolePrimaryActionsTest {
         assertEquals(1, Regex("can_console_transmit_heading").findAll(source).count())
     }
 
+    @Test fun rawFramesRemainVisibleWithoutOpeningTheCommandHistory() {
+        assertTrue(source.contains("mutableStateOf(false)"))
+        assertTrue(source.indexOf("if (showConsoleHistory) {") < source.indexOf("items(visibleFrames"))
+        assertTrue(source.contains("var requestInput by remember { mutableStateOf(\"\") }"))
+        assertTrue(source.contains("selectedObservedCanId != null,"))
+    }
+
     @Test fun transmitGateAndPerFrameConsentRemain() {
         assertTrue(source.contains("CanConsoleCapabilityPolicy.canSubmit("))
         assertTrue(source.contains("EcuWriteConsentFlow.Step.WARNING"))

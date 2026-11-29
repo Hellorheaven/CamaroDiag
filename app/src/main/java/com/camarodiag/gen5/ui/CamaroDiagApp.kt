@@ -1958,7 +1958,10 @@ fun CanSnifferScreen(
     onClearHistory: () -> Unit,
     onExport: () -> Unit
 ) {
-    var requestInput by remember { mutableStateOf("01 0C") }
+    var requestInput by remember { mutableStateOf("") }
+    var showCaptureDetails by remember { mutableStateOf(false) }
+    var showConsoleHistory by remember { mutableStateOf(false) }
+    var showAdvancedFilters by remember { mutableStateOf(false) }
     var monitorCan29Bit by remember { mutableStateOf(false) }
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
     // var bitrateMenuExpanded by remember { mutableStateOf(false) }
@@ -2072,8 +2075,14 @@ fun CanSnifferScreen(
                     if (state.isDoIpActive) Text(stringResource(R.string.cal_doip_console_active), color = CamaroAmber, fontSize = 11.sp)
                     // Text(stringResource(R.string.can_sniffer_description), color = TextMuted, fontSize = 12.sp)
                     Text(stringResource(R.string.can_sniffer_safety), color = CamaroAmber, fontSize = 11.sp)
-                    Text(stringResource(R.string.can_sniffer_bus_limit), color = TextMuted, fontSize = 10.sp)
-                    Text(stringResource(R.string.can_sniffer_stn_filter_notice), color = TextMuted, fontSize = 10.sp)
+                    TextButton(onClick = { showCaptureDetails = !showCaptureDetails }) {
+                        Text(stringResource(if (showCaptureDetails) R.string.can_hide_capture_details else R.string.can_show_capture_details))
+                    }
+                    if (showCaptureDetails) {
+                        Text(stringResource(R.string.can_sniffer_bus_limit), color = TextMuted, fontSize = 11.sp)
+                        Text(stringResource(R.string.can_sniffer_stn_filter_notice), color = TextMuted, fontSize = 11.sp)
+                        Text(stringResource(R.string.can_monitor_format_notice), color = TextMuted, fontSize = 11.sp)
+                    }
                     Box {
                         OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
                             enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && availableRawCanProfiles.isNotEmpty(),
@@ -2099,8 +2108,6 @@ fun CanSnifferScreen(
                             }
                         }
                     }
-                    Text(stringResource(R.string.can_monitor_format_notice),
-                        color = TextMuted, fontSize = 10.sp)
                     if (state.bitrate == 33_333)
                         Text(stringResource(R.string.can_console_swcan_receive_only), color = CamaroAmber, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2156,7 +2163,8 @@ fun CanSnifferScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         label = { Text(stringResource(R.string.can_console_input_label)) },
-                        placeholder = { Text("7E0 02 01 0C  •  01 0C") }
+                        placeholder = { Text("7E0 02 01 0C  •  01 0C") },
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest
                     )
                     // Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 10.sp)
                     if (rawCanFrameInput && !canTransmitAvailable) {
@@ -2284,6 +2292,10 @@ fun CanSnifferScreen(
                         // stringResource(R.string.can_console_filter_observed_note),
                         // color = TextMuted, fontSize = 10.sp
                     // )
+                    TextButton(onClick = { showConsoleHistory = !showConsoleHistory }) {
+                        Text(stringResource(if (showConsoleHistory) R.string.can_hide_command_log else R.string.can_show_command_log))
+                    }
+                    if (showConsoleHistory) {
                     if (state.consoleHistory.isNotEmpty()) {
                         Text(
                             stringResource(R.string.can_console_history_recent_scope),
@@ -2332,6 +2344,7 @@ fun CanSnifferScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -2367,6 +2380,10 @@ fun CanSnifferScreen(
                     label = { Text(stringResource(R.string.can_sniffer_search)) },
                     placeholder = { Text("7E8 or 41 0C") },
                 )
+                TextButton(onClick = { showAdvancedFilters = !showAdvancedFilters }) {
+                    Text(stringResource(if (showAdvancedFilters) R.string.can_hide_advanced_filters else R.string.can_show_advanced_filters))
+                }
+                if (showAdvancedFilters) {
                 OutlinedTextField(
                     value = canIdFilter,
                     onValueChange = { canIdFilter = it.take(8) },
@@ -2385,6 +2402,7 @@ fun CanSnifferScreen(
                     placeholder = { Text(stringResource(R.string.can_trace_data_hint)) },
                     isError = parsedDataPrefix == null
                 )
+                }
                 if (!filterInputValid) {
                     Text(stringResource(R.string.can_trace_filter_invalid), color = WarnRed, fontSize = 11.sp)
                 }
@@ -2397,7 +2415,7 @@ fun CanSnifferScreen(
                         selectedObservedCanId = null
                     },
                     enabled = frameSearch.isNotBlank() || canIdFilter.isNotBlank() ||
-                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL",
+                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL" || selectedObservedCanId != null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.can_trace_clear_filters))
@@ -2431,13 +2449,16 @@ fun CanSnifferScreen(
                         )
                         if (expanded) {
                             Text(
-                                "Timestamp: ${frame.timestampSeconds?.let { String.format(Locale.ROOT, "%.6f s", it) } ?: "not provided"}",
+                                stringResource(R.string.can_frame_timestamp,
+                                    frame.timestampSeconds?.let { String.format(Locale.ROOT, "%.6f s", it) }
+                                        ?: stringResource(R.string.obd_not_available)),
                                 color = TextMuted,
                                 fontSize = 10.sp
                             )
                             frame.data.forEachIndexed { index, byte ->
                                 Text(
-                                    "Byte ${index.toString().padStart(2, '0')}  •  0x${String.format(Locale.ROOT, "%02X", byte)}  •  ${byte.toString().padStart(3, '0')}  •  ${byte.toString(2).padStart(8, '0')}",
+                                    stringResource(R.string.can_frame_byte, index.toString().padStart(2, '0')) +
+                                        "  •  0x${String.format(Locale.ROOT, "%02X", byte)}  •  ${byte.toString().padStart(3, '0')}  •  ${byte.toString(2).padStart(8, '0')}",
                                     color = TextMuted,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp

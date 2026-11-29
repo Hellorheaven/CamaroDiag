@@ -1425,4 +1425,12 @@
     <string name="cal_map_search">Find a map by name or ID</string>
     <string name="cal_map_results">%1$d of %2$d maps</string>
     <string name="cal_map_save_before_select">Apply or discard pending edits before switching maps.</string>
+    <string name="can_hide_capture_details">Hide capture details</string>
+    <string name="can_show_capture_details">Capture details</string>
+    <string name="can_hide_command_log">Hide command history</string>
+    <string name="can_show_command_log">Command history (OBD and adapter)</string>
+    <string name="can_hide_advanced_filters">Hide advanced filters</string>
+    <string name="can_show_advanced_filters">Advanced filters</string>
+    <string name="can_frame_timestamp">Timestamp: %1$s</string>
+    <string name="can_frame_byte">Byte %1$s</string>
 </resources>
