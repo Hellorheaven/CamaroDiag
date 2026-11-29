@@ -172,6 +172,60 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 !report.GetProperty("permits_programming").GetBoolean(),
                 "Physical Mode 01 evidence contains exact ECU TX/RX and no hardware claims.");
         }
+        var reviewed = ObdJ1979PidEvidenceReview.Review(proof);
+        using(var result=System.Text.Json.JsonDocument.Parse(reviewed))
+        {
+            var document=result.RootElement;
+            Check(document.GetProperty("result").GetString()=="CONSISTENT_OFFLINE" &&
+                document.GetProperty("supported_pids").GetArrayLength()==3 &&
+                document.GetProperty("source_sha256").GetString()==
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(proof)) &&
+                !document.GetProperty("authenticity_verified").GetBoolean(),
+                "Offline PID review independently replays source bytes and binds their digest.");
+        }
+        using(var folder=Directory.CreateTempSubdirectory("j1979-pid-review-"))
+        {
+            var source=Path.Combine(folder.FullName,"pid.json");
+            var destination=Path.Combine(folder.FullName,"proof.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(source,proof);
+            Check(ObdJ1979PidEvidenceReview.Run(
+                [ObdJ1979PidEvidenceReview.Command,source,destination])==0 &&
+                File.Exists(destination),
+                "Offline replay CLI writes new JSON without any J2534 driver.");
+            Check(ObdJ1979PidEvidenceReview.Run(
+                [ObdJ1979PidEvidenceReview.Command,source,destination])==2,
+                "Offline PID proof cannot overwrite an existing report.");
+            var tampered=System.Text.Encoding.UTF8.GetString(proof)
+                .Replace("\"response_hex\":\"412080000000\"",
+                    "\"response_hex\":\"412000000000\"",StringComparison.Ordinal);
+            Reject<InvalidDataException>(()=>
+                ObdJ1979PidEvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(tampered)),
+                "PID replay rejects changed raw ECU data.");
+            var forgedEcu=System.Text.Encoding.UTF8.GetString(proof)
+                .Replace("\"ecu_rx_can_id\":2024",
+                    "\"ecu_rx_can_id\":2025",StringComparison.Ordinal);
+            Reject<InvalidDataException>(()=>
+                ObdJ1979PidEvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(forgedEcu)),
+                "PID replay rejects another ECU's CAN identity.");
+            var duplicate=System.Text.Encoding.UTF8.GetString(proof)
+                .Replace("\"protocol\":\"SAE-J1979\",",
+                    "\"protocol\":\"SAE-J1979\",\"protocol\":\"SAE-J1979\",",
+                    StringComparison.Ordinal);
+            Reject<InvalidDataException>(()=>
+                ObdJ1979PidEvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(duplicate)),
+                "PID replay refuses duplicate source fields.");
+            var negative=System.Text.Encoding.UTF8.GetString(proof)
+                .Replace("\"response_hex\":\"410080000001\"",
+                    "\"response_hex\":\"7F0178000000\"",StringComparison.Ordinal);
+            Reject<InvalidDataException>(()=>
+                ObdJ1979PidEvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(negative)),
+                "A pending NRC cannot impersonate a valid PID availability page.");
+        }
+
         var forged = list with {
             Exchanges = Array.AsReadOnly(new[]{
                 new ObdJ1979PidDiscovery.Exchange(0,"0100","410080000001"),

@@ -42,6 +42,12 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979Mode09EvidenceReview.Run(args);
 
+        // Mode 01/02 PID availability reports are replayed offline before any
+        // diagnostic hardware can be enumerated or contacted.
+        if(args.Contains(ObdJ1979PidEvidenceReview.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979PidEvidenceReview.Run(args);
+
         // Mode 09 bitmap inspection is offline and always wins over any driver path.
         if (args.Contains(ObdJ1979Mode09AvailabilityCli.Command,
                 StringComparer.OrdinalIgnoreCase))
