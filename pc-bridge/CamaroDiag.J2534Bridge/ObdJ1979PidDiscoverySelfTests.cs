@@ -136,6 +136,15 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Check(list.Pages.Count == 2 &&
             list.SupportedPids.SequenceEqual(new byte[] { 0x01, 0x20, 0x21 }),
             "Continuation bit fetches exactly two pages in order.");
+        Check(list.Exchanges.Count==2 &&
+            list.Exchanges[0].RequestHex=="0100" &&
+            list.Exchanges[0].ResponseHex=="410080000001" &&
+            list.Exchanges[1].RequestHex=="0120" &&
+            list.Exchanges[1].ResponseHex=="412080000000",
+            "Exact Mode 01 physical ECU application TX/RX is retained.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979PidDiscovery.Exchange>)list.Exchanges).Clear(),
+            "Mode 01 source evidence cannot be erased by a caller.");
         Reject<NotSupportedException>(() =>
             ((IList<byte>)list.SupportedPids).Clear(),
             "Discovered PID set is a fixed ECU observation.");
@@ -155,6 +164,9 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Check(freeze.FreezeFrame == 2 && freeze.Pages.Count == 1 &&
             frameMode.SentPayloads[0].SequenceEqual(new byte[] {0x02, 0x00, 0x02}),
             "Mode 02 frame number is explicitly emitted and checked.");
+        Check(freeze.Exchanges.Single().RequestHex=="020002" &&
+            freeze.Exchanges.Single().ResponseHex=="42000280000000",
+            "Mode 02 evidence retains exact frozen-frame request and reply.");
 
         var pendingMode01 = new FakeLink();
         pendingMode01.AddResponse(0x7F, 0x01, 0x78);

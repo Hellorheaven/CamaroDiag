@@ -9,9 +9,11 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979PidDiscovery
 {
+    internal sealed record Exchange(byte PageBase,string RequestHex,string ResponseHex);
     internal sealed record Discovery(byte Mode, byte FreezeFrame,
         IReadOnlyList<ObdJ1979PidSupport.Page> Pages,
-        IReadOnlyList<byte> SupportedPids);
+        IReadOnlyList<byte> SupportedPids,
+        IReadOnlyList<Exchange> Exchanges);
 
     internal static async Task<Discovery> DiscoverAsync(
         IsoTpCanFdSession.ICanLink link,
@@ -39,6 +41,7 @@ internal static class ObdJ1979PidDiscovery
 
         var pages = new List<ObdJ1979PidSupport.Page>(8);
         var pids = new List<byte>();
+        var exchanges = new List<Exchange>(8);
         var watch = Stopwatch.StartNew();
         for (var index = 0; index < 8; index++)
         {
@@ -56,16 +59,20 @@ internal static class ObdJ1979PidDiscovery
             var response = await ObdJ1979PendingResponse.ReceiveFinalAsync(
                 link, settings, mode, () => timeout - watch.Elapsed, token);
             var page = ObdJ1979PidSupport.Decode(request, response);
+            exchanges.Add(new Exchange(page.RequestedBase,
+                Convert.ToHexString(request),Convert.ToHexString(response)));
             pages.Add(page);
             pids.AddRange(page.SupportedPids);
             if (!page.HasNextPage)
                 return new Discovery(mode, freezeFrame,
-                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()));
+                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()),
+                    Array.AsReadOnly(exchanges.ToArray()));
         }
 
         // All eight possible pages were read. A bit beyond FF is invalid
         // and is rejected by ObdJ1979PidSupport, not wrapped into PID 00.
         return new Discovery(mode, freezeFrame,
-                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()));
+                    Array.AsReadOnly(pages.ToArray()), Array.AsReadOnly(pids.ToArray()),
+                    Array.AsReadOnly(exchanges.ToArray()));
     }
 }

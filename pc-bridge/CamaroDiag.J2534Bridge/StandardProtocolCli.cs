@@ -28,10 +28,32 @@ internal static class StandardProtocolCli
 
     internal sealed record J1979PidDiscoveryOptions(
         int AdapterIndex, uint Baud, IsoTpCanFdSession.Settings Settings,
-        byte Mode, byte FreezeFrame, bool Extended, int TimeoutMs);
+        byte Mode, byte FreezeFrame, bool Extended, int TimeoutMs,
+        string? OutputJson = null);
 
     internal static J1979PidDiscoveryOptions ParseJ1979PidDiscovery(string[] args)
     {
+        // Dedicated physical PID command never falls through to a different
+        // TX-capable command because its input contains an unknown flag.
+        if (args.Length > 0 &&
+            args[0].Equals(J1979PidDiscoveryCommand,StringComparison.OrdinalIgnoreCase))
+        {
+            var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+                "--adapter-index", "--tx-id", "--rx-id", "--baud",
+                "--j1979-mode", "--freeze-frame", "--timeout-ms",
+                "--extended", "--output-json"
+            };
+            var observed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (args.Length % 2 == 0)
+                throw new ArgumentException("Malformed physical PID CLI option count.");
+            for (var j=1;j<args.Length;j+=2)
+            {
+                if (!allowed.Contains(args[j]) || !observed.Add(args[j]) ||
+                    j+1>=args.Length ||
+                    args[j+1].StartsWith("--",StringComparison.Ordinal))
+                    throw new ArgumentException("Duplicate, mixed or incomplete physical PID option.");
+            }
+        }
         var index = int.Parse(Required(args, "--adapter-index"),
             CultureInfo.InvariantCulture);
         static uint CanId(string input)
@@ -64,7 +86,8 @@ internal static class StandardProtocolCli
             throw new ArgumentException("Invalid J1979 physical CAN discovery options.");
         var settings = new IsoTpCanFdSession.Settings(tx, rx, 8, false);
         settings.Validate();
-        return new(index, baud, settings, mode, frame, extended, timeout);
+        return new(index, baud, settings, mode, frame, extended, timeout,
+            Optional(args,"--output-json"));
     }
 
     /// <summary>
@@ -101,6 +124,12 @@ internal static class StandardProtocolCli
             var discovery = await ObdJ1979PidDiscovery.DiscoverAsync(
                 link, o.Settings, mode, frame,
                 TimeSpan.FromMilliseconds(timeoutMs), CancellationToken.None);
+            if (o.OutputJson is string destination)
+            {
+                var evidence = ObdJ1979PidEvidenceReport.Encode(discovery,
+                    o.Settings,o.Baud,adapters[adapterIndex].DisplayName);
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination,evidence);
+            }
             foreach (var page in discovery.Pages)
                 Console.WriteLine($"J1979 mode=0x{mode:X2} page=0x{page.RequestedBase:X2} " +
                     $"supported={string.Join(",", page.SupportedPids.Select(x => x.ToString("X2")))} " +
