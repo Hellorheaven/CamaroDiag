@@ -12,7 +12,7 @@
     <string name="functional_native_usb_confirm">Qualified board, documented ECM profile, stationary vehicle.</string>
     <string name="functional_native_usb_run">Run USB test</string>
     <string name="functional_native_usb_disconnected">Disconnect other adapters and stop active operations.</string>
-    <string name="functional_native_usb_incomplete">USB campaign incomplete or VIN not confirmed.</string>
+    <!-- <string name="functional_native_usb_incomplete">USB campaign incomplete or VIN not confirmed.</string> -->
     <string name="functional_native_usb_values">Observed ECU values</string>
     <string name="functional_native_usb_observed_vin">Observed VIN: %1$s</string>
     <string name="functional_native_usb_dtc_confirmed">Confirmed DTCs (03)</string>
