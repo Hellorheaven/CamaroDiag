@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace CamaroDiag.J2534Bridge;
 
@@ -12,6 +13,7 @@ internal static class ObdJ1979Mode06PhysicalReview
 {
     internal const string Command="--verify-j1979-mode06-report";
     internal const string InventoryCommand="--verify-j1979-mode06-inventory";
+    internal const string CampaignCommand="--verify-j1979-mode06-campaign";
     internal const string Schema="camarodiag-j1979-mode06-review-v1";
 
     private static InvalidDataException Invalid(string reason)=>
@@ -181,24 +183,81 @@ internal static class ObdJ1979Mode06PhysicalReview
         catch(OverflowException error){throw new InvalidDataException("Mode 06 source numeric field overflow",error);}
     }
 
+    internal static byte[] ReviewCampaign(ReadOnlySpan<byte> source)
+    {
+        if(source.Length<2||source.Length>ObdJ1979Mode06Physical.MaximumCampaignBytes)
+            throw Invalid("campaign size limit");
+        try{
+            using var document=JsonDocument.Parse(source.ToArray(),new JsonDocumentOptions{MaxDepth=16});
+            var root=document.RootElement;Strict(root);
+            if(root.GetProperty("schema").GetString()!=ObdJ1979Mode06Physical.CampaignSchema||
+                root.GetProperty("result").GetString()!="OBSERVED_ALL_ADVERTISED_MONITORS")
+                throw Invalid("campaign schema");
+            var inventory=JsonNode.Parse(source)!.AsObject();
+            inventory.Remove("monitor_count");inventory.Remove("record_count");inventory.Remove("observations");
+            inventory["schema"]=ObdJ1979Mode06Physical.InventorySchema;
+            inventory["result"]="OBSERVED_SUPPORT_PAGES";
+            _=Review(JsonSerializer.SerializeToUtf8Bytes(inventory));
+            var pages=root.GetProperty("availability").EnumerateArray().Select(page=>
+                new ObdJ1979Mode06Physical.Exchange(page.GetProperty("base_mid").GetByte(),
+                    page.GetProperty("request_hex").GetString()!,page.GetProperty("response_hex").GetString()!)).ToArray();
+            var mids=root.GetProperty("supported_mids").EnumerateArray().Select(x=>x.GetByte()).ToArray();
+            var capture=new ObdJ1979Mode06Physical.Capture(pages,mids,0,"","",Array.Empty<ObdJ1979Mode06.Test>());
+            var targets=mids.Where(x=>x%32!=0).ToArray();
+            var observations=root.GetProperty("observations");
+            if(targets.Length>248||observations.GetArrayLength()!=targets.Length)
+                throw Invalid("campaign does not cover all advertised test MIDs");
+            var decoded=new List<ObdJ1979Mode06Physical.Capture>();
+            for(var i=0;i<targets.Length;i++)
+            {
+                var row=observations[i];
+                var request=row.GetProperty("request_hex").GetString()!;
+                var response=row.GetProperty("response_hex").GetString()!;
+                if(response.Length>8190||request.Length!=4||row.GetProperty("mid").GetByte()!=targets[i])
+                    throw Invalid("campaign observation bounds or order");
+                var tests=ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
+                decoded.Add(capture with {Mid=targets[i],RequestHex=request,ResponseHex=response,Tests=tests});
+            }
+            var settings=new IsoTpCanFdSession.Settings(root.GetProperty("ecu_tx_can_id").GetUInt32(),
+                root.GetProperty("ecu_rx_can_id").GetUInt32(),8,false);
+            var canonical=ObdJ1979Mode06Physical.EncodeCampaign(new(capture,decoded),settings,
+                root.GetProperty("requested_baud").GetUInt32(),root.GetProperty("adapter").GetString()!,
+                root.GetProperty("source").GetString()!);
+            using var fresh=JsonDocument.Parse(canonical);Match(root,fresh.RootElement);
+            return JsonSerializer.SerializeToUtf8Bytes(new{
+                schema="camarodiag-j1979-mode06-campaign-review-v1",result="CONSISTENT_OFFLINE",
+                source_sha256=Convert.ToHexString(SHA256.HashData(source)).ToLowerInvariant(),
+                ecu_tx_can_id=settings.TxId,ecu_rx_can_id=settings.RxId,
+                monitor_count=targets.Length,record_count=decoded.Sum(x=>x.Tests.Count),
+                supported_mids=mids.Select(x=>(int)x).ToArray(),page_count=pages.Length,
+                authenticity_verified=false,physical_vehicle_verified=false,ecu_identity_verified=false,
+                monitor_verdict=(string?)null,permits_programming=false});
+        }catch(Exception error) when(error is JsonException or InvalidOperationException or KeyNotFoundException
+            or ArgumentException or FormatException or OverflowException)
+        {throw new InvalidDataException("Invalid Mode 06 campaign source",error);}
+    }
+
     internal static int Run(string[] args)
     {
         try
         {
             if(args.Length!=3 ||
                (!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) &&
-                !args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase)) ||
+                !args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase) &&
+                !args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase)) ||
                string.IsNullOrWhiteSpace(args[1]) ||
                string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json");
-            var bytes=ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumReportBytes);
-            var result=Review(bytes);
+            var campaign=args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase);
+            var limit=campaign?ObdJ1979Mode06Physical.MaximumCampaignBytes:ObdJ1979Mode06Physical.MaximumReportBytes;
+            var bytes=ObdJ1979BoundedEvidenceFile.Read(args[1],limit);
+            var result=campaign?ReviewCampaign(bytes):Review(bytes);
             using var reviewed=JsonDocument.Parse(result);
-            var expected=args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase)
+            var expected=campaign?"camarodiag-j1979-mode06-campaign-review-v1":args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase)
                 ?"camarodiag-j1979-mode06-availability-review-v1":Schema;
             if(reviewed.RootElement.GetProperty("schema").GetString()!=expected)
                 throw Invalid("review command does not match source report kind");
-            if(!bytes.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumReportBytes)))
+            if(!bytes.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],limit)))
                 throw Invalid("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],result);
             return 0;

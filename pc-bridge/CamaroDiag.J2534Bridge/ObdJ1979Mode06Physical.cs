@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace CamaroDiag.J2534Bridge;
 
@@ -14,11 +15,14 @@ internal static class ObdJ1979Mode06Physical
 {
     internal const string Command = "--j1979-mode06-read";
     internal const string DiscoverCommand = "--j1979-mode06-discover";
+    internal const string CampaignCommand = "--j1979-mode06-campaign";
+    internal const string CampaignSchema = "camarodiag-j1979-mode06-campaign-can-v1";
+    internal const int MaximumCampaignBytes=3*1024*1024;
     internal const string InventorySchema = "camarodiag-j1979-mode06-availability-can-v1";
     internal const int MaximumReportBytes = 256*1024;
     internal const string Schema = "camarodiag-j1979-mode06-read-can-v1";
     internal sealed record Options(
-        StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery, byte Mid);
+        StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery, byte Mid,bool All=false);
     internal sealed record Exchange(byte BaseMid,string RequestHex,string ResponseHex);
     internal sealed record Capture(
         IReadOnlyList<Exchange> Availability,
@@ -28,7 +32,8 @@ internal static class ObdJ1979Mode06Physical
 
     internal static Options Parse(string[] args)
     {
-        var inventory=args.Length>0&&args[0].Equals(DiscoverCommand,StringComparison.OrdinalIgnoreCase);
+        var all=args.Length>0&&args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase);
+        var inventory=all||args.Length>0&&args[0].Equals(DiscoverCommand,StringComparison.OrdinalIgnoreCase);
         if (args.Length < (inventory?15:17) ||
             (!inventory&&!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Expected physical SAE J1979 Mode 06 monitor read.");
@@ -66,7 +71,7 @@ internal static class ObdJ1979Mode06Physical
         var discovery = StandardProtocolCli.ParseJ1979Mode09Discovery(forwarded.ToArray());
         if(!confirmed || (!inventory&&mid is null) || discovery.OutputJson is null)
             throw new ArgumentException("Explicit MID and new evidence destination are required.");
-        return new(discovery,mid.GetValueOrDefault());
+        return new(discovery,mid.GetValueOrDefault(),all);
     }
 
     internal static async Task<Capture> ReadAsync(IsoTpCanFdSession.ICanLink link,
@@ -78,7 +83,7 @@ internal static class ObdJ1979Mode06Physical
         AcquireAsync(link,settings,0,budget,token,true);
 
     private static async Task<Capture> AcquireAsync(IsoTpCanFdSession.ICanLink link,
-        IsoTpCanFdSession.Settings settings,byte mid,TimeSpan budget,CancellationToken token,bool inventory)
+        IsoTpCanFdSession.Settings settings,byte mid,TimeSpan budget,CancellationToken token,bool inventory,List<Capture>? campaign=null)
     {
         ArgumentNullException.ThrowIfNull(link);
         if(!inventory&&(mid==0 || mid%0x20==0))
@@ -118,29 +123,72 @@ internal static class ObdJ1979Mode06Physical
         }
         if(!complete)
             throw new InvalidDataException("Incomplete selected ECU Mode 06 availability.");
-        if(inventory)
-            return new(Array.AsReadOnly(pages.ToArray()),Array.AsReadOnly(observed.Distinct().ToArray()),
-                0,"","",Array.Empty<ObdJ1979Mode06.Test>());
-        if(!observed.Contains(mid))
+        var inventoryResult=new Capture(Array.AsReadOnly(pages.ToArray()),
+            Array.AsReadOnly(observed.Distinct().ToArray()),0,"","",Array.Empty<ObdJ1979Mode06.Test>());
+        if(inventory&&campaign is null)return inventoryResult;
+        if(campaign is null&&!observed.Contains(mid))
             throw new InvalidDataException("Selected ECU did not advertise the requested Mode 06 MID.");
+        var targets=campaign is null?new[]{mid}:observed.Where(x=>x%32!=0).Distinct().Order().ToArray();
+        if(targets.Length>248)throw new InvalidDataException("Mode 06 inventory overflow.");
+        foreach(var target in targets)
+        {
+            token.ThrowIfCancellationRequested();
+            var available=Remaining();
+            if(available<=TimeSpan.Zero)throw new TimeoutException("Mode 06 data budget exhausted.");
+            var selected=new byte[]{0x06,target};
+            await IsoTpCanFdSession.SendAsync(link,settings,selected,available,token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test TX.");
+            var actual=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,0x06,Remaining,token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test RX.");
+            var result=ObdJ1979Mode06.DecodeTests(selected,actual);
+            if(actual.Length>4095||result.Count is <1 or >454)
+                throw new InvalidDataException("Mode 06 test record count out of bounds.");
+            var capture=inventoryResult with {Mid=target,RequestHex=Convert.ToHexString(selected),
+                ResponseHex=Convert.ToHexString(actual),Tests=Array.AsReadOnly(result.ToArray())};
+            if(campaign is null)return capture;
+            campaign.Add(capture);
+        }
         token.ThrowIfCancellationRequested();
-        var available=Remaining();
-        if(available<=TimeSpan.Zero)throw new TimeoutException("Mode 06 data budget exhausted.");
-        var selected=new byte[]{0x06,mid};
-        await IsoTpCanFdSession.SendAsync(link,settings,selected,available,token);
-        token.ThrowIfCancellationRequested();
-        if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test TX.");
-        var actual=await ObdJ1979PendingResponse.ReceiveFinalAsync(
-            link,settings,0x06,Remaining,token);
-        token.ThrowIfCancellationRequested();
-        if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test RX.");
-        var result=ObdJ1979Mode06.DecodeTests(selected,actual);
-        if(result.Count is <1 or >455)
-            throw new InvalidDataException("Mode 06 test record count out of bounds.");
-        return new(Array.AsReadOnly(pages.ToArray()),
-            Array.AsReadOnly(observed.Distinct().ToArray()),mid,
-            Convert.ToHexString(selected),Convert.ToHexString(actual),
-            Array.AsReadOnly(result.ToArray()));
+        return inventoryResult;
+    }
+
+    internal sealed record Campaign(Capture Inventory,IReadOnlyList<Capture> Observations);
+    internal static async Task<Campaign> CampaignAsync(IsoTpCanFdSession.ICanLink link,
+        IsoTpCanFdSession.Settings settings,TimeSpan budget,CancellationToken token)
+    {
+        var observations=new List<Capture>();
+        var inventory=await AcquireAsync(link,settings,0,budget,token,true,observations);
+        return new(inventory,Array.AsReadOnly(observations.ToArray()));
+    }
+
+    internal static byte[] EncodeCampaign(Campaign campaign,IsoTpCanFdSession.Settings settings,
+        uint baud,string adapter,string source="J2534_PHYSICAL_CAN_LINK")
+    {
+        var root=JsonNode.Parse(Encode(campaign.Inventory,settings,baud,adapter,source))!.AsObject();
+        if(campaign.Inventory.Mid!=0)throw new InvalidDataException("Campaign requires an inventory.");
+        var mids=campaign.Inventory.SupportedMids.Where(x=>x%32!=0).ToArray();
+        if(mids.Length>248||campaign.Observations.Count!=mids.Length)
+            throw new InvalidDataException("Incomplete Mode 06 campaign.");
+        var rows=new JsonArray();var records=0;
+        for(var index=0;index<mids.Length;index++)
+        {
+            var row=campaign.Observations[index];
+            if(row.Mid!=mids[index]||!row.Availability.SequenceEqual(campaign.Inventory.Availability)||
+                !row.SupportedMids.SequenceEqual(campaign.Inventory.SupportedMids))
+                throw new InvalidDataException("Mode 06 campaign MID or inventory mismatch.");
+            _=Encode(row,settings,baud,adapter,source);
+            records=checked(records+row.Tests.Count);
+            rows.Add(new JsonObject{
+                ["mid"]=(int)row.Mid,["request_hex"]=row.RequestHex,
+                ["response_hex"]=row.ResponseHex,["record_count"]=row.Tests.Count});
+        }
+        root["schema"]=CampaignSchema;root["result"]="OBSERVED_ALL_ADVERTISED_MONITORS";
+        root["monitor_count"]=mids.Length;root["record_count"]=records;root["observations"]=rows;
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
+        if(bytes.Length>MaximumCampaignBytes)throw new InvalidDataException("Mode 06 campaign size limit.");
+        return bytes;
     }
 
     internal static byte[] Encode(Capture capture,IsoTpCanFdSession.Settings settings,
@@ -264,6 +312,17 @@ internal static class ObdJ1979Mode06Physical
                 var link=new IsoTpJ2534RawCanLink(driver,
                     canFd:false,extendedId:linkOptions.Extended,bitRateSwitch:false);
                 var budget=TimeSpan.FromMilliseconds(linkOptions.TimeoutMs);
+                if(options.All)
+                {
+                    var all=await CampaignAsync(link,linkOptions.Settings,budget,cancellation.Token);
+                    var report=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,
+                        adapters[linkOptions.AdapterIndex].DisplayName);
+                    _=ObdJ1979Mode06PhysicalReview.ReviewCampaign(report);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,report);
+                    Console.WriteLine("Mode 06 advertised test MIDs read: "+all.Observations.Count);
+                    return 0;
+                }
                 var snapshot=options.Mid==0
                     ? await DiscoverAsync(link,linkOptions.Settings,budget,cancellation.Token)
                     : await ReadAsync(link,linkOptions.Settings,options.Mid,budget,cancellation.Token);

@@ -9,7 +9,7 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979BoundedEvidenceFile
 {
-    internal const int MaximumAllowedBytes = 1024 * 1024;
+    internal const int MaximumAllowedBytes = 3 * 1024 * 1024;
 
     internal static byte[] Read(string path, int maximumBytes)
     {

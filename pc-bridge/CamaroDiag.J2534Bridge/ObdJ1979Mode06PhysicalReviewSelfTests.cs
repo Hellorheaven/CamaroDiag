@@ -119,6 +119,14 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
                 largeProof.RootElement.GetProperty("record_count").GetInt32()==454,
                 "full ISO-TP payload replays across the larger JSON bound.");
         Reject(new byte[ObdJ1979Mode06Physical.MaximumReportBytes+1],"oversized physical source rejected.");
+        var inventory=capture with {Mid=0,RequestHex="",ResponseHex="",Tests=Array.Empty<ObdJ1979Mode06.Test>()};
+        var firstRx=rx.ToArray();firstRx[1]=1;
+        var firstTx=new byte[]{6,1};
+        var first=capture with {Mid=1,RequestHex="0601",ResponseHex=Convert.ToHexString(firstRx),
+            Tests=ObdJ1979Mode06.DecodeTests(firstTx,firstRx)};
+        var campaign=ObdJ1979Mode06Physical.EncodeCampaign(new(inventory,new[]{first,capture}),scope,500000,"SIMULATED");
+        using(var reviewed=JsonDocument.Parse(ObdJ1979Mode06PhysicalReview.ReviewCampaign(campaign)))
+            Check(reviewed.RootElement.GetProperty("monitor_count").GetInt32()==2,"complete campaign replays");
         var folder=Directory.CreateTempSubdirectory("j1979-mode06-review-");
         try
         {

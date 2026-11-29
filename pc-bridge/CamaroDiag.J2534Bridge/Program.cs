@@ -38,7 +38,7 @@ internal static class Program
             return BridgeCommandLineHelp.Run(args);
 
         if (args.Contains(ObdJ1979Mode06PhysicalReview.Command,
-                StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.InventoryCommand,
+                StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.InventoryCommand,
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979Mode06PhysicalReview.Run(args);
         if (args.Contains(ObdJ1979Mode09PhysicalDataReview.Command,
@@ -166,7 +166,7 @@ internal static class Program
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979FunctionalDiscoveryAsync(args);
         if (args.Contains(ObdJ1979Mode06Physical.Command,
-                StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06Physical.DiscoverCommand,
+                StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06Physical.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06Physical.DiscoverCommand,
                 StringComparer.OrdinalIgnoreCase))
             return await ObdJ1979Mode06Physical.RunAsync(args);
         if (args.Contains(ObdJ1979Mode09PhysicalData.Command,
