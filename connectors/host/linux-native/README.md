@@ -856,3 +856,13 @@ Avant de choisir un MID, l'utilisateur peut interroger uniquement les pages de d
     ./camarodiag-native --verify-j1979-mode06-inventory mids.json review.json
 
 The Qt operation catalogue exposes both inventory recipes and offline replay. Inventory does not read an individual monitor or imply that a monitor completed. The ELM inventory is also eligible for raw transcript correlation. Every selected read still independently checks current ECU availability.
+
+### CU/5 archive verification / Vérification d’archive CU/5
+
+```sh
+camarodiag-native --verify-j1979-maintenance-archive recovered.cm archive.json review.json 1G1FA1RXXR0123456
+```
+
+Read-only offline verification of a Linux CU/5 report against the independently saved CM/1 journal. Exit 0: consistent without recovery required; 7: consistent but recovery still required; other nonzero: rejected. The verifier does not authenticate the original device or receipt, does not authorize a retry and never opens USB. Inputs must be distinct and the output must be new.
+
+Vérification hors ligne du rapport CU/5 Linux et du journal CM/1. Le code 7 signale une récupération toujours nécessaire malgré un rejeu cohérent. Aucune communication véhicule et aucune relance de maintenance.

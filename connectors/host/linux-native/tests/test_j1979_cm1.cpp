@@ -363,6 +363,52 @@ void transfers(){
         }
     }
 }
+void archive_review(){
+    using cd::json::Value;
+    const Scope sc{1,false,0x7e0,0x7e8,60000,std::string(vin)};
+    const auto f=fixture(1);
+    const std::string digest(64,'a'),report_digest(64,'b');
+    for(unsigned count:{1u,3u,4u}){
+        auto raw=f.joined(count);
+        const bool recovery=count!=4;
+        auto sim=simulator(Mode::archive,sc,result_wire(Mode::archive,raw,count,count==4,false,recovery));
+        Session session(sim,[]{return std::uint64_t{100};},[]{return true;});
+        auto result=session.run(Mode::archive,sc,key(),host(),[](Bytes){},true);
+        result.file_created=true;
+        assert(result.verified());
+        const auto source=cd::cu45::report(result,digest);
+        const auto reviewed=review_archive(raw,vin,digest,source,report_digest);
+        assert(reviewed.recovery_required==recovery);
+        const auto proof=cd::json::parse(reviewed.proof);
+        assert(proof.at("record_count").unsigned_integer()==count&&
+            proof.at("journal_sha256").string()==digest&&proof.at("report_sha256").string()==report_digest);
+        assert(!proof.at("device_credential_independently_verified").boolean()&&
+            !proof.at("archive_receipt_independently_verified").boolean());
+        const auto root=cd::json::parse(source);
+        for(const auto name:{"physical_vehicle_verified","maintenance_command_sent","permits_automatic_retry"}){
+            auto altered=root.object();altered[name]=Value{true};
+            rejected([&]{review_archive(raw,vin,digest,cd::json::serialize(Value{altered}),report_digest);});
+        }
+        for(const auto name:{"archive_transfer_verified","archive_close_receipt_verified","client_proof_sent"}){
+            auto altered=root.object();altered[name]=Value{false};
+            rejected([&]{review_archive(raw,vin,digest,cd::json::serialize(Value{altered}),report_digest);});
+        }
+        auto altered=root.object();altered["journal_sha256"]=Value{report_digest};
+        rejected([&]{review_archive(raw,vin,digest,cd::json::serialize(Value{altered}),report_digest);});
+        altered=root.object();auto declaration=altered.at("declared_archive").object();
+        declaration["records"]=Value{cd::json::Integer{"2"}};
+        altered["declared_archive"]=Value{declaration};
+        rejected([&]{review_archive(raw,vin,digest,cd::json::serialize(Value{altered}),report_digest);});
+        altered=root.object();auto inspection=altered.at("inspection").object();
+        inspection["permits_programming"]=Value{true};altered["inspection"]=Value{inspection};
+        rejected([&]{review_archive(raw,vin,digest,cd::json::serialize(Value{altered}),report_digest);});
+        auto corrupt=raw;corrupt[15]^=1;
+        rejected([&]{review_archive(corrupt,vin,digest,source,report_digest);});
+        rejected([&]{review_archive(raw,"1FA6P8TH0L5100000",digest,source,report_digest);});
+        auto duplicate=source;duplicate.insert(1,"\"archive_transfer_verified\":true,");
+        rejected([&]{review_archive(raw,vin,digest,duplicate,report_digest);});
+    }
+}
 void torn_archive(){
     const Scope sc{1,false,0x7e0,0x7e8,60000,std::string(vin)};
     const auto f=fixture(1);auto raw=f.joined(3);
@@ -372,6 +418,12 @@ void torn_archive(){
     const auto r=session.run(Mode::archive,sc,key(),host(),[](Bytes){},true);
     assert(r.verified()&&r.inspection->prefix&&r.recovery_required());
     assert(r.inspection->total_bytes-r.inspection->verified_bytes==17);
+    auto saved=r;saved.file_created=true;
+    const std::string digest(64,'a');
+    const auto checked=review_archive(raw,vin,digest,cd::cu45::report(saved,digest),std::string(64,'b'));
+    assert(checked.recovery_required);
+    const auto proof=cd::json::parse(checked.proof);
+    assert(proof.at("damaged_tail").boolean()&&proof.at("verified_bytes").unsigned_integer()==raw.size()-17);
     auto no=simulator(Mode::archive,sc,result_wire(Mode::archive,raw,3,false,false,true));
     Session refused(no,[]{return std::uint64_t{100};},[]{return true;});
     assert(!refused.run(Mode::archive,sc,key(),host(),[](Bytes){},true).verified());
@@ -382,4 +434,4 @@ void torn_archive(){
 }
 }
 }
-int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::pending_marker();transport::authentication();transport::transfers();transport::torn_archive();}
+int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::pending_marker();transport::authentication();transport::transfers();transport::archive_review();transport::torn_archive();}

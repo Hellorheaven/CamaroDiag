@@ -1061,6 +1061,25 @@ static int cm1_cli(const char* journal_path,const char* report_path,const char* 
     }
 }
 
+static int verify_cu5_archive(const char* journal_path,const char* report_path,
+    const char* proof_path,const char* vin){
+    input journal{},saved{},journal_again{},saved_again{};
+    try{
+        if(!load_regular(journal_path,cd::cm1::max_journal,&journal)||
+            !load_regular(report_path,cd::cm1::max_report,&saved)||!separate(&journal,&saved))
+            return error("CU/5 review requires two distinct bounded input files");
+        const auto review=cd::cu45::review_archive({journal.bytes.get(),journal.length},vin,
+            journal.digest,{reinterpret_cast<const char*>(saved.bytes.get()),saved.length},saved.digest);
+        if(!load_regular(journal_path,cd::cm1::max_journal,&journal_again)||
+            !load_regular(report_path,cd::cm1::max_report,&saved_again)||
+            !same_input(&journal,&journal_again)||!same_input(&saved,&saved_again))
+            return error("CU/5 source changed during review");
+        if(!atomic_create(proof_path,review.proof.data(),review.proof.size()))
+            return error("CU/5 review requires a new private output file");
+        return review.recovery_required?7:0;
+    }catch(const std::exception& e){return error(e.what());}
+}
+
 struct Cu1Options {
     cd::cj1::Profile profile{0,0,60000,false};
     const char *port{},*credential{},*capture{},*output{},*vin{};
@@ -3273,6 +3292,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-maintenance-prefix JOURNAL.cm VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-maintenance JOURNAL.cm REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --verify-j1979-maintenance-prefix JOURNAL.cm REPORT.json PROOF.json VIN\n"
+        "  camarodiag-native --verify-j1979-maintenance-archive JOURNAL.cm ARCHIVE.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-usb --port /dev/ttyACM0 --key-file key.bin --capture session.cj --output report.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-campaign CAPTURE.cj VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-campaign CAPTURE.cj REPORT.json PROOF.json VIN\n"
@@ -4469,6 +4489,8 @@ int main(int argc, char **argv) {
         return cm1_cli(argv[2],argv[4],nullptr,argv[3],true);
     if (argc==6 && !strcmp(argv[1],"--verify-j1979-maintenance"))
         return cm1_cli(argv[2],argv[3],argv[4],argv[5],false);
+    if (argc==6 && !strcmp(argv[1],"--verify-j1979-maintenance-archive"))
+        return verify_cu5_archive(argv[2],argv[3],argv[4],argv[5]);
     if (argc==6 && !strcmp(argv[1],"--verify-j1979-maintenance-prefix"))
         return cm1_cli(argv[2],argv[3],argv[4],argv[5],true);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-live-usb-native")||!strcmp(argv[1],"--j1979-live-native")))
