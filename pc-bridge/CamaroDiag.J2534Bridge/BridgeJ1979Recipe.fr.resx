@@ -320,4 +320,9 @@
   <data name="Mode06ExtractSaved" xml:space="preserve"><value>MID exporté après rejeu intégral hors ligne de la campagne.</value></data>
   <data name="Mode06CampaignSaved" xml:space="preserve"><value>Campagne complète des moniteurs Mode 06 annoncés enregistrée.</value></data>
   <data name="Mode06CampaignCounts" xml:space="preserve"><value>Moniteurs : {0} ; résultats : {1}</value></data>
+  <data name="Mode09Campaign" xml:space="preserve"><value>Lire les informations Mode 09 annoncées</value></data>
+  <data name="Mode09Extract" xml:space="preserve"><value>Extraire un InfoType de la campagne</value></data>
+  <data name="Mode09ExtractSaved" xml:space="preserve"><value>InfoType extrait après rejeu intégral hors ligne.</value></data>
+  <data name="Mode09CampaignSaved" xml:space="preserve"><value>InfoTypes Mode 09 implémentés enregistrés.</value></data>
+  <data name="Mode09Unimplemented" xml:space="preserve"><value>Annoncés mais non implémentés</value></data>
 </root>

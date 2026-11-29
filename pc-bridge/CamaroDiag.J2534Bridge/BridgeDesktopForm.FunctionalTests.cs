@@ -92,6 +92,8 @@ internal sealed partial class BridgeDesktopForm
         extraRecipes.Controls.Add(functionalRunMode09);
         extraRecipes.Controls.Add(functionalMode09DataType);
         extraRecipes.Controls.Add(functionalRunMode09Data);
+        extraRecipes.Controls.Add(functionalCampaignMode09);
+        extraRecipes.Controls.Add(functionalExtractMode09);
         extraRecipes.Controls.Add(functionalReviewMode09Data);
         extraRecipes.Controls.Add(functionalReviewMode09);
         extraRecipes.Controls.Add(functionalDiscoverMode06);
@@ -161,6 +163,8 @@ internal sealed partial class BridgeDesktopForm
             if (Mode09InfoTypeFromIndex(index) is byte infoType)
                 await RunWindowsMode09Async(infoType);
         };
+        functionalCampaignMode09.Click += async (_,_)=>await RunWindowsMode09Async(campaign:true);
+        functionalExtractMode09.Click += async (_,_)=>await ExtractWindowsMode09Async();
         functionalReviewMode09Data.Click += async (_, _) =>
             await ReviewWindowsMode09DataAsync();
         functionalReviewMode09.Click += async (_, _) => await ReviewWindowsMode09Async();
@@ -183,13 +187,13 @@ internal sealed partial class BridgeDesktopForm
         functionalRunLive.EnabledChanged += (_, _) =>
         {
             functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
-                functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalCampaignMode06.Enabled =
+                functionalRunMode09Data.Enabled = functionalCampaignMode09.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalCampaignMode06.Enabled =
                 functionalRunPid01.Enabled = functionalRunPid02.Enabled = functionalRunMode08.Enabled = functionalPidFrame.Enabled = functionalRunLive.Enabled;
             functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
             if (!functionalRunLive.Enabled) { completedFreeze = null; completedLegacyFreeze=null; }
         };
         functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
-            functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled =
+            functionalRunMode09Data.Enabled = functionalCampaignMode09.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalCampaignMode06.Enabled =
                 functionalRunPid01.Enabled = functionalRunPid02.Enabled = functionalRunMode08.Enabled = functionalPidFrame.Enabled = functionalRunLive.Enabled;
         functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
         functionalRunNativeUsb.Click += async (_, _) => await RunWindowsNativeUsbAsync();

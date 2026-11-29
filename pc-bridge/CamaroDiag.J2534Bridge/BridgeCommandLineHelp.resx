@@ -181,6 +181,11 @@ SAE J1979 Mode 06 — physical monitor test, selected ECU:
     from the same ECU, then read only one explicitly selected, supported test MID.
     Exact application TX/RX, numeric monitor records, no inferred monitor pass/fail.
   --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json
+  --j1979-mode06-discover --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --confirm-physical-channel yes --output-json NEW.json
+  --j1979-mode06-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NEW.json
+  --verify-j1979-mode06-inventory SOURCE.json NEW_REVIEW.json
+  --verify-j1979-mode06-campaign SOURCE.json NEW_REVIEW.json
+  --extract-j1979-mode06-campaign-mid SOURCE.json 21 NEW.json
     Entirely offline independent replay of bitmap and monitor bytes, SHA-256
     bound to the original source. No adapter, ECU verification or programming.
 
@@ -194,6 +199,9 @@ SAE J1979 Mode 09 — physical data, selected ECU:
 
 SAE J1979 Mode 09 — independently review physical data:
   --verify-j1979-mode09-data-report SOURCE.json NEW_REVIEW.json
+  --j1979-mode09-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NEW.json
+  --verify-j1979-mode09-campaign SOURCE.json NEW_REVIEW.json
+  --extract-j1979-mode09-campaign-type SOURCE.json 06 NEW.json
     Offline verification of the original physical ECU support pages and selected InfoType data,
     original request/response bytes, CAN IDs, adapter and SHA-256. No driver is opened;
     the digest is not ECU authentication and does not qualify a vehicle.

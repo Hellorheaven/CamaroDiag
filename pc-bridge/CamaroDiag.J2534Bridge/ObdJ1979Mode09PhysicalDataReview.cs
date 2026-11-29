@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Globalization;
 
 namespace CamaroDiag.J2534Bridge;
 
@@ -11,6 +13,8 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979Mode09PhysicalDataReview
 {
     internal const string Command = "--verify-j1979-mode09-data-report";
+    internal const string CampaignCommand="--verify-j1979-mode09-campaign";
+    internal const string ExtractCommand="--extract-j1979-mode09-campaign-type";
     internal const string Schema = "camarodiag-j1979-mode09-data-review-v1";
 
     private static InvalidDataException Invalid(string reason) =>
@@ -144,17 +148,107 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         }
     }
 
+    private sealed record CampaignReplay(JsonElement Root,JsonElement Support,
+        IReadOnlyList<int> Types,IReadOnlyList<int> Unimplemented);
+    private static CampaignReplay ReplayCampaign(ReadOnlySpan<byte> bytes)
+    {
+        if(bytes.Length is <2 or >64*1024)throw Invalid("campaign size");
+        try{
+            using var document=JsonDocument.Parse(bytes.ToArray(),new JsonDocumentOptions{MaxDepth=16});
+            var root=document.RootElement;
+            NoDuplicates(root);
+            if(root.GetProperty("schema").GetString()!=ObdJ1979Mode09PhysicalData.CampaignSchema||
+                root.GetProperty("result").GetString()!="OBSERVED_IMPLEMENTED_INFO_TYPES")throw Invalid("campaign schema");
+            var inventory=JsonNode.Parse(bytes)!.AsObject();
+            foreach(var key in new[]{"observed_count","observations","unimplemented_info_types"})inventory.Remove(key);
+            inventory["schema"]=ObdJ1979VehicleInfoDiscoveryReport.Schema;
+            inventory["result"]="OBSERVED_SUPPORT_PAGES";
+            var supportBytes=JsonSerializer.SerializeToUtf8Bytes(inventory);
+            _=ObdJ1979Mode09EvidenceReview.Review(supportBytes);
+            using var support=JsonDocument.Parse(supportBytes);
+            var all=support.RootElement.GetProperty("supported_info_types").EnumerateArray().Select(x=>x.GetInt32()).Where(x=>x%32!=0).ToArray();
+            var targets=all.Where(ObdJ1979Mode09PhysicalData.Implemented).ToArray();
+            var unknown=all.Where(x=>!ObdJ1979Mode09PhysicalData.Implemented(x)).ToArray();
+            var rows=root.GetProperty("observations");
+            if(rows.GetArrayLength()!=targets.Length||root.GetProperty("observed_count").GetInt32()!=targets.Length||
+                !root.GetProperty("unimplemented_info_types").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual(unknown))
+                throw Invalid("incomplete or altered InfoType partition");
+            for(var i=0;i<targets.Length;i++){
+                var row=rows[i];
+                Exact(row,"info_type","request_hex","response_hex","values");
+                if(row.GetProperty("info_type").GetInt32()!=targets[i])throw Invalid("campaign InfoType order");
+                _=Review(SelectedReport(support.RootElement,row));
+            }
+            return new(root.Clone(),support.RootElement.Clone(),targets,unknown);
+        }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException or
+            ArgumentException or FormatException or OverflowException){throw new InvalidDataException("Invalid Mode 09 campaign",e);}
+    }
+    private static byte[] SelectedReport(JsonElement support,JsonElement row)
+    {
+        var root=new JsonObject();
+        foreach(var key in new[]{"protocol","transport","source","adapter","requested_baud","ecu_tx_can_id","ecu_rx_can_id",
+            "vin_observed","physical_vehicle_verified","ecu_identity_verified","permits_programming","writes_executed"})
+            root[key]=JsonNode.Parse(support.GetProperty(key).GetRawText());
+        root["schema"]=ObdJ1979Mode09PhysicalData.Schema;root["result"]="OBSERVED_INFO_TYPE";
+        root["availability"]=JsonNode.Parse(support.GetRawText());
+        foreach(var key in new[]{"info_type","request_hex","response_hex","values"})
+            root[key]=JsonNode.Parse(row.GetProperty(key).GetRawText());
+        return JsonSerializer.SerializeToUtf8Bytes(root);
+    }
+    internal static byte[] ReviewCampaign(ReadOnlySpan<byte> bytes)
+    {
+        var replay=ReplayCampaign(bytes);
+        return JsonSerializer.SerializeToUtf8Bytes(new{
+            schema="camarodiag-j1979-mode09-campaign-review-v1",result="CONSISTENT_OFFLINE",
+            source_sha256=Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+            ecu_tx_can_id=replay.Root.GetProperty("ecu_tx_can_id").GetUInt32(),
+            ecu_rx_can_id=replay.Root.GetProperty("ecu_rx_can_id").GetUInt32(),
+            page_count=replay.Root.GetProperty("page_count").GetInt32(),
+            observed_info_types=replay.Types,unimplemented_info_types=replay.Unimplemented,
+            physical_vehicle_verified=false,ecu_identity_verified=false,authenticity_verified=false,permits_programming=false});
+    }
+    internal static byte[] ExtractCampaignType(ReadOnlySpan<byte> bytes,byte type)
+    {
+        if(!ObdJ1979Mode09PhysicalData.Implemented(type))throw Invalid("unsupported InfoType");
+        var replay=ReplayCampaign(bytes);
+        if(!replay.Types.Contains(type))throw Invalid("InfoType absent from complete campaign");
+        var row=replay.Root.GetProperty("observations").EnumerateArray().Single(x=>x.GetProperty("info_type").GetByte()==type);
+        var extracted=SelectedReport(replay.Support,row);
+        _=Review(extracted);
+        return extracted;
+    }
+    internal static byte[] ReviewAny(byte[] bytes)
+    {
+        if(bytes.Length is <2 or >64*1024)throw Invalid("source size");
+        try{
+            using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=16});
+            return doc.RootElement.GetProperty("schema").GetString()==ObdJ1979Mode09PhysicalData.CampaignSchema
+                ?ReviewCampaign(bytes):Review(bytes);
+        }catch(Exception e) when(e is JsonException or InvalidOperationException or KeyNotFoundException)
+        {throw new InvalidDataException("Invalid Mode 09 source schema",e);}
+    }
+
     internal static int Run(string[] args)
     {
         try
         {
+            if(args.Length>0&&args[0].Equals(ExtractCommand,StringComparison.OrdinalIgnoreCase)){
+                if(args.Length!=4||args[2].Length!=2||!byte.TryParse(args[2],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var type))
+                    throw new ArgumentException("Usage: --extract-j1979-mode09-campaign-type SOURCE.json 06 NEW.json");
+                var input=ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024);
+                var extracted=ExtractCampaignType(input,type);
+                if(!input.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024)))throw Invalid("campaign source changed");
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[3],extracted);
+                return 0;
+            }
             if (args.Length!=3 ||
-                !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) ||
+                (!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase)&&!args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase)) ||
                 string.IsNullOrWhiteSpace(args[1]) ||
                 string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Usage: --verify-j1979-mode09-data-report INPUT.json NEW_REVIEW.json");
             var data=ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024);
-            var report=Review(data);
+            var report=args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase)?ReviewCampaign(data):Review(data);
+            if(!data.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024)))throw Invalid("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],report);
             return 0;
         }

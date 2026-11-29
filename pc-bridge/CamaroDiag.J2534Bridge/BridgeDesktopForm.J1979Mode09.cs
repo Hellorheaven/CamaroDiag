@@ -15,6 +15,8 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalRunMode09 = Button(J1979RecipeText("Mode09Run"));
     private readonly Button functionalReviewMode09 = Button(J1979RecipeText("Mode09Review"));
     private readonly Button functionalRunMode09Data = Button(J1979RecipeText("Mode09DataRun"));
+    private readonly Button functionalCampaignMode09=Button(J1979RecipeText("Mode09Campaign"));
+    private readonly Button functionalExtractMode09=Button(J1979RecipeText("Mode09Extract"));
     private readonly Button functionalReviewMode09Data = Button(J1979RecipeText("Mode09DataReview"));
     private readonly ComboBox functionalMode09DataType = new()
     {
@@ -35,13 +37,19 @@ internal sealed partial class BridgeDesktopForm
         await ReviewWindowsJ1979EvidenceAsync(
             "Mode09DataReview", "Mode09DataReviewSaved", "Mode09DataReviewFailed",
             "CamaroDiag_Mode09_Data_OfflineReview.json",
-            bytes => ObdJ1979Mode09PhysicalDataReview.Review(bytes));
+            bytes => ObdJ1979Mode09PhysicalDataReview.ReviewAny(bytes));
+
+    private async Task ExtractWindowsMode09Async(){
+        if(Mode09InfoTypeFromIndex(functionalMode09DataType.SelectedIndex) is not byte type)return;
+        await ReviewWindowsJ1979EvidenceAsync("Mode09Extract","Mode09ExtractSaved","Mode09DataReviewFailed",
+            $"CamaroDiag_Mode09_{type:X2}.json",bytes=>ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(bytes,type));
+    }
 
     /// <summary>
     /// Read-only, operator-initiated Mode 09 availability discovery for the
     /// exact CAN ECU selected in the functional testing panel.
     /// </summary>
-    private async Task RunWindowsMode09Async(byte? infoType = null)
+    private async Task RunWindowsMode09Async(byte? infoType = null,bool campaign=false)
     {
         if (functionalCancellation is not null || busy ||
             DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
@@ -92,7 +100,7 @@ internal sealed partial class BridgeDesktopForm
         using var dialog = new SaveFileDialog
         {
             Filter=J1979RecipeText("JsonFilter"), DefaultExt="json",
-            AddExtension=true, FileName=infoType.HasValue
+            AddExtension=true, FileName=campaign?"CamaroDiag_Mode09_Campaign.json":infoType.HasValue
                 ? "CamaroDiag_Mode09_ECU_Data.json"
                 : "CamaroDiag_Mode09_InfoTypes.json",
             OverwritePrompt=false, Title=J1979RecipeText("Mode09ChooseFile")
@@ -119,6 +127,7 @@ internal sealed partial class BridgeDesktopForm
             functionalRunLegacyMutation.Enabled = functionalGoogleSignIn.Enabled =
             functionalExport.Enabled = false;
         functionalMode09DataType.Enabled = false;
+        functionalCampaignMode09.Enabled=functionalExtractMode09.Enabled=false;
         functionalCancel.Enabled=true;
         functionalResults.Text=J1979RecipeText("Running");
 
@@ -143,6 +152,15 @@ internal sealed partial class BridgeDesktopForm
                     pattern,checked((uint)chosenCan.ResponseCanId));
                 driver.ConfigureFilter(mask,pattern);
                 var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
+                if(campaign){
+                    var all=await ObdJ1979Mode09PhysicalData.CampaignAsync(link,settings,TimeSpan.FromSeconds(30),cancellation.Token);
+                    var evidence=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,baud,selected.Adapter.DisplayName);
+                    _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
+                    var rows=all.Observations.Select(item=>$"09 {item.InfoType:X2}: "+string.Join(", ",item.Values)).ToList();
+                    var unknown=all.Availability.SupportedInfoTypes.Where(x=>x%32!=0&&!ObdJ1979Mode09PhysicalData.Implemented(x));
+                    rows.Add(J1979RecipeText("Mode09Unimplemented")+": "+string.Join(", ",unknown.Select(x=>x.ToString("X2"))));
+                    return (Descriptions:rows.ToArray(),Bytes:evidence);
+                }
                 if (infoType is byte chosenInfo)
                 {
                     var capture = await ObdJ1979Mode09PhysicalData.ReadAsync(
@@ -182,7 +200,7 @@ internal sealed partial class BridgeDesktopForm
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(outputPath,found.Bytes);
             var message=new StringBuilder();
             message.AppendLine(J1979RecipeText(
-                infoType.HasValue ? "Mode09DataSaved" : "Mode09Saved"));
+                campaign?"Mode09CampaignSaved":infoType.HasValue ? "Mode09DataSaved" : "Mode09Saved"));
             message.AppendLine(outputPath);
             foreach (var description in found.Descriptions)
                 message.AppendLine(description);
@@ -209,6 +227,8 @@ internal sealed partial class BridgeDesktopForm
             {
                 functionalCancel.Enabled=false;
                 functionalMode09DataType.Enabled = true;
+                functionalExtractMode09.Enabled=true;
+                functionalCampaignMode09.Enabled=DateTimeOffset.UtcNow<functionalAuthorizedUntil;
                 functionalGoogleSignIn.Enabled=true;
                 functionalRunLive.Enabled = functionalRunNetwork.Enabled =
                     functionalRunNativeUsb.Enabled = functionalRunAll.Enabled =

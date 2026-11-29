@@ -183,6 +183,11 @@ SAE J1979 Mode 06 — test de moniteur sur un ECU physique sélectionné :
     annoncées par le même ECU, puis lire uniquement un MID autorisé et sélectionné.
     TX/RX applicatifs exacts et valeurs numériques, aucun verdict de moniteur inventé.
   --verify-j1979-mode06-report SOURCE.json NOUVELLE_REVUE.json
+  --j1979-mode06-discover --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --j1979-mode06-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --verify-j1979-mode06-inventory SOURCE.json NOUVELLE_REVUE.json
+  --verify-j1979-mode06-campaign SOURCE.json NOUVELLE_REVUE.json
+  --extract-j1979-mode06-campaign-mid SOURCE.json 21 NOUVEAU.json
     Rejeu indépendant hors ligne des pages et résultats depuis les octets bruts,
     SHA-256 de la source. Aucun pilote, identité ECU ni programmation revendiquée.
 
@@ -196,6 +201,9 @@ SAE J1979 Mode 09 — données d’un ECU physique sélectionné :
 
 SAE J1979 Mode 09 — revue indépendante des données physiques :
   --verify-j1979-mode09-data-report SOURCE.json NOUVELLE_REVUE.json
+  --j1979-mode09-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --verify-j1979-mode09-campaign SOURCE.json NOUVELLE_REVUE.json
+  --extract-j1979-mode09-campaign-type SOURCE.json 06 NOUVEAU.json
     Relecture hors ligne des pages annoncées et de la donnée InfoType sélectionnée,
     octets TX/RX, adresses CAN, adaptateur et SHA-256. Aucun pilote n'est ouvert ;
     l'empreinte ne certifie ni l'ECU, ni le véhicule réel.

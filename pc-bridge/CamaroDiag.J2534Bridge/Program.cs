@@ -41,7 +41,7 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.InventoryCommand,
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979Mode06PhysicalReview.Run(args);
-        if (args.Contains(ObdJ1979Mode09PhysicalDataReview.Command,
+        if (args.Contains(ObdJ1979Mode09PhysicalDataReview.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode09PhysicalDataReview.ExtractCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode09PhysicalDataReview.Command,
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979Mode09PhysicalDataReview.Run(args);
 
@@ -169,7 +169,7 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06Physical.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06Physical.DiscoverCommand,
                 StringComparer.OrdinalIgnoreCase))
             return await ObdJ1979Mode06Physical.RunAsync(args);
-        if (args.Contains(ObdJ1979Mode09PhysicalData.Command,
+        if (args.Contains(ObdJ1979Mode09PhysicalData.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode09PhysicalData.Command,
                 StringComparer.OrdinalIgnoreCase))
             return await ObdJ1979Mode09PhysicalData.RunAsync(args);
         if (args.Contains(StandardProtocolCli.J1979Mode09DiscoveryCommand,

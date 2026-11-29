@@ -320,4 +320,9 @@
   <data name="Mode06ExtractSaved" xml:space="preserve"><value>Selected MID exported after complete offline campaign replay.</value></data>
   <data name="Mode06CampaignSaved" xml:space="preserve"><value>Complete advertised Mode 06 campaign saved.</value></data>
   <data name="Mode06CampaignCounts" xml:space="preserve"><value>Monitors: {0}; test records: {1}</value></data>
+  <data name="Mode09Campaign" xml:space="preserve"><value>Read advertised Mode 09 information</value></data>
+  <data name="Mode09Extract" xml:space="preserve"><value>Extract InfoType from campaign</value></data>
+  <data name="Mode09ExtractSaved" xml:space="preserve"><value>InfoType extracted after complete offline replay.</value></data>
+  <data name="Mode09CampaignSaved" xml:space="preserve"><value>Mode 09 implemented InfoTypes saved.</value></data>
+  <data name="Mode09Unimplemented" xml:space="preserve"><value>Advertised but not implemented</value></data>
 </root>

@@ -53,14 +53,21 @@ internal static class ObdJ1979VehicleInfoDiscovery
         for (var index = 0; index < 8; index++)
         {
             token.ThrowIfCancellationRequested();
-            var remaining = timeout - watch.Elapsed;
+            var remaining = Remaining();
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("SAE J1979 Mode 09 availability discovery timed out.");
 
+            var limit=remaining<TimeSpan.FromMilliseconds(2500)?remaining:TimeSpan.FromMilliseconds(2500);
+            var exchange=Stopwatch.StartNew();
+            TimeSpan Remaining(){
+                var total=timeout-watch.Elapsed;
+                var local=limit-exchange.Elapsed;
+                return total<local?total:local;
+            }
             var request = ObdJ1979VehicleInfo.BuildSupportedPageRequest(
                 checked((byte)(index * 0x20)));
             await IsoTpCanFdSession.SendAsync(link, settings, request,
-                remaining, token);
+                Remaining(), token);
 
             token.ThrowIfCancellationRequested();
             remaining = timeout - watch.Elapsed;
@@ -68,7 +75,9 @@ internal static class ObdJ1979VehicleInfoDiscovery
                 throw new TimeoutException("Mode 09 availability discovery timed out after TX.");
 
             var response = await ObdJ1979PendingResponse.ReceiveFinalAsync(
-                link, settings, 0x09, () => timeout - watch.Elapsed, token);
+                link, settings, 0x09, Remaining, token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 09 availability response.");
 
             var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
             // Preserve the exact application payloads, not a later reconstruction

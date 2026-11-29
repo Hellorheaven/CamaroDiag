@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace CamaroDiag.J2534Bridge;
 
@@ -13,35 +14,48 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979Mode09PhysicalData
 {
     internal const string Command = "--j1979-mode09-read";
+    internal const string CampaignCommand="--j1979-mode09-campaign";
+    internal const string CampaignSchema="camarodiag-j1979-mode09-campaign-can-v1";
+    internal static bool Implemented(int type)=>type is 2 or 4 or 6 or 8 or 10 or 11 or 13 or 15;
     internal const string Schema = "camarodiag-j1979-mode09-read-can-v1";
     internal sealed record Options(
         StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery,
-        byte InfoType);
+        byte InfoType,bool All=false);
     internal sealed record Capture(
         ObdJ1979VehicleInfoDiscovery.Discovery Availability,
         ObdJ1979Mode09DataCli.Inspection Data);
 
+    internal sealed record Campaign(ObdJ1979VehicleInfoDiscovery.Discovery Availability,
+        IReadOnlyList<ObdJ1979Mode09DataCli.Inspection> Observations);
+
     internal static Options Parse(string[] args)
     {
+        var all=args.Length>0&&args[0].Equals(CampaignCommand,StringComparison.OrdinalIgnoreCase);
         if (args.Length < 13 ||
-            !args[0].Equals(Command, StringComparison.OrdinalIgnoreCase))
+            (!all&&!args[0].Equals(Command, StringComparison.OrdinalIgnoreCase)))
             throw new ArgumentException("Expected dedicated read-only Mode 09 data command.");
         var forwarded = new List<string> {StandardProtocolCli.J1979Mode09DiscoveryCommand};
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         byte? infoType = null;
+        var confirmed=false;
         for (var index = 1; index < args.Length; index += 2)
         {
             if (index + 1 >= args.Length || !seen.Add(args[index]) ||
                 !args[index].StartsWith("--", StringComparison.Ordinal) ||
                 args[index + 1].StartsWith("--", StringComparison.Ordinal))
                 throw new ArgumentException("Duplicate or invalid Mode 09 physical read option.");
-            if (args[index].Equals("--info-type", StringComparison.OrdinalIgnoreCase))
+            if(all&&args[index].Equals("--confirm-physical-channel",StringComparison.OrdinalIgnoreCase))
             {
-                if (args[index + 1].Length != 2 ||
+                if(args[index+1]!="yes")throw new ArgumentException("Campaign requires explicit physical consent.");
+                confirmed=true;
+            }
+            else if (args[index].Equals("--info-type", StringComparison.OrdinalIgnoreCase))
+            {
+                if (all||args[index + 1].Length != 2 ||
                     !byte.TryParse(args[index + 1], NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture, out var value) ||
                     value is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F))
-                    throw new ArgumentException("Only InfoType 02, 04, 06 and 0A can be read.");
+                    throw new ArgumentException("Implemented InfoTypes: 02, 04, 06, 08, 0A, 0B, 0D, 0F.");
                 infoType = value;
             }
             else
@@ -51,55 +65,98 @@ internal static class ObdJ1979Mode09PhysicalData
             }
         }
         var discovery = StandardProtocolCli.ParseJ1979Mode09Discovery(forwarded.ToArray());
-        if (infoType is null || discovery.OutputJson is null)
-            throw new ArgumentException("A selected InfoType and new JSON output are required.");
-        return new(discovery, infoType.Value);
+        if (discovery.OutputJson is null||(!all&&infoType is null)||
+            (all&&(!confirmed||discovery.Link.TimeoutMs is <100 or >30000)))
+            throw new ArgumentException("Selected InfoType or confirmed campaign and new JSON output required.");
+        return new(discovery, infoType.GetValueOrDefault(),all);
     }
 
-    internal static async Task<Capture> ReadAsync(
-        IsoTpCanFdSession.ICanLink link,
-        IsoTpCanFdSession.Settings settings, byte infoType,
-        TimeSpan budget, CancellationToken token)
+    internal static async Task<Capture> ReadAsync(IsoTpCanFdSession.ICanLink link,
+        IsoTpCanFdSession.Settings settings,byte infoType,TimeSpan budget,CancellationToken token)
+    {
+        if(!Implemented(infoType))throw new ArgumentException("Unsupported Mode 09 data read.",nameof(infoType));
+        var capture=await AcquireAsync(link,settings,infoType,budget,token);
+        return new(capture.Availability,capture.Observations.Single());
+    }
+
+    internal static Task<Campaign> CampaignAsync(IsoTpCanFdSession.ICanLink link,
+        IsoTpCanFdSession.Settings settings,TimeSpan budget,CancellationToken token)
+    {
+        if(budget<TimeSpan.FromMilliseconds(100)||budget>TimeSpan.FromSeconds(30))
+            throw new ArgumentOutOfRangeException(nameof(budget));
+        return AcquireAsync(link,settings,null,budget,token);
+    }
+
+    private static async Task<Campaign> AcquireAsync(IsoTpCanFdSession.ICanLink link,
+        IsoTpCanFdSession.Settings settings,byte? selected,TimeSpan budget,CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(link);
-        if (infoType is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F))
-            throw new ArgumentException("Unsafe or unsupported Mode 09 data read.", nameof(infoType));
-        if (budget <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(budget));
+        if(budget<=TimeSpan.Zero)throw new ArgumentOutOfRangeException(nameof(budget));
         settings.Validate();
-        if (settings.CanFd || settings.TxFrameLength != 8 ||
-            settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
-            settings.MixedAddressing ||
-            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(settings.TxId, settings.RxId))
+        if(settings.CanFd||settings.TxFrameLength!=8||settings.TxAddress.HasValue||
+            settings.RxAddress.HasValue||settings.MixedAddressing||
+            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(settings.TxId,settings.RxId))
             throw new ArgumentException("Mode 09 read requires one physical classic CAN ECU pair.");
-
-        var watch = Stopwatch.StartNew();
-        var available = await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(
-            link, settings, budget, token);
+        var watch=Stopwatch.StartNew();
+        var available=await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(link,settings,budget,token);
         token.ThrowIfCancellationRequested();
-        if (!available.SupportedInfoTypes.Contains(infoType))
+        if(selected.HasValue&&!available.SupportedInfoTypes.Contains(selected.Value))
             throw new InvalidDataException("Selected ECU did not advertise this Mode 09 InfoType.");
-
-        TimeSpan Remaining() => budget - watch.Elapsed;
-        var remaining = Remaining();
-        if (remaining <= TimeSpan.Zero)
-            throw new TimeoutException("Mode 09 availability exhausted the physical read deadline.");
-
-        var request = new byte[] {0x09, infoType};
-        await IsoTpCanFdSession.SendAsync(link, settings, request, remaining, token);
+        var targets=selected.HasValue?new[]{selected.Value}:
+            available.SupportedInfoTypes.Where(x=>Implemented(x)).ToArray();
+        var observations=new List<ObdJ1979Mode09DataCli.Inspection>(targets.Length);
+        foreach(var type in targets)
+        {
+            token.ThrowIfCancellationRequested();
+            var totalRemaining=budget-watch.Elapsed;
+            if(totalRemaining<=TimeSpan.Zero)throw new TimeoutException("Mode 09 data budget exhausted.");
+            var limit=totalRemaining<TimeSpan.FromMilliseconds(2500)?totalRemaining:TimeSpan.FromMilliseconds(2500);
+            var exchangeWatch=Stopwatch.StartNew();
+            TimeSpan Remaining(){
+                var total=budget-watch.Elapsed;
+                var exchange=limit-exchangeWatch.Elapsed;
+                return total<exchange?total:exchange;
+            }
+            var request=new byte[]{9,type};
+            await IsoTpCanFdSession.SendAsync(link,settings,request,Remaining(),token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 09 data TX.");
+            var response=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,9,Remaining,token);
+            token.ThrowIfCancellationRequested();
+            if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 09 data RX.");
+            if(response.Length is <3 or >1030)throw new InvalidDataException("Unbounded Mode 09 reply.");
+            var parsed=ObdJ1979Mode09DataCli.Decode(Convert.ToHexString(request),Convert.ToHexString(response));
+            if(parsed.InfoType!=type)throw new InvalidDataException("Mode 09 reply type mismatch.");
+            observations.Add(parsed);
+        }
         token.ThrowIfCancellationRequested();
-        if (Remaining() <= TimeSpan.Zero)
-            throw new TimeoutException("Mode 09 data request exceeded its total deadline.");
+        if(watch.Elapsed>=budget)throw new TimeoutException("Mode 09 campaign expired.");
+        return new(available,Array.AsReadOnly(observations.ToArray()));
+    }
 
-        var response = await ObdJ1979PendingResponse.ReceiveFinalAsync(
-            link, settings, 0x09, Remaining, token);
-        token.ThrowIfCancellationRequested();
-        if (Remaining() <= TimeSpan.Zero)
-            throw new TimeoutException("Late Mode 09 data reply cannot be qualified.");
-
-        var parsed = ObdJ1979Mode09DataCli.Decode(
-            Convert.ToHexString(request), Convert.ToHexString(response));
-        return new(available, parsed);
+    internal static byte[] EncodeCampaign(Campaign capture,IsoTpCanFdSession.Settings settings,uint baud,string adapter)
+    {
+        var root=JsonNode.Parse(ObdJ1979VehicleInfoDiscoveryReport.Encode(capture.Availability,settings,baud,adapter))!.AsObject();
+        var rows=new JsonArray();var unknown=new JsonArray();var index=0;
+        foreach(var type in capture.Availability.SupportedInfoTypes)
+        {
+            if(type%32==0)continue;
+            if(!Implemented(type)){unknown.Add((int)type);continue;}
+            if(index>=capture.Observations.Count)throw new InvalidDataException("Missing Mode 09 type.");
+            var row=capture.Observations[index++];
+            var decoded=ObdJ1979Mode09DataCli.Decode(row.RequestHex,row.ResponseHex);
+            if(row.InfoType!=type||decoded.InfoType!=type||row.RequestHex!=decoded.RequestHex||
+                row.ResponseHex!=decoded.ResponseHex||!row.Values.SequenceEqual(decoded.Values))
+                throw new InvalidDataException("Mode 09 campaign observation differs from raw bytes or order.");
+            rows.Add(new JsonObject{["info_type"]=(int)type,["request_hex"]=row.RequestHex,
+                ["response_hex"]=row.ResponseHex,["values"]=JsonSerializer.SerializeToNode(decoded.Values)});
+        }
+        if(index!=capture.Observations.Count)throw new InvalidDataException("Extra Mode 09 observation.");
+        root["schema"]=CampaignSchema;root["result"]="OBSERVED_IMPLEMENTED_INFO_TYPES";
+        root["observed_count"]=rows.Count;root["observations"]=rows;root["unimplemented_info_types"]=unknown;
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(root);
+        if(bytes.Length>64*1024)throw new InvalidDataException("Mode 09 campaign size limit.");
+        return bytes;
     }
 
     internal static byte[] Encode(Capture capture,
@@ -176,12 +233,23 @@ internal static class ObdJ1979Mode09PhysicalData
                 var link = new IsoTpJ2534RawCanLink(
                     driver, canFd: false, extendedId: linkOptions.Extended,
                     bitRateSwitch: false);
+                if(options.All){
+                    var all=await CampaignAsync(link,linkOptions.Settings,TimeSpan.FromMilliseconds(linkOptions.TimeoutMs),cancellation.Token);
+                    var evidence=EncodeCampaign(all,linkOptions.Settings,linkOptions.Baud,adapters[linkOptions.AdapterIndex].DisplayName);
+                    _=ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(evidence);
+                    cancellation.Token.ThrowIfCancellationRequested();
+                    ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,evidence);
+                    Console.WriteLine("Implemented Mode 09 InfoTypes observed: "+all.Observations.Count);
+                    return 0;
+                }
                 var capture = await ReadAsync(link, linkOptions.Settings,
                     options.InfoType,
                     TimeSpan.FromMilliseconds(linkOptions.TimeoutMs), cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 var report = Encode(capture, linkOptions.Settings,
                     linkOptions.Baud, adapters[linkOptions.AdapterIndex].DisplayName);
+                cancellation.Token.ThrowIfCancellationRequested();
+                _=ObdJ1979Mode09PhysicalDataReview.Review(report);
                 cancellation.Token.ThrowIfCancellationRequested();
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(
                     options.Discovery.OutputJson!, report);

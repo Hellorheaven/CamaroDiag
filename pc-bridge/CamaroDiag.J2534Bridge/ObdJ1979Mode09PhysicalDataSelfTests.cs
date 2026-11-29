@@ -215,6 +215,20 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
                 TimeSpan.FromSeconds(2),CancellationToken.None)
                 .GetAwaiter().GetResult(),
             "another InfoType reply is rejected after the one physical request.");
+        var allArgs=cli.Where((_,i)=>i!=11&&i!=12).ToArray();
+        allArgs[0]=ObdJ1979Mode09PhysicalData.CampaignCommand;
+        Reject<ArgumentException>(()=>ObdJ1979Mode09PhysicalData.Parse(allArgs),"campaign requires consent");
+        Check(ObdJ1979Mode09PhysicalData.Parse(allArgs.Concat(new[]{"--confirm-physical-channel","yes"}).ToArray()).All,
+            "explicit campaign accepted");
+        var multi=new FakeLink();multi.Reply(0x49,0,0xC4,0,0,0);
+        multi.ReplySegmented(new byte[]{0x49,2,1}.Concat(System.Text.Encoding.ASCII.GetBytes("1G1FA1RXXR0123456")).ToArray());
+        multi.Reply(0x49,6,1,1,0x23,0x45,0x67);
+        var all=ObdJ1979Mode09PhysicalData.CampaignAsync(multi,settings,TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
+        Check(multi.Requests.SequenceEqual(["0900","0902","0906"])&&all.Observations.Select(x=>x.InfoType).SequenceEqual(new byte[]{2,6}),
+            "one inventory and only implemented advertised types in order");
+        var allReport=ObdJ1979Mode09PhysicalData.EncodeCampaign(all,settings,500000,"SIMULATED");
+        using(var review=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.ReviewCampaign(allReport)))
+            Check(review.RootElement.GetProperty("unimplemented_info_types")[0].GetInt32()==1,"unknown advertised type retained without transmission");
         return checks;
     }
 }
