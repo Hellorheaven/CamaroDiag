@@ -38,10 +38,22 @@ internal data class DebugBuildListing(
 internal object DebugBuildCatalog {
     private const val REPO_API = "https://api.github.com/repos/Hellorheaven/CamaroDiag"
     private const val API = "$REPO_API/actions/artifacts"
+    private const val MAX_METADATA_BYTES = 4 * 1024 * 1024L
+
+    private fun readMetadata(connection: HttpURLConnection): String {
+        check(connection.contentLengthLong <= MAX_METADATA_BYTES) { "GitHub metadata exceeds limit" }
+        return java.io.ByteArrayOutputStream().use { output ->
+            connection.inputStream.use { input ->
+                CamaroDiagReleaseAssetPolicy.copyBounded(input, output, MAX_METADATA_BYTES)
+            }
+            output.toString(Charsets.UTF_8.name())
+        }
+    }
 
     private fun openPullRequest(): DebugBuildPullRequest? {
         val connection = URL("$REPO_API/pulls?state=open&per_page=100")
             .openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 12_000
         connection.readTimeout = 12_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
@@ -50,7 +62,7 @@ internal object DebugBuildCatalog {
             check(connection.responseCode == HttpURLConnection.HTTP_OK) {
                 "GitHub pull requests HTTP " + connection.responseCode
             }
-            val pulls = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+            val pulls = JSONArray(readMetadata(connection))
             var active: DebugBuildPullRequest? = null
             for (index in 0 until pulls.length()) {
                 val item = pulls.optJSONObject(index) ?: continue
@@ -85,13 +97,17 @@ internal object DebugBuildCatalog {
             DebugBuildPlatform.WINDOWS -> "CamaroDiag-J2534-Bridge-debug"
         }
         val namePattern = Regex("^$prefix-pr-${pr.number}-([a-f0-9]{40})$")
-        return candidates.asSequence().filter { item ->
+        return candidates.asSequence().mapNotNull { item ->
             val match = namePattern.matchEntire(item.name)
-            item.id > 0 && item.runId > 0 && item.sizeBytes > 0 && !item.expired &&
-                item.headBranch == pr.branch &&
-                match != null && match.groupValues[1] == item.headSha &&
-                runCatching { Instant.parse(item.expiresAt).isAfter(now) }.getOrDefault(false)
-        }.maxByOrNull { it.createdAt }
+            if (item.id <= 0 || item.runId <= 0 || item.sizeBytes <= 0 || item.expired ||
+                item.headBranch != pr.branch || match == null || match.groupValues[1] != item.headSha
+            ) return@mapNotNull null
+            val created = runCatching { Instant.parse(item.createdAt) }.getOrNull() ?: return@mapNotNull null
+            val expires = runCatching { Instant.parse(item.expiresAt) }.getOrNull() ?: return@mapNotNull null
+            if (created.isAfter(now) || !expires.isAfter(now) || !expires.isAfter(created)) return@mapNotNull null
+            item to created
+        }.maxWithOrNull(compareBy<Pair<DebugBuildArtifact, Instant>> { it.second }
+            .thenBy { it.first.id })?.first
     }
 
     suspend fun fetchLatest(platform: DebugBuildPlatform): DebugBuildListing = withContext(Dispatchers.IO) {
@@ -102,6 +118,7 @@ internal object DebugBuildCatalog {
         for (page in 1..4) {
             val connection = URL(API + "?per_page=100&page=" + page)
                 .openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 12_000
             connection.readTimeout = 12_000
             connection.setRequestProperty("Accept", "application/vnd.github+json")
@@ -110,7 +127,7 @@ internal object DebugBuildCatalog {
                 check(connection.responseCode == HttpURLConnection.HTTP_OK) {
                     "GitHub Actions HTTP " + connection.responseCode
                 }
-                val response = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                val response = JSONObject(readMetadata(connection))
                 val entries = response.optJSONArray("artifacts") ?: break
                 for (index in 0 until entries.length()) {
                     val item = entries.optJSONObject(index) ?: continue
@@ -128,9 +145,8 @@ internal object DebugBuildCatalog {
                     )
                 }
                 if (entries.length() < 100) break
-                // Search only the requested platform; never wait for another
-                // platform to produce an artifact before returning a match.
-                if (choose(artifacts, platform, pr) != null) break
+                // Scan the bounded page range before choosing; do not assume
+                // API page order or timestamp text order determines freshness.
             } finally {
                 connection.disconnect()
             }

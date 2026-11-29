@@ -63,6 +63,21 @@ class DebugBuildCatalogTest {
             DebugBuildPlatform.ANDROID, DebugBuildPullRequest(96, "chore/unified-ci"), now))
     }
 
+    @Test fun creationDatesMustBeValidAndNewestUsesInstantThenId() {
+        val invalid = artifact(DebugBuildPlatform.ANDROID, createdAt = "not-a-date")
+        val future = artifact(DebugBuildPlatform.ANDROID, createdAt = "2026-11-22T00:00:00Z")
+        val a = artifact(DebugBuildPlatform.ANDROID, id = 12, createdAt = "2026-11-21T10:30:00+01:00")
+        val b = artifact(DebugBuildPlatform.ANDROID, id = 15, createdAt = "2026-11-21T09:30:00Z")
+        val windows = artifact(DebugBuildPlatform.ANDROID, id = 99).copy(
+            name = "CamaroDiag-J2534-Bridge-debug-x64-pr-95-$sha")
+        val linux = artifact(DebugBuildPlatform.ANDROID, id = 100).copy(
+            name = "CamaroDiag-Linux-desktop-debug-arm64-debian13-pr-95-$sha")
+        assertEquals(b, DebugBuildCatalog.choose(listOf(invalid, future, a, b, windows, linux),
+            DebugBuildPlatform.ANDROID, currentPr, now))
+        assertNull(DebugBuildCatalog.choose(listOf(invalid, future, windows, linux),
+            DebugBuildPlatform.ANDROID, currentPr, now))
+    }
+
     @Test fun generatedLinksStayOnPinnedGithubRepoAndNumericIds() {
         val result = artifact(DebugBuildPlatform.ANDROID, id = 345L)
         assertEquals(
