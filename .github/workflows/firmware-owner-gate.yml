@@ -1,0 +1,32 @@
+name: ESP32 owner first-install policy tests
+
+on:
+  push:
+    paths:
+      - ".github/workflows/firmware-owner-gate.yml"
+      - "functions/connector-first-install-owner-policy.js"
+      - "functions/connector-first-install-owner-policy.test.js"
+      - "functions/account-policy.js"
+      - "functions/connector-first-install.js"
+  pull_request:
+    paths:
+      - ".github/workflows/firmware-owner-gate.yml"
+      - "functions/connector-first-install-owner-policy.js"
+      - "functions/connector-first-install-owner-policy.test.js"
+      - "functions/account-policy.js"
+      - "functions/connector-first-install.js"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Firebase owner first-install eligibility policy
+        run: node --test functions/connector-first-install-owner-policy.test.js
