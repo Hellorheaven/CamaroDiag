@@ -58,3 +58,7 @@ BoundManifestVerifier exige le nonce de session USB attendu et la signature cano
 ### Boucle d'échange USB
 
 UsbUpdatePump relie le récepteur borné CDU à Session, relit l'autorisation sur chaque itération, coupe le staging sur perte de transport, erreur de trame, ACK non délivré ou expiration, et ne redémarre jamais automatiquement. La boucle ne lit que 64 octets par itération. Son interface QualifiedUsb reste à implémenter sur le périphérique USB-C authentifié ; aucun Serial de découverte n'est implicitement autorisé. Tests de simulation : lecture fragmentée, retransmission, perte d'authentification, ACK en échec, déconnexion et délais.
+
+### Identification ROM du premier flash
+
+Les trois clients natifs disposent d'un codec SLIP borné pour le chargeur ROM ESP32-S3, avec SYNC et GET_SECURITY_INFO, validation du statut ROM et du chip-id 9. Les commandes de flash, RAM, eFuse et registres sont refusées par ce probe. Une réponse ROM ne prouve ni l'identité cryptographique, ni la capacité flash, ni l'état vierge du matériel : ces contrôles et l'autorisation FIRST_INSTALL restent requis. Référence : https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html.
