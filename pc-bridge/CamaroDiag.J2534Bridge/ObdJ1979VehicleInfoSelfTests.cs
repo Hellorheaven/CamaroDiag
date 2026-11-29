@@ -119,9 +119,6 @@ internal static class ObdJ1979VehicleInfoSelfTests
         var padded = new byte[] { 0x49, 0x04, 0x01 }
             .Concat(Encoding.ASCII.GetBytes("CAL-A"))
             .Concat(new byte[11]).ToArray();
-        Reject<NotSupportedException>(() =>
-            ((IList<string>)cvns.HexValues)[0] = "00000000",
-            "Mode 09 CVN snapshot cannot be overwritten.");
         Check(ObdJ1979VehicleInfo.DecodeCalibrationIds(padded)
             .Identifiers.Single() == "CAL-A",
             "Only trailing NUL padding may be removed.");
@@ -130,6 +127,9 @@ internal static class ObdJ1979VehicleInfoSelfTests
             [0x49, 0x06, 0x02, 0x01, 0x02, 0x03, 0x04, 0xAB, 0xCD, 0xEF, 0x10]);
         Check(cvns.HexValues.SequenceEqual(new[] { "01020304", "ABCDEF10" }),
             "CVN remains four raw bytes per record; no OEM proof inferred.");
+        Reject<NotSupportedException>(() =>
+            ((IList<string>)cvns.HexValues)[0] = "00000000",
+            "Mode 09 CVN snapshot cannot be overwritten.");
         Check(ObdJ1979VehicleInfo.DecodeCalibrationIds(
                 [0x49, 0x04, 0x00]).Identifiers.Count == 0,
             "Positive empty CALID list is not invented.");
