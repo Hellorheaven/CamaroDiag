@@ -51,6 +51,16 @@ int main(){
     Review socketProof;
     assert(replay_can_report(socket,socketProof));
     assert(socketProof.pages==2&&socketProof.supported==r.supported);
+    const auto withLetters=replace(replace(input,
+        "\"response_hex\":\"490080000001\"",
+        "\"response_hex\":\"4900A0000001\""),
+        "\"supported_info_types\":[1,32,33]",
+        "\"supported_info_types\":[1,3,32,33]");
+    Review canonical;
+    assert(replay_can_report(withLetters,canonical));
+    assert(canonical.supported.size()==4);
+    reject(replace(withLetters,"\"response_hex\":\"4900A0000001\"",
+        "\"response_hex\":\"4900a0000001\""));
     reject(replace(input,"\"page_count\":2","\"page_count\":3"));
     reject(replace(input,"\"response_hex\":\"492080000000\"",
         "\"response_hex\":\"492000000000\""));

@@ -70,6 +70,8 @@ std::string socket_report(const Capture& capture,std::uint32_t tx,
         const auto& page=capture.pages[i];
         Page checked{};
         require(page.base==i*32&&decode(page.request_hex,page.response_hex,checked)&&
+            checked.request_hex==page.request_hex&&
+            checked.response_hex==page.response_hex&&
             checked.next==page.next&&checked.types==page.types&&
             (i+1<capture.pages.size()?checked.next:(!checked.next||i==7)),
             "Mode 09 evidence does not match original application frames");

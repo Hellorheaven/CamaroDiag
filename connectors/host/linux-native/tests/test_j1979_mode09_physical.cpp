@@ -34,7 +34,20 @@ int main(){
     assert(!physical_pair(0x18daf0f1,0x18daf1f0));
     assert(!physical_pair(0x18da10f1,0x7e8));
     assert(!physical_pair(0x1fffffff,0x18daf110));
+    Page canonical{};
+    assert(decode("0900","4900A0000000",canonical));
+    Capture uppercase{};
+    uppercase.supported=canonical.types;
+    uppercase.pages.push_back(canonical);
+    assert(socket_report(uppercase,0x7e0,0x7e8,500000,"can0")
+        .find("\"response_hex\":\"4900A0000000\"")!=std::string::npos);
+    auto lowercase=uppercase;
+    lowercase.pages.front().response_hex="4900a0000000";
     bool failed=false;
+    try{(void)socket_report(lowercase,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    failed=false;
     auto tampered=found;tampered.supported[0]=99;
     try{(void)socket_report(tampered,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
