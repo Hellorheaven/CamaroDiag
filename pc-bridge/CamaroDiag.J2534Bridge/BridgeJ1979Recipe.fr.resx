@@ -276,4 +276,5 @@
   <data name="LiveNativeReportVerified" xml:space="preserve"><value>Rapport CL/1 conforme à la capture originale. Les déclarations d’authentification du connecteur ne sont pas vérifiées indépendamment.</value></data>
   <data name="LiveNativeReportRejected" xml:space="preserve"><value>Rapport CL/1 refusé. Vérifiez la capture originale avec terminal, le VIN et le rapport.</value></data>
   <data name="LiveNativeHostNotVerified" xml:space="preserve"><value>Capture CL/1 originale rejouée. Le rapport hôte déclare un échec ou une annulation ; l’intégrité hôte n’est pas vérifiée.</value></data>
+  <data name="LiveNativeHostNotVerifiedTerminalComplete" xml:space="preserve"><value>Terminal CL/1 original complet ; le rapport hôte déclare un échec. La fin de session hôte n’est pas vérifiée.</value></data>
 </root>

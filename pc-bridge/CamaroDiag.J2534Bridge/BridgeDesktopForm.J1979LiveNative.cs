@@ -329,7 +329,9 @@ internal sealed partial class BridgeDesktopForm
                 var verified=await Task.Run(()=>J1979LiveNativeCli.VerifyPrefix(capture.FileName,vin,report.FileName,proof.FileName,Current,prefix:false));
                 if(!IsDisposed&&!Disposing&&Current())
                     functionalResults.Text=J1979RecipeText(Equals(verified["verified"],true)?
-                        "LiveNativeReportVerified":"LiveNativeHostNotVerified")+Environment.NewLine+
+                        "LiveNativeReportVerified":
+                        Equals(verified["original_terminal_completed"],true)?
+                            "LiveNativeHostNotVerifiedTerminalComplete":"LiveNativeHostNotVerified")+Environment.NewLine+
                         J1979RecipeText(Equals(verified["execution_completed"],true)?"Completed":"Partial")+
                         Environment.NewLine+J1979RecipeText("NativeUsbProvenance")+Environment.NewLine+proof.FileName;
                 return;

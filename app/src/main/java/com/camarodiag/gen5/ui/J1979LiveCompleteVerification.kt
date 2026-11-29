@@ -91,6 +91,6 @@ internal object J1979LiveCompleteVerification {
             "credential_independently_verified" to false,"physical_vehicle_verified" to false,
             "hardware_provenance_verified" to false,"permits_programming" to false,"replayed" to expected)
         return J1979ScalarVerification.Verified(J1979CatalogueJson.encodeLivePrefix(proof),captureHash,reportHash,
-            consistent=true,hostVerified=claimed)
+            consistent=true,hostVerified=claimed,originalTerminalCompleted=replay.completed())
     }
 }

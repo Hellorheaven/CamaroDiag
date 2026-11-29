@@ -18,7 +18,7 @@ internal object J1979ScalarVerification {
     const val MAX_REPORT_BYTES=64*1024*1024
     private val continuous=setOf("number","minimum","maximum","mean","last_verified_value","mean_range")
     data class Verified(val bytes:ByteArray,val captureSha:String,val reportSha:String,
-        val consistent:Boolean=true,val hostVerified:Boolean?=null)
+        val consistent:Boolean=true,val hostVerified:Boolean?=null,val originalTerminalCompleted:Boolean?=null)
 
     internal fun matches(expected:Any?,actual:Any?,field:String=""):Boolean {
         if(expected==null||actual==null)return expected==null&&actual==null

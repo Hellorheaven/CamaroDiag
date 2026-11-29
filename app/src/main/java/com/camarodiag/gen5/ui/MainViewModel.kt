@@ -7075,12 +7075,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         },verifyStaged={
                             input -> PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)
                         }) { stream -> stream.write(prepared.bytes) }
-                    saved to (prepared.consistent to prepared.hostVerified)
+                    saved to Triple(prepared.consistent,prepared.hostVerified,prepared.originalTerminalCompleted)
                 }
-                val (consistent,hostVerified)=outcome
+                val (consistent,hostVerified,originalCompleted)=outcome
                 if(current())_connectionMessage.value=localizedContext.getString(
                     if(livePrefix)R.string.j1979_live_prefix_verify_saved else if(liveComplete) {
                         if(hostVerified==true)R.string.j1979_live_complete_verify_saved
+                        else if(originalCompleted==true)R.string.j1979_live_complete_verify_host_failed_terminal_ok
                         else R.string.j1979_live_complete_verify_host_failed
                     } else if(maintenance)R.string.j1979_cm1_verify_saved else if(raw) {
                         if(consistent)R.string.j1979_raw_csv_verify_saved else R.string.j1979_raw_csv_verify_mismatch

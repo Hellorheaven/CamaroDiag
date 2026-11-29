@@ -16,4 +16,5 @@
     <string name="j1979_live_complete_inspect_run">Replay and export full report</string>
     <string name="j1979_live_complete_inspect_saved">Full CL/1 terminal report saved. See completion state in the report.</string>
     <string name="j1979_live_complete_verify_host_failed">CL/1 original recording replayed. The saved host report declared failure or cancellation: integrity and execution remain unverified.</string>
+    <string name="j1979_live_complete_verify_host_failed_terminal_ok">Original CL/1 terminal recording is complete. The saved host report declared failure: host integrity and execution are not verified.</string>
 </resources>
