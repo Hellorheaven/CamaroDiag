@@ -17,7 +17,7 @@ class ActionMenuGuideTest {
         assertEquals(
             listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
                 DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
-                DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS,
+                DiagTab.FUNCTIONAL_TESTS,
                 DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
     }
 

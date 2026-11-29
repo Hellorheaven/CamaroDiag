@@ -128,7 +128,7 @@ internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Bool
         ActionMenuSection(R.string.menu_group_tools,
             listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
         ActionMenuSection(R.string.menu_group_owner,
-            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS) else emptyList()),
+            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS) else emptyList()),
         ActionMenuSection(R.string.menu_group_information,
             listOf(DiagTab.GUIDE, DiagTab.UPDATES) +
                 (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
@@ -234,7 +234,7 @@ fun CamaroDiagApp(
     var currentTab by remember { mutableStateOf(DiagTab.SETUP) }
     var premiumPreviewTab by remember { mutableStateOf<DiagTab?>(null) }
     var moreExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(licenseLevel) {
+    LaunchedEffect(licenseLevel, ownerTestsAllowed) {
         if (!LicenseRolloutConfig.ENABLED && currentTab == DiagTab.LICENSE)
             currentTab = DiagTab.SETUP
         if (!ownerTestsAllowed &&
@@ -715,7 +715,7 @@ fun CamaroDiagApp(
                     }
                 }
                 DiagTab.DEBUG_DOWNLOADS -> {
-                    if (ownerTestsAllowed) DebugDownloadsScreen()
+                    LaunchedEffect(Unit) { currentTab = DiagTab.ABOUT }
                 }
                 DiagTab.FUNCTIONAL_TESTS -> {
                     if (ownerTestsAllowed) FunctionalTestsScreen(
@@ -860,8 +860,10 @@ fun CamaroDiagApp(
                         )
                     }
                 }
-                DiagTab.ABOUT -> LazyColumn {
+                DiagTab.ABOUT -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { AboutAppCard() }
+                    item { AboutUpdateCard() }
+                    if (ownerTestsAllowed) item { DebugDownloadsScreen() }
                 }
                 DiagTab.OBD_SCAN -> ObdScanScreen(
                     report = obdScanReport,

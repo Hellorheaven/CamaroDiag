@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           grep -Fx 'scope: android-apk-only' .github/android-release-preflight-request.txt
-          grep -Fx 'release: v2.0.47' .github/android-release-preflight-request.txt
+          grep -Ex 'release: v2\.0\.(47|48)' .github/android-release-preflight-request.txt
           grep -Fx 'protocol-closure: pending' .github/android-release-preflight-request.txt
       - uses: actions/setup-node@v6
         with:
@@ -51,6 +51,13 @@ jobs:
           node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
       - name: Validate Android unit tests, lint and Debug APK
         run: ./gradlew testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
+      - name: Retain validated Android Debug APK for the active PR
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-debug-pr-117-${{ github.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Collect test and lint reports
         if: always()
         uses: actions/upload-artifact@v7
