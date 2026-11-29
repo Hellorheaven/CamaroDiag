@@ -1354,4 +1354,5 @@
     <string name="j1979_pid_can_export">Exporter les PID Mode %1$d — ECU %2$s</string>
     <string name="j1979_mode08_review_consistent">Inventaire Mode 08 vérifié hors ligne : %1$d pages, %2$d tests annoncés (aucun actionnement).</string>
     <string name="j1979_mode08_can_export">Exporter les tests Mode 08 annoncés — ECU %1$s</string>
+    <string name="j1979_mode06_campaign_extract">Extraire le MID sélectionné de la campagne</string>
 </resources>

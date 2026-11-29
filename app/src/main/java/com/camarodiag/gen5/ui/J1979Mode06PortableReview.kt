@@ -124,6 +124,56 @@ internal object J1979Mode06PortableReview {
             campaignOnly=true,monitorCount=mids.size)
     }
 
+    // Same selected-record schema used by physical export and campaign extraction.
+    // Unknown UASIDs keep the exact words and a null engineering projection.
+    internal fun selectedRecords(mid:Int,request:String,response:String):JSONArray {
+        require(mid in 1..255 && mid%32!=0 && request=="06%02X".format(Locale.ROOT,mid))
+        require(response.length in 20..8190 && response.length%2==0 && HEX.matches(response))
+        val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+        require(observed.size in 1..454 && observed.all{it.result.mid==mid})
+        val records=JSONArray()
+        for((index,entry) in observed.withIndex()){
+            val test=entry.result
+            val scaled=test.scaled()?.let{value->
+                JSONObject().put("definition","ISO15031-5:2006-ANNEX-E-SUBSET")
+                    .put("unit",value.unit).put("value",value.value)
+                    .put("minimum",value.minimum).put("maximum",value.maximum)
+                    .put("numeric_relation",value.numericRelation)
+                    .put("monitor_verdict",JSONObject.NULL)
+            }?:JSONObject.NULL
+            records.put(JSONObject().put("record_index",index).put("monitor_id",test.mid)
+                .put("test_id",test.tid).put("unit_scaling_id",test.uasid)
+                .put("value_encoded",test.value).put("minimum_encoded",test.minimum)
+                .put("maximum_encoded",test.maximum).put("scaled",scaled))
+        }
+        return records
+    }
+
+    /** Fully replay all MIDs before extracting one. No transport is opened. */
+    fun extractCampaignMid(original:ByteArray,mid:Int):String {
+        require(mid in 1..255 && mid%32!=0)
+        val campaign=review(original)
+        require(campaign.campaignOnly && mid in campaign.supportedMids)
+        val root=JSONObject(original.toString(Charsets.UTF_8))
+        val rows=root.getJSONArray("observations")
+        val selected=(0 until rows.length()).map{rows.getJSONObject(it)}
+            .single{number(it,"mid")==mid.toLong()}
+        val request=text(selected,"request_hex")
+        val response=text(selected,"response_hex")
+        val records=selectedRecords(mid,request,response)
+        require(records.length().toLong()==number(selected,"record_count"))
+        for(key in listOf("page_count","monitor_count","record_count","observations"))root.remove(key)
+        root.put("schema",SOURCE_SCHEMA).put("result","OBSERVED_MONITOR_TESTS")
+            .put("selected_mid",mid).put("request_hex",request)
+            .put("response_hex",response).put("records",records)
+        val extracted=root.toString()+"\n"
+        val proof=review(extracted.toByteArray(Charsets.UTF_8))
+        require(!proof.campaignOnly && !proof.inventoryOnly && proof.mid==mid &&
+            proof.recordCount==records.length() && proof.source==campaign.source &&
+            proof.requestCanId==campaign.requestCanId && proof.responseCanId==campaign.responseCanId)
+        return extracted
+    }
+
     fun review(original:ByteArray):Review {
         require(original.size in 2..MAX_CAMPAIGN_BYTES) { "Mode 06 source size limit" }
         try {

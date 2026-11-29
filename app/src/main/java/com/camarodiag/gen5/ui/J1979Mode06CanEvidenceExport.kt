@@ -119,26 +119,9 @@ internal object J1979Mode06CanEvidenceExport {
         val tests=ObdCanMonitorRecords.project(request,response,"PASSED")
         if(tests.size !in 1..454 || tests.any { it.result.mid!=mid })return null
 
-        val records=JSONArray()
-        for((index,entry) in tests.withIndex()) {
-            val test=entry.result
-            val scaled=test.scaled()?.let { value ->
-                JSONObject().put("definition","ISO15031-5:2006-ANNEX-E-SUBSET")
-                    .put("unit",value.unit)
-                    .put("value",value.value)
-                    .put("minimum",value.minimum)
-                    .put("maximum",value.maximum)
-                    .put("numeric_relation",value.numericRelation)
-                    .put("monitor_verdict",JSONObject.NULL)
-            }?:JSONObject.NULL
-            records.put(JSONObject()
-                .put("record_index",index).put("monitor_id",test.mid)
-                .put("test_id",test.tid).put("unit_scaling_id",test.uasid)
-                .put("value_encoded",test.value)
-                .put("minimum_encoded",test.minimum)
-                .put("maximum_encoded",test.maximum)
-                .put("scaled",scaled))
-        }
+        val records=try {
+            J1979Mode06PortableReview.selectedRecords(mid,request,response)
+        }catch(_:IllegalArgumentException){return null}
 
         val candidate=common
             .put("schema",J1979Mode06PortableReview.SOURCE_SCHEMA)

@@ -41,6 +41,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var portablePidReview by remember(vehicle,epoch) {
         mutableStateOf<J1979PidPortableEvidence.Review?>(null)
     }
+    var importedCampaign by remember(vehicle,epoch) { mutableStateOf<ByteArray?>(null) }
+    var campaignExtractMid by remember(vehicle,epoch) { mutableStateOf("") }
+    var extractingCampaign by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
@@ -105,6 +108,8 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
         ActivityResultContracts.OpenDocument()
     ) { source ->
         if (source != null) {
+            importedCampaign=null
+            campaignExtractMid=""
             scope.launch {
                 try {
                     val bytes = withContext(Dispatchers.IO) {
@@ -127,6 +132,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     portableReview = supportReview
                     portableDataReview = dataReview
                     portableMode06Review = mode06Review
+                    importedCampaign=bytes.takeIf{mode06Review?.campaignOnly==true}
+                    campaignExtractMid=mode06Review?.supportedMids?.firstOrNull{it%32!=0}
+                        ?.let{"%02X".format(Locale.ROOT,it)}.orEmpty()
                     reviewRejected = false
                     reviewSaved = false
                 } catch (_: IllegalArgumentException) {
@@ -172,7 +180,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
         // No ELM, J2534, SocketCAN or diagnostic command is invoked.
         OutlinedButton(
             onClick = { chooseEvidence.launch(arrayOf("application/json","text/plain")) },
-            enabled = !state.running,
+            enabled = !state.running&&!extractingCampaign,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.j1979_mode09_import_review))
@@ -217,6 +225,37 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 "%02X".format(Locale.ROOT,review.mid),review.recordCount,
                 review.responseCanId.toString(16).uppercase(Locale.ROOT)),
                 fontSize=11.sp)
+            if(review.campaignOnly){
+                val selected=campaignExtractMid.toIntOrNull(16)
+                val valid=campaignExtractMid.length==2&&selected!=null&&selected%32!=0&&selected in review.supportedMids
+                OutlinedTextField(campaignExtractMid,{campaignExtractMid=it.uppercase(Locale.ROOT).take(2)},
+                    singleLine=true,label={Text(stringResource(R.string.j1979_mode06_selected_mid))},
+                    enabled=!state.running&&!extractingCampaign,modifier=Modifier.fillMaxWidth())
+                OutlinedButton(onClick={
+                    val bytes=importedCampaign
+                    val mid=selected
+                    if(bytes!=null&&mid!=null&&!extractingCampaign){
+                        extractingCampaign=true
+                        scope.launch {
+                            try{
+                                val report=withContext(Dispatchers.Default){
+                                    J1979Mode06PortableReview.extractCampaignMid(bytes,mid)
+                                }
+                                if(importedCampaign===bytes){
+                                    pendingCanReport=report
+                                    canReportSaved=false
+                                    canReportFailed=false
+                                    saveCanReport.launch("CamaroDiag_Mode06_%02X_Extracted.json".format(Locale.ROOT,mid))
+                                }
+                            }catch(_:IllegalArgumentException){reviewRejected=true}
+                            finally{extractingCampaign=false}
+                        }
+                    }
+                },enabled=valid&&!state.running&&!extractingCampaign&&importedCampaign!=null,
+                    modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.j1979_mode06_campaign_extract))
+                }
+            }
             Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
             OutlinedButton(onClick={
                 pendingReviewReport = review.json

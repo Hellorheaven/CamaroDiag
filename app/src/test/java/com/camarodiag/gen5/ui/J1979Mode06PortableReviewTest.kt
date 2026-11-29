@@ -93,6 +93,24 @@ class J1979Mode06PortableReviewTest {
                     .put("response_hex","462180240064000000C8").put("record_count",1)))
         }
         val review=read(root)
+        val original=root.toString().toByteArray(Charsets.UTF_8)
+        val extracted=J1979Mode06PortableReview.extractCampaignMid(original,33)
+        val selected=J1979Mode06PortableReview.review(extracted.toByteArray(Charsets.UTF_8))
+        assertEquals(33,selected.mid);assertEquals(1,selected.recordCount)
+        assertEquals(review.requestCanId,selected.requestCanId)
+        assertEquals(review.responseCanId,selected.responseCanId)
+        assertFalse(selected.campaignOnly);assertFalse(selected.inventoryOnly)
+        val first=JSONObject(J1979Mode06PortableReview.extractCampaignMid(original,1))
+        assertEquals("0601",first.getString("request_hex"))
+        assertEquals("460180240064000000C8",first.getString("response_hex"))
+        for(mid in listOf(0,32,34,256)){
+            try{J1979Mode06PortableReview.extractCampaignMid(original,mid);fail("Unadvertised/page MID accepted")}
+            catch(_:IllegalArgumentException){}
+        }
+        val foreign=JSONObject(root.toString())
+        foreign.getJSONArray("observations").getJSONObject(0).put("response_hex","462180240064000000C8")
+        try{J1979Mode06PortableReview.extractCampaignMid(foreign.toString().toByteArray(),33);fail("Invalid unrelated MID ignored")}
+        catch(_:IllegalArgumentException){}
         assertTrue(review.campaignOnly)
         assertEquals(2,review.monitorCount);assertEquals(2,review.recordCount)
         reject(JSONObject(root.toString()).put("record_count",3))
