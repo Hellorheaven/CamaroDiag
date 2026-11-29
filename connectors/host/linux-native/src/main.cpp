@@ -5,6 +5,11 @@
 #include "cf1_usb.h"
 #include "cl1.h"
 #include "j1979_monitor_availability.hpp"
+#include "j1979_monitor_scaling.h"
+#include <cmath>
+#include <sstream>
+#include <iomanip>
+#include <locale>
 #include "cl1_usb.h"
 #include "j1979_can_cli.h"
 #include "j1979_socket_campaign.hpp"
@@ -4178,26 +4183,26 @@ static int historical_discovery_compat_cli(int argc,char** argv,bool bind){
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static bool mode06_parse_hex(const char* raw,std::span<std::uint8_t> bytes){
+    if(!raw||strlen(raw)!=bytes.size()*2)return false;
+    for(std::size_t i=0;i<bytes.size();++i){
+        unsigned value=0;
+        for(std::size_t n=0;n<2;++n){
+            const char ch=raw[i*2+n];
+            if(ch>='0'&&ch<='9')value=value*16+static_cast<unsigned>(ch-'0');
+            else if(ch>='A'&&ch<='F')value=value*16+static_cast<unsigned>(ch-'A'+10);
+            else if(ch>='a'&&ch<='f')value=value*16+static_cast<unsigned>(ch-'a'+10);
+            else return false;
+        }
+        bytes[i]=static_cast<std::uint8_t>(value);
+    }
+    return true;
+}
 static int mode06_availability_cli(int argc,char** argv){
     if(argc!=5)return error("Expected Mode 06 request hex, response hex and new output JSON");
     std::array<std::uint8_t,2> request{};
     std::array<std::uint8_t,6> response{};
-    auto parse=[](const char* raw,std::span<std::uint8_t> bytes){
-        if(!raw||strlen(raw)!=bytes.size()*2)return false;
-        for(std::size_t i=0;i<bytes.size();++i){
-            unsigned value=0;
-            for(std::size_t n=0;n<2;++n){
-                const char ch=raw[i*2+n];
-                if(ch>='0'&&ch<='9')value=value*16+static_cast<unsigned>(ch-'0');
-                else if(ch>='A'&&ch<='F')value=value*16+static_cast<unsigned>(ch-'A'+10);
-                else if(ch>='a'&&ch<='f')value=value*16+static_cast<unsigned>(ch-'a'+10);
-                else return false;
-            }
-            bytes[i]=static_cast<std::uint8_t>(value);
-        }
-        return true;
-    };
-    if(!parse(argv[2],request)||!parse(argv[3],response))
+    if(!mode06_parse_hex(argv[2],request)||!mode06_parse_hex(argv[3],response))
         return error("Expected exact 2-byte request and 6-byte response in hex");
     const auto decoded=cd::j1979::decode_mode06_availability(request,response);
     if(!decoded)return error("Invalid Mode 06 MID page, response echo or bitmap");
@@ -4230,8 +4235,80 @@ static int mode06_availability_cli(int argc,char** argv){
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int mode06_tests_cli(int argc,char** argv){
+    if(argc!=5)return error("Expected Mode 06 test request hex, response hex and new output JSON");
+    const char* encoded=argv[3];
+    if(!encoded)return error("Missing Mode 06 response");
+    const std::size_t chars=strlen(encoded);
+    if(chars<20||chars>8190||chars%2)return error("Mode 06 test response exceeds fixed bound");
+    std::array<std::uint8_t,2> request{};
+    std::vector<std::uint8_t> response(chars/2);
+    if(!mode06_parse_hex(argv[2],request)||!mode06_parse_hex(encoded,response))
+        return error("Malformed Mode 06 request/response hex");
+    const std::size_t count=j1979_monitor_count(request.data(),response.data(),response.size());
+    if(!count||count>455)return error("Mode 06 tests do not match the selected MID");
+    try{
+        using V=cd::json::Value;
+        using Integer=cd::json::Integer;
+        auto number=[](std::uint64_t x){return V{Integer{std::to_string(x)}};};
+        auto decimal=[](double value){
+            if(!std::isfinite(value))throw std::invalid_argument("Nonfinite Mode 06 engineering scale");
+            std::ostringstream text;text.imbue(std::locale::classic());
+            text<<std::scientific<<std::setprecision(16)<<value;
+            return V{cd::json::Decimal{text.str()}};
+        };
+        auto upper=[](std::string value){
+            for(char& c:value)if(c>='a'&&c<='f')c=static_cast<char>(c-'a'+'A');
+            return value;
+        };
+        V::Array records;
+        records.reserve(count);
+        for(std::size_t index=0;index<count;++index){
+            j1979_monitor_record record{};
+            if(!j1979_monitor_decode(request.data(),response.data(),response.size(),index,&record))
+                return error("Mode 06 monitor evidence differs from response bytes");
+            V scaled;
+            if(record.scaled){
+                scaled=V{V::Object{
+                    {"definition",V{std::string("ISO15031-5:2006-ANNEX-E-SUBSET")}},
+                    {"unit",V{std::string(record.unit)}},
+                    {"value",decimal(record.value)},
+                    {"minimum",decimal(record.minimum)},
+                    {"maximum",decimal(record.maximum)},
+                    {"numeric_relation",V{std::string(j1979_monitor_relation_name(record.relation))}},
+                    {"monitor_verdict",V{}}
+                }};
+            }
+            records.push_back(V{V::Object{
+                {"request_hex",V{upper(argv[2])}},{"record_index",number(index)},
+                {"monitor_id",number(record.monitor_id)},{"test_id",number(record.test_id)},
+                {"unit_scaling_id",number(record.scaling_id)},
+                {"value_encoded",number(record.encoded_value)},
+                {"minimum_encoded",number(record.encoded_minimum)},
+                {"maximum_encoded",number(record.encoded_maximum)},
+                {"scaled",std::move(scaled)}
+            }});
+        }
+        const V report{V::Object{
+            {"schema",V{std::string("camarodiag-j1979-mode06-tests-v1")}},
+            {"protocol",V{std::string("SAE-J1979")}},
+            {"source",V{std::string("OFFLINE_MODE06")}},
+            {"request_hex",V{upper(argv[2])}},{"response_hex",V{upper(argv[3])}},
+            {"record_count",number(count)},{"records",V{std::move(records)}},
+            {"physical_vehicle_verified",V{false}},
+            {"ecu_attribution_verified",V{false}},
+            {"monitor_verdict",V{}},{"diagnostic_verdict",V{}},
+            {"permits_programming",V{false}}
+        }};
+        const auto output=cd::json::serialize(report,2u*1024u*1024u)+"\n";
+        if(!atomic_create(argv[4],output.data(),output.size()))
+            return error("A new Mode 06 test evidence file is required");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
 int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-availability"))return mode06_availability_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-tests"))return mode06_tests_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-discovery"))return historical_discovery_compat_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"compare-legacy-discovery-scan"))return historical_discovery_compat_cli(argc,argv,true);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-native-live"))return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6],true);
