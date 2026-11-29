@@ -74,3 +74,7 @@ Le moteur C++20 limite les commandes au chargeur ROM ESP32-S3 et exige une sessi
 ### Transactions ROM Android et Windows
 
 Les moteurs Kotlin et C# suivent la même séquence ROM que C++20 : profil vierge strict, SPI attach/paramètres, MD5 flash vierge, confirmation et consommation durable du permis, quatre régions signées avec bootloader en dernier, ACK de chaque bloc, MD5 relu, fin et contrôle post-redémarrage. Le transport USB réel et le provisioning restent à intégrer. Le premier flash ne doit pas être proposé en production sur la seule base de ces moteurs.
+
+### Transport physique Android USB
+
+FirmwareUsbCdc ouvre explicitement le profil USB natif Espressif 303A:1001, vérifie les permissions et la sélection à chaque transfert, revendique les interfaces CDC sans forcer, borne les lectures/écritures et ne modifie pas DTR/RTS. AndroidFirmwareRomProbe utilise ce transport pour une identification ROM en lecture seule. Le transport fournit aussi une lecture d'ACK CDU bornée. Ce n'est pas encore une preuve d'identité, de carte vierge ou un raccordement au bouton d'installation ; l'admission propriétaire/cryptographique et le cycle de redémarrage restent requis.
