@@ -14,62 +14,11 @@ internal sealed partial class BridgeDesktopForm
     /// Independent review of a saved Windows, Linux or Android Mode 09 report.
     /// No adapter is enumerated and no ECU frame is sent from this workflow.
     /// </summary>
-    private async Task ReviewWindowsMode09Async()
-    {
-        if (busy || functionalCancellation is not null || IsDisposed || Disposing)
-            return;
-        using var input = new OpenFileDialog
-        {
-            Filter = J1979RecipeText("JsonFilter"),
-            Title = J1979RecipeText("Mode09Review"),
-            CheckFileExists = true, Multiselect = false
-        };
-        if (input.ShowDialog(this) != DialogResult.OK)
-            return;
-        using var output = new SaveFileDialog
-        {
-            Filter = J1979RecipeText("JsonFilter"),
-            Title = J1979RecipeText("Mode09Review"),
-            FileName = "CamaroDiag_Mode09_OfflineReview.json",
-            AddExtension = true, DefaultExt = "json", OverwritePrompt = false
-        };
-        if (output.ShowDialog(this) != DialogResult.OK)
-            return;
-        var original = input.FileName;
-        var destination = output.FileName;
-        try
-        {
-            var report = await Task.Run(() =>
-            {
-                // Read no more than 64 KiB. Even if another process grows the
-                // source after the FileInfo check, a second byte is rejected.
-                using var stream = new FileStream(original, FileMode.Open,
-                    FileAccess.Read, FileShare.Read);
-                if (stream.Length is < 2 or > 64 * 1024)
-                    throw new InvalidDataException("Mode 09 evidence size limit.");
-                var bytes = new byte[checked((int)stream.Length)];
-                stream.ReadExactly(bytes);
-                if (stream.ReadByte() != -1)
-                    throw new InvalidDataException("Mode 09 evidence changed during reading.");
-                return ObdJ1979Mode09EvidenceReview.Review(bytes);
-            });
-            if (IsDisposed || Disposing)
-                return;
-            // FileMode.CreateNew refuses an existing file even if it appeared
-            // while the user was selecting the output destination.
-            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination, report);
-            functionalResults.Text = J1979RecipeText("Mode09ReviewSaved") +
-                Environment.NewLine + destination +
-                Environment.NewLine + J1979RecipeText("Mode09Limits");
-        }
-        catch (Exception failure) when (failure is ArgumentException or IOException or
-            InvalidDataException or UnauthorizedAccessException or
-            System.Text.Json.JsonException or NotSupportedException)
-        {
-            if (!IsDisposed && !Disposing)
-                functionalResults.Text = J1979RecipeText("Mode09ReviewFailed");
-        }
-    }
+    private async Task ReviewWindowsMode09Async() =>
+        await ReviewWindowsJ1979EvidenceAsync(
+            "Mode09Review","Mode09ReviewSaved","Mode09ReviewFailed",
+            "CamaroDiag_Mode09_OfflineReview.json",
+            bytes=>ObdJ1979Mode09EvidenceReview.Review(bytes));
 
     /// <summary>
     /// Read-only, operator-initiated Mode 09 availability discovery for the

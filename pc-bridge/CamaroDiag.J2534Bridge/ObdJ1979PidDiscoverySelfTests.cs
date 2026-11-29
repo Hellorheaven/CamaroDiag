@@ -67,6 +67,15 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 mode, freezeFrame, TimeSpan.FromSeconds(2),
                 CancellationToken.None).GetAwaiter().GetResult();
 
+        var resources=new System.Resources.ResourceManager(
+            "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
+            typeof(ObdJ1979PidDiscoverySelfTests).Assembly);
+        foreach(var key in new[]{"PidReview","PidReviewSaved","PidReviewFailed"})
+            Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("fr-FR"))) &&
+                !string.IsNullOrWhiteSpace(resources.GetString(key,
+                System.Globalization.CultureInfo.GetCultureInfo("en-US"))),
+                "Windows physical PID review GUI has localized FR/EN resources.");
         var cli = new[]
         {
             StandardProtocolCli.J1979PidDiscoveryCommand,

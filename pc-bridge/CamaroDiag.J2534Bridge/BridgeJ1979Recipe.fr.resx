@@ -284,4 +284,7 @@
   <data name="Mode09Review" xml:space="preserve"><value>Vérifier un rapport Mode 09</value></data>
   <data name="Mode09ReviewSaved" xml:space="preserve"><value>Vérification Mode 09 hors ligne enregistrée. Aucun calculateur contacté.</value></data>
   <data name="Mode09ReviewFailed" xml:space="preserve"><value>Preuve Mode 09 refusée. Vérifiez le fichier, les adresses ECU et les réponses exactes.</value></data>
+  <data name="PidReview" xml:space="preserve"><value>Vérifier un rapport PID</value></data>
+  <data name="PidReviewSaved" xml:space="preserve"><value>Vérification PID hors ligne enregistrée. Aucun calculateur contacté.</value></data>
+  <data name="PidReviewFailed" xml:space="preserve"><value>Preuve PID refusée. Vérifiez l’adresse ECU, le mode, la trame gelée et les réponses.</value></data>
 </root>

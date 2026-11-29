@@ -284,4 +284,7 @@
   <data name="Mode09Review" xml:space="preserve"><value>Review saved Mode 09 report</value></data>
   <data name="Mode09ReviewSaved" xml:space="preserve"><value>Offline Mode 09 review saved. No ECU contacted.</value></data>
   <data name="Mode09ReviewFailed" xml:space="preserve"><value>Saved Mode 09 evidence rejected. Check file, ECU address and exact replies.</value></data>
+  <data name="PidReview" xml:space="preserve"><value>Check saved PID support report</value></data>
+  <data name="PidReviewSaved" xml:space="preserve"><value>Offline PID support review saved. No ECU contacted.</value></data>
+  <data name="PidReviewFailed" xml:space="preserve"><value>Saved PID report rejected. Check ECU address, mode, frame and exact responses.</value></data>
 </root>
