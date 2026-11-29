@@ -1,0 +1,107 @@
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>
+/// Strict, transport-free SAE J1979 Mode 09 data record inspection.
+/// Consumes complete ISO-TP application data only; neither a decoded VIN nor
+/// an ECU label proves that a particular vehicle or CAN responder was tested.
+/// </summary>
+internal static class ObdJ1979Mode09DataCli
+{
+    internal const string Command = "--inspect-j1979-mode09-data";
+    internal const string Schema = "camarodiag-j1979-mode09-data-offline-v1";
+
+    internal sealed record Inspection(byte InfoType, string RequestHex,
+        string ResponseHex, IReadOnlyList<string> Values);
+
+    internal static Inspection Decode(string requestHex, string responseHex)
+    {
+        ArgumentNullException.ThrowIfNull(requestHex);
+        ArgumentNullException.ThrowIfNull(responseHex);
+        if (requestHex.Length != 4 || responseHex.Length is < 6 or > 2060 ||
+            (responseHex.Length & 1) != 0)
+            throw new InvalidDataException("Mode 09 request or response length is invalid.");
+        byte[] request, response;
+        try
+        {
+            request = Convert.FromHexString(requestHex);
+            response = Convert.FromHexString(responseHex);
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidDataException("Mode 09 raw evidence must be hexadecimal.", ex);
+        }
+        if (request[0] != 0x09 ||
+            request[1] is not (0x02 or 0x04 or 0x06 or 0x0A) ||
+            response[0] != 0x49 || response[1] != request[1])
+            throw new InvalidDataException("Unrelated Mode 09 service or InfoType.");
+
+        string[] values = request[1] switch
+        {
+            0x02 => [ObdJ1979Vin.DecodeIsoTp(response)],
+            0x04 => ObdJ1979VehicleInfo.DecodeCalibrationIds(response).Identifiers.ToArray(),
+            0x06 => ObdJ1979VehicleInfo.DecodeCvns(response).HexValues.ToArray(),
+            0x0A => [ObdJ1979VehicleInfo.DecodeEcuName(response)],
+            _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
+        };
+        if (values.Length is < 1 or > 64 ||
+            request[1] == 0x04 && values.Length > 16)
+            throw new InvalidDataException("Unbounded or empty Mode 09 record count.");
+
+        return new Inspection(request[1], Convert.ToHexString(request),
+            Convert.ToHexString(response), Array.AsReadOnly(values));
+    }
+
+    internal static byte[] Encode(Inspection inspection)
+    {
+        ArgumentNullException.ThrowIfNull(inspection);
+        var verified = Decode(inspection.RequestHex, inspection.ResponseHex);
+        if (verified.InfoType != inspection.InfoType ||
+            !verified.Values.SequenceEqual(inspection.Values))
+            throw new InvalidDataException("Decoded record differs from raw Mode 09 evidence.");
+
+        var json = new
+        {
+            schema = Schema,
+            protocol = "SAE-J1979",
+            source = "OFFLINE_RAW_APPLICATION_PAYLOADS",
+            request_hex = verified.RequestHex,
+            response_hex = verified.ResponseHex,
+            info_type = (int)verified.InfoType,
+            values = verified.Values.ToArray(),
+            ecu_tx_can_id = (int?)null,
+            ecu_rx_can_id = (int?)null,
+            vin_observed = (string?)null,
+            physical_vehicle_verified = false,
+            ecu_identity_verified = false,
+            permits_programming = false,
+            writes_executed = false
+        };
+        var result = JsonSerializer.SerializeToUtf8Bytes(json);
+        if (result.Length > 64 * 1024)
+            throw new InvalidDataException("Mode 09 report exceeds maximum evidence size.");
+        return result;
+    }
+
+    internal static int Run(string[] args)
+    {
+        try
+        {
+            if (args.Length != 4 ||
+                !args[0].Equals(Command, StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(args[3]))
+                throw new ArgumentException(
+                    "Usage: --inspect-j1979-mode09-data REQUEST_HEX RESPONSE_HEX NEW.json");
+            var data = Encode(Decode(args[1], args[2]));
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[3], data);
+            return 0;
+        }
+        catch (Exception error) when (error is ArgumentException or InvalidDataException or
+            IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Console.Error.WriteLine("SAE J1979 Mode 09 data inspection: " + error.Message);
+            return 2;
+        }
+    }
+}

@@ -48,6 +48,11 @@ internal static class Program
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979PidEvidenceReview.Run(args);
 
+        // Complete Mode 09 data records are inspected offline before hardware routing.
+        if (args.Contains(ObdJ1979Mode09DataCli.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979Mode09DataCli.Run(args);
+
         // Mode 09 bitmap inspection is offline and always wins over any driver path.
         if (args.Contains(ObdJ1979Mode09AvailabilityCli.Command,
                 StringComparer.OrdinalIgnoreCase))
