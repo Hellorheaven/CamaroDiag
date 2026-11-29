@@ -13,6 +13,13 @@ class J1979Mode06PortableTest {
         assertEquals(false,report["ecu_attribution_verified"])
         assertEquals(false,report["physical_vehicle_verified"])
         assertNull(report["diagnostic_verdict"])
+        for(page in 0..0xE0 step 0x20) {
+            val requested="06%02X".format(page)
+            val response="46%02X80000000".format(page)
+            val decoded=requireNotNull(J1979Mode06Portable.availability(requested,response))
+            assertEquals(listOf(page+1),decoded["monitor_ids"])
+            assertEquals(false,decoded["next_page_advertised"])
+        }
         val terminal=requireNotNull(J1979Mode06Portable.availability("06E0","46E080000000"))
         assertEquals(listOf(225),terminal["monitor_ids"])
         assertEquals(false,terminal["next_page_advertised"])
@@ -52,6 +59,10 @@ class J1979Mode06PortableTest {
         assertEquals(-1.0,signedScalar["value"])
         assertEquals(-32768.0,signedScalar["minimum"])
         assertEquals(false,signed["permits_programming"])
+        val booleanInvalid=requireNotNull(J1979Mode06Portable.tests("0621","4621012E000200000001"))
+        assertNull(((booleanInvalid["records"] as List<*>)[0] as Map<*,*>)["scaled"])
+        assertNull(J1979Mode06Portable.tests("0621","4621012E00020000000"))
+        assertNull(J1979Mode06Portable.tests("0621","7F0611"))
         for((request,response) in listOf(
             "0620" to payload,
             "0621" to payload.dropLast(2),

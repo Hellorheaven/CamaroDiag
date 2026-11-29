@@ -25,6 +25,26 @@ int main(void) {
     assert(!cd::j1979::decode_mode06_availability(page0,wrong_echo));
     assert(!cd::j1979::decode_mode06_availability(page0,
         std::span<const std::uint8_t>(advertised.data(),5)));
+    for(unsigned page=0;page<=0xE0;page+=0x20){
+        const std::array<std::uint8_t,2> request_page{6,static_cast<std::uint8_t>(page)};
+        const std::array<std::uint8_t,6> reply{
+            0x46,static_cast<std::uint8_t>(page),0x80,0,0,0};
+        const auto result=cd::j1979::decode_mode06_availability(request_page,reply);
+        assert(result&&result->base_mid==page&&result->monitor_ids.size()==1&&
+            result->monitor_ids.front()==page+1&&!result->next_page_advertised);
+        const std::array<std::uint8_t,6> empty_page{
+            0x46,static_cast<std::uint8_t>(page),0,0,0,0};
+        const auto empty=cd::j1979::decode_mode06_availability(request_page,empty_page);
+        assert(empty&&empty->monitor_ids.empty()&&!empty->next_page_advertised);
+    }
+    const std::array<std::uint8_t,6> empty_advertised{0x46,0,0,0,0,1};
+    const auto only_next=cd::j1979::decode_mode06_availability(page0,empty_advertised);
+    assert(only_next&&only_next->monitor_ids.size()==1&&only_next->monitor_ids.front()==32&&
+        only_next->next_page_advertised);
+    const std::array<std::uint8_t,2> invalid_page{6,0xFF};
+    assert(!cd::j1979::decode_mode06_availability(invalid_page,advertised));
+    const std::array<std::uint8_t,2> invalid_service{1,0};
+    assert(!cd::j1979::decode_mode06_availability(invalid_service,advertised));
     const std::array<std::uint8_t,2> test_mid{6,0x21};
     assert(!cd::j1979::decode_mode06_availability(test_mid,advertised));
     const uint8_t request[2]={6,0x21};
@@ -57,6 +77,20 @@ int main(void) {
     assert(j1979_monitor_scale(0x2e,1,0,1,&record));
     assert(!strcmp(record.unit,"bool"));
     assert(!j1979_monitor_scale(0xf0,1,0,2,&record));
+    unsigned defined=0;
+    for(unsigned id=0;id<256;++id){
+        j1979_monitor_record defined_record{};
+        if(j1979_monitor_scale(static_cast<std::uint8_t>(id),0,0,1,&defined_record)){
+            ++defined;
+            assert(defined_record.scaled&&defined_record.unit);
+        }else assert(!defined_record.scaled&&defined_record.unit==nullptr);
+    }
+    assert(defined==79); // Exact curated Annex E subset, same as Android and Windows.
+    assert(j1979_monitor_scale(0x16,400,0,1000,&record));
+    assert(record.value==0&&record.minimum==-40&&record.maximum==60);
+    assert(j1979_monitor_scale(0x39,32768,0,65535,&record));
+    assert(record.value==0);
+    assert(!j1979_monitor_scale(0x99,0,0,1,&record));
     assert(!record.scaled);
 
     uint8_t unknown[10]={0x46,0x21,0x02,0xf0,0,1,0,0,0,2};

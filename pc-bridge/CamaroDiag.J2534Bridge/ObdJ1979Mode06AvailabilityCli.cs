@@ -12,7 +12,7 @@ internal static class ObdJ1979Mode06AvailabilityCli
     internal const string Command="--inspect-j1979-mode06-availability";
     internal const string TestsCommand="--inspect-j1979-mode06-tests";
     private static readonly Regex Hex=new(@"\A[0-9A-Fa-f]+\z",
-        RegexOptions.Compiled|RegexOptions.CultureInvariant|RegexOptions.NonBacktracking);
+        RegexOptions.CultureInvariant|RegexOptions.NonBacktracking);
 
     private static int Save(string destination,byte[] bytes,int maxBytes)
     {
