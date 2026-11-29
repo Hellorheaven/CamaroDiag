@@ -243,6 +243,9 @@ int main(void) {
         cd::json::Value{failed},report_digest);
     assert(failed_proof.at("consistent").boolean()&&!failed_proof.at("verified").boolean());
     assert(!failed_proof.at("execution_completed").boolean());
+    assert(failed_proof.at("original_terminal_completed").boolean());
+    assert(failed_proof.at("host_failure_declared").boolean());
+    assert(failed_proof.at("host_cancellation_declared").boolean());
     assert(failed_proof.at("replayed").at("summary").at("completed").boolean());
     auto require_failed_rejected=[&](const auto& input){
         bool rejected=false;
@@ -251,6 +254,11 @@ int main(void) {
         catch(const std::invalid_argument&){rejected=true;}
         assert(rejected);
     };
+    failed["cancelled"]=cd::json::Value{false};
+    failed["error"]=cd::json::Value{};
+    require_failed_rejected(failed); // No verified receipt and no stated failure.
+    failed["cancelled"]=cd::json::Value{true};
+    failed["error"]=cd::json::Value{std::string("CU/3 cancellation after retained receipt")};
     failed["summary"]=complete_portable.at("summary");
     require_failed_rejected(failed); // Host cannot claim a replay summary it marked invalid.
     failed["summary"]=cd::json::Value{};

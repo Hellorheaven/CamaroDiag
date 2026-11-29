@@ -456,8 +456,9 @@ internal static class J1979LiveNativeCli
         else
             J1979LiveNative.Require(Required("summary").ValueKind==JsonValueKind.Null&&
                 Required("result").ValueKind==JsonValueKind.Null&&
-                error.ValueKind is JsonValueKind.Null or JsonValueKind.String,
-                "Failed live host report includes verified result or malformed error");
+                (error.ValueKind is JsonValueKind.Null or JsonValueKind.String)&&
+                (cancelled||error.ValueKind==JsonValueKind.String),
+                "Failed live host must declare cancellation or a bounded error, not verified results");
         static bool Text(JsonElement value,int limit)
         {
             if(value.ValueKind!=JsonValueKind.String)return false;
@@ -511,7 +512,10 @@ internal static class J1979LiveNativeCli
             JsonSerializer.SerializeToUtf8Bytes(fields));
         return new(){
             ["schema"]="camarodiag-j1979-native-live-verification-v1",["consistent"]=true,["verified"]=claimed,
-            ["execution_completed"]=claimed&&replay.Summary!.Completed,["capture_sha256"]=captureDigest,["report_sha256"]=reportDigest,
+            ["execution_completed"]=claimed&&replay.Summary!.Completed,
+            ["original_terminal_completed"]=replay.Summary!.Completed,
+            ["host_failure_declared"]=live&&!claimed,["host_cancellation_declared"]=live&&cancelled,
+            ["capture_sha256"]=captureDigest,["report_sha256"]=reportDigest,
             ["expected_vin_independently_supplied"]=true,["declared_live_credential_authenticated"]=live&&declared,
             ["credential_independently_verified"]=false,["physical_vehicle_verified"]=false,["hardware_provenance_verified"]=false,
             ["permits_programming"]=false,["replayed"]=expected.RootElement.Clone()

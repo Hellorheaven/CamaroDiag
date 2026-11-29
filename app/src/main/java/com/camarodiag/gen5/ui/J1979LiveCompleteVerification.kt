@@ -55,7 +55,7 @@ internal object J1979LiveCompleteVerification {
         if(!live)require(claimed&&!declared&&!sent&&!cancelled&&hostError==null)
         else if(claimed)require(declared&&sent&&!cancelled&&hostError==null)
         else {
-            require(actual["summary"]==null&&actual["result"]==null)
+            require(actual["summary"]==null&&actual["result"]==null&&(cancelled||hostError!=null))
             if(hostError!=null)text(hostError,8192)
         }
         for(key in listOf("version","declared_connector","declared_ecu"))
@@ -83,7 +83,10 @@ internal object J1979LiveCompleteVerification {
         }
         val proof=linkedMapOf<String,Any?>(
             "schema" to "camarodiag-j1979-native-live-verification-v1","consistent" to true,"verified" to claimed,
-            "execution_completed" to (claimed&&replay.completed()),"capture_sha256" to captureHash,"report_sha256" to reportHash,
+            "execution_completed" to (claimed&&replay.completed()),
+            "original_terminal_completed" to replay.completed(),
+            "host_failure_declared" to (live&&!claimed),"host_cancellation_declared" to (live&&cancelled),
+            "capture_sha256" to captureHash,"report_sha256" to reportHash,
             "expected_vin_independently_supplied" to true,"declared_live_credential_authenticated" to (live&&declared),
             "credential_independently_verified" to false,"physical_vehicle_verified" to false,
             "hardware_provenance_verified" to false,"permits_programming" to false,"replayed" to expected)

@@ -317,8 +317,9 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
             "Claimed live CL/1 receipt lacks host credential declaration");
     }else{
         require(saved.at("summary").null()&&saved.at("result").null()&&
-            (host_error.null()||metadata_text(host_error,8192)),
-            "Failed live host cannot publish verified summary or invalid error");
+            (host_error.null()||metadata_text(host_error,8192))&&
+            (cancelled||!host_error.null()),
+            "Failed live host requires cancellation or an explicit bounded error; verified results forbidden");
     }
     for(auto key:{"version","declared_connector","declared_ecu"})
         if(const auto* value=saved.find(key))require(metadata_text(*value,1024),"Invalid declared CL/1 metadata");
@@ -352,6 +353,9 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
     return object({{"schema",text("camarodiag-j1979-native-live-verification-v1")},
         {"consistent",boolean(true)},{"verified",boolean(claimed)},
         {"execution_completed",boolean(claimed&&expected.at("summary").at("completed").boolean())},
+        {"original_terminal_completed",expected.at("summary").at("completed")},
+        {"host_failure_declared",boolean(live&&!claimed)},
+        {"host_cancellation_declared",boolean(live&&cancelled)},
         {"capture_sha256",text(capture_digest)},{"report_sha256",text(report_digest)},
         {"expected_vin_independently_supplied",boolean(true)},
         {"declared_live_credential_authenticated",boolean(live&&declared)},

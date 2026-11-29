@@ -152,7 +152,11 @@ internal static class J1979LiveNativeSelfTests
             File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
             var failed=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".failed",prefix:false);
             Check(Equals(failed["consistent"],true)&&Equals(failed["verified"],false)&&
-                Equals(failed["execution_completed"],false),"failed host report never gets replay completion");
+                Equals(failed["execution_completed"],false)&&
+                Equals(failed["original_terminal_completed"],true)&&
+                Equals(failed["host_failure_declared"],true)&&
+                Equals(failed["host_cancellation_declared"],true),
+                "failed host report retains original completion only as separately declared replay");
             string failedJson=File.ReadAllText(terminalProof+".failed");
             Check(failedJson.Contains("\"replayed\"")&&failedJson.Contains("\"summary\""),
                 "failed host proof still retains independent raw replay");
