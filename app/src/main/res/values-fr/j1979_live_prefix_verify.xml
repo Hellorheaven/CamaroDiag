@@ -12,4 +12,7 @@
     <string name="j1979_live_complete_verify_scope">Exige un terminal valide. Un terminal négatif reste incomplet. Les déclarations d’authentification du connecteur ne sont pas vérifiées indépendamment.</string>
     <string name="j1979_live_complete_verify_saved">Le rapport CL/1 correspond à la capture originale avec terminal. Consultez la preuve pour l’état réel de la campagne.</string>
     <string name="j1979_live_complete_verify_rejected">Rapport CL/1 refusé. Vérifiez la capture originale, le VIN indépendant et le rapport.</string>
+    <string name="j1979_live_complete_inspect_title">Inspecter une capture CL/1 avec terminal</string>
+    <string name="j1979_live_complete_inspect_run">Rejouer et exporter le rapport intégral</string>
+    <string name="j1979_live_complete_inspect_saved">Rapport CL/1 enregistré. Consultez l’état de la campagne dans le rapport.</string>
 </resources>

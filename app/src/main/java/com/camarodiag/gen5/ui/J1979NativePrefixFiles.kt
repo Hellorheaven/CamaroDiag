@@ -202,17 +202,22 @@ internal object J1979NativePrefixFiles {
         return Prepared(report.toMap(),bytes,hash)
     }
 
-    fun prepare(resolver: ContentResolver,uri: Uri,vin: String,current:()->Unit): Prepared {
+    fun prepare(resolver: ContentResolver,uri: Uri,vin: String,current:()->Unit,prefix:Boolean=true): Prepared {
         require(J1979CatalogueProjection.validVin(vin))
         val raw=ByteArrayOutputStream()
         read(resolver,uri,current,J1979LiveNativeReplay.MAX_CAPTURE) { buffer,n -> raw.write(buffer,0,n) }
         val bytes=raw.toByteArray()
         val hash=J1979DocumentedCatalogue.sha(bytes)
         current()
-        val report=J1979LiveNativeReplay.inspectPrefix(bytes,vin).toMutableMap()
+        val report=if(prefix) J1979LiveNativeReplay.inspectPrefix(bytes,vin).toMutableMap().also {
+            require(it["prefix_integrity_verified"]==true&&it["capture_integrity_verified"]==false&&
+                it["execution_completed"]==false&&it["terminal_present"]==false)
+        } else {
+            val replay=J1979LiveNativeReplay.decode(java.io.ByteArrayInputStream(bytes),null)
+            require(replay.captureIntegrityVerified&&!replay.cancelled&&replay.profile?.vin==vin)
+            replay.report().toMutableMap()
+        }
         report["capture_sha256"]=hash
-        require(report["prefix_integrity_verified"]==true&&report["capture_integrity_verified"]==false&&
-            report["execution_completed"]==false&&report["terminal_present"]==false)
         val output=J1979CatalogueJson.encodeLivePrefix(report)
         check(digest(resolver,uri,current)==hash) { "CL/1 changed during prefix inspection" }
         current()

@@ -732,6 +732,9 @@ fun CamaroDiagApp(
                         onInspectNativePrefix = { source,epoch,profile ->
                             withExportFolder { viewModel.inspectFunctionalNativeLivePrefix(source,epoch,profile) }
                         },
+                        onInspectNativeLiveComplete = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeLiveComplete(source,epoch,profile) }
+                        },
                         onVerifyNativeLivePrefix = { capture,report,epoch,profile,prefix ->
                             withExportFolder { viewModel.verifyFunctionalNativeLivePrefix(capture,report,epoch,profile,prefix) }
                         },

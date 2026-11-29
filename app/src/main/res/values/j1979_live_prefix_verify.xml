@@ -12,4 +12,7 @@
     <string name="j1979_live_complete_verify_scope">Requires a valid terminal. A valid negative terminal remains incomplete. Host credential declarations are not independently authenticated.</string>
     <string name="j1979_live_complete_verify_saved">CL/1 report matches the original terminal recording. See proof for the actual completion state.</string>
     <string name="j1979_live_complete_verify_rejected">CL/1 report rejected. Check original recording, independent VIN and report.</string>
+    <string name="j1979_live_complete_inspect_title">Inspect full CL/1 terminal recording</string>
+    <string name="j1979_live_complete_inspect_run">Replay and export full report</string>
+    <string name="j1979_live_complete_inspect_saved">Full CL/1 terminal report saved. See completion state in the report.</string>
 </resources>

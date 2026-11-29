@@ -7093,8 +7093,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                             confirmedVehicle: VehicleProfile) =
         inspectFunctionalNativeFile(source,confirmedConnection,confirmedVehicle,false,false,true)
 
+    fun inspectFunctionalNativeLiveComplete(source:Uri,confirmedConnection:Long,confirmedVehicle:VehicleProfile) =
+        inspectFunctionalNativeFile(source,confirmedConnection,confirmedVehicle,false,liveComplete=true)
+
     private fun inspectFunctionalNativeFile(source: Uri,confirmedConnection: Long,confirmedVehicle: VehicleProfile,
-                                            maintenance: Boolean,interrupted:Boolean=false,freeze:Boolean=false) {
+                                            maintenance: Boolean,interrupted:Boolean=false,freeze:Boolean=false,liveComplete:Boolean=false) {
         val account=authenticatedAccountUid ?: return
         val generation=accountSessionGeneration
         if(source.scheme!="content" || functionalCatalogueJob?.isActive==true || _functionalTestState.value.running ||
@@ -7115,10 +7118,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val prepared=when {
                         freeze -> J1979NativePrefixFiles.prepareFreeze(resolver,source,confirmedVehicle.vin,::requireCurrent)
                         maintenance -> J1979NativePrefixFiles.prepareMaintenance(resolver,source,confirmedVehicle.vin,::requireCurrent,interrupted)
-                        else -> J1979NativePrefixFiles.prepare(resolver,source,confirmedVehicle.vin,::requireCurrent)
+                        else -> J1979NativePrefixFiles.prepare(resolver,source,confirmedVehicle.vin,::requireCurrent,!liveComplete)
                     }
                     val outputPath=CamaroDiagExportStorage.write(context,
-                        "CamaroDiag_SAE-J1979_NATIVE_"+(if(freeze) "FREEZE_PREFIX_" else if(interrupted) "MAINTENANCE_PREFIX_" else if(maintenance) "MAINTENANCE_" else "PREFIX_")+System.currentTimeMillis()+".json",
+                        "CamaroDiag_SAE-J1979_NATIVE_"+(if(liveComplete) "LIVE_REPORT_" else if(freeze) "FREEZE_PREFIX_" else if(interrupted) "MAINTENANCE_PREFIX_" else if(maintenance) "MAINTENANCE_" else "PREFIX_")+System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
                             requireCurrent()
@@ -7139,7 +7142,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if(current()) {
                     _connectionMessage.value=localizedContext.getString(
-                        if(freeze) R.string.j1979_freeze_prefix_saved
+                        if(liveComplete) R.string.j1979_live_complete_inspect_saved else if(freeze) R.string.j1979_freeze_prefix_saved
                         else if(maintenance) R.string.j1979_native_maintenance_saved
                         else R.string.j1979_native_prefix_saved)+"\n"+path+
                         (progress?.let { "\n"+it } ?: "")
@@ -7147,7 +7150,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(freeze) R.string.j1979_freeze_prefix_rejected
+                    if(liveComplete) R.string.j1979_live_complete_verify_rejected else if(freeze) R.string.j1979_freeze_prefix_rejected
                     else if(maintenance) R.string.j1979_native_maintenance_rejected
                     else R.string.j1979_native_prefix_rejected)
             }

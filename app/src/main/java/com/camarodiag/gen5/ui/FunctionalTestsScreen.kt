@@ -60,6 +60,7 @@ fun FunctionalTestsScreen(
     onProjectCatalogue: (android.net.Uri,android.net.Uri,android.net.Uri,String,Long,VehicleProfile,Boolean)->Unit,
     onVerifyCatalogue: (android.net.Uri,android.net.Uri,android.net.Uri,android.net.Uri,String,Long,VehicleProfile,Boolean)->Unit,
     onInspectNativePrefix: (android.net.Uri,Long,VehicleProfile)->Unit,
+    onInspectNativeLiveComplete: (android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeLivePrefix: (android.net.Uri,android.net.Uri,Long,VehicleProfile,Boolean)->Unit,
     onInspectNativeFreezePrefix: (android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeFreezePrefix: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
@@ -252,6 +253,7 @@ fun FunctionalTestsScreen(
                     J1979LivePanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunLive,onExportLiveCsv)
                     J1979CataloguePanel(!state.running,vehicle,connectionGeneration,onProjectCatalogue,onVerifyCatalogue)
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativePrefix)
+                    J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeLiveComplete,liveComplete=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,{ a,b,g,v -> onVerifyNativeLivePrefix(a,b,g,v,true) },livePrefix=true)
                     J1979FreezePrefixVerifyPanel(!state.running,vehicle,connectionGeneration,{ a,b,g,v -> onVerifyNativeLivePrefix(a,b,g,v,false) },liveComplete=true)
                     J1979NativePrefixPanel(!state.running,vehicle,connectionGeneration,onInspectNativeFreezePrefix,freeze=true)

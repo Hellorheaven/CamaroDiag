@@ -77,6 +77,41 @@ class J1979LivePrefixVerificationTest {
         reject { J1979LivePrefixVerification.verify(prefix+terminal,report(prefix),vin) }
     }
 
+    @Test fun fullReportVerifiesTerminalAndNotDeclaredCredentials() {
+        val (prefix,terminal)=fixture()
+        val raw=prefix+terminal
+        val replay=J1979LiveNativeReplay.decode(java.io.ByteArrayInputStream(raw),null)
+        val saved=replay.report().toMutableMap().apply {
+            put("capture_sha256",J1979DocumentedCatalogue.sha(raw))
+        }
+        fun verify():Map<*,*> {
+            val bytes=J1979CatalogueJson.encodeLivePrefix(saved)
+            val proof=J1979LiveCompleteVerification.verify(raw,bytes,vin)
+            return J1979CatalogueJson.parse(proof.bytes,1024*1024) as Map<*,*>
+        }
+        assertEquals(true,verify()["execution_completed"])
+        saved["source"]="LIVE_USB_CU3"
+        saved["device_credential_authenticated"]=true
+        saved["client_proof_sent"]=true
+        saved["cancelled"]=false
+        saved["observed_vin"]=vin
+        saved["started_at_utc"]="2026-11-28T10:00:00.100Z"
+        saved["finished_at_utc"]="2026-11-28T10:00:00.2000000+00:00"
+        val live=verify()
+        assertEquals(true,live["declared_live_credential_authenticated"])
+        assertEquals(false,live["credential_independently_verified"])
+        saved["finished_at_utc"]="2026-11-28T10:00:00.010Z"
+        reject { verify() }
+        saved["finished_at_utc"]="2026-11-28T10:00:00.200Z"
+        saved["client_proof_sent"]=false
+        reject { verify() }
+        saved["client_proof_sent"]=true
+        saved["physical_vehicle_verified"]=true
+        reject { verify() }
+        saved["physical_vehicle_verified"]=false
+        reject { J1979LiveCompleteVerification.verify(prefix,J1979CatalogueJson.encodeLivePrefix(saved),vin) }
+    }
+
     @Test fun reportCannotChangeScopeObservationOrCompletion() {
         val (prefix,_)=fixture()
         val text=report(prefix).toString(Charsets.UTF_8)
