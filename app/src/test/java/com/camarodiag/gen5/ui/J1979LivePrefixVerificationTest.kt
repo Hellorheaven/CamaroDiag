@@ -100,6 +100,34 @@ class J1979LivePrefixVerificationTest {
         val live=verify()
         assertEquals(true,live["declared_live_credential_authenticated"])
         assertEquals(false,live["credential_independently_verified"])
+        val originalSummary=saved["summary"]
+        val originalResult=saved["result"]
+        val originalError=saved["error"]
+        saved["capture_integrity_verified"]=false
+        saved["summary"]=null
+        saved["result"]=null
+        saved["error"]="CU/3 cancelled after retaining the original terminal receipt"
+        saved["client_proof_sent"]=false
+        saved["cancelled"]=true
+        saved["observed_vin"]=null
+        val failed=verify()
+        assertEquals(true,failed["consistent"])
+        assertEquals(false,failed["verified"])
+        assertEquals(false,failed["execution_completed"])
+        val replayed=failed["replayed"] as Map<*,*>
+        assertEquals(true,(replayed["summary"] as Map<*,*>)["completed"])
+        saved["summary"]=originalSummary
+        reject { verify() }
+        saved["summary"]=null
+        saved["result"]=originalResult
+        reject { verify() }
+        saved["summary"]=originalSummary
+        saved["result"]=originalResult
+        saved["error"]=originalError
+        saved["capture_integrity_verified"]=true
+        saved["client_proof_sent"]=true
+        saved["cancelled"]=false
+        saved["observed_vin"]=vin
         saved["finished_at_utc"]="2026-11-28T10:00:00.010Z"
         reject { verify() }
         saved["finished_at_utc"]="2026-11-28T10:00:00.200Z"
