@@ -34,10 +34,11 @@ internal fun LegacyReadReportContent(report: LegacyReadReport) {
             it.advertisedIds.size,state),fontSize=12.sp)
     }
     report.dtcModes.forEach {
+        val codes = it.codes
         Text(stringResource(R.string.legacy_read_dtc,hex(it.mode),when {
-            it.codes==null -> stringResource(R.string.status_not_verified)
-            it.codes.isEmpty() -> "0"
-            else -> it.codes.joinToString(", ")
+            codes==null -> stringResource(R.string.status_not_verified)
+            codes.isEmpty() -> "0"
+            else -> codes.joinToString(", ")
         }))
     }
     report.readiness?.let {

@@ -109,7 +109,9 @@ class J1979NetworkCampaignTest {
         assertEquals(listOf(2,4,32),ecu.mode09Availability.supportedInfoTypes)
         val monitors=ecu.inventories.single { it.mode==6 }
         assertEquals("COMPLETE",monitors.status)
-        assertEquals(listOf(1,32,33),monitors.advertised)
+        // The campaign inventory describes actual data MIDs only; the
+        // support-page marker is represented by the second verified page.
+        assertEquals(listOf(1,33),monitors.advertised)
         assertEquals(2,monitors.pages)
         assertEquals(2,ecu.steps.count { it.requestHex=="0902" })
         assertEquals(1,ecu.steps.count { it.requestHex=="0620" })

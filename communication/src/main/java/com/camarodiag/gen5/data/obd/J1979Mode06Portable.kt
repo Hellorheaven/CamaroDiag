@@ -21,13 +21,17 @@ object J1979Mode06Portable {
             responseHex.substring(2,4).toInt(16)!=base)return null
         val decoded=ObdCanMonitorRecords.support(responseHex.uppercase(Locale.ROOT),base)?:return null
         if(decoded.mids.any { it !in 1..255 })return null
+        // Portable bitmap evidence includes continuation identifiers.
+        // Diagnostic mids contain data identifiers only.
+        val advertised = if (decoded.more) decoded.mids + (base + 32) else decoded.mids
+        if (advertised.any { it !in 1..255 }) return null
         return linkedMapOf(
             "schema" to "camarodiag-j1979-mode06-availability-v1",
             "protocol" to "SAE-J1979","source" to "OFFLINE_MODE06",
             "request_hex" to requestHex.uppercase(Locale.ROOT),
             "response_hex" to responseHex.uppercase(Locale.ROOT),
             "base_mid" to base,
-            "monitor_ids" to decoded.mids.toList().sorted(),
+            "monitor_ids" to advertised.sorted(),
             "next_page_advertised" to decoded.more,
             "physical_vehicle_verified" to false,
             "ecu_attribution_verified" to false,

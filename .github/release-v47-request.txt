@@ -11,3 +11,6 @@ previous-run: 46294033681
 
 retry: 4; align synthetic LFX regression with ordinal wideband oxygen sensor fields and verify ratio, voltage, responder, raw bytes
 previous-run: 46294556468
+
+retry: 5; correct Kotlin VIN matcher import, Long CAN masks, cross-module nullable DTC snapshot, portable Mode06 continuation and data-only campaign inventory regression
+previous-run: 46295435295

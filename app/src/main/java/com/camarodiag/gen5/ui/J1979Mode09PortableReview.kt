@@ -70,10 +70,10 @@ internal object J1979Mode09PortableReview {
         if (tx in 0..0x7FF)
             return tx in 0x7E0..0x7E7 && rx == tx + 8
         if (tx !in 0..0x1FFFFFFF || rx !in 0..0x1FFFFFFF ||
-            (tx and 0x1FFF00FF) != 0x18DA00F1)
+            (tx and 0x1FFF00FFL) != 0x18DA00F1L)
             return false
-        val ecu = (tx shr 8) and 0xFF
-        return ecu < 0xF0 && rx == (0x18DAF100 or ecu)
+        val ecu = (tx shr 8) and 0xFFL
+        return ecu < 0xF0L && rx == (0x18DAF100L or ecu)
     }
 
     internal fun validAdapterScope(source: String, adapter: String, baud: Long, tx: Long): Boolean {

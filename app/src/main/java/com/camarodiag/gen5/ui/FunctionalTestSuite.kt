@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.domain.model.EcuModule
 import com.camarodiag.gen5.domain.model.ModuleStatus
+import com.camarodiag.gen5.domain.model.VehicleVinMatcher
 
 enum class FunctionalTestOutcome { PASSED, FAILED, NOT_TESTED }
 
@@ -332,7 +333,7 @@ object FunctionalTestPlanner {
         }
         mark("transport", report.pidInventoryComplete != null && report.firstUnresolvedPid != 1 &&
             (actual?.let { it in 1..9 } == true || report.physicalCanResponder != null))
-        mark("vin", com.camaradiag.gen5.domain.model.VehicleVinMatcher.normalize(report.vin) != null)
+        mark("vin", VehicleVinMatcher.normalize(report.vin) != null)
         mark("info", report.vehicleInfoSupportComplete == true)
         if (report.pidInventoryComplete == true && report.firstUnresolvedPid == null) {
             rows = updated(rows, "protocol:pids", FunctionalTestOutcome.PASSED,
@@ -399,7 +400,7 @@ object FunctionalTestPlanner {
 
     /** A physical VIN read and matching the selected profile are separate evidence. */
     fun withObservedIdentity(state: FunctionalTestState, observedVin: String?): FunctionalTestState {
-        val matcher = com.camarodiag.gen5.domain.model.VehicleVinMatcher
+        val matcher = VehicleVinMatcher
         val context = state.context ?: return state
         val comparison = matcher.compare(context.selectedVin, observedVin)
         val compatible = comparison?.matches == true && matcher.isCamaroCandidate(comparison.ecuVin)
