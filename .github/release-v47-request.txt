@@ -17,3 +17,6 @@ previous-run: 46295435295
 
 retry: 6; fix J1979 maintenance verification test JSON object typing, preserving assertions (2552795ae05690d76613e861689401d390f8b2a0)
 previous-run: 46295916196
+
+retry: 7; correct measured Mode 02 report encoding and align Mode 01/09 regression fixtures with the transport and evidence contract (66d6e15, 920a7fd)
+previous-run: 46296977970
