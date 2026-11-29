@@ -1,0 +1,88 @@
+// Portable Mode 09 replay: written for the final SAE J1979 gate.
+#include "j1979_mode09_review.hpp"
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace {
+std::string fixture(){
+    return R"({
+"schema":"camarodiag-j1979-mode09-availability-can-v1",
+"protocol":"SAE-J1979","transport":"ISO-15765-4-CLASSIC-CAN",
+"adapter":"SIMULATED_J2534","requested_baud":500000,
+"ecu_tx_can_id":2016,"ecu_rx_can_id":2024,
+"source":"J2534_PHYSICAL_CAN_LINK","result":"OBSERVED_SUPPORT_PAGES",
+"page_count":2,"supported_info_types":[1,32,33],
+"exchanges":[{"page_base":0,"request_hex":"0900","response_hex":"490080000001"},
+{"page_base":32,"request_hex":"0920","response_hex":"492080000000"}],
+"vin_observed":null,"physical_vehicle_verified":false,
+"ecu_identity_verified":false,"permits_programming":false,
+"writes_executed":false})";
+}
+void reject(std::string value){
+    cd::j1979::mode09::Review r;
+    assert(!cd::j1979::mode09::replay_can_report(value,r));
+    assert(r.pages==0&&r.supported.empty()&&r.source_sha256.empty());
+}
+std::string replace(std::string text,std::string_view a,std::string_view b){
+    auto pos=text.find(a);assert(pos!=std::string::npos);
+    text.replace(pos,a.size(),b);return text;
+}
+}
+int main(){
+    using namespace cd::j1979::mode09;
+    const auto input=fixture();
+    Review r;
+    assert(replay_can_report(input,r));
+    assert(r.pages==2&&(r.supported==std::vector<std::uint8_t>{1,32,33}));
+    const auto result=review_report(r);
+    assert(result.find("\"result\":\"CONSISTENT_OFFLINE\"")!=std::string::npos);
+    assert(result.find("\"authenticity_verified\":false")!=std::string::npos);
+    reject(replace(input,"\"page_count\":2","\"page_count\":3"));
+    reject(replace(input,"\"response_hex\":\"492080000000\"",
+        "\"response_hex\":\"492000000000\""));
+    reject(replace(input,"\"request_hex\":\"0920\"","\"request_hex\":\"0900\""));
+    reject(replace(input,"\"supported_info_types\":[1,32,33]",
+        "\"supported_info_types\":[1,32,34]"));
+    reject(replace(input,"\"physical_vehicle_verified\":false",
+        "\"physical_vehicle_verified\":true"));
+    reject(replace(input,"\"ecu_identity_verified\":false",
+        "\"ecu_identity_verified\":true"));
+    reject(replace(input,"\"permits_programming\":false",
+        "\"permits_programming\":true"));
+    reject(replace(input,"\"writes_executed\":false","\"writes_executed\":true"));
+    reject(replace(input,"\"requested_baud\":500000","\"requested_baud\":1"));
+    reject(replace(input,"\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2016"));
+    reject(replace(input,"\"request_hex\":\"0920\"",
+        "\"request_hex\":\"0920\",\"request_hex\":\"0920\""));
+    reject(replace(input,"\"page_base\":32","\"page_base\":64"));
+    reject(replace(input,"\"response_hex\":\"490080000001\"",
+        "\"response_hex\":\"7F0912000000\""));
+    reject(replace(input,"\"schema\":\"camarodiag-j1979-mode09-availability-can-v1\"",
+        "\"schema\":\"camarodiag-j1979-mode09-availability-offline-v1\""));
+    char dir[]="/tmp/camarodiag-mode09-replay-XXXXXX";
+    assert(mkdtemp(dir)!=nullptr);
+    const auto source=(std::filesystem::path(dir)/"input.json").string();
+    const auto dest=(std::filesystem::path(dir)/"review.json").string();
+    {std::ofstream file(source,std::ios::binary);file<<input;assert(file.good());}
+    std::vector<char> p1(source.begin(),source.end());p1.push_back(0);
+    std::vector<char> p2(dest.begin(),dest.end());p2.push_back(0);
+    char app[]="camarodiag-native",command[]="--verify-j1979-mode09-report";
+    char* argv[]={app,command,p1.data(),p2.data()};
+    assert(verify_can_report_cli(4,argv)==0);
+    std::ifstream read(dest,std::ios::binary);
+    const std::string saved((std::istreambuf_iterator<char>(read)),
+                             std::istreambuf_iterator<char>());
+    assert(saved==result);
+    assert(verify_can_report_cli(4,argv)==2);
+    assert(verify_can_report_cli(3,argv)==2);
+    assert(std::filesystem::remove(dest));
+    assert(std::filesystem::remove(source));
+    assert(std::filesystem::remove(dir));
+    return 0;
+}

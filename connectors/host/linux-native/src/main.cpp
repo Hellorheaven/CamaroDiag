@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "j1979_mode09_availability.hpp"
+#include "j1979_mode09_review.hpp"
 #include "j1979_host_freeze.hpp"
 #include "cf1_usb.h"
 #include "cl1.h"
@@ -3312,6 +3313,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-live --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
         "  camarodiag-native export-cl1-live-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native verify-cl1-live-projection --capture CAPTURE.cl --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native --verify-j1979-mode09-report MODE09-CAN.json REVIEW.json\n"
         "  camarodiag-native --inspect-j1979-mode09-availability 0920 492080000001 mode09.json\n"
         "  camarodiag-native --inspect-j1979-mode06-availability 0600 460080000001 availability.json\n"\n        "  camarodiag-native --inspect-j1979-mode06-tests 0621 462180240064000000C82181240065000000C8 tests.json\n"\n        "  camarodiag-native --inspect-j1979-live-portable CAPTURE.cl VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-live-portable CAPTURE.cl VIN REPORT.json PROOF.json\n"
@@ -4309,6 +4311,7 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-report"))return cd::j1979::mode09::verify_can_report_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-availability"))return cd::j1979::mode09::inspect_offline(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-availability"))return mode06_availability_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-tests"))return mode06_tests_cli(argc,argv);

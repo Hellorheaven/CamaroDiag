@@ -806,3 +806,14 @@ les quatre octets du masque et les débordements, conserve la trame d'entrée,
 et écrit un nouveau JSON non écrasant. `physical_vehicle_verified=false` ; aucun
 service d'écriture ou droit ECU n'est déduit. Le même schéma d'export
 `camarodiag-j1979-mode09-availability-offline-v1` est utilisé côté Windows.
+
+### Rejeu indépendant SAE J1979 Mode 09 (Windows vers Linux)
+
+Le pont Linux C++20 peut relire le rapport complet des pages de disponibilité
+émis par le pont Windows J2534. Le parseur JSON refuse les champs dupliqués ;
+les séquences TX/RX, pages et InfoTypes sont rejouées avant export. Usage :
+
+    ./camarodiag-native --verify-j1979-mode09-report capture-can.json revue-linux.json
+
+Ce travail hors ligne ne connecte pas de VCI ; le SHA-256 attache la revue aux
+octets originaux, sans authentifier le calculateur ni sa qualification véhicule.
