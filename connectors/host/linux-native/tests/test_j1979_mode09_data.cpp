@@ -1,0 +1,82 @@
+// Final-gate synthetic fixtures, never a claim of a real ECU test.
+#include "j1979_mode09_data.hpp"
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+namespace {
+std::string hex(std::string_view raw){
+    constexpr char alphabet[]="0123456789ABCDEF";
+    std::string result;result.reserve(raw.size()*2);
+    for(unsigned char c:raw){result+=alphabet[c>>4];result+=alphabet[c&15];}
+    return result;
+}
+std::string reply(unsigned type,std::string_view payload,unsigned count=1){
+    const std::string header{char(0x49),char(type),char(count)};
+    return hex(header+std::string(payload));
+}
+bool rejected(std::string_view req,std::string_view rx){
+    cd::j1979::mode09::DataRecord record;
+    return !cd::j1979::mode09::decode_data(req,rx,record)&&
+        record.values.empty()&&record.request_hex.empty();
+}
+}
+int main(){
+    using namespace cd::j1979::mode09;
+    const auto vin=reply(2,"1G1FA1RXXR0123456");
+    DataRecord item;
+    assert(decode_data("0902",vin,item));
+    assert(item.info_type==2&&item.values.size()==1&&
+        item.values[0]=="1G1FA1RXXR0123456");
+    const auto json=data_report(item);
+    assert(json.find("\"schema\":\"camarodiag-j1979-mode09-data-offline-v1\"")!=std::string::npos);
+    assert(json.find("\"vin_observed\":null")!=std::string::npos);
+    assert(json.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    const auto calid=reply(4,std::string("CALID-123")+std::string(7,'\0'));
+    assert(decode_data("0904",calid,item)&&item.values.size()==1&&
+        item.values[0]=="CALID-123");
+    const auto cvn=reply(6,std::string{char(1),char(0x23),char(0x45),char(0x67)});
+    assert(decode_data("0906",cvn,item)&&item.values[0]=="01234567");
+    const auto name=reply(10,std::string("ECM1-Powertrain")+std::string(5,'\0'));
+    assert(decode_data("090A",name,item)&&item.values[0]=="ECM1-Powertrain");
+    const auto metachar=reply(4,std::string("A\\\"B")+std::string(12,'\0'));
+    assert(decode_data("0904",metachar,item));
+    assert(data_report(item).find("A\\\\\\\"B")!=std::string::npos);
+    item.values[0]="FORGED";
+    bool refused=false;
+    try{(void)data_report(item);}catch(const std::invalid_argument&){refused=true;}
+    assert(refused);
+    assert(rejected("0902",reply(4,"1G1FA1RXXR0123456")));
+    assert(rejected("0902",vin.substr(0,vin.size()-2)));
+    assert(rejected("0902",reply(2,"1G1FA1RXXR01234I6")));
+    assert(rejected("0904",reply(4,std::string("ABC\0DEF",7)+std::string(9,'\0'))));
+    assert(rejected("0906",reply(6,std::string{char(1),char(2),char(3),char(4)},2)));
+    assert(rejected("090A",reply(10,std::string("ECM1/Powertrain")+std::string(5,'\0'))));
+    assert(rejected("0900","490080000001"));
+    assert(rejected("0902","7F0912"));
+    assert(rejected("0902","4902GG"));
+    char dir[]="/tmp/camarodiag-mode09-data-XXXXXX";
+    assert(mkdtemp(dir)!=nullptr);
+    const auto output=(std::filesystem::path(dir)/"data.json").string();
+    std::vector<char> buffer(output.begin(),output.end());buffer.push_back(0);
+    char app[]="camarodiag-native",command[]="--inspect-j1979-mode09-data",
+         request[]="0902";
+    std::vector<char> response(vin.begin(),vin.end());response.push_back(0);
+    char* args[]{app,command,request,response.data(),buffer.data()};
+    assert(inspect_data_cli(5,args)==0);
+    std::ifstream saved(output,std::ios::binary);
+    const std::string data((std::istreambuf_iterator<char>(saved)),
+                            std::istreambuf_iterator<char>());
+    assert(data.find("\"values\":[\"1G1FA1RXXR0123456\"]")!=std::string::npos);
+    assert(inspect_data_cli(5,args)==2);
+    assert(inspect_data_cli(4,args)==2);
+    assert(std::filesystem::remove(output));
+    assert(std::filesystem::remove(dir));
+    return 0;
+}
