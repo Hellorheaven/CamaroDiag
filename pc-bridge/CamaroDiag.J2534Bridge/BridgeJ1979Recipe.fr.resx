@@ -261,4 +261,12 @@
   <data name="NativeMaintenancePrefixVerify" xml:space="preserve"><value>Vérifier le rapport CM/1 interrompu</value></data>
   <data name="NativeMaintenanceVerified" xml:space="preserve"><value>Rapport cohérent avec le rejeu indépendant du journal.</value></data>
   <data name="LiveNativeScalarCsvVerify" xml:space="preserve"><value>Vérifier CSV scalaire</value></data>
+  <data name="LiveNativeCompare" xml:space="preserve"><value>Comparer les acquisitions CL/1</value></data>
+  <data name="LiveNativeCompareVerify" xml:space="preserve"><value>Vérifier la comparaison CL/1</value></data>
+  <data name="LiveNativeCompareCount" xml:space="preserve"><value>Sélectionner deux à seize acquisitions originales distinctes.</value></data>
+  <data name="LiveNativeCompareConfirm" xml:space="preserve"><value>Confirmer le VIN {0} et le couple CAN physique {1} / {2} pour la comparaison hors ligne ?</value></data>
+  <data name="LiveNativeCompareSaved" xml:space="preserve"><value>Comparaison enregistrée. Écarts des moyennes :</value></data>
+  <data name="LiveNativeCompareVerified" xml:space="preserve"><value>Comparaison vérifiée à partir des captures originales. Écarts des moyennes :</value></data>
+  <data name="LiveNativeCompareRejected" xml:space="preserve"><value>Comparaison refusée. Vérifier les fichiers originaux et le périmètre.</value></data>
+  <data name="LiveNativeCompareScope" xml:space="preserve"><value>Aucun alignement temporel, preuve de provenance physique ni verdict mécanique.</value></data>
 </root>

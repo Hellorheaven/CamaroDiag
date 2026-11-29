@@ -12,6 +12,8 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalRunNativeLive=Button(J1979RecipeText("LiveNativeRun"));
     private readonly Button functionalInspectNativeLive=Button(J1979RecipeText("LiveNativeInspect"));
     private readonly Button functionalExportNativeLiveCsv=Button(J1979RecipeText("LiveNativeCsv"));
+    private readonly Button functionalCompareNativeLive=Button(J1979RecipeText("LiveNativeCompare"));
+    private readonly Button functionalVerifyNativeComparison=Button(J1979RecipeText("LiveNativeCompareVerify"));
     private readonly Button functionalProjectNativeLive=Button(J1979RecipeText("LiveNativeScalar"));
     private readonly Button functionalExportNativeScalarCsv=Button(J1979RecipeText("LiveNativeScalarCsv"));
     private readonly Button functionalVerifyNativeRawCsv=Button(J1979RecipeText("LiveNativeRawCsvVerify"));
@@ -204,6 +206,82 @@ internal sealed partial class BridgeDesktopForm
             if(!IsDisposed&&!Disposing)
             {
                 functionalGoogleSignIn.Enabled=true;
+                functionalRunLive.Enabled=functionalRunNetwork.Enabled=functionalRunNativeUsb.Enabled=
+                    functionalRunAll.Enabled=functionalRunJ1979.Enabled=functionalRunEvap.Enabled=
+                    functionalRunClear.Enabled=functionalRunLegacy.Enabled=functionalRunLegacyMutation.Enabled=
+                    DateTimeOffset.UtcNow<functionalAuthorizedUntil;
+            }
+        }
+    }
+
+    private async Task CompareWindowsNativeLiveAsync(bool verify=false)
+    {
+        if(busy||functionalCancellation is not null||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
+        var expiry=functionalAuthorizedUntil;
+        string vin=functionalEvapVin.Text.Trim().ToUpperInvariant();
+        if(!J1979LiveNative.ValidVin(vin)||!TryNativeUsbId(requestId.Text,out uint tx)||!TryNativeUsbId(responseId.Text,out uint rx))
+        {ShowError(J1979RecipeText("InvalidChannel"));return;}
+        bool extended=tx>0x7ff||rx>0x7ff;
+        if(!J1979UsbAuth.PhysicalPair(tx,rx,extended)){ShowError(J1979RecipeText("InvalidChannel"));return;}
+        string title=J1979RecipeText(verify?"LiveNativeCompareVerify":"LiveNativeCompare");
+        using var source=new OpenFileDialog{Title=title,CheckFileExists=true,Multiselect=true,
+            Filter=J1979RecipeText("LiveNativeCaptureFilter")};
+        if(source.ShowDialog(this)!=DialogResult.OK)return;
+        string[] paths=source.FileNames;
+        if(paths.Length is <2 or >16){ShowError(J1979RecipeText("LiveNativeCompareCount"));return;}
+        string? candidate=null;
+        if(verify)
+        {
+            using var report=new OpenFileDialog{Title=title,CheckFileExists=true,Multiselect=false,Filter=J1979RecipeText("JsonFilter")};
+            if(report.ShowDialog(this)!=DialogResult.OK)return;
+            candidate=report.FileName;
+        }
+        if(MessageBox.Show(this,string.Format(CultureInfo.CurrentCulture,J1979RecipeText("LiveNativeCompareConfirm"),
+            vin,$"{tx:X}",$"{rx:X}"),title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+        using var destination=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
+            AddExtension=true,OverwritePrompt=false,FileName=verify?"CamaroDiag_CL1_Comparison_Proof.json":"CamaroDiag_CL1_Comparison.json"};
+        if(destination.ShowDialog(this)!=DialogResult.OK||busy||functionalCancellation is not null||
+            DateTimeOffset.UtcNow>=expiry||functionalAuthorizedUntil!=expiry||
+            functionalEvapVin.Text.Trim().ToUpperInvariant()!=vin||
+            !TryNativeUsbId(requestId.Text,out uint currentTx)||currentTx!=tx||
+            !TryNativeUsbId(responseId.Text,out uint currentRx)||currentRx!=rx)return;
+        using var cancel=new CancellationTokenSource();
+        functionalCancellation=cancel;busy=true;
+        functionalRunLive.Enabled=functionalRunNetwork.Enabled=functionalRunNativeUsb.Enabled=
+            functionalRunAll.Enabled=functionalRunJ1979.Enabled=functionalRunEvap.Enabled=
+            functionalRunClear.Enabled=functionalRunLegacy.Enabled=functionalRunLegacyMutation.Enabled=
+            functionalGoogleSignIn.Enabled=functionalExport.Enabled=false;
+        functionalCancel.Enabled=true;functionalResults.Text=J1979RecipeText("Running");
+        bool Current()=>!cancel.IsCancellationRequested&&DateTimeOffset.UtcNow<expiry&&functionalAuthorizedUntil==expiry;
+        try
+        {
+            var result=await Task.Run(()=>J1979ScalarComparison.Export(paths,vin,tx,rx,extended,
+                destination.FileName,Current,candidate));
+            if(!IsDisposed&&!Disposing&&Current())
+            {
+                var text=new StringBuilder(J1979RecipeText(verify?"LiveNativeCompareVerified":"LiveNativeCompareSaved"));
+                text.AppendLine().AppendLine(J1979RecipeText(result.AllNumericComplete?"Completed":"Partial"));
+                using var summary=System.Text.Json.JsonDocument.Parse(result.Encode());
+                foreach(var channel in summary.RootElement.GetProperty("channel_comparison").EnumerateArray())
+                {
+                    text.Append(channel.GetProperty("pid").GetInt32().ToString("X2",CultureInfo.InvariantCulture))
+                        .Append(" · ").Append(channel.GetProperty("name").GetString()??"—").Append(" · ");
+                    var range=channel.GetProperty("mean_range");
+                    text.AppendLine(range.ValueKind==System.Text.Json.JsonValueKind.Number?
+                        range.GetDouble().ToString("G6",CultureInfo.CurrentCulture)+" "+channel.GetProperty("unit").GetString():"—");
+                }
+                text.AppendLine(J1979RecipeText("LiveNativeCompareScope")).AppendLine(destination.FileName);
+                functionalResults.Text=text.ToString();
+            }
+        }
+        catch(OperationCanceledException){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("Cancelled");}
+        catch(Exception){if(!IsDisposed&&!Disposing&&Current())functionalResults.Text=J1979RecipeText("LiveNativeCompareRejected");}
+        finally
+        {
+            functionalCancellation=null;busy=false;
+            if(!IsDisposed&&!Disposing)
+            {
+                functionalCancel.Enabled=false;functionalGoogleSignIn.Enabled=true;
                 functionalRunLive.Enabled=functionalRunNetwork.Enabled=functionalRunNativeUsb.Enabled=
                     functionalRunAll.Enabled=functionalRunJ1979.Enabled=functionalRunEvap.Enabled=
                     functionalRunClear.Enabled=functionalRunLegacy.Enabled=functionalRunLegacyMutation.Enabled=
