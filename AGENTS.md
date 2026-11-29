@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Priorité livraison V48 — décision propriétaire du 29/11/2026 à 23h37 (prioritaire)
+
+- La V47 est publiée. Le propriétaire demande explicitement la livraison de l'APK Release intermédiaire v2.0.48 **après les corrections demandées, mais avant la fin de la PR #117**. Ne pas attendre la clôture intégrale de J1979 ou de la PR pour publier cette version ; ne pas fusionner ni fermer la PR. Cette demande constitue l'autorisation de dérogation pour l'APK V48, sous réserve des contrôles pertinents.
+- Avant publication, reprendre les corrections de distribution et mises à jour demandées dans les commentaires PR117 du 29/11 (Android Debug dans À propos réservé au propriétaire, distribution filtrée Android/Windows/Linux, premier flash ESP32-S3 et mises à jour effectives sur les trois hôtes exclusivement USB-C, droits Firebase existants et protections décrites dans docs/FIRMWARE_ANDROID_PREFLIGHT_V48.md). Les prototypes de téléchargement et d'éligibilité ne constituent pas une implémentation complète. Respecter également les autres corrections propriétaire déjà enregistrées, sans suppression d'exigence ni faux statut de réussite.
+- Regrouper les corrections fonctionnelles, valider d'abord les tests ciblés et les dépendances pertinentes, puis le périmètre Debug requis par l'APK, compiler et signer la Release, vérifier intégrité et disponibilité effective dans le canal de mise à jour Android. Incrémenter versionName/versionCode de manière monotone après vérification de V47. Aucun contournement de sécurité ; ne pas activer de flash non qualifié, ne pas assimiler les tests simulés à une recette physique. Signaler tout blocage réel qui empêche la livraison conforme.
+- Conserver la même branche et la même PR. Après publication vérifiée de V48, reprendre les travaux non terminés (J1979, migrations natives et autres chantiers selon les règles existantes). La dérogation ne vaut pas autorisation de fusion, de fermeture, ni de future release.
+
 ## Directive propriétaire — premier flash et mises à jour USB-C (29/11/2026)
 
 - **Android, pont Windows et pont Linux doivent tous trois installer le premier firmware sur ESP32-S3 vierge ET effectuer les mises à jour suivantes**, uniquement via USB-C. Un PC n'est pas limité au dépannage. Aucune écriture du firmware connecteur par Wi-Fi, BLE, J2534 ni via un ECU.
