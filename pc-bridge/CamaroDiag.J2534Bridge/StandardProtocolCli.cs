@@ -51,7 +51,10 @@ internal static class StandardProtocolCli
         var extended = bool.Parse(Optional(args, "--extended") ?? "false");
         var timeout = int.Parse(Optional(args, "--timeout-ms") ?? "5000",
             CultureInfo.InvariantCulture);
-        if (index < 0 || baud == 0 || timeout is < 100 or > 30000 ||
+        if (index < 0 || baud is not (250000 or 500000) ||
+            timeout is < 100 or > 30000 ||
+            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(tx,rx) ||
+            extended != (tx > 0x7FF) ||
             mode is not (0x01 or 0x02) || (mode == 1 && frame != 0) ||
             tx > (extended ? 0x1FFF_FFFFu : 0x7FFu) ||
             rx > (extended ? 0x1FFF_FFFFu : 0x7FFu) ||

@@ -577,3 +577,14 @@ valide et n'entraîne **aucun nouvel envoi** de la requête CAN ; l'excès,
 l'annulation, un silence ultérieur, le changement de service ou le dépassement
 du délai échouent sans publier d'inventaire fictif. La voie SocketCAN native
 applique déjà cette limite et aucun essai ECU réel n'est revendiqué.
+
+### SAE J1979 — même appariement physique pour les pages PID Modes 01/02
+
+La découverte Windows des pages PID des Modes 01/02 exige désormais les
+mêmes paires CAN physiques que le Mode 09, avec le drapeau 11/29 bits
+correspondant, un débit ISO 15765-4 de 250 ou 500 kbit/s, l'absence de
+CAN-FD et de préfixe d'adressage ISO-TP additionnel. Une adresse fonctionnelle
+`7DF`, une réponse d'un autre ECU ou une combinaison incohérente sont
+refusées **avant tout envoi CAN**. Cette restriction concerne exclusivement
+la voie de découverte physique : la découverte fonctionnelle multiple reste
+une opération distincte, explicite et en lecture seule.

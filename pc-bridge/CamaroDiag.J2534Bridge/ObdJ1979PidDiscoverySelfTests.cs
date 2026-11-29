@@ -95,6 +95,35 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Reject<ArgumentException>(() =>
             StandardProtocolCli.ParseJ1979PidDiscovery(modeOne),
             "Mode 01 cannot request a freeze frame.");
+        var unrelatedSource = new FakeLink();
+        Reject<ArgumentException>(() =>
+            ObdJ1979PidDiscovery.DiscoverAsync(unrelatedSource,
+                new(0x7DF, 0x7E8, 8, false), 1, 0,
+                TimeSpan.FromSeconds(2), CancellationToken.None)
+                .GetAwaiter().GetResult(),
+            "Functional broadcast is never accepted as a physical PID discovery.");
+        Check(unrelatedSource.SentPayloads.Count == 0,
+            "Invalid physical ECU scope is rejected before any CAN transmission.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979PidDiscovery(
+                cli.Select(x => x == "7E8" ? "7E9" : x).ToArray()),
+            "Windows PID CLI rejects an unrelated response CAN identifier.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979PidDiscovery(
+                cli.Select(x => x == "500000" ? "125000" : x).ToArray()),
+            "Windows PID CLI refuses a non-ISO15765-4 CAN bitrate.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979PidDiscovery(
+                cli.Concat(new[]{"--extended","true"}).ToArray()),
+            "11-bit physical ECU identifiers cannot be used with the 29-bit flag.");
+        var extendedCli = new[] {
+            StandardProtocolCli.J1979PidDiscoveryCommand,
+            "--adapter-index", "0", "--tx-id", "18DA10F1", "--rx-id", "18DAF110",
+            "--baud", "250000", "--extended", "true", "--j1979-mode", "1"
+        };
+        Check(StandardProtocolCli.ParseJ1979PidDiscovery(extendedCli).Extended,
+            "29-bit physical CAN Mode 01 PID discovery remains supported.");
+
         var illegalFrame = new FakeLink();
         Reject<ArgumentException>(() => Discover(illegalFrame, 0x01, 0x01),
             "Library rejects Mode 01 freeze-frame misuse even without CLI validation.");

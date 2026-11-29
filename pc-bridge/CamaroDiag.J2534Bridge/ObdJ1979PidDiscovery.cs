@@ -28,6 +28,14 @@ internal static class ObdJ1979PidDiscovery
         if (timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout));
         settings.Validate();
+        if (settings.CanFd || settings.TxFrameLength != 8 ||
+            settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
+            settings.MixedAddressing ||
+            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(
+                settings.TxId, settings.RxId))
+            throw new ArgumentException(
+                "Mode 01/02 availability requires an explicit classic CAN physical ECU pair.",
+                nameof(settings));
 
         var pages = new List<ObdJ1979PidSupport.Page>(8);
         var pids = new List<byte>();
