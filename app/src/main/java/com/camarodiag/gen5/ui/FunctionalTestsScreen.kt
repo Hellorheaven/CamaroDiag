@@ -63,7 +63,7 @@ fun FunctionalTestsScreen(
     onInspectNativeFreezePrefix: (android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeFreezePrefix: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeScalar: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
-    onCompareNativeScalar: (List<android.net.Uri>,Int,Int,Boolean,Long,VehicleProfile)->Unit,
+    onCompareNativeScalar: (List<android.net.Uri>,Int,Int,Boolean,Long,VehicleProfile,android.net.Uri?)->Unit,
     onVerifyNativeScalarCsv: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeRawCsv: (android.net.Uri,android.net.Uri,Long,VehicleProfile)->Unit,
     onVerifyNativeMaintenance: (android.net.Uri,android.net.Uri,Long,VehicleProfile,Boolean)->Unit,

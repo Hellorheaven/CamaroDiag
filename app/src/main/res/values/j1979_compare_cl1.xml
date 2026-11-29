@@ -11,4 +11,10 @@
     <string name="j1979_compare_cl1_saved">Comparison saved. All requested scalar samples available.</string>
     <string name="j1979_compare_cl1_partial">Comparison saved. Some measurements or identities remain unverified.</string>
     <string name="j1979_compare_cl1_rejected">Comparison refused. Check original captures, VIN and CAN identifiers.</string>
+    <string name="j1979_compare_cl1_verify_mode">Verify an existing comparison</string>
+    <string name="j1979_compare_cl1_select_report">Select comparison JSON</string>
+    <string name="j1979_compare_cl1_report_selected">Comparison JSON selected</string>
+    <string name="j1979_compare_cl1_verify_run">Rebuild comparison and export verification proof</string>
+    <string name="j1979_compare_cl1_verified">Comparison verified against original captures.</string>
+    <string name="j1979_compare_cl1_verified_partial">Comparison matches originals; some measurements or identities remain unverified.</string>
 </resources>

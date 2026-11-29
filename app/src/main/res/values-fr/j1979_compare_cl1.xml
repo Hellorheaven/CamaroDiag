@@ -11,4 +11,10 @@
     <string name="j1979_compare_cl1_saved">Comparaison enregistrée. Toutes les mesures scalaires demandées sont disponibles.</string>
     <string name="j1979_compare_cl1_partial">Comparaison enregistrée. Certaines mesures ou identités restent non vérifiées.</string>
     <string name="j1979_compare_cl1_rejected">Comparaison refusée. Vérifiez les captures originales, le VIN et les identifiants CAN.</string>
+    <string name="j1979_compare_cl1_verify_mode">Vérifier une comparaison existante</string>
+    <string name="j1979_compare_cl1_select_report">Sélectionner le JSON de comparaison</string>
+    <string name="j1979_compare_cl1_report_selected">JSON de comparaison sélectionné</string>
+    <string name="j1979_compare_cl1_verify_run">Recalculer et exporter la preuve de vérification</string>
+    <string name="j1979_compare_cl1_verified">Comparaison vérifiée à partir des captures originales.</string>
+    <string name="j1979_compare_cl1_verified_partial">Comparaison conforme aux originaux ; certaines mesures ou identités restent non vérifiées.</string>
 </resources>

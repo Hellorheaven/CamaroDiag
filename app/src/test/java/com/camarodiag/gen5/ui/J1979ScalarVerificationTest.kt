@@ -35,6 +35,26 @@ class J1979ScalarVerificationTest {
         }
     }
 
+    @Test fun comparisonRangeAndSourceOrderAreVerified() {
+        val expected=linkedMapOf<String,Any?>("all_identities_rechecked" to false,
+            "all_numeric_complete" to true,"sources" to listOf("a","b"),
+            "mean_range" to 0.0,"physical_vehicle_verified" to false)
+        val json=J1979CatalogueJson.encodeReport(expected).toString(Charsets.UTF_8)
+        val proof=J1979ScalarComparisonFiles.verify(expected,json.toByteArray())
+        val parsed=J1979CatalogueJson.parse(proof,4096) as Map<*,*>
+        assertEquals(true,parsed["consistent"])
+        assertEquals(false,parsed["all_identities_rechecked"])
+        assertEquals(false,parsed["permits_programming"])
+        val alternate=json.replace("\"mean_range\":0.0","\"mean_range\":0e+4")
+        J1979ScalarComparisonFiles.verify(expected,alternate.toByteArray())
+        for(bad in listOf(json.replace("\"a\",\"b\"","\"b\",\"a\""),
+            json.replace("\"mean_range\":0.0","\"mean_range\":1e-999"),
+            json.replace("\"mean_range\":0.0","\"mean_range\":1.0"),
+            json.replace("\"physical_vehicle_verified\":false","\"physical_vehicle_verified\":true"))) {
+            assertTrue(runCatching { J1979ScalarComparisonFiles.verify(expected,bad.toByteArray()) }.isFailure)
+        }
+    }
+
     @Test fun duplicatesAndNonJsonRejected() {
         for(bad in listOf("""{"count":2,"count":2}""","""{"number":NaN}""","{}x")) {
             assertTrue(runCatching { parse(bad) }.isFailure)

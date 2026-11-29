@@ -6976,11 +6976,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun compareFunctionalNativeScalar(requested:List<Uri>,tx:Int,rx:Int,extended:Boolean,
-        confirmedConnection:Long,confirmedVehicle:VehicleProfile) {
+        confirmedConnection:Long,confirmedVehicle:VehicleProfile,candidate:Uri?=null) {
         val captures=requested.toList()
         val account=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
         if(captures.size !in 2..4||captures.distinct().size!=captures.size||captures.any { it.scheme!="content" }||
+            (candidate!=null&&(candidate.scheme!="content"||candidate in captures))||
             !com.camarodiag.connectors.J1979ScalarComparison.validPair(tx,rx,extended)||
             functionalCatalogueJob?.isActive==true||_functionalTestState.value.running||
             confirmedConnection!=connectionAttemptGeneration||confirmedVehicle!=_vehicle.value||
@@ -6997,20 +6998,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val job=currentCoroutineContext()[Job]
                     fun requireCurrent(){check(job?.isActive==true&&current())}
                     val prepared=J1979ScalarComparisonFiles.prepare(context.contentResolver,captures,
-                        confirmedVehicle.vin,tx,rx,extended,::requireCurrent)
+                        confirmedVehicle.vin,tx,rx,extended,::requireCurrent,candidate)
                     val saved=CamaroDiagExportStorage.write(context,
-                        "CamaroDiag_SAE-J1979_CL1_COMPARISON_"+System.currentTimeMillis()+".json",
+                        "CamaroDiag_SAE-J1979_CL1_"+(if(candidate==null)"COMPARISON_" else "COMPARISON_PROOF_")+System.currentTimeMillis()+".json",
                         "application/json",category=CamaroDiagExportStorage.Category.TESTS,
                         beforePublish={
                             requireCurrent()
-                            J1979ScalarComparisonFiles.revalidate(context.contentResolver,captures,prepared.hashes,::requireCurrent)
+                            J1979ScalarComparisonFiles.revalidate(context.contentResolver,captures,prepared.hashes,::requireCurrent,candidate,prepared.candidateHash)
                         },verifyStaged={input->PhysicalRecoveryEvidenceJson.requireExactJson(input,prepared.bytes)}) {
                         stream->stream.write(prepared.bytes)
                     }
                     saved to prepared.complete
                 }
                 if(current())_connectionMessage.value=localizedContext.getString(
-                    if(complete)R.string.j1979_compare_cl1_saved else R.string.j1979_compare_cl1_partial)+"\n"+path
+                    if(candidate!=null) { if(complete)R.string.j1979_compare_cl1_verified else R.string.j1979_compare_cl1_verified_partial }
+                    else if(complete)R.string.j1979_compare_cl1_saved else R.string.j1979_compare_cl1_partial)+"\n"+path
             }catch(cancelled:CancellationException){throw cancelled}
             catch(_:Exception){if(current())_connectionMessage.value=localizedContext.getString(R.string.j1979_compare_cl1_rejected)}
         }

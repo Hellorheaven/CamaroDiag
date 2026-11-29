@@ -10,8 +10,9 @@ import java.io.IOException
 /** Each original is read independently and rechecked immediately before
  * publication. URI identity is insufficient: the core also rejects identical bytes. */
 internal object J1979ScalarComparisonFiles {
-    data class Prepared(val bytes:ByteArray,val hashes:List<String>,val complete:Boolean)
-    private fun read(resolver:ContentResolver,uri:Uri,current:()->Unit):ByteArray {
+    const val MAX_REPORT_BYTES=32*1024*1024
+    data class Prepared(val bytes:ByteArray,val hashes:List<String>,val complete:Boolean,val candidateHash:String?=null)
+    private fun read(resolver:ContentResolver,uri:Uri,current:()->Unit,max:Int=J1979LiveNativeReplay.MAX_CAPTURE):ByteArray {
         current()
         require(uri.scheme=="content")
         val input=resolver.openInputStream(uri)?:throw IOException("CL/1 source unavailable")
@@ -22,7 +23,7 @@ internal object J1979ScalarComparisonFiles {
                 current()
                 val n=stream.read(block)
                 if(n<0)break
-                require(n>0&&n<=J1979LiveNativeReplay.MAX_CAPTURE-output.size()) { "CL/1 input size limit" }
+                require(n>0&&n<=block.size&&n<=max-output.size()) { "CL/1 input size limit" }
                 output.write(block,0,n)
             }
             require(output.size()>0)
@@ -31,8 +32,9 @@ internal object J1979ScalarComparisonFiles {
         }
     }
     fun prepare(resolver:ContentResolver,sources:List<Uri>,vin:String,tx:Int,rx:Int,extended:Boolean,
-        current:()->Unit):Prepared {
+        current:()->Unit,candidate:Uri?=null):Prepared {
         require(sources.size in 2..4&&sources.distinct().size==sources.size)
+        require(candidate==null||(candidate.scheme=="content"&&candidate !in sources))
         val originals=ArrayList<ByteArray>()
         var total=0
         for(uri in sources) {
@@ -41,17 +43,43 @@ internal object J1979ScalarComparisonFiles {
             total+=bytes.size;originals.add(bytes)
         }
         val result=J1979ScalarComparison.compare(originals,vin,tx,rx,extended,current)
-        val prepared=Prepared(J1979CatalogueJson.encodeReport(result.report()),result.hashes,
-            result.allNumericComplete)
-        revalidate(resolver,sources,prepared.hashes,current)
+        val expected=result.report()
+        val prepared=if(candidate==null) Prepared(J1979CatalogueJson.encodeReport(expected),result.hashes,result.allNumericComplete)
+        else {
+            val bytes=read(resolver,candidate,current,MAX_REPORT_BYTES)
+            val sha=J1979DocumentedCatalogue.sha(bytes)
+            require(sha !in result.hashes)
+            val proof=verify(expected,bytes)
+            Prepared(proof,result.hashes,result.allNumericComplete,sha)
+        }
+        revalidate(resolver,sources,prepared.hashes,current,candidate,prepared.candidateHash)
         return prepared
     }
-    fun revalidate(resolver:ContentResolver,sources:List<Uri>,hashes:List<String>,current:()->Unit) {
+    /** Verify portable JSON against replayed originals, never against another supplied report. */
+    internal fun verify(expected:Map<String,Any?>,candidate:ByteArray):ByteArray {
+        val actual=J1979CatalogueJson.parse(candidate,MAX_REPORT_BYTES)
+        require(J1979ScalarVerification.matches(expected,actual)) { "Comparison differs from independent CL/1 replay" }
+        return J1979CatalogueJson.encode(linkedMapOf<String,Any?>(
+            "schema" to "camarodiag-j1979-cl1-scalar-comparison-verification-v1",
+            "consistent" to true,
+            "comparison_sha256" to J1979DocumentedCatalogue.sha(candidate),
+            "all_identities_rechecked" to (expected["all_identities_rechecked"]==true),
+            "all_numeric_complete" to (expected["all_numeric_complete"]==true),
+            "physical_vehicle_verified" to false,
+            "authenticated" to false,
+            "permits_programming" to false
+        ))
+    }
+    fun revalidate(resolver:ContentResolver,sources:List<Uri>,hashes:List<String>,current:()->Unit,
+        candidate:Uri?=null,candidateHash:String?=null) {
         require(sources.size==hashes.size&&sources.distinct().size==sources.size)
+        require((candidate==null)==(candidateHash==null))
+        require(candidate==null||candidate !in sources)
         for(i in sources.indices) {
             current()
             check(J1979NativePrefixFiles.digest(resolver,sources[i],current)==hashes[i]) { "CL/1 changed before publication" }
         }
+        if(candidate!=null)check(J1979NativePrefixFiles.digest(resolver,candidate,current,MAX_REPORT_BYTES)==candidateHash) { "Comparison changed before publication" }
         current()
     }
 }

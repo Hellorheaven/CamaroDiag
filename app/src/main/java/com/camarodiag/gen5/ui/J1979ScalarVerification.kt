@@ -16,13 +16,14 @@ import kotlinx.coroutines.ensureActive
  * receipt. Never trusts a user-supplied numeric value or claims physical proof. */
 internal object J1979ScalarVerification {
     const val MAX_REPORT_BYTES=64*1024*1024
-    private val continuous=setOf("number","minimum","maximum","mean","last_verified_value")
+    private val continuous=setOf("number","minimum","maximum","mean","last_verified_value","mean_range")
     data class Verified(val bytes:ByteArray,val captureSha:String,val reportSha:String,val consistent:Boolean=true)
 
     internal fun matches(expected:Any?,actual:Any?,field:String=""):Boolean {
         if(expected==null||actual==null)return expected==null&&actual==null
         if(field in continuous&&expected is Number&&actual is Number) {
             val a=expected.toDouble();val b=actual.toDouble()
+            if(b==0.0&&actual is BigDecimal&&actual.signum()!=0)return false
             return a.isFinite()&&b.isFinite()&&abs(a-b)<=max(1e-9,abs(a)*1e-9)
         }
         return when(expected) {
