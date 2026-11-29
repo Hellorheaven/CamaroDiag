@@ -403,7 +403,11 @@ internal object J1979NetworkCampaign {
                     ids.addAll(page.supportedIds)
                     if(members)for(pid in page.supportedIds){
                         if(stop!=null)break
-                        if(mode in setOf(2,9)&&pid==2)continue
+                        // PID/MID/InfoType xx20, xx40, ... are support-page
+                        // continuations, not physical data members. Sending
+                        // them here would duplicate the page request in the
+                        // next iteration and make ECU-local evidence ambiguous.
+                        if(pid%32==0 || (mode in setOf(2,9)&&pid==2))continue
                         read(if(mode==2)byteArrayOf(2,pid.toByte(),0)else byteArrayOf(mode.toByte(),pid.toByte()))
                     }
                     if(stop!=null)break

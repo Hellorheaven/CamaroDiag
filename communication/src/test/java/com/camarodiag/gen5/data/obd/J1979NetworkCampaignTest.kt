@@ -68,6 +68,52 @@ class J1979NetworkCampaignTest {
             assertTrue(ecu.mode09Availability.supportedInfoTypes.containsAll(listOf(2,4)))
         }
     }
+    @Test fun continuationPagesAreReadExactlyOnceAndNotAsData()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        val sent=mutableListOf<String>()
+        val result=J1979NetworkCampaign.run(scoped,{
+            reply("7E8 06 41 00 08 00 00 00 CC")
+        },{_,_->},{_,request,_->
+            val command=ElmJ1979EvapTest.hex(request)
+            sent+=command
+            val response=when(command) {
+                "0100"->bytes("410008000001") // PID 05 and page 20
+                "0105"->bytes("410564")
+                "0120"->bytes("412000000000")
+                "0902"->bytes("490201")+vin.toByteArray()
+                "03"->bytes("4300")
+                "07"->bytes("4700")
+                "0A"->bytes("4A00")
+                "020200"->bytes("4202000000")
+                "0600"->bytes("460080000001") // MID 01 and continuation 20
+                "0601"->bytes("460101240064000000C8")
+                "0620"->bytes("462080000000") // MID 21
+                "0621"->bytes("462180240064000000C8")
+                "0800"->bytes("480000000000")
+                "0900"->bytes("490050000001") // InfoTypes 02,04 and page 20
+                "0904"->bytes("490401")+
+                    "CALID-123".padEnd(16,'\u0000').toByteArray()
+                "0920"->bytes("492000000000")
+                else->error("Unrelated or duplicate physical request: $command")
+            }
+            J1979LiveRecorder.Reply(response,ElmJ1979EvapTest.hex(response))
+        },{})
+        assertTrue(result.completed)
+        assertEquals(1,sent.count { it=="0120" })
+        assertEquals(1,sent.count { it=="0620" })
+        assertEquals(1,sent.count { it=="0920" })
+        assertEquals(1,sent.count { it=="0621" })
+        assertEquals(1,sent.count { it=="0904" })
+        val ecu=result.ecus.single()
+        assertEquals("COMPLETE",ecu.mode09Availability.status)
+        assertEquals(listOf(2,4,32),ecu.mode09Availability.supportedInfoTypes)
+        val monitors=ecu.inventories.single { it.mode==6 }
+        assertEquals("COMPLETE",monitors.status)
+        assertEquals(listOf(1,32,33),monitors.advertised)
+        assertEquals(2,monitors.pages)
+        assertEquals(2,ecu.steps.count { it.requestHex=="0902" })
+        assertEquals(1,ecu.steps.count { it.requestHex=="0620" })
+    }
     @Test fun unverifiedSelectionDoesNotOpenAnyEcu()=runBlocking {
         val report=J1979NetworkCampaign.run(plan.copy(selectedResponseIds=listOf(0x7EA)),{reply(two)},
             {_,_->error("Must not open")},{_,_,_->error("Must not query")},{})
