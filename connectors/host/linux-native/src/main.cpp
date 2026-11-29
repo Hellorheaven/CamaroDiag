@@ -3311,7 +3311,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-live --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
         "  camarodiag-native export-cl1-live-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native verify-cl1-live-projection --capture CAPTURE.cl --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
-        "  camarodiag-native --inspect-j1979-live-portable CAPTURE.cl VIN REPORT.json\n"
+        "  camarodiag-native --inspect-j1979-mode06-availability 0600 460080000001 availability.json\n"\n        "  camarodiag-native --inspect-j1979-mode06-tests 0621 462180240064000000C82181240065000000C8 tests.json\n"\n        "  camarodiag-native --inspect-j1979-live-portable CAPTURE.cl VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-live-portable CAPTURE.cl VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-live-portable-prefix CAPTURE.cl VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-live-portable-prefix CAPTURE.cl VIN REPORT.json PROOF.json\n"
