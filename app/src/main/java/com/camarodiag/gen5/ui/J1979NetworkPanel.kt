@@ -141,6 +141,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             }
         }
     }
+    var selectedMode06Mid by remember(protocol,vehicle,epoch) {
+        mutableStateOf("")
+    }
     var chosen by remember(protocol,vehicle,epoch) { mutableStateOf(setOf<Int>()) }
     var budget by remember { mutableStateOf("180") }
     var confirmed by remember(protocol,vehicle,epoch) { mutableStateOf(false) }
@@ -215,6 +218,14 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             Text(stringResource(R.string.j1979_mode09_can_saved),fontSize=11.sp)
         if(canReportFailed)
             Text(stringResource(R.string.j1979_mode09_can_failed),fontSize=11.sp)
+        OutlinedTextField(
+            selectedMode06Mid,
+            { selectedMode06Mid=it.uppercase(Locale.ROOT).take(2) },
+            singleLine=true,
+            label={Text(stringResource(R.string.j1979_mode06_selected_mid))},
+            enabled=!state.running,
+            modifier=Modifier.fillMaxWidth()
+        )
         OutlinedTextField(budget,{budget=it.take(3);confirmed=false},singleLine=true,
             label={Text(stringResource(R.string.j1979_live_budget))},enabled=!state.running,modifier=Modifier.fillMaxWidth())
         Row(verticalAlignment=Alignment.CenterVertically){
@@ -270,6 +281,28 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     ){
                         Text(stringResource(R.string.j1979_mode09_can_export,
                             id(ecu.responseId)))
+                    }
+                }
+                if(captureContext!=null && transferable!=null) {
+                    val mid=selectedMode06Mid.toIntOrNull(16)
+                        ?.takeIf { it in 1..255 && it%32!=0 }
+                    val mode06Evidence=mid?.let { selected ->
+                        J1979Mode06CanEvidenceExport.encode(
+                            r,ecu,captureContext.adapterName,selected)
+                    }
+                    if(mode06Evidence!=null && mid!=null) {
+                        OutlinedButton(onClick={
+                            pendingCanReport=mode06Evidence.toString()+"\n"
+                            canReportSaved=false
+                            canReportFailed=false
+                            saveCanReport.launch(
+                                "CamaroDiag_Mode06_%02X_ECU_%X.json".format(
+                                    Locale.ROOT,mid,ecu.responseId))
+                        },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.j1979_mode06_can_export,
+                                "%02X".format(Locale.ROOT,mid),
+                                id(ecu.responseId)))
+                        }
                     }
                 }
                 if(captureContext!=null && transferable!=null) {

@@ -1344,5 +1344,7 @@
     <string name="j1979_mode09_data_export">Exporter données Mode 09 %1$s ECU %2$s</string>
     <string name="j1979_mode09_data_value">Mode 09 %1$s : %2$s (observation seulement)</string>
     <string name="j1979_mode09_data_review_consistent">Mode 09 %1$s ECU %2$s : preuve hors ligne cohérente</string>
+    <string name="j1979_mode06_selected_mid">MID du moniteur Mode 06 (2 chiffres hexadécimaux, annoncé par l’ECU)</string>
+    <string name="j1979_mode06_can_export">Exporter Mode 06 MID %1$s du calculateur %2$s</string>
     <string name="j1979_mode06_review_consistent">Mode 06 MID %1$s : %2$d résultats, ECU %3$s — rejeu hors ligne cohérent</string>
 </resources>

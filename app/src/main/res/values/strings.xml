@@ -1341,5 +1341,7 @@
     <string name="j1979_mode09_data_export">Export Mode 09 %1$s ECU %2$s data</string>
     <string name="j1979_mode09_data_value">Mode 09 %1$s: %2$s (observed only)</string>
     <string name="j1979_mode09_data_review_consistent">Mode 09 %1$s ECU %2$s data: offline proof consistent</string>
+    <string name="j1979_mode06_selected_mid">Mode 06 monitor MID (2 hexadecimal digits, advertised by ECU)</string>
+    <string name="j1979_mode06_can_export">Export Mode 06 MID %1$s for ECU %2$s</string>
     <string name="j1979_mode06_review_consistent">Mode 06 MID %1$s: %2$d records, ECU %3$s — offline replay consistent</string>
 </resources>
