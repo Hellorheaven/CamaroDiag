@@ -101,10 +101,14 @@ internal object J1979NetworkCampaign {
     internal data class DiscoveryReply(val raw: String,val protocolResponse: String)
     private fun hex(bytes: ByteArray)=ElmJ1979EvapTest.hex(bytes)
     private fun u(value: Byte)=value.toInt() and 255
-    private fun fixedProtocol(raw: String): Int? = raw.takeIf { it.length<=MAX_PROTOCOL_TEXT }
-        ?.replace('>','\n')?.lineSequence()
-        .map { it.trim().uppercase(Locale.ROOT) }.filter { it.isNotEmpty() && it!="ATDPN" }
-        .toList().singleOrNull()?.takeIf { it.matches(Regex("[6-9]")) }?.toInt()
+    private fun fixedProtocol(raw: String): Int? {
+        if(raw.length>MAX_PROTOCOL_TEXT)return null
+        return raw.replace('>','\n').lineSequence()
+            .map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.isNotEmpty() && it!="ATDPN" }
+            .toList().singleOrNull()
+            ?.takeIf { it.matches(Regex("[6-9]")) }?.toInt()
+    }
 
     private fun target(plan:J1979NetworkPlan,responseId:Int)=J1979LiveTarget(plan.protocol,responseId,plan.vin)
 
