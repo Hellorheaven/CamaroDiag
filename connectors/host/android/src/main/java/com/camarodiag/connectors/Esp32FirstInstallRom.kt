@@ -1,0 +1,124 @@
+package com.camarodiag.connectors
+
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.security.interfaces.RSAPublicKey
+
+/** ROM first installation, restricted to a verified blank ESP32-S3 profile.
+ * No generic write-address API, RAM stub, eFuse access, or ECU transport. */
+object Esp32FirstInstallRom {
+    private const val BLOCK=1024
+    interface QualifiedRomLink:Esp32S3RomProbe.UsbRomLink {
+        fun inspection():Esp32FirstInstallPolicy.Device
+        fun current():Boolean
+        fun rebootAndVerify(timeoutMs:Int):ConnectorFirmwareUpdate.Identity
+    }
+    private fun requireIo(ok:Boolean,why:String){if(!ok)throw IOException(why)}
+    private fun words(vararg n:Int)=ByteBuffer.allocate(n.size*4).order(ByteOrder.LITTLE_ENDIAN)
+        .apply {n.forEach{putInt(it)}}.array()
+    private fun encode(op:Int,data:ByteArray,checksum:Int):ByteArray{
+        requireIo(op in setOf(8,0x14,0x0d,0x0b,0x13,2,3,4)&&data.size<=16+BLOCK,"Invalid ROM command")
+        val raw=ByteBuffer.allocate(8+data.size).order(ByteOrder.LITTLE_ENDIAN).put(0.toByte())
+            .put(op.toByte()).putShort(data.size.toShort()).putInt(checksum).put(data).array()
+        val out=ArrayList<Byte>(raw.size+2)
+        out.add(0xc0.toByte())
+        for(b in raw)when(b.toInt() and 255){
+            0xc0->{out.add(0xdb.toByte());out.add(0xdc.toByte())}
+            0xdb->{out.add(0xdb.toByte());out.add(0xdd.toByte())}
+            else->out.add(b)
+        }
+        out.add(0xc0.toByte());return out.toByteArray()
+    }
+    private class Protocol(val link:QualifiedRomLink,val check:()->Unit){
+        private val decoder=Esp32S3RomProbe.Decoder()
+        fun command(op:Int,data:ByteArray,expected:Int,timeoutMs:Int,checksum:Int=0,skipSync:Boolean=false):ByteArray{
+            check();link.write(encode(op,data,checksum),1000)
+            val deadline=System.nanoTime()+timeoutMs*1_000_000L
+            repeat(if(skipSync)8 else 1){
+                var packet:ByteArray?=null
+                while(packet==null){
+                    check()
+                    val remaining=(deadline-System.nanoTime())/1_000_000
+                    requireIo(remaining>0,"ROM timeout")
+                    packet=decoder.feed(link.readByte(minOf(remaining,1000).toInt()))
+                }
+                if(skipSync&&packet.size>1&&packet[1]==8.toByte())Esp32S3RomProbe.response(packet,8,0)
+                else {
+                    val b=Esp32S3RomProbe.response(packet,op,expected)
+                    check();return b
+                }
+            }
+            throw IOException("ROM command response missing")
+        }
+        fun identify():Esp32S3RomProbe.SecurityInfo{
+            val sync=ByteArray(36){0x55}.apply{this[0]=7;this[1]=7;this[2]=0x12;this[3]=0x20}
+            command(8,sync,0,3000)
+            val b=ByteBuffer.wrap(command(0x14,ByteArray(0),20,3000,skipSync=true)).order(ByteOrder.LITTLE_ENDIAN)
+            val info=Esp32S3RomProbe.SecurityInfo(b.int.toLong() and 0xffffffffL,b.get().toInt() and 255,
+                List(7){b.get().toInt() and 255},b.int.toLong() and 0xffffffffL,b.int.toLong() and 0xffffffffL)
+            requireIo(info.chipId==9L,"Unexpected ROM chip");return info
+        }
+        fun attach(capacity:Int){
+            command(0x0d,words(0,0),0,3000)
+            command(0x0b,words(0,capacity,65536,4096,256,0xffff),0,3000)
+        }
+        fun md5(address:Int,size:Int):String{
+            val hash=command(0x13,words(address,size,0,0),32,120000).toString(Charsets.US_ASCII)
+            requireIo(hash.matches(Regex("[0-9a-fA-F]{32}")),"Invalid ROM readback hash")
+            return hash.lowercase(java.util.Locale.ROOT)
+        }
+        fun segment(s:Esp32FirstInstallPolicy.Segment,progress:(Int)->Unit){
+            val size=s.data.size;val count=(size+BLOCK-1)/BLOCK
+            command(2,words(count*BLOCK,count,BLOCK,s.address,0),0,120000)
+            repeat(count){seq->
+                val off=seq*BLOCK;val n=minOf(BLOCK,size-off)
+                val payload=ByteArray(16+BLOCK){0xff.toByte()}
+                words(BLOCK,seq,0,0).copyInto(payload)
+                s.data.copyInto(payload,16,off,off+n)
+                var checksum=0xef
+                for(i in 16 until payload.size)checksum=checksum xor (payload[i].toInt() and 255)
+                command(3,payload,0,10000,checksum);progress(n)
+            }
+        }
+        fun finish(){command(4,words(1),0,3000)}
+    }
+    private fun hex(b:ByteArray)=b.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
+    private fun md5(data:ByteArray)=hex(MessageDigest.getInstance("MD5").digest(data))
+    private fun blank(size:Int):String{
+        val hash=MessageDigest.getInstance("MD5")
+        val bytes=ByteArray(4096){0xff.toByte()};var left=size
+        while(left>0){val n=minOf(left,bytes.size);hash.update(bytes,0,n);left-=n}
+        return hex(hash.digest())
+    }
+    fun install(link:QualifiedRomLink,permit:Esp32FirstInstallPolicy.Permit,signature:ByteArray,
+        publisher:RSAPublicKey,now:()->Long,owner:()->Boolean,consumeNonce:(ByteArray)->Boolean,
+        confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity=link.use{
+        val d=link.inspection()
+        val verified=Esp32FirstInstallPolicy.verify(permit,signature,publisher,d,now(),owner)
+        val check={
+            requireIo(now() in permit.issued until permit.expires&&owner()&&link.current(),"Owner or USB admission lost")
+        }
+        val protocol=Protocol(link,check)
+        val info=protocol.identify()
+        requireIo(info.ecoVersion==d.revision.toLong()&&info.flashCryptCount==0&&info.flags==0L,"Unsupported blank ROM security profile")
+        protocol.attach(d.flashBytes)
+        requireIo(protocol.md5(0,d.flashBytes)==blank(d.flashBytes),"Flash is not blank")
+        requireIo(confirm(),"First install cancelled")
+        val segments=verified.consume(now(),owner,{link.inspection()},consumeNonce)
+        val digest=MessageDigest.getInstance("SHA-256").digest(segments[3].data)
+        val total=segments.sumOf{it.data.size};var done=0
+        for(index in listOf(1,2,3,0)){
+            check()
+            val segment=segments[index]
+            protocol.segment(segment){n->done+=n;progress(done,total)}
+            requireIo(protocol.md5(segment.address,segment.data.size)==md5(segment.data),"ROM readback mismatch")
+        }
+        protocol.finish();check()
+        val fresh=link.rebootAndVerify(60000)
+        requireIo(fresh.board.contentEquals(d.board)&&fresh.version==permit.version&&MessageDigest.isEqual(fresh.digest,digest),
+            "First-install post-reboot identity mismatch")
+        fresh
+    }
+}

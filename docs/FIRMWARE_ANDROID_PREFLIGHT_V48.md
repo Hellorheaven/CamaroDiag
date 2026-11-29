@@ -70,3 +70,7 @@ Contrat CDFI1MAN distinct de CDU/1 : identité et nonce USB, chip-id, révision,
 ### Transaction ROM de premier flash Linux
 
 Le moteur C++20 limite les commandes au chargeur ROM ESP32-S3 et exige une session USB qualifiée, le propriétaire courant, la signature CDFI1MAN, un consentement et un nonce consommé durablement. Il vérifie l'état vierge du flash par MD5 ROM sur toute sa capacité déclarée, transfère les quatre régions par blocs avec ACK et vérifie leur MD5 relu (intégrité de transport, pas authenticité). Il programme le bootloader en dernier, ne relance pas automatiquement une opération interrompue et exige la nouvelle identité authentifiée après redémarrage. Le moteur n'est pas encore raccordé à un périphérique USB réel ou une commande GUI/CLI ; le profil de carte, la preuve matérielle, le signataire et le stockage durable de nonce doivent être qualifiés avant activation. Aucun eFuse, stub RAM ou accès ECU.
+
+### Transactions ROM Android et Windows
+
+Les moteurs Kotlin et C# suivent la même séquence ROM que C++20 : profil vierge strict, SPI attach/paramètres, MD5 flash vierge, confirmation et consommation durable du permis, quatre régions signées avec bootloader en dernier, ACK de chaque bloc, MD5 relu, fin et contrôle post-redémarrage. Le transport USB réel et le provisioning restent à intégrer. Le premier flash ne doit pas être proposé en production sur la seule base de ces moteurs.
