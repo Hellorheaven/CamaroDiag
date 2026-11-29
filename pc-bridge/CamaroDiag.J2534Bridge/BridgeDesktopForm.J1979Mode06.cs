@@ -18,7 +18,7 @@ internal sealed partial class BridgeDesktopForm
         await ReviewWindowsJ1979EvidenceAsync(
             "Mode06Review","Mode06ReviewSaved","Mode06ReviewFailed",
             "CamaroDiag_Mode06_OfflineReview.json",
-            bytes=>ObdJ1979Mode06PhysicalReview.Review(bytes));
+            bytes=>ObdJ1979Mode06PhysicalReview.Review(bytes),ObdJ1979Mode06Physical.MaximumReportBytes);
 
     /// <summary>
     /// One user-confirmed CAN ECU, one previously advertised monitor MID.

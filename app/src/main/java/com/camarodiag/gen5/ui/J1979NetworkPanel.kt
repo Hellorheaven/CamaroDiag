@@ -106,7 +106,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 try {
                     val bytes = withContext(Dispatchers.IO) {
                         resolver.openInputStream(source)?.use { input ->
-                            J1979Mode09BoundedInput.read(input)
+                            J1979Mode09BoundedInput.read(input,J1979Mode06PortableReview.MAX_REPORT_BYTES)
                         } ?: throw IOException("No evidence input stream")
                     }
                     val supportReview = runCatching {

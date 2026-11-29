@@ -16,6 +16,7 @@ import java.util.Locale
  * is opened; no numeric monitor comparison is a regulatory test verdict.
  */
 internal object J1979Mode06PortableReview {
+    const val MAX_REPORT_BYTES=256*1024
     const val SOURCE_SCHEMA="camarodiag-j1979-mode06-read-can-v1"
     const val INVENTORY_SCHEMA="camarodiag-j1979-mode06-availability-can-v1"
     const val INVENTORY_REVIEW_SCHEMA="camarodiag-j1979-mode06-availability-review-v1"
@@ -79,7 +80,7 @@ internal object J1979Mode06PortableReview {
     }
 
     fun review(original:ByteArray):Review {
-        require(original.size in 2..64*1024) { "Mode 06 source size limit" }
+        require(original.size in 2..MAX_REPORT_BYTES) { "Mode 06 source size limit" }
         try {
             val decoded=StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -88,6 +89,7 @@ internal object J1979Mode06PortableReview {
             J1979Mode09PortableReview.uniqueKeys(decoded)
             val root=JSONObject(decoded)
             val inventoryOnly=text(root,"schema")==INVENTORY_SCHEMA
+            require(!inventoryOnly || original.size<=64*1024)
             exactKeys(root,if(inventoryOnly) INVENTORY_FIELDS else ROOT_FIELDS)
             require(text(root,"schema") in setOf(SOURCE_SCHEMA,INVENTORY_SCHEMA) &&
                 text(root,"protocol")=="SAE-J1979" &&
@@ -177,7 +179,7 @@ internal object J1979Mode06PortableReview {
             val response=hex(root,"response_hex",20,8190)
             require(request=="06%02X".format(Locale.ROOT,mid))
             val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
-            require(observed.isNotEmpty() && observed.size<=455) {
+            require(observed.isNotEmpty() && observed.size<=454) {
                 "Mode 06 physical test records incomplete"
             }
             val records=root.get("records")

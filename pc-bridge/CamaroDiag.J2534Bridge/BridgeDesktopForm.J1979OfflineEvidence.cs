@@ -19,7 +19,7 @@ internal sealed partial class BridgeDesktopForm
     /// </summary>
     private async Task ReviewWindowsJ1979EvidenceAsync(
         string titleKey,string savedKey,string failedKey,string suggestedName,
-        Func<byte[],byte[]> reviewer)
+        Func<byte[],byte[]> reviewer,int maximumBytes=64*1024)
     {
         if(busy||functionalCancellation is not null||IsDisposed||Disposing)
             return;
@@ -45,8 +45,11 @@ internal sealed partial class BridgeDesktopForm
         try
         {
             var report=await Task.Run(()=>{
-                var bytes=ObdJ1979BoundedEvidenceFile.Read(original,64*1024);
-                return reviewer(bytes);
+                var bytes=ObdJ1979BoundedEvidenceFile.Read(original,maximumBytes);
+                var result=reviewer(bytes);
+                if(!bytes.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(original,maximumBytes)))
+                    throw new InvalidDataException("Evidence changed during review.");
+                return result;
             });
             if(IsDisposed||Disposing)return;
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination,report);

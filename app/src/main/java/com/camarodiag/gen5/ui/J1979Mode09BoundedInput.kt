@@ -7,13 +7,14 @@ import java.io.InputStream
 /**
  * Bounded byte-for-byte SAF evidence import. ContentResolver streams are
  * untrusted providers: repeated zero-byte reads must not hang the UI forever,
- * and evidence larger than 64 KiB must never be buffered or verified.
+ * and each caller chooses a bounded report size (64 KiB by default).
  */
 internal object J1979Mode09BoundedInput {
     private const val MAX_BYTES = 64 * 1024
     private const val MAX_EMPTY_READS = 8
 
-    fun read(source: InputStream): ByteArray {
+    fun read(source: InputStream, maximumBytes:Int=MAX_BYTES): ByteArray {
+        require(maximumBytes in 2..J1979Mode06PortableReview.MAX_REPORT_BYTES)
         val result = ByteArrayOutputStream()
         val buffer = ByteArray(4096)
         var emptyReads = 0
@@ -26,8 +27,8 @@ internal object J1979Mode09BoundedInput {
                 continue
             }
             emptyReads = 0
-            if (length > MAX_BYTES - result.size())
-                throw IOException("Mode 09 evidence exceeds the 64 KiB bound")
+            if (length > maximumBytes - result.size())
+                throw IOException("Evidence exceeds the configured byte bound")
             result.write(buffer, 0, length)
         }
         if (result.size() < 2)

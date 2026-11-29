@@ -25,6 +25,16 @@ class J1979Mode09BoundedInputTest {
                 byteArrayOf(0x7B, 0x7D))))
     }
 
+    @Test fun mode06ExpandedEvidenceHasExplicitLargerBound() {
+        val max=J1979Mode06PortableReview.MAX_REPORT_BYTES
+        val raw=ByteArray(max){(it%256).toByte()}
+        assertArrayEquals(raw,J1979Mode09BoundedInput.read(ByteArrayInputStream(raw),max))
+        try{
+            J1979Mode09BoundedInput.read(ByteArrayInputStream(ByteArray(max+1)),max)
+            fail("Expanded evidence overflow accepted")
+        }catch(_:IOException){}
+    }
+
     @Test fun rejectsOversizedAndIncompleteDocuments() {
         rejected(ByteArrayInputStream(ByteArray(64 * 1024 + 1)))
         rejected(ByteArrayInputStream(ByteArray(1)))

@@ -66,6 +66,20 @@ class J1979Mode06PortableReviewTest {
         assertFalse(output.getBoolean("authenticity_verified"))
         assertTrue(output.isNull("monitor_verdict"))
     }
+    @Test fun replaysFullSizePhysicalMonitorPayload() {
+        val evidence=physical()
+        val prototype=evidence.getJSONArray("records").getJSONObject(0).toString()
+        val rows=JSONArray()
+        val raw=StringBuilder("46")
+        repeat(454){i->
+            val tid=i%256
+            raw.append("21%02X240064000000C8".format(java.util.Locale.ROOT,tid))
+            rows.put(JSONObject(prototype).put("record_index",i).put("test_id",tid))
+        }
+        evidence.put("response_hex",raw.toString()).put("records",rows)
+        assertTrue(evidence.toString().toByteArray().size>64*1024)
+        assertEquals(454,read(evidence).recordCount)
+    }
     @Test fun replaysInventoryWithoutSelectedMonitor() {
         val evidence=physical().apply {
             put("schema",J1979Mode06PortableReview.INVENTORY_SCHEMA)
@@ -132,7 +146,7 @@ class J1979Mode06PortableReviewTest {
         }catch(_:IllegalArgumentException){}
         for(payload in listOf((original+" {}").toByteArray(Charsets.UTF_8),
             byteArrayOf(0x7B,0x22,0xFF.toByte()),
-            ByteArray(64*1024+1))) {
+            ByteArray(J1979Mode06PortableReview.MAX_REPORT_BYTES+1))) {
             try{J1979Mode06PortableReview.review(payload);fail("Invalid source accepted")}
             catch(_:IllegalArgumentException){}
         }

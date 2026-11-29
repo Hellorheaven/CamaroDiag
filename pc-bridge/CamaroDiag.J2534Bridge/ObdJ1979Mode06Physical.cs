@@ -15,6 +15,7 @@ internal static class ObdJ1979Mode06Physical
     internal const string Command = "--j1979-mode06-read";
     internal const string DiscoverCommand = "--j1979-mode06-discover";
     internal const string InventorySchema = "camarodiag-j1979-mode06-availability-can-v1";
+    internal const int MaximumReportBytes = 256*1024;
     internal const string Schema = "camarodiag-j1979-mode06-read-can-v1";
     internal sealed record Options(
         StandardProtocolCli.J1979Mode09DiscoveryOptions Discovery, byte Mid);
@@ -207,7 +208,7 @@ internal static class ObdJ1979Mode06Physical
            capture.RequestHex!=Convert.ToHexString(tx) ||
            capture.ResponseHex!=Convert.ToHexString(rx) ||
            records.Count!=capture.Tests.Count ||
-           !records.SequenceEqual(capture.Tests) || records.Count is <1 or >455)
+           !records.SequenceEqual(capture.Tests) || records.Count is <1 or >454)
             throw new InvalidDataException("Mode 06 raw tests do not match decoded records.");
         var report=new {
             schema=Schema,protocol="SAE-J1979",transport="ISO-15765-4-CLASSIC-CAN",
@@ -232,7 +233,7 @@ internal static class ObdJ1979Mode06Physical
             permits_programming=false,writes_executed=false
         };
         var bytes=JsonSerializer.SerializeToUtf8Bytes(report);
-        if(bytes.Length>64*1024)throw new InvalidDataException("Mode 06 evidence exceeds 64 KiB.");
+        if(bytes.Length>MaximumReportBytes)throw new InvalidDataException("Mode 06 evidence exceeds 256 KiB.");
         return bytes;
     }
 

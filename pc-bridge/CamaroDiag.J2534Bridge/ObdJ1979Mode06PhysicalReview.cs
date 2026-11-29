@@ -86,8 +86,8 @@ internal static class ObdJ1979Mode06PhysicalReview
 
     internal static byte[] Review(ReadOnlySpan<byte> source)
     {
-        if(source.Length is <2 or >64*1024)
-            throw Invalid("source evidence exceeds bounded 64 KiB");
+        if(source.Length<2||source.Length>ObdJ1979Mode06Physical.MaximumReportBytes)
+            throw Invalid("source evidence exceeds bounded 256 KiB");
         try
         {
             using var document=JsonDocument.Parse(source.ToArray(),
@@ -191,8 +191,15 @@ internal static class ObdJ1979Mode06PhysicalReview
                string.IsNullOrWhiteSpace(args[1]) ||
                string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json");
-            var bytes=ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024);
+            var bytes=ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumReportBytes);
             var result=Review(bytes);
+            using var reviewed=JsonDocument.Parse(result);
+            var expected=args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase)
+                ?"camarodiag-j1979-mode06-availability-review-v1":Schema;
+            if(reviewed.RootElement.GetProperty("schema").GetString()!=expected)
+                throw Invalid("review command does not match source report kind");
+            if(!bytes.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumReportBytes)))
+                throw Invalid("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],result);
             return 0;
         }

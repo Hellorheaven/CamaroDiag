@@ -101,13 +101,34 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
         Reject(Tamper("\"protocol\":\"SAE-J1979\"",
             "\"protocol\":\"SAE-J1979\",\"protocol\":\"SAE-J1979\""),
             "JSON duplicate-key injection is refused.");
-        Reject(new byte[64*1024+1],"oversized physical source rejected.");
+        var fullPayload=new byte[1+9*454];
+        fullPayload[0]=0x46;
+        for(int i=0;i<454;i++)
+        {
+            var offset=1+i*9;
+            rx.AsSpan(1,9).CopyTo(fullPayload.AsSpan(offset,9));
+            fullPayload[offset+1]=(byte)(i%256);
+        }
+        var large=capture with {
+            ResponseHex=Convert.ToHexString(fullPayload),
+            Tests=ObdJ1979Mode06.DecodeTests(tx,fullPayload)
+        };
+        var expanded=ObdJ1979Mode06Physical.Encode(large,scope,500000,"SIMULATED");
+        using(var largeProof=JsonDocument.Parse(ObdJ1979Mode06PhysicalReview.Review(expanded)))
+            Check(expanded.Length>64*1024 &&
+                largeProof.RootElement.GetProperty("record_count").GetInt32()==454,
+                "full ISO-TP payload replays across the larger JSON bound.");
+        Reject(new byte[ObdJ1979Mode06Physical.MaximumReportBytes+1],"oversized physical source rejected.");
         var folder=Directory.CreateTempSubdirectory("j1979-mode06-review-");
         try
         {
             var input=Path.Combine(folder.FullName,"capture.json");
             var output=Path.Combine(folder.FullName,"proof.json");
+            var wrongKind=Path.Combine(folder.FullName,"wrong.json");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input,source);
+            Check(ObdJ1979Mode06PhysicalReview.Run(
+                [ObdJ1979Mode06PhysicalReview.InventoryCommand,input,wrongKind])==2 &&
+                !File.Exists(wrongKind),"inventory CLI refuses selected-monitor evidence.");
             Check(ObdJ1979Mode06PhysicalReview.Run(
                 [ObdJ1979Mode06PhysicalReview.Command,input,output])==0 &&
                 File.Exists(output),"CLI independently reviews offline capture.");
