@@ -550,8 +550,33 @@ class Obd2FeatureEngine(
         // withHeaderlessRecords restored ATH1/ATS0 in its finally block.
         val retry = ask(command, 3500L)
         if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(retry)) return emptyList()
-        return decode(retry)
+        val decoded = decode(retry)
+        if (decoded.isNotEmpty() || command != "0904") return decoded
+        // Recover only independently complete physical calibration records.
+        // Never splice a truncated ECU stream onto another ECU's response.
+        val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(retry) ?: return emptyList()
+        val recovered = mutableListOf<String>()
+        val incomplete = mutableListOf<String>()
+        for ((address, records) in groups) {
+            if (records == null) {
+                incomplete += address
+                continue
+            }
+            val values = decode(groupsResponse(records))
+            if (values.isEmpty()) incomplete += address else recovered += values
+        }
+        if (incomplete.isNotEmpty())
+            log += "Mode 09 PID 04: partial physical calibration response; unresolved ECU(s): " +
+                incomplete.joinToString(", ")
+        return recovered
     }
+
+    // Encode independently reassembled messages for the existing strict
+    // count/width/ASCII decoder; this does not modify the original raw log.
+    private fun groupsResponse(records: List<ObdNumberedIdentityFrames.AddressedRecord>): String =
+        records.joinToString("\n") { record ->
+            record.bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+        }
 
     suspend fun readCalibrationIds(): List<String> =
         readIdentityField("0904") { decodeAsciiRecords(it, 0x49, 0x04, 16) }
@@ -1104,7 +1129,15 @@ class Obd2FeatureEngine(
         if (ObdJ1979Status.width(pid) != null) return categorical
 
         val decoded: Pair<String, Pair<Double, String>> = when (pid) {
-            0x01 -> return emptyList() // Monitor status is displayed in the dedicated readiness card.
+            0x01 -> {
+                if (data.size != 4) return emptyList()
+                // Keep the dedicated readiness card, but expose the two
+                // unambiguous fields in live evidence as well.
+                return listOf(
+                    ObdValue(pid, "MIL", if (a and 0x80 != 0) "ON" else "OFF", "", data),
+                    ObdValue(pid, "DTC count", (a and 0x7F).toString(), "count", data)
+                )
+            }
             0x03 -> return raw("Fuel system status")
             0x04 -> "Calculated engine load" to (percent(a) to "%")
             0x05 -> "Coolant temperature" to ((a - 40).toDouble() to "°C")

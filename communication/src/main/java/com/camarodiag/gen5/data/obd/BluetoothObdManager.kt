@@ -1518,7 +1518,7 @@ class BluetoothObdManager(context: Context) {
                 }
                 check(CanMonitorCompletionPolicy.accepted(monitorResponse) &&
                     !monitorErrors.hasFailureAtEnd()) {
-                    "The connected adapter failed or rejected the CAN monitor command."
+                    "The connected adapter failed or rejected CAN monitor command: $monitorCommand"
                 }
             } finally {
                 // ELM/STN monitor mode has no normal prompt; ESC returns the adapter

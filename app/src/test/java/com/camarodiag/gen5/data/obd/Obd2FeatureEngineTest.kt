@@ -10,6 +10,54 @@ import org.junit.Test
 class Obd2FeatureEngineTest {
 
     @Test
+    fun machEPartialCalibrationKeepsOnlyCompletePhysicalResponders() = runBlocking {
+        val physical = """
+            7EE1023490402504847
+            7EA10134904014C4A39
+            7EF10234904024D4848
+            7EC10134904014E4A39
+            7EE2153392D30424139
+            7EF2153312D39333330
+            7EA21382D3134463437
+            7EC21382D3134433139
+            7EA22372D48430000
+            7EE220000000000003F
+            7EC22372D41500000
+            7EF220000000000003F
+            7EF233F3F3F3F3F3F3F
+            7EE233F3F3F3F3F3F3F
+            7EF243F3F3F3F3F3F3F
+            7EE243F3F3F3F3F3F3F
+        """.trimIndent()
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0904" -> if (++reads == 1) "013\n0:4904014C4A39" else physical
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("LJ98-14F477-HC", "NJ98-14C197-AP"), engine.readCalibrationIds())
+        assertEquals(2, reads)
+        assertTrue(engine.rawExchangeLog().any {
+            it.contains("partial physical calibration response") &&
+                it.contains("7EE") && it.contains("7EF")
+        })
+    }
+
+    @Test
+    fun pid01ExposesMilAndCountWithoutCombiningResponders() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0101") "7E806410182278000\n7EC06410100040000" else "NO DATA"
+        })
+        val values = engine.readLiveData(setOf(1))
+        assertEquals("ON", values.single { it.responder == "7E8" && it.name == "MIL" }.value)
+        assertEquals("2", values.single { it.responder == "7E8" && it.name == "DTC count" }.value)
+        assertEquals("OFF", values.single { it.responder == "7EC" && it.name == "MIL" }.value)
+        assertEquals("0", values.single { it.responder == "7EC" && it.name == "DTC count" }.value)
+    }
+
+
+    @Test
     fun physicalScanNeverIssuesElmOrFunctionalDiscoveryCommands() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

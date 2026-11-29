@@ -26,6 +26,20 @@ internal object ObdNumberedIdentityFrames {
      * Interleaved CFs are never paired using their arrival order alone. */
     data class AddressedRecord(val responder: String, val bytes: List<Int>)
 
+    /** Keep independent physical responders separate when a functional
+     * calibration read is incomplete. Null means that responder is invalid;
+     * unaddressed or unrecognized lines still invalidate the entire recovery. */
+    fun parsePhysicalByResponder(response: String): Map<String, List<AddressedRecord>?>? {
+        val groups = linkedMapOf<String, MutableList<String>>()
+        for (line in physicalLines(response)) {
+            if (line in setOf("SEARCHING...", "0904")) continue
+            val match = canHeader.find(line) ?: return null
+            groups.getOrPut(match.groupValues[1]) { mutableListOf() }.add(line)
+        }
+        if (groups.isEmpty()) return null
+        return groups.mapValues { (_, lines) -> parseAddressedPhysical(lines.joinToString("\n")) }
+    }
+
     fun parsePhysical(response: String): List<List<Int>>? =
         parseAddressedPhysical(response)?.map { it.bytes }
 
