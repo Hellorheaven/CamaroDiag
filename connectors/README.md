@@ -6,13 +6,13 @@ Sous-projet logiciel de **[CamaroDiag](https://github.com/Hellorheaven/CamaroDia
 
 ## Migration native en cours (27/11/2026)
 
-L'architecture cible est désormais **Android Kotlin, Windows C#, Linux ARM/x64 C
-et firmware ESP32-S3 C** (C++ conservé uniquement en attendant remplacement
+L'architecture cible est désormais **Android Kotlin, Windows C#, Linux ARM/x64 C++20
+et firmware ESP32-S3 natif (C++ moderne privilégié)** (C++ conservé uniquement en attendant remplacement
 sûr des composants existants). Le répertoire `host/linux-native` contient une
-première implémentation C du protocole SAE J1979 Mode 02 CF/1, incluant
+implémentation C++20 encore partielle du protocole SAE J1979 Mode 02 CF/1, incluant
 lecture de captures, contrôle des reçus, authentification CU/2, acquisition USB
 CDC avec confirmation locale et préparation d'un paquet Debian. Les nouvelles
-preuves C utilisent des schémas distincts tant que l'interopérabilité des
+preuves natives utilisent des schémas distincts tant que l'interopérabilité des
 rapports entre plateformes n'est pas rapprochée.
 
 **Ce portage est partiel et non validé au gate final.** Les fonctions historiques
@@ -318,3 +318,29 @@ La suite est fournie dans l'ordre par l'opérateur. Un état terminal ne prouve 
 ### Relecture des campagnes CAN réseau / CAN network evidence replay
 
 `camarodiag-offline verify-network --report network.json --output inspected.json` relit hors ligne la découverte, les sélections de calculateurs et les recettes physiques des trois hôtes. `--vin` vérifie la contrainte déclarée. Une campagne interrompue peut être cohérente sans être complète. Les trames, mesures et listes de défauts sont revalidées ; aucune preuve de couverture complète ou de provenance matérielle. / Replay only, not a hardware qualification or an ECU authorization.
+
+
+### Mode 09 SAE J1979 natif C++20 — lecture et rejeu (Linux)
+
+Depuis un terminal local avec un adaptateur SocketCAN externe déjà configuré,
+l'opérateur confirme explicitement le canal physique et la paire ECU
+11 ou 29 bits. `--j1979-mode09-socketcan` relève exclusivement les pages de
+disponibilité. `--j1979-mode09-read` va plus loin : après contrôle de ces
+pages pour **le même calculateur**, une seule demande sélectionnée (`02`
+VIN, `04` CALID, `06` CVN ou `0A` nom ECU) est envoyée. Le budget de
+temps couvre toutes les demandes ; une annulation n'entraîne pas de relance.
+
+On Linux, the same read-only workflow requires interactive operator consent,
+an explicit SocketCAN interface and physical ECU pair. It never attempts
+a mutation or attributes raw evidence to an authenticated vehicle.
+
+```text
+camarodiag-native --j1979-mode09-socketcan --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json new-support.json --confirm-physical-channel
+camarodiag-native --j1979-mode09-read --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json new-cvn.json --confirm-physical-channel
+camarodiag-native --inspect-j1979-mode09-data 0906 49060101234567 new-offline.json
+```
+
+Les identifiants et le CVN sont fictifs. Le `--baud` indique le débit
+**déclaré**, sans mesurer ni reconfigurer le bitrate de l'interface Linux.
+Les JSON distinguent les octets réellement observés d'une preuve d'identité
+ou de réussite de qualification physique, qui reste à réaliser.

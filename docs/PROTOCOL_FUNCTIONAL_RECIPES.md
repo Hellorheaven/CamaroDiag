@@ -513,3 +513,31 @@ La vérification recalculée du masque de disponibilité est distincte d'un
 test fonctionnel complet d'un capteur, d'une qualification réelle ou de
 toute permission d'écriture ECU. Une trame gelée du Mode 02 doit garder son
 numéro dans la requête, l'écho du calculateur et le rapport.
+
+
+### SAE J1979 — Mode 09, preuves de données ECU Windows/Linux (nouvelle tranche)
+
+En mode hors ligne (sans adaptateur), Windows et Linux peuvent désormais
+interpréter les octets applicatifs ISO-TP déjà réassemblés : `09 02` / VIN,
+`09 04` / CALID, `09 06` / CVN et `09 0A` / nom de calculateur. Chaque
+décodeur valide le service `49`, l'InfoType demandé, les compteurs, tailles,
+padding ASCII et caractère VIN ; l'export JSON commun distingue explicitement
+`source=OFFLINE_RAW_APPLICATION_PAYLOADS` de toute preuve matérielle.
+Un identifiant de calibration ou un CVN ne démontre aucune authenticité OEM.
+
+Pour la lecture physique Windows J2534 et Linux SocketCAN, sélectionner
+l'adresse ECU exacte, le profil CAN classique et un fichier JSON inédit,
+puis confirmer localement l'opération lorsque demandé. L'outil redécouvre
+les pages de disponibilité `09 00/20/...` du même calculateur, exige que
+l'InfoType soit annoncé, et émet **une seule** demande 09 du type sélectionné.
+Les échanges bruts, l'ECU ciblé, le débit demandé et la preuve de disponibilité
+sont enregistrés sans déclarer la réception comme un essai réel validé.
+Cette recette est **lecture seule**, indépendante des commandes d'effacement
+Mode 04 et d'actionnement Mode 08.
+
+**Limites de clôture** : nouveaux tests écrits, non exécutés ; qualification
+J2534/SocketCAN réelle requise ultérieurement. Cette fonctionnalité ne
+couvre pas encore exhaustivement SAE J1979DA, les variantes héritées non-CAN,
+la parité totale Python vers C++20, les autres ECU ou les transports firmware.
+Ni gate de clôture ni APK signée v2.0.47 réalisés à ce stade.
+

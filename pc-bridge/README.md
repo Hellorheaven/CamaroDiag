@@ -288,3 +288,28 @@ The example CAN IDs are illustrative, not confirmed for any vehicle. The
 command requests 09 00 followed by 09 20, 09 40, etc. **only** when the ECU
 advertises the next page. It rejects mismatched replies and does not imply
 calibration-write permission, ECU compatibility, or hardware validation.
+
+
+### SAE J1979 Mode 09 — données d'identification / identification data
+
+Après découverte des pages annoncées par **un seul ECU physique**, le pont
+Windows peut lire un InfoType explicitement choisi parmi `02` (VIN),
+`04` (CALID), `06` (CVN) et `0A` (nom ECU). La lecture est refusée
+si le bit de disponibilité du calculateur ne l'annonce pas ; le délai total
+inclut découverte et réception. Le format JSON conserve les requêtes et
+réponses exactes, le contexte J2534 et les pages de disponibilité.
+
+After discovering **one selected physical ECU's** advertised pages, Windows
+may read a single explicitly selected InfoType. A response-pending NRC 78 is
+bounded without retransmission. All evidence remains unqualified until tested
+on real hardware.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json cvn-new.json
+CamaroDiag.J2534Bridge.exe --inspect-j1979-mode09-data 0906 49060101234567 cvn-offline-new.json
+```
+
+Les identifiants CAN et CVN sont des **exemples fictifs** ; un CVN ne
+constitue pas une preuve d'authenticité de calibration. L'inspection hors
+ligne n'ouvre aucun pilote. Aucun des deux parcours ne commande les Modes
+04 ou 08 ni ne valide l'identité d'un véhicule.
