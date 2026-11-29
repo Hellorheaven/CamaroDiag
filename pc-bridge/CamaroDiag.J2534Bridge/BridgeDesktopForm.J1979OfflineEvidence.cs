@@ -38,19 +38,14 @@ internal sealed partial class BridgeDesktopForm
         if(output.ShowDialog(this)!=DialogResult.OK)return;
         var original=input.FileName;
         var destination=output.FileName;
+        // Keep the offline review UI exclusive while its file snapshot and
+        // digest are computed. A second click or a live CAN workflow cannot
+        // concurrently replace the result shown to the operator.
+        busy=true;
         try
         {
             var report=await Task.Run(()=>{
-                // Source cannot silently grow, and no input outside a
-                // bounded, stable regular file is accepted by this workflow.
-                using var stream=new FileStream(original,FileMode.Open,
-                    FileAccess.Read,FileShare.Read);
-                if(stream.Length is <2 or >64*1024)
-                    throw new InvalidDataException("SAE J1979 evidence exceeds 64 KiB.");
-                var bytes=new byte[checked((int)stream.Length)];
-                stream.ReadExactly(bytes);
-                if(stream.ReadByte()!=-1)
-                    throw new InvalidDataException("Evidence size changed during reading.");
+                var bytes=ObdJ1979BoundedEvidenceFile.Read(original,64*1024);
                 return reviewer(bytes);
             });
             if(IsDisposed||Disposing)return;
@@ -65,6 +60,10 @@ internal sealed partial class BridgeDesktopForm
         {
             if(!IsDisposed&&!Disposing)
                 functionalResults.Text=J1979RecipeText(failedKey);
+        }
+        finally
+        {
+            busy=false;
         }
     }
 }
