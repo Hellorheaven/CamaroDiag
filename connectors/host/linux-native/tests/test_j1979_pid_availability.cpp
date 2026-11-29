@@ -1,0 +1,53 @@
+#include "j1979_pid_availability.hpp"
+#include "native_json.hpp"
+#include <cassert>
+#include <stdexcept>
+#include <string>
+#include <vector>
+using namespace cd::j1979::pid;
+int main(){
+    unsigned calls=0;
+    std::uint64_t clock=100;
+    bool current=true;
+    const Scope scope{0x7e0,0x7e8,500000,"SOCKETCAN_PHYSICAL_LINK","SocketCAN:can0"};
+    auto exchange=[&](std::span<const std::uint8_t> tx,std::vector<std::uint8_t>& rx,unsigned limit){
+        assert(tx.size()==3&&tx[0]==2&&tx[2]==7&&limit>0);
+        assert(tx[1]==calls*32);
+        rx={0x42,tx[1],7,0x80,0,0,static_cast<std::uint8_t>(calls==0)};
+        ++calls;++clock;return 0;
+    };
+    const auto inv=discover(exchange,[&]{return current;},[&]{return clock;},1000,2,7);
+    assert(calls==2&&inv.supported==std::vector<std::uint8_t>({1,32,33}));
+    const auto raw=encode(inv,scope);
+    const auto proof=cd::json::parse(review(raw));
+    assert(proof.at("mode").unsigned_integer()==2&&proof.at("freeze_frame").unsigned_integer()==7);
+    assert(proof.at("source_sha256").string().size()==64&&proof.at("supported_pids").array().size()==3);
+    assert(!proof.at("authenticity_verified").boolean());
+    auto reject=[](auto operation){bool failed=false;try{operation();}catch(const std::exception&){failed=true;}assert(failed);};
+    auto tamper=[&](std::string from,std::string to){
+        auto s=raw;const auto pos=s.find(from);assert(pos!=std::string::npos);s.replace(pos,from.size(),to);
+        reject([&]{(void)review(s);});
+    };
+    tamper("\"freeze_frame\":7","\"freeze_frame\":8");
+    tamper("42200780000000","42200880000000");
+    tamper("\"supported_pids\":[1,32,33]","\"supported_pids\":[1,32,34]");
+    tamper("\"physical_vehicle_verified\":false","\"physical_vehicle_verified\":true");
+    tamper("\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2025");
+    tamper("\"page_count\":2","\"page_count\":1");
+    tamper("\"page_count\":2","\"page_count\":2,\"page_count\":2");
+    tamper("42000780000001","42000780000000");
+    auto wrong=scope;wrong.adapter="SocketCAN:bad/name";reject([&]{(void)encode(inv,wrong);});
+    wrong=scope;wrong.source="ELM327_PHYSICAL_CAN_LINK";wrong.adapter="ELM327:profile=7";
+    reject([&]{(void)encode(inv,wrong);});
+    const auto tx=request(1,0xe0,0);
+    reject([&]{(void)decode(tx,std::vector<std::uint8_t>{0x41,0xe0,0,0,0,1});});
+    reject([&]{(void)request(1,0,1);});
+    reject([&]{(void)request(2,0,256);});
+    calls=0;current=true;
+    reject([&]{(void)discover([&](auto,std::vector<std::uint8_t>& rx,unsigned){rx={0x41,0,0,0,0,0};current=false;return 0;},
+        [&]{return current;},[&]{return clock;},1000,1,0);});
+    current=true;
+    reject([&]{(void)discover([&](auto,std::vector<std::uint8_t>& rx,unsigned limit){rx={0x41,0,0,0,0,0};clock+=limit;return 0;},
+        [&]{return current;},[&]{return clock;},1000,1,0);});
+    return 0;
+}

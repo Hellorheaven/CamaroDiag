@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "j1979_mode06_review.hpp"
+#include "j1979_pid_availability.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
 #include "j1979_mode09_data_review.hpp"
 #include "j1979_mode09_data.hpp"
@@ -3333,6 +3334,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-mode09-elm-read --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --info-type 06 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
         "  camarodiag-native --verify-j1979-elm-monitor-trace REPORT.json TRACE.json REVIEW.json\n"
         "  camarodiag-native --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json\n"
+        "  camarodiag-native --verify-j1979-pids-report SOURCE.json NEW_REVIEW.json\n"
         "  camarodiag-native --verify-j1979-mode09-report MODE09-CAN.json REVIEW.json\n"
         "  camarodiag-native --inspect-j1979-mode09-data 0902 4902013147314641315258585230313233343536 mode09-data.json\n"
         "  camarodiag-native --verify-j1979-mode09-data-report PHYSICAL.json NEW_REVIEW.json\n"
@@ -4348,6 +4350,7 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"--j1979-mode09-elm-read")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-elm-monitor-trace"))return cd::elmcan::monitor::verify_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode06-report"))return cd::j1979::mode06::verify_physical_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-pids-report"))return cd::j1979::pid::verify_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-report"))return cd::j1979::mode09::verify_can_report_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-data-report"))return cd::j1979::mode09::verify_physical_data_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-data"))return cd::j1979::mode09::inspect_data_cli(argc,argv);
