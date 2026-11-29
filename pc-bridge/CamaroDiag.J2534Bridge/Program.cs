@@ -37,6 +37,11 @@ internal static class Program
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
 
+        // Mode 09 bitmap inspection is offline and always wins over any driver path.
+        if (args.Contains(ObdJ1979Mode09AvailabilityCli.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979Mode09AvailabilityCli.Run(args);
+
         // Mode 06 bitmap decoding is entirely offline. A mixed driver or TX command
         // is rejected by the strict parser before J2534 provider discovery.
         if(args.Contains(ObdJ1979Mode06AvailabilityCli.Command,StringComparer.OrdinalIgnoreCase)||

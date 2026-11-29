@@ -21,6 +21,45 @@ internal static class ObdJ1979VehicleInfoSelfTests
             catch (T) { thrown = true; }
             Check(thrown, name);
         }
+        using (var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-"))
+        {
+            var output = Path.Combine(folder.FullName, "page.json");
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0920", "492080000001", output]) == 0,
+                "Mode 09 page 20 is exportable without a CAN adapter.");
+            using (var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(output)))
+            {
+                var json = document.RootElement;
+                Check(json.GetProperty("base_info_type").GetInt32() == 0x20 &&
+                    json.GetProperty("info_types").EnumerateArray().Select(x => x.GetInt32())
+                        .SequenceEqual(new[] {0x21, 0x40}) &&
+                    !json.GetProperty("ecu_identity_verified").GetBoolean() &&
+                    !json.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                    json.GetProperty("ecu_rx_can_id").ValueKind ==
+                        System.Text.Json.JsonValueKind.Null,
+                    "Offline report never invents source identity or vehicle validation.");
+            }
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0920", "492080000001", output]) == 2,
+                "Existing Mode 09 offline evidence may not be overwritten.");
+            foreach (var (request, reply) in new[] {
+                ("0920", "490080000001"), ("09E0", "49E000000001"),
+                ("0921", "492180000001"), ("092", "492080000001"),
+                ("0920", "49208000000G")
+            })
+            {
+                var destination = Path.Combine(folder.FullName, Guid.NewGuid().ToString("N") + ".json");
+                Check(ObdJ1979Mode09AvailabilityCli.Run(
+                    [ObdJ1979Mode09AvailabilityCli.Command, request, reply, destination]) == 2 &&
+                    !File.Exists(destination),
+                    "Malformed, unrelated or overflowing Mode 09 page fails before evidence creation.");
+            }
+            var mixed = Path.Combine(folder.FullName, "mixed.json");
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0900", "490080000000",
+                    mixed, "--isotp-exchange"]) == 2 && !File.Exists(mixed),
+                "Mixed offline/active commands cannot open the J2534 driver.");
+        }
         var available = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x54, 0, 0, 0x01]);
         Check(available.InfoTypes.SequenceEqual(new byte[] { 0x02, 0x04, 0x06, 0x20 }) &&
