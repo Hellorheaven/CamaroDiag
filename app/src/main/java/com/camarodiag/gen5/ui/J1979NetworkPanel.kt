@@ -35,6 +35,35 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     }
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
+    var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
+    var canReportSaved by remember(vehicle,epoch) { mutableStateOf(false) }
+    var canReportFailed by remember(vehicle,epoch) { mutableStateOf(false) }
+    val saveCanReport = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { destination ->
+        val snapshot = pendingCanReport
+        if (destination != null && snapshot != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        resolver.openOutputStream(destination, "w")?.use { stream ->
+                            stream.write(snapshot.toByteArray(Charsets.UTF_8))
+                            stream.flush()
+                        } ?: throw IOException("No Mode 09 output stream")
+                    }
+                    canReportSaved = true
+                    canReportFailed = false
+                } catch (_: IOException) {
+                    canReportSaved = false
+                    canReportFailed = true
+                } catch (_: SecurityException) {
+                    canReportSaved = false
+                    canReportFailed = true
+                }
+                pendingCanReport = null
+            }
+        }
+    }
     val writeReview = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { destination ->
@@ -138,6 +167,10 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             Text(stringResource(R.string.j1979_mode09_review_rejected),fontSize=11.sp)
         if(reviewSaved)
             Text(stringResource(R.string.j1979_mode09_review_saved),fontSize=11.sp)
+        if(canReportSaved)
+            Text(stringResource(R.string.j1979_mode09_can_saved),fontSize=11.sp)
+        if(canReportFailed)
+            Text(stringResource(R.string.j1979_mode09_can_failed),fontSize=11.sp)
         OutlinedTextField(budget,{budget=it.take(3);confirmed=false},singleLine=true,
             label={Text(stringResource(R.string.j1979_live_budget))},enabled=!state.running,modifier=Modifier.fillMaxWidth())
         Row(verticalAlignment=Alignment.CenterVertically){
@@ -171,6 +204,30 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 Text("${id(ecu.responseId)} · ${ecu.status} · ${ecu.observedVin.orEmpty()}")
                 Text(stringResource(R.string.j1979_network_steps,ecu.steps.size),fontSize=11.sp)
                 val infoTypes=ecu.mode09Availability
+                val captureContext=state.context?.takeIf { context ->
+                    context.selectedVin==vehicle.vin &&
+                    context.connectionGeneration==epoch &&
+                    state.networkPlan==r.plan
+                }
+                val transferable=captureContext?.adapterName?.let { adapter ->
+                    J1979Mode09CanEvidenceExport.encode(r,ecu,adapter)
+                }
+                if(transferable!=null){
+                    OutlinedButton(
+                        onClick={
+                            pendingCanReport=transferable.toString()+"\n"
+                            canReportSaved=false
+                            canReportFailed=false
+                            saveCanReport.launch("CamaroDiag_Mode09_ECU_%X.json".format(
+                                Locale.ROOT,ecu.responseId))
+                        },
+                        enabled=!state.running,
+                        modifier=Modifier.fillMaxWidth()
+                    ){
+                        Text(stringResource(R.string.j1979_mode09_can_export,
+                            id(ecu.responseId)))
+                    }
+                }
                 if(infoTypes.status!="NOT_TESTED"){
                     Text(stringResource(R.string.j1979_mode09_status,infoTypes.status),fontSize=11.sp)
                     infoTypes.reason?.let { Text(it,fontSize=11.sp) }

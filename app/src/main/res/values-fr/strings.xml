@@ -1338,4 +1338,7 @@
     <string name="j1979_mode09_review_scope">Contrôle des données hors ligne uniquement. Ni l’identité ECU ni le véhicule réel ne sont validés.</string>
     <string name="j1979_mode09_review_rejected">Fichier Mode 09 invalide ou incomplet. Aucun matériel contacté.</string>
     <string name="j1979_mode09_review_saved">Vérification indépendante Mode 09 enregistrée. Aucun véhicule contacté.</string>
+    <string name="j1979_mode09_can_export">Exporter preuve Mode 09 du calculateur %1$s</string>
+    <string name="j1979_mode09_can_saved">Observations du calculateur exportées. La recette sur véhicule réel reste à effectuer.</string>
+    <string name="j1979_mode09_can_failed">Le rapport Mode 09 n’a pas pu être enregistré. Le fichier précédent est inchangé.</string>
 </resources>

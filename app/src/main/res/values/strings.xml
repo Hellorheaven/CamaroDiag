@@ -1335,4 +1335,7 @@
     <string name="j1979_mode09_review_scope">Offline data check only. ECU identity and vehicle hardware have not been verified.</string>
     <string name="j1979_mode09_review_rejected">The Mode 09 file is invalid or incomplete. No device was contacted.</string>
     <string name="j1979_mode09_review_saved">Independent Mode 09 review saved. No vehicle was contacted.</string>
+    <string name="j1979_mode09_can_export">Export ECU %1$s Mode 09 proof</string>
+    <string name="j1979_mode09_can_saved">Physical ECU observations exported. Actual vehicle verification is still required.</string>
+    <string name="j1979_mode09_can_failed">Mode 09 report could not be saved. The previous file was not changed.</string>
 </resources>
