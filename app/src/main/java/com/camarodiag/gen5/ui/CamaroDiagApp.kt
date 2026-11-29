@@ -117,6 +117,23 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     SETTINGS("Settings", "Réglages", R.string.tab_settings)
 }
 
+/** Navigation grouped by task rather than the order in which features were added. */
+internal data class ActionMenuSection(val titleRes: Int, val tabs: List<DiagTab>)
+
+internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Boolean): List<ActionMenuSection> =
+    listOf(
+        ActionMenuSection(R.string.menu_group_diagnostic,
+            listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE)),
+        ActionMenuSection(R.string.menu_group_tools,
+            listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
+        ActionMenuSection(R.string.menu_group_owner,
+            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS) else emptyList()),
+        ActionMenuSection(R.string.menu_group_information,
+            listOf(DiagTab.GUIDE) +
+                (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
+                listOf(DiagTab.ABOUT))
+    ).filter { it.tabs.isNotEmpty() }
+
 
 @Composable
 internal fun localizedGenerationName(generation: CamaroGeneration): String =
@@ -552,18 +569,16 @@ fun CamaroDiagApp(
                     expanded = moreExpanded,
                     onDismissRequest = { moreExpanded = false }
                 ) {
-                    (listOf(DiagTab.MODULES) +
-                        (if (LicenseRolloutConfig.ENABLED) listOf(DiagTab.LICENSE) else emptyList()) +
-                        (if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS) else emptyList()) +
-                        listOf(
-                        DiagTab.MILEAGE,
-                        DiagTab.CAN_SNIFFER,
-                        DiagTab.CALIBRATION,
-                        DiagTab.OBD_SCAN,
-                        DiagTab.GUIDE,
-                        DiagTab.CONTROL,
-                        DiagTab.ABOUT
-                    )).forEach { tab ->
+                    actionMenuSections(ownerTestsAllowed, LicenseRolloutConfig.ENABLED)
+                        .forEachIndexed { index, section ->
+                            if (index > 0) HorizontalDivider(color = TextMuted.copy(alpha = 0.25f))
+                            Text(
+                                stringResource(section.titleRes),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted
+                            )
+                            section.tabs.forEach { tab ->
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -581,7 +596,8 @@ fun CamaroDiagApp(
                                 moreExpanded = false
                             }
                         )
-                    }
+                            }
+                        }
                 }
             }
         }
@@ -3076,53 +3092,81 @@ fun MileageScreen(
 }
 
 @Composable
+private fun GuideTopicCard(titleRes: Int, descriptionRes: Int) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(titleRes),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+            Text(
+                stringResource(descriptionRes),
+                color = TextPrimary,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
 fun HardwareGuideScreen() {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var showAdapterDetails by remember { mutableStateOf(false) }
+    val quickStart = listOf(
+        R.string.guide_vehicle_step_title to R.string.guide_vehicle_step_body,
+        R.string.guide_connect_step_title to R.string.guide_connect_step_body,
+        R.string.guide_scan_step_title to R.string.guide_scan_step_body
+    )
+    val features = listOf(
+        R.string.guide_codes_title to R.string.guide_codes_body,
+        R.string.guide_live_title to R.string.guide_live_body,
+        R.string.guide_can_title to R.string.guide_can_body,
+        R.string.guide_modules_title to R.string.guide_modules_body,
+        R.string.guide_maps_title to R.string.guide_maps_body,
+        R.string.guide_tests_title to R.string.guide_tests_body,
+        R.string.guide_updates_title to R.string.guide_updates_body
+    )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item {
-            SectionTitle(stringResource(R.string.guide_title))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_recommended_mxplus),
-                        fontWeight = FontWeight.Bold, color = OkGreen
-                    )
-                    Text(
-                        stringResource(R.string.guide_mxplus_description),
-                        fontSize = 13.sp
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.guide_title))
+                Text(stringResource(R.string.guide_intro), color = TextPrimary, fontSize = 14.sp)
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_hscan_alternative),
-                        fontWeight = FontWeight.Bold, color = CamaroAmber
-                    )
-                    Text(
-                        stringResource(R.string.guide_vlinker_description),
-                        fontSize = 13.sp
-                    )
-                }
-            }
+            Text(
+                stringResource(R.string.guide_quick_start),
+                color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
+            )
         }
+        items(quickStart) { (title, body) -> GuideTopicCard(title, body) }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_clone_limitations),
-                        fontWeight = FontWeight.Bold, color = WarnRed
-                    )
-                    Text(
-                        stringResource(R.string.guide_clone_description),
-                        fontSize = 13.sp
-                    )
-                }
+            Text(
+                stringResource(R.string.guide_choose_task),
+                color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
+            )
+        }
+        items(features) { (title, body) -> GuideTopicCard(title, body) }
+        item {
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showAdapterDetails = !showAdapterDetails }
+            ) {
+                Text(stringResource(if (showAdapterDetails) R.string.guide_hide_adapters else R.string.guide_show_adapters))
             }
         }
+        if (showAdapterDetails) {
+            item { GuideTopicCard(R.string.guide_adapter_basic_title, R.string.guide_adapter_basic_body) }
+            item { GuideTopicCard(R.string.guide_adapter_advanced_title, R.string.guide_adapter_advanced_body) }
+        }
+        item { GuideTopicCard(R.string.guide_safety_title, R.string.guide_safety_body) }
     }
 }
 

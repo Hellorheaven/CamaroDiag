@@ -1,0 +1,51 @@
+package com.camarodiag.gen5.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+class ActionMenuGuideTest {
+    @Test fun ownerMenuIsOrderedAndEndsWithLicenseAndAbout() {
+        val sections = actionMenuSections(ownerTestsAllowed = true, licenseEnabled = true)
+        val tabs = sections.flatMap { it.tabs }
+        assertEquals(4, sections.size)
+        assertEquals(tabs.size, tabs.toSet().size)
+        assertEquals(
+            listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
+                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
+                DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS,
+                DiagTab.GUIDE, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
+    }
+
+    @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {
+        for (licenseEnabled in listOf(true, false)) {
+            val sections = actionMenuSections(ownerTestsAllowed = false, licenseEnabled = licenseEnabled)
+            val tabs = sections.flatMap { it.tabs }
+            assertFalse(DiagTab.FUNCTIONAL_TESTS in tabs)
+            assertFalse(DiagTab.DEBUG_DOWNLOADS in tabs)
+            assertEquals(licenseEnabled, DiagTab.LICENSE in tabs)
+            assertEquals(DiagTab.ABOUT, tabs.last())
+            assertEquals(DiagTab.GUIDE, tabs[tabs.size - (if (licenseEnabled) 3 else 2)])
+        }
+    }
+
+    @Test fun guideHasLocalizedTaskAndSafetyCopy() {
+        val required = listOf("guide_title", "guide_intro", "guide_vehicle_step_title",
+            "guide_scan_step_body", "guide_can_body", "guide_maps_body",
+            "guide_tests_body", "guide_updates_body", "guide_safety_body",
+            "menu_group_information")
+        for (locale in listOf("values", "values-fr")) {
+            val file = File("src/main/res/$locale/strings.xml")
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file).getElementsByTagName("string")
+            val labels = (0 until nodes.length).map { nodes.item(it) as Element }
+                .associate { it.getAttribute("name") to it.textContent }
+            assertTrue("Guide labels missing in $locale",
+                required.all { !labels[it].isNullOrBlank() })
+        }
+    }
+}
