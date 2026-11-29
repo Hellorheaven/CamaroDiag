@@ -2043,6 +2043,14 @@ fun CanSnifferScreen(
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.can_sniffer_title))
+                    Text(
+                        stringResource(if (state.isCapturing) R.string.can_capture_active
+                            else R.string.can_capture_inactive),
+                        color = if (state.isCapturing) OkGreen else TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
                     if (state.isDoIpActive) Text(stringResource(R.string.cal_doip_console_active), color = CamaroAmber, fontSize = 11.sp)
                     // Text(stringResource(R.string.can_sniffer_description), color = TextMuted, fontSize = 12.sp)
                     Text(stringResource(R.string.can_sniffer_safety), color = CamaroAmber, fontSize = 11.sp)
@@ -2108,6 +2116,62 @@ fun CanSnifferScreen(
                     } else if (!canReadObdAvailable) {
                         Text(stringResource(R.string.can_console_obd_unavailable),
                             color = TextMuted, fontSize = 11.sp)
+                    }
+                    state.message?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = TextMuted, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+        // Send and receive are primary functions on the same CAN page.
+        // Preserve the existing transmission capability and consent checks.
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.can_console_transmit_heading),
+                        color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(stringResource(R.string.can_console_transmit_tip),
+                        color = TextPrimary, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = requestInput,
+                        onValueChange = { requestInput = it.take(48) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.can_console_input_label)) },
+                        placeholder = { Text("7E0 02 01 0C  •  01 0C") }
+                    )
+                    // Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 10.sp)
+                    if (rawCanFrameInput && !canTransmitAvailable) {
+                        Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
+                    }
+                    if (unsafeRawCanInput) {
+                        Text(stringResource(R.string.can_console_unsafe_can_payload),
+                            color = WarnRed, fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = {
+                            if (RawCanFrameParser.parse(requestInput) != null) {
+                                writeConsentStep = EcuWriteConsentFlow.Step.WARNING
+                                pendingRawFrameInput =
+                                    requestInput.trim() to state.consoleContextGeneration
+                            } else {
+                                onSendRequest(requestInput)
+                            }
+                        },
+                        enabled = CanConsoleCapabilityPolicy.canSubmit(
+                            rawCanFrame = rawCanFrameInput,
+                            monitorAvailable = isAvailable && rawProfileAvailable,
+                            canTransmit = canTransmitAvailable,
+                            readObdAvailable = canReadObdAvailable,
+                            inputPresent = requestInput.isNotBlank(),
+                            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.can_sniffer_send))
+                    }
+                    if (state.isSendingRequest) {
+                        Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
                     }
                     state.message?.takeIf { it.isNotBlank() }?.let {
                         Text(it, color = TextMuted, fontSize = 11.sp)
@@ -2249,51 +2313,6 @@ fun CanSnifferScreen(
                                 )
                             }
                         }
-                    }
-                    HorizontalDivider(color = Color.DarkGray)
-                    OutlinedTextField(
-                        value = requestInput,
-                        onValueChange = { requestInput = it.take(48) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.can_console_input_label)) },
-                        placeholder = { Text("7E0 02 01 0C  •  01 0C") }
-                    )
-                    // Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 10.sp)
-                    if (rawCanFrameInput && !canTransmitAvailable) {
-                        Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
-                    }
-                    if (unsafeRawCanInput) {
-                        Text(stringResource(R.string.can_console_unsafe_can_payload),
-                            color = WarnRed, fontSize = 11.sp)
-                    }
-                    Button(
-                        onClick = {
-                            if (RawCanFrameParser.parse(requestInput) != null) {
-                                writeConsentStep = EcuWriteConsentFlow.Step.WARNING
-                                pendingRawFrameInput =
-                                    requestInput.trim() to state.consoleContextGeneration
-                            } else {
-                                onSendRequest(requestInput)
-                            }
-                        },
-                        enabled = CanConsoleCapabilityPolicy.canSubmit(
-                            rawCanFrame = rawCanFrameInput,
-                            monitorAvailable = isAvailable && rawProfileAvailable,
-                            canTransmit = canTransmitAvailable,
-                            readObdAvailable = canReadObdAvailable,
-                            inputPresent = requestInput.isNotBlank(),
-                            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.can_sniffer_send))
-                    }
-                    if (state.isSendingRequest) {
-                        Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
-                    }
-                    state.message?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = TextMuted, fontSize = 11.sp)
                     }
                 }
             }

@@ -43,6 +43,10 @@
     <string name="guide_adapter_advanced_body">Les transports STN, J2534, SW-CAN, DoIP et autres nécessitent du matériel compatible ainsi que la prise en charge logicielle correspondante. La marque de l’interface ne suffit pas à garantir une fonction sur un véhicule.</string>
     <string name="guide_safety_title">Avant toute écriture ou commande d’un calculateur</string>
     <string name="guide_safety_body">Un test global en lecture seule n’autorise aucune écriture. Vérifiez d’abord le véhicule, l’interface, l’opération et la sauvegarde. Un résultat NON TESTÉ ou non pris en charge ne doit jamais être affiché comme RÉUSSI.</string>
+    <string name="can_console_transmit_heading">Envoyer une trame CAN ou une requête OBD</string>
+    <string name="can_console_transmit_tip">Saisissez un identifiant CAN et des octets hexadécimaux, ou une requête OBD prise en charge. L’émission nécessite une interface compatible ; il peut être nécessaire d’arrêter d’abord l’écoute.</string>
+    <string name="can_capture_active">Écoute CAN en cours</string>
+    <string name="can_capture_inactive">Écoute CAN arrêtée</string>
     <string name="tab_more">Plus</string>
     <string name="tab_functional_tests">Tests fonctionnels</string>
     <string name="functional_tests_title">Tests fonctionnels — calculateurs et OBD</string>

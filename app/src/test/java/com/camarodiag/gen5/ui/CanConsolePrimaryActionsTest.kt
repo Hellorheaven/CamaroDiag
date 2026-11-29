@@ -1,0 +1,31 @@
+package com.camarodiag.gen5.ui
+
+import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Guard the separate, always-visible CAN capture and transmit controls. */
+class CanConsolePrimaryActionsTest {
+    private val source by lazy {
+        File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+            .substringAfter("fun CanSnifferScreen(").substringBefore("\n@Composable")
+    }
+
+    @Test fun captureAndSendArePrimaryActionsNotHiddenUnderExpertTools() {
+        val capture = source.indexOf("onStart(monitorCan29Bit)")
+        val send = source.indexOf("can_console_transmit_heading")
+        val history = source.indexOf("can_console_history")
+        assertTrue("Capture action must be in the foreground", capture >= 0)
+        assertTrue("Visible transmit panel must follow the capture controls", send > capture)
+        assertTrue("Historical log must not conceal CAN transmission", history > send)
+        assertEquals(1, Regex("can_console_transmit_heading").findAll(source).count())
+    }
+
+    @Test fun transmitGateAndPerFrameConsentRemain() {
+        assertTrue(source.contains("CanConsoleCapabilityPolicy.canSubmit("))
+        assertTrue(source.contains("EcuWriteConsentFlow.Step.WARNING"))
+        assertTrue(source.contains("onConfirmRawFrame("))
+        assertTrue(source.contains("onSendRequest(requestInput)"))
+    }
+}

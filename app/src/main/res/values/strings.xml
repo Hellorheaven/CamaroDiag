@@ -43,6 +43,10 @@
     <string name="guide_adapter_advanced_body">STN, J2534, SW-CAN, DoIP and other transports require compatible hardware and matching software support. Adapter branding alone never proves a vehicle function is available.</string>
     <string name="guide_safety_title">Before writing or controlling an ECU</string>
     <string name="guide_safety_body">Never use a bulk read-only test as permission for ECU writes. Confirm the vehicle, adapter, operation and backup first. Unsupported and NOT TESTED results must never be presented as PASSED.</string>
+    <string name="can_console_transmit_heading">Send a CAN frame or OBD request</string>
+    <string name="can_console_transmit_tip">Enter a CAN identifier and hex bytes, or a supported OBD request. Transmission is available only with a compatible interface; active capture may need to be stopped first.</string>
+    <string name="can_capture_active">CAN capture in progress</string>
+    <string name="can_capture_inactive">CAN capture stopped</string>
     <string name="tab_more">More</string>
     <string name="tab_functional_tests">Functional tests</string>
     <string name="functional_tests_title">Functional tests — ECUs and OBD</string>
