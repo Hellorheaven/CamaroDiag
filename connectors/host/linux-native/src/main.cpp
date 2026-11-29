@@ -1905,7 +1905,8 @@ static int legacy_live_csv_cli(int argc,char** argv,bool raw=false,bool verify=f
             const bool consistent=std::string_view(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length)==csv;
             using V=cd::json::Value;
             const auto proof=cd::json::serialize(V{V::Object{
-                {"schema",V{std::string("camarodiag-j1979-legacy-raw-csv-verification-v1")}},
+                {"schema",V{std::string(raw?"camarodiag-j1979-legacy-raw-csv-verification-v1":
+                    "camarodiag-j1979-legacy-live-csv-verification-v1")}},
                 {"consistent",V{consistent}},{"execution_completed",V{consistent&&replay.completed&&replay.identity_rechecked}},
                 {"capture_sha256",V{std::string(original.digest)}},{"csv_sha256",V{std::string(candidate.digest)}},
                 {"samples",V{cd::json::Integer{std::to_string(replay.samples.size())}}},
@@ -1914,7 +1915,7 @@ static int legacy_live_csv_cli(int argc,char** argv,bool raw=false,bool verify=f
             if(!load_regular(saved,limit,&candidate_again)||!same_input(&candidate,&candidate_again)||
                 !load_regular(capture,cd::legacy::live_max_capture,&again)||!same_input(&original,&again))
                 return error("Legacy source or CSV changed");
-            if(!atomic_create(output,proof.data(),proof.size()))return error("Legacy raw CSV proof unavailable");
+            if(!atomic_create(output,proof.data(),proof.size()))return error("Legacy CSV proof unavailable");
             return !consistent?2:replay.completed&&replay.identity_rechecked?0:7;
         }
         if(!load_regular(capture,cd::legacy::live_max_capture,&again)||!same_input(&original,&again))
@@ -3283,6 +3284,7 @@ static void usage(FILE *stream) {
         "    Scalar JSON is the portable Android/Windows contract. The enriched native projection is separate.\n"
         "  camarodiag-native export-native-live-csv --report REPORT.json --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native export-legacy-live-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --output SAMPLES.csv\n"
+        "  camarodiag-native verify-legacy-live-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --csv SAMPLES.csv --output PROOF.json\n"
         "  camarodiag-native export-legacy-live-raw-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --output RAW.csv\n"
         "  camarodiag-native verify-legacy-live-raw-csv --capture CAPTURE.llr --protocol 2 --source 10 --vin VIN --csv RAW.csv --output PROOF.json\n"
         "  camarodiag-native compare-native-live --report A.json --report B.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
@@ -4009,6 +4011,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"project-native-live"))return project_native_live_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"export-native-live-csv"))return project_native_live_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-csv"))return legacy_live_csv_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-csv"))return legacy_live_csv_cli(argc,argv,false,true);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-raw-csv"))return legacy_live_csv_cli(argc,argv,true,true);
     if(argc>=2&&(!strcmp(argv[1],"project-live-evidence")||!strcmp(argv[1],"export-live-evidence-csv")||

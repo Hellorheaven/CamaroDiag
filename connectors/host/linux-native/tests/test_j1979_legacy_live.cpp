@@ -1,4 +1,9 @@
 #include "j1979_legacy_live_wire.hpp"
+#include "j1979_legacy_live_journal.hpp"
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -68,6 +73,40 @@ struct Sim:Link{
         return trace[index++].exchange.raw;
     }
 };
+struct TemporaryJournal {
+    std::filesystem::path path;
+    TemporaryJournal(){
+        char directory[]="/tmp/camarodiag-legacy-live-XXXXXX";
+        auto result=mkdtemp(directory);assert(result);path=std::filesystem::path(result)/"live.lj";
+    }
+    ~TemporaryJournal(){std::error_code ec;std::filesystem::remove_all(path.parent_path(),ec);}
+    Data bytes()const{
+        std::ifstream file(path,std::ios::binary);assert(file);
+        return Data(std::istreambuf_iterator<char>(file),{});
+    }
+};
+void journal_round_trip(Protocol protocol,const LivePlan& plan,const Trace& trace,const std::string& csv){
+    TemporaryJournal file;
+    const auto path=file.path.string();
+    {
+        CaptureJournal journal(path.c_str(),LiveCapture{protocol,0x10,plan,{}});
+        for(const auto& row:trace)journal.append(row);
+        journal.finish();
+    }
+    const auto original=file.bytes();
+    const auto projected=project_live_journal(original,protocol,0x10,VIN);
+    assert(projected.completed&&projected.samples==2&&projected.csv==csv);
+    const auto proof=verify_live_journal_csv(projected,csv);
+    assert(proof.at("consistent").boolean()&&proof.at("execution_completed").boolean());
+    assert(!proof.at("physical_vehicle_verified").boolean());
+    auto changed=csv;
+    const auto value=changed.find("2000");
+    if(value!=std::string::npos)changed.replace(value,4,"2001");
+    else changed+="\n";
+    const auto rejected=verify_live_journal_csv(projected,changed);
+    assert(!rejected.at("consistent").boolean()&&!rejected.at("execution_completed").boolean());
+    assert(rejected.at("csv_sha256").string()!=proof.at("csv_sha256").string());
+}
 void variants(){
     for(unsigned n=1;n<=5;++n){
         auto p=static_cast<Protocol>(n);auto t=fixture(p);
@@ -88,6 +127,7 @@ void variants(){
         const auto reconstructed=inspect_live_capture(raw,p,0x10,VIN);
         assert(live_report(reconstructed)==report);
         assert(live_csv(reconstructed)==csv);
+        journal_round_trip(p,plan(),t,csv);
         rejects([&]{inspect_live_capture(raw,p,0x20,VIN);});
         rejects([&]{inspect_live_capture(raw,p,0x10,OTHER);});
         auto corrupt=raw;corrupt.back()^=1;rejects([&]{decode_live_capture(corrupt);});
@@ -96,6 +136,7 @@ void variants(){
         auto raw_result=replay_live(p,0x10,plan(true),t);
         assert(raw_result.completed&&raw_result.samples[0].status=="RAW");
         const auto raw_csv=live_csv(raw_result);
+        journal_round_trip(p,plan(true),t,raw_csv);
         assert(raw_csv.find("\"RAW\",,,\"010C\"")!=std::string::npos);
         assert(raw_csv.find("\"rpm\"")==std::string::npos);
         const std::string expected="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail\r\n"

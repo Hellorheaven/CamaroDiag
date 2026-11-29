@@ -324,8 +324,13 @@ int main(){
     assert(prepare(find("csv-legacy-raw"),legacy_raw).args.front()=="export-legacy-live-raw-csv");
     legacy_raw["csv"]=report;
     assert(prepare(find("verify-csv-legacy-raw"),legacy_raw).args.front()=="verify-legacy-live-raw-csv");
+    const auto long_csv=prepare(find("verify-csv-legacy"),legacy_raw);
+    assert(!long_csv.physical&&long_csv.confirmation.empty());
+    assert(long_csv.args.front()=="verify-legacy-live-csv");
+    assert(std::count(long_csv.args.begin(),long_csv.args.end(),"--csv")==1);
     legacy_raw["csv"]=capture;
     rejects([&]{(void)prepare(find("verify-csv-legacy-raw"),legacy_raw);});
+    rejects([&]{(void)prepare(find("verify-csv-legacy"),legacy_raw);});
     ready=prepare(find("verify-legacy-live-capture"),legacy);
     assert((ready.args==std::vector<std::string>{"--verify-j1979-legacy-live","2","10",values["vin"],capture,report,proof}));
     legacy["source"]="F1";rejects([&]{(void)prepare(find("verify-legacy-live-capture"),legacy);});
