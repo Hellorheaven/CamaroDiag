@@ -180,10 +180,7 @@ internal static class ObdJ1979Mode09EvidenceReview
                 string.IsNullOrWhiteSpace(args[1]) || string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException(
                     "Expected saved Mode 09 CAN report and a new offline review JSON path.");
-            var file = new FileInfo(args[1]);
-            if (file.Length is < 2 or > MaxEvidenceBytes)
-                throw Invalid("source exceeds the 64 KiB limit");
-            var source = File.ReadAllBytes(args[1]);
+            var source = ObdJ1979BoundedEvidenceFile.Read(args[1], MaxEvidenceBytes);
             var review = Review(source);
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2], review);
             return 0;

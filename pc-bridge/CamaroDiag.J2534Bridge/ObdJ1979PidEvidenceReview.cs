@@ -159,10 +159,7 @@ internal static class ObdJ1979PidEvidenceReview
             if(args.Length!=3 || !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(args[1]) || string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Expected source PID report and new offline review JSON destination.");
-            var original=new FileInfo(args[1]);
-            if(original.Length is <2 or >MaxBytes)
-                throw Bad("input file size");
-            var source=File.ReadAllBytes(args[1]);
+            var source=ObdJ1979BoundedEvidenceFile.Read(args[1],MaxBytes);
             var proof=Review(source);
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],proof);
             return 0;

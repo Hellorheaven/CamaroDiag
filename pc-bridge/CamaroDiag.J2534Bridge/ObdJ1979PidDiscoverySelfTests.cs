@@ -192,7 +192,8 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 !document.GetProperty("authenticity_verified").GetBoolean(),
                 "Offline PID review independently replays source bytes and binds their digest.");
         }
-        using(var folder=Directory.CreateTempSubdirectory("j1979-pid-review-"))
+        var folder=Directory.CreateTempSubdirectory("j1979-pid-review-");
+        try
         {
             var source=Path.Combine(folder.FullName,"pid.json");
             var destination=Path.Combine(folder.FullName,"proof.json");
@@ -233,6 +234,10 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 ObdJ1979PidEvidenceReview.Review(
                     System.Text.Encoding.UTF8.GetBytes(negative)),
                 "A pending NRC cannot impersonate a valid PID availability page.");
+        }
+        finally
+        {
+            folder.Delete(recursive:true);
         }
 
         var forged = list with {

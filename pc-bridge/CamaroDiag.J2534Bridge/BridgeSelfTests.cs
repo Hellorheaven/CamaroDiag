@@ -593,6 +593,7 @@ internal static class BridgeSelfTests
         checks += ObdJ1979DtcSelfTests.Run();
         checks += ObdJ1979InterpretationSelfTests.Run();
         checks += ObdJ1979PidDiscoverySelfTests.Run();
+        checks += ObdJ1979BoundedEvidenceFileSelfTests.Run();
         checks += ObdJ1979PidValuesSelfTests.Run();
         checks += ObdJ1979FunctionalCanDiscoverySelfTests.Run();
         checks += ObdJ1979VehicleInfoSelfTests.Run();

@@ -153,9 +153,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
                 string.IsNullOrWhiteSpace(args[1]) ||
                 string.IsNullOrWhiteSpace(args[2]))
                 throw new ArgumentException("Usage: --verify-j1979-mode09-data-report INPUT.json NEW_REVIEW.json");
-            var file=new FileInfo(args[1]);
-            if(file.Length is < 2 or > 64*1024)throw Invalid("source size exceeds bound");
-            var data=File.ReadAllBytes(args[1]);
+            var data=ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024);
             var report=Review(data);
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],report);
             return 0;
