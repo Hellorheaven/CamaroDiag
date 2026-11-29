@@ -36,3 +36,7 @@ Cette méthode compile depuis le SHA connu et confie au profil PlatformIO les co
 Only USB read-only discovery (`PING`, `CAPS`, `STATUS`) exists; CAN and other vehicle-facing functions are disabled. ASCII and binary discovery builds are mutually exclusive. This is **not** an Android OTA update.
 
 Verify the downloaded SHA-256 hashes and exact source commit in `BUILD-INFO.txt`. For physical flashing, use the pinned PlatformIO environment in that commit with `pio run -d connectors/firmware/esp32s3 -e esp32s3 -t upload` (or `esp32s3-binary-discovery`, but never both). PlatformIO selects the required boot components and offsets. The standalone `.bin` does not guarantee a complete blank-device flash. A successful software build is not evidence of electrical qualification or recovery ability.
+
+## Complete unsigned bootstrap artifacts
+
+The GitHub Actions artifact named `CamaroDiagConnectors-first-install-unsigned-<commit>` contains separate archives for the ASCII and binary discovery builds, each with the four bootstrap components, offsets and checksums. These are development packages only. They do not contain a signed FIRST_INSTALL permit, do not qualify a physical board and must not be treated as production installation bundles.

@@ -78,3 +78,7 @@ Les moteurs Kotlin et C# suivent la même séquence ROM que C++20 : profil vierg
 ### Transport physique Android USB
 
 FirmwareUsbCdc ouvre explicitement le profil USB natif Espressif 303A:1001, vérifie les permissions et la sélection à chaque transfert, revendique les interfaces CDC sans forcer, borne les lectures/écritures et ne modifie pas DTR/RTS. AndroidFirmwareRomProbe utilise ce transport pour une identification ROM en lecture seule. Le transport fournit aussi une lecture d'ACK CDU bornée. Ce n'est pas encore une preuve d'identité, de carte vierge ou un raccordement au bouton d'installation ; l'admission propriétaire/cryptographique et le cycle de redémarrage restent requis.
+
+### Paquets complets de premier flash sur GitHub Actions
+
+Le workflow construit désormais deux archives de banc indépendantes comprenant bootloader, partitions, boot_app0 et application, avec offsets explicites, SHA-256 et SHA source. Le validateur C++20 réutilise le contrôle de disposition FIRST_INSTALL sur les composants issus du build réel (profil 8 Mio). Les archives sont distinctes des images de mise à jour et restent non signées/non autorisées. Aucun fichier ni clé n'est envoyé à Firebase.
