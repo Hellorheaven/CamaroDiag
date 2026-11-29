@@ -68,9 +68,21 @@ object CamaroDiagConnectorFreezeCampaign {
             require(row.request().contentEquals(request)) { "Unexpected CF/1 request" }
             J1979FreezeCampaign.Read(row.outcome,row.response(),row.durationMs,row.attempted)
         },elapsed={ terminal.durationMs })
+        // CF/1 firmware v1 uses completed/identity to indicate that the
+        // requested frame loop and final VIN exchange finished, even when a
+        // frame is CHANGED, PARTIAL or UNAVAILABLE. Its terminal has no
+        // FREEZE_FRAME_INCOMPLETE stop code. Recompute that exact wire summary
+        // from the replay, but keep the stricter application result incomplete.
+        val incompleteRecipe = result.stopReason == "FREEZE_FRAME_INCOMPLETE" &&
+            result.frames.size == plan.frames.size &&
+            result.initialVin == plan.target.vin && result.finalVin == plan.target.vin &&
+            !result.completed && !result.identityRechecked && !result.allFramesStable
+        val wireStop = if (incompleteRecipe) null else result.stopReason
+        val wireCompleted = incompleteRecipe || result.completed
+        val wireIdentity = incompleteRecipe || result.identityRechecked
         require(position == decoded.observations.size && terminal.steps == position &&
-            result.stopReason == terminal.stopReason && result.frames.size == terminal.visitedFrames &&
-            result.completed == terminal.completed && result.identityRechecked == terminal.identityRechecked &&
+            wireStop == terminal.stopReason && result.frames.size == terminal.visitedFrames &&
+            wireCompleted == terminal.completed && wireIdentity == terminal.identityRechecked &&
             result.allFramesStable == terminal.allFramesStable &&
             result.frames.map { it.status } == terminal.frameStates) { "CF/1 terminal differs from replay" }
         return result
