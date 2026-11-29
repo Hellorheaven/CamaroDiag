@@ -122,5 +122,18 @@ int main(){
     try{(void)discover_and_read_data(endTime,current,clock,1000,6);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==2);
+    // The exchange contract is deliberately injectable. A broken provider
+    // cannot force an unbounded hexadecimal conversion before validation.
+    sends=0;tick=100;active=true;failed=false;
+    auto unbounded=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;tick+=10;
+        if(req[1]==0)response={0x49,0,4,0,0,0};
+        else response=std::vector<std::uint8_t>(1031,0x49);
+        return 0;
+    };
+    try{(void)discover_and_read_data(unbounded,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
     return 0;
 }

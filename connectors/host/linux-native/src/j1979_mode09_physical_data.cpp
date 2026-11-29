@@ -63,6 +63,11 @@ DataCapture discover_and_read_data(Exchange exchange,
         throw std::runtime_error("Late or regressed Mode 09 data response");
     if(rc!=0)throw std::runtime_error(
         rc==1?"Mode 09 data ECU timeout":"Mode 09 data transport error");
+    // Reject an oversized transport allocation before converting it into
+    // hexadecimal. Otherwise a malicious or malfunctioning link can double
+    // a huge reply in memory before the decoder applies its 1030-byte cap.
+    if(response.size()<3||response.size()>1030)
+        throw std::runtime_error("Mode 09 ECU application response exceeds bound");
     constexpr char alphabet[]="0123456789ABCDEF";
     auto hex=[&](std::span<const std::uint8_t> bytes){
         std::string out;out.reserve(bytes.size()*2);
