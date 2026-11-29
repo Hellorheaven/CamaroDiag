@@ -14,6 +14,7 @@
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <Compile Include="../../connectors/host/windows-discovery/FirmwareUsbSerial.cs" Link="Connectors/FirmwareUsbSerial.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallRom.cs" Link="Connectors/Esp32FirstInstallRom.cs" />
+    <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallNonceLedger.cs" Link="Connectors/Esp32FirstInstallNonceLedger.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallPackage.cs" Link="Connectors/Esp32FirstInstallPackage.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallPolicy.cs" Link="Connectors/Esp32FirstInstallPolicy.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32S3RomProbe.cs" Link="Connectors/Esp32S3RomProbe.cs" />

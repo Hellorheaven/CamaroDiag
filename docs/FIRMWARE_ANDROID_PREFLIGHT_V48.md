@@ -86,3 +86,7 @@ Le workflow construit désormais deux archives de banc indépendantes comprenant
 ### Conteneur de premier flash signé CDFI1MAN
 
 Format binaire borné : 252 octets canoniques CDFI1MAN, longueur de signature u16 little-endian, signature RSA, quatre composants exacts dans l'ordre du manifeste. Aucun chemin d'archive, aucune clé publique embarquée. Les parseurs Kotlin/C#/C++20 rejettent les tailles/offsets hors profil, hashes erronés, données tronquées ou excédentaires et manifestes non canoniques. La lecture seule n'autorise rien : vérification avec une clé provisionnée séparément, propriétaire actuel, preuve matérielle, nonce et confirmation restent obligatoires. Aucun service Firebase ajouté.
+
+### Registre local de consommation des permis
+
+Les trois hôtes disposent d'un registre local de nonce avec création exclusive, écriture synchronisée et relecture. Un échec conserve la réservation, sans écrasement ni suppression automatique. Android et Linux imposent aussi la synchronisation du répertoire ; Windows utilise une écriture write-through et Flush(true). Le répertoire doit être privé, hors sauvegarde/synchronisation ; une autorité durable inter-hôtes, le provisionnement et la qualification après perte de courant ne sont pas remplacés par ce registre. Aucune donnée Firebase supplémentaire.
