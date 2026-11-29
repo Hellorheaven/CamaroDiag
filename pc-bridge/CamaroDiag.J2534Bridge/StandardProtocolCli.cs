@@ -121,6 +121,10 @@ internal static class StandardProtocolCli
         // Reuse the physical CAN address, bitrate, timeout and ISO-TP constraints
         // of the existing read-only PID discovery command. Mode 09 has no freeze frame.
         var options = ParseJ1979PidDiscovery(args);
+        if (Optional(args, "--j1979-mode") is not null ||
+            Optional(args, "--freeze-frame") is not null)
+            throw new ArgumentException(
+                "Mode 09 discovery does not accept Mode 01/02 or freeze-frame flags.");
         if (options.Mode != 0x01 || options.FreezeFrame != 0)
             throw new ArgumentException("Mode 09 availability does not use a Mode 01/02 selector or freeze-frame index.");
         return options;

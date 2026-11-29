@@ -79,6 +79,14 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             "Mode 09 CLI rejects a Mode 02 selector.");
         Reject<ArgumentException>(() =>
             StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--j1979-mode", "1"}).ToArray()),
+            "Mode 09 CLI rejects even a default Mode 01 selector.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--freeze-frame", "0"}).ToArray()),
+            "Mode 09 CLI rejects an irrelevant freeze-frame selector.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
                 cliArguments.Concat(new[] {"--payload", "04"}).ToArray()),
             "Mode 09 discovery cannot carry an arbitrary mutating payload.");
         var link = new FakeLink();
