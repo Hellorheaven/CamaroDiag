@@ -109,12 +109,15 @@ Replay replay_trace(const Trace& t){
 Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows){
     require(scope.valid(),"Invalid monitor transcript scope");
     const auto commands=setup(scope);
-    require(rows.size()>commands.size()&&rows.size()<=commands.size()+9,
+    require(rows.size()>commands.size()&&rows.size()<=commands.size()+8+248,
         "Incomplete or excessive monitor transcript");
     Replay result{};
+    std::size_t raw_total=0;
     for(std::size_t i=0;i<rows.size();++i){
         const auto& row=rows[i];
         check_row(row);
+        require(row.raw.size()<=16u*1024u*1024u-raw_total,"Monitor transcript raw size limit");
+        raw_total+=row.raw.size();
         require(row.status==0,"Only completed positive monitor observations are admitted");
         if(i<commands.size()){
             require(row.command==commands[i]&&row.request.empty()&&row.response.empty()&&

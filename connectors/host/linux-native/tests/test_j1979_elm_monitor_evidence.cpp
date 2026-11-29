@@ -81,4 +81,16 @@ int main(){
     assert(proof.empty());
     auto otherMonitor=monitorRows;otherMonitor.back().raw="7E9 06 46 00 80 00 00 00";
     rejects([&]{monitor::capture(scope,otherMonitor,inventoryReport);});
+    m6::Campaign campaign{};campaign.inventory=inventory;
+    campaign.observations={{1,"0601","460180240064000000C8",1}};
+    const auto batch=m6::elm_campaign_report(campaign,scope.tx,scope.rx,scope.profile);
+    Observation test{};test.request={6,1};test.response={0x46,1,0x80,0x24,0,100,0,0,0,200};
+    test.command="020601";test.raw="7E8 10 0A 46 01 80 24 00 64\r7E8 21 00 00 00 C8 00 00 00";
+    test.status=0;test.timeout_ms=1000;test.duration_ms=2;
+    auto batchRows=monitorRows;batchRows.push_back(test);
+    const auto batchTrace=monitor::capture(scope,batchRows,batch);
+    assert(cd::json::parse(monitor::verify(batch,batchTrace)).at("diagnostic_rows").unsigned_integer()==2);
+    rejects([&]{monitor::capture(scope,monitorRows,batch);});
+    batchRows.back().request[1]=2;
+    rejects([&]{monitor::capture(scope,batchRows,batch);});
 }

@@ -14,7 +14,7 @@ namespace {
 using V=cd::json::Value;
 using A=V::Array;
 using O=V::Object;
-constexpr std::size_t max_report=cd::j1979::mode06::max_selected_report;
+constexpr std::size_t max_report=cd::j1979::mode06::max_campaign_report;
 void need(bool ok,const char* reason){if(!ok)throw std::invalid_argument(reason);}
 V str(std::string_view s){return V{std::string(s)};}
 V num(std::uint64_t n){return V{cd::json::Integer{std::to_string(n)}};}
@@ -54,11 +54,15 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
         "ELM report and transcript scopes differ");
     const auto& schema=root.at("schema").string();
     const A* pages=nullptr;
-    bool selected=false;
+    bool selected=false,campaign=false;
     if(schema=="camarodiag-j1979-mode06-read-can-v1"){
         cd::j1979::mode06::Review r{};
         need(cd::j1979::mode06::replay_physical_report(report,r),"Invalid Mode 06 application report");
         pages=&root.at("availability").array();selected=true;
+    }else if(schema=="camarodiag-j1979-mode06-campaign-can-v1"){
+        std::string proof;
+        need(cd::j1979::mode06::replay_campaign_report(report,proof),"Invalid Mode 06 campaign report");
+        pages=&root.at("availability").array();campaign=true;
     }else if(schema=="camarodiag-j1979-mode06-availability-can-v1"){
         std::string proof;
         need(cd::j1979::mode06::replay_inventory_report(report,proof),"Invalid Mode 06 inventory report");
@@ -79,6 +83,7 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
     };
     for(const auto& page:*pages)append(page);
     if(selected)append(root);
+    if(campaign)for(const auto& observation:root.at("observations").array())append(observation);
     return pairs;
 }
 Replay correlate(const Scope& scope,std::span<const Observation> rows,std::string_view report){
@@ -120,7 +125,7 @@ std::string verify(std::string_view report,std::string_view transcript){
     const Scope scope{bounded(root.at("profile"),9),bounded(root.at("tx"),0x1fffffff),
         bounded(root.at("rx"),0x1fffffff)};
     const auto& encoded=root.at("rows").array();
-    need(encoded.size()>=16&&encoded.size()<=24,"Invalid transcript row count");
+    need(encoded.size()>=16&&encoded.size()<=15+8+cd::j1979::mode06::max_campaign_mids,"Invalid transcript row count");
     std::vector<Observation> rows;
     for(const auto& row:encoded){
         cd::json::fields(row,{"command","raw","request_hex","response_hex","duration_ms","timeout_ms"});
