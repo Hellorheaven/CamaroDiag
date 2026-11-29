@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
+    <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallPolicy.cs" Link="Connectors/Esp32FirstInstallPolicy.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32S3RomProbe.cs" Link="Connectors/Esp32S3RomProbe.cs" />
     <Compile Include="../../connectors/host/windows-discovery/ConnectorFirmwareUpdate.cs" Link="Connectors/ConnectorFirmwareUpdate.cs" />
     <Compile Include="../../connectors/host/windows-discovery/BinaryDiscovery.cs" Link="Connectors/BinaryDiscovery.cs" />

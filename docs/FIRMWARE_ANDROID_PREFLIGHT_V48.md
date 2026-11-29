@@ -62,3 +62,7 @@ UsbUpdatePump relie le récepteur borné CDU à Session, relit l'autorisation su
 ### Identification ROM du premier flash
 
 Les trois clients natifs disposent d'un codec SLIP borné pour le chargeur ROM ESP32-S3, avec SYNC et GET_SECURITY_INFO, validation du statut ROM et du chip-id 9. Les commandes de flash, RAM, eFuse et registres sont refusées par ce probe. Une réponse ROM ne prouve ni l'identité cryptographique, ni la capacité flash, ni l'état vierge du matériel : ces contrôles et l'autorisation FIRST_INSTALL restent requis. Référence : https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html.
+
+### Autorisation FIRST_INSTALL native
+
+Contrat CDFI1MAN distinct de CDU/1 : identité et nonce USB, chip-id, révision, capacité, version, émission et expiration (300 s maximum), quatre régions fixes du profil Arduino ESP32-S3 et SHA-256 de chacune. Les clients Kotlin/C#/C++20 vérifient la signature RSA, le rôle propriétaire relu et l'identité qualifiée, le header des images et les limites de la partition initiale. Une autorisation est consommée une seule fois avec un registre durable externe ; le snapshot des octets signés reste indépendant du fichier d'origine. Le profil doit être confirmé sur un vrai bundle de production et le registre durable, la source de preuve de carte vierge et le signataire restent à intégrer. Aucun service Firebase de signature ou de stockage n'est créé.
