@@ -51,38 +51,47 @@ internal static class BridgeUpdateManager
             _ => null
         };
         if (arch is null) return null;
-        using var response = await Http.GetAsync(Api, cancellationToken);
+        // APK-only releases must not hide a compatible Windows release.
+        // Bound the search to 100 published releases; never install another product.
+        using var response = await Http.GetAsync(Api.Replace("/latest", "?per_page=100"),
+            cancellationToken);
         response.EnsureSuccessStatusCode();
         await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var document = await JsonDocument.ParseAsync(remote,
             cancellationToken: cancellationToken);
-        var root = document.RootElement;
-        if (root.GetProperty("draft").GetBoolean() ||
-            root.GetProperty("prerelease").GetBoolean())
-            return null;
+        return SelectCandidate(document.RootElement, InstalledVersion, arch);
+    }
 
-        var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
-        if (!Version.TryParse(tag, out var release))
-            throw new InvalidDataException("Latest CamaroDiag release has no valid version.");
-        var latest = new Version(release.Major, release.Minor,
-            Math.Max(0, release.Build));
-        var current = InstalledVersion;
-        if (latest <= current) return null;
-
+    internal static Candidate? SelectCandidate(JsonElement releases, Version current, string arch)
+    {
+        if (arch is not ("win-x64" or "win-x86")) return null;
+        if (releases.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Invalid CamaroDiag release catalogue.");
+        Candidate? best = null;
         var expected = $"CamaroDiag-J2534-Bridge-Setup-release-{arch}.exe";
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        foreach (var root in releases.EnumerateArray())
         {
-            if (!string.Equals(asset.GetProperty("name").GetString(),
-                expected, StringComparison.Ordinal)) continue;
-            var uriText = asset.GetProperty("browser_download_url").GetString();
-            if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri) ||
-                uri.Scheme != Uri.UriSchemeHttps ||
-                !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(
-                    "Refusing an update installer outside GitHub HTTPS.");
-            return new Candidate(current, latest, arch, uri, expected);
+            if (root.GetProperty("draft").GetBoolean() ||
+                root.GetProperty("prerelease").GetBoolean()) continue;
+            var tag = root.GetProperty("tag_name").GetString();
+            if (tag is null || !tag.StartsWith('v') ||
+                !Version.TryParse(tag[1..], out var release) ||
+                release.Build < 0 || release.Revision >= 0 ||
+                tag != $"v{release.Major}.{release.Minor}.{release.Build}") continue;
+            if (release <= current || (best is not null && release <= best.Latest)) continue;
+            foreach (var asset in root.GetProperty("assets").EnumerateArray())
+            {
+                if (!string.Equals(asset.GetProperty("name").GetString(), expected,
+                    StringComparison.Ordinal)) continue;
+                var url = asset.GetProperty("browser_download_url").GetString();
+                var canonical = $"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{expected}";
+                if (!string.Equals(url, canonical, StringComparison.Ordinal))
+                    throw new InvalidDataException("Invalid official Windows installer URL.");
+                best = new Candidate(current, release, arch, new Uri(canonical), expected);
+                break;
+            }
         }
-        return null; // No compatible official Windows installer in this release.
+        return best;
     }
 
     internal static async Task<string> DownloadAndScheduleInstallAsync(
@@ -90,9 +99,8 @@ internal static class BridgeUpdateManager
     {
         ArgumentNullException.ThrowIfNull(candidate);
         if (candidate.Latest <= InstalledVersion ||
-            candidate.InstallerUrl.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(candidate.InstallerUrl.Host,
-                "github.com", StringComparison.OrdinalIgnoreCase) ||
+            candidate.InstallerUrl.AbsoluteUri !=
+                $"https://github.com/Hellorheaven/CamaroDiag/releases/download/v{candidate.Latest}/{candidate.FileName}" ||
             candidate.Architecture is not ("win-x64" or "win-x86") ||
             candidate.FileName !=
                 $"CamaroDiag-J2534-Bridge-Setup-release-{candidate.Architecture}.exe")
