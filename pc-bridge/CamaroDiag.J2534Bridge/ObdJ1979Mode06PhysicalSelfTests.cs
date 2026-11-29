@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 
 namespace CamaroDiag.J2534Bridge;
 
@@ -72,6 +73,17 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
             var thrown=false;try{action();}catch(T){thrown=true;}
             Check(thrown,reason);
         }
+        var resources=new System.Resources.ResourceManager(
+            "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
+            typeof(ObdJ1979Mode06PhysicalSelfTests).Assembly);
+        foreach(var key in new[]{"Mode06Run","Mode06Review","Mode06Mid",
+            "Mode06ChooseFile","Mode06Saved","Mode06ReviewSaved",
+            "Mode06ReviewFailed","Mode06Limits"})
+            Check(!string.IsNullOrWhiteSpace(resources.GetString(key,
+                CultureInfo.GetCultureInfo("en-US"))) &&
+                !string.IsNullOrWhiteSpace(resources.GetString(key,
+                    CultureInfo.GetCultureInfo("fr-FR"))),
+                "Mode 06 physical GUI is localized in both supported languages.");
         var args=new[]{ObdJ1979Mode06Physical.Command,
             "--adapter-index","0","--tx-id","7E0","--rx-id","7E8",
             "--baud","500000","--timeout-ms","5000","--mid","21",

@@ -300,4 +300,12 @@
   <data name="Mode09DataType0B" xml:space="preserve"><value>0B Diesel IPT counters</value></data>
   <data name="Mode09DataType0D" xml:space="preserve"><value>0D Tracking ID</value></data>
   <data name="Mode09DataType0F" xml:space="preserve"><value>0F Tracking ID</value></data>
+  <data name="Mode06Run" xml:space="preserve"><value>Read Mode 06 monitor</value></data>
+  <data name="Mode06Review" xml:space="preserve"><value>Review Mode 06 monitor evidence</value></data>
+  <data name="Mode06Mid" xml:space="preserve"><value>MID hex</value></data>
+  <data name="Mode06ChooseFile" xml:space="preserve"><value>Save Mode 06 monitor evidence</value></data>
+  <data name="Mode06Saved" xml:space="preserve"><value>Mode 06 test values and ECU MID support saved.</value></data>
+  <data name="Mode06ReviewSaved" xml:space="preserve"><value>Mode 06 evidence independently replayed offline.</value></data>
+  <data name="Mode06ReviewFailed" xml:space="preserve"><value>Mode 06 evidence did not pass independent replay.</value></data>
+  <data name="Mode06Limits" xml:space="preserve"><value>Monitor numeric ranges are not proof of monitor completion or verified ECU identity.</value></data>
 </root>

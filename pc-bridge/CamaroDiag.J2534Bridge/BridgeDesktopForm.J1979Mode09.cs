@@ -7,6 +7,11 @@ namespace CamaroDiag.J2534Bridge;
 
 internal sealed partial class BridgeDesktopForm
 {
+    private static readonly byte[] Mode09DataTypes =
+        [0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F];
+    internal static byte? Mode09InfoTypeFromIndex(int index) =>
+        index>=0&&index<Mode09DataTypes.Length?Mode09DataTypes[index]:null;
+
     private readonly Button functionalRunMode09 = Button(J1979RecipeText("Mode09Run"));
     private readonly Button functionalReviewMode09 = Button(J1979RecipeText("Mode09Review"));
     private readonly Button functionalRunMode09Data = Button(J1979RecipeText("Mode09DataRun"));
@@ -79,7 +84,7 @@ internal sealed partial class BridgeDesktopForm
         var expires = functionalAuthorizedUntil;
         if (infoType.HasValue &&
             (selectedDataType is < 0 or > 7 ||
-             infoType.Value != new byte[] {0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F}[selectedDataType]))
+             Mode09InfoTypeFromIndex(selectedDataType)!=infoType.Value))
         {
             ShowError(J1979RecipeText("InvalidChannel"));
             return;

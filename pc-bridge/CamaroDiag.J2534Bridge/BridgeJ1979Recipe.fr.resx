@@ -300,4 +300,12 @@
   <data name="Mode09DataType0B" xml:space="preserve"><value>0B compteurs IPT diesel</value></data>
   <data name="Mode09DataType0D" xml:space="preserve"><value>0D identifiant de suivi</value></data>
   <data name="Mode09DataType0F" xml:space="preserve"><value>0F identifiant de suivi</value></data>
+  <data name="Mode06Run" xml:space="preserve"><value>Lire un moniteur Mode 06</value></data>
+  <data name="Mode06Review" xml:space="preserve"><value>Vérifier les preuves Mode 06</value></data>
+  <data name="Mode06Mid" xml:space="preserve"><value>MID hex</value></data>
+  <data name="Mode06ChooseFile" xml:space="preserve"><value>Enregistrer les preuves Mode 06</value></data>
+  <data name="Mode06Saved" xml:space="preserve"><value>Valeurs Mode 06 et pages MID du calculateur enregistrées.</value></data>
+  <data name="Mode06ReviewSaved" xml:space="preserve"><value>Preuve Mode 06 rejouée indépendamment hors ligne.</value></data>
+  <data name="Mode06ReviewFailed" xml:space="preserve"><value>Échec de la vérification indépendante des preuves Mode 06.</value></data>
+  <data name="Mode06Limits" xml:space="preserve"><value>Les valeurs numériques ne prouvent ni la réussite du moniteur ni l’identité du calculateur.</value></data>
 </root>

@@ -83,6 +83,13 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             try{action();}catch(T){rejected=true;}
             Check(rejected,reason);
         }
+        var expectedTypes=new byte[]{0x02,0x04,0x06,0x08,0x0A,0x0B,0x0D,0x0F};
+        for(var index=0;index<expectedTypes.Length;index++)
+            Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(index)==expectedTypes[index],
+                "all eight displayed Mode 09 data types are operable in the GUI.");
+        Check(BridgeDesktopForm.Mode09InfoTypeFromIndex(-1) is null &&
+            BridgeDesktopForm.Mode09InfoTypeFromIndex(8) is null,
+            "invalid Mode 09 GUI selections never trigger an ECU request.");
         var resources = new System.Resources.ResourceManager(
             "CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
             typeof(ObdJ1979Mode09PhysicalDataSelfTests).Assembly);

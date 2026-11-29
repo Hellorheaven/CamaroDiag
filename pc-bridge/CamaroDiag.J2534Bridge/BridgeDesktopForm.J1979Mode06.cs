@@ -1,0 +1,174 @@
+using System.Drawing;
+using System.Globalization;
+using System.Text;
+using System.Windows.Forms;
+
+namespace CamaroDiag.J2534Bridge;
+
+internal sealed partial class BridgeDesktopForm
+{
+    private readonly Button functionalRunMode06=Button(J1979RecipeText("Mode06Run"));
+    private readonly Button functionalReviewMode06=Button(J1979RecipeText("Mode06Review"));
+    private readonly TextBox functionalMode06Mid=new() {
+        Width=62,MaxLength=2,PlaceholderText=J1979RecipeText("Mode06Mid")
+    };
+
+    private async Task ReviewWindowsMode06Async() =>
+        await ReviewWindowsJ1979EvidenceAsync(
+            "Mode06Review","Mode06ReviewSaved","Mode06ReviewFailed",
+            "CamaroDiag_Mode06_OfflineReview.json",
+            bytes=>ObdJ1979Mode06PhysicalReview.Review(bytes));
+
+    /// <summary>
+    /// One user-confirmed CAN ECU, one previously advertised monitor MID.
+    /// All application frames are independently replayed before writing
+    /// any evidence. This does not assert monitor completion or ECU identity.
+    /// </summary>
+    private async Task RunWindowsMode06Async()
+    {
+        if(functionalCancellation is not null || busy ||
+           DateTimeOffset.UtcNow>=functionalAuthorizedUntil ||
+           bridgeTask is {IsCompleted:false} || consoleDevice is not null ||
+           adapter.SelectedItem is not AdapterChoice selected ||
+           !functionalEcmProfileConfirmed.Checked)
+        {
+            ShowError(J1979RecipeText("Prerequisites"));
+            return;
+        }
+        var midText=functionalMode06Mid.Text.Trim();
+        if(midText.Length!=2 || !byte.TryParse(midText,
+            NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var mid) ||
+            mid==0 || mid%32==0)
+        {
+            ShowError(J1979RecipeText("InvalidChannel"));
+            return;
+        }
+        NativeGmlanBenchProbe.Options channel;
+        try
+        {
+            channel=NativeGmlanBenchProbe.Parse([
+                NativeGmlanBenchProbe.Command,
+                "--adapter-index",adapter.SelectedIndex.ToString(CultureInfo.InvariantCulture),
+                "--request-can-id",requestId.Text.Trim(),
+                "--response-can-id",responseId.Text.Trim(),
+                "--protocol",protocol.SelectedItem?.ToString()??""
+            ]);
+            if(!StandardObdPhysicalPolicy.SupportsChannel(
+                    channel.RequestCanId,channel.ResponseCanId,
+                    channel.ProtocolNumber) ||
+                ObdJ1979CanNetwork.Baud(channel.ProtocolNumber)==0 ||
+                !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(
+                    checked((uint)channel.RequestCanId),
+                    checked((uint)channel.ResponseCanId)))
+                throw new ArgumentException("Unsupported physical CAN ECU.");
+        }
+        catch(ArgumentException)
+        {
+            ShowError(J1979RecipeText("InvalidChannel"));
+            return;
+        }
+        var requestText=requestId.Text.Trim();
+        var responseText=responseId.Text.Trim();
+        var protocolText=protocol.SelectedItem?.ToString();
+        var selectedMid=midText;
+        var expires=functionalAuthorizedUntil;
+        using var dialog=new SaveFileDialog{
+            Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
+            AddExtension=true,OverwritePrompt=false,
+            FileName="CamaroDiag_Mode06_Monitor.json",
+            Title=J1979RecipeText("Mode06ChooseFile")
+        };
+        if(dialog.ShowDialog(this)!=DialogResult.OK || File.Exists(dialog.FileName) ||
+           DateTimeOffset.UtcNow>=expires || functionalAuthorizedUntil!=expires ||
+           !ReferenceEquals(selected,adapter.SelectedItem) ||
+           requestText!=requestId.Text.Trim() ||
+           responseText!=responseId.Text.Trim() ||
+           protocolText!=protocol.SelectedItem?.ToString() ||
+           !functionalEcmProfileConfirmed.Checked ||
+           selectedMid!=functionalMode06Mid.Text.Trim())
+            return;
+        var output=dialog.FileName;
+        using var cancellation=new CancellationTokenSource();
+        functionalCancellation=cancellation;
+        busy=true;
+        functionalRunMode06.Enabled=false;
+        functionalReviewMode06.Enabled=false;
+        functionalMode06Mid.Enabled=false;
+        functionalCancel.Enabled=true;
+        functionalResults.Text=J1979RecipeText("Running");
+        try
+        {
+            var captured=await Task.Run(async ()=>
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var baud=ObdJ1979CanNetwork.Baud(channel.ProtocolNumber);
+                var extended=ObdJ1979CanNetwork.Extended(channel.ProtocolNumber);
+                var settings=new IsoTpCanFdSession.Settings(
+                    checked((uint)channel.RequestCanId),
+                    checked((uint)channel.ResponseCanId),8,false);
+                settings.Validate();
+                using var driver=J2534StandardChannel.Connect(
+                    selected.Adapter,J2534StandardChannel.Can,baud,
+                    extended?0x100u:0u);
+                var mask=new byte[4];var pattern=new byte[4];
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                    mask,extended?0x1FFF_FFFFu:0x7FFu);
+                System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                    pattern,checked((uint)channel.ResponseCanId));
+                driver.ConfigureFilter(mask,pattern);
+                var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
+                var proof=await ObdJ1979Mode06Physical.ReadAsync(
+                    link,settings,mid,TimeSpan.FromSeconds(10),cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                var raw=ObdJ1979Mode06Physical.Encode(
+                    proof,settings,baud,selected.Adapter.DisplayName);
+                // Independent replay of EVERY support page and result is a
+                // prerequisite for presenting a saved acquisition.
+                _=ObdJ1979Mode06PhysicalReview.Review(raw);
+                return (bytes:raw,testCount:proof.Tests.Count);
+            },cancellation.Token);
+            if(IsDisposed||Disposing||cancellation.IsCancellationRequested ||
+               DateTimeOffset.UtcNow>=expires || functionalAuthorizedUntil!=expires ||
+               !ReferenceEquals(selected,adapter.SelectedItem) ||
+               requestText!=requestId.Text.Trim() ||
+               responseText!=responseId.Text.Trim() ||
+               protocolText!=protocol.SelectedItem?.ToString() ||
+               selectedMid!=functionalMode06Mid.Text.Trim() ||
+               !functionalEcmProfileConfirmed.Checked)
+                throw new OperationCanceledException();
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output,captured.bytes);
+            var message=new StringBuilder();
+            message.AppendLine(J1979RecipeText("Mode06Saved"));
+            message.AppendLine(output);
+            message.AppendLine($"06 {mid:X2}: {captured.testCount}");
+            message.AppendLine(J1979RecipeText("Mode06Limits"));
+            functionalResults.Text=message.ToString();
+        }
+        catch(OperationCanceledException)
+        {
+            if(!IsDisposed&&!Disposing)
+                functionalResults.Text=J1979RecipeText("Cancelled");
+        }
+        catch(Exception failure) when(failure is ArgumentException or
+            InvalidDataException or IOException or UnauthorizedAccessException or
+            InvalidOperationException or TimeoutException or DllNotFoundException or
+            EntryPointNotFoundException or BadImageFormatException or NotSupportedException)
+        {
+            if(!IsDisposed&&!Disposing)
+                functionalResults.Text=J1979RecipeText("Failed")+" "+
+                    failure.GetType().Name;
+        }
+        finally
+        {
+            functionalCancellation=null;
+            busy=false;
+            if(!IsDisposed&&!Disposing)
+            {
+                functionalCancel.Enabled=false;
+                functionalMode06Mid.Enabled=true;
+                functionalReviewMode06.Enabled=true;
+                functionalRunMode06.Enabled=DateTimeOffset.UtcNow<functionalAuthorizedUntil;
+            }
+        }
+    }
+}
