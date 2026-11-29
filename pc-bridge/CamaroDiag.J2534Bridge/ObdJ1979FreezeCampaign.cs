@@ -60,7 +60,7 @@ internal static class ObdJ1979FreezeCampaign
         0x5d,0x5e,0x61,0x62,0x63,0xa6
     ];
     private static readonly HashSet<string> Outcomes =
-    ["RECEIVED","TIMEOUT","TRANSPORT_ERROR","BUDGET","CANCELLED","CONTEXT_CHANGED","LATE_RESPONSE"];
+    ["RECEIVED","TIMEOUT","TRANSPORT_ERROR","BUDGET","CANCELLED","CONTEXT_CHANGED","LATE_RESPONSE","CLOCK_REGRESSED"];
 
     internal static bool Allows(ReadOnlySpan<byte> request, IReadOnlyCollection<int> frames) =>
         request.SequenceEqual(new byte[] { 9, 2 }) ||
@@ -101,7 +101,10 @@ internal static class ObdJ1979FreezeCampaign
             return Row(read.Outcome == "TRANSPORT_ERROR" ? "FAILED" : "NOT_TESTED", read.Outcome);
         var response = read.Response!;
         if (response.Length == 3 && response[0] == 0x7f && response[1] == request[0] &&
-            response[2] is not (0 or 0x78))
+            response[2] == 0x78)
+            return Row("NOT_TESTED","PENDING_WITHOUT_FINAL_RESPONSE");
+        if (response.Length == 3 && response[0] == 0x7f && response[1] == request[0] &&
+            response[2] != 0)
             return Row("NOT_TESTED", $"NRC_{response[2]:X2}");
         if (request.AsSpan().SequenceEqual(new byte[]{9,2}))
         {
@@ -156,8 +159,12 @@ internal static class ObdJ1979FreezeCampaign
             var step = Classify(request, observe(request));
             steps.Add(step);
             if (step.TransportOutcome is "BUDGET" or "LATE_RESPONSE") stop = "BUDGET_EXHAUSTED";
-            else if (step.TransportOutcome is "TRANSPORT_ERROR" or "CANCELLED" or "CONTEXT_CHANGED")
+            else if (step.TransportOutcome is "TRANSPORT_ERROR" or "CANCELLED" or "CONTEXT_CHANGED" or "CLOCK_REGRESSED")
                 stop = step.TransportOutcome;
+            if (step.Detail == "PENDING_WITHOUT_FINAL_RESPONSE")
+                stop = "PENDING_WITHOUT_FINAL_RESPONSE";
+            else if (step.Status == "FAILED" && stop is null)
+                stop = "INVALID_APPLICATION_RESPONSE";
             return step;
         }
 
@@ -243,10 +250,16 @@ internal static class ObdJ1979FreezeCampaign
             if (stop is null && finalVin != firstVin)
                 stop = finalVin is null ? "FINAL_VIN_UNVERIFIED" : "FINAL_VIN_MISMATCH";
         }
-        bool completed = stop is null && results.Count == plan.Frames.Length;
-        return new(plan,firstVin,finalVin,completed,stop,completed && firstVin == finalVin && firstVin == plan.ExpectedVin,
+        // Visiting all planned frame selectors is not proof that a recipe
+        // completed. Each frame must be COMPLETE or conclusively ABSENT.
+        bool allFramesComplete = results.Count == plan.Frames.Length &&
+            results.All(row => row.Status is "COMPLETE" or "ABSENT");
+        if (stop is null && !allFramesComplete) stop = "FREEZE_FRAME_INCOMPLETE";
+        bool completed = stop is null && allFramesComplete &&
+            firstVin == plan.ExpectedVin && finalVin == firstVin;
+        return new(plan,firstVin,finalVin,completed,stop,completed && firstVin == finalVin,
             results.ToArray(),steps.ToArray(),plan.Frames.Skip(results.Count).ToArray(),
-            completed && results.All(row => row.Status is "COMPLETE" or "ABSENT"),elapsed?.Invoke() ?? 0);
+            completed && allFramesComplete,elapsed?.Invoke() ?? 0);
     }
 
     internal static Result Run(Plan requested, Func<byte[],int,byte[]> exchange, Action requireCurrent,
@@ -256,13 +269,36 @@ internal static class ObdJ1979FreezeCampaign
         var watch = Stopwatch.StartNew();
         var clock = monotonicMs ?? (() => watch.ElapsedMilliseconds);
         long start = clock();
-        long Elapsed() => Math.Max(0,clock()-start);
+        long previousTick = start;
+        bool clockRegressed = false;
+        long Elapsed()
+        {
+            long tick = clock();
+            if (tick < previousTick)
+            {
+                clockRegressed = true;
+                return plan.BudgetMs;
+            }
+            previousTick = tick;
+            long duration = unchecked(tick - start);
+            if (duration < 0)
+            {
+                clockRegressed = true;
+                return plan.BudgetMs;
+            }
+            return duration;
+        }
         Read Observe(byte[] request)
         {
             long begin = Elapsed();
             bool attempted = false;
-            Read Observation(string outcome,byte[]? response = null) =>
-                new(outcome,response,Math.Max(0,Elapsed()-begin),attempted);
+            Read Observation(string outcome,byte[]? response = null)
+            {
+                var duration = Math.Max(0,Elapsed()-begin);
+                return clockRegressed
+                    ? new("CLOCK_REGRESSED",null,duration,attempted)
+                    : new(outcome,response,duration,attempted);
+            }
             // Guard failures must never be disguised as an ECU timeout.
             bool StillCurrent()
             {

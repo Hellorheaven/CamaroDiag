@@ -63,9 +63,42 @@ internal static class ObdJ1979FreezeSelfTests
         var changed=ObdJ1979FreezeCampaign.Execute(plan,req=>new("RECEIVED",
             req.SequenceEqual(new byte[]{2,2,0}) && ++triggerCount==2
             ? new byte[]{0x42,2,0,3,2} : Reply(req),5,true));
-        Assert(changed.Frames[0].Status=="CHANGED" && !changed.AllFramesStable,"trigger change prevents stable claim");
+        Assert(changed.Frames[0].Status=="CHANGED" && !changed.AllFramesStable &&
+            !changed.Completed && changed.StopReason=="FREEZE_FRAME_INCOMPLETE",
+            "trigger change prevents a falsely completed whole recipe");
         var wrong = ObdJ1979FreezeCampaign.Classify([2,13,1],new("RECEIVED",[0x42,13,0,80],5,true));
         Assert(wrong.Status=="FAILED" && wrong.Evidence is null,"wrong frame echo rejected");
+        List<string> invalidRequests = [];
+        var invalid = ObdJ1979FreezeCampaign.Execute(plan,req =>
+        {
+            invalidRequests.Add(Convert.ToHexString(req));
+            return new("RECEIVED",req.SequenceEqual(new byte[]{2,0,0})
+                ? new byte[]{0x42,1,0,0,0,0,0} : Reply(req),5,true);
+        });
+        Assert(invalid.StopReason=="INVALID_APPLICATION_RESPONSE" &&
+            !invalid.Completed && invalidRequests.SequenceEqual(new[]{"0902","020000"}),
+            "malformed Mode 02 payload prevents continuing with another ECU query");
+        List<string> pendingRequests = [];
+        var pending=ObdJ1979FreezeCampaign.Execute(plan,req=>
+        {
+            pendingRequests.Add(Convert.ToHexString(req));
+            return new("RECEIVED",req.SequenceEqual(new byte[]{2,0,0})
+                ? new byte[]{0x7F,2,0x78} : Reply(req),5,true);
+        });
+        Assert(!pending.Completed && pending.StopReason=="PENDING_WITHOUT_FINAL_RESPONSE" &&
+            pendingRequests.SequenceEqual(new[]{"0902","020000"}) &&
+            pending.Steps[^1].Status=="NOT_TESTED",
+            "pending NRC 78 cannot initiate a new freeze frame transaction");
+        long resetClock=100;
+        int clockSends=0;
+        var clockReset=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>{
+            clockSends++;
+            resetClock=99;
+            return VinReply();
+        },()=>{},monotonicMs:()=>resetClock);
+        Assert(!clockReset.Completed && clockReset.StopReason=="CLOCK_REGRESSED" &&
+            clockSends==1 && clockReset.Steps.Single().ResponseHex is null,
+            "monotonic clock regression discards the received VIN and stops the ECU");
         var budget=ObdJ1979FreezeCampaign.Execute(plan,_=>new("BUDGET",null,0,false));
         Assert(budget.StopReason=="BUDGET_EXHAUSTED" && !budget.Steps[0].TransmissionAttempted,"pre-TX budget exhaustion");
         var cancelled=ObdJ1979FreezeCampaign.Run(plan,(_,_)=>throw new OperationCanceledException(),()=>{});
