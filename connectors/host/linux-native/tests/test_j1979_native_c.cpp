@@ -33,6 +33,37 @@ int main(void) {
     vin[3]='Q';
     assert(cd_j1979_native_classify(vin_req,2,vin,sizeof(vin)) ==
            CD_J1979_NATIVE_INVALID);
+    // Same strict Mode 09 data rules as Kotlin and C# offline decoders.
+    // Padded labels cannot contain embedded NULs and CVN counts are exact.
+    const uint8_t calid_req[2]={9,4},cvn_req[2]={9,6},name_req[2]={9,10};
+    uint8_t calid[19]={0x49,4,1};
+    memcpy(calid+3,"CALID123",8);
+    assert(cd_j1979_native_classify(calid_req,2,calid,sizeof(calid)) ==
+           CD_J1979_NATIVE_RAW);
+    calid[6]=0;
+    assert(cd_j1979_native_classify(calid_req,2,calid,sizeof(calid)) ==
+           CD_J1979_NATIVE_INVALID);
+    calid[6]='I';
+    calid[2]=0;
+    assert(cd_j1979_native_classify(calid_req,2,calid,sizeof(calid)) ==
+           CD_J1979_NATIVE_INVALID);
+    const uint8_t cvn[7]={0x49,6,1,0x01,0x23,0x45,0x67};
+    assert(cd_j1979_native_classify(cvn_req,2,cvn,sizeof(cvn)) ==
+           CD_J1979_NATIVE_RAW);
+    assert(cd_j1979_native_classify(cvn_req,2,cvn,sizeof(cvn)-1) ==
+           CD_J1979_NATIVE_INVALID);
+    uint8_t name[23]={0x49,10,1};
+    memcpy(name+3,"ECM1-",5);
+    memcpy(name+8,"Powertrain",10);
+    assert(cd_j1979_native_classify(name_req,2,name,sizeof(name)) ==
+           CD_J1979_NATIVE_RAW);
+    name[7]='/';
+    assert(cd_j1979_native_classify(name_req,2,name,sizeof(name)) ==
+           CD_J1979_NATIVE_INVALID);
+    name[7]='-';
+    name[10]=0;
+    assert(cd_j1979_native_classify(name_req,2,name,sizeof(name)) ==
+           CD_J1979_NATIVE_INVALID);
     const uint8_t rpm[4]={0x41,0x0c,0x12,0x34};
     const uint8_t wrong_pid[4]={0x41,0x0d,0x12,0x34};
     assert(cd_j1979_native_classify(live_req,2,rpm,sizeof(rpm)) ==

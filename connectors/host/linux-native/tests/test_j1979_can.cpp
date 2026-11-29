@@ -142,6 +142,33 @@ int main(void) {
     const uint8_t q41[]{1,0x41},r41[]{0x41,0x41,1,0,0,0};
     assert(!j1979_can_classify_read(q41,2,r41,sizeof(r41),&check));
     assert(!strcmp(check.detail,"INVALID_DRIVE_CYCLE_RECORD"));
+    // The physical CAN campaign must enforce the same Mode 09 data rules
+    // before labelling any received application data as an observation.
+    const uint8_t qcal[2]={9,4},qcvn[2]={9,6},qname[2]={9,10};
+    uint8_t cal[19]={0x49,4,1};
+    memcpy(cal+3,"CALID123",8);
+    assert(j1979_can_classify_read(qcal,2,cal,sizeof(cal),&check));
+    assert(!strcmp(check.status,"RAW"));
+    cal[8]=0;
+    assert(!j1979_can_classify_read(qcal,2,cal,sizeof(cal),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_DATA"));
+    uint8_t number[7]={0x49,6,1,1,2,3,4};
+    assert(j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    number[2]=0;
+    assert(!j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    uint8_t label[23]={0x49,10,1};
+    memcpy(label+3,"ECM1-",5);
+    memcpy(label+8,"Powertrain",10);
+    assert(j1979_can_classify_read(qname,2,label,sizeof(label),&check));
+    label[7]='/';
+    assert(!j1979_can_classify_read(qname,2,label,sizeof(label),&check));
+    const uint8_t qvin[2]={9,2};
+    uint8_t observed_vin[20]={0x49,2,1};
+    memcpy(observed_vin+3,"1G1FA1RXXR0123456",17);
+    assert(j1979_can_classify_read(qvin,2,observed_vin,sizeof(observed_vin),&check));
+    observed_vin[19]='Q';
+    assert(!j1979_can_classify_read(qvin,2,observed_vin,sizeof(observed_vin),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_DATA"));
     assert(!j1979_can_classify_read(bad1,1,r6,sizeof(r6),&check));
     assert(!strcmp(check.detail,"UNSAFE_SERVICE_REJECTED"));
 

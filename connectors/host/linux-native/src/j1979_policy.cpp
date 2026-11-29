@@ -24,6 +24,33 @@ bool cd_j1979_native_vin(const char *vin,size_t length) {
     }
     return true;
 }
+// Complete classic CAN Mode 09 data only. The caller has already matched
+// 0x49 and the requested InfoType; record count, padding and label fields must
+// still be verified before any decoded information is trusted.
+static bool mode09_padded_ascii(const uint8_t *bytes,size_t length) {
+    if(!bytes||!length)return false;
+    while(length&&bytes[length-1]==0)--length;
+    if(!length)return false;
+    for(size_t i=0;i<length;++i)
+        if(bytes[i]<0x20u||bytes[i]>0x7eu)return false;
+    return true;
+}
+static bool mode09_basic_data(uint8_t type,const uint8_t *data,size_t length) {
+    if(!data||length<3)return false;
+    const size_t count=data[2];
+    if(type==4){
+        if(count<1||count>16||length!=3u+16u*count)return false;
+        for(size_t i=0;i<count;++i)
+            if(!mode09_padded_ascii(data+3u+i*16u,16))return false;
+        return true;
+    }
+    if(type==6)
+        return count>=1&&count<=64&&length==3u+4u*count;
+    if(type==10)
+        return count==1&&length==23&&data[7]=='-'&&
+            mode09_padded_ascii(data+3,4)&&mode09_padded_ascii(data+8,15);
+    return false;
+}
 bool cd_j1979_native_read_only(const uint8_t *req,size_t n) {
     if (!req || n==0 || n>3) return false;
     const std::span<const uint8_t> request{req,n};
@@ -80,6 +107,10 @@ cd_j1979_native_shape cd_j1979_native_classify(const uint8_t *req,
             cd_j1979_native_vin(reinterpret_cast<const char *>(answer.data()+3),17) ?
             CD_J1979_NATIVE_VIN:CD_J1979_NATIVE_INVALID;
     }
+    if(request[0]==9 && (request[1]==4 || request[1]==6 ||
+                          request[1]==10))
+        return mode09_basic_data(request[1],answer.data(),n) ?
+            CD_J1979_NATIVE_RAW : CD_J1979_NATIVE_INVALID;
     if (request[1]%32u==0 &&
         (request[0]==1 || request[0]==2 || request[0]==6 ||
          request[0]==8 || request[0]==9)) {

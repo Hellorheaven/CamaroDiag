@@ -154,6 +154,15 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
             return false;
         }
     }
+    // The policy layer independently validates raw CAN Mode 09 records.
+    // A superficially correct count must not promote embedded NULs, a
+    // malformed VIN or an unrelated ECU label to a live observation.
+    if (request[0]==9 && (request[1]==2 || request[1]==4 ||
+                          request[1]==6 || request[1]==10) &&
+        cd_j1979_native_classify(request,count,response,n)==CD_J1979_NATIVE_INVALID) {
+        snprintf(step->detail,sizeof(step->detail),"INVALID_MODE09_DATA");
+        return false;
+    }
     snprintf(step->status, sizeof(step->status), "RAW");
     return true;
 }
