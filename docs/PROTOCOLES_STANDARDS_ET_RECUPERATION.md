@@ -566,3 +566,14 @@ incompatibles et la discordance du drapeau 11/29 bits sont refusés avant
 l'ouverture du pilote J2534. Le rejeu hors ligne applique les mêmes contrôles
 aux preuves importées. Cette corrélation ne constitue ni authentification ni
 essai en conditions réelles.
+
+### SAE J1979 CAN physique — réponse négative d'attente (NRC 78)
+
+Le lecteur Windows J2534 pour les pages de disponibilité Mode 01, 02 et 09
+accepte un maximum de huit réponses transitoires `7F MODE 78` de **l'ECU
+physique explicitement choisi**, puis exige la réponse terminale avant
+l'échéance globale initiale. Une réponse d'attente ne constitue pas une page
+valide et n'entraîne **aucun nouvel envoi** de la requête CAN ; l'excès,
+l'annulation, un silence ultérieur, le changement de service ou le dépassement
+du délai échouent sans publier d'inventaire fictif. La voie SocketCAN native
+applique déjà cette limite et aucun essai ECU réel n'est revendiqué.

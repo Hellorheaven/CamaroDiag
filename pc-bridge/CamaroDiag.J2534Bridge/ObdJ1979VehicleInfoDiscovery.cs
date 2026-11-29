@@ -67,11 +67,8 @@ internal static class ObdJ1979VehicleInfoDiscovery
             if (remaining <= TimeSpan.Zero)
                 throw new TimeoutException("Mode 09 availability discovery timed out after TX.");
 
-            var response = await IsoTpCanFdSession.ReceiveAsync(
-                link, settings, remaining, token);
-            token.ThrowIfCancellationRequested();
-            if (watch.Elapsed > timeout)
-                throw new TimeoutException("Mode 09 availability response arrived after deadline.");
+            var response = await ObdJ1979PendingResponse.ReceiveFinalAsync(
+                link, settings, 0x09, () => timeout - watch.Elapsed, token);
 
             var page = ObdJ1979VehicleInfo.DecodeSupportedPage(request, response);
             // Preserve the exact application payloads, not a later reconstruction
