@@ -1,0 +1,114 @@
+package com.camarodiag.gen5.ui
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class J1979Mode09PhysicalDataPortableReviewTest {
+    private val vin="1G1FA1RXXR0123456"
+    private val vinReply="490201"+vin.toByteArray(Charsets.US_ASCII)
+        .joinToString("") { "%02X".format(it.toInt() and 255) }
+    private fun support():JSONObject=JSONObject()
+        .put("schema",J1979Mode09PortableReview.SOURCE_SCHEMA)
+        .put("protocol","SAE-J1979")
+        .put("transport","ISO-15765-4-CLASSIC-CAN")
+        .put("adapter","TEST_VCI").put("requested_baud",500000)
+        .put("ecu_tx_can_id",2016).put("ecu_rx_can_id",2024)
+        .put("source","J2534_PHYSICAL_CAN_LINK")
+        .put("result","OBSERVED_SUPPORT_PAGES")
+        .put("page_count",1)
+        .put("supported_info_types",JSONArray(listOf(2,4)))
+        .put("exchanges",JSONArray().put(JSONObject()
+            .put("page_base",0).put("request_hex","0900")
+            .put("response_hex","490050000000")))
+        .put("vin_observed",JSONObject.NULL)
+        .put("physical_vehicle_verified",false)
+        .put("ecu_identity_verified",false)
+        .put("permits_programming",false)
+        .put("writes_executed",false)
+    private fun evidence():JSONObject=JSONObject()
+        .put("schema",J1979Mode09PhysicalDataPortableReview.SOURCE_SCHEMA)
+        .put("protocol","SAE-J1979")
+        .put("transport","ISO-15765-4-CLASSIC-CAN")
+        .put("source","J2534_PHYSICAL_CAN_LINK")
+        .put("adapter","TEST_VCI").put("requested_baud",500000)
+        .put("ecu_tx_can_id",2016).put("ecu_rx_can_id",2024)
+        .put("result","OBSERVED_INFO_TYPE").put("info_type",2)
+        .put("request_hex","0902").put("response_hex",vinReply)
+        .put("values",JSONArray(listOf(vin)))
+        .put("availability",support())
+        .put("vin_observed",JSONObject.NULL)
+        .put("physical_vehicle_verified",false)
+        .put("ecu_identity_verified",false)
+        .put("permits_programming",false)
+        .put("writes_executed",false)
+    private fun replay(payload:JSONObject)=
+        J1979Mode09PhysicalDataPortableReview.review(
+            (payload.toString()+"\n").toByteArray(Charsets.UTF_8))
+    private fun reject(report:JSONObject){
+        try{replay(report);fail("Altered evidence was accepted")}
+        catch(_:IllegalArgumentException){}
+    }
+
+    @Test fun independentDataAndSupportReplayComputesSourceDigest(){
+        val accepted=replay(evidence())
+        assertEquals("J2534_PHYSICAL_CAN_LINK",accepted.source)
+        assertEquals(2,accepted.infoType)
+        assertEquals(listOf(vin),accepted.values)
+        assertEquals(1,accepted.availabilityPages)
+        assertEquals(2016L,accepted.requestCanId)
+        assertEquals(2024L,accepted.responseCanId)
+        assertEquals(64,accepted.sourceSha256.length)
+        val output=JSONObject(accepted.json)
+        assertEquals("CONSISTENT_OFFLINE",output.getString("result"))
+        assertFalse(output.getBoolean("authenticity_verified"))
+        assertFalse(output.getBoolean("physical_vehicle_verified"))
+        assertFalse(output.getBoolean("permits_programming"))
+    }
+
+    @Test fun rejectsForgeryAndCrossEcuScope(){
+        reject(evidence().put("info_type",4))
+        reject(evidence().put("values",JSONArray(listOf("INVENTED"))))
+        reject(evidence().put("response_hex","490201"))
+        reject(evidence().put("response_hex",vinReply.lowercase()))
+        reject(evidence().put("ecu_rx_can_id",2025))
+        reject(evidence().put("requested_baud",250000))
+        reject(evidence().put("source","SOCKETCAN_PHYSICAL_LINK"))
+        reject(evidence().put("physical_vehicle_verified",true))
+        reject(evidence().put("ecu_identity_verified",true))
+        reject(evidence().put("writes_executed",true))
+        reject(evidence().put("permits_programming",true))
+        reject(evidence().put("vin_observed",vin))
+        reject(evidence().put("adapter",1))
+        reject(evidence().put("info_type",2.0))
+        reject(evidence().put("unexpected","other"))
+        val tampered=evidence()
+        tampered.getJSONObject("availability").put("supported_info_types",JSONArray(listOf(4)))
+        reject(tampered)
+        val differentEcu=evidence()
+        differentEcu.getJSONObject("availability").put("ecu_rx_can_id",2025)
+        reject(differentEcu)
+    }
+
+    @Test fun rejectsAmbiguousJsonAndMalformedUtf8(){
+        val source=evidence().toString()
+        val duplicated=source.replaceFirst("\"schema\":",
+            "\"schema\":\"INVENTED\",\"schema\":")
+        try {
+            J1979Mode09PhysicalDataPortableReview.review(
+                duplicated.toByteArray(Charsets.UTF_8))
+            fail("Duplicate field was accepted")
+        } catch(_:IllegalArgumentException){}
+        try {
+            J1979Mode09PhysicalDataPortableReview.review(
+                (source+" {}").toByteArray(Charsets.UTF_8))
+            fail("Trailing JSON was accepted")
+        } catch(_:IllegalArgumentException){}
+        try {
+            J1979Mode09PhysicalDataPortableReview.review(
+                byteArrayOf(0x7B, 0x22, 0xFF.toByte()))
+            fail("Invalid UTF-8 was accepted")
+        } catch(_:IllegalArgumentException){}
+    }
+}
