@@ -74,7 +74,8 @@ internal static class ObdJ1979Mode09EvidenceReview
                     ObdJ1979VehicleInfoDiscoveryReport.Schema ||
                 root.GetProperty("protocol").GetString() != "SAE-J1979" ||
                 root.GetProperty("transport").GetString() != "ISO-15765-4-CLASSIC-CAN" ||
-                root.GetProperty("source").GetString() != "J2534_PHYSICAL_CAN_LINK" ||
+                root.GetProperty("source").GetString() is not
+                    ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK") ||
                 root.GetProperty("result").GetString() != "OBSERVED_SUPPORT_PAGES" ||
                 root.GetProperty("physical_vehicle_verified").GetBoolean() ||
                 root.GetProperty("ecu_identity_verified").GetBoolean() ||

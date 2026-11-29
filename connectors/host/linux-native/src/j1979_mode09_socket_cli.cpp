@@ -1,0 +1,126 @@
+#include "j1979_mode09_physical.hpp"
+#include "j1979_can.h"
+#include "j1979_isotp.h"
+#include "native_evidence_io.hpp"
+#include <array>
+#include <charconv>
+#include <chrono>
+#include <csignal>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <iostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+#include <unistd.h>
+namespace cd::j1979::mode09 {
+namespace {
+volatile std::sig_atomic_t cancelled=0;
+void interrupt(int){cancelled=1;}
+struct SignalScope{
+    using Handler=void(*)(int);
+    Handler prior{std::signal(SIGINT,interrupt)};
+    ~SignalScope(){if(prior!=SIG_ERR)std::signal(SIGINT,prior);}
+};
+struct Link{
+    j1979_isotp_link value{};
+    Link(){value.socket_fd=-1;}
+    ~Link(){j1979_isotp_close(&value);}
+};
+struct Options{
+    std::string interface,output;
+    std::uint32_t tx{},rx{};
+    unsigned baud{},budget{};
+    bool approved{};
+};
+bool number(std::string_view text,std::uint32_t& out,int base){
+    if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
+    if(base==16&&text.size()>2&&text.substr(0,2)=="0x")text.remove_prefix(2);
+    if(text.empty())return false;
+    std::uint32_t parsed{};
+    const auto [end,error]=std::from_chars(text.data(),text.data()+text.size(),parsed,base);
+    if(error!=std::errc{}||end!=text.data()+text.size())return false;
+    out=parsed;return true;
+}
+bool parse(int argc,char** argv,Options& o){
+    if(argc<3||!argv||!argv[1]||
+        std::string_view(argv[1])!="--j1979-mode09-socketcan")return false;
+    bool has_if=false,has_tx=false,has_rx=false,has_baud=false,has_budget=false,has_output=false;
+    for(int i=2;i<argc;++i){
+        const std::string_view option(argv[i]?argv[i]:"");
+        if(option=="--confirm-physical-channel"){
+            if(o.approved)return false;
+            o.approved=true;continue;
+        }
+        if(i+1>=argc||!argv[i+1]||!*argv[i+1])return false;
+        const std::string_view value(argv[++i]);
+        std::uint32_t v{};
+        if(option=="--interface"&&!has_if){o.interface=value;has_if=true;}
+        else if(option=="--output-json"&&!has_output){o.output=value;has_output=true;}
+        else if(option=="--tx"&&!has_tx&&number(value,v,16)){o.tx=v;has_tx=true;}
+        else if(option=="--rx"&&!has_rx&&number(value,v,16)){o.rx=v;has_rx=true;}
+        else if(option=="--baud"&&!has_baud&&number(value,v,10)){o.baud=v;has_baud=true;}
+        else if(option=="--timeout-ms"&&!has_budget&&number(value,v,10)){
+            o.budget=v;has_budget=true;
+        }else return false;
+    }
+    return o.approved&&has_if&&has_tx&&has_rx&&has_baud&&has_budget&&has_output&&
+        j1979_isotp_valid_interface(o.interface.c_str())&&
+        j1979_can_physical_pair(o.tx,o.rx)&&
+        (o.baud==250000||o.baud==500000)&&
+        o.budget>=100&&o.budget<=30000&&!o.output.empty();
+}
+std::uint64_t now_ms(){
+    const auto elapsed=std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+}
+}
+int socket_discovery_cli(int argc,char** argv) noexcept{
+    try{
+        Options o{};
+        if(!parse(argc,argv,o)){
+            std::cerr<<"Usage: --j1979-mode09-socketcan --interface can0 "
+                "--tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 "
+                "--output-json NEW.json --confirm-physical-channel\n";return 2;
+        }
+        if(!isatty(STDIN_FILENO)){
+            std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
+        }
+        std::cerr<<"Read-only Mode 09 on selected ECU and SocketCAN interface. "
+                    "Confirm vehicle stationary and interface correct; type yes: ";
+        char consent[16]{};
+        if(!fgets(consent,sizeof(consent),stdin)||std::strcmp(consent,"yes\n"))return 2;
+        cancelled=0;SignalScope guard{};
+        Link link{};
+        if(!j1979_isotp_open(&link.value,o.interface.c_str(),o.tx,o.rx,&cancelled)){
+            std::cerr<<"Cannot open selected physical ISO-TP pair\n";return 2;
+        }
+        auto exchange=[&](std::span<const std::uint8_t> request,
+                std::vector<std::uint8_t>& reply,unsigned timeout)->int{
+            std::array<std::uint8_t,64> buffer{};
+            std::size_t size=buffer.size();
+            const int status=j1979_isotp_exchange(&link.value,request.data(),request.size(),
+                buffer.data(),&size,timeout);
+            if(status==0&&size<=buffer.size())
+                reply.assign(buffer.begin(),buffer.begin()+size);
+            return status;
+        };
+        const auto pages=discover_physical(exchange,
+            [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
+        if(!j1979_isotp_current(&link.value))return 2;
+        const auto report=socket_report(pages,o.tx,o.rx,o.baud,o.interface);
+        const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+        if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+            std::cerr<<"Mode 09 evidence must be saved to a new verified file\n";return 2;
+        }
+        std::cout<<"Mode 09 pages: "<<pages.pages.size()
+            <<". Real vehicle, ECU identity and write permissions NOT verified.\n";
+        return 0;
+    }catch(const std::exception& e){
+        std::cerr<<"Mode 09 SocketCAN: "<<e.what()<<"\n";return 2;
+    }catch(...){std::cerr<<"Mode 09 SocketCAN failed\n";return 2;}
+}
+}

@@ -1,0 +1,49 @@
+#include "j1979_mode09_physical.hpp"
+#include <cassert>
+#include <cstdint>
+#include <stdexcept>
+#include <vector>
+int main(){
+    using namespace cd::j1979::mode09;
+    std::uint64_t clock=100;
+    bool active=true;
+    unsigned sends=0;
+    auto exchange=[&](std::span<const std::uint8_t> tx,
+        std::vector<std::uint8_t>& rx,unsigned timeout)->int{
+        assert(timeout>=1&&timeout<=2500);
+        assert(tx.size()==2&&tx[0]==9&&tx[1]==sends*32);
+        rx=(sends++==0)?
+            std::vector<std::uint8_t>{0x49,0,0x80,0,0,1}:
+            std::vector<std::uint8_t>{0x49,0x20,0x80,0,0,0};
+        clock+=10;return 0;
+    };
+    auto found=discover_physical(exchange,[&]{return active;},[&]{return clock;},1000);
+    assert(sends==2&&found.pages.size()==2);
+    assert((found.supported==std::vector<std::uint8_t>{1,32,33}));
+    const auto doc=socket_report(found,0x7e0,0x7e8,500000,"can0");
+    assert(doc.find("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"")!=std::string::npos);
+    assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    assert(doc.find("\"page_count\":2")!=std::string::npos);
+    bool failed=false;
+    auto tampered=found;tampered.supported[0]=99;
+    try{(void)socket_report(tampered,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    clock=100;sends=0;active=false;failed=false;
+    try{(void)discover_physical(exchange,[&]{return active;},[&]{return clock;},1000);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==0);
+    clock=100;active=true;sends=0;failed=false;
+    auto wrong=[&](std::span<const std::uint8_t>,std::vector<std::uint8_t>& rx,
+        unsigned)->int{++sends;rx={0x49,0x20,0x80,0,0,0};return 0;};
+    try{(void)discover_physical(wrong,[&]{return active;},[&]{return clock;},1000);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
+    clock=100;sends=0;failed=false;
+    auto late=[&](std::span<const std::uint8_t>,std::vector<std::uint8_t>& rx,
+        unsigned)->int{++sends;rx={0x49,0,0,0,0,0};clock=1500;return 0;};
+    try{(void)discover_physical(late,[&]{return active;},[&]{return clock;},1000);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
+    return 0;
+}

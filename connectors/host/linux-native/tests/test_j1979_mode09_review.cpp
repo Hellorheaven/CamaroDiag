@@ -43,6 +43,10 @@ int main(){
     const auto result=review_report(r);
     assert(result.find("\"result\":\"CONSISTENT_OFFLINE\"")!=std::string::npos);
     assert(result.find("\"authenticity_verified\":false")!=std::string::npos);
+    const auto socket=replace(input,"J2534_PHYSICAL_CAN_LINK","SOCKETCAN_PHYSICAL_LINK");
+    Review socketProof;
+    assert(replay_can_report(socket,socketProof));
+    assert(socketProof.pages==2&&socketProof.supported==r.supported);
     reject(replace(input,"\"page_count\":2","\"page_count\":3"));
     reject(replace(input,"\"response_hex\":\"492080000000\"",
         "\"response_hex\":\"492000000000\""));

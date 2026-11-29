@@ -817,3 +817,14 @@ les séquences TX/RX, pages et InfoTypes sont rejouées avant export. Usage :
 
 Ce travail hors ligne ne connecte pas de VCI ; le SHA-256 attache la revue aux
 octets originaux, sans authentifier le calculateur ni sa qualification véhicule.
+
+### Acquisition physique Mode 09 avec SocketCAN
+
+Commande Linux interactive, limitée à la paire de CAN IDs physique explicitement
+choisie et au budget configuré :
+
+    ./camarodiag-native --j1979-mode09-socketcan --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json mode09-can.json --confirm-physical-channel
+
+La vitesse est déclarée par l’opérateur ; vérifier séparément le réglage réel
+de can0. Aucun test matériel n’est réputé réussi sans recette réelle. Le rapport
+conserve les preuves applicatives par page et indique SOCKETCAN_PHYSICAL_LINK.
