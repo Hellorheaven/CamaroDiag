@@ -37,7 +37,7 @@ std::string uppercase_hex(std::span<const std::uint8_t> bytes) {
     return text;
 }
 }
-bool decode(std::string_view request, std::string_view reply, Page& out) noexcept {
+bool decode(std::string_view request, std::string_view reply, Page& out) {
     out={};
     std::array<std::uint8_t,2> tx{};
     std::array<std::uint8_t,6> rx{};

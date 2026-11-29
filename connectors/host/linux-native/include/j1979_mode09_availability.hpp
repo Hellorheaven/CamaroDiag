@@ -14,7 +14,7 @@ struct Page {
 };
 // Exact application payloads, not CAN PCI or an untrusted vehicle profile.
 // A false result leaves out empty. No transport or adapter is accessed.
-bool decode(std::string_view request, std::string_view reply, Page& out) noexcept;
+bool decode(std::string_view request, std::string_view reply, Page& out);
 std::string report(const Page& page);
 int inspect_offline(int argc, char** argv) noexcept;
 }

@@ -17,6 +17,9 @@ int main() {
     assert(available.base==0x20&&available.next);
     assert((available.types==std::vector<std::uint8_t>{0x21,0x40}));
     assert(available.request_hex=="0920"&&available.response_hex=="492080000001");
+    assert(decode("0900","490080100001",available));
+    assert((available.types==std::vector<std::uint8_t>{1,12,32}));
+    assert(available.next);
     assert(decode("09e0","49e080000000",available));
     assert(available.base==0xE0&&!available.next&&available.types.size()==1);
     assert(available.types[0]==0xE1);
