@@ -132,6 +132,13 @@ internal sealed partial class BridgeDesktopForm
         WideRow(fields, functionalVerifyCatalogue, 42);
         WideRow(fields, functionalRunLegacyMutation, 42);
         WideRow(fields, extraRecipes, 42);
+        var bitmapActions=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.LeftToRight };
+        bitmapActions.Controls.Add(functionalRunPid01);
+        bitmapActions.Controls.Add(new Label {Text=J1979RecipeText("PidFrame"),AutoSize=true});
+        bitmapActions.Controls.Add(functionalPidFrame);
+        bitmapActions.Controls.Add(functionalRunPid02);
+        bitmapActions.Controls.Add(functionalRunMode08);
+        WideRow(fields,bitmapActions,42);
         WideRow(fields, new Label
         {
             Text = "Le bouton « Tout lancer » ne programme, n'efface et ne commande " +
@@ -159,6 +166,9 @@ internal sealed partial class BridgeDesktopForm
         functionalRunMode06.Click += async (_, _) => await RunWindowsMode06Async();
         functionalReviewMode06.Click += async (_, _) => await ReviewWindowsMode06Async();
         functionalReviewPid.Click += async (_, _) => await ReviewWindowsPidAsync();
+        functionalRunPid01.Click += async (_, _) => await RunWindowsBitmapInventoryAsync(1,0);
+        functionalRunPid02.Click += async (_, _) => await RunWindowsBitmapInventoryAsync(2,(byte)functionalPidFrame.Value);
+        functionalRunMode08.Click += async (_, _) => await RunWindowsBitmapInventoryAsync(8,0);
         functionalRunLive.Click += async (_, _) => await RunWindowsLiveAsync();
         functionalProjectCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync();
         functionalVerifyCatalogue.Click += async (_, _) => await ProjectWindowsCatalogueAsync(true);
@@ -169,12 +179,14 @@ internal sealed partial class BridgeDesktopForm
         functionalRunLive.EnabledChanged += (_, _) =>
         {
             functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
-                functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalRunLive.Enabled;
+                functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled =
+                functionalRunPid01.Enabled = functionalRunPid02.Enabled = functionalRunMode08.Enabled = functionalPidFrame.Enabled = functionalRunLive.Enabled;
             functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
             if (!functionalRunLive.Enabled) { completedFreeze = null; completedLegacyFreeze=null; }
         };
         functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
-            functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalRunLive.Enabled;
+            functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled =
+                functionalRunPid01.Enabled = functionalRunPid02.Enabled = functionalRunMode08.Enabled = functionalPidFrame.Enabled = functionalRunLive.Enabled;
         functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
         functionalRunNativeUsb.Click += async (_, _) => await RunWindowsNativeUsbAsync();
         functionalRunNativeFreeze.Click += async (_, _) => await RunWindowsNativeFreezeAsync();

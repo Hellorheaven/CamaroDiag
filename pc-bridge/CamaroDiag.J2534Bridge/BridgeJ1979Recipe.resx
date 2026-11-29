@@ -310,4 +310,9 @@
   <data name="Mode06ReviewSaved" xml:space="preserve"><value>Mode 06 evidence independently replayed offline.</value></data>
   <data name="Mode06ReviewFailed" xml:space="preserve"><value>Mode 06 evidence did not pass independent replay.</value></data>
   <data name="Mode06Limits" xml:space="preserve"><value>Monitor numeric ranges are not proof of monitor completion or verified ECU identity.</value></data>
+  <data name="PidRun01" xml:space="preserve"><value>Mode 01 support</value></data>
+  <data name="PidRun02" xml:space="preserve"><value>Mode 02 support</value></data>
+  <data name="PidFrame" xml:space="preserve"><value>Frame</value></data>
+  <data name="Mode08Inventory" xml:space="preserve"><value>Mode 08 inventory</value></data>
+  <data name="BitmapSaved" xml:space="preserve"><value>Support inventory saved and replayed offline. No actuation or programming performed.</value></data>
 </root>

@@ -310,4 +310,9 @@
   <data name="Mode06ReviewSaved" xml:space="preserve"><value>Preuve Mode 06 rejouée indépendamment hors ligne.</value></data>
   <data name="Mode06ReviewFailed" xml:space="preserve"><value>Échec de la vérification indépendante des preuves Mode 06.</value></data>
   <data name="Mode06Limits" xml:space="preserve"><value>Les valeurs numériques ne prouvent ni la réussite du moniteur ni l’identité du calculateur.</value></data>
+  <data name="PidRun01" xml:space="preserve"><value>PID Mode 01</value></data>
+  <data name="PidRun02" xml:space="preserve"><value>PID Mode 02</value></data>
+  <data name="PidFrame" xml:space="preserve"><value>Trame</value></data>
+  <data name="Mode08Inventory" xml:space="preserve"><value>Inventaire Mode 08</value></data>
+  <data name="BitmapSaved" xml:space="preserve"><value>Inventaire des capacités enregistré et rejoué hors ligne. Aucun actionnement ni programmation.</value></data>
 </root>
