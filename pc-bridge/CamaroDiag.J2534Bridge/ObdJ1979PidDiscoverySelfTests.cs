@@ -141,6 +141,17 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Reject<InvalidDataException>(() => Discover(malformed),
             "Unexpected support base rejected.");
 
+        var late = new FakeLink();
+        late.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);
+        late.AfterReceive = () => System.Threading.Thread.Sleep(40);
+        Reject<TimeoutException>(() =>
+            ObdJ1979PidDiscovery.DiscoverAsync(late,
+                new(0x7E0, 0x7E8, 8, false), 1, 0,
+                TimeSpan.FromMilliseconds(5), CancellationToken.None)
+                .GetAwaiter().GetResult(),
+            "Late reply cannot be published as completed supported-PID discovery.");
+        Check(late.SentPayloads.Count == 1,
+            "Deadline expiry is detected after the first actual TX/RX exchange.");
         using var cancelledDuringRead = new CancellationTokenSource();
         var callbackLink = new FakeLink();
         callbackLink.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);

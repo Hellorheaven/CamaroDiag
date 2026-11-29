@@ -94,6 +94,19 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
             silent, TimeSpan.FromSeconds(1), CancellationToken.None)
             .GetAwaiter().GetResult().Count == 0,
             "Silent bus produces no invented ECU.");
+        var delayed = new FakeCan();
+        delayed.Incoming.Enqueue(sample);
+        delayed.AfterReceive = () => System.Threading.Thread.Sleep(40);
+        var timedOut = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                delayed, TimeSpan.FromMilliseconds(5), CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (TimeoutException) { timedOut = true; }
+        Check(timedOut && delayed.Outgoing.Count == 1,
+            "Reply arriving beyond functional discovery deadline is not accepted.");
         using var cancelledOnRx = new CancellationTokenSource();
         var interrupted = new FakeCan();
         interrupted.Incoming.Enqueue(sample);

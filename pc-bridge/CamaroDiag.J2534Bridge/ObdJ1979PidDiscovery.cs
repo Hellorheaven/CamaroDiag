@@ -48,6 +48,9 @@ internal static class ObdJ1979PidDiscovery
             var response = await IsoTpCanFdSession.ReceiveAsync(
                 link, settings, remaining, token);
             token.ThrowIfCancellationRequested();
+            if (watch.Elapsed > timeout)
+                throw new TimeoutException(
+                    "SAE J1979 PID support response exceeded the discovery deadline.");
             var page = ObdJ1979PidSupport.Decode(request, response);
             pages.Add(page);
             pids.AddRange(page.SupportedPids);

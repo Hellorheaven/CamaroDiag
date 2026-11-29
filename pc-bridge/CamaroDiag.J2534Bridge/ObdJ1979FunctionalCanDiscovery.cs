@@ -46,6 +46,9 @@ internal static class ObdJ1979FunctionalCanDiscovery
             try { candidate = await link.ReceiveAsync(remaining, token); }
             catch (TimeoutException) { break; }
             token.ThrowIfCancellationRequested();
+            if (timer.Elapsed > timeout)
+                throw new TimeoutException(
+                    "SAE J1979 functional CAN reply exceeded the discovery deadline.");
             var ecu = TryDecode(candidate);
             if (ecu is null) continue;
             if (responders.TryGetValue(ecu.ResponseId, out var previous))
