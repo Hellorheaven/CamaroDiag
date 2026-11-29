@@ -64,6 +64,7 @@ class J1979Mode09CanEvidenceExportTest {
             (document.toString() + "\n").toByteArray())
         assertEquals(listOf(1, 32, 33), reviewed.supportedInfoTypes)
         assertEquals(2, reviewed.pageCount)
+        assertEquals(64, reviewed.sourceSha256.length)
     }
 
     @Test fun refusesPartialTamperedAndUnverifiedSourceContexts() {

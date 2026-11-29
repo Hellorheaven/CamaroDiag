@@ -497,3 +497,11 @@ y compris pour la cible de test autonome `test-j1979-mode09-review`.
 La preuve d'export est non destructive mais une interruption d'écriture via
 le fournisseur documentaire mobile peut laisser un document partiel :
 l'interface ne revendique pas une absence de modification sans relecture.
+
+Avant d'afficher le fichier source CAN exportable sur Android, le programme
+soumet sa représentation JSON complète au vérificateur hors ligne indépendant,
+qui reconstruit toutes les pages depuis les octets observés, contrôle le
+calculateur, le schéma partagé, les tailles, la provenance et les droits,
+puis compare le résultat à l'inventaire par ECU. Un rapport invalide n'est pas
+proposé à l'enregistrement. Cette double vérification reste un contrôle
+**logiciel**, sans qualification de véhicule ni de connecteur en réel.

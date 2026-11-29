@@ -83,7 +83,7 @@ internal object J1979Mode09CanEvidenceExport {
         }
         // Complete network status and a stable VIN were prerequisites for
         // export, but no source-provided VIN is used to forge identity.
-        return JSONObject()
+        val candidate = JSONObject()
             .put("schema", J1979Mode09PortableReview.SOURCE_SCHEMA)
             .put("protocol", "SAE-J1979")
             .put("transport", "ISO-15765-4-CLASSIC-CAN")
@@ -101,5 +101,22 @@ internal object J1979Mode09CanEvidenceExport {
             .put("ecu_identity_verified", false)
             .put("permits_programming", false)
             .put("writes_executed", false)
+
+        // The portable verifier is independent of this exporter. Never make a
+        // file selectable in the UI unless it replays byte-for-byte as a
+        // complete ECU-local CAN report under the same schema as both PCs.
+        return try {
+            val proof = J1979Mode09PortableReview.review(
+                (candidate.toString() + "\n").toByteArray(Charsets.UTF_8))
+            if (proof.source != "ELM327_PHYSICAL_CAN_LINK" ||
+                proof.pageCount != pages.size ||
+                proof.requestCanId != tx ||
+                proof.responseCanId != rx ||
+                proof.supportedInfoTypes != inventory)
+                null
+            else candidate
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 }
