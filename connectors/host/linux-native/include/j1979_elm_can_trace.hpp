@@ -23,6 +23,8 @@ Observation decode_trace_row(Bytes,std::uint32_t sequence,std::size_t& consumed)
 Data encode_trace(const Trace&);
 Trace decode_trace(Bytes);
 Replay replay_trace(const Trace&);
+// A successful, VIN-independent read-only Mode 06/09 transcript.
+Replay replay_monitor_rows(const Scope&,std::span<const Observation>);
 Replay correlate_freeze(const Trace&,const cf1_evidence&);
 Replay correlate_maintenance(const Trace&,const cm1::Inspection&);
 }

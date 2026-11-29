@@ -1,6 +1,8 @@
 #include "j1979_mode09_physical.hpp"
 #include "j1979_mode06_physical.hpp"
 #include "j1979_elm_can.hpp"
+#include "j1979_elm_monitor_evidence.hpp"
+#include <filesystem>
 #include "j1979_can.h"
 #include "j1979_isotp.h"
 #include "j1979_socketcan_bitrate.hpp"
@@ -33,7 +35,7 @@ struct Link{
     ~Link(){j1979_isotp_close(&value);}
 };
 struct Options{
-    std::string interface,port,output;
+    std::string interface,port,output,trace;
     std::uint32_t tx{},rx{};
     unsigned baud{},budget{},profile{},serial_baud{};
     std::uint8_t infoType{},mid{};
@@ -78,6 +80,7 @@ bool parse(int argc,char** argv,Options& o){
         else if(option=="--profile"&&!has_profile&&number(value,v,10)){o.profile=v;has_profile=true;}
         else if(option=="--serial-baud"&&!has_serial_baud&&number(value,v,10)){o.serial_baud=v;has_serial_baud=true;}
         else if(option=="--output-json"&&!has_output){o.output=value;has_output=true;}
+        else if(option=="--trace-output"&&o.trace.empty()){o.trace=value;}
         else if(option=="--tx"&&!has_tx&&number(value,v,16)){o.tx=v;has_tx=true;}
         else if(option=="--rx"&&!has_rx&&number(value,v,16)){o.rx=v;has_rx=true;}
         else if(option=="--baud"&&!has_baud&&number(value,v,10)){o.baud=v;has_baud=true;}
@@ -100,7 +103,7 @@ bool parse(int argc,char** argv,Options& o){
          j1979_isotp_valid_interface(o.interface.c_str())&&
          (o.baud==250000||o.baud==500000));
     return o.approved&&has_tx&&has_rx&&has_budget&&transport&&
-        has_output&&(o.readData==has_info)&&(o.readMonitor==has_mid)&&
+        has_output&&(o.elm==!o.trace.empty())&&(o.readData==has_info)&&(o.readMonitor==has_mid)&&
         j1979_can_physical_pair(o.tx,o.rx)&&
         o.budget>=100&&o.budget<=30000&&!o.output.empty();
 }
@@ -110,6 +113,11 @@ std::uint64_t now_ms(){
         std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
 }
 int read_elm(const Options& o){
+    namespace fs=std::filesystem;
+    if(fs::weakly_canonical(o.output)==fs::weakly_canonical(o.trace)||
+       fs::symlink_status(o.output).type()!=fs::file_type::not_found||
+       fs::symlink_status(o.trace).type()!=fs::file_type::not_found)
+        throw std::invalid_argument("Distinct new report and transcript paths required");
     auto current=[](){return !cancelled;};
     auto link=cd::legacy::serial_link(o.port,o.serial_baud,current);
     if(!link)throw std::runtime_error("Cannot open selected ELM serial interface");
@@ -141,10 +149,14 @@ int read_elm(const Options& o){
     if(!active())throw std::runtime_error("ELM context revoked before report");
     if(!link->finish())throw std::runtime_error("ELM local serial retirement could not be verified");
     if(cancelled)return 2;
+    const auto transcript=cd::elmcan::monitor::capture(session.scope(),session.evidence(),report);
+    if(!cd::evidenceio::create_new(o.trace.c_str(),
+        {reinterpret_cast<const unsigned char*>(transcript.data()),transcript.size()}))
+        throw std::runtime_error("ELM transcript requires a new JSON file");
     const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
     if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()}))
         throw std::runtime_error("ELM evidence requires a new JSON file");
-    std::cout<<"Read-only ELM CAN report saved. No vehicle identity or physical qualification.\n";
+    std::cout<<"Read-only ELM CAN report and raw transcript saved. No vehicle identity or physical qualification.\n";
     return 0;
 }
 }
@@ -158,7 +170,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n"
                 "ELM: --j1979-mode06-elm-read OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read "
                 "--port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 "
-                "--timeout-ms 10000 --output-json NEW.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;
+                "--timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;

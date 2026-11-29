@@ -106,6 +106,35 @@ Replay replay_trace(const Trace& t){
     }
     return result;
 }
+Replay replay_monitor_rows(const Scope& scope,std::span<const Observation> rows){
+    require(scope.valid(),"Invalid monitor transcript scope");
+    const auto commands=setup(scope);
+    require(rows.size()>commands.size()&&rows.size()<=commands.size()+9,
+        "Incomplete or excessive monitor transcript");
+    Replay result{};
+    for(std::size_t i=0;i<rows.size();++i){
+        const auto& row=rows[i];
+        check_row(row);
+        require(row.status==0,"Only completed positive monitor observations are admitted");
+        if(i<commands.size()){
+            require(row.command==commands[i]&&row.request.empty()&&row.response.empty()&&
+                setup_valid(row.command,row.raw,scope.profile),"Monitor adapter setup mismatch");
+            ++result.setup_rows;
+            continue;
+        }
+        require(row.request.size()==2&&(row.request[0]==6||row.request[0]==9)&&
+            row.timeout_ms<=2500,"Monitor transcript contains an unrelated request");
+        const Data wire{2,row.request[0],row.request[1]};
+        require(row.command==legacy::hex(wire),"Monitor wire command mismatch");
+        const auto decoded=decode(row.raw,scope,row.request);
+        require(decoded.status==DecodeStatus::received&&!decoded.payload.empty()&&
+            decoded.payload[0]==row.request[0]+0x40&&decoded.payload==row.response,
+            "Monitor response differs from selected raw CAN frames");
+        ++result.positive;++result.diagnostic_rows;
+    }
+    result.configured=true;
+    return result;
+}
 Replay correlate_freeze(const Trace& t,const cf1_evidence& e){
     require(cf1_valid_plan(&e.plan)&&e.observation_count<=CF1_MAX_STEPS&&
         (!e.observation_count||e.observations),"Invalid CF1 evidence bounds");

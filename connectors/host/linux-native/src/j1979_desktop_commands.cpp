@@ -37,6 +37,7 @@ std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=fal
     if(selection=="mid")fields.push_back(f("mid","MID hexadécimal annoncé","--mid",K::text,"21"));
     if(selection=="info-type")fields.push_back(f("info-type","InfoType hexadécimal annoncé","--info-type",K::text,"02"));
     fields.push_back(socket_evidence_output());
+    if(elm)fields.push_back(f("trace","Nouvelle trace adaptateur JSON","--trace-output",K::output_file));
     return fields;
 }
 Field report(){return f("report","Rapport source","--report",K::input_file,"");}
@@ -187,6 +188,7 @@ const std::vector<Operation>& operations(){
         op("elm-mode06-read","ELM CAN — Moniteur Mode 06","Lecture du MID annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode06-elm-read",socket_monitor_fields("mid",true),physical),
         op("elm-mode09-discover","ELM CAN — Informations véhicule disponibles","Inventaire sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-discover",socket_monitor_fields("",true),physical),
         op("elm-mode09-read","ELM CAN — Informations véhicule","Lecture d’un InfoType annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-read",socket_monitor_fields("info-type",true),physical),
+        op("verify-elm-monitor-trace","Hors ligne — Trace ELM Mode 06/09","Rejoue les réponses AT et lie les échanges au rapport par SHA-256.","--verify-j1979-elm-monitor-trace",{positional(report()),positional(f("trace","Trace adaptateur source","--trace",K::input_file)),positional(output())}),
         op("verify-mode06-physical","Hors ligne — Rapport Mode 06","Rejoue les octets et compare les données dérivées du rapport.","--verify-j1979-mode06-report",{positional(report()),positional(output())}),
         op("verify-mode09-physical","Hors ligne — Inventaire Mode 09","Rejoue les pages de disponibilité du rapport.","--verify-j1979-mode09-report",{positional(report()),positional(output())}),
         op("verify-mode09-data","Hors ligne — Données Mode 09","Rejoue l’InfoType sélectionné depuis les octets du rapport.","--verify-j1979-mode09-data-report",{positional(report()),positional(output())}),

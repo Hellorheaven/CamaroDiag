@@ -347,14 +347,16 @@ int main(){
     socket_info["info-type"]="02";
     rejects([&]{(void)prepare(find("can-mode09-discover"),socket_info);});
     Values elm_monitor{{"port","/dev/ttyUSB0"},{"baud","38400"},{"profile","6"},{"tx","7E0"},
-        {"rx","7E8"},{"timeout","10000"},{"mid","21"},{"output",proof}};
+        {"rx","7E8"},{"timeout","10000"},{"mid","21"},{"output",proof},{"trace",proof+".trace"}};
     const auto elm_read=prepare(find("elm-mode06-read"),elm_monitor);
     assert((elm_read.args==std::vector<std::string>{"--j1979-mode06-elm-read","--port","/dev/ttyUSB0",
         "--serial-baud","38400","--profile","6","--tx","7E0","--rx","7E8","--timeout-ms","10000",
-        "--mid","21","--output-json",proof,"--confirm-physical-channel"}));
+        "--mid","21","--output-json",proof,"--trace-output",proof+".trace","--confirm-physical-channel"}));
     auto elm_bad=elm_monitor;elm_bad["profile"]="7";
     rejects([&]{(void)prepare(find("elm-mode06-read"),elm_bad);});
     elm_bad=elm_monitor;elm_bad["port"]="/tmp/tty";
+    rejects([&]{(void)prepare(find("elm-mode06-read"),elm_bad);});
+    elm_bad=elm_monitor;elm_bad["trace"]=proof;
     rejects([&]{(void)prepare(find("elm-mode06-read"),elm_bad);});
     elm_monitor.erase("mid");
     assert(prepare(find("elm-mode09-discover"),elm_monitor).physical);
