@@ -36,7 +36,8 @@ internal sealed partial class BridgeDesktopForm
             ]);
             if (!StandardObdPhysicalPolicy.SupportsChannel(
                 selectedChannel.RequestCanId, selectedChannel.ResponseCanId,
-                selectedChannel.ProtocolNumber))
+                selectedChannel.ProtocolNumber) ||
+                ObdJ1979CanNetwork.Baud(selectedChannel.ProtocolNumber) == 0)
                 throw new ArgumentException("Unsupported physical OBD CAN channel.");
         }
         catch (ArgumentException)
@@ -57,6 +58,9 @@ internal sealed partial class BridgeDesktopForm
             !ReferenceEquals(selected,adapter.SelectedItem))
             return;
         var outputPath=dialog.FileName;
+        var originalRequestText=requestId.Text.Trim();
+        var originalResponseText=responseId.Text.Trim();
+        var originalProfileText=protocol.SelectedItem?.ToString();
         var expires=functionalAuthorizedUntil;
         var chosenCan=selectedChannel;
         using var cancellation=new CancellationTokenSource();
@@ -79,7 +83,8 @@ internal sealed partial class BridgeDesktopForm
                 var baud=ObdJ1979CanNetwork.Baud(chosenCan.ProtocolNumber);
                 var extended=ObdJ1979CanNetwork.Extended(chosenCan.ProtocolNumber);
                 var settings=new IsoTpCanFdSession.Settings(
-                    chosenCan.RequestCanId,chosenCan.ResponseCanId,8,false);
+                    checked((uint)chosenCan.RequestCanId),
+                    checked((uint)chosenCan.ResponseCanId),8,false);
                 settings.Validate();
                 using var driver=J2534StandardChannel.Connect(selected.Adapter,
                     J2534StandardChannel.Can,baud,extended?0x100u:0u);
@@ -88,7 +93,7 @@ internal sealed partial class BridgeDesktopForm
                 System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
                     mask,extended?0x1FFF_FFFFu:0x7FFu);
                 System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
-                    pattern,chosenCan.ResponseCanId);
+                    pattern,checked((uint)chosenCan.ResponseCanId));
                 driver.ConfigureFilter(mask,pattern);
                 var link=new IsoTpJ2534RawCanLink(driver,false,extended,false);
                 var result=await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(link,
@@ -101,9 +106,9 @@ internal sealed partial class BridgeDesktopForm
             if (IsDisposed || Disposing || cancellation.IsCancellationRequested ||
                 DateTimeOffset.UtcNow >= expires || functionalAuthorizedUntil != expires ||
                 !ReferenceEquals(selected,adapter.SelectedItem) ||
-                requestId.Text.Trim() != chosenCan.RequestCanId.ToString("X",CultureInfo.InvariantCulture) ||
-                responseId.Text.Trim() != chosenCan.ResponseCanId.ToString("X",CultureInfo.InvariantCulture) ||
-                protocol.SelectedItem?.ToString() != chosenCan.ProtocolNumber.ToString(CultureInfo.InvariantCulture))
+                requestId.Text.Trim() != originalRequestText ||
+                responseId.Text.Trim() != originalResponseText ||
+                protocol.SelectedItem?.ToString() != originalProfileText)
                 throw new OperationCanceledException();
 
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(outputPath,found.Bytes);
