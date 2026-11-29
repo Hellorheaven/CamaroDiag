@@ -2326,14 +2326,15 @@ fun CalibrationWorkspaceScreen(
         }
         item {
             var mapMenuExpanded by remember { mutableStateOf(false) }
+            var mapTechnicalDetails by remember(state.selectedMapId) { mutableStateOf(false) }
             val selectedMap = state.mapDefinitions.firstOrNull { it.id == state.selectedMapId }
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(stringResource(R.string.cal_table_editor),
-                        color = CamaroAmber, fontWeight = FontWeight.Bold)
+                        color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     Text(
                         stringResource(R.string.cal_table_import_hint),
-                        color = TextMuted, fontSize = 11.sp
+                        color = TextPrimary, fontSize = 13.sp
                     )
                     OutlinedButton(
                         onClick = onImportDefinitions,
@@ -2360,92 +2361,105 @@ fun CalibrationWorkspaceScreen(
                             }
                         }
                         selectedMap?.let { definition ->
-                            Text(
-                                "${definition.id} • offset 0x${definition.fileOffset.toString(16).uppercase()} • ${definition.valueType} • ${definition.endian} • ×${definition.scale} + ${definition.bias} ${definition.unit}",
-                                color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                localizedAxisSummary(R.string.cal_axis_x, definition.xAxis),
-                                color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace
-                            )
-                            Text(
-                                localizedAxisSummary(R.string.cal_axis_y, definition.yAxis),
-                                color = TextMuted, fontSize = 10.sp, fontFamily = FontFamily.Monospace
-                            )
+                            TextButton(onClick = { mapTechnicalDetails = !mapTechnicalDetails }) {
+                                Text(stringResource(if (mapTechnicalDetails)
+                                    R.string.cal_table_hide_technical_details else R.string.cal_table_show_technical_details))
+                            }
+                            if (mapTechnicalDetails) {
+                                Text(
+                                    "${definition.id} • offset 0x${definition.fileOffset.toString(16).uppercase()} • ${definition.valueType} • ${definition.endian} • ×${definition.scale} + ${definition.bias} ${definition.unit}",
+                                    color = TextMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    localizedAxisSummary(R.string.cal_axis_x, definition.xAxis),
+                                    color = TextMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace
+                                )
+                                Text(
+                                    localizedAxisSummary(R.string.cal_axis_y, definition.yAxis),
+                                    color = TextMuted, fontSize = 12.sp, fontFamily = FontFamily.Monospace
+                                )
+
+                            }
                         }
                         state.mapDefinitionsWarnings.forEach { warning ->
-                            Text(warning, color = CamaroAmber, fontSize = 10.sp)
+                            Text(warning, color = CamaroAmber, fontSize = 13.sp)
                         }
-                        state.mapError?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), fontSize = 11.sp) }
+                        state.mapError?.let { Text(it, color = androidx.compose.ui.graphics.Color(0xFFFF6B6B), fontSize = 14.sp) }
                         if (state.mapValues.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.cal_table_values), color = TextPrimary, fontWeight = FontWeight.SemiBold)
                                 Text(
                                     if (state.mapDirty) (stringResource(R.string.cal_unsaved_edits))
                                     else (stringResource(R.string.cal_loaded)),
-                                    color = if (state.mapDirty) CamaroAmber else OkGreen, fontSize = 10.sp
+                                    color = if (state.mapDirty) CamaroAmber else OkGreen, fontSize = 13.sp
                                 )
                             }
-                            if (state.mapXAxisValues.isNotEmpty()) {
-                                Text(
-                                    stringResource(R.string.cal_x_axis, selectedMap?.xAxis?.unit.orEmpty()),
-                                    color = TextMuted,
-                                    fontSize = 10.sp
-                                )
-                                LazyRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            // A single horizontal scroll position keeps the X axis aligned
+                            // with every row; independent LazyRow scrolls made cells ambiguous.
+                            val mapColumns = state.mapValues.maxOfOrNull { it.size } ?: 0
+                            val mapTableWidth = (80 + mapColumns * 120).dp
+                            Text(
+                                stringResource(R.string.cal_x_axis, selectedMap?.xAxis?.unit.orEmpty()),
+                                color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                            )
+                            Column(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.width(mapTableWidth),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    item {
-                                        Text("X", modifier = Modifier.width(48.dp),
-                                            color = CamaroAmber, fontSize = 10.sp)
-                                    }
-                                    itemsIndexed(state.mapXAxisValues) { _, axisValue ->
-                                        Text(axisValue, modifier = Modifier.width(88.dp),
-                                            color = CamaroAmber,
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp)
+                                    Text(
+                                        stringResource(R.string.cal_table_axis_corner),
+                                        modifier = Modifier.width(72.dp),
+                                        color = CamaroAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold
+                                    )
+                                    repeat(mapColumns) { columnIndex ->
+                                        Text(
+                                            state.mapXAxisValues.getOrNull(columnIndex)
+                                                ?: (columnIndex + 1).toString(),
+                                            modifier = Modifier.width(112.dp),
+                                            color = TextPrimary, fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold, maxLines = 2
+                                        )
                                     }
                                 }
-                            }
-                            LazyColumn(
-                                // Keep a bounded inner viewport (required for nested lazy
-                                // layouts), but adapt it to small and large maps rather
-                                // than forcing a cramped 320.dp editor in every case.
-                                modifier = Modifier.fillMaxWidth().height(
-                                    (state.mapValues.size.coerceIn(3, 7) * 62).dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                itemsIndexed(state.mapValues, key = { rowIndex, _ -> rowIndex }) { rowIndex, rowValues ->
-                                    LazyRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        item {
+                                LazyColumn(
+                                    // Retain bounded vertical virtualization for large maps.
+                                    modifier = Modifier.width(mapTableWidth).height(
+                                        (state.mapValues.size.coerceIn(3, 7) * 74).dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    itemsIndexed(state.mapValues, key = { rowIndex, _ -> rowIndex }) { rowIndex, rowValues ->
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
                                                 state.mapYAxisValues.getOrNull(rowIndex)
-                                                    ?: "%02d".format(rowIndex),
-                                                modifier = Modifier.width(48.dp),
-                                                color = CamaroAmber,
-                                                fontSize = 10.sp,
+                                                    ?: (rowIndex + 1).toString(),
+                                                modifier = Modifier.width(72.dp),
+                                                color = CamaroAmber, fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 fontFamily = FontFamily.Monospace
                                             )
-                                        }
-                                        itemsIndexed(rowValues, key = { columnIndex, _ -> columnIndex }) { columnIndex, value ->
-                                            OutlinedTextField(
-                                                value = value,
-                                                onValueChange = { onCellChange(rowIndex, columnIndex, it) },
-                                                modifier = Modifier.width(88.dp).height(58.dp),
-                                                singleLine = true,
-                                                textStyle = TextStyle(
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 10.sp,
-                                                    color = TextPrimary
-                                                ),
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                                            )
+                                            rowValues.forEachIndexed { columnIndex, value ->
+                                                OutlinedTextField(
+                                                    value = value,
+                                                    onValueChange = { onCellChange(rowIndex, columnIndex, it) },
+                                                    modifier = Modifier.width(112.dp).height(64.dp),
+                                                    singleLine = true,
+                                                    textStyle = TextStyle(
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 14.sp,
+                                                        color = TextPrimary
+                                                    ),
+                                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -2466,7 +2480,7 @@ fun CalibrationWorkspaceScreen(
                     }
                     Text(
                         stringResource(R.string.cal_table_editing_notice),
-                        color = TextMuted, fontSize = 10.sp
+                        color = TextPrimary, fontSize = 13.sp
                     )
                 }
             }

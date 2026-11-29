@@ -206,6 +206,9 @@
     <string name="cal_comparison_byte_counts">Changed bytes: %1$d • Appended: %2$d • Missing: %3$d</string>
     <string name="cal_images_identical">Images are identical</string>
     <string name="cal_remove_files">Remove files</string>
+    <string name="cal_table_show_technical_details">Show technical details</string>
+    <string name="cal_table_hide_technical_details">Hide technical details</string>
+    <string name="cal_table_axis_corner">Y / X</string>
     <string name="cal_table_editor">Calibration table editor</string>
     <string name="cal_table_import_hint">Import a TSV definition file containing exact offsets, dimensions, numeric type, byte order and scaling for your BIN image. CamaroDiag does not guess table addresses.</string>
     <string name="cal_import_table_definitions">Import table definitions (.csv / .tsv)</string>
