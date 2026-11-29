@@ -3,6 +3,7 @@
 #include "j1979_native_report_detail.hpp"
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <array>
 #include <stdexcept>
 #include <string>
@@ -119,7 +120,8 @@ PortableRows portable_rows(Bytes capture,const cl1_result& replay,bool terminal)
     Array observations,samples,pids;
     observations.reserve(replay.steps);samples.reserve(replay.samples);
     for(unsigned i=0;i<replay.plan.pid_count;++i)pids.push_back(number(replay.plan.pids[i]));
-    require(replay.last_complete_offset<=capture.size(),"Invalid complete record boundary");
+    require(replay.last_complete_offset<=capture.size()&&replay.records>=1&&replay.steps<=CL1_MAX_STEPS,
+        "Invalid complete record boundary or count");
     const auto complete=capture.first(replay.last_complete_offset);
     std::size_t count=0;
     bool saw_terminal=false;
@@ -127,7 +129,8 @@ PortableRows portable_rows(Bytes capture,const cl1_result& replay,bool terminal)
         require(complete.size()-at>=12,"Truncated complete CL/1 record");
         const auto h=complete.subspan(at,8);
         const auto size=u16(h,6);
-        require(size<=complete.size()-at-12,"CL/1 record exceeds complete boundary");
+        require(size>=1&&size<=CL1_MAX_BODY&&size<=complete.size()-at-12,
+            "CL/1 record exceeds complete boundary");
         if(h[3]==2){
             const auto body=complete.subspan(at+8,size);
             auto row=portable_observation(body);
@@ -318,9 +321,9 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
         require(detail::compare(*v,observed),"Observed VIN declaration differs from replay");
     }
     const auto* start=saved.find("started_at_utc");const auto* finish=saved.find("finished_at_utc");
-    if(start)(void)metadata_utc(*start);
-    if(finish)(void)metadata_utc(*finish);
-    if(start&&finish)require(metadata_utc(*start)<=metadata_utc(*finish),"Declared UTC timestamps reversed");
+    const auto started=start?std::optional{metadata_utc(*start)}:std::nullopt;
+    const auto finished=finish?std::optional{metadata_utc(*finish)}:std::nullopt;
+    if(started&&finished)require(*started<=*finished,"Declared UTC timestamps reversed");
     for(auto key:{"client_proof_sent","cancelled","host_elapsed_ms","raw_capture_name","version","declared_connector",
         "declared_ecu","connection_generation","started_at_utc","finished_at_utc","observed_vin"})candidate.erase(key);
     candidate["source"]=text("OFFLINE_CL1");
