@@ -143,6 +143,34 @@ internal static class J1979LiveNativeSelfTests
             var liveProof=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".live",prefix:false);
             Check(Equals(liveProof["declared_live_credential_authenticated"],true)&&
                 Equals(liveProof["credential_independently_verified"],false),"declared live authentication is not replayed");
+            object? priorSummary=liveFields["summary"],priorResult=liveFields["result"],priorError=liveFields["error"];
+            liveFields["capture_integrity_verified"]=false;
+            liveFields["summary"]=null;liveFields["result"]=null;
+            liveFields["error"]="CU/3 cancelled after retaining the complete original";
+            liveFields["client_proof_sent"]=false;liveFields["cancelled"]=true;
+            liveFields["observed_vin"]=null;
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            var failed=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".failed",prefix:false);
+            Check(Equals(failed["consistent"],true)&&Equals(failed["verified"],false)&&
+                Equals(failed["execution_completed"],false),"failed host report never gets replay completion");
+            string failedJson=File.ReadAllText(terminalProof+".failed");
+            Check(failedJson.Contains("\"replayed\"")&&failedJson.Contains("\"summary\""),
+                "failed host proof still retains independent raw replay");
+            liveFields["summary"]=priorSummary;
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            bool refusedFailed=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".forged",prefix:false);}
+            catch(InvalidDataException){refusedFailed=true;}
+            Check(refusedFailed&&!File.Exists(terminalProof+".forged"),"unverified report cannot inject a full summary");
+            liveFields["summary"]=null;liveFields["result"]=priorResult;
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            refusedFailed=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".forged-result",prefix:false);}
+            catch(InvalidDataException){refusedFailed=true;}
+            Check(refusedFailed&&!File.Exists(terminalProof+".forged-result"),"unverified report cannot inject a full result");
+            liveFields["summary"]=priorSummary;liveFields["result"]=priorResult;liveFields["error"]=priorError;
+            liveFields["capture_integrity_verified"]=true;liveFields["client_proof_sent"]=true;
+            liveFields["cancelled"]=false;liveFields["observed_vin"]=Vin;
             liveFields["finished_at_utc"]="2026-11-28T10:00:00.010Z";
             File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
             bool terminalRejected=false;
