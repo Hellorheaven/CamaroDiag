@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -13,6 +14,7 @@ internal static class ObdJ1979Mode06PhysicalReview
 {
     internal const string Command="--verify-j1979-mode06-report";
     internal const string InventoryCommand="--verify-j1979-mode06-inventory";
+    internal const string ExtractCommand="--extract-j1979-mode06-campaign-mid";
     internal const string CampaignCommand="--verify-j1979-mode06-campaign";
     internal const string Schema="camarodiag-j1979-mode06-review-v1";
 
@@ -237,10 +239,60 @@ internal static class ObdJ1979Mode06PhysicalReview
         {throw new InvalidDataException("Invalid Mode 06 campaign source",error);}
     }
 
+    // Reconstruct the selected report only after independent replay of the
+    // entire campaign, including every other advertised monitor.
+    internal static byte[] ExtractCampaignMid(ReadOnlySpan<byte> source,byte mid)
+    {
+        if(mid==0||mid%32==0)throw Invalid("selected MID is an availability page");
+        _=ReviewCampaign(source);
+        using var doc=JsonDocument.Parse(source.ToArray());
+        var root=doc.RootElement;
+        var row=root.GetProperty("observations").EnumerateArray()
+            .SingleOrDefault(x=>x.GetProperty("mid").GetByte()==mid);
+        if(row.ValueKind!=JsonValueKind.Object)throw Invalid("selected MID absent from campaign");
+        var request=row.GetProperty("request_hex").GetString()!;
+        var response=row.GetProperty("response_hex").GetString()!;
+        var pages=root.GetProperty("availability").EnumerateArray().Select(p=>
+            new ObdJ1979Mode06Physical.Exchange(p.GetProperty("base_mid").GetByte(),
+                p.GetProperty("request_hex").GetString()!,p.GetProperty("response_hex").GetString()!)).ToArray();
+        var mids=root.GetProperty("supported_mids").EnumerateArray().Select(x=>x.GetByte()).ToArray();
+        var tests=ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
+        var capture=new ObdJ1979Mode06Physical.Capture(pages,mids,mid,request,response,tests);
+        var settings=new IsoTpCanFdSession.Settings(root.GetProperty("ecu_tx_can_id").GetUInt32(),
+            root.GetProperty("ecu_rx_can_id").GetUInt32(),8,false);
+        var extracted=ObdJ1979Mode06Physical.Encode(capture,settings,root.GetProperty("requested_baud").GetUInt32(),
+            root.GetProperty("adapter").GetString()!,root.GetProperty("source").GetString()!);
+        _=Review(extracted);
+        return extracted;
+    }
+
+    internal static byte[] ReviewAny(byte[] source)
+    {
+        if(source.Length<2||source.Length>ObdJ1979Mode06Physical.MaximumCampaignBytes)throw Invalid("report size limit");
+        try{
+            using var doc=JsonDocument.Parse(source,new JsonDocumentOptions{MaxDepth=16});
+            return doc.RootElement.GetProperty("schema").GetString()==ObdJ1979Mode06Physical.CampaignSchema
+                ?ReviewCampaign(source):Review(source);
+        }catch(Exception error) when(error is JsonException or InvalidOperationException or KeyNotFoundException)
+        {throw new InvalidDataException("Invalid Mode 06 report schema",error);}
+    }
+
     internal static int Run(string[] args)
     {
         try
         {
+            if(args.Length>0&&args[0].Equals(ExtractCommand,StringComparison.OrdinalIgnoreCase))
+            {
+                if(args.Length!=4||args[2].Length!=2||
+                    !byte.TryParse(args[2],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out var mid))
+                    throw new ArgumentException("Usage: --extract-j1979-mode06-campaign-mid SOURCE.json MID NEW.json");
+                var raw=ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumCampaignBytes);
+                var selected=ExtractCampaignMid(raw,mid);
+                if(!raw.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumCampaignBytes)))
+                    throw Invalid("campaign changed during extraction");
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[3],selected);
+                return 0;
+            }
             if(args.Length!=3 ||
                (!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) &&
                 !args[0].Equals(InventoryCommand,StringComparison.OrdinalIgnoreCase) &&

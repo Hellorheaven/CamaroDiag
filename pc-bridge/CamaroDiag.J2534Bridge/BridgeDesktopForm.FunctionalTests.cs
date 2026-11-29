@@ -97,6 +97,8 @@ internal sealed partial class BridgeDesktopForm
         extraRecipes.Controls.Add(functionalDiscoverMode06);
         extraRecipes.Controls.Add(functionalMode06Mid);
         extraRecipes.Controls.Add(functionalRunMode06);
+        extraRecipes.Controls.Add(functionalCampaignMode06);
+        extraRecipes.Controls.Add(functionalExtractMode06);
         extraRecipes.Controls.Add(functionalReviewMode06);
         extraRecipes.Controls.Add(functionalReviewPid);
         extraRecipes.Controls.Add(functionalRunLive);
@@ -164,6 +166,8 @@ internal sealed partial class BridgeDesktopForm
         functionalReviewMode09.Click += async (_, _) => await ReviewWindowsMode09Async();
         functionalDiscoverMode06.Click += async (_, _) => await RunWindowsMode06Async(true);
         functionalRunMode06.Click += async (_, _) => await RunWindowsMode06Async();
+        functionalCampaignMode06.Click += async (_, _) => await RunWindowsMode06Async(campaign:true);
+        functionalExtractMode06.Click += async (_, _) => await ExtractWindowsMode06Async();
         functionalReviewMode06.Click += async (_, _) => await ReviewWindowsMode06Async();
         functionalReviewPid.Click += async (_, _) => await ReviewWindowsPidAsync();
         functionalRunPid01.Click += async (_, _) => await RunWindowsBitmapInventoryAsync(1,0);
@@ -179,7 +183,7 @@ internal sealed partial class BridgeDesktopForm
         functionalRunLive.EnabledChanged += (_, _) =>
         {
             functionalRunFreeze.Enabled = functionalRunMode09.Enabled =
-                functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled =
+                functionalRunMode09Data.Enabled = functionalDiscoverMode06.Enabled = functionalRunMode06.Enabled = functionalCampaignMode06.Enabled =
                 functionalRunPid01.Enabled = functionalRunPid02.Enabled = functionalRunMode08.Enabled = functionalPidFrame.Enabled = functionalRunLive.Enabled;
             functionalVerifyCatalogue.Enabled = functionalProjectCatalogue.Enabled = functionalRunLive.Enabled;
             if (!functionalRunLive.Enabled) { completedFreeze = null; completedLegacyFreeze=null; }

@@ -315,4 +315,9 @@
   <data name="PidFrame" xml:space="preserve"><value>Trame</value></data>
   <data name="Mode08Inventory" xml:space="preserve"><value>Inventaire Mode 08</value></data>
   <data name="BitmapSaved" xml:space="preserve"><value>Inventaire des capacités enregistré et rejoué hors ligne. Aucun actionnement ni programmation.</value></data>
+  <data name="Mode06Campaign" xml:space="preserve"><value>Lire tous les moniteurs Mode 06 annoncés</value></data>
+  <data name="Mode06Extract" xml:space="preserve"><value>Extraire le MID choisi d’une campagne</value></data>
+  <data name="Mode06ExtractSaved" xml:space="preserve"><value>MID exporté après rejeu intégral hors ligne de la campagne.</value></data>
+  <data name="Mode06CampaignSaved" xml:space="preserve"><value>Campagne complète des moniteurs Mode 06 annoncés enregistrée.</value></data>
+  <data name="Mode06CampaignCounts" xml:space="preserve"><value>Moniteurs : {0} ; résultats : {1}</value></data>
 </root>

@@ -315,4 +315,9 @@
   <data name="PidFrame" xml:space="preserve"><value>Frame</value></data>
   <data name="Mode08Inventory" xml:space="preserve"><value>Mode 08 inventory</value></data>
   <data name="BitmapSaved" xml:space="preserve"><value>Support inventory saved and replayed offline. No actuation or programming performed.</value></data>
+  <data name="Mode06Campaign" xml:space="preserve"><value>Read all advertised Mode 06 monitors</value></data>
+  <data name="Mode06Extract" xml:space="preserve"><value>Extract selected MID from campaign</value></data>
+  <data name="Mode06ExtractSaved" xml:space="preserve"><value>Selected MID exported after complete offline campaign replay.</value></data>
+  <data name="Mode06CampaignSaved" xml:space="preserve"><value>Complete advertised Mode 06 campaign saved.</value></data>
+  <data name="Mode06CampaignCounts" xml:space="preserve"><value>Monitors: {0}; test records: {1}</value></data>
 </root>

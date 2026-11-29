@@ -127,12 +127,34 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
         var campaign=ObdJ1979Mode06Physical.EncodeCampaign(new(inventory,new[]{first,capture}),scope,500000,"SIMULATED");
         using(var reviewed=JsonDocument.Parse(ObdJ1979Mode06PhysicalReview.ReviewCampaign(campaign)))
             Check(reviewed.RootElement.GetProperty("monitor_count").GetInt32()==2,"complete campaign replays");
+        var extracted=ObdJ1979Mode06PhysicalReview.ExtractCampaignMid(campaign,0x21);
+        Check(extracted.SequenceEqual(source),"campaign extraction reproduces independent selected report");
+        Check(ObdJ1979Mode06PhysicalReview.ReviewAny(campaign).SequenceEqual(
+            ObdJ1979Mode06PhysicalReview.ReviewCampaign(campaign)),"generic offline workflow accepts campaign");
+        foreach(var selectedMid in new byte[]{0,0x20,0x22}){
+            var rejected=false;
+            try{_=ObdJ1979Mode06PhysicalReview.ExtractCampaignMid(campaign,selectedMid);}
+            catch(InvalidDataException){rejected=true;}
+            Check(rejected,"page or missing MID rejected");
+        }
+        var tampered=Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(campaign).Replace(
+            "\"response_hex\":\"460180240064000000C8\"","\"response_hex\":\"462180240064000000C8\"",StringComparison.Ordinal));
+        Check(!tampered.SequenceEqual(campaign),"other monitor tamper applied");
+        var tamperRejected=false;
+        try{_=ObdJ1979Mode06PhysicalReview.ExtractCampaignMid(tampered,0x21);}
+        catch(InvalidDataException){tamperRejected=true;}
+        Check(tamperRejected,"invalid unrelated monitor blocks extraction");
         var folder=Directory.CreateTempSubdirectory("j1979-mode06-review-");
         try
         {
             var input=Path.Combine(folder.FullName,"capture.json");
             var output=Path.Combine(folder.FullName,"proof.json");
             var wrongKind=Path.Combine(folder.FullName,"wrong.json");
+            var campaignPath=Path.Combine(folder.FullName,"campaign.json");
+            var extractedPath=Path.Combine(folder.FullName,"selected.json");
+            File.WriteAllBytes(campaignPath,campaign);
+            Check(ObdJ1979Mode06PhysicalReview.Run([ObdJ1979Mode06PhysicalReview.ExtractCommand,campaignPath,"21",extractedPath])==0&&File.ReadAllBytes(extractedPath).SequenceEqual(source),"CLI extraction preserves selected evidence");
+            Check(ObdJ1979Mode06PhysicalReview.Run([ObdJ1979Mode06PhysicalReview.ExtractCommand,campaignPath,"21",extractedPath])==2,"CLI never overwrites extraction");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input,source);
             Check(ObdJ1979Mode06PhysicalReview.Run(
                 [ObdJ1979Mode06PhysicalReview.InventoryCommand,input,wrongKind])==2 &&

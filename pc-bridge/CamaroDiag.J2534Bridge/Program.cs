@@ -37,7 +37,7 @@ internal static class Program
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
 
-        if (args.Contains(ObdJ1979Mode06PhysicalReview.Command,
+        if (args.Contains(ObdJ1979Mode06PhysicalReview.ExtractCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.Command,
                 StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.CampaignCommand,StringComparer.OrdinalIgnoreCase)||args.Contains(ObdJ1979Mode06PhysicalReview.InventoryCommand,
                 StringComparer.OrdinalIgnoreCase))
             return ObdJ1979Mode06PhysicalReview.Run(args);
