@@ -70,20 +70,57 @@ class J1979Mode09CanEvidenceExportTest {
         val e = ecu()
         assertNull(J1979Mode09CanEvidenceExport.encode(report(e, false), e, "ELM"))
         assertNull(J1979Mode09CanEvidenceExport.encode(report(e), e, ""))
+        val wrongVin = e.copy(observedVin = "1G1FAKE0000000000")
         assertNull(J1979Mode09CanEvidenceExport.encode(
-            report(e), e.copy(observedVin = "1G1FAKE0000000000"), "ELM"))
+            report(wrongVin), wrongVin, "ELM"))
+        val wrongId = e.copy(responseId = 0x7E9)
         assertNull(J1979Mode09CanEvidenceExport.encode(
-            report(e), e.copy(responseId = 0x7E9), "ELM"))
+            report(wrongId), wrongId, "ELM"))
+        val truncated = e.copy(steps = listOf(e.steps.first()))
         assertNull(J1979Mode09CanEvidenceExport.encode(
-            report(e), e.copy(steps = listOf(e.steps.first())), "ELM"))
+            report(truncated), truncated, "ELM"))
+        val duplicated = e.copy(steps = e.steps + e.steps.last())
         assertNull(J1979Mode09CanEvidenceExport.encode(
-            report(e), e.copy(steps = e.steps + e.steps.last()), "ELM"))
+            report(duplicated), duplicated, "ELM"))
+        val forgedMutation = e.copy(steps =
+            e.steps + J1979NetworkStep("04", "44", null, "PASSED", null, 5, null))
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            report(forgedMutation), forgedMutation, "ELM"))
+
         val invalid = ecu(page2 = "492000000000")
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(invalid), invalid, "ELM"))
         val failed = ecu(success = false)
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(failed), failed, "ELM"))
+    }
+
+
+    @Test fun classicAndExtendedPhysicalEcuPathsShareThePortableSchema() {
+        val extPlan = plan.copy(protocol = 7, selectedResponseIds = listOf(0x18DAF110))
+        val extResponder = responder.copy(
+            requestId = 0x18DA10F1, responseId = 0x18DAF110
+        )
+        val extDiscovery = discovery.copy(
+            protocol = 7, observedProtocol = 7, responders = listOf(extResponder)
+        )
+        val extEcu = ecu().copy(requestId = 0x18DA10F1, responseId = 0x18DAF110)
+        val extReport = J1979NetworkReport(
+            extPlan, extDiscovery, listOf(extEcu), true, null, 250
+        )
+        val result = requireNotNull(J1979Mode09CanEvidenceExport.encode(
+            extReport, extEcu, "ELM327_EXPLICIT_29BIT"
+        ))
+        assertEquals(0x18DA10F1L, result.getLong("ecu_tx_can_id"))
+        assertEquals(0x18DAF110L, result.getLong("ecu_rx_can_id"))
+        assertEquals(500000L, result.getLong("requested_baud"))
+        assertEquals(2,J1979Mode09PortableReview.review(
+            (result.toString() + "\n").toByteArray()
+        ).pageCount)
+        val unrelated = extEcu.copy(responseId = 0x18DAF111)
+        assertNull(J1979Mode09CanEvidenceExport.encode(
+            extReport.copy(ecus = listOf(unrelated)), unrelated, "ELM327"
+        ))
     }
 
     @Test fun rejectsMixedResponderOrForgedNetworkMembership() {

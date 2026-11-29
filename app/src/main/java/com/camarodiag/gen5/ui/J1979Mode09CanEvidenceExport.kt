@@ -15,6 +15,19 @@ import org.json.JSONObject
  * or claims that the vehicle was tested/qualified on genuine hardware.
  */
 internal object J1979Mode09CanEvidenceExport {
+    private fun readOnlyCommand(hex: String): Boolean {
+        if (hex.length % 2 != 0 || hex.any { !it.isDigit() && it !in 'A'..'F' })
+            return false
+        return when (hex.length) {
+            2 -> hex in setOf("03","07","0A")
+            4 -> hex.startsWith("01") || hex.startsWith("06") ||
+                hex.startsWith("09") ||
+                (hex.startsWith("08") && (hex.substring(2).toIntOrNull(16) ?: 1) % 32 == 0)
+            6 -> hex.startsWith("02") && hex.endsWith("00")
+            else -> false
+        }
+    }
+
     internal fun encode(
         report: J1979NetworkReport,
         ecu: J1979NetworkEcu,
@@ -26,7 +39,11 @@ internal object J1979Mode09CanEvidenceExport {
             report.discovery.protocol != plan.protocol ||
             report.discovery.observedProtocol != plan.protocol ||
             !ecu.completed || ecu.status != "PASSED" ||
-            ecu.stopReason != null || ecu.observedVin != plan.vin ||
+            ecu.stopReason != null || report.stopReason != null ||
+            report.discovery.stopReason != null ||
+            ecu.observedVin != plan.vin ||
+            ecu.steps.isEmpty() ||
+            ecu.steps.any { !readOnlyCommand(it.requestHex) } ||
             report.ecus.none { it === ecu } ||
             !plan.selectedResponseIds.contains(ecu.responseId) ||
             !report.discovery.eligibleResponseIds.contains(ecu.responseId))

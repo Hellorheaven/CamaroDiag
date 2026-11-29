@@ -461,3 +461,32 @@ Statut : code publié, gate non exécuté. Le stockage persistant et les interve
 - Catalogue Mode 02 `camarodiag-j1979-freeze-catalogue-v1` : référence locale et SHA256 épinglé, définitions par numéro de trame et PID, jamais de réemploi implicite du Mode 01. Projection CF/1 Android/Windows/Python, réinterprétation seulement après VIN final concordant, déclencheur DTC stable et réponse corrélée. Les définitions synthétiques des tests ne sont pas normatives.
 - CLI Python : `inspect-freeze-catalogue`, `project-native-freeze`, `verify-native-freeze-projection`. La vérification indépendante compare le document entier aux données d'origine; aucune revendication de provenance physique ni d'autorisation de programmation.
 - Tests CU/5/CI/5 et catalogue CF/1 ajoutés, non exécutés. La qualification du propriétaire de carte réel et la revue intégrale du gate restent ouvertes; référence J1979DA autorisée absente. Pas de release avant clôture logicielle.
+
+### SAE J1979 — échange de preuves Mode 09 entre Android, Windows et Linux (29/11/2026)
+
+**Android** : dans le panneau des tests fonctionnels J1979, effectuer d'abord
+la découverte CAN explicite, sélectionner l'ECU trouvé, puis démarrer une
+campagne en lecture seule avec VIN confirmé. Lorsque la campagne est complète
+et que le VIN observé est stable, le bouton d'export Mode 09 de cet ECU crée
+un fichier JSON indépendant via le sélecteur Android. Ce fichier contient les
+pages `09 00`, `09 20`, etc., les applications TX/RX exactes, les deux IDs
+CAN corrélés, le débit demandé et l'interface déclarée. L'export est refusé
+pour un ECU non sélectionné, une campagne incomplète, un protocole imprécis,
+un VIN divergent, des pages manquantes, une requête mutatrice ou une cible
+fonctionnelle `7DF`.
+
+Le schéma commun est `camarodiag-j1979-mode09-availability-can-v1`, la
+provenance Android `ELM327_PHYSICAL_CAN_LINK`. La provenance n'est pas une
+preuve cryptographique du matériel et les champs restent explicites :
+`physical_vehicle_verified=false`, `ecu_identity_verified=false`,
+`permits_programming=false`, `writes_executed=false`.
+
+**Vérification indépendante** : le même rapport peut être relu dans l'application
+Android, la CLI Windows `--verify-j1979-mode09-report SOURCE.json PROOF.json`,
+ou le pont Linux `--verify-j1979-mode09-report SOURCE.json PROOF.json`.
+Les trois vérificateurs décodent à nouveau les réponses, contrôlent ordre,
+continuation, intégralité des adresses physiques et valeurs annoncées,
+puis fixent l'empreinte SHA-256 des octets originaux dans un **nouveau** JSON.
+Ils n'ouvrent aucun calculateur pour le rejeu. Un résultat
+`CONSISTENT_OFFLINE` ne remplace ni une campagne d'essais physiques ni
+l'attestation d'identité ECU. Aucun test matériel n'est déclaré exécuté ici.

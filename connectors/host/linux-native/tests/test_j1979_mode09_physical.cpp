@@ -24,6 +24,16 @@ int main(){
     assert(doc.find("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"")!=std::string::npos);
     assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
     assert(doc.find("\"page_count\":2")!=std::string::npos);
+    assert(physical_pair(0x7e0,0x7e8));
+    assert(physical_pair(0x7e7,0x7ef));
+    assert(physical_pair(0x18da10f1,0x18daf110));
+    assert(physical_pair(0x18daeff1,0x18daf1ef));
+    assert(!physical_pair(0x7df,0x7e8));
+    assert(!physical_pair(0x7e0,0x7e9));
+    assert(!physical_pair(0x18da10f1,0x18daf111));
+    assert(!physical_pair(0x18daf0f1,0x18daf1f0));
+    assert(!physical_pair(0x18da10f1,0x7e8));
+    assert(!physical_pair(0x1fffffff,0x18daf110));
     bool failed=false;
     auto tampered=found;tampered.supported[0]=99;
     try{(void)socket_report(tampered,0x7e0,0x7e8,500000,"can0");}
