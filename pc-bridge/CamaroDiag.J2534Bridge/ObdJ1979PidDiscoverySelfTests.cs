@@ -158,6 +158,39 @@ internal static class ObdJ1979PidDiscoverySelfTests
             twoPages.SentPayloads[1].SequenceEqual(new byte[] {0x01, 0x20}),
             "Requests sent through the real ISO-TP SendAsync path.");
 
+        var proof = ObdJ1979PidEvidenceReport.Encode(list,
+            new(0x7E0,0x7E8,8,false),500000,"SIMULATED_J2534");
+        using (var document = System.Text.Json.JsonDocument.Parse(proof))
+        {
+            var report=document.RootElement;
+            Check(report.GetProperty("schema").GetString()==ObdJ1979PidEvidenceReport.Schema &&
+                report.GetProperty("mode").GetInt32()==1 &&
+                report.GetProperty("freeze_frame").ValueKind==System.Text.Json.JsonValueKind.Null &&
+                report.GetProperty("supported_pids").GetArrayLength()==3 &&
+                report.GetProperty("exchanges")[1].GetProperty("response_hex").GetString()=="412080000000" &&
+                !report.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                !report.GetProperty("permits_programming").GetBoolean(),
+                "Physical Mode 01 evidence contains exact ECU TX/RX and no hardware claims.");
+        }
+        var forged = list with {
+            Exchanges = Array.AsReadOnly(new[]{
+                new ObdJ1979PidDiscovery.Exchange(0,"0100","410080000001"),
+                new ObdJ1979PidDiscovery.Exchange(0x20,"0120","412000000000")
+            })
+        };
+        Reject<InvalidDataException>(() =>
+            ObdJ1979PidEvidenceReport.Encode(forged,new(0x7E0,0x7E8,8,false),
+                500000,"SIMULATED_J2534"),
+            "A changed ECU response cannot be masked by the decoded PID inventory.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979PidEvidenceReport.Encode(list,new(0x7E0,0x7E9,8,false),
+                500000,"SIMULATED_J2534"),
+            "A forged response CAN address cannot be exported as physical evidence.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979PidEvidenceReport.Encode(list,new(0x7E0,0x7E8,8,false),
+                125000,"SIMULATED_J2534"),
+            "Unlisted CAN bitrate cannot masquerade as physical J1979 evidence.");
+
         var frameMode = new FakeLink();
         frameMode.AddResponse(0x42, 0x00, 0x02, 0x80, 0, 0, 0);
         var freeze = Discover(frameMode, 0x02, 0x02);
@@ -167,6 +200,16 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Check(freeze.Exchanges.Single().RequestHex=="020002" &&
             freeze.Exchanges.Single().ResponseHex=="42000280000000",
             "Mode 02 evidence retains exact frozen-frame request and reply.");
+        var proof02=ObdJ1979PidEvidenceReport.Encode(freeze,
+            new(0x7E0,0x7E8,8,false),500000,"SIMULATED_J2534");
+        using(var parsed02=System.Text.Json.JsonDocument.Parse(proof02))
+        {
+            var frame=parsed02.RootElement;
+            Check(frame.GetProperty("mode").GetInt32()==2 &&
+                frame.GetProperty("freeze_frame").GetInt32()==2 &&
+                frame.GetProperty("exchanges")[0].GetProperty("request_hex").GetString()=="020002",
+                "Mode 02 reports frame identity without borrowing Mode 01 support.");
+        }
 
         var pendingMode01 = new FakeLink();
         pendingMode01.AddResponse(0x7F, 0x01, 0x78);
