@@ -64,6 +64,11 @@ data class J1979NetworkEcu(
     val contextualMeasurements get() = ObdJ1979ScalingContext.project(steps.map {
         ObdJ1979ScalingContext.Observation(it.requestHex,it.responseHex,it.status)
     })
+    // Independent replay of Mode 09 support pages from THIS ECU's own steps.
+    // Never aggregate InfoTypes across responders or infer their provenance.
+    val mode09Availability get() = ObdJ1979Mode09Availability.replay(steps.map {
+        ObdJ1979Mode09Availability.Observation(it.requestHex,it.responseHex,it.status)
+    })
 }
 data class J1979NetworkReport(
     val plan: J1979NetworkPlan,val discovery: J1979NetworkDiscovery,
@@ -248,6 +253,14 @@ internal object J1979NetworkCampaign {
                                 if(multi==null){
                                     status="FAILED";detail="INVALID_MULTI_SIGNAL";evidence=null
                                 }else detail="MULTI_SIGNAL_DECODED"
+                            }
+                            if(status=="PASSED" && request.size==2 && u(request[0])==9 &&
+                                u(request[1])%32==0 &&
+                                ObdJ1979Mode09Availability.decode(command,response)==null){
+                                status="FAILED"
+                                detail="INVALID_MODE09_AVAILABILITY_PAGE"
+                                evidence=null
+                                stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             }
                             if(status=="RAW" && request.size==2 && u(request[0])==9 &&
                                 u(request[1]) in ObdJ1979ExtendedVehicleInfo.extendedTypes) {

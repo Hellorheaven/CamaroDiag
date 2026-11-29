@@ -1326,4 +1326,7 @@
     <string name="j1979_catalogue_project">Project and export</string>
     <string name="j1979_catalogue_working">Projecting PID catalogue…</string>
     <string name="j1979_catalogue_rejected">Projection rejected. Check the catalogue, reference, recording and size limits.</string>
+    <string name="j1979_mode09_status">Mode 09 InfoTypes — %1$s</string>
+    <string name="j1979_mode09_page">InfoType page 0x%1$s: %2$s</string>
+    <string name="j1979_mode09_scope">Availability is ECU-specific, read-only, and does not validate a physical vehicle or authorize programming.</string>
 </resources>

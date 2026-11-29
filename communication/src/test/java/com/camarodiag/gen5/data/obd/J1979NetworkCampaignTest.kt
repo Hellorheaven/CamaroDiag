@@ -93,4 +93,19 @@ class J1979NetworkCampaignTest {
         assertTrue(r.ecus.isEmpty())
         assertEquals(2,r.discovery.eligibleResponseIds.size)
     }
+
+    @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
+        fun step(request:String,response:String)=J1979NetworkStep(
+            request,response,null,"PASSED",null,0,null)
+        val first=J1979NetworkEcu(0x7E0,0x7E8,null,"PASSED",null,true,
+            listOf(step("0900","490080000001"),step("0920","492080000000")),
+            emptyList())
+        val second=J1979NetworkEcu(0x7E1,0x7E9,null,"PASSED",null,true,
+            listOf(step("0900","490000000000")),emptyList())
+        assertEquals("COMPLETE",first.mode09Availability.status)
+        assertEquals(listOf(1,32,33),first.mode09Availability.supportedInfoTypes)
+        assertEquals("COMPLETE",second.mode09Availability.status)
+        assertTrue(second.mode09Availability.supportedInfoTypes.isEmpty())
+        assertFalse(first.mode09Availability.physicalVehicleVerified)
+    }
 }

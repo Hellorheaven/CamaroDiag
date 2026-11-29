@@ -1329,4 +1329,7 @@
     <string name="j1979_catalogue_project">Projeter et exporter</string>
     <string name="j1979_catalogue_working">Projection du catalogue PID en cours…</string>
     <string name="j1979_catalogue_rejected">Projection refusée. Vérifiez le catalogue, la référence, la capture et les limites de taille.</string>
+    <string name="j1979_mode09_status">Mode 09 InfoTypes — %1$s</string>
+    <string name="j1979_mode09_page">Page InfoType 0x%1$s : %2$s</string>
+    <string name="j1979_mode09_scope">La disponibilité est propre au calculateur, en lecture seule, sans qualification du véhicule ni autorisation de programmation.</string>
 </resources>

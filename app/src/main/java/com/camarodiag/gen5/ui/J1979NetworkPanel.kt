@@ -66,6 +66,18 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             r.ecus.forEach { ecu->
                 Text("${id(ecu.responseId)} · ${ecu.status} · ${ecu.observedVin.orEmpty()}")
                 Text(stringResource(R.string.j1979_network_steps,ecu.steps.size),fontSize=11.sp)
+                val infoTypes=ecu.mode09Availability
+                if(infoTypes.status!="NOT_TESTED"){
+                    Text(stringResource(R.string.j1979_mode09_status,infoTypes.status),fontSize=11.sp)
+                    infoTypes.reason?.let { Text(it,fontSize=11.sp) }
+                    for(page in infoTypes.pages){
+                        Text(stringResource(R.string.j1979_mode09_page,
+                            "%02X".format(Locale.ROOT,page.baseInfoType),
+                            page.supportedInfoTypes.joinToString(" ") { id ->
+                                "%02X".format(Locale.ROOT,id) }),fontSize=11.sp)
+                    }
+                    Text(stringResource(R.string.j1979_mode09_scope),fontSize=11.sp)
+                }
                 val operating=ecu.operatingContext
                 val trims=operating.fuelTrims.associateBy { it.requestHex }
                 val contextual=ecu.contextualMeasurements.records.associateBy { it.requestHex }

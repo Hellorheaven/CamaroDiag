@@ -44,6 +44,25 @@ internal object J1979NetworkEvidenceJson {
                     .put("operatingContext",J1979OperatingContextJson.encode(ecu.operatingContext))
                     .put("contextualMeasurements",J1979ScalingJson.encode(ecu.contextualMeasurements))
                     .put("multiSignalRecords",JSONArray(ecu.steps.mapNotNull { it.multiSignalRecord }.map(J1979MultiSignalJson::encode)))
+                    .put("mode09Availability",ecu.mode09Availability.let { availability ->
+                        JSONObject()
+                            .put("schema","camarodiag-j1979-mode09-availability-android-v1")
+                            .put("source","ANDROID_ECU_STEP_REPLAY")
+                            .put("responseCanId",ecu.responseId)
+                            .put("status",availability.status)
+                            .put("reason",n(availability.reason))
+                            .put("supportedInfoTypes",JSONArray(availability.supportedInfoTypes))
+                            .put("pages",JSONArray(availability.pages.map { page ->
+                                JSONObject().put("baseInfoType",page.baseInfoType)
+                                    .put("supportedInfoTypes",JSONArray(page.supportedInfoTypes))
+                                    .put("hasNextPage",page.hasNextPage)
+                                    .put("requestHex",page.requestHex)
+                                    .put("responseHex",page.responseHex)
+                            }))
+                            .put("physicalVehicleVerified",false)
+                            .put("ecuIdentityVerified",false)
+                            .put("permitsProgramming",false)
+                    })
                     .put("extendedVehicleInfo",JSONArray(ecu.steps.mapNotNull { it.extendedVehicleInfo }.map(J1979ExtendedVehicleInfoJson::encode)))
                     .put("steps",JSONArray(ecu.steps.map {
                         val evidence=it.application
