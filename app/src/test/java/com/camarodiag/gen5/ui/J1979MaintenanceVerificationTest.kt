@@ -30,7 +30,9 @@ class J1979MaintenanceVerificationTest {
             report["journal_sha256"]=J1979DocumentedCatalogue.sha(raw)
             val saved=J1979CatalogueJson.encode(report)
             val proof=J1979MaintenanceVerification.verify(raw,saved,vin,prefix)
-            val document=J1979CatalogueJson.parse(proof.bytes,J1979MaintenanceVerification.MAX_REPORT_BYTES)
+            val document=J1979CatalogueJson.obj(
+                J1979CatalogueJson.parse(proof.bytes,J1979MaintenanceVerification.MAX_REPORT_BYTES)
+            )
             assertEquals(true,document["consistent"])
             assertEquals(true,document["recovery_required"])
             assertEquals(false,document["physical_vehicle_verified"])
