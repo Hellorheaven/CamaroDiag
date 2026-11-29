@@ -52,15 +52,31 @@ internal object J1979Mode09PortableReview {
     private fun uniqueKeys(document: String) {
         val contexts = ArrayDeque<Scope>()
         var index = 0
+        var completed = false
+        var rootSeen = false
         while (index < document.length) {
+            if (completed) {
+                require(document[index].isWhitespace()) {
+                    "Trailing JSON content is not part of the original report"
+                }
+                index++
+                continue
+            }
             when (document[index]) {
-                '{' -> contexts.addLast(Scope(HashSet()))
+                '{' -> {
+                    if (contexts.isEmpty()) {
+                        require(!rootSeen) { "Multiple JSON root objects" }
+                        rootSeen = true
+                    }
+                    contexts.addLast(Scope(HashSet()))
+                }
                 '[' -> contexts.addLast(Scope(null))
                 '}' -> {
                     require(contexts.isNotEmpty() && contexts.last().keys != null) {
                         "Malformed JSON object scope"
                     }
                     contexts.removeLast()
+                    if (contexts.isEmpty()) completed = true
                 }
                 ']' -> {
                     require(contexts.isNotEmpty() && contexts.last().keys == null) {
@@ -96,7 +112,9 @@ internal object J1979Mode09PortableReview {
             }
             index++
         }
-        require(contexts.isEmpty()) { "Unclosed JSON scope" }
+        require(contexts.isEmpty() && completed && rootSeen) {
+            "Expected one complete JSON evidence object"
+        }
     }
 
     private fun exactKeys(objectValue: JSONObject, keys: Set<String>) {
@@ -175,8 +193,10 @@ internal object J1979Mode09PortableReview {
 
             val exchanges = root.getJSONArray("exchanges")
             val claimed = root.getJSONArray("supported_info_types")
-            val pageCount = integer(root, "page_count").toInt()
-            require(pageCount in 1..8 && exchanges.length() == pageCount &&
+            val pageCountRaw = integer(root, "page_count")
+            require(pageCountRaw in 1L..8L) { "Unbounded page count" }
+            val pageCount = pageCountRaw.toInt()
+            require(exchanges.length() == pageCount &&
                 claimed.length() <= 256) { "Mode 09 report exceeds support-page bounds" }
             val rebuilt = ArrayList<Int>(256)
             for (index in 0 until pageCount) {
@@ -200,7 +220,8 @@ internal object J1979Mode09PortableReview {
             require(claimed.length() == rebuilt.size)
             for (index in rebuilt.indices)
                 require(claimed.get(index) is Number &&
-                    claimed.getInt(index) == rebuilt[index]) {
+                    claimed.get(index).toString().toLongOrNull() ==
+                        rebuilt[index].toLong()) {
                     "Claimed supported types differ from raw ECU exchanges"
                 }
 

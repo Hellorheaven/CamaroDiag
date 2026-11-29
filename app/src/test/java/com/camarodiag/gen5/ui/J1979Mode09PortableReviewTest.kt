@@ -73,7 +73,8 @@ class J1979Mode09PortableReviewTest {
     @Test fun rejectsMalformedPhysicalAddressPairAndUnqualifiedClaims() {
         reject(changed("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":2025"))
         reject(changed("\"ecu_tx_can_id\":2016", "\"ecu_tx_can_id\":2015"))
-        reject(changed("\"ecu_tx_can_id\":2016", "\"ecu_tx_can_id\":2015"))
+        reject(changed("\"ecu_tx_can_id\":2016",
+            "\"ecu_tx_can_id\":4294969312"))
         reject(changed("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":2016"))
         reject(changed("\"requested_baud\":500000", "\"requested_baud\":125000"))
         reject(changed("\"permits_programming\":false", "\"permits_programming\":true"))
@@ -85,6 +86,9 @@ class J1979Mode09PortableReviewTest {
 
     @Test fun rejectsTamperedPageOrderingAndInfoTypeClaims() {
         reject(changed("\"page_count\":2", "\"page_count\":3"))
+        reject(changed("\"page_count\":2", "\"page_count\":4294967298"))
+        reject(changed("\"supported_info_types\":[1,32,33]",
+            "\"supported_info_types\":[4294967297,32,33]"))
         reject(changed("\"supported_info_types\":[1,32,33]",
             "\"supported_info_types\":[1,32,34]"))
         reject(changed("\"request_hex\":\"0920\"", "\"request_hex\":\"0900\""))
@@ -125,5 +129,7 @@ class J1979Mode09PortableReviewTest {
         } catch (_: IllegalArgumentException) {}
         reject("{}")
         reject("null")
+        reject(fixture + " {\"protocol\":\"SAE-J1979\"}")
+        reject(fixture + " trailing-text")
     }
 }
