@@ -1306,8 +1306,8 @@
     <string name="functional_clear_uncertain">Campagne Mode 04 interrompue ou en échec. État de la demande potentiellement incertain ; ne pas relancer automatiquement.</string>
     <string name="functional_legacy_pwm_candidates">Candidat : ancienne Ford Mustang (1996–2004, moteur et marché à vérifier). La Mach-E 2023 ne convient pas au PWM.</string>
     <string name="functional_legacy_vpw_candidates">Candidat : Camaro de quatrième génération, par exemple Z28 1998 ; vérifier le protocole réel du calculateur.</string>
-    <string name="functional_legacy_iso9141_candidates">Candidat : Toyota ou Honda essence du début des années 2000, avec OBD ISO 9141-2 confirmé.</string>
-    <string name="functional_legacy_kwp_candidates">Candidat : véhicule européen essence du début des années 2000, avec diagnostic antipollution ISO 14230-4 confirmé. La K-Line seule ne prouve pas J1979.</string>
+    <string name="functional_legacy_iso9141_candidates">Candidat : Toyota ou Honda essence du début des années 2000, avec OBD confirmé selon ISO 9141, partie 2.</string>
+    <string name="functional_legacy_kwp_candidates">Candidat : véhicule européen essence du début des années 2000, avec diagnostic antipollution confirmé selon ISO 14230, partie 4. La K-Line seule ne prouve pas J1979.</string>
     <string name="functional_legacy_route_required">Connectez une interface ELM compatible sur le protocole legacy choisi. Aucun changement automatique. Lecture seule ; les fragments anonymes ne prouvent pas le VIN du calculateur.</string>
     <string name="functional_legacy_mutation_scope">Requête fonctionnelle véhicule : même des calculateurs silencieux peuvent être affectés. La sélection des sources de réponse ne limite pas la portée de transmission. Respectez la procédure constructeur et exportez le scan complet initial.</string>
     <string name="functional_legacy_mutation_confirm">Confirmer une seule demande fonctionnelle véhicule sur le VIN %1$s, sources documentées %2$s ? D’autres calculateurs peuvent aussi être affectés.</string>
