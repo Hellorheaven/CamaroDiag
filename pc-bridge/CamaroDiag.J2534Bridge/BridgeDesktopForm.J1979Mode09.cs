@@ -37,7 +37,10 @@ internal sealed partial class BridgeDesktopForm
             if (!StandardObdPhysicalPolicy.SupportsChannel(
                 selectedChannel.RequestCanId, selectedChannel.ResponseCanId,
                 selectedChannel.ProtocolNumber) ||
-                ObdJ1979CanNetwork.Baud(selectedChannel.ProtocolNumber) == 0)
+                ObdJ1979CanNetwork.Baud(selectedChannel.ProtocolNumber) == 0 ||
+                !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(
+                    checked((uint)selectedChannel.RequestCanId),
+                    checked((uint)selectedChannel.ResponseCanId)))
                 throw new ArgumentException("Unsupported physical OBD CAN channel.");
         }
         catch (ArgumentException)

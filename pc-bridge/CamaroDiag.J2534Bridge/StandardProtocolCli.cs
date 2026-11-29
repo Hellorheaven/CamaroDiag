@@ -137,6 +137,12 @@ internal static class StandardProtocolCli
                 throw new ArgumentException("Unknown, duplicate or incomplete Mode 09 option.");
         }
         var options = ParseJ1979PidDiscovery(args);
+        if (!ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(
+                options.Settings.TxId, options.Settings.RxId) ||
+            options.Extended != (options.Settings.TxId > 0x7FF) ||
+            options.Baud is not (250000 or 500000))
+            throw new ArgumentException(
+                "Mode 09 requires a matched physical ECU CAN pair, correct 11/29-bit flag and ISO 15765-4 bitrate.");
         if (options.Mode != 0x01 || options.FreezeFrame != 0)
             throw new ArgumentException("Mode 09 availability does not use Mode 01/02 or freeze-frame selectors.");
         var output = Optional(args, "--output-json");

@@ -114,6 +114,32 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             StandardProtocolCli.ParseJ1979Mode09Discovery(
                 cliArguments.Concat(new[] {"--payload", "04"}).ToArray()),
             "Mode 09 discovery cannot carry an arbitrary mutating payload.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Select(x => x == "7E8" ? "7E9" : x).ToArray()),
+            "Mode 09 must reject unrelated physical CAN response IDs before opening any driver.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] { "--extended", "true" }).ToArray()),
+            "11-bit CAN identifiers cannot be presented as 29-bit J2534 mode.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Select(x => x == "500000" ? "125000" : x).ToArray()),
+            "SAE J1979 Mode 09 rejects unsupported physical CAN bitrates.");
+        var extendedArgs = new[] {
+            StandardProtocolCli.J1979Mode09DiscoveryCommand,
+            "--adapter-index", "0", "--tx-id", "18DA10F1",
+            "--rx-id", "18DAF110", "--baud", "250000",
+            "--timeout-ms", "5000", "--extended", "true"
+        };
+        var parsedExtended = StandardProtocolCli.ParseJ1979Mode09Discovery(extendedArgs);
+        Check(parsedExtended.Link.Extended &&
+            parsedExtended.Link.Settings.RxId == 0x18DAF110,
+            "A correlated 29-bit physical Mode 09 ECU pair is accepted.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                extendedArgs.Select(x => x == "18DAF110" ? "18DAF111" : x).ToArray()),
+            "Mismatched 29-bit ECU addressing must fail before transport.");
         var jsonOptions = StandardProtocolCli.ParseJ1979Mode09Discovery(
             cliArguments.Concat(new[] {"--output-json", "evidence.json"}).ToArray());
         Check(jsonOptions.OutputJson == "evidence.json",

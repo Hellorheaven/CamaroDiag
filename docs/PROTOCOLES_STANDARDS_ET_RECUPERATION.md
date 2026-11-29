@@ -556,3 +556,13 @@ ne réalisent le scan exhaustif de tous les services SAE J1979, l'identification
 VIN, un test réel sur calculateur, une recette de mise en conformité, ni une
 validation de signature constructeurs. La recette finale reste séparée.
 
+### SAE J1979 Mode 09 — contrôle des adresses CAN physiques
+
+L'inspection active Windows et Linux accepte uniquement des paires physiques
+corrélées ISO 15765-4 : `7E0..7E7 → 7E8..7EF` en CAN 11 bits ou
+`18DAxxF1 → 18DAF1xx` en CAN 29 bits. Les identifiants de réponse
+étrangers à l'ECU demandé, l'adresse fonctionnelle `7DF`, les débits
+incompatibles et la discordance du drapeau 11/29 bits sont refusés avant
+l'ouverture du pilote J2534. Le rejeu hors ligne applique les mêmes contrôles
+aux preuves importées. Cette corrélation ne constitue ni authentification ni
+essai en conditions réelles.
