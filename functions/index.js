@@ -10,3 +10,7 @@ exports.adminUpdateAccount = admin.adminUpdateAccount;
 exports.adminListAccounts = admin.adminListAccounts;
 const firstInstall = require("./connector-first-install");
 exports.checkConnectorFirstInstallOwner = firstInstall.checkConnectorFirstInstallOwner;
+
+const debugDistribution = require("./debug-distribution");
+exports.getPrivateDebugBuild = debugDistribution.getPrivateDebugBuild;
+exports.readPrivateDebugChunk = debugDistribution.readPrivateDebugChunk;

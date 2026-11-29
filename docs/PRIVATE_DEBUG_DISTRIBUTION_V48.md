@@ -1,0 +1,7 @@
+# Private Debug distribution (V48)
+
+Backend source implements owner-only Firebase callables getPrivateDebugBuild and readPrivateDebugChunk. Each call verifies the current Firebase Admin user, verified Google identity, live owner claim, revocation and authentication age. Downloads are bounded chunks pinned to a private GCS object generation; no transferable signed URL is returned. Clients must verify exact size and SHA-256 before offering installation, and Android must separately verify package identity and signing certificate.
+
+Deployment prerequisites: provision the private default Storage bucket with uniform bucket-level access and public access prevention; deny all Firebase client reads/writes to private-debug/v1; grant only the callable runtime service account object read and the trusted CI publisher write. Do not attach firebaseStorageDownloadTokens. Publish an immutable architecture-specific object with sha256 metadata and then publish a CD-DEBUG-1 manifest (max 16 KiB) at private-debug/v1/PLATFORM/ARCH/manifest.json, matching its immutable generation. Never publish the corresponding owner-only APK/installer as a public GitHub asset or Actions artifact; existing GitHub artifacts are not made private by this API. Remove those public distribution paths only after the new delivery path is operational and verified.
+
+The server functions are not yet deployed, the private bucket/CI publisher and native client migration are not yet confirmed. No claim of end-to-end private distribution or V48 release is made.
