@@ -15,8 +15,8 @@ internal static class ObdJ1979PendingResponse
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(remaining);
-        if (service is not (0x01 or 0x02 or 0x09))
-            throw new ArgumentException("Only supported read-only J1979 services are allowed.", nameof(service));
+        if (service is not (0x01 or 0x02 or 0x06 or 0x09))
+            throw new ArgumentException("Only supported read-only J1979 01/02/06/09 services are allowed.", nameof(service));
 
         for (var pending = 0; pending <= MaxPending; pending++)
         {

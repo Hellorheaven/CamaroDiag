@@ -161,6 +161,9 @@ internal static class Program
         if (args.Contains(StandardProtocolCli.J1979FunctionalDiscoveryCommand,
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979FunctionalDiscoveryAsync(args);
+        if (args.Contains(ObdJ1979Mode06Physical.Command,
+                StringComparer.OrdinalIgnoreCase))
+            return await ObdJ1979Mode06Physical.RunAsync(args);
         if (args.Contains(ObdJ1979Mode09PhysicalData.Command,
                 StringComparer.OrdinalIgnoreCase))
             return await ObdJ1979Mode09PhysicalData.RunAsync(args);
