@@ -32,6 +32,7 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
     require(exchange&&current&&clock&&budget>=100&&budget<=30000,
         "Explicit physical ECU exchange and bounded time budget required");
     const auto start=clock();auto previous=start;
+    require(start!=0,"Physical ECU clock unavailable");
     Capture result{};
     for(unsigned index=0;index<8;++index){
         if(!current())throw std::runtime_error("CANCELLED");

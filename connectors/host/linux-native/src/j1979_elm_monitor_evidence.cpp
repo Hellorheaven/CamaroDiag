@@ -7,6 +7,7 @@
 #include "native_json.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 namespace cd::elmcan::monitor {
 namespace {
 using V=cd::json::Value;
@@ -105,7 +106,8 @@ std::string capture(const Scope& scope,std::span<const Observation> rows,std::st
     }},max_transcript)+"\n";
 }
 std::string verify(std::string_view report,std::string_view transcript){
-    need(!transcript.empty()&&transcript.size()<=max_transcript,"Invalid transcript size");
+    need(!transcript.empty()&&transcript.size()<=max_transcript&&
+        !report.empty()&&report.size()<=max_report,"Invalid report or transcript size");
     const auto root=cd::json::parse(transcript,max_transcript);
     cd::json::fields(root,{"schema","profile","tx","rx","report_sha256","rows"});
     need(root.at("schema").string()=="camarodiag-j1979-elm-monitor-transcript-v1"&&

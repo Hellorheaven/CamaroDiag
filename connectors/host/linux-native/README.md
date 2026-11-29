@@ -837,6 +837,12 @@ L’interface Qt expose les lectures Mode 06/09 sur un ECU choisi et le rejeu ho
 
 ### Mode 06/09 via ELM CAN (Linux)
 
-The same read-only recipes are available through a fixed ELM CAN profile (6/7/8/9). Serial baud and bus profile are distinct; the engine verifies ATDPN, selects the exact CAN pair, reassembles ISO-TP replies, and checks the advertised MID or InfoType before reading. Reports identify the ELM source and profile rather than SocketCAN and remain compatible with the application-byte review commands. Setup has per-command time limits; the specified diagnostic budget covers discovery and the selected read. No ELM raw AT transcript is persisted by these three commands yet; application-byte report replay is not independent evidence of adapter negotiation or physical identity.
+The same read-only recipes are available through a fixed ELM CAN profile (6/7/8/9). Serial baud and bus profile are distinct; the engine verifies ATDPN, selects the exact CAN pair, reassembles ISO-TP replies, and checks the advertised MID or InfoType before reading. Reports identify the ELM source and profile rather than SocketCAN and remain compatible with the application-byte review commands. Setup has per-command time limits; the specified diagnostic budget covers discovery and the selected read. A second new JSON destination is mandatory (`--trace-output TRACE.json`). The raw AT commands and replies are replayed against the report before saving; both files can be reviewed offline. The trace is written first and an incomplete pair must not be interpreted as a successful acquisition. Replaying the trace does not establish authenticity or physical vehicle identity.
 
 Recettes Mode 06/09 disponibles en CLI et interface Qt avec profil ELM fixe, consentement, portée physique et destination nouvelle. Le rapport désigne la source ELM ; le rejeu applicatif ne certifie ni le véhicule ni la négociation réelle de l’adaptateur. Aucun effacement ou actionnement.
+
+Offline verification of the paired ELM report and transcript:
+
+    ./camarodiag-native --verify-j1979-elm-monitor-trace REPORT.json TRACE.json NEW_REVIEW.json
+
+Le rejeu vérifie le profil, la séquence de configuration AT, les trames ISO-TP sélectionnées, les échanges applicatifs et les empreintes SHA-256 des deux fichiers. Il ne certifie pas l’identité physique, l’authenticité des données ou les droits de programmation.

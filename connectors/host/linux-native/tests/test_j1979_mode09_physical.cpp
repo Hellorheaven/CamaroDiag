@@ -86,5 +86,9 @@ int main(){
         [&]{return clock;},1000);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==1);
+    clock=0;sends=0;failed=false;
+    try{(void)discover_physical(exchange,[&]{return active;},[&]{return clock;},1000);}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed&&sends==0);
     return 0;
 }

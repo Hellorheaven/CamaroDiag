@@ -35,12 +35,15 @@ DataCapture discover_and_read_data(Exchange exchange,
     // could otherwise allow a physical transmission after the caller's
     // already consumed time window.
     bool firstClock=true;
+    auto previous=start;
     auto anchoredClock=[&]() -> std::uint64_t {
         if(firstClock){
             firstClock=false;
             return start;
         }
-        return clock();
+        const auto now=clock();
+        if(now<previous)throw std::runtime_error("Mode 09 discovery clock regressed");
+        previous=now;return now;
     };
     DataCapture result{};
     result.availability=discover_physical(exchange,current,anchoredClock,budget_ms);
@@ -51,7 +54,7 @@ DataCapture discover_and_read_data(Exchange exchange,
         throw std::invalid_argument("Selected Mode 09 data type not advertised by ECU");
 
     const auto before=clock();
-    if(before<start||before-start>=budget_ms)
+    if(before<previous||before<start||before-start>=budget_ms)
         throw std::runtime_error("Mode 09 data budget exhausted after discovery");
     const std::array<std::uint8_t,2> request{9,info_type};
     std::vector<std::uint8_t> response;

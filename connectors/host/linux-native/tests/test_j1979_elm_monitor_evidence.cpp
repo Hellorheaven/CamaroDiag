@@ -1,0 +1,61 @@
+#include "j1979_elm_monitor_evidence.hpp"
+#include "j1979_mode09_physical.hpp"
+#include "native_json.hpp"
+#include <cassert>
+#include <stdexcept>
+#include <utility>
+using namespace cd::elmcan;
+namespace {
+template<class F>void rejects(F f){
+    bool failed=false;try{f();}catch(const std::exception&){failed=true;}assert(failed);
+}
+std::vector<Observation> setup(){
+    std::vector<Observation> rows;
+    for(const auto* cmd:{"ATZ","ATE0","ATL0","ATH1","ATS1","ATD0","ATSP6","ATCAF0",
+        "ATSH7E0","ATCRA7E8","ATFCSH7E0","ATFCSD300000","ATFCSM1","ATCFC1","ATDPN"}){
+        Observation row{};row.command=cmd;row.raw=row.command=="ATZ"?"ELM327":
+            row.command=="ATDPN"?"6":"OK";
+        row.status=0;row.timeout_ms=2000;row.duration_ms=1;rows.push_back(std::move(row));
+    }
+    return rows;
+}
+Observation page(unsigned base,bool next){
+    Observation row{};row.request={9,static_cast<uint8_t>(base)};
+    row.response={0x49,static_cast<uint8_t>(base),0x80,0,0,static_cast<uint8_t>(next)};
+    row.command=base==0?"020900":"020920";
+    row.raw=base==0?"7E8 06 49 00 80 00 00 01":"7E8 06 49 20 80 00 00 00";
+    row.status=0;row.timeout_ms=1000;row.duration_ms=2;return row;
+}
+}
+int main(){
+    using namespace cd::j1979::mode09;
+    const Scope scope{6,0x7e0,0x7e8};
+    Capture report_data{};
+    Page first{},second{};
+    assert(decode("0900","490080000001",first));
+    assert(decode("0920","492080000000",second));
+    report_data.pages={first,second};report_data.supported={1,32,33};
+    const auto report=elm_report(report_data,scope.tx,scope.rx,scope.profile);
+    auto rows=setup();rows.push_back(page(0,true));rows.push_back(page(32,false));
+    const auto trace=monitor::capture(scope,rows,report);
+    const auto result=cd::json::parse(monitor::verify(report,trace));
+    assert(result.at("result").string()=="CONSISTENT_OFFLINE");
+    assert(result.at("setup_rows").unsigned_integer()==15);
+    assert(result.at("diagnostic_rows").unsigned_integer()==2);
+    assert(!result.at("authenticity_verified").boolean());
+    assert(!result.at("physical_vehicle_verified").boolean());
+    rejects([&]{monitor::verify(report+" ",trace);});
+    auto bad=rows;bad[14].raw="A6";rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.back().raw="7E9 06 49 20 80 00 00 00";rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.pop_back();rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.push_back(page(32,false));rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;std::swap(bad[15],bad[16]);rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.back().duration_ms=1000;rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.back().request={4};rejects([&]{monitor::capture(scope,bad,report);});
+    bad=rows;bad.back().response[2]=0;rejects([&]{monitor::capture(scope,bad,report);});
+    auto changed=trace;auto pos=changed.find("7E8 06 49 20");
+    assert(pos!=std::string::npos);changed.replace(pos,3,"7E9");
+    rejects([&]{monitor::verify(report,changed);});
+    rejects([&]{monitor::capture(scope,rows,socket_report(report_data,scope.tx,scope.rx,500000,"can0"));});
+    rejects([&]{monitor::capture(Scope{8,scope.tx,scope.rx},rows,report);});
+}
