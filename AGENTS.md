@@ -3,7 +3,7 @@
 ## Distribution Debug et Release — clarification propriétaire (prioritaire)
 
 - GitHub Actions et GitHub Releases restent les seuls emplacements de stockage et de distribution des APK, installateurs Windows/Linux et artefacts de build. Ne pas créer de stockage Firebase, proxy, nouveau service de téléchargement, manifestes de distribution Firebase ni règles Storage pour ce besoin.
-- Firebase Auth sert uniquement à identifier les utilisateurs et à vérifier leurs droits existants dans les applications. Afficher et autoriser la consultation/le téléchargement Debug dans À propos uniquement aux propriétaires (`owner_functional_tests === true`). Les téléchargements restent des artefacts GitHub, avec leurs propres conditions d'accès. Ne pas modifier le canal Release public.
+- Firebase Auth sert uniquement à identifier les utilisateurs et à vérifier leurs droits existants dans les applications. Préserver la gestion existante des comptes, des rôles et des licences ; ne jamais y stocker les binaires, firmwares, catalogues de téléchargement, données de diagnostic, cartographies ou sauvegardes. Les fichiers restent sur GitHub ou en stockage local selon leur usage. Afficher et autoriser la consultation/le téléchargement Debug dans À propos uniquement aux propriétaires (`owner_functional_tests === true`). Les téléchargements restent des artefacts GitHub, avec leurs propres conditions d'accès. Ne pas modifier le canal Release public.
 - Cette clarification ne modifie pas les exigences distinctes de sécurité du premier flash ESP32-S3 déjà consignées ci-dessous.
 
 ## Refonte ergonomique obligatoire avant V48 — confirmation propriétaire du 30/11/2026 (prioritaire)

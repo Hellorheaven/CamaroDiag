@@ -457,34 +457,36 @@ fun CalibrationWorkspaceScreen(
     var navigationOpen by remember { mutableStateOf(false) }
     val showDoIp = doIpExpanded || state.doIpReading || state.doIpGatewayReading
     val hasLfxPanel = vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX"
-    // Count the optional panels before the keyed sections; keep all controls and warnings.
-    val sectionOffset = (if (showDoIp) 1 else 0) + (if (hasLfxPanel) 1 else 0)
+    val sectionKeys = CalibrationWorkspaceNavigation.keys(showDoIp, hasLfxPanel)
     val sections = listOf(
-        R.string.cal_section_vehicle to 1 + (if (showDoIp) 1 else 0),
-        R.string.cal_ecu_identification to 3 + sectionOffset,
-        R.string.cal_section_signals to 4 + sectionOffset,
-        R.string.cal_trace_title to 6 + sectionOffset,
-        R.string.calibration_files to 7 + sectionOffset,
-        R.string.cal_table_editor to 8 + sectionOffset,
-        R.string.cal_ecu_memory_read_write to 9 + sectionOffset,
-        R.string.cal_expert_title to 10 + sectionOffset
+        R.string.cal_section_vehicle to "vehicle",
+        R.string.cal_ecu_identification to "identity",
+        R.string.cal_section_signals to "signals",
+        R.string.cal_trace_title to "trace",
+        R.string.calibration_files to "files",
+        R.string.cal_table_editor to "maps",
+        R.string.cal_ecu_memory_read_write to "memory",
+        R.string.cal_expert_title to "expert"
     )
+    fun jump(key: String) {
+        navigationOpen = false
+        val index = sectionKeys.indexOf(key)
+        if (index >= 0) navigationScope.launch { listState.scrollToItem(index) }
+    }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = { navigationOpen = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.cal_section_navigation))
             }
             DropdownMenu(expanded = navigationOpen, onDismissRequest = { navigationOpen = false }) {
-                sections.forEach { (label, index) ->
-                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
-                        navigationOpen = false
-                        navigationScope.launch { listState.scrollToItem(index) }
-                    })
+                sections.forEach { (label, key) ->
+                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { jump(key) })
                 }
                 DropdownMenuItem(text = { Text(stringResource(R.string.cal_doip_title)) }, onClick = {
                     navigationOpen = false
                     doIpExpanded = true
-                    navigationScope.launch { listState.scrollToItem(0) }
+                    // The DoIP section is immediately after the workspace header.
+                    navigationScope.launch { listState.scrollToItem(1) }
                 })
             }
         }
@@ -496,7 +498,12 @@ fun CalibrationWorkspaceScreen(
         item(key = "workspace") {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.cal_workspace_title), color = CamaroAmber, fontWeight = FontWeight.ExtraBold)
-                // Text(stringResource(R.string.cal_workspace_navigation_hint), color = TextMuted, fontSize = 12.sp)
+                Text(stringResource(R.string.cal_workspace_quick_tasks), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                for ((label, key) in sections.filter { it.second in setOf("identity", "files", "maps", "trace") }) {
+                    OutlinedButton(onClick = { jump(key) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(label))
+                    }
+                }
                 OutlinedButton(onClick = { doIpExpanded = !doIpExpanded }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (doIpExpanded) R.string.cal_hide_doip_advanced else R.string.cal_show_doip_advanced))
                 }
@@ -1186,7 +1193,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "vehicle") {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(stringResource(R.string.cal_section_vehicle),
                     color = CamaroAmber, fontWeight = FontWeight.ExtraBold)
@@ -1205,7 +1212,7 @@ fun CalibrationWorkspaceScreen(
             }
         }
         if (vehicle.modelYear == 2012 && vehicle.engine.rpo == "LFX") {
-            item {
+            item(key = "lfx") {
                 val unavailable = stringResource(R.string.obd_not_available)
                 val recognizedEcuName = state.ecuNameResponse.trim()
                     .takeIf { it != unavailable && Lfx2012ControllerReferences.hasCandidateE39FamilyLabel(it) }
@@ -1522,7 +1529,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "coverage") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.cal_engine_coverage),
@@ -1568,7 +1575,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "identity") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1970,7 +1977,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "signals") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.cal_native_catalog_title),
@@ -2005,7 +2012,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "obdb") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(stringResource(R.string.cal_obdb_catalog_title),
@@ -2105,7 +2112,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "trace") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -2191,7 +2198,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "files") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2324,9 +2331,14 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "maps") {
             var mapMenuExpanded by remember { mutableStateOf(false) }
             var mapTechnicalDetails by remember(state.selectedMapId) { mutableStateOf(false) }
+            var mapSearch by remember(state.importedFilePath) { mutableStateOf("") }
+            val filteredMaps = state.mapDefinitions.filter {
+                it.name.contains(mapSearch.trim(), ignoreCase = true) ||
+                    it.id.contains(mapSearch.trim(), ignoreCase = true)
+            }
             val selectedMap = state.mapDefinitions.firstOrNull { it.id == state.selectedMapId }
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -2345,12 +2357,21 @@ fun CalibrationWorkspaceScreen(
                         Text(stringResource(R.string.cal_export_table_template))
                     }
                     if (state.mapDefinitions.isNotEmpty()) {
-                        OutlinedButton(onClick = { mapMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = mapSearch, onValueChange = { mapSearch = it.take(100) },
+                            label = { Text(stringResource(R.string.cal_map_search)) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(stringResource(R.string.cal_map_results, filteredMaps.size, state.mapDefinitions.size),
+                            color = TextMuted, fontSize = 12.sp)
+                        OutlinedButton(onClick = { mapMenuExpanded = true },
+                            enabled = filteredMaps.isNotEmpty() && !state.mapDirty,
+                            modifier = Modifier.fillMaxWidth()) {
                             Text(selectedMap?.let { "${it.name} • ${it.rows} × ${it.columns}" }
                                 ?: stringResource(R.string.cal_select_table))
                         }
                         DropdownMenu(expanded = mapMenuExpanded, onDismissRequest = { mapMenuExpanded = false }) {
-                            state.mapDefinitions.forEach { definition ->
+                            filteredMaps.forEach { definition ->
                                 DropdownMenuItem(
                                     text = { Text("${definition.name} • ${definition.rows} × ${definition.columns}") },
                                     onClick = {
@@ -2360,6 +2381,8 @@ fun CalibrationWorkspaceScreen(
                                 )
                             }
                         }
+                        if (state.mapDirty) Text(stringResource(R.string.cal_map_save_before_select),
+                            color = CamaroAmber, fontSize = 12.sp)
                         selectedMap?.let { definition ->
                             TextButton(onClick = { mapTechnicalDetails = !mapTechnicalDetails }) {
                                 Text(stringResource(if (mapTechnicalDetails)
@@ -2485,7 +2508,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "memory") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2510,7 +2533,7 @@ fun CalibrationWorkspaceScreen(
                 }
             }
         }
-        item {
+        item(key = "expert") {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(
                     Modifier.fillMaxWidth().padding(14.dp),

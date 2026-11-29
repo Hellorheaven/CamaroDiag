@@ -42,6 +42,8 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Generate project wrapper
         run: gradle wrapper --gradle-version 8.11.1
+      - name: Assert GitHub-only distribution
+        run: node --test tools/admin/github-distribution-boundary.test.cjs
       - name: Check Firebase owner and license backend
         run: |
           node --check functions/index.js

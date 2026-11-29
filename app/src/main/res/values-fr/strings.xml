@@ -1424,4 +1424,8 @@
     <string name="functional_hide_evidence">Masquer les vérifications hors ligne</string>
     <string name="functional_show_mutations">Tests d’écriture séparés</string>
     <string name="functional_hide_mutations">Masquer les tests d’écriture</string>
+    <string name="cal_workspace_quick_tasks">Accès rapide</string>
+    <string name="cal_map_search">Rechercher une cartographie par nom ou identifiant</string>
+    <string name="cal_map_results">%1$d cartographies sur %2$d</string>
+    <string name="cal_map_save_before_select">Appliquez ou annulez les modifications avant de changer de cartographie.</string>
 </resources>

@@ -1421,4 +1421,8 @@
     <string name="functional_hide_evidence">Hide offline verification</string>
     <string name="functional_show_mutations">Separate write tests</string>
     <string name="functional_hide_mutations">Hide write tests</string>
+    <string name="cal_workspace_quick_tasks">Quick access</string>
+    <string name="cal_map_search">Find a map by name or ID</string>
+    <string name="cal_map_results">%1$d of %2$d maps</string>
+    <string name="cal_map_save_before_select">Apply or discard pending edits before switching maps.</string>
 </resources>
