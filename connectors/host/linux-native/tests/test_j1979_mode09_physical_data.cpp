@@ -1,0 +1,76 @@
+#include "j1979_mode09_physical.hpp"
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+int main(){
+    using namespace cd::j1979::mode09;
+    unsigned sends=0;
+    std::uint64_t tick=100;
+    bool active=true;
+    auto current=[&]{return active;};
+    auto clock=[&]{return tick;};
+    auto reply=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned timeout)->int{
+        assert(timeout>0&&timeout<=2500&&req.size()==2&&req[0]==9);
+        if(sends==0){
+            assert(req[1]==0);response={0x49,0,4,0,0,0};
+        }else{
+            assert(req[1]==6);response={0x49,6,1,1,0x23,0x45,0x67};
+        }
+        ++sends;tick+=10;return 0;
+    };
+    auto found=discover_and_read_data(reply,current,clock,1000,6);
+    assert(sends==2&&found.availability.pages.size()==1);
+    assert(found.data.values.size()==1&&found.data.values[0]=="01234567");
+    const auto doc=socket_data_report(found,0x7e0,0x7e8,500000,"can0");
+    assert(doc.find("\"schema\":\"camarodiag-j1979-mode09-read-can-v1\"")!=
+        std::string::npos);
+    assert(doc.find("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"")!=
+        std::string::npos);
+    assert(doc.find("\"availability\":{")!=std::string::npos);
+    assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    bool failed=false;
+    try{(void)socket_data_report(found,0x7e0,0x7e9,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    auto fake=found;fake.data.values[0]="FORGED";failed=false;
+    try{(void)socket_data_report(fake,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    auto wrong=found;wrong.availability.supported.clear();failed=false;
+    try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    sends=0;tick=100;failed=false;
+    auto unsupported=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        assert(req.size()==2&&req[1]==0&&sends==0);
+        ++sends;tick+=10;response={0x49,0,0x80,0,0,0};return 0;
+    };
+    try{(void)discover_and_read_data(unsupported,current,clock,1000,6);}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed&&sends==1);
+    sends=0;tick=100;active=true;failed=false;
+    auto revoked=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;response={0x49,0,4,0,0,0};active=false;return 0;
+    };
+    try{(void)discover_and_read_data(revoked,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
+    sends=0;tick=100;active=true;failed=false;
+    auto late=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;
+        if(req[1]==0){tick+=10;response={0x49,0,4,0,0,0};}
+        else{tick=1500;response={0x49,6,1,1,0x23,0x45,0x67};}
+        return 0;
+    };
+    try{(void)discover_and_read_data(late,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    return 0;
+}

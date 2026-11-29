@@ -1,5 +1,6 @@
 #pragma once
 #include "j1979_mode09_availability.hpp"
+#include "j1979_mode09_data.hpp"
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -16,5 +17,17 @@ Capture discover_physical(Exchange,std::function<bool()>,
     std::function<std::uint64_t()>,unsigned budget_ms);
 std::string socket_report(const Capture&,std::uint32_t tx,std::uint32_t rx,
     unsigned declared_baud,std::string_view interface);
+// Same ECU, same transport and a single cumulative clock budget.
+struct DataCapture {
+    Capture availability;
+    DataRecord data;
+};
+DataCapture discover_and_read_data(Exchange,
+    std::function<bool()> current,
+    std::function<std::uint64_t()> clock,
+    unsigned budget_ms, std::uint8_t info_type);
+std::string socket_data_report(const DataCapture&,
+    std::uint32_t tx, std::uint32_t rx,
+    unsigned declared_baud, std::string_view interface);
 int socket_discovery_cli(int argc,char** argv) noexcept;
 }
