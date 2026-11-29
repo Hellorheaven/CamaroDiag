@@ -37,8 +37,10 @@ internal object J1979Mode06CanEvidenceExport {
         for(index in 0 until inv.pages) {
             val base=index*32
             val request="06%02X".format(Locale.ROOT,base)
-            val valid=ecu.steps.filter { step ->
-                step.requestHex==request && step.status=="PASSED" &&
+            val matching=ecu.steps.filter { it.requestHex==request }
+            if(matching.size!=1)return null
+            val valid=matching.filter { step ->
+                step.status=="PASSED" &&
                 step.responseHex?.let { reply ->
                     J1979Mode06Portable.availability(request,reply)!=null
                 }==true
@@ -77,8 +79,10 @@ internal object J1979Mode06CanEvidenceExport {
             }catch(_:IllegalArgumentException){null}
         }
         val request="06%02X".format(Locale.ROOT,mid)
-        val hits=ecu.steps.filter { step ->
-            step.requestHex==request && step.status in setOf("PASSED","RAW") &&
+        val matching=ecu.steps.filter { it.requestHex==request }
+        if(matching.size!=1)return null
+        val hits=matching.filter { step ->
+            step.status in setOf("PASSED","RAW") &&
             step.responseHex?.let { reply ->
                 ObdCanMonitorRecords.project(request,reply,"PASSED").isNotEmpty()
             }==true

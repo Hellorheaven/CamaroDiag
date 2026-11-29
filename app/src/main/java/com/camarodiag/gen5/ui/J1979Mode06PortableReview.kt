@@ -92,7 +92,7 @@ internal object J1979Mode06PortableReview {
             require(text(root,"schema") in setOf(SOURCE_SCHEMA,INVENTORY_SCHEMA) &&
                 text(root,"protocol")=="SAE-J1979" &&
                 text(root,"transport")=="ISO-15765-4-CLASSIC-CAN" &&
-                text(root,"result")==if(inventoryOnly) "OBSERVED_SUPPORT_PAGES" else "OBSERVED_MONITOR_TESTS")
+                text(root,"result")== (if(inventoryOnly) "OBSERVED_SUPPORT_PAGES" else "OBSERVED_MONITOR_TESTS"))
             val source=text(root,"source")
             require(source in setOf("J2534_PHYSICAL_CAN_LINK",
                 "SOCKETCAN_PHYSICAL_LINK","ELM327_PHYSICAL_CAN_LINK")) {
@@ -104,11 +104,18 @@ internal object J1979Mode06PortableReview {
                 require(adapter.startsWith("SocketCAN:") &&
                     adapter.removePrefix("SocketCAN:").matches(
                         Regex("[A-Za-z0-9_.-]{1,15}")))
-            require(number(root,"requested_baud") in listOf(250000L,500000L))
+            val baud=number(root,"requested_baud")
+            require(baud in listOf(250000L,500000L))
             val tx=number(root,"ecu_tx_can_id")
             val rx=number(root,"ecu_rx_can_id")
             require(J1979Mode09PortableReview.physicalPair(tx,rx)) {
                 "Mode 06 physical ECU address was not selected or correlated"
+            }
+            if(source=="ELM327_PHYSICAL_CAN_LINK" && adapter.startsWith("ELM327:profile=")) {
+                val profile=adapter.removePrefix("ELM327:profile=")
+                require(profile in setOf("6","7","8","9"))
+                require(baud==(if(profile=="6"||profile=="7")500000L else 250000L))
+                require((tx>0x7ff)==(profile=="7"||profile=="9"))
             }
             require(root.get("vin_observed")===JSONObject.NULL &&
                 root.get("monitor_verdict")===JSONObject.NULL)

@@ -138,6 +138,14 @@ internal static class ObdJ1979Mode06PhysicalReview
             var baud=original.GetProperty("requested_baud").GetUInt32();
             var adapter=original.GetProperty("adapter").GetString() ?? "";
             var sourceClass=original.GetProperty("source").GetString()!;
+            if(sourceClass=="ELM327_PHYSICAL_CAN_LINK" && adapter.StartsWith("ELM327:profile=",StringComparison.Ordinal))
+            {
+                var profile=adapter["ELM327:profile=".Length..];
+                if(profile is not ("6" or "7" or "8" or "9") ||
+                    baud!=(profile is "6" or "7"?500000u:250000u) ||
+                    (settings.TxId>0x7ff)!=(profile is "7" or "9"))
+                    throw Invalid("ELM profile contradicts bitrate or addressing");
+            }
             var rederived=ObdJ1979Mode06Physical.Encode(
                 capture,settings,baud,adapter,sourceClass);
             using var canonical=JsonDocument.Parse(rederived);

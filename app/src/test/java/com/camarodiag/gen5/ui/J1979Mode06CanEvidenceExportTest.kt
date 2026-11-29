@@ -49,6 +49,26 @@ class J1979Mode06CanEvidenceExportTest {
         assertTrue(bytes.isNull("monitor_verdict"))
     }
 
+    @Test fun inventoryIsIndependentOfMode09AndSelectedMonitor() {
+        val e=ecu()
+        val onlyPages=e.copy(steps=e.steps.filter { it.requestHex=="0600" || it.requestHex=="0620" })
+        val inventory=requireNotNull(J1979Mode06CanEvidenceExport.encodeInventory(
+            report(onlyPages),onlyPages,"ANDROID_ELM327"))
+        val review=J1979Mode06PortableReview.review(inventory.toString().toByteArray(Charsets.UTF_8))
+        assertTrue(review.inventoryOnly)
+        assertEquals(listOf(1,32,33),review.supportedMids)
+        assertEquals(2,review.availabilityPages)
+        assertFalse(inventory.has("selected_mid"))
+        assertFalse(inventory.has("records"))
+        assertNull(J1979Mode06CanEvidenceExport.encode(report(onlyPages),onlyPages,"ELM",33))
+        val duplicate=onlyPages.copy(steps=onlyPages.steps+onlyPages.steps.first().copy(status="FAILED"))
+        assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(duplicate),duplicate,"ELM"))
+        val partial=onlyPages.copy(steps=onlyPages.steps.dropLast(1))
+        assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(partial),partial,"ELM"))
+        assertNull(J1979Mode06CanEvidenceExport.encodeInventory(
+            report(onlyPages),onlyPages,"ELM327:profile=9"))
+    }
+
     @Test fun rejectsIncompleteWrongEcuAndUnadvertisedMonitor() {
         val ecu=ecu()
         assertNull(J1979Mode06CanEvidenceExport.encode(report(ecu),ecu,"ELM",34))

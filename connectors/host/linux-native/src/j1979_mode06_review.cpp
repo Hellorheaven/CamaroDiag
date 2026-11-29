@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <utility>
 
 namespace cd::j1979::mode06 {
 namespace {
@@ -88,6 +89,12 @@ void validate(const Value& root,Review& proof) {
             static_cast<std::uint32_t>(rx),tx>0x7ffu),
         "Mode 06 report uses an unrelated or functional CAN address");
 
+    if(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")){
+        require(adapter.size()==16&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM profile");
+        const char profile=adapter.back();
+        require(baud==(profile=='6'||profile=='7'?500000u:250000u)&&
+            (tx>0x7ffu)==(profile=='7'||profile=='9'),"ELM profile contradicts bitrate or addressing");
+    }
     const auto& pages=root.at("availability").array();
     require(pages.size()>=1&&pages.size()<=8,
         "Mode 06 selected ECU support pages incomplete");
@@ -102,6 +109,7 @@ void validate(const Value& root,Review& proof) {
         const auto txBytes=unhex(txHex,2),rxBytes=unhex(rxHex,6);
         Page decoded{};
         require(decode_page(txBytes,rxBytes,decoded)&&
+            txBytes.size()==2&&txBytes[1]==i*32&&
             decoded.request_hex==txHex&&decoded.response_hex==rxHex&&
             (i+1<pages.size()?decoded.next:!decoded.next),
             "Mode 06 availability does not match exact ECU bytes");

@@ -52,6 +52,13 @@ int main(){
     elm.replace(adapter,std::string("SocketCAN:can0").size(),"ANDROID_ELM327");
     Review elmReview{};
     assert(replay_physical_report(elm,elmReview));
+    const auto androidLabel=elm.find("ANDROID_ELM327");
+    assert(androidLabel!=std::string::npos);
+    auto profile=elm;profile.replace(androidLabel,std::string("ANDROID_ELM327").size(),"ELM327:profile=6");
+    assert(replay_physical_report(profile,elmReview));
+    profile[profile.find("ELM327:profile=6")+15]='9';
+    assert(!replay_physical_report(profile,elmReview));
+    assert(replay_physical_report(elm,elmReview));
     assert(elmReview.selected_mid==33&&elmReview.record_count==1);
     assert(elmReview.ecu_tx_can_id==0x7e0&&elmReview.ecu_rx_can_id==0x7e8);
     auto tamper=[&](std::string from,std::string to) {
