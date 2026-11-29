@@ -20,7 +20,9 @@ internal static class ObdJ1979Mode06SelfTests
         }
 
         // Windows uses the same four-argument command as Linux. No adapter is opened.
-        using(var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-"))
+        {
+        var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
+        try
         {
             string jsonPath=Path.Combine(folder.FullName,"availability.json");
             Check(ObdJ1979Mode06AvailabilityCli.Run(
@@ -55,8 +57,15 @@ internal static class ObdJ1979Mode06SelfTests
                     Path.Combine(folder.FullName,"mixed.json"),"--j2534"])==2,
                 "Mixed active diagnostic flags rejected before opening a driver");
         }
+        finally
+        {
+            folder.Delete(recursive:true);
+        }
+        }
 
-        using(var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-tests-"))
+        {
+        var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-tests-");
+        try
         {
             string path=Path.Combine(folder.FullName,"tests.json");
             string raw="462180240064000000C82181240065000000C8";
@@ -87,6 +96,11 @@ internal static class ObdJ1979Mode06SelfTests
                     [ObdJ1979Mode06AvailabilityCli.TestsCommand,invalid[0],invalid[1],rejectedPath])==2&&
                     !File.Exists(rejectedPath),"Mode 06 wrong MID or malformed bounded tests rejected");
             }
+        }
+        finally
+        {
+            folder.Delete(recursive:true);
+        }
         }
         var availability = ObdJ1979Mode06.DecodeAvailability(
             [0x06, 0x00], [0x46, 0x00, 0x80, 0, 0, 0x01]);
