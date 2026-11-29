@@ -248,6 +248,7 @@ internal sealed partial class BridgeDesktopForm
         completedLegacy = null;
         completedFunctionalChecks = [];
         functionalAuthorizedUntil = DateTimeOffset.MinValue;
+        UpdateDebugBuildAuthentication();
         try
         {
             functionalAuthorizedUntil = await DesktopOwnerGoogleAuth.SignInAsync();
@@ -264,6 +265,7 @@ internal sealed partial class BridgeDesktopForm
         finally
         {
             functionalGoogleSignIn.Enabled = true;
+            UpdateDebugBuildAuthentication();
         }
     }
 

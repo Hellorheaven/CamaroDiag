@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="SignIn" xml:space="preserve"><value>Connexion Google</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Actualiser Windows Debug</value></data>
+  <data name="Download" xml:space="preserve"><value>Télécharger Windows Debug</value></data>
+  <data name="PrivateAccount" xml:space="preserve"><value>Compte propriétaire</value></data>
+  <data name="Authorized" xml:space="preserve"><value>Session propriétaire active.</value></data>
+  <data name="NotAuthorized" xml:space="preserve"><value>Connexion Google propriétaire requise.</value></data>
+  <data name="Searching" xml:space="preserve"><value>Recherche GitHub Actions…</value></data>
+  <data name="Empty" xml:space="preserve"><value>Aucune archive Windows Debug valide pour la PR active.</value></data>
+  <data name="Details" xml:space="preserve"><value>Windows Debug (archive x64/x86)
+Commit : {0}
+Création : {1}
+Expiration : {2}</value></data>
+  <data name="Error" xml:space="preserve"><value>Impossible de récupérer ou ouvrir l’archive Windows Debug.</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Reconnectez-vous ou actualisez les versions.</value></data>
+</root>

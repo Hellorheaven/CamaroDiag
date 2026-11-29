@@ -160,6 +160,7 @@ internal sealed partial class BridgeDesktopForm
                 ? File.ReadAllText(path) : "Pas encore de journal de mise à jour.";
         };
         WideRow(fields, showUpdateLog, 46);
+        AddDebugDownloadsSection(fields);
         tab.Controls.Add(fields);
         return tab;
     }

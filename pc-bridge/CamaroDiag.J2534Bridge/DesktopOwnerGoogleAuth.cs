@@ -194,6 +194,8 @@ internal static class DesktopOwnerGoogleAuth
             issued.GetInt64() > now + 60 ||
             !payload.TryGetProperty("auth_time", out var authenticationTime) ||
             authenticationTime.GetInt64() > now + 60 ||
+            !payload.TryGetProperty("email_verified", out var verifiedEmail) ||
+            verifiedEmail.ValueKind != JsonValueKind.True ||
             !payload.TryGetProperty("owner_functional_tests", out var owner) ||
             owner.ValueKind != JsonValueKind.True ||
             !payload.TryGetProperty("firebase", out var firebase) ||
