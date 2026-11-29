@@ -39,13 +39,14 @@ internal static class BridgeSelfTests
         using (var catalog = JsonDocument.Parse("""
             [
               {"draft":false,"prerelease":false,"tag_name":"v2.0.47","assets":[{"name":"CamaroDiag-release.apk"}]},
-              {"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe"}]},
+              {"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","size":4096,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
               {"draft":true,"prerelease":false,"tag_name":"v2.0.48","assets":[]}
             ]
             """))
         {
             var candidate = BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 45), "win-x64");
             Assert(candidate?.Latest == new Version(2, 0, 46), "Android-only release does not mask Windows installer");
+            Assert(candidate?.Size == 4096 && candidate?.Sha256 == new string('a', 64), "Windows installer integrity metadata");
             Assert(BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 46), "win-x64") is null, "No Windows downgrade");
             Assert(BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 45), "win-x86") is null, "No cross-architecture installer");
         }
@@ -58,6 +59,12 @@ internal static class BridgeSelfTests
             catch (InvalidDataException) { refused = true; }
             Assert(refused, "Windows installer must come from exact official repository and tag");
         }
+
+        using (var missingDigest = JsonDocument.Parse("""
+            [{"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","size":4096}]}]
+            """))
+            Assert(BridgeUpdateManager.SelectCandidate(missingDigest.RootElement, new Version(2, 0, 45), "win-x64") is null,
+                "Windows installer without integrity metadata rejected");
 
         Assert(J2534Device.IsWellFormedReadOnlyDiagnosticPayload(
             [0x22, 0xF1, 0x90]), "J2534 UDS single DID shape");
