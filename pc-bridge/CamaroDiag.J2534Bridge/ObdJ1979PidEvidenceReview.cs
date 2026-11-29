@@ -67,7 +67,7 @@ internal static class ObdJ1979PidEvidenceReview
             if(root.GetProperty("schema").GetString()!=ObdJ1979PidEvidenceReport.Schema ||
                 root.GetProperty("protocol").GetString()!="SAE-J1979" ||
                 root.GetProperty("transport").GetString()!="ISO-15765-4-CLASSIC-CAN" ||
-                root.GetProperty("source").GetString()!="J2534_PHYSICAL_CAN_LINK" ||
+                root.GetProperty("source").GetString() is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK" or "ELM327_PHYSICAL_CAN_LINK") ||
                 root.GetProperty("result").GetString()!="OBSERVED_SUPPORT_PAGES" ||
                 root.GetProperty("vin_observed").ValueKind!=JsonValueKind.Null ||
                 root.GetProperty("physical_vehicle_verified").GetBoolean() ||
@@ -85,6 +85,21 @@ internal static class ObdJ1979PidEvidenceReview
                 !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(tx,rx))
                 throw Bad("nonphysical ECU scope or CAN bitrate");
 
+            var source=root.GetProperty("source").GetString();
+            if(source=="SOCKETCAN_PHYSICAL_LINK" &&
+                (!adapter.StartsWith("SocketCAN:",StringComparison.Ordinal) ||
+                 adapter.Length is <11 or >25 ||
+                 adapter[10..].Any(c=>!(char.IsAsciiLetterOrDigit(c)||c=='_'||c=='-'||c=='.'))))
+                throw Bad("invalid SocketCAN interface attribution");
+            if(source=="ELM327_PHYSICAL_CAN_LINK" &&
+                adapter.StartsWith("ELM327:profile=",StringComparison.Ordinal))
+            {
+                var profile=adapter["ELM327:profile=".Length..];
+                if(profile is not ("6" or "7" or "8" or "9") ||
+                    baud!=(profile is "6" or "7"?500000u:250000u) ||
+                    (tx>0x7ff)!=(profile is "7" or "9"))
+                    throw Bad("ELM profile contradicts physical CAN scope");
+            }
             var number=root.GetProperty("mode").GetInt32();
             if(number is not (1 or 2))throw Bad("unsupported PID availability mode");
             var mode=(byte)number;
@@ -161,6 +176,8 @@ internal static class ObdJ1979PidEvidenceReview
                 throw new ArgumentException("Expected source PID report and new offline review JSON destination.");
             var source=ObdJ1979BoundedEvidenceFile.Read(args[1],MaxBytes);
             var proof=Review(source);
+            if(!source.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],MaxBytes)))
+                throw Bad("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],proof);
             return 0;
         }

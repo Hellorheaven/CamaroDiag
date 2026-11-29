@@ -624,3 +624,20 @@ Linux Mode 09 SocketCAN support discovery and selected InfoType reads fail close
 Les InfoTypes 08 et 0B sont désormais décodés dans la même chaîne de preuve que VIN, CALID et CVN sur Android Kotlin, Windows J2534 C# et Linux SocketCAN C++20. Les valeurs sont conservées sous la représentation portable `general_denominator=N`, `ignition_cycles=N`, puis `nom-moniteur=numérateur/dénominateur` ; un dénominateur nul n'est jamais remplacé ni interprété comme un contrôle réussi. Les InfoTypes 0D et 0F conservent l'identifiant de suivi ASCII exact après validation de sa longueur et de son remplissage. Les lectures physiques ne sont lancées que si le calculateur *sélectionné* annonce l'InfoType, avec budget et annulation ; les exports contiennent les pages de disponibilité du même ECU et les requêtes/réponses applicatives. Le rejeu indépendant n'authentifie ni véhicule ni ECU ; les tests synthétiques ne sont pas une recette sur matériel réel.
 
 Windows / Linux / Android preserve Mode 09 IPT 08/0B counter pairs and tracking IDs 0D/0F using the same transport-free decoding and ECU-scoped physical support evidence. The exported strings deliberately describe raw unsigned counters, not monitor completion, calibration authenticity or emissions compliance. The separate hardware recipe remains to be performed.
+
+### SAE J1979 — inventaire PID physique portable Linux/Windows
+
+Linux C++20 : commandes `--j1979-pids` (SocketCAN) et `--j1979-elm-pids` (ELM CAN fixe), également accessibles dans le bureau Qt. Le Mode 01 ne prend aucun sélecteur ; le Mode 02 exige `--freeze-frame 0..255` (décimal). Les pages suivantes ne sont demandées que sur annonce de continuation. Le chemin dédié ne permet pas de lire d'autres données Mode 02 ni de modifier le calculateur. L'ELM conserve une trace AT/CAN séparée.
+
+Exemples de recette sur véhicule à l'arrêt, paire CAN réellement confirmée par l'opérateur :
+
+```text
+camarodiag-native --j1979-pids --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 10000 --output-json pids.json --confirm-physical-channel
+camarodiag-native --j1979-elm-pids --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --j1979-mode 2 --freeze-frame 7 --timeout-ms 10000 --output-json frame.json --trace-output frame-trace.json --confirm-physical-channel
+camarodiag-native --verify-j1979-pids-report frame.json review.json
+camarodiag-native --verify-j1979-elm-monitor-trace frame.json frame-trace.json trace-review.json
+```
+
+Le schéma commun Windows/Linux est `camarodiag-j1979-pid-availability-can-v1`. Le rejeu indépendant compare les octets, les sélecteurs et toutes les pages, puis lie la preuve au SHA-256. Les régressions sont écrites ; aucune validation logicielle ou physique n'est revendiquée dans cette tranche.
+
+EN: Linux SocketCAN and fixed-profile ELM now expose physical PID bitmap discovery and standalone replay; Windows accepts the same source schema. Mode 02 requires an explicit frame number. No vehicle authentication, measurement or write permission follows from the availability report.

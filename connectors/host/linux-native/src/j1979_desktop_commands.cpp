@@ -34,6 +34,10 @@ std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=fal
     else fields={interface(),tx(),rx(),
         f("baud","Débit CAN (250000 ou 500000 bit/s)","--baud",K::decimal,"500000",true,250000,500000)};
     fields.push_back(f("timeout","Délai global de lecture (ms)","--timeout-ms",K::decimal,"10000",true,100,30000));
+    if(selection=="pid"){
+        fields.push_back(f("mode","Mode SAE J1979 (1 ou 2)","--j1979-mode",K::decimal,"1",true,1,2));
+        fields.push_back(f("freeze-frame","Numéro de trame (Mode 02 uniquement, décimal)","--freeze-frame",K::decimal,"",false,0,255));
+    }
     if(selection=="mid")fields.push_back(f("mid","MID hexadécimal annoncé","--mid",K::text,"21"));
     if(selection=="info-type")fields.push_back(f("info-type","InfoType hexadécimal annoncé","--info-type",K::text,"02"));
     fields.push_back(socket_evidence_output());
@@ -182,6 +186,9 @@ const std::vector<Operation>& operations(){
         op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Journal SCJ obligatoire dans l’interface.","--j1979-can",{interface(),tx(),rx(),vin(),budget(),journal(true),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
+        op("can-pid-inventory","CAN — PID disponibles Modes 01/02","Inventaire physique des PID annoncés, avec numéro de trame explicite en Mode 02.","--j1979-pids",socket_monitor_fields("pid"),physical),
+        op("elm-pid-inventory","ELM CAN — PID disponibles Modes 01/02","Inventaire des PID et conservation de la trace ELM.","--j1979-elm-pids",socket_monitor_fields("pid",true),physical),
+        op("verify-pid-inventory","Hors ligne — Inventaire PID Modes 01/02","Vérifie les bitmaps et le sélecteur de trame du rapport.","--verify-j1979-pids-report",{positional(report()),positional(output())}),
         op("can-mode06-campaign","CAN — Tous les moniteurs annoncés","Lit chaque MID annoncé par un ECU dans un budget unique.","--j1979-mode06-campaign",socket_monitor_fields(""),physical),
         op("can-mode06-discover","CAN — Moniteurs disponibles","Inventaire des MID annoncés par un ECU choisi.","--j1979-mode06-discover",socket_monitor_fields(""),physical),
         op("can-mode06-read","CAN — Moniteur Mode 06","Lecture du MID annoncé sur un ECU choisi ; aucun verdict de moniteur ni validation du véhicule.","--j1979-mode06-read",socket_monitor_fields("mid"),physical),
@@ -422,7 +429,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }else if(field.kind==K::decimal||field.kind==K::protocol||field.kind==K::profile){
             const auto n=parse(value,10,field.kind==K::protocol?1:field.kind==K::profile?6:field.minimum,
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
-            if(field.key=="baud"&&(op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
+            if(field.key=="baud"&&(op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
@@ -470,6 +477,11 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }
         if(!field.flag.empty())invocation.args.push_back(field.flag);
         invocation.args.push_back(value);
+    }
+    if(op.id=="can-pid-inventory"||op.id=="elm-pid-inventory"){
+        const auto frame=values.find("freeze-frame");
+        const bool has_frame=frame!=values.end()&&!frame->second.empty();
+        require(has_frame==(values.at("mode")=="2"),"Numéro de trame obligatoire uniquement en Mode 02");
     }
     if(ids.contains("tx")&&ids.contains("rx"))
         require(j1979_can_physical_pair(ids.at("tx"),ids.at("rx")),"Paire CAN physique invalide");

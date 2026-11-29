@@ -181,6 +181,24 @@ internal static class ObdJ1979PidDiscoverySelfTests
                 !report.GetProperty("permits_programming").GetBoolean(),
                 "Physical Mode 01 evidence contains exact ECU TX/RX and no hardware claims.");
         }
+        var originalText=System.Text.Encoding.UTF8.GetString(proof);
+        var socketText=originalText.Replace("J2534_PHYSICAL_CAN_LINK","SOCKETCAN_PHYSICAL_LINK",StringComparison.Ordinal)
+            .Replace("SIMULATED_J2534","SocketCAN:can0",StringComparison.Ordinal);
+        var elmText=originalText.Replace("J2534_PHYSICAL_CAN_LINK","ELM327_PHYSICAL_CAN_LINK",StringComparison.Ordinal)
+            .Replace("SIMULATED_J2534","ELM327:profile=6",StringComparison.Ordinal);
+        foreach(var portable in new[]{socketText,elmText})
+        {
+            using var portableProof=System.Text.Json.JsonDocument.Parse(
+                ObdJ1979PidEvidenceReview.Review(System.Text.Encoding.UTF8.GetBytes(portable)));
+            Check(portableProof.RootElement.GetProperty("supported_pids").GetArrayLength()==3,
+                "Linux physical PID evidence replays in the Windows host.");
+        }
+        Reject<InvalidDataException>(()=>ObdJ1979PidEvidenceReview.Review(System.Text.Encoding.UTF8.GetBytes(
+            socketText.Replace("SocketCAN:can0","SocketCAN:bad/name",StringComparison.Ordinal))),
+            "invalid SocketCAN interface attribution rejected.");
+        Reject<InvalidDataException>(()=>ObdJ1979PidEvidenceReview.Review(System.Text.Encoding.UTF8.GetBytes(
+            elmText.Replace("profile=6","profile=7",StringComparison.Ordinal))),
+            "contradictory ELM addressing rejected.");
         var reviewed = ObdJ1979PidEvidenceReview.Review(proof);
         using(var result=System.Text.Json.JsonDocument.Parse(reviewed))
         {
