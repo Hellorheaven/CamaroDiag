@@ -449,15 +449,22 @@ class J1979CatalogueProjectionTest {
             assertEquals(emptyList<Int>(),one["documented_without_advertisement"])
             val triggerChanged = J1979FreezeCatalogue.build(definition.toByteArray(),pin,
                 alteredFreezeCapture(capture,true),freezeVin)
-            assertEquals(true,triggerChanged.document["final_identity_verified"])
+            // The old CF/1 terminal asserts loop completion, not a successful
+            // whole capture. The stricter replay must preserve the CHANGED
+            // frame while withholding every decoded value from this campaign.
+            assertEquals(false,triggerChanged.document["source_completed"])
+            assertEquals(false,triggerChanged.document["final_identity_verified"])
+            assertEquals(true,triggerChanged.document["source_replay_verified"])
             val triggerFrames = J1979CatalogueJson.array(triggerChanged.document["frames"],2,2)
             assertEquals(false,J1979CatalogueJson.obj(triggerFrames[0])["trigger_stable"])
             assertEquals("CHANGED",J1979CatalogueJson.obj(triggerFrames[0])["source_status"])
+            assertEquals("COMPLETE",J1979CatalogueJson.obj(triggerFrames[1])["source_status"])
             val triggerRows = projected(triggerChanged)
-            assertTrue(triggerRows.filter { J1979CatalogueJson.obj(it)["frame"] == 0 }
-                .all { J1979CatalogueJson.obj(it)["projection_status"] == "TRIGGER_NOT_STABLE" })
-            assertTrue(triggerRows.filter { J1979CatalogueJson.obj(it)["frame"] == 1 }
-                .any { J1979CatalogueJson.obj(it)["projection_status"] == "PROJECTED" })
+            assertEquals(4,triggerRows.size)
+            assertTrue(triggerRows.all {
+                J1979CatalogueJson.obj(it)["projection_status"] == "IDENTITY_NOT_RECHECKED" &&
+                    J1979CatalogueJson.array(J1979CatalogueJson.obj(it)["signals"],0,128).isEmpty()
+            })
 
             val identityChanged = J1979FreezeCatalogue.build(definition.toByteArray(),pin,
                 alteredFreezeCapture(capture,false),freezeVin)
