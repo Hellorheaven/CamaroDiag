@@ -28,6 +28,11 @@ internal static class ObdJ1979PidSupportSelfTests
             page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
             page.HasNextPage,
             "MSB-first bit numbering and next page indicated only by PID 20.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)page.SupportedPids)[0] = 0x7F,
+            "Observed supported PIDs cannot be replaced by a caller.");
+        Check(page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
+            page.HasNextPage, "Attempted mutation does not change support selection.");
         var noNext = ObdJ1979PidSupport.Decode(
             [0x01, 0x20], [0x41, 0x20, 0x80, 0, 0, 0]);
         Check(noNext.SupportedPids.SequenceEqual(new byte[] {0x21}) &&

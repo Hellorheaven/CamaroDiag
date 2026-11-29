@@ -7,6 +7,7 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979PidSupport
 {
+    // A decoded page is a stable observation: callers must not change an ECU's advertised capabilities.
     internal sealed record Page(byte Mode, byte RequestedBase,
         IReadOnlyList<byte> SupportedPids, bool HasNextPage,
         byte? FreezeFrameNumber);
@@ -50,7 +51,7 @@ internal static class ObdJ1979PidSupport
         }
         var nextPage = basePid < 0xE0 &&
             supported.Contains((byte)(basePid + 0x20));
-        return new Page(request[0], basePid, supported, nextPage,
+        return new Page(request[0], basePid, Array.AsReadOnly(supported.ToArray()), nextPage,
             request[0] == 0x02 ? request[2] : null);
     }
 
