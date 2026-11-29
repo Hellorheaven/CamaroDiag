@@ -51,6 +51,8 @@ jobs:
           /tmp/cd-update-wire
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_trust_test.cpp -o /tmp/cd-update-trust
           /tmp/cd-update-trust
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_usb_pump_test.cpp -o /tmp/cd-update-usb-pump
+          /tmp/cd-update-usb-pump
       - name: Compile both ESP32-S3 prototype variants
         shell: bash
         run: |

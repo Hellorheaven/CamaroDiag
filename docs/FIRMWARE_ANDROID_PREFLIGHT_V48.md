@@ -54,3 +54,7 @@ Les moteurs clients Kotlin, C# et C++20 vérifient les mêmes octets canoniques,
 ### Vérification de confiance embarquée
 
 BoundManifestVerifier exige le nonce de session USB attendu et la signature canonique avant consommation. Esp32PublisherSignature vérifie la clé publique DER contre son empreinte provisionnée puis RSA PKCS#1/SHA-256 ; Esp32NonceLedger enregistre et relit le nonce consommé dans les métadonnées NVS locales, jamais sur Firebase. La fraîcheur du nonce et sa liaison à la session USB authentifiée doivent être assurées par le futur transport ; le dernier nonce persistant seul ne constitue pas une protection générale contre les replays. Aucun secret éditeur ni clé de confiance inventée n'est livré. Le firmware prototype ne raccorde pas encore ces classes à une session active.
+
+### Boucle d'échange USB
+
+UsbUpdatePump relie le récepteur borné CDU à Session, relit l'autorisation sur chaque itération, coupe le staging sur perte de transport, erreur de trame, ACK non délivré ou expiration, et ne redémarre jamais automatiquement. La boucle ne lit que 64 octets par itération. Son interface QualifiedUsb reste à implémenter sur le périphérique USB-C authentifié ; aucun Serial de découverte n'est implicitement autorisé. Tests de simulation : lecture fragmentée, retransmission, perte d'authentification, ACK en échec, déconnexion et délais.
