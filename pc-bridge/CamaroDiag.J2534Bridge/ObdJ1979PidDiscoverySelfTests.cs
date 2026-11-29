@@ -127,6 +127,59 @@ internal static class ObdJ1979PidDiscoverySelfTests
             frameMode.SentPayloads[0].SequenceEqual(new byte[] {0x02, 0x00, 0x02}),
             "Mode 02 frame number is explicitly emitted and checked.");
 
+        var pendingMode01 = new FakeLink();
+        pendingMode01.AddResponse(0x7F, 0x01, 0x78);
+        pendingMode01.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);
+        var settled01 = Discover(pendingMode01);
+        Check(settled01.Pages.Count == 1 &&
+            settled01.SupportedPids.SequenceEqual(new byte[] {0x01}) &&
+            pendingMode01.SentPayloads.Count == 1,
+            "Mode 01 pending response is not a second TX and needs a final positive page.");
+
+        var pendingMode02 = new FakeLink();
+        pendingMode02.AddResponse(0x7F, 0x02, 0x78);
+        pendingMode02.AddResponse(0x42, 0x00, 0x02, 0x80, 0, 0, 0);
+        var settled02 = Discover(pendingMode02, 0x02, 0x02);
+        Check(settled02.Pages.Count == 1 && settled02.FreezeFrame == 2 &&
+            pendingMode02.SentPayloads.Count == 1,
+            "Mode 02 pending response preserves the requested freeze-frame selector.");
+
+        var wrongPendingService = new FakeLink();
+        wrongPendingService.AddResponse(0x7F, 0x02, 0x78);
+        wrongPendingService.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);
+        Reject<InvalidDataException>(() => Discover(wrongPendingService),
+            "A pending NRC for a different service cannot be ignored.");
+        Check(wrongPendingService.SentPayloads.Count == 1,
+            "An unrelated negative response never prompts a second TX.");
+
+        var excessivePending = new FakeLink();
+        for (var i = 0; i < 9; i++)
+            excessivePending.AddResponse(0x7F, 0x01, 0x78);
+        Reject<InvalidDataException>(() => Discover(excessivePending),
+            "Nine pending replies cannot extend a Mode 01 discovery indefinitely.");
+        Check(excessivePending.SentPayloads.Count == 1,
+            "Pending-limit failures are never retried as a new request.");
+
+        var missingTerminal = new FakeLink();
+        missingTerminal.AddResponse(0x7F, 0x01, 0x78);
+        Reject<TimeoutException>(() => Discover(missingTerminal),
+            "A pending response without a terminal reply remains a timeout.");
+
+        using (var cancelPending = new CancellationTokenSource())
+        {
+            var interruptedPending = new FakeLink();
+            interruptedPending.AddResponse(0x7F, 0x01, 0x78);
+            interruptedPending.AfterReceive = cancelPending.Cancel;
+            Reject<OperationCanceledException>(() =>
+                ObdJ1979PidDiscovery.DiscoverAsync(interruptedPending,
+                    new(0x7E0, 0x7E8, 8, false), 1, 0,
+                    TimeSpan.FromSeconds(2), cancelPending.Token)
+                    .GetAwaiter().GetResult(),
+                "Cancelling while receiving a pending reply stops the campaign.");
+            Check(interruptedPending.SentPayloads.Count == 1,
+                "Cancellation after pending never transmits another request.");
+        }
+
         var unsupported = new FakeLink();
         unsupported.AddResponse(0x7F, 0x01, 0x12);
         Reject<InvalidDataException>(() => Discover(unsupported),

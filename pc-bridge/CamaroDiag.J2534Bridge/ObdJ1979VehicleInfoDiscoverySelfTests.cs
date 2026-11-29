@@ -326,6 +326,54 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
         Reject<InvalidDataException>(() => Discover(wrongPage),
             "An ECU cannot answer a previous page as the requested next page.");
 
+        var pending = new FakeLink();
+        pending.Add(0x7F, 0x09, 0x78);
+        pending.Add(0x49, 0x00, 0x80, 0, 0, 1);
+        pending.Add(0x7F, 0x09, 0x78);
+        pending.Add(0x49, 0x20, 0x80, 0, 0, 0);
+        var settled = Discover(pending);
+        Check(settled.Pages.Count == 2 &&
+            settled.Exchanges[0].ResponseHex == "490080000001" &&
+            settled.Exchanges[1].ResponseHex == "492080000000",
+            "Mode 09 pending replies do not masquerade as available information.");
+        Check(pending.Requests.Count == 2,
+            "Each Mode 09 page transmits once despite repeated response-pending NRCs.");
+
+        var tooManyPending = new FakeLink();
+        for (var i = 0; i < 9; i++)
+            tooManyPending.Add(0x7F, 0x09, 0x78);
+        Reject<InvalidDataException>(() => Discover(tooManyPending),
+            "Nine Mode 09 pending responses cannot produce a completed report.");
+        Check(tooManyPending.Requests.Count == 1,
+            "No retransmission after an excessive pending-response sequence.");
+
+        var unrelatedPending = new FakeLink();
+        unrelatedPending.Add(0x7F, 0x01, 0x78);
+        unrelatedPending.Add(0x49, 0, 0x80, 0, 0, 0);
+        Reject<InvalidDataException>(() => Discover(unrelatedPending),
+            "Only the requested Mode 09 pending NRC may be consumed.");
+        Check(unrelatedPending.Requests.Count == 1,
+            "A Mode 01 pending NRC cannot change an active Mode 09 campaign.");
+
+        var pendingNoFinal = new FakeLink();
+        pendingNoFinal.Add(0x7F, 0x09, 0x78);
+        Reject<TimeoutException>(() => Discover(pendingNoFinal),
+            "Mode 09 must reject a pending reply without terminal ECU evidence.");
+
+        using (var cancelPending = new CancellationTokenSource())
+        {
+            var pendingCancelled = new FakeLink();
+            pendingCancelled.Add(0x7F, 0x09, 0x78);
+            pendingCancelled.AfterReceive = cancelPending.Cancel;
+            Reject<OperationCanceledException>(() =>
+                ObdJ1979VehicleInfoDiscovery.DiscoverAsync(pendingCancelled,
+                    new(0x7E0, 0x7E8, 8, false), TimeSpan.FromSeconds(2),
+                    cancelPending.Token).GetAwaiter().GetResult(),
+                "Mode 09 cancellation interrupts receipt of a pending ECU reply.");
+            Check(pendingCancelled.Requests.Count == 1,
+                "No further request may be transmitted after cancellation.");
+        }
+
         var negative = new FakeLink();
         negative.Add(0x7F, 0x09, 0x12);
         Reject<InvalidDataException>(() => Discover(negative),
