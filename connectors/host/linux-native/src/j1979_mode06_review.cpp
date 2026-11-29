@@ -179,9 +179,9 @@ void validate(const Value& root,Review& proof) {
 }
 bool replay_physical_report(std::string_view input,Review& out) noexcept {
     out={};
-    if(input.size()<2||input.size()>64u*1024u)return false;
+    if(input.size()<2||input.size()>max_selected_report)return false;
     try {
-        const auto root=cd::json::parse_report(input,64u*1024u);
+        const auto root=cd::json::parse_report(input,max_selected_report);
         Review proof{};
         validate(root,proof);
         char digest[65]{};
@@ -226,8 +226,8 @@ int verify_physical_cli(int argc,char** argv) noexcept {
         std::cerr<<"Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json\n";
         return 2;
     }
-    cd::evidenceio::Snapshot snapshot{};
-    if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,snapshot)) {
+    cd::evidenceio::Snapshot snapshot{},again{};
+    if(!cd::evidenceio::read_snapshot(argv[2],max_selected_report,snapshot)) {
         std::cerr<<"Mode 06 source must be a bounded regular file\n";return 2;
     }
     try {
@@ -238,6 +238,10 @@ int verify_physical_cli(int argc,char** argv) noexcept {
             std::cerr<<"Invalid physical Mode 06 ECU evidence\n";return 2;
         }
         const auto report=review_report(result);
+        if(!cd::evidenceio::read_snapshot(argv[2],max_selected_report,again)||
+           !cd::evidenceio::same_snapshot(snapshot,again)){
+            std::cerr<<"Mode 06 source changed during review\n";return 2;
+        }
         const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
         if(!cd::evidenceio::create_new(argv[3],{bytes,report.size()})){
             std::cerr<<"Mode 06 proof destination must be a new file\n";return 2;

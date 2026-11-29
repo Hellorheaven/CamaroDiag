@@ -1,6 +1,7 @@
 #include "j1979_elm_monitor_evidence.hpp"
 #include "j1979_elm_can_trace.hpp"
 #include "j1979_mode06_review.hpp"
+#include "j1979_mode06_physical.hpp"
 #include "j1979_mode09_review.hpp"
 #include "j1979_mode09_data_review.hpp"
 #include "native_evidence_io.hpp"
@@ -13,7 +14,7 @@ namespace {
 using V=cd::json::Value;
 using A=V::Array;
 using O=V::Object;
-constexpr std::size_t max_report=64u*1024u;
+constexpr std::size_t max_report=cd::j1979::mode06::max_selected_report;
 void need(bool ok,const char* reason){if(!ok)throw std::invalid_argument(reason);}
 V str(std::string_view s){return V{std::string(s)};}
 V num(std::uint64_t n){return V{cd::json::Integer{std::to_string(n)}};}

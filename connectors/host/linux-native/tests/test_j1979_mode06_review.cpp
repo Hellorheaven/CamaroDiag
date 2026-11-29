@@ -5,6 +5,7 @@
 #include <cassert>
 #include <cstdint>
 #include <string>
+#include <iterator>
 #include <vector>
 
 using cd::j1979::mode06::Capture;
@@ -91,6 +92,25 @@ int main(){
         "\"schema\":\"unknown\"");
     tamper("\"selected_mid\":33",
         "\"selected_mid\":33,\"selected_mid\":33");
-    assert(!replay_physical_report(std::string(64*1024+1,'x'),result));
+    // Full-size diagnostic records must survive JSON expansion and independent replay.
+    Capture large=report;
+    std::vector<std::uint8_t> payload{0x46};
+    large.tests.clear();
+    large.response_hex="46";
+    for(unsigned i=0;i<454;++i){
+        const std::uint8_t row[]{0x21,static_cast<std::uint8_t>(i%256),0x24,0,100,0,0,0,200};
+        payload.insert(payload.end(),std::begin(row),std::end(row));
+        static constexpr char digits[]="0123456789ABCDEF";
+        for(auto byte:row){large.response_hex+=digits[byte>>4];large.response_hex+=digits[byte&15];}
+    }
+    for(unsigned i=0;i<454;++i){
+        j1979_monitor_record decoded{};
+        assert(j1979_monitor_decode(selected,payload.data(),payload.size(),i,&decoded));
+        large.tests.push_back(decoded);
+    }
+    const auto expanded=socket_report(large,0x7e0,0x7e8,500000,"can0");
+    assert(expanded.size()>64u*1024u&&expanded.size()<cd::j1979::mode06::max_selected_report);
+    assert(replay_physical_report(expanded,result)&&result.record_count==454);
+    assert(!replay_physical_report(std::string(cd::j1979::mode06::max_selected_report+1,'x'),result));
     return 0;
 }

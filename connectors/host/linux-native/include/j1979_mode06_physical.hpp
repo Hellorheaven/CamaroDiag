@@ -1,5 +1,6 @@
 #pragma once
 #include "j1979_monitor_scaling.h"
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -10,6 +11,8 @@
 namespace cd::j1979::mode06 {
 // One physical ECU and a single explicitly chosen, advertised monitor MID.
 // Application bytes only: never infer vehicle identity or monitor PASS/FAIL.
+// A 4095-byte ECU response can expand to more than 64 KiB of decoded JSON.
+inline constexpr std::size_t max_selected_report=256u*1024u;
 struct Page {
     std::uint8_t base_mid{};
     std::string request_hex,response_hex;

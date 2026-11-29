@@ -154,7 +154,7 @@ int verify_can_report_cli(int argc,char** argv)noexcept{
         std::cerr<<"Usage: --verify-j1979-mode09-report INPUT.json NEW_REVIEW.json\n";
         return 2;
     }
-    cd::evidenceio::Snapshot evidence{};
+    cd::evidenceio::Snapshot evidence{},again{};
     if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,evidence)){
         std::cerr<<"Mode 09 source must be a bounded stable regular file\n";
         return 2;
@@ -168,6 +168,10 @@ int verify_can_report_cli(int argc,char** argv)noexcept{
             return 2;
         }
         auto output=review_report(result);
+        if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,again)||
+           !cd::evidenceio::same_snapshot(evidence,again)){
+            std::cerr<<"Mode 09 source changed during review\n";return 2;
+        }
         const auto* bytes=reinterpret_cast<const unsigned char*>(output.data());
         if(!cd::evidenceio::create_new(argv[3],{bytes,output.size()})){
             std::cerr<<"Mode 09 review must be saved to a new file\n";

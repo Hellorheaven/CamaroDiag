@@ -133,7 +133,7 @@ int verify_physical_data_cli(int argc,char** argv) noexcept{
         std::cerr<<"Usage: --verify-j1979-mode09-data-report INPUT.json NEW_REVIEW.json\n";
         return 2;
     }
-    cd::evidenceio::Snapshot snapshot{};
+    cd::evidenceio::Snapshot snapshot{},again{};
     if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,snapshot)){
         std::cerr<<"Mode 09 source must be a bounded regular file\n";return 2;
     }
@@ -145,6 +145,10 @@ int verify_physical_data_cli(int argc,char** argv) noexcept{
             std::cerr<<"Invalid Mode 09 physical ECU evidence\n";return 2;
         }
         const auto report=physical_data_review_report(result);
+        if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,again)||
+           !cd::evidenceio::same_snapshot(snapshot,again)){
+            std::cerr<<"Mode 09 source changed during review\n";return 2;
+        }
         const auto* data=reinterpret_cast<const unsigned char*>(report.data());
         if(!cd::evidenceio::create_new(argv[3],{data,report.size()})){
             std::cerr<<"Review destination must be a new private file\n";return 2;

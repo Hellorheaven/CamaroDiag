@@ -230,7 +230,7 @@ static std::string physical_report(const Capture& capture,std::uint32_t tx,
         {"permits_programming",cd::json::Value{false}},
         {"writes_executed",cd::json::Value{false}}
     }};
-    return cd::json::serialize(root,64*1024)+"\n";
+    return cd::json::serialize(root,max_selected_report)+"\n";
 }
 std::string socket_report(const Capture& capture,std::uint32_t tx,
     std::uint32_t rx,unsigned baud,std::string_view interface){
