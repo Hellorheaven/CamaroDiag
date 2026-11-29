@@ -731,3 +731,15 @@ The journal must be sealed and the ECR/1 trace stored in a separate file. Both i
 La commande de compatibilité utilise le VIN indépendant et la paire CAN déclarée par la capture. Pour une paire CAN fournie indépendamment, utiliser `verify-cl1-scalar-csv --capture CAPTURE.cl --csv SCALAR.csv --vin VIN --tx 7E0 --rx 7E8 --output PROOF.json`. Code 0 : projection complète ; 7 : cohérente mais incomplète ; 2 : refus ou incohérence. Les cellules numériques admettent les représentations décimales finies équivalentes ; une valeur non nulle arrondie à zéro par sous-dépassement est refusée.
 
 The compatibility command uses an independently supplied VIN and the CAN pair declared by the capture. The named-option form additionally requires an independently supplied CAN pair. Exit 0 indicates a complete projection, 7 a consistent incomplete projection, and 2 a rejection or mismatch. Nonzero decimal values that underflow to zero are rejected consistently across hosts.
+
+
+### Vérification des exports live legacy / Legacy live export verification
+
+À partir du fichier original LLR/1 (capture) ou LJ/1 (journal scellé), l'opération hors ligne reconstruit le CSV long et compare exactement ses octets au fichier conservé. Le VIN, le protocole et la source sont fournis indépendamment. Aucun accès ECU n'est ouvert. / The offline operation reconstructs the long-form CSV from original LLR/1 capture or sealed LJ/1 journal and compares its exact bytes with the stored export. Supply VIN, protocol and response source independently. No ECU connection is opened.
+
+```sh
+camarodiag-native verify-legacy-live-csv --capture session.llr --protocol 2 --source 10 --vin "$VIN" --csv samples.csv --output llr-proof.json
+camarodiag-native --verify-j1979-legacy-live-journal-csv 2 10 "$VIN" session.lj samples.csv lj-proof.json
+```
+
+Les chemins de sortie doivent être nouveaux et distincts. Le code 0 indique un export identique et une acquisition complète ; 7 indique un export identique mais une acquisition incomplète ; 2 indique une incohérence (ou un échec). Ces preuves ne certifient ni l'authenticité ni une recette physique. / Output paths must be new and distinct. Exit 0 means identical export and completed acquisition; 7 means identical export but incomplete acquisition; 2 means mismatch (or failure). These proofs do not certify authenticity or physical acceptance.

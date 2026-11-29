@@ -141,7 +141,7 @@ test-j1979-can-network: build/test_j1979_can_network.o build/j1979_can_network.o
 test-j1979-legacy-mutation: build/test_j1979_legacy_mutation.o build/j1979_legacy_mutation_inspection.o build/j1979_legacy_mutation_parse.o build/native_json.o build/j1979_legacy_mutation.o build/j1979_legacy_mutation_report.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_legacy.o build/j1979_elm.o build/j1979_policy.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
-test-j1979-legacy-live: build/test_j1979_legacy_live.o build/j1979_legacy_live_plan.o build/j1979_legacy_live.o build/j1979_legacy_live_report.o build/j1979_legacy_live_wire.o build/j1979_legacy.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_elm.o $(DECODER_OBJECTS) build/j1979_policy.o
+test-j1979-legacy-live: build/test_j1979_legacy_live.o build/j1979_legacy_live_plan.o build/j1979_legacy_live.o build/j1979_legacy_live_report.o build/j1979_legacy_live_wire.o build/j1979_legacy.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_elm.o $(DECODER_OBJECTS) build/j1979_policy.o build/j1979_legacy_live_journal.o build/native_json.o build/j1979_legacy_journal.o build/j1979_legacy_scan.o build/j1979_legacy_shape.o build/j1979_legacy_info.o build/j1979_legacy_scan_wire.o build/j1979_legacy_freeze.o build/j1979_legacy_freeze_wire.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 test-j1979-legacy-freeze: build/test_j1979_legacy_freeze.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_legacy_freeze.o build/j1979_legacy_shape.o build/j1979_legacy_freeze_acquire.o build/j1979_legacy_freeze_wire.o build/j1979_legacy_freeze_report.o build/j1979_legacy.o build/j1979_elm.o $(DECODER_OBJECTS) build/j1979_policy.o
