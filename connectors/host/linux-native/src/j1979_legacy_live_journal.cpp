@@ -281,6 +281,27 @@ json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol pr
         {"authenticated",flag(false)},{"permits_programming",flag(false)},{"diagnostic_verdict",Value{}}
     }};
 }
+json::Value verify_live_comparison(std::span<const Bytes> originals,Bytes candidate,Protocol protocol,unsigned source,std::string_view vin){
+    require(!candidate.empty()&&candidate.size()<=64u*1024u*1024u,"Bounded comparison report required");
+    const auto canonical=compare_live_recordings(originals,protocol,source,vin);
+    const auto hash=digest(candidate);
+    Array sources;
+    for(const auto& row:canonical.at("recordings").array()){
+        require(hash!=row.at("source_sha256").string()&&hash!=row.at("capture_sha256").string(),
+            "Comparison report cannot be an original recording");
+        sources.push_back(row);
+    }
+    const auto expected=json::serialize(canonical)+"\n";
+    const bool consistent=std::string_view(reinterpret_cast<const char*>(candidate.data()),candidate.size())==expected;
+    return Value{Object{
+        {"schema",str("camarodiag-j1979-legacy-live-comparison-verification-v1")},
+        {"consistent",flag(consistent)},{"comparison_sha256",str(hash)},{"recordings",Value{std::move(sources)}},
+        {"all_identities_rechecked",flag(consistent&&canonical.at("all_identities_rechecked").boolean())},
+        {"all_recordings_complete",flag(consistent&&canonical.at("all_recordings_complete").boolean())},
+        {"original_captures_replayed",flag(true)},{"physical_vehicle_verified",flag(false)},
+        {"authenticated",flag(false)},{"permits_programming",flag(false)}
+    }};
+}
 LiveJournalProjection project_live_journal(Bytes bytes,Protocol protocol,unsigned source,std::string_view vin){
     const auto evidence=inspect_journal(bytes,protocol,source,vin);
     require(evidence.kind==JournalKind::live&&evidence.terminal&&!evidence.torn_bytes&&!evidence.capture.empty(),

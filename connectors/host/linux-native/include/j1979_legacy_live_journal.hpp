@@ -11,6 +11,7 @@ json::Value verify_journal_report(Bytes journal,Bytes candidate,std::string_view
 // Each original is a complete LLR/1 capture or a sealed live LJ/1 journal.
 // Reject duplicate recovered captures, even when stored in different formats.
 json::Value compare_live_recordings(std::span<const Bytes> originals,Protocol,unsigned source,std::string_view vin);
+json::Value verify_live_comparison(std::span<const Bytes> originals,Bytes candidate,Protocol,unsigned source,std::string_view vin);
 struct LiveJournalProjection {
     json::Value report;
     std::string csv,raw_csv,journal_sha256,capture_sha256;

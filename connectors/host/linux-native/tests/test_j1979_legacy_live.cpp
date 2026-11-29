@@ -133,6 +133,17 @@ void compare_recordings(Protocol p){
     assert(channel.at("comparable").boolean()&&channel.at("mean_range").finite_number()==200);
     assert(channel.at("recordings").array().at(0).at("mean").finite_number()==2050);
     assert(channel.at("recordings").array().at(1).at("mean").finite_number()==2250);
+    const auto canonical=cd::json::serialize(result)+"\n";
+    const auto bytes=[](const std::string& value){return Bytes(reinterpret_cast<const std::uint8_t*>(value.data()),value.size());};
+    const auto verified=verify_live_comparison(input,bytes(canonical),p,0x10,VIN);
+    assert(verified.at("consistent").boolean()&&verified.at("all_recordings_complete").boolean());
+    assert(verified.at("comparison_sha256").string().size()==64);
+    auto changed_report=canonical;changed_report+=' ';
+    const auto mismatch=verify_live_comparison(input,bytes(changed_report),p,0x10,VIN);
+    assert(!mismatch.at("consistent").boolean()&&!mismatch.at("all_recordings_complete").boolean());
+    rejects([&]{(void)verify_live_comparison(input,first,p,0x10,VIN);});
+    auto reversed=input;std::swap(reversed[0],reversed[1]);
+    assert(!verify_live_comparison(reversed,bytes(canonical),p,0x10,VIN).at("consistent").boolean());
     TemporaryJournal file;
     {
         const auto path=file.path.string();

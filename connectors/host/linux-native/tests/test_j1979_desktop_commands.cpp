@@ -312,6 +312,13 @@ int main(){
     const auto legacy_comparison=prepare(find("compare-legacy-live"),compare_legacy);
     assert(!legacy_comparison.physical&&legacy_comparison.confirmation.empty());
     assert(std::count(legacy_comparison.args.begin(),legacy_comparison.args.end(),"--recording")==2);
+    compare_legacy["comparison"]=second;
+    const auto verification=prepare(find("verify-legacy-live-comparison"),compare_legacy);
+    assert(!verification.physical&&verification.confirmation.empty());
+    assert(std::count(verification.args.begin(),verification.args.end(),"--recording")==2);
+    compare_legacy["comparison"]=report;
+    rejects([&]{(void)prepare(find("verify-legacy-live-comparison"),compare_legacy);});
+    compare_legacy.erase("comparison");
     compare_legacy["second-recording"]=capture;
     rejects([&]{(void)prepare(find("compare-legacy-live"),compare_legacy);});
     Values compare{{"report",report},{"second-report",second},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",proof}};
