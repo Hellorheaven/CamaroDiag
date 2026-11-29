@@ -14,7 +14,7 @@ internal object J1979Mode09BoundedInput {
     private const val MAX_EMPTY_READS = 8
 
     fun read(source: InputStream, maximumBytes:Int=MAX_BYTES): ByteArray {
-        require(maximumBytes in 2..J1979Mode06PortableReview.MAX_REPORT_BYTES)
+        require(maximumBytes in 2..J1979Mode06PortableReview.MAX_CAMPAIGN_BYTES)
         val result = ByteArrayOutputStream()
         val buffer = ByteArray(4096)
         var emptyReads = 0

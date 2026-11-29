@@ -17,6 +17,8 @@ import java.util.Locale
  */
 internal object J1979Mode06PortableReview {
     const val MAX_REPORT_BYTES=256*1024
+    const val MAX_CAMPAIGN_BYTES=3*1024*1024
+    const val CAMPAIGN_SCHEMA="camarodiag-j1979-mode06-campaign-can-v1"
     const val SOURCE_SCHEMA="camarodiag-j1979-mode06-read-can-v1"
     const val INVENTORY_SCHEMA="camarodiag-j1979-mode06-availability-can-v1"
     const val INVENTORY_REVIEW_SCHEMA="camarodiag-j1979-mode06-availability-review-v1"
@@ -39,7 +41,8 @@ internal object J1979Mode06PortableReview {
     data class Review(
         val sourceSha256:String,val requestCanId:Long,val responseCanId:Long,
         val source:String,val mid:Int,val recordCount:Int,val availabilityPages:Int,
-        val json:String,val supportedMids:List<Int>,val inventoryOnly:Boolean
+        val json:String,val supportedMids:List<Int>,val inventoryOnly:Boolean,
+        val campaignOnly:Boolean=false,val monitorCount:Int=0
     )
 
     private fun exactKeys(value:JSONObject,fields:Set<String>) {
@@ -79,8 +82,50 @@ internal object J1979Mode06PortableReview {
         }
     }
 
+    private fun reviewCampaign(original:ByteArray,root:JSONObject):Review {
+        exactKeys(root,INVENTORY_FIELDS+setOf("monitor_count","record_count","observations"))
+        require(text(root,"result")=="OBSERVED_ALL_ADVERTISED_MONITORS")
+        val inventory=JSONObject(root.toString()).apply {
+            remove("monitor_count");remove("record_count");remove("observations")
+            put("schema",INVENTORY_SCHEMA);put("result","OBSERVED_SUPPORT_PAGES")
+        }
+        val base=review(inventory.toString().toByteArray(Charsets.UTF_8))
+        require(base.inventoryOnly)
+        val mids=base.supportedMids.filter{it%32!=0}
+        val rows=root.get("observations")
+        require(rows is JSONArray && mids.size<=248 && rows.length()==mids.size &&
+            number(root,"monitor_count")==mids.size.toLong())
+        var records=0
+        for(index in mids.indices){
+            val row=rows.get(index)
+            require(row is JSONObject)
+            exactKeys(row,setOf("mid","request_hex","response_hex","record_count"))
+            val mid=mids[index]
+            val request=hex(row,"request_hex",4,4)
+            val response=hex(row,"response_hex",20,8190)
+            require(number(row,"mid")==mid.toLong() && request=="06%02X".format(Locale.ROOT,mid))
+            val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+            require(observed.size in 1..454 && observed.all{it.result.mid==mid} &&
+                number(row,"record_count")==observed.size.toLong())
+            records+=observed.size
+        }
+        require(number(root,"record_count")==records.toLong())
+        val digest=MessageDigest.getInstance("SHA-256").digest(original)
+            .joinToString(""){"%02x".format(Locale.ROOT,it.toInt() and 255)}
+        val proof=JSONObject().put("schema","camarodiag-j1979-mode06-campaign-review-v1")
+            .put("result","CONSISTENT_OFFLINE").put("source_sha256",digest)
+            .put("ecu_tx_can_id",base.requestCanId).put("ecu_rx_can_id",base.responseCanId)
+            .put("monitor_count",mids.size).put("record_count",records)
+            .put("supported_mids",JSONArray(base.supportedMids)).put("page_count",base.availabilityPages)
+            .put("authenticity_verified",false).put("physical_vehicle_verified",false)
+            .put("ecu_identity_verified",false).put("monitor_verdict",JSONObject.NULL)
+            .put("permits_programming",false).toString()+"\n"
+        return base.copy(sourceSha256=digest,recordCount=records,json=proof,inventoryOnly=false,
+            campaignOnly=true,monitorCount=mids.size)
+    }
+
     fun review(original:ByteArray):Review {
-        require(original.size in 2..MAX_REPORT_BYTES) { "Mode 06 source size limit" }
+        require(original.size in 2..MAX_CAMPAIGN_BYTES) { "Mode 06 source size limit" }
         try {
             val decoded=StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
@@ -88,7 +133,10 @@ internal object J1979Mode06PortableReview {
                 .decode(ByteBuffer.wrap(original)).toString()
             J1979Mode09PortableReview.uniqueKeys(decoded)
             val root=JSONObject(decoded)
-            val inventoryOnly=text(root,"schema")==INVENTORY_SCHEMA
+            val schema=text(root,"schema")
+            if(schema==CAMPAIGN_SCHEMA)return reviewCampaign(original,root)
+            require(original.size<=MAX_REPORT_BYTES)
+            val inventoryOnly=schema==INVENTORY_SCHEMA
             require(!inventoryOnly || original.size<=64*1024)
             exactKeys(root,if(inventoryOnly) INVENTORY_FIELDS else ROOT_FIELDS)
             require(text(root,"schema") in setOf(SOURCE_SCHEMA,INVENTORY_SCHEMA) &&

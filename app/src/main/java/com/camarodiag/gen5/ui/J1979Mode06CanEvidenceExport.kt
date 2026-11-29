@@ -23,6 +23,33 @@ internal object J1979Mode06CanEvidenceExport {
     internal fun encodeInventory(report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String):JSONObject? =
         build(report,ecu,adapter,null)
 
+    internal fun encodeCampaign(report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String):JSONObject? {
+        val root=encodeInventory(report,ecu,adapter)?:return null
+        val support=root.getJSONArray("supported_mids")
+        val mids=(0 until support.length()).map{support.getInt(it)}.filter{it%32!=0}
+        val rows=JSONArray()
+        var records=0
+        for(mid in mids){
+            val request="06%02X".format(Locale.ROOT,mid)
+            val step=ecu.steps.singleOrNull{it.requestHex==request}?:return null
+            if(step.status !in setOf("PASSED","RAW"))return null
+            val response=step.responseHex?:return null
+            if(response.length>8190)return null
+            val decoded=ObdCanMonitorRecords.project(request,response,"PASSED")
+            if(decoded.size !in 1..454||decoded.any{it.result.mid!=mid})return null
+            records+=decoded.size
+            rows.put(JSONObject().put("mid",mid).put("request_hex",request)
+                .put("response_hex",response).put("record_count",decoded.size))
+        }
+        root.put("schema",J1979Mode06PortableReview.CAMPAIGN_SCHEMA)
+            .put("result","OBSERVED_ALL_ADVERTISED_MONITORS")
+            .put("monitor_count",mids.size).put("record_count",records).put("observations",rows)
+        return try{
+            val review=J1979Mode06PortableReview.review((root.toString()+"\n").toByteArray(Charsets.UTF_8))
+            root.takeIf{review.campaignOnly&&review.monitorCount==mids.size&&review.recordCount==records}
+        }catch(_:IllegalArgumentException){null}
+    }
+
     private fun build(report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String,mid:Int?):JSONObject? {
         // Full read-only campaign, stable VIN, exact physical responder,
         // observed connector protocol and ECU identity context are required.
@@ -90,7 +117,7 @@ internal object J1979Mode06CanEvidenceExport {
         if(hits.size!=1)return null
         val response=hits.single().responseHex?:return null
         val tests=ObdCanMonitorRecords.project(request,response,"PASSED")
-        if(tests.size !in 1..455 || tests.any { it.result.mid!=mid })return null
+        if(tests.size !in 1..454 || tests.any { it.result.mid!=mid })return null
 
         val records=JSONArray()
         for((index,entry) in tests.withIndex()) {

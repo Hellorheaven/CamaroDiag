@@ -32,7 +32,7 @@ internal static class ObdJ1979BoundedEvidenceFileSelfTests
                 "bounds below two bytes are refused.");
             // Invalid maximum is a caller error rather than an unbounded read.
             Reject<ArgumentOutOfRangeException>(() =>
-                ObdJ1979BoundedEvidenceFile.Read(file, 1024 * 1024 + 1),
+                ObdJ1979BoundedEvidenceFile.Read(file, ObdJ1979BoundedEvidenceFile.MaximumAllowedBytes + 1),
                 "caller cannot bypass the maximum allocation limit.");
             var maximum = Enumerable.Repeat((byte)0x41, 64 * 1024).ToArray();
             File.WriteAllBytes(file, maximum);

@@ -80,6 +80,27 @@ class J1979Mode06PortableReviewTest {
         assertTrue(evidence.toString().toByteArray().size>64*1024)
         assertEquals(454,read(evidence).recordCount)
     }
+    @Test fun replaysCompleteCampaignAndRejectsMissingOrReorderedMids(){
+        val root=physical().apply {
+            for(key in listOf("selected_mid","request_hex","response_hex","records"))remove(key)
+            put("schema",J1979Mode06PortableReview.CAMPAIGN_SCHEMA)
+            put("result","OBSERVED_ALL_ADVERTISED_MONITORS")
+            put("page_count",2);put("monitor_count",2);put("record_count",2)
+            put("observations",JSONArray()
+                .put(JSONObject().put("mid",1).put("request_hex","0601")
+                    .put("response_hex","460180240064000000C8").put("record_count",1))
+                .put(JSONObject().put("mid",33).put("request_hex","0621")
+                    .put("response_hex","462180240064000000C8").put("record_count",1)))
+        }
+        val review=read(root)
+        assertTrue(review.campaignOnly)
+        assertEquals(2,review.monitorCount);assertEquals(2,review.recordCount)
+        reject(JSONObject(root.toString()).put("record_count",3))
+        reject(JSONObject(root.toString()).put("monitor_count",1))
+        val altered=JSONObject(root.toString())
+        altered.getJSONArray("observations").getJSONObject(1).put("mid",1)
+        reject(altered)
+    }
     @Test fun replaysInventoryWithoutSelectedMonitor() {
         val evidence=physical().apply {
             put("schema",J1979Mode06PortableReview.INVENTORY_SCHEMA)

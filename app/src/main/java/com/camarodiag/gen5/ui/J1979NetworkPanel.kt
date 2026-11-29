@@ -106,7 +106,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 try {
                     val bytes = withContext(Dispatchers.IO) {
                         resolver.openInputStream(source)?.use { input ->
-                            J1979Mode09BoundedInput.read(input,J1979Mode06PortableReview.MAX_REPORT_BYTES)
+                            J1979Mode09BoundedInput.read(input,J1979Mode06PortableReview.MAX_CAMPAIGN_BYTES)
                         } ?: throw IOException("No evidence input stream")
                     }
                     val supportReview = runCatching {
@@ -198,7 +198,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             }
         }
         portableMode06Review?.let { review ->
-            if(review.inventoryOnly)
+            if(review.campaignOnly)
+                Text(stringResource(R.string.j1979_mode06_campaign_consistent,review.monitorCount,review.recordCount),fontSize=11.sp)
+            else if(review.inventoryOnly)
                 Text(stringResource(R.string.j1979_mode06_inventory_consistent,
                     review.availabilityPages,review.supportedMids.size),fontSize=11.sp)
             else Text(stringResource(R.string.j1979_mode06_review_consistent,
@@ -296,6 +298,19 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                             saveCanReport.launch("CamaroDiag_Mode06_Inventory_ECU_%X.json".format(Locale.ROOT,ecu.responseId))
                         },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
                             Text(stringResource(R.string.j1979_mode06_inventory_export,id(ecu.responseId)))
+                        }
+                    }
+                    val campaign=remember(r,ecu,captureContext.adapterName){
+                        J1979Mode06CanEvidenceExport.encodeCampaign(r,ecu,captureContext.adapterName)
+                    }
+                    if(campaign!=null){
+                        OutlinedButton(onClick={
+                            pendingCanReport=campaign.toString()+"\n"
+                            canReportSaved=false
+                            canReportFailed=false
+                            saveCanReport.launch("CamaroDiag_Mode06_Campaign_ECU_%X.json".format(Locale.ROOT,ecu.responseId))
+                        },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.j1979_mode06_campaign_export,id(ecu.responseId)))
                         }
                     }
                     val mid=selectedMode06Mid.toIntOrNull(16)
