@@ -541,3 +541,15 @@ couvre pas encore exhaustivement SAE J1979DA, les variantes héritées non-CAN,
 la parité totale Python vers C++20, les autres ECU ou les transports firmware.
 Ni gate de clôture ni APK signée v2.0.47 réalisés à ce stade.
 
+
+#### Contrôle indépendant Mode 09 / independent Mode 09 review
+
+Le JSON d'un `--j1979-mode09-read` physique doit pouvoir être revérifié
+hors ligne, aussi bien par Windows C# que Linux C++20, à l'aide de la commande
+`--verify-j1979-mode09-data-report ORIGINAL.json NOUVEAU.json`.
+Le contrôleur vérifie le schéma, l'absence de clés dupliquées, la source,
+les adresses physiques, les pages de disponibilité originales, l'InfoType
+annoncé, le service et les données `49`, puis calcule le SHA-256 sur
+le fichier d'origine. Aucun lien réseau vers l'ECU n'est ouvert, et le
+résultat `CONSISTENT_OFFLINE` n'est **pas** une validation de véhicule ni
+une signature OEM. Test software-only de clôture encore à exécuter.

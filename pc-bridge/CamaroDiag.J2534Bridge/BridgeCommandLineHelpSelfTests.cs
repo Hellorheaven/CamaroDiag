@@ -74,7 +74,9 @@ internal static class BridgeCommandLineHelpSelfTests
             "Help with DoIP UDS exchange cannot reach any socket or ECU.");
 
         foreach (var option in new[] {"--j1979-mode09-info",
-            "--inspect-j1979-mode09-availability", "--output-json", "--timeout-ms"})
+            "--inspect-j1979-mode09-availability", "--inspect-j1979-mode09-data",
+            "--j1979-mode09-read", "--verify-j1979-mode09-data-report",
+            "--info-type", "--output-json", "--timeout-ms"})
             Require(english.Contains(option, StringComparison.Ordinal) &&
                     french.Contains(option, StringComparison.Ordinal),
                 "Mode 09 CLI and evidence options are localized in both help resources.");

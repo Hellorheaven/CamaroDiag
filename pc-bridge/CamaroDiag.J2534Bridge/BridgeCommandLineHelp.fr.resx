@@ -184,5 +184,11 @@ SAE J1979 Mode 09 — données d’un ECU physique sélectionné :
     Rejeu hors ligne des octets VIN, CALID, CVN ou nom ECU complets, sans pilote ni identité véhicule inférée.
     Les rapports conservent TX/RX exacts ; la lecture physique embarque la preuve des pages annoncées.
 
+SAE J1979 Mode 09 — revue indépendante des données physiques :
+  --verify-j1979-mode09-data-report SOURCE.json NOUVELLE_REVUE.json
+    Relecture hors ligne des pages annoncées et de la donnée InfoType sélectionnée,
+    octets TX/RX, adresses CAN, adaptateur et SHA-256. Aucun pilote n'est ouvert ;
+    l'empreinte ne certifie ni l'ECU, ni le véhicule réel.
+
 </value></data>
 </root>

@@ -182,5 +182,11 @@ SAE J1979 Mode 09 — physical data, selected ECU:
     Offline replay of complete VIN, CALID, CVN or ECU-name application payloads. No driver, no inferred vehicle identity.
     Both records retain exact request/response bytes; the physical report embeds its support-page evidence.
 
+SAE J1979 Mode 09 — independently review physical data:
+  --verify-j1979-mode09-data-report SOURCE.json NEW_REVIEW.json
+    Offline verification of the original physical ECU support pages and selected InfoType data,
+    original request/response bytes, CAN IDs, adapter and SHA-256. No driver is opened;
+    the digest is not ECU authentication and does not qualify a vehicle.
+
 </value></data>
 </root>

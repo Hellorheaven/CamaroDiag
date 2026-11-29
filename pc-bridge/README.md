@@ -313,3 +313,19 @@ Les identifiants CAN et CVN sont des **exemples fictifs** ; un CVN ne
 constitue pas une preuve d'authenticité de calibration. L'inspection hors
 ligne n'ouvre aucun pilote. Aucun des deux parcours ne commande les Modes
 04 ou 08 ni ne valide l'identité d'un véhicule.
+
+### SAE J1979 Mode 09 — vérification indépendante / independent replay
+
+Le rapport d'une lecture physique `--j1979-mode09-read` inclut les
+réponses brutes 09 00/20/... et la réponse au type sélectionné : le pont peut
+les recalculer **indépendamment** sans se connecter à l'adaptateur. Toute
+incohérence de valeur décodée, InfoType annoncé, ECU, source ou adresse CAN
+est rejetée. The SHA-256 binds the review to the original file bytes, not to
+a manufacturer-signed calibration or verified ECU identity.
+
+```text
+CamaroDiag.J2534Bridge.exe --verify-j1979-mode09-data-report cvn-new.json cvn-reviewed-new.json
+```
+
+Un fichier existant ne sera pas écrasé. Les tests de cette fonctionnalité
+restent écrits mais non exécutés jusqu'au gate de clôture SAE J1979.

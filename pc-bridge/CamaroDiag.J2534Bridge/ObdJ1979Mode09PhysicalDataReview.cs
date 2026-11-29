@@ -66,7 +66,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
                 root.GetProperty("protocol").GetString()!="SAE-J1979" ||
                 root.GetProperty("transport").GetString()!="ISO-15765-4-CLASSIC-CAN" ||
                 root.GetProperty("result").GetString()!="OBSERVED_INFO_TYPE" ||
-                !root.GetProperty("vin_observed").ValueKind.Equals(JsonValueKind.Null) ||
+                root.GetProperty("vin_observed").ValueKind != JsonValueKind.Null ||
                 root.GetProperty("physical_vehicle_verified").GetBoolean() ||
                 root.GetProperty("ecu_identity_verified").GetBoolean() ||
                 root.GetProperty("permits_programming").GetBoolean() ||
@@ -138,7 +138,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         {
             throw new InvalidDataException("Incorrect Mode 09 physical JSON field type",error);
         }
-        catch (ArgumentException error) when (error is not InvalidDataException)
+        catch (ArgumentException error)
         {
             throw new InvalidDataException("Invalid Mode 09 data value or field",error);
         }

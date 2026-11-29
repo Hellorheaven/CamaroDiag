@@ -344,3 +344,18 @@ Les identifiants et le CVN sont fictifs. Le `--baud` indique le débit
 **déclaré**, sans mesurer ni reconfigurer le bitrate de l'interface Linux.
 Les JSON distinguent les octets réellement observés d'une preuve d'identité
 ou de réussite de qualification physique, qui reste à réaliser.
+
+### Mode 09 physique — contrôle indépendant Windows/Linux
+
+Un rapport `--j1979-mode09-read` conserve les octets et la chaîne de
+découverte pour un seul ECU. Un autre ordinateur Windows ou Linux peut le
+rejouer **sans véhicule ni adaptateur**, recalculer le type et ses données,
+vérifier le bitmap d'origine et produire une revue liée par SHA-256.
+
+```text
+camarodiag-native --verify-j1979-mode09-data-report new-cvn.json new-review.json
+```
+
+La conformité des octets n'est pas la preuve cryptographique de l'identité
+de l'ECU, ni une qualification physique. The independent review does not
+authorize any repair, erase, actuation or flashing operation.
