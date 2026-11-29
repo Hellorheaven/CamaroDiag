@@ -62,6 +62,17 @@ int main(){
     reject(replace(input,"\"writes_executed\":false","\"writes_executed\":true"));
     reject(replace(input,"\"requested_baud\":500000","\"requested_baud\":1"));
     reject(replace(input,"\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2016"));
+    reject(replace(input,"\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2025"));
+    reject(replace(input,"\"ecu_tx_can_id\":2016","\"ecu_tx_can_id\":2015"));
+    reject(replace(input,"\"ecu_tx_can_id\":2016","\"ecu_tx_can_id\":2015"));
+    const auto extended=replace(replace(input,"\"ecu_tx_can_id\":2016",
+        "\"ecu_tx_can_id\":416944369"),"\"ecu_rx_can_id\":2024",
+        "\"ecu_rx_can_id\":417001744");
+    Review extendedProof;
+    assert(replay_can_report(extended,extendedProof));
+    assert(extendedProof.supported==r.supported);
+    reject(replace(extended,"\"ecu_rx_can_id\":417001744",
+        "\"ecu_rx_can_id\":417001745"));
     reject(replace(input,"\"request_hex\":\"0920\"",
         "\"request_hex\":\"0920\",\"request_hex\":\"0920\""));
     reject(replace(input,"\"page_base\":32","\"page_base\":64"));

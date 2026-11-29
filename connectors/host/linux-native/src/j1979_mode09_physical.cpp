@@ -6,7 +6,7 @@
 namespace cd::j1979::mode09 {
 namespace {
 void require(bool ok,const char* msg){if(!ok)throw std::invalid_argument(msg);}
-bool pair(std::uint32_t tx,std::uint32_t rx){
+bool pair(std::uint32_t tx,std::uint32_t rx) noexcept {
     if(tx<=0x7ff)return tx>=0x7e0&&tx<=0x7e7&&rx==tx+8;
     if(tx>0x1fffffff||rx>0x1fffffff||(tx&0x1fff00ff)!=0x18da00f1)return false;
     const auto ecu=(tx>>8)&255u;return ecu<0xf0&&rx==(0x18daf100u|ecu);
@@ -23,6 +23,9 @@ std::string hex(std::span<const std::uint8_t> bytes){
     for(auto b:bytes){result+=alphabet[b>>4];result+=alphabet[b&15];}
     return result;
 }
+}
+bool physical_pair(std::uint32_t tx,std::uint32_t rx) noexcept {
+    return pair(tx,rx);
 }
 Capture discover_physical(Exchange exchange,std::function<bool()> current,
     std::function<std::uint64_t()> clock,unsigned budget){
@@ -58,7 +61,7 @@ Capture discover_physical(Exchange exchange,std::function<bool()> current,
 }
 std::string socket_report(const Capture& capture,std::uint32_t tx,
     std::uint32_t rx,unsigned baud,std::string_view interface){
-    require(pair(tx,rx)&&ifname(interface)&&
+    require(physical_pair(tx,rx)&&ifname(interface)&&
         (baud==250000||baud==500000)&&!capture.pages.empty()&&
         capture.pages.size()<=8&&capture.supported.size()<=256,
         "Invalid selected physical ECU scope or incomplete Mode 09 evidence");

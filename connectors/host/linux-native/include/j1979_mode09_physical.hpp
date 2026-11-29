@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 namespace cd::j1979::mode09 {
+// Strict SAE J1979 ISO 15765-4 physical CAN address correlation.
+bool physical_pair(std::uint32_t tx,std::uint32_t rx) noexcept;
 struct Capture{std::vector<Page> pages;std::vector<std::uint8_t> supported;};
 using Exchange=std::function<int(std::span<const std::uint8_t>,
     std::vector<std::uint8_t>&,unsigned)>;

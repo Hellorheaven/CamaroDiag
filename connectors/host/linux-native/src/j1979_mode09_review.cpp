@@ -1,5 +1,6 @@
 #include "j1979_mode09_review.hpp"
 #include "j1979_mode09_availability.hpp"
+#include "j1979_mode09_physical.hpp"
 #include "native_evidence_io.hpp"
 #include "native_json.hpp"
 #include <algorithm>
@@ -53,8 +54,10 @@ void validate(const Value& input,Review& out){
     require(baud==250000||baud==500000,"Unsupported CAN bitrate");
     const auto tx=input.at("ecu_tx_can_id").unsigned_integer();
     const auto rx=input.at("ecu_rx_can_id").unsigned_integer();
-    require(tx<=0x1fffffff&&rx<=0x1fffffff&&tx!=rx&&
-        (tx>0x7ff)==(rx>0x7ff),"Invalid ECU CAN addressing");
+    require(tx<=0x1fffffff&&rx<=0x1fffffff&&
+        physical_pair(static_cast<std::uint32_t>(tx),
+                      static_cast<std::uint32_t>(rx)),
+        "Evidence contains an unrelated or functional CAN address pair");
     const auto count=input.at("page_count").unsigned_integer();
     require(count>=1&&count<=8,"Invalid Mode 09 page count");
     const auto& exchanges=input.at("exchanges").array();
