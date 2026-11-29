@@ -64,6 +64,12 @@ data class J1979LiveReport(val plan: J1979LivePlan,val observedVin: String?,val 
 }
 internal object J1979LiveRecorder {
     data class Reply(val payload: ByteArray?,val raw: String?)
+    private class EvidenceBoundExceeded : RuntimeException()
+    private class DeadlineExpired : RuntimeException()
+    private const val MAX_APPLICATION_BYTES=4095
+    private const val MAX_NORMAL_RAW_CHARS=16*1024
+    private const val MAX_RAW_CAPTURE_CHARS=256*1024
+    private const val MAX_RETAINED_BYTES=16*1024*1024
     private fun hex(bytes: ByteArray) = ElmJ1979EvapTest.hex(bytes)
     private fun hex(n: Int) = ElmJ1979EvapTest.hex(n,2)
     fun rawPid(pid: Int): Boolean = pid in 1..255 && pid%32!=0
@@ -132,8 +138,27 @@ internal object J1979LiveRecorder {
         val plan=requested.copy(pids=requested.pids.toList())
         require(plan.valid)
         val start=clock()
-        fun elapsed()=(clock()-start).coerceAtLeast(0)
-        fun remaining()=plan.budgetMs-elapsed()
+        var previousTick=start
+        var clockRegressed=false
+        fun elapsed():Long {
+            val tick=clock()
+            if(tick<previousTick){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            previousTick=tick
+            val duration=tick-start
+            if(duration<0L){
+                clockRegressed=true
+                return plan.budgetMs
+            }
+            return duration
+        }
+        fun remaining():Long {
+            val spent=elapsed()
+            return if(clockRegressed||spent>=plan.budgetMs)0 else plan.budgetMs-spent
+        }
+        fun budgetReason()=if(clockRegressed)"CLOCK_REGRESSED"else "BUDGET_EXHAUSTED"
         val admission=mutableListOf<J1979LiveObservation>()
         val rows=mutableListOf<J1979LiveObservation>()
         val pages=mutableListOf<J1979LivePage>()
@@ -163,7 +188,7 @@ internal object J1979LiveRecorder {
             if(stop!=null)return false
             currentCoroutineContext().ensureActive()
             requireCurrent()
-            if(remaining()<=0){stop="BUDGET_EXHAUSTED";return false}
+            if(remaining()<=0){stop=budgetReason();return false}
             return true
         }
         suspend fun query(request: ByteArray,phase: String,cycle: Int?=null,pid: Int?=null):
@@ -182,22 +207,34 @@ internal object J1979LiveRecorder {
             try {
                 val limit=requestTimeout(request)
                 require(limit in 1..30000)
-                reply=exchange(request,minOf(limit,remaining()))
-                if(plan.rawOnly) {
-                    val size=reply.payload?.size?:0
-                    val chars=reply.raw?.length?:0
-                    if(size>4095||chars>262144||payloadBytes+size>16777216||transcriptChars+chars>16777216){
-                        reply=null
-                        error("RAW_EVIDENCE_LIMIT")
-                    }
-                    payloadBytes+=size
-                    transcriptChars+=chars
-                }
+                val allowance=remaining()
+                if(allowance<=0)throw DeadlineExpired()
+                val incoming=exchange(request,minOf(limit,allowance))
+                val size=incoming.payload?.size?:0
+                val chars=incoming.raw?.length?:0
+                if(size>MAX_APPLICATION_BYTES ||
+                    chars>(if(plan.rawOnly)MAX_RAW_CAPTURE_CHARS else MAX_NORMAL_RAW_CHARS) ||
+                    payloadBytes+size>MAX_RETAINED_BYTES ||
+                    transcriptChars+chars>MAX_RETAINED_BYTES)
+                    throw EvidenceBoundExceeded()
+                payloadBytes+=size
+                transcriptChars+=chars
+                reply=incoming
                 response=reply.payload?.let(::hex)
                 currentCoroutineContext().ensureActive()
                 requireCurrent()
-                if(remaining()<=0){stop="BUDGET_EXHAUSTED";detail="LATE_RESPONSE"}
+                if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
                 else if(response==null){status="TIMEOUT";detail="NO_DATA"}
+                else if(reply.payload?.let { p ->
+                    p.size==3 && p[0]==0x7F.toByte() && p[1]==request[0] &&
+                        p[2]==0x78.toByte()
+                }==true) {
+                    // An ELM response-pending NRC is not the final ECU answer.
+                    // Do not advance to another PID or send a new transaction.
+                    stop="PENDING_WITHOUT_FINAL_RESPONSE"
+                    status="NOT_TESTED"
+                    detail=stop
+                }
                 else if(plan.rawOnly&&phase=="SAMPLE"){
                     val p=requireNotNull(reply.payload)
                     val max=if(plan.target.legacy)7 else 4095
@@ -255,13 +292,26 @@ internal object J1979LiveRecorder {
                 }
             }catch(_:CancellationException){
                 stop="CANCELLED";detail=stop;evidence=null;value=null;multi=null;status="NOT_TESTED"
+            }catch(_:DeadlineExpired){
+                stop=budgetReason();detail=stop;evidence=null;value=null;multi=null;status="NOT_TESTED"
+            }catch(_:EvidenceBoundExceeded){
+                stop="EVIDENCE_LIMIT";detail=stop
+                reply=null;response=null;evidence=null;value=null;multi=null;status="FAILED"
             }catch(e:Exception){
                 stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.javaClass.simpleName
                 evidence=null;value=null;multi=null;status="FAILED"
             }
             val end=elapsed()
+            if(clockRegressed){
+                stop="CLOCK_REGRESSED"
+                detail=stop
+                evidence=null
+                value=null
+                multi=null
+                status="FAILED"
+            }
             val row=J1979LiveObservation(phase,cycle,pid,command,response,reply?.raw,begun,end,
-                end-begun,status,detail,value,multi)
+                (end-begun).coerceAtLeast(0),status,detail,value,multi)
             if(phase=="SAMPLE"){
                 rows+=row
                 stats.getValue(requireNotNull(pid)).append(row)
@@ -362,9 +412,11 @@ internal object J1979LiveRecorder {
             }
         }catch(_:CancellationException){stop="CANCELLED"}
         catch(_:Exception){stop="TRANSPORT_OR_CONTEXT_ERROR"}
+        val total=elapsed()
+        if(clockRegressed&&stop==null)stop="CLOCK_REGRESSED"
         return J1979LiveReport(plan,vin,observedProtocol,protocolRaw,advertised.toList(),pages.toList(),
             completeInventory,cycles,admission.toList(),rows.toList(),plan.pids.map { stats.getValue(it).snapshot() },
-            stop==null&&cycles==plan.cycles,stop,elapsed(),multiSignalSummary=channels.entries
+            stop==null&&cycles==plan.cycles,stop,total,multiSignalSummary=channels.entries
                 .sortedWith(compareBy({it.key.first},{it.key.second}))
                 .map { (key,acc)->acc.snapshot(stats.getValue(key.first).snapshot().attempted) },
             scalingConfiguration=if(requiredConfigs.isEmpty())null else (scaling?:buildScaling()).configurations,

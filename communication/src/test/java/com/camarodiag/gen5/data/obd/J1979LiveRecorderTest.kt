@@ -112,6 +112,69 @@ class J1979LiveRecorderTest {
         assertEquals(12.5,result.multiSignalSummary[1].mean!!,0.0)
         assertEquals(1,result.multiSignalSummary[1].missing)
     }
+    @Test fun pendingResponseNeverAdvancesToNextDiagnosticRequest()=runBlocking {
+        val sent=mutableListOf<String>()
+        val report=J1979LiveRecorder.run(plan,{req,_->
+            val command=ElmJ1979EvapTest.hex(req)
+            sent+=command
+            if(command=="0100")J1979LiveRecorder.Reply(bytes("7F0178"),"7F0178")
+            else normal(req)
+        },{"6"},{})
+        assertEquals("PENDING_WITHOUT_FINAL_RESPONSE",report.stopReason)
+        assertEquals(listOf("0902","0100"),sent)
+        assertTrue(report.observations.isEmpty())
+        assertEquals("NOT_TESTED",report.admission.last().status)
+    }
+
+    @Test fun normalMeasurementsAlsoRejectOversizedAdapterEvidence()=runBlocking {
+        val report=J1979LiveRecorder.run(plan,{req,_->
+            J1979LiveRecorder.Reply(normal(req).payload,"X".repeat(16*1024+1))
+        },{"6"},{})
+        assertEquals("EVIDENCE_LIMIT",report.stopReason)
+        assertEquals(1,report.admission.size)
+        assertEquals("FAILED",report.admission.single().status)
+        assertNull(report.admission.single().rawAdapterResponse)
+        assertNull(report.admission.single().responseHex)
+        assertTrue(report.observations.isEmpty())
+    }
+
+    @Test fun oversizedApplicationCannotBeCopiedIntoLiveRecording()=runBlocking {
+        var sent=0
+        val report=J1979LiveRecorder.run(plan,{_,_->
+            sent++
+            J1979LiveRecorder.Reply(ByteArray(4096),"oversized")
+        },{"6"},{})
+        assertEquals(1,sent)
+        assertEquals("EVIDENCE_LIMIT",report.stopReason)
+        assertNull(report.admission.single().responseHex)
+    }
+
+    @Test fun clockRegressionDuringProtocolAdmissionFailsClosed()=runBlocking {
+        var now=100L
+        val sent=mutableListOf<String>()
+        val report=J1979LiveRecorder.run(plan,{req,_->
+            sent+=ElmJ1979EvapTest.hex(req)
+            normal(req)
+        },{ now=99L; "6" },{},clock={now})
+        assertEquals("CLOCK_REGRESSED",report.stopReason)
+        assertEquals(listOf("0902"),sent)
+        assertTrue(report.observations.isEmpty())
+    }
+
+    @Test fun clockRegressionDuringSampleInvalidatesMeasurement()=runBlocking {
+        var now=100L
+        val report=J1979LiveRecorder.run(plan.copy(cycles=1),{req,_->
+            when(ElmJ1979EvapTest.hex(req)){
+                "0105"->{now=99L;normal(req)}
+                else->normal(req)
+            }
+        },{"6"},{},clock={now},sleep={now+=it})
+        assertEquals("CLOCK_REGRESSED",report.stopReason)
+        assertFalse(report.completed)
+        assertEquals("FAILED",report.observations.single().status)
+        assertNull(report.observations.single().value)
+    }
+
     @Test fun validatesPhysicalAddressAndNumericSelection() {
         assertEquals(0x18DA10F1,J1979LiveTarget(7,0x18DAF110,vin).requestId)
         assertNull(J1979LiveTarget(7,0x7E8,vin).requestId)
