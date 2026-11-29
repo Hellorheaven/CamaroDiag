@@ -23,6 +23,8 @@ if (args.Contains(J1979LiveNativeCli.CaptureCommand,StringComparer.OrdinalIgnore
     args.Contains(J1979LiveNativeCli.ScalarCsvCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.VerifyScalarCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.VerifyScalarCsvCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979LiveNativeCli.CompareScalarCommand,StringComparer.OrdinalIgnoreCase) ||
+    args.Contains(J1979LiveNativeCli.VerifyComparisonCommand,StringComparer.OrdinalIgnoreCase) ||
     args.Contains(J1979LiveNativeCli.PrefixCommand,StringComparer.OrdinalIgnoreCase))
     return J1979LiveNativeCli.Run(args);
 if (args.Length>0 && J1979FreezeNativeCli.IsCommand(args[0]))

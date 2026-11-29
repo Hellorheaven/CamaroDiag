@@ -101,6 +101,33 @@ internal static class J1979LiveNativeSelfTests
             string source=Path.Combine(directory.FullName,"live.cl");
             string report=Path.Combine(directory.FullName,"projection.json");
             File.WriteAllBytes(source,capture);
+            var changedBodies=Bodies(new J1979LiveNative.Profile(0x7e0,0x7e8,false,Vin,[5,12],2,100,1000));
+            changedBodies[3][28]=0x52;changedBodies[5][28]=0x53;
+            string second=Path.Combine(directory.FullName,"second.cl");
+            File.WriteAllBytes(second,Capture(changedBodies));
+            string comparison=Path.Combine(directory.FullName,"comparison.json");
+            var compared=J1979ScalarComparison.Export([source,second],Vin,0x7e0,0x7e8,false,comparison);
+            Check(compared.AllNumericComplete&&compared.AllIdentitiesRechecked,"comparison complete");
+            using(var comparedJson=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(comparison)))
+            {
+                var root=comparedJson.RootElement;
+                var coolant=root.GetProperty("channel_comparison")[0];
+                Check(coolant.GetProperty("comparable").GetBoolean()&&coolant.GetProperty("mean_range").GetDouble()==2&&
+                    !root.GetProperty("time_aligned").GetBoolean()&&!root.GetProperty("physical_vehicle_verified").GetBoolean(),
+                    "comparison preserves scalar semantics");
+            }
+            string comparisonProof=Path.Combine(directory.FullName,"comparison-proof.json");
+            J1979ScalarComparison.Export([source,second],Vin,0x7e0,0x7e8,false,comparisonProof,candidatePath:comparison);
+            Check(File.Exists(comparisonProof),"comparison verification proof");
+            bool wrongComparison=false;
+            try{J1979ScalarComparison.Export([second,source],Vin,0x7e0,0x7e8,false,comparisonProof+".bad",candidatePath:comparison);}
+            catch(InvalidDataException){wrongComparison=true;}
+            Check(wrongComparison&&!File.Exists(comparisonProof+".bad"),"comparison source order is bound");
+            string duplicate=Path.Combine(directory.FullName,"duplicate.cl");File.WriteAllBytes(duplicate,capture);
+            bool duplicateRejected=false;
+            try{J1979ScalarComparison.Export([source,duplicate],Vin,0x7e0,0x7e8,false,comparisonProof+".dup");}
+            catch(InvalidDataException){duplicateRejected=true;}
+            Check(duplicateRejected&&!File.Exists(comparisonProof+".dup"),"duplicate original bytes refused");
             J1979LiveNativeCli.ExportScalar(source,Vin,report,csv:false);
             string proof=Path.Combine(directory.FullName,"proof.json");
             Check(J1979LiveNativeCli.VerifyScalar(source,Vin,report,proof).NumericProjectionComplete,

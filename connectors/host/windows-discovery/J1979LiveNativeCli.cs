@@ -10,6 +10,7 @@ namespace CamaroDiagConnectors.Windows;
 internal static class J1979LiveNativeCli
 {
     internal const string CaptureCommand="--j1979-live-native",InspectCommand="--inspect-j1979-live-native",CsvCommand="--export-j1979-live-native-csv",PrefixCommand="--inspect-j1979-live-prefix";
+    internal const string CompareScalarCommand="--compare-j1979-cl1-scalar",VerifyComparisonCommand="--verify-j1979-cl1-scalar-comparison";
     internal const string ScalarCommand="--project-j1979-live-native",ScalarCsvCommand="--export-j1979-live-native-values-csv";
     internal const string VerifyScalarCommand="--verify-j1979-live-native-projection",VerifyScalarCsvCommand="--verify-j1979-live-native-values-csv";
     internal const string RawCsvCommand="--export-j1979-live-native-raw-csv",VerifyRawCsvCommand="--verify-j1979-live-native-raw-csv";
@@ -352,6 +353,7 @@ internal static class J1979LiveNativeCli
         try
         {
             if(args.Length==0)return 2;
+            if(args[0] is CompareScalarCommand or VerifyComparisonCommand)return J1979ScalarComparison.Run(args,args[0]==VerifyComparisonCommand);
             if(args[0]==VerifyRawCsvCommand)
             {
                 if(args.Length!=5)throw new ArgumentException("Expected CL/1 source, independent VIN, raw CSV and new proof");

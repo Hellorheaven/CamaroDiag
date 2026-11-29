@@ -12,7 +12,7 @@ internal static class J1979PortableScalarVerification
 {
     private static readonly HashSet<string> Continuous=new(StringComparer.Ordinal)
     {
-        "number","minimum","maximum","mean","last_verified_value"
+        "number","minimum","maximum","mean","last_verified_value","mean_range"
     };
     private const int MaxNodes=2_000_000;
     private const int MaxBytes=64*1024*1024;
@@ -152,7 +152,7 @@ internal static class J1979PortableScalarVerification
                 if(Continuous.Contains(field))
                 {
                     if(!expected.TryGetDouble(out var x)||!actual.TryGetDouble(out var y)||
-                        !double.IsFinite(x)||!double.IsFinite(y))return false;
+                        !double.IsFinite(x)||!double.IsFinite(y)||UnderflowedNonzero(a,y))return false;
                     return Math.Abs(x-y)<=Math.Max(1e-9,Math.Abs(x)*1e-9);
                 }
                 // Strict JSON integer representation, not a decimal or exponent

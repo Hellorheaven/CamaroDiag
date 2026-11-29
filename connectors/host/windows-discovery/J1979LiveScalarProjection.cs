@@ -120,3 +120,171 @@ internal static class J1979LiveScalarProjection
         return Encoding.UTF8.GetBytes(output.ToString());
     }
 }
+
+
+/// <summary>Compare original CL/1 files on the same explicitly selected CAN pair.
+/// All engineering values are recomputed by the scalar replay, never imported.</summary>
+internal static class J1979ScalarComparison
+{
+    internal const long MaximumTotalBytes=64L*1024*1024;
+    private sealed record Recording(string Hash,J1979LiveScalarProjection.Projection Projection);
+    internal sealed record Result(bool AllNumericComplete,bool AllIdentitiesRechecked,Dictionary<string,object?> Document)
+    {
+        internal byte[] Encode()=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(Document);
+    }
+    private static Dictionary<string,object?> Channel(J1979LiveScalarProjection.Channel c)=>new()
+    {
+        ["requested"]=c.Requested,["attempted"]=c.Attempted,["count"]=c.Count,["missing"]=c.Missing,
+        ["minimum"]=c.Minimum,["maximum"]=c.Maximum,["mean"]=c.Mean,
+        ["last_verified_value"]=c.LastVerifiedValue,["last_verified_elapsed_ms"]=c.LastVerifiedElapsedMs,
+        ["outcomes"]=c.Outcomes.OrderBy(kv=>kv.Key,StringComparer.Ordinal).ToDictionary(kv=>kv.Key,kv=>kv.Value)
+    };
+    private static Result Compare(IReadOnlyList<Recording> recordings,string vin,uint tx,uint rx,bool extended,Action current)
+    {
+        var indexed=recordings.Select(r=>r.Projection.Channels.ToDictionary(c=>c.Pid)).ToArray();
+        var union=indexed.SelectMany(i=>i.Keys).Distinct().OrderBy(i=>i).ToArray();
+        var shared=union.Where(pid=>indexed.All(i=>i.ContainsKey(pid))).ToArray();
+        bool identity=recordings.All(r=>r.Projection.IdentityRechecked),
+            sourceComplete=recordings.All(r=>r.Projection.SourceCompleted),
+            numericComplete=recordings.All(r=>r.Projection.NumericProjectionComplete);
+        var comparison=new List<Dictionary<string,object?>>();
+        foreach(int pid in union)
+        {
+            current();
+            var selected=indexed.Select(i=>i.GetValueOrDefault(pid)).ToArray();
+            var usable=selected.OfType<J1979LiveScalarProjection.Channel>().Where(c=>c.Count>0).ToArray();
+            var definitions=usable.Select(c=>(c.Name,c.Unit)).Distinct().ToArray();
+            bool comparable=identity&&usable.Length==recordings.Count&&definitions.Length==1;
+            double? range=comparable?usable.Max(c=>c.Mean!.Value)-usable.Min(c=>c.Mean!.Value):null;
+            J1979LiveNative.Require(range is null||double.IsFinite(range.Value),"Nonfinite comparison range");
+            comparison.Add(new(){
+                ["pid"]=pid,["name"]=definitions.Length==1?definitions[0].Name:null,
+                ["unit"]=definitions.Length==1?definitions[0].Unit:null,
+                ["recordings"]=selected.Select(c=>c is null?null:Channel(c)).ToArray(),
+                ["recordings_with_numeric_values"]=usable.Length,["comparable"]=comparable,["mean_range"]=range
+            });
+        }
+        current();
+        return new(numericComplete,identity,new(){
+            ["schema"]="camarodiag-j1979-cl1-scalar-comparison-v1",["vin"]=vin,["tx"]=tx,["rx"]=rx,["extended"]=extended,
+            ["recordings"]=recordings.Select(r=>new Dictionary<string,object?>{
+                ["capture_sha256"]=r.Hash,["original_capture_replayed"]=true,
+                ["identity_rechecked"]=r.Projection.IdentityRechecked,["source_completed"]=r.Projection.SourceCompleted,
+                ["numeric_projection_complete"]=r.Projection.NumericProjectionComplete,
+                ["selected_pids"]=r.Projection.Channels.Select(c=>c.Pid).ToArray()
+            }).ToArray(),
+            ["shared_pids"]=shared,["channel_comparison"]=comparison,["all_identities_rechecked"]=identity,
+            ["all_recordings_complete"]=sourceComplete,["all_numeric_complete"]=numericComplete,
+            ["scope_independently_supplied"]=true,["time_aligned"]=false,["diagnostic_verdict"]=null,
+            ["physical_vehicle_verified"]=false,["authenticated"]=false,["permits_programming"]=false
+        });
+    }
+    private static string Hash(Stream source)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(source)).ToLowerInvariant();
+    private static FileStream Open(string path,long maximum)
+    {
+        if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0)
+            throw new InvalidDataException("Regular original file required");
+        var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        if(stream.Length>0&&stream.Length<=maximum)return stream;
+        stream.Dispose();throw new InvalidDataException("Original file size limit");
+    }
+    internal static Result Export(string[] sources,string vin,uint tx,uint rx,bool extended,string destination,
+        Func<bool>? current=null,string? candidatePath=null)
+    {
+        J1979LiveNative.Require(sources.Length is >=2 and <=16&&J1979LiveNative.ValidVin(vin)&&
+            J1979UsbAuth.PhysicalPair(tx,rx,extended),"Explicit comparison scope required");
+        var paths=sources.Select(Path.GetFullPath).ToArray();
+        var all=paths.Append(Path.GetFullPath(destination)).Concat(candidatePath is null?
+            Array.Empty<string>():new[]{Path.GetFullPath(candidatePath)}).ToArray();
+        J1979LiveNative.Require(all.Distinct(StringComparer.OrdinalIgnoreCase).Count()==all.Length,"Distinct paths required");
+        void Check(){if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");}
+        var streams=new List<FileStream>();
+        try
+        {
+            var recordings=new List<Recording>();
+            var hashes=new HashSet<string>(StringComparer.Ordinal);
+            long total=0;
+            foreach(string path in paths)
+            {
+                Check();
+                var stream=Open(path,Math.Min(J1979LiveNative.MaximumCapture,MaximumTotalBytes-total));streams.Add(stream);
+                total+=stream.Length;
+                string digest=Hash(stream);stream.Position=0;
+                J1979LiveNative.Require(hashes.Add(digest),"Duplicate original CL/1 capture");
+                var replay=J1979LiveNative.Decode(stream,null);
+                var profile=replay.Profile??throw new InvalidDataException("Missing original CL/1 scope");
+                J1979LiveNative.Require(Convert.ToUInt32(profile.RequestCanId,16)==tx&&
+                    Convert.ToUInt32(profile.ResponseCanId,16)==rx&&profile.Extended==extended,"Physical CAN pair differs");
+                recordings.Add(new(digest,J1979LiveScalarProjection.Project(replay,vin)));
+                stream.Position=0;
+                J1979LiveNative.Require(Hash(stream)==digest,"CL/1 changed during replay");
+            }
+            var result=Compare(recordings,vin,tx,rx,extended,Check);
+            byte[] output=result.Encode();
+            using var candidate=candidatePath is null?null:Open(candidatePath,32*1024*1024);
+            string? candidateHash=null;
+            if(candidate is not null)
+            {
+                byte[] bytes=new byte[checked((int)candidate.Length)];candidate.ReadExactly(bytes);
+                J1979LiveNative.Require(candidate.ReadByte()==-1,"Candidate changed");
+                candidate.Position=0;candidateHash=Hash(candidate);
+                J1979LiveNative.Require(!hashes.Contains(candidateHash)&&candidateHash==
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant(),"Candidate changed or aliases original");
+                J1979PortableScalarVerification.Verify(output,bytes);
+                output=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{
+                    schema="camarodiag-j1979-cl1-scalar-comparison-verification-v1",consistent=true,
+                    capture_sha256=recordings.Select(r=>r.Hash).ToArray(),comparison_sha256=candidateHash,
+                    all_numeric_complete=result.AllNumericComplete,all_identities_rechecked=result.AllIdentitiesRechecked,
+                    physical_vehicle_verified=false,authenticated=false,permits_programming=false});
+            }
+            for(int i=0;i<streams.Count;i++)
+            {
+                Check();streams[i].Position=0;
+                J1979LiveNative.Require(Hash(streams[i])==recordings[i].Hash,"Original CL/1 changed before publication");
+            }
+            if(candidate is not null){candidate.Position=0;J1979LiveNative.Require(Hash(candidate)==candidateHash,"Candidate changed before publication");}
+            Check();
+            using var saved=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            saved.Write(output);saved.Flush(true);
+            return result;
+        }
+        finally{foreach(var stream in streams)stream.Dispose();}
+    }
+    internal static int Run(string[] args,bool verify)
+    {
+        var sources=new List<string>();var options=new Dictionary<string,string>(StringComparer.Ordinal);
+        bool extended=false;
+        for(int i=1;i<args.Length;i++)
+        {
+            string flag=args[i];
+            if(flag=="--extended"){if(extended)throw new ArgumentException("Duplicate extended flag");extended=true;continue;}
+            if(i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal))
+                throw new ArgumentException("Missing comparison option value");
+            string value=args[++i];
+            if(flag=="--capture"&&sources.Count<16){sources.Add(value);continue;}
+            if(flag is not ("--vin" or "--tx" or "--rx" or "--output" or "--comparison")||
+                flag=="--comparison"&&!verify||!options.TryAdd(flag,value))
+                throw new ArgumentException("Unexpected or duplicate comparison option");
+        }
+        string Required(string name)=>options.TryGetValue(name,out string? value)&&!string.IsNullOrWhiteSpace(value)?
+            value:throw new ArgumentException("Missing "+name);
+        uint Id(string name)
+        {
+            string text=Required(name);
+            if(text.Length is <1 or >8||!uint.TryParse(text,NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out uint value))
+                throw new ArgumentException("Explicit hexadecimal CAN ID required");
+            return value;
+        }
+        using var cancel=new CancellationTokenSource();
+        ConsoleCancelEventHandler handler=(_,e)=>{e.Cancel=true;cancel.Cancel();};
+        Console.CancelKeyPress+=handler;
+        try
+        {
+            var result=Export(sources.ToArray(),Required("--vin"),Id("--tx"),Id("--rx"),extended,
+                Required("--output"),()=>!cancel.IsCancellationRequested,verify?Required("--comparison"):null);
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{result.AllIdentitiesRechecked,result.AllNumericComplete}));
+            return result.AllNumericComplete?0:7;
+        }
+        finally{Console.CancelKeyPress-=handler;}
+    }
+}
