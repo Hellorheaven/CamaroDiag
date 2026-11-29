@@ -1,0 +1,83 @@
+package com.camarodiag.gen5.data.obd
+
+import java.util.Collections
+import java.util.Locale
+
+/**
+ * Strict transport-independent decoder of complete SAE J1979 CAN Mode 09
+ * application responses 02/04/06/0A. No physical ECU identity, vehicle
+ * qualification or write access is inferred from untrusted application bytes.
+ */
+object ObdJ1979Mode09Data {
+    data class Record(
+        val infoType: Int,
+        val requestHex: String,
+        val responseHex: String,
+        val values: List<String>
+    )
+
+    private fun octets(hex: String, maximum: Int): List<Int>? {
+        if (hex.isEmpty() || hex.length % 2 != 0 ||
+            hex.length > maximum * 2 ||
+            hex.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' })
+            return null
+        return hex.chunked(2).map { it.toInt(16) }
+    }
+
+    private fun canonical(bytes: List<Int>): String =
+        bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+
+    private fun paddedAscii(bytes: List<Int>): String? {
+        val count = bytes.indexOfLast { it != 0 } + 1
+        if (count == 0 || bytes.take(count).any { it !in 32..126 })
+            return null
+        return bytes.take(count).map(Int::toChar).joinToString("")
+    }
+
+    private fun vinCharacter(c: Int): Boolean =
+        c in 48..57 || (c in 65..90 && c !in listOf(73, 79, 81))
+
+    fun decode(requestHex: String, responseHex: String): Record? {
+        val request = octets(requestHex, 2) ?: return null
+        val response = octets(responseHex, 1030) ?: return null
+        if (request.size != 2 || response.size < 3 ||
+            request[0] != 9 || response[0] != 0x49 ||
+            request[1] != response[1])
+            return null
+        val type = request[1]
+        val count = response[2]
+        val values = when (type) {
+            2 -> {
+                if (count != 1 || response.size != 20 ||
+                    response.drop(3).any { !vinCharacter(it) })
+                    return null
+                listOf(response.drop(3).map(Int::toChar).joinToString(""))
+            }
+            4 -> {
+                if (count !in 1..16 || response.size != 3 + count * 16)
+                    return null
+                (0 until count).map { index ->
+                    paddedAscii(response.subList(3 + index * 16, 19 + index * 16))
+                        ?: return null
+                }
+            }
+            6 -> {
+                if (count !in 1..64 || response.size != 3 + count * 4)
+                    return null
+                (0 until count).map { index ->
+                    canonical(response.subList(3 + index * 4, 7 + index * 4))
+                }
+            }
+            10 -> {
+                if (count != 1 || response.size != 23 || response[7] != 45)
+                    return null
+                val acronym = paddedAscii(response.subList(3, 7)) ?: return null
+                val description = paddedAscii(response.subList(8, 23)) ?: return null
+                listOf("$acronym-$description")
+            }
+            else -> return null
+        }
+        return Record(type, canonical(request), canonical(response),
+            Collections.unmodifiableList(ArrayList(values)))
+    }
+}
