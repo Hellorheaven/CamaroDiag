@@ -176,7 +176,7 @@ SAE J1979 Mode 01/02 — physical ECU PID availability evidence:
     and SHA-256; neither report authenticates an ECU or a real vehicle.
 
 SAE J1979 Mode 06 — physical monitor test, selected ECU:
-  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NEW.json
+  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --confirm-physical-channel yes --output-json NEW.json
     Read-only physical J2534 ISO-TP. First discover every advertised MID bitmap
     from the same ECU, then read only one explicitly selected, supported test MID.
     Exact application TX/RX, numeric monitor records, no inferred monitor pass/fail.

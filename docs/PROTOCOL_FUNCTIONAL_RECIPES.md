@@ -68,7 +68,7 @@ Reference: ISO 15031-5:2006, sections 6.5 and 6.6 (https://studylib.net/doc/2582
 ### Windows — Mode 06 MID physique avec preuve indépendante
 
 Dans le pont J2534 Windows, la commande de lecture seule
-`--j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NOUVEAU.json`
+`--j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --confirm-physical-channel yes --output-json NOUVEAU.json`
 découvre d'abord les pages de moniteurs 06 00 / 06 20 / … sur **le même ECU physique**,
 avec des réponses en attente bornées et une seule échéance cumulative. Elle refuse
 un MID non annoncé, une autre réponse ECU, un changement de contexte, un dépassement

@@ -25,19 +25,26 @@ internal static class ObdJ1979Mode06Physical
 
     internal static Options Parse(string[] args)
     {
-        if (args.Length < 15 ||
+        if (args.Length < 17 ||
             !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Expected physical SAE J1979 Mode 06 monitor read.");
         var forwarded = new List<string>{StandardProtocolCli.J1979Mode09DiscoveryCommand};
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         byte? mid = null;
+        var confirmed = false;
         for(var i=1;i<args.Length;i+=2)
         {
             if(i+1>=args.Length || !seen.Add(args[i]) ||
                !args[i].StartsWith("--",StringComparison.Ordinal) ||
                args[i+1].StartsWith("--",StringComparison.Ordinal))
                 throw new ArgumentException("Duplicate or incomplete Mode 06 physical option.");
-            if(args[i].Equals("--mid",StringComparison.OrdinalIgnoreCase))
+            if(args[i].Equals("--confirm-physical-channel",StringComparison.OrdinalIgnoreCase))
+            {
+                if(args[i+1]!="yes")
+                    throw new ArgumentException("Physical Mode 06 requires explicit operator consent.");
+                confirmed=true;
+            }
+            else if(args[i].Equals("--mid",StringComparison.OrdinalIgnoreCase))
             {
                 if(args[i+1].Length!=2 ||
                    !byte.TryParse(args[i+1],NumberStyles.HexNumber,
@@ -53,7 +60,7 @@ internal static class ObdJ1979Mode06Physical
             }
         }
         var discovery = StandardProtocolCli.ParseJ1979Mode09Discovery(forwarded.ToArray());
-        if(mid is null || discovery.OutputJson is null)
+        if(!confirmed || mid is null || discovery.OutputJson is null)
             throw new ArgumentException("Explicit MID and new evidence destination are required.");
         return new(discovery,mid.Value);
     }
@@ -135,7 +142,12 @@ internal static class ObdJ1979Mode06Physical
            string.IsNullOrWhiteSpace(adapter) || adapter.Length>256 ||
            source is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK") ||
            (source=="SOCKETCAN_PHYSICAL_LINK" &&
-               (adapter.Length<11 || !adapter.StartsWith("SocketCAN:",StringComparison.Ordinal))) ||
+               (adapter.Length<11 || !adapter.StartsWith("SocketCAN:",StringComparison.Ordinal) ||
+                adapter.Length>25 ||
+                adapter[10..].Any(ch=>!(ch is >= 'a' and <= 'z') &&
+                    !(ch is >= 'A' and <= 'Z') &&
+                    !(ch is >= '0' and <= '9') &&
+                    ch is not ('_' or '-' or '.')))) ||
            capture.Availability.Count is <1 or >8)
             throw new InvalidDataException("Invalid physical Mode 06 acquisition context.");
         var advertised=new List<byte>(255);

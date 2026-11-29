@@ -178,7 +178,7 @@ SAE J1979 Modes 01/02 — preuves de disponibilité PID par calculateur :
     aucun rapport ne certifie l'ECU ni la recette du véhicule réel.
 
 SAE J1979 Mode 06 — test de moniteur sur un ECU physique sélectionné :
-  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NOUVEAU.json
+  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --confirm-physical-channel yes --output-json NOUVEAU.json
     Lecture seule J2534 ISO-TP. Découvrir d’abord les pages MID réellement
     annoncées par le même ECU, puis lire uniquement un MID autorisé et sélectionné.
     TX/RX applicatifs exacts et valeurs numériques, aucun verdict de moniteur inventé.

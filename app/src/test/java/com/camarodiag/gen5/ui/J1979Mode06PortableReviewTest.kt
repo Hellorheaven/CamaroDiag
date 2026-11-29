@@ -73,6 +73,7 @@ class J1979Mode06PortableReviewTest {
         reject(evidence.put("adapter","somewhere else"))
     }
     @Test fun rejectsUnadvertisedOrMutatedPhysicalMonitor() {
+        reject(physical().put("selected_mid",4294967329L))
         reject(physical().put("selected_mid",34))
         reject(physical().put("response_hex","462180240065000000C8"))
         reject(physical().put("request_hex","0622"))

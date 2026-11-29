@@ -87,7 +87,12 @@ internal static class ObdJ1979Mode06PhysicalSelfTests
         var args=new[]{ObdJ1979Mode06Physical.Command,
             "--adapter-index","0","--tx-id","7E0","--rx-id","7E8",
             "--baud","500000","--timeout-ms","5000","--mid","21",
-            "--output-json","new.json"};
+            "--output-json","new.json","--confirm-physical-channel","yes"};
+        Reject<ArgumentException>(()=>ObdJ1979Mode06Physical.Parse(
+            args[..^2]),"physical ECU command requires explicit operator consent.");
+        Reject<ArgumentException>(()=>ObdJ1979Mode06Physical.Parse(
+            args.Select(x=>x=="yes"?"no":x).ToArray()),
+            "physical consent cannot be inferred from a flag name alone.");
         Check(ObdJ1979Mode06Physical.Parse(args).Mid==0x21,
             "explicit physical ECU and selected test MID.");
         Reject<ArgumentException>(()=>ObdJ1979Mode06Physical.Parse(

@@ -141,8 +141,12 @@ internal object J1979Mode06PortableReview {
                     "Mode 06 MID was not announced by this ECU"
                 }
 
-            val mid=number(root,"selected_mid").toInt()
-            require(mid in 1..255 && mid%32!=0 && mid in supported)
+            val selectedMid=number(root,"selected_mid")
+            require(selectedMid in 1L..255L) {
+                "Selected Mode 06 MID must fit one exact byte"
+            }
+            val mid=selectedMid.toInt()
+            require(mid%32!=0 && mid in supported)
             val request=hex(root,"request_hex",4,4)
             val response=hex(root,"response_hex",20,8190)
             require(request=="06%02X".format(Locale.ROOT,mid))
