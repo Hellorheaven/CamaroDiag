@@ -152,8 +152,15 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
             var wrongKind=Path.Combine(folder.FullName,"wrong.json");
             var campaignPath=Path.Combine(folder.FullName,"campaign.json");
             var extractedPath=Path.Combine(folder.FullName,"selected.json");
-            File.WriteAllBytes(campaignPath,campaign);
-            Check(ObdJ1979Mode06PhysicalReview.Run([ObdJ1979Mode06PhysicalReview.ExtractCommand,campaignPath,"21",extractedPath])==0&&File.ReadAllBytes(extractedPath).SequenceEqual(source),"CLI extraction preserves selected evidence");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(campaignPath,campaign,ObdJ1979Mode06Physical.MaximumCampaignBytes);
+            var largePath=Path.Combine(folder.FullName,"large.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(largePath,expanded,ObdJ1979Mode06Physical.MaximumReportBytes);
+            Check(File.ReadAllBytes(largePath).SequenceEqual(expanded.Append((byte)'\n')),"expanded evidence is saved and reread within its bound");
+            var defaultRejected=false;
+            try{ObdJ1979VehicleInfoDiscoveryReport.WriteNew(Path.Combine(folder.FullName,"too-large.json"),expanded);}
+            catch(ArgumentException){defaultRejected=true;}
+            Check(defaultRejected,"default Mode 09 size limit remains unchanged");
+            Check(ObdJ1979Mode06PhysicalReview.Run([ObdJ1979Mode06PhysicalReview.ExtractCommand,campaignPath,"21",extractedPath])==0&&File.ReadAllBytes(extractedPath).SequenceEqual(source.Append((byte)'\n')),"CLI extraction preserves selected evidence");
             Check(ObdJ1979Mode06PhysicalReview.Run([ObdJ1979Mode06PhysicalReview.ExtractCommand,campaignPath,"21",extractedPath])==2,"CLI never overwrites extraction");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input,source);
             Check(ObdJ1979Mode06PhysicalReview.Run(

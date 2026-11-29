@@ -290,7 +290,7 @@ internal static class ObdJ1979Mode06PhysicalReview
                 var selected=ExtractCampaignMid(raw,mid);
                 if(!raw.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],ObdJ1979Mode06Physical.MaximumCampaignBytes)))
                     throw Invalid("campaign changed during extraction");
-                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[3],selected);
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[3],selected,ObdJ1979Mode06Physical.MaximumReportBytes);
                 return 0;
             }
             if(args.Length!=3 ||

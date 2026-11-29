@@ -100,14 +100,30 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
     }
 
     /// <summary>Refuses to overwrite a pre-existing evidence file.</summary>
-    internal static void WriteNew(string path, ReadOnlySpan<byte> report)
+    internal static void WriteNew(string path, ReadOnlySpan<byte> report,int maximumBytes=64*1024)
     {
-        if (string.IsNullOrWhiteSpace(path) || report.Length is < 2 or > 64 * 1024)
-            throw new ArgumentException("Invalid Mode 09 evidence destination or size.", nameof(path));
-        using var stream = new FileStream(path, FileMode.CreateNew,
-            FileAccess.Write, FileShare.None);
+        if(string.IsNullOrWhiteSpace(path)||maximumBytes<2||
+            maximumBytes>ObdJ1979BoundedEvidenceFile.MaximumAllowedBytes||
+            report.Length<2||report.Length>maximumBytes)
+            throw new ArgumentException("Invalid J1979 evidence destination or size.",nameof(path));
+        // Keep the evidence within its declared read bound including the
+        // optional final line feed. Never reopen/truncate an existing file.
+        var newline=report[^1]!=(byte)'\n'&&report.Length<maximumBytes;
+        using var stream=new FileStream(path,FileMode.CreateNew,
+            FileAccess.ReadWrite,FileShare.None,4096,FileOptions.WriteThrough);
         stream.Write(report);
-        stream.WriteByte((byte)'\n');
-        stream.Flush(flushToDisk: true);
+        if(newline)stream.WriteByte((byte)'\n');
+        stream.Flush(flushToDisk:true);
+        stream.Position=0;
+        var buffer=new byte[4096];
+        for(var offset=0;offset<report.Length;){
+            var length=Math.Min(buffer.Length,report.Length-offset);
+            stream.ReadExactly(buffer.AsSpan(0,length));
+            if(!buffer.AsSpan(0,length).SequenceEqual(report.Slice(offset,length)))
+                throw new IOException("J1979 evidence readback differs from published bytes.");
+            offset+=length;
+        }
+        if((newline&&stream.ReadByte()!='\n')||stream.ReadByte()!=-1)
+            throw new IOException("J1979 evidence output length changed during publication.");
     }
 }

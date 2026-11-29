@@ -166,7 +166,8 @@ internal sealed partial class BridgeDesktopForm
                selectedMid!=functionalMode06Mid.Text.Trim() ||
                !functionalEcmProfileConfirmed.Checked)
                 throw new OperationCanceledException();
-            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output,captured.bytes);
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output,captured.bytes,
+                campaign?ObdJ1979Mode06Physical.MaximumCampaignBytes:ObdJ1979Mode06Physical.MaximumReportBytes);
             var message=new StringBuilder();
             message.AppendLine(J1979RecipeText(campaign?"Mode06CampaignSaved":inventory?"Mode06InventorySaved":"Mode06Saved"));
             message.AppendLine(output);

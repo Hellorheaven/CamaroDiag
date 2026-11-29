@@ -52,7 +52,7 @@ internal sealed partial class BridgeDesktopForm
                 return result;
             });
             if(IsDisposed||Disposing)return;
-            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination,report);
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(destination,report,maximumBytes);
             functionalResults.Text=J1979RecipeText(savedKey)+
                 Environment.NewLine+destination+
                 Environment.NewLine+J1979RecipeText("Mode09Limits");

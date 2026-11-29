@@ -319,7 +319,7 @@ internal static class ObdJ1979Mode06Physical
                         adapters[linkOptions.AdapterIndex].DisplayName);
                     _=ObdJ1979Mode06PhysicalReview.ReviewCampaign(report);
                     cancellation.Token.ThrowIfCancellationRequested();
-                    ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,report);
+                    ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,report,MaximumCampaignBytes);
                     Console.WriteLine("Mode 06 advertised test MIDs read: "+all.Observations.Count);
                     return 0;
                 }
@@ -331,7 +331,7 @@ internal static class ObdJ1979Mode06Physical
                     adapters[linkOptions.AdapterIndex].DisplayName);
                 cancellation.Token.ThrowIfCancellationRequested();
                 _=ObdJ1979Mode06PhysicalReview.Review(bytes);
-                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,bytes);
+                ObdJ1979VehicleInfoDiscoveryReport.WriteNew(options.Discovery.OutputJson!,bytes,MaximumReportBytes);
                 Console.WriteLine(options.Mid==0
                     ? "Supported Mode 06 MIDs: "+string.Join(", ",snapshot.SupportedMids.Select(x=>x.ToString("X2",CultureInfo.InvariantCulture)))
                     : "Selected physical ECU Mode 06 MID observed; no monitor verdict, identity or hardware qualification asserted.");
