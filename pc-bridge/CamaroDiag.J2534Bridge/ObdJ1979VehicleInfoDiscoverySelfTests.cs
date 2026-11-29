@@ -64,6 +64,23 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 new(0x7E0, 0x7E8, 8, false),
                 TimeSpan.FromSeconds(2), token).GetAwaiter().GetResult();
 
+        var cliArguments = new[] {
+            StandardProtocolCli.J1979Mode09DiscoveryCommand,
+            "--adapter-index", "0", "--tx-id", "7E0", "--rx-id", "7E8",
+            "--baud", "500000", "--timeout-ms", "2000"
+        };
+        var parsed = StandardProtocolCli.ParseJ1979Mode09Discovery(cliArguments);
+        Check(parsed.Settings.TxId == 0x7E0 && parsed.Settings.RxId == 0x7E8 &&
+            parsed.Mode == 1 && parsed.FreezeFrame == 0,
+            "Mode 09 CLI reuses validated physical J2534 CAN settings.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--j1979-mode", "2"}).ToArray()),
+            "Mode 09 CLI rejects a Mode 02 selector.");
+        Reject<ArgumentException>(() =>
+            StandardProtocolCli.ParseJ1979Mode09Discovery(
+                cliArguments.Concat(new[] {"--payload", "04"}).ToArray()),
+            "Mode 09 discovery cannot carry an arbitrary mutating payload.");
         var link = new FakeLink();
         link.Add(0x49, 0x00, 0x80, 0, 0, 1);
         link.Add(0x49, 0x20, 0x80, 0, 0, 0);

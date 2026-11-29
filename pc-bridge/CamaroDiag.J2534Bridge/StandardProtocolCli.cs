@@ -16,6 +16,7 @@ internal static class StandardProtocolCli
     internal const string DoIpStatusCommand = "--doip-status";
     internal const string ObdCanDiscoverCommand = "--obd-discover-can";
     internal const string J1979PidDiscoveryCommand = "--j1979-pids";
+    internal const string J1979Mode09DiscoveryCommand = "--j1979-mode09-info";
     internal const string J1979FunctionalDiscoveryCommand = "--j1979-discover-can";
     internal const string ObdProtocolAutoDetectCommand = "--obd-auto-detect-can";
     internal const string PassThruCommand = "--j2534-standard";
@@ -111,6 +112,58 @@ internal static class StandardProtocolCli
             BadImageFormatException or EntryPointNotFoundException or OverflowException)
         {
             Console.Error.WriteLine("SAE J1979 PID discovery failed: " + ex.Message);
+            return 6;
+        }
+    }
+
+    internal static J1979PidDiscoveryOptions ParseJ1979Mode09Discovery(string[] args)
+    {
+        // Reuse the physical CAN address, bitrate, timeout and ISO-TP constraints
+        // of the existing read-only PID discovery command. Mode 09 has no freeze frame.
+        var options = ParseJ1979PidDiscovery(args);
+        if (options.Mode != 0x01 || options.FreezeFrame != 0)
+            throw new ArgumentException("Mode 09 availability does not use a Mode 01/02 selector or freeze-frame index.");
+        return options;
+    }
+
+    /// <summary>Read-only physical ISO-TP discovery of SAE J1979 Mode 09 InfoType pages.</summary>
+    internal static async Task<int> RunJ1979Mode09DiscoveryAsync(string[] args)
+    {
+        try
+        {
+            var options = ParseJ1979Mode09Discovery(args);
+            var adapters = J2534Registry.Discover();
+            if (options.AdapterIndex >= adapters.Count)
+                throw new ArgumentOutOfRangeException(nameof(options.AdapterIndex));
+            using var driver = J2534StandardChannel.Connect(
+                adapters[options.AdapterIndex], J2534StandardChannel.Can,
+                options.Baud, options.Extended ? 0x100u : 0u);
+            var mask = new byte[4];
+            var pattern = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                mask, options.Extended ? 0x1FFF_FFFFu : 0x7FFu);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(
+                pattern, options.Settings.RxId);
+            driver.ConfigureFilter(mask, pattern);
+            var link = new IsoTpJ2534RawCanLink(driver,
+                canFd: false, extendedId: options.Extended, bitRateSwitch: false);
+            var found = await ObdJ1979VehicleInfoDiscovery.DiscoverAsync(
+                link, options.Settings, TimeSpan.FromMilliseconds(options.TimeoutMs),
+                CancellationToken.None);
+            foreach (var page in found.Pages)
+                Console.WriteLine($"J1979 Mode 09 page=0x{page.BaseInfoType:X2} " +
+                    $"supported={string.Join(",", page.InfoTypes.Select(x => x.ToString("X2")))} " +
+                    $"next={page.HasNextPage}");
+            Console.WriteLine($"J1979 Mode 09 ECU RX=0x{options.Settings.RxId:X} " +
+                $"pages={found.Pages.Count} supported={found.SupportedInfoTypes.Count}; " +
+                "InfoType availability is not proof of an ECU identity or programming capability.");
+            return 0;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or
+            IOException or InvalidDataException or TimeoutException or DllNotFoundException or
+            BadImageFormatException or EntryPointNotFoundException or OverflowException)
+        {
+            Console.Error.WriteLine("SAE J1979 Mode 09 discovery failed: " + ex.Message);
             return 6;
         }
     }

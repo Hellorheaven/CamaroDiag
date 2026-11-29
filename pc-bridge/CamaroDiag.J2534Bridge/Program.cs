@@ -136,6 +136,9 @@ internal static class Program
         if (args.Contains(StandardProtocolCli.J1979FunctionalDiscoveryCommand,
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979FunctionalDiscoveryAsync(args);
+        if (args.Contains(StandardProtocolCli.J1979Mode09DiscoveryCommand,
+            StringComparer.OrdinalIgnoreCase))
+            return await StandardProtocolCli.RunJ1979Mode09DiscoveryAsync(args);
         if (args.Contains(StandardProtocolCli.J1979PidDiscoveryCommand,
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1979PidDiscoveryAsync(args);
