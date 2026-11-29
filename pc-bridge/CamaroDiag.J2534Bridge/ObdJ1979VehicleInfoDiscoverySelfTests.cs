@@ -194,19 +194,27 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                     System.Text.Encoding.UTF8.GetBytes(corrupted)),
                 "Tampering with raw response but not advertised InfoTypes is rejected.");
             var fabricated = System.Text.Encoding.UTF8.GetString(evidence)
-                .Replace("\\"physical_vehicle_verified\\":false",
-                    "\\"physical_vehicle_verified\\":true", StringComparison.Ordinal);
+                .Replace("\"physical_vehicle_verified\":false",
+                    "\"physical_vehicle_verified\":true", StringComparison.Ordinal);
             Reject<InvalidDataException>(() =>
                 ObdJ1979Mode09EvidenceReview.Review(
                     System.Text.Encoding.UTF8.GetBytes(fabricated)),
                 "Unqualified source cannot claim a real-vehicle test.");
             var missing = System.Text.Encoding.UTF8.GetString(evidence)
-                .Replace("\\"response_hex\\":", "\\"not_the_response_hex\\":",
+                .Replace("\"response_hex\":", "\"not_the_response_hex\":",
                     StringComparison.Ordinal);
             Reject<InvalidDataException>(() =>
                 ObdJ1979Mode09EvidenceReview.Review(
                     System.Text.Encoding.UTF8.GetBytes(missing)),
                 "Missing physical TX/RX evidence is not accepted as success.");
+            var duplicate = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("\"protocol\":\"SAE-J1979\",",
+                    "\"protocol\":\"SAE-J1979\",\"protocol\":\"SAE-J1979\",",
+                    StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(duplicate)),
+                "Ambiguous duplicate source fields are rejected.");
             var mixedOutput = Path.Combine(folder.FullName, "mixed.json");
             Check(ObdJ1979Mode09EvidenceReview.Run(
                 [ObdJ1979Mode09EvidenceReview.Command, input, mixedOutput,

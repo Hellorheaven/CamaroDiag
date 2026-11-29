@@ -18,6 +18,25 @@ internal static class ObdJ1979Mode09EvidenceReview
     private static InvalidDataException Invalid(string detail) =>
         new("Invalid SAE J1979 Mode 09 evidence: " + detail);
 
+    private static void RejectDuplicateProperties(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in value.EnumerateObject())
+            {
+                if (!seen.Add(property.Name))
+                    throw Invalid("ambiguous duplicate JSON field: " + property.Name);
+                RejectDuplicateProperties(property.Value);
+            }
+        }
+        else if (value.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in value.EnumerateArray())
+                RejectDuplicateProperties(item);
+        }
+    }
+
     internal static byte[] Review(ReadOnlySpan<byte> source)
     {
         if (source.Length is < 2 or > MaxEvidenceBytes)
@@ -32,6 +51,7 @@ internal static class ObdJ1979Mode09EvidenceReview
                 MaxDepth = 16
             });
             var root = document.RootElement;
+            RejectDuplicateProperties(root);
             if (root.ValueKind != JsonValueKind.Object ||
                 root.GetProperty("schema").GetString() !=
                     ObdJ1979VehicleInfoDiscoveryReport.Schema ||
