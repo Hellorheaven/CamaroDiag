@@ -217,6 +217,27 @@ class J1979NetworkCampaignTest {
         assertNull(report.ecus.single().steps.single().responseHex)
     }
 
+    @Test fun pendingMode09ResponseCannotLeakIntoNextEcuRequest()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        val emitted=mutableListOf<String>()
+        val report=J1979NetworkCampaign.run(scoped,{reply(two)},
+            {_,_->},
+            {_,request,_->
+                val command=ElmJ1979EvapTest.hex(request)
+                emitted+=command
+                val payload=if(command=="0100")bytes("410008000000")
+                    else bytes("7F0978")
+                J1979LiveRecorder.Reply(payload,ElmJ1979EvapTest.hex(payload))
+            },{})
+        assertEquals(listOf("0100","0902"),emitted)
+        assertFalse(report.completed)
+        assertEquals("PENDING_WITHOUT_FINAL_RESPONSE",report.stopReason)
+        val ecu=report.ecus.single()
+        assertEquals("NOT_TESTED",ecu.steps.last().status)
+        assertNull(ecu.steps.last().application)
+        assertTrue(ecu.mode09DataRecords.isEmpty())
+    }
+
     @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
         fun step(request:String,response:String)=J1979NetworkStep(
             request,response,null,"PASSED",null,0,null)

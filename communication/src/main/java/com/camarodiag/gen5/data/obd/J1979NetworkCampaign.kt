@@ -282,6 +282,17 @@ internal object J1979NetworkCampaign {
                     guard()
                     if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
                     else if(response==null){status="TIMEOUT";detail="NO_DATA"}
+                    else if(reply.payload?.let { bytes ->
+                        bytes.size==3 && u(bytes[0])==0x7F &&
+                            bytes[1]==request[0] && u(bytes[2])==0x78
+                    }==true) {
+                        // A single ELM response-pending notification is not
+                        // the final response of this ECU transaction. Stop
+                        // before sending an unrelated PID or another InfoType.
+                        status="NOT_TESTED"
+                        detail="PENDING_WITHOUT_FINAL_RESPONSE"
+                        stop=detail
+                    }
                     else {
                         evidence=J1979CampaignSemantics.decodePositive(command,response)
                             ?:J1979CampaignSemantics.decodeObservation(command,response,"RAW")
