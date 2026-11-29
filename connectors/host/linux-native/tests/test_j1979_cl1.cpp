@@ -191,13 +191,13 @@ int main(void) {
         assert(p.at("interruption").string()==(extra==0?"MISSING_TERMINAL":extra<8?"TRUNCATED_HEADER":"TRUNCATED_RECORD"));
     }
     auto bad_prefix=prefix.object();bad_prefix["execution_completed"]=cd::json::Value{true};
-    bool refused=false;
+    bool prefix_refused=false;
     try{(void)verify_portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest,
-        cd::json::Value{bad_prefix},report_digest);}catch(const std::invalid_argument&){refused=true;}
-    assert(refused);
-    refused=false;
+        cd::json::Value{bad_prefix},report_digest);}catch(const std::invalid_argument&){prefix_refused=true;}
+    assert(prefix_refused);
+    prefix_refused=false;
     try{(void)portable_cl1_prefix({cross.bytes,cross.used},vin,capture_digest);}
-    catch(const std::invalid_argument&){refused=true;}assert(refused);
+    catch(const std::invalid_argument&){prefix_refused=true;}assert(prefix_refused);
     const auto warmer=portable_fixture(2);
     using Bytes=std::span<const std::uint8_t>;
     std::array<Bytes,2> originals{Bytes(cross.bytes,cross.used),Bytes(warmer.bytes,warmer.used)};

@@ -269,4 +269,7 @@
   <data name="LiveNativeCompareVerified" xml:space="preserve"><value>Comparison verified against original captures. Mean ranges:</value></data>
   <data name="LiveNativeCompareRejected" xml:space="preserve"><value>Comparison rejected. Check original files and scope.</value></data>
   <data name="LiveNativeCompareScope" xml:space="preserve"><value>No time alignment, physical provenance or mechanical verdict.</value></data>
+  <data name="LiveNativePrefixVerify" xml:space="preserve"><value>Verify interrupted CL/1 recording</value></data>
+  <data name="LiveNativePrefixVerified" xml:space="preserve"><value>Prefix report verified; recording remains incomplete.</value></data>
+  <data name="LiveNativePrefixRejected" xml:space="preserve"><value>Prefix verification rejected. Check original capture, VIN and report.</value></data>
 </root>

@@ -19,6 +19,7 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalVerifyNativeRawCsv=Button(J1979RecipeText("LiveNativeRawCsvVerify"));
     private readonly Button functionalVerifyNativeScalarCsv=Button(J1979RecipeText("LiveNativeScalarCsvVerify"));
     private readonly Button functionalVerifyNativeScalar=Button(J1979RecipeText("LiveNativeScalarVerify"));
+    private readonly Button functionalVerifyNativeLivePrefix=Button(J1979RecipeText("LiveNativePrefixVerify"));
     private readonly Button functionalInspectNativePrefix=Button(J1979RecipeText("LiveNativePrefix"));
 
     private J1979LiveNativeCli.Options? ChooseNativeLiveOptions()
@@ -290,23 +291,24 @@ internal sealed partial class BridgeDesktopForm
         }
     }
 
-    private async Task VerifyWindowsNativeScalarAsync(bool raw=false,bool csv=false)
+    private async Task VerifyWindowsNativeScalarAsync(bool raw=false,bool csv=false,bool prefix=false)
     {
         if(busy||functionalCancellation is not null||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
         var expiry=functionalAuthorizedUntil;
         string vin=functionalEvapVin.Text.Trim().ToUpperInvariant();
         if(!J1979LiveNative.ValidVin(vin)){ShowError(J1979RecipeText("LiveNativeVinRequired"));return;}
-        using var capture=new OpenFileDialog{Title=J1979RecipeText("LiveNativeInspect"),
+        if(prefix&&(raw||csv))throw new ArgumentException("Invalid CL/1 verification mode");
+        using var capture=new OpenFileDialog{Title=J1979RecipeText(prefix?"LiveNativePrefix":"LiveNativeInspect"),
             CheckFileExists=true,Multiselect=false,Filter=J1979RecipeText("LiveNativeCaptureFilter")};
         if(capture.ShowDialog(this)!=DialogResult.OK)return;
-        using var report=new OpenFileDialog{Title=J1979RecipeText(raw?"LiveNativeCsv":csv?"LiveNativeScalarCsv":"LiveNativeScalar"),CheckFileExists=true,
+        using var report=new OpenFileDialog{Title=J1979RecipeText(prefix?"LiveNativePrefixVerify":raw?"LiveNativeCsv":csv?"LiveNativeScalarCsv":"LiveNativeScalar"),CheckFileExists=true,
             Multiselect=false,Filter=J1979RecipeText(raw||csv?"LiveNativeCsvFilter":"JsonFilter")};
         if(report.ShowDialog(this)!=DialogResult.OK)return;
         if(MessageBox.Show(this,string.Format(CultureInfo.CurrentCulture,
-            J1979RecipeText("LiveNativeScalarVerifyConfirm"),vin),J1979RecipeText(raw?"LiveNativeRawCsvVerify":csv?"LiveNativeScalarCsvVerify":"LiveNativeScalarVerify"),
+            J1979RecipeText("LiveNativeScalarVerifyConfirm"),vin),J1979RecipeText(prefix?"LiveNativePrefixVerify":raw?"LiveNativeRawCsvVerify":csv?"LiveNativeScalarCsvVerify":"LiveNativeScalarVerify"),
             MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
         using var proof=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),DefaultExt="json",
-            AddExtension=true,OverwritePrompt=false,FileName=raw?"CamaroDiag_CL1_Raw_Verification.json":csv?"CamaroDiag_CL1_Scalar_CSV_Verification.json":"CamaroDiag_CL1_Scalar_Verification.json"};
+            AddExtension=true,OverwritePrompt=false,FileName=prefix?"CamaroDiag_CL1_Prefix_Verification.json":raw?"CamaroDiag_CL1_Raw_Verification.json":csv?"CamaroDiag_CL1_Scalar_CSV_Verification.json":"CamaroDiag_CL1_Scalar_Verification.json"};
         if(proof.ShowDialog(this)!=DialogResult.OK||busy||functionalCancellation is not null||
             DateTimeOffset.UtcNow>=expiry||functionalAuthorizedUntil!=expiry||
             functionalEvapVin.Text.Trim().ToUpperInvariant()!=vin)return;
@@ -321,6 +323,16 @@ internal sealed partial class BridgeDesktopForm
             functionalAuthorizedUntil==expiry;
         try
         {
+            if(prefix)
+            {
+                var verified=await Task.Run(()=>J1979LiveNativeCli.VerifyPrefix(capture.FileName,vin,report.FileName,proof.FileName,Current));
+                if(!IsDisposed&&!Disposing&&Current())
+                    functionalResults.Text=J1979RecipeText("LiveNativePrefixVerified")+Environment.NewLine+
+                        J1979RecipeText("Partial")+Environment.NewLine+
+                        string.Format(CultureInfo.CurrentCulture,J1979RecipeText("LiveNativePrefixRecords"),verified["complete_records"])+
+                        Environment.NewLine+J1979RecipeText("LiveNativePrefixScope")+Environment.NewLine+proof.FileName;
+                return;
+            }
             if(raw)
             {
                 var verified=await Task.Run(()=>J1979LiveNativeCli.VerifyRawCsv(capture.FileName,vin,report.FileName,proof.FileName,Current));
@@ -337,7 +349,7 @@ internal sealed partial class BridgeDesktopForm
                     FormatNativeScalar(projected,proof.FileName);
         }
         catch(OperationCanceledException){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText("Cancelled");}
-        catch(Exception){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText(raw?"LiveNativeRawCsvRejected":"LiveNativeScalarRejected");}
+        catch(Exception){if(!IsDisposed&&!Disposing)functionalResults.Text=J1979RecipeText(prefix?"LiveNativePrefixRejected":raw?"LiveNativeRawCsvRejected":"LiveNativeScalarRejected");}
         finally
         {
             functionalCancellation=null;busy=false;

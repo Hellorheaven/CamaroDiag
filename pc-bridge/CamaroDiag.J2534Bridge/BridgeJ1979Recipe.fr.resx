@@ -269,4 +269,7 @@
   <data name="LiveNativeCompareVerified" xml:space="preserve"><value>Comparaison vérifiée à partir des captures originales. Écarts des moyennes :</value></data>
   <data name="LiveNativeCompareRejected" xml:space="preserve"><value>Comparaison refusée. Vérifier les fichiers originaux et le périmètre.</value></data>
   <data name="LiveNativeCompareScope" xml:space="preserve"><value>Aucun alignement temporel, preuve de provenance physique ni verdict mécanique.</value></data>
+  <data name="LiveNativePrefixVerify" xml:space="preserve"><value>Vérifier une acquisition CL/1 interrompue</value></data>
+  <data name="LiveNativePrefixVerified" xml:space="preserve"><value>Rapport du préfixe vérifié ; la capture reste incomplète.</value></data>
+  <data name="LiveNativePrefixRejected" xml:space="preserve"><value>Vérification du préfixe refusée. Vérifiez la capture originale, le VIN et le rapport.</value></data>
 </root>
