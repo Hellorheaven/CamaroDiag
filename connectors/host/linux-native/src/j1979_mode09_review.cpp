@@ -39,7 +39,8 @@ void validate(const Value& input,Review& out){
         input.at("transport").string()=="ISO-15765-4-CLASSIC-CAN",
         "Wrong protocol or transport");
     require((input.at("source").string()=="J2534_PHYSICAL_CAN_LINK"||
-        input.at("source").string()=="SOCKETCAN_PHYSICAL_LINK")&&
+        input.at("source").string()=="SOCKETCAN_PHYSICAL_LINK"||
+        input.at("source").string()=="ELM327_PHYSICAL_CAN_LINK")&&
         input.at("result").string()=="OBSERVED_SUPPORT_PAGES",
         "Wrong acquisition source or unsuccessful result");
     require(input.at("vin_observed").null()&&

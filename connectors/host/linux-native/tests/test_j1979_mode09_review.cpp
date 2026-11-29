@@ -43,6 +43,10 @@ int main(){
     const auto result=review_report(r);
     assert(result.find("\"result\":\"CONSISTENT_OFFLINE\"")!=std::string::npos);
     assert(result.find("\"authenticity_verified\":false")!=std::string::npos);
+    const auto elm=replace(input,"J2534_PHYSICAL_CAN_LINK","ELM327_PHYSICAL_CAN_LINK");
+    Review elmProof;
+    assert(replay_can_report(elm,elmProof));
+    assert(elmProof.pages==2&&elmProof.supported==r.supported);
     const auto socket=replace(input,"J2534_PHYSICAL_CAN_LINK","SOCKETCAN_PHYSICAL_LINK");
     Review socketProof;
     assert(replay_can_report(socket,socketProof));
@@ -63,7 +67,6 @@ int main(){
     reject(replace(input,"\"requested_baud\":500000","\"requested_baud\":1"));
     reject(replace(input,"\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2016"));
     reject(replace(input,"\"ecu_rx_can_id\":2024","\"ecu_rx_can_id\":2025"));
-    reject(replace(input,"\"ecu_tx_can_id\":2016","\"ecu_tx_can_id\":2015"));
     reject(replace(input,"\"ecu_tx_can_id\":2016","\"ecu_tx_can_id\":2015"));
     const auto extended=replace(replace(input,"\"ecu_tx_can_id\":2016",
         "\"ecu_tx_can_id\":416944369"),"\"ecu_rx_can_id\":2024",

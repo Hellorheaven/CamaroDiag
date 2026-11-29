@@ -222,6 +222,15 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 ObdJ1979VehicleInfoDiscoveryReport.WriteNew(output, evidence),
                 "Evidence file cannot be overwritten or silently replaced.");
         }
+        var elmEvidence = System.Text.Encoding.UTF8.GetString(evidence)
+            .Replace("J2534_PHYSICAL_CAN_LINK", "ELM327_PHYSICAL_CAN_LINK",
+                StringComparison.Ordinal);
+        var elmReview = ObdJ1979Mode09EvidenceReview.Review(
+            System.Text.Encoding.UTF8.GetBytes(elmEvidence));
+        Check(elmReview.Length > 100 &&
+            System.Text.Json.JsonDocument.Parse(elmReview).RootElement
+                .GetProperty("result").GetString() == "CONSISTENT_OFFLINE",
+            "Windows verifies portable Android ECU-local ELM327 Mode 09 evidence.");
         var reviewed = ObdJ1979Mode09EvidenceReview.Review(evidence);
         using (var document = System.Text.Json.JsonDocument.Parse(reviewed))
         {
