@@ -271,16 +271,25 @@ bool replay_inventory_report(std::string_view input,std::string& proof) noexcept
         }
         const auto& source=root.at("source").string();
         const auto& adapter=root.at("adapter").string();
+        require(!adapter.empty()&&adapter.size()<=256,"Invalid inventory adapter");
         std::string expected;
         if(source=="SOCKETCAN_PHYSICAL_LINK"){
             require(adapter.starts_with("SocketCAN:"),"Missing SocketCAN interface");
             expected=socket_inventory_report(capture,static_cast<std::uint32_t>(tx),
                 static_cast<std::uint32_t>(rx),static_cast<unsigned>(baud),std::string_view(adapter).substr(10));
-        }else{
-            require(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")&&
-                adapter.size()==16&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM inventory profile");
+        }else if(source=="ELM327_PHYSICAL_CAN_LINK"&&adapter.starts_with("ELM327:profile=")){
+            require(adapter.size()==16&&adapter.back()>='6'&&adapter.back()<='9',"Invalid ELM inventory profile");
             expected=elm_inventory_report(capture,static_cast<std::uint32_t>(tx),
                 static_cast<std::uint32_t>(rx),static_cast<unsigned>(adapter.back()-'0'));
+        }else{
+            require(source=="J2534_PHYSICAL_CAN_LINK"||source=="ELM327_PHYSICAL_CAN_LINK",
+                "Unknown physical inventory source");
+            auto canonical=cd::json::parse(socket_inventory_report(capture,static_cast<std::uint32_t>(tx),
+                static_cast<std::uint32_t>(rx),static_cast<unsigned>(baud),"can0"));
+            auto fields=canonical.object();
+            fields["source"]=text(source);
+            fields["adapter"]=text(adapter);
+            expected=cd::json::serialize(Value{std::move(fields)});
         }
         require(cd::json::serialize(root)==cd::json::serialize(cd::json::parse(expected)),
             "Mode 06 inventory fields differ from exact replay");

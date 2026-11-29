@@ -17,6 +17,8 @@ import java.util.Locale
  */
 internal object J1979Mode06PortableReview {
     const val SOURCE_SCHEMA="camarodiag-j1979-mode06-read-can-v1"
+    const val INVENTORY_SCHEMA="camarodiag-j1979-mode06-availability-can-v1"
+    const val INVENTORY_REVIEW_SCHEMA="camarodiag-j1979-mode06-availability-review-v1"
     const val REVIEW_SCHEMA="camarodiag-j1979-mode06-review-v1"
     private val ROOT_FIELDS=setOf("schema","protocol","transport","source",
         "adapter","requested_baud","ecu_tx_can_id","ecu_rx_can_id","result",
@@ -24,6 +26,7 @@ internal object J1979Mode06PortableReview {
         "availability","records","vin_observed","physical_vehicle_verified",
         "ecu_identity_verified","monitor_verdict","permits_programming",
         "writes_executed")
+    private val INVENTORY_FIELDS=ROOT_FIELDS-setOf("selected_mid","request_hex","response_hex","records")+"page_count"
     private val PAGE_FIELDS=setOf("base_mid","request_hex","response_hex")
     private val TEST_FIELDS=setOf("record_index","monitor_id","test_id",
         "unit_scaling_id","value_encoded","minimum_encoded","maximum_encoded","scaled")
@@ -35,7 +38,7 @@ internal object J1979Mode06PortableReview {
     data class Review(
         val sourceSha256:String,val requestCanId:Long,val responseCanId:Long,
         val source:String,val mid:Int,val recordCount:Int,val availabilityPages:Int,
-        val json:String
+        val json:String,val supportedMids:List<Int>,val inventoryOnly:Boolean
     )
 
     private fun exactKeys(value:JSONObject,fields:Set<String>) {
@@ -84,11 +87,12 @@ internal object J1979Mode06PortableReview {
                 .decode(ByteBuffer.wrap(original)).toString()
             J1979Mode09PortableReview.uniqueKeys(decoded)
             val root=JSONObject(decoded)
-            exactKeys(root,ROOT_FIELDS)
-            require(text(root,"schema")==SOURCE_SCHEMA &&
+            val inventoryOnly=text(root,"schema")==INVENTORY_SCHEMA
+            exactKeys(root,if(inventoryOnly) INVENTORY_FIELDS else ROOT_FIELDS)
+            require(text(root,"schema") in setOf(SOURCE_SCHEMA,INVENTORY_SCHEMA) &&
                 text(root,"protocol")=="SAE-J1979" &&
                 text(root,"transport")=="ISO-15765-4-CLASSIC-CAN" &&
-                text(root,"result")=="OBSERVED_MONITOR_TESTS")
+                text(root,"result")==if(inventoryOnly) "OBSERVED_SUPPORT_PAGES" else "OBSERVED_MONITOR_TESTS")
             val source=text(root,"source")
             require(source in setOf("J2534_PHYSICAL_CAN_LINK",
                 "SOCKETCAN_PHYSICAL_LINK","ELM327_PHYSICAL_CAN_LINK")) {
@@ -143,6 +147,19 @@ internal object J1979Mode06PortableReview {
                     "Mode 06 MID was not announced by this ECU"
                 }
 
+            if(inventoryOnly) {
+                require(number(root,"page_count")==pages.length().toLong())
+                val digest=MessageDigest.getInstance("SHA-256").digest(original)
+                    .joinToString("") { "%02x".format(Locale.ROOT,it.toInt() and 255) }
+                val proof=JSONObject()
+                    .put("schema",INVENTORY_REVIEW_SCHEMA).put("result","CONSISTENT_OFFLINE")
+                    .put("source_sha256",digest).put("supported_mids",JSONArray(supported))
+                    .put("page_count",pages.length()).put("ecu_tx_can_id",tx).put("ecu_rx_can_id",rx)
+                    .put("authenticity_verified",false).put("physical_vehicle_verified",false)
+                    .put("ecu_identity_verified",false).put("monitor_verdict",JSONObject.NULL)
+                    .put("permits_programming",false).toString()+"\n"
+                return Review(digest,tx,rx,source,0,0,pages.length(),proof,supported.toList(),true)
+            }
             val selectedMid=number(root,"selected_mid")
             require(selectedMid in 1L..255L) {
                 "Selected Mode 06 MID must fit one exact byte"
@@ -203,7 +220,7 @@ internal object J1979Mode06PortableReview {
                 .put("authenticity_verified",false)
                 .put("monitor_verdict",JSONObject.NULL)
                 .put("permits_programming",false).toString()+"\n"
-            return Review(digest,tx,rx,source,mid,observed.size,pages.length(),proof)
+            return Review(digest,tx,rx,source,mid,observed.size,pages.length(),proof,supported.toList(),false)
         }catch(e:IllegalArgumentException){throw e}
         catch(e:Exception){
             throw IllegalArgumentException("Invalid SAE J1979 Mode 06 physical evidence",e)

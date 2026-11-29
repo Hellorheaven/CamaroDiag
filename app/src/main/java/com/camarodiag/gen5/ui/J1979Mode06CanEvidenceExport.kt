@@ -18,15 +18,19 @@ internal object J1979Mode06CanEvidenceExport {
     internal fun encode(
         report:J1979NetworkReport,ecu:J1979NetworkEcu,
         adapter:String,mid:Int
-    ):JSONObject? {
-        if(mid !in 1..255 || mid%32==0)return null
+    ):JSONObject? = if(mid in 1..255 && mid%32!=0) build(report,ecu,adapter,mid) else null
+
+    internal fun encodeInventory(report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String):JSONObject? =
+        build(report,ecu,adapter,null)
+
+    private fun build(report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String,mid:Int?):JSONObject? {
         // Full read-only campaign, stable VIN, exact physical responder,
         // observed connector protocol and ECU identity context are required.
-        val scope=J1979Mode09CanEvidenceExport.encode(report,ecu,adapter)
+        val scope=J1979Mode09CanEvidenceExport.physicalScope(report,ecu,adapter)
             ?:return null
         val inv=ecu.inventories.singleOrNull { it.mode==6 }?:return null
         if(inv.status!="COMPLETE" || inv.pages !in 1..8 ||
-           inv.advertised.size>255 || mid !in inv.advertised)return null
+           inv.advertised.size>255 || (mid!=null && mid !in inv.advertised))return null
 
         val pages=JSONArray()
         val observed=ArrayList<Int>(255)
@@ -55,6 +59,23 @@ internal object J1979Mode06CanEvidenceExport {
         }
         if(observed!=inv.advertised || observed.size>255)return null
 
+        val common=JSONObject()
+            .put("protocol","SAE-J1979").put("transport","ISO-15765-4-CLASSIC-CAN")
+            .put("source","ELM327_PHYSICAL_CAN_LINK").put("adapter",adapter)
+            .put("requested_baud",scope.baud).put("ecu_tx_can_id",scope.tx).put("ecu_rx_can_id",scope.rx)
+            .put("supported_mids",JSONArray(observed)).put("availability",pages)
+            .put("vin_observed",JSONObject.NULL).put("physical_vehicle_verified",false)
+            .put("ecu_identity_verified",false).put("monitor_verdict",JSONObject.NULL)
+            .put("permits_programming",false).put("writes_executed",false)
+        if(mid==null) {
+            val candidate=common.put("schema",J1979Mode06PortableReview.INVENTORY_SCHEMA)
+                .put("result","OBSERVED_SUPPORT_PAGES").put("page_count",inv.pages)
+            return try {
+                val review=J1979Mode06PortableReview.review(candidate.toString().toByteArray(Charsets.UTF_8))
+                candidate.takeIf { review.inventoryOnly && review.supportedMids==observed &&
+                    review.requestCanId==scope.tx && review.responseCanId==scope.rx }
+            }catch(_:IllegalArgumentException){null}
+        }
         val request="06%02X".format(Locale.ROOT,mid)
         val hits=ecu.steps.filter { step ->
             step.requestHex==request && step.status in setOf("PASSED","RAW") &&
@@ -88,28 +109,11 @@ internal object J1979Mode06CanEvidenceExport {
                 .put("scaled",scaled))
         }
 
-        val candidate=JSONObject()
+        val candidate=common
             .put("schema",J1979Mode06PortableReview.SOURCE_SCHEMA)
-            .put("protocol","SAE-J1979")
-            .put("transport","ISO-15765-4-CLASSIC-CAN")
-            .put("source","ELM327_PHYSICAL_CAN_LINK")
-            .put("adapter",adapter)
-            .put("requested_baud",scope.getLong("requested_baud"))
-            .put("ecu_tx_can_id",ecu.requestId.toLong())
-            .put("ecu_rx_can_id",ecu.responseId.toLong())
             .put("result","OBSERVED_MONITOR_TESTS")
-            .put("selected_mid",mid)
-            .put("request_hex",request)
-            .put("response_hex",response)
-            .put("supported_mids",JSONArray(observed))
-            .put("availability",pages)
-            .put("records",records)
-            .put("vin_observed",JSONObject.NULL)
-            .put("physical_vehicle_verified",false)
-            .put("ecu_identity_verified",false)
-            .put("monitor_verdict",JSONObject.NULL)
-            .put("permits_programming",false)
-            .put("writes_executed",false)
+            .put("selected_mid",mid).put("request_hex",request)
+            .put("response_hex",response).put("records",records)
 
         // A candidate is not offered to the UI until a separate decoder
         // has independently replayed its exact bitmap/test record bytes.

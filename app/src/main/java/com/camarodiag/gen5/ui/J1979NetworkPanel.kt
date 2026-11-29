@@ -198,7 +198,10 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             }
         }
         portableMode06Review?.let { review ->
-            Text(stringResource(R.string.j1979_mode06_review_consistent,
+            if(review.inventoryOnly)
+                Text(stringResource(R.string.j1979_mode06_inventory_consistent,
+                    review.availabilityPages,review.supportedMids.size),fontSize=11.sp)
+            else Text(stringResource(R.string.j1979_mode06_review_consistent,
                 "%02X".format(Locale.ROOT,review.mid),review.recordCount,
                 review.responseCanId.toString(16).uppercase(Locale.ROOT)),
                 fontSize=11.sp)
@@ -283,7 +286,18 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                             id(ecu.responseId)))
                     }
                 }
-                if(captureContext!=null && transferable!=null) {
+                if(captureContext!=null) {
+                    val inventory=J1979Mode06CanEvidenceExport.encodeInventory(r,ecu,captureContext.adapterName)
+                    if(inventory!=null) {
+                        OutlinedButton(onClick={
+                            pendingCanReport=inventory.toString()+"\n"
+                            canReportSaved=false
+                            canReportFailed=false
+                            saveCanReport.launch("CamaroDiag_Mode06_Inventory_ECU_%X.json".format(Locale.ROOT,ecu.responseId))
+                        },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.j1979_mode06_inventory_export,id(ecu.responseId)))
+                        }
+                    }
                     val mid=selectedMode06Mid.toIntOrNull(16)
                         ?.takeIf { it in 1..255 && it%32!=0 }
                     val mode06Evidence=mid?.let { selected ->

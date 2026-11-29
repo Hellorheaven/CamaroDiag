@@ -28,11 +28,11 @@ internal object J1979Mode09CanEvidenceExport {
         }
     }
 
-    internal fun encode(
-        report: J1979NetworkReport,
-        ecu: J1979NetworkEcu,
-        adapter: String
-    ): JSONObject? {
+    internal data class PhysicalScope(val tx:Long,val rx:Long,val baud:Int)
+
+    internal fun physicalScope(
+        report: J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String
+    ):PhysicalScope? {
         val plan = report.plan
         if (plan.protocol !in 6..9 || adapter.isBlank() || adapter.length > 256 ||
             !plan.valid || !report.completed || !report.discovery.completed ||
@@ -56,6 +56,15 @@ internal object J1979Mode09CanEvidenceExport {
             (tx > 0x7FF) != extended)
             return null
 
+        return PhysicalScope(tx,rx,if(plan.protocol==6||plan.protocol==7)500000 else 250000)
+    }
+
+    internal fun encode(
+        report:J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String
+    ):JSONObject? {
+        val scope=physicalScope(report,ecu,adapter)?:return null
+        val tx=scope.tx
+        val rx=scope.rx
         val availability = ecu.mode09Availability
         if (availability.status != "COMPLETE" ||
             availability.pages.size !in 1..8 ||
@@ -88,7 +97,7 @@ internal object J1979Mode09CanEvidenceExport {
             .put("protocol", "SAE-J1979")
             .put("transport", "ISO-15765-4-CLASSIC-CAN")
             .put("adapter", adapter)
-            .put("requested_baud", if (plan.protocol == 6 || plan.protocol == 7) 500000 else 250000)
+            .put("requested_baud", scope.baud)
             .put("ecu_tx_can_id", tx)
             .put("ecu_rx_can_id", rx)
             .put("source", "ELM327_PHYSICAL_CAN_LINK")

@@ -8,4 +8,6 @@
     <string name="j1979_network_completed">Campagne réseau terminée</string>
     <string name="j1979_network_incomplete">Campagne réseau incomplète</string>
     <string name="j1979_network_steps">Requêtes enregistrées : %1$d</string>
+    <string name="j1979_mode06_inventory_export">Exporter inventaire Mode 06 — ECU %1$s</string>
+    <string name="j1979_mode06_inventory_consistent">Inventaire Mode 06 rejoué : %1$d pages, %2$d MID.</string>
 </resources>

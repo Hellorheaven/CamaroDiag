@@ -8,4 +8,6 @@
     <string name="j1979_network_completed">Network campaign complete</string>
     <string name="j1979_network_incomplete">Network campaign incomplete</string>
     <string name="j1979_network_steps">Requests recorded: %1$d</string>
+    <string name="j1979_mode06_inventory_export">Export Mode 06 inventory — ECU %1$s</string>
+    <string name="j1979_mode06_inventory_consistent">Mode 06 inventory replayed: %1$d pages, %2$d MIDs.</string>
 </resources>

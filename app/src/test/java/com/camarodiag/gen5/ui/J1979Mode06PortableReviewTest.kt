@@ -66,6 +66,25 @@ class J1979Mode06PortableReviewTest {
         assertFalse(output.getBoolean("authenticity_verified"))
         assertTrue(output.isNull("monitor_verdict"))
     }
+    @Test fun replaysInventoryWithoutSelectedMonitor() {
+        val evidence=physical().apply {
+            put("schema",J1979Mode06PortableReview.INVENTORY_SCHEMA)
+            put("result","OBSERVED_SUPPORT_PAGES")
+            put("page_count",2)
+            for(key in listOf("selected_mid","request_hex","response_hex","records"))remove(key)
+        }
+        val result=read(evidence)
+        assertTrue(result.inventoryOnly)
+        assertEquals(listOf(1,32,33),result.supportedMids)
+        assertEquals(0,result.recordCount)
+        assertEquals(J1979Mode06PortableReview.INVENTORY_REVIEW_SCHEMA,JSONObject(result.json).getString("schema"))
+        assertEquals(64,result.sourceSha256.length)
+        reject(JSONObject(evidence.toString()).put("page_count",3))
+        reject(JSONObject(evidence.toString()).put("selected_mid",33))
+        reject(JSONObject(evidence.toString()).put("supported_mids",JSONArray(listOf(1,32,34))))
+        assertTrue(read(JSONObject(evidence.toString()).put("source","SOCKETCAN_PHYSICAL_LINK")
+            .put("adapter","SocketCAN:can0")).inventoryOnly)
+    }
     @Test fun replaysLinuxSocketCanSource() {
         val evidence=physical().put("source","SOCKETCAN_PHYSICAL_LINK")
             .put("adapter","SocketCAN:can0")
