@@ -35,7 +35,7 @@ internal static class ObdJ1979Mode06PhysicalReview
     // Compare recursively with a freshly decoded canonical report, not just
     // its declared summary. Refuse unknown fields, wrong number types,
     // forged scaled values or silently changed physical addresses.
-    private static void Match(JsonElement actual,JsonElement expected)
+    private static void Match(JsonElement actual,JsonElement expected,bool engineering=false)
     {
         if(actual.ValueKind!=expected.ValueKind)
             throw Invalid("source field type differs from independent replay");
@@ -50,7 +50,7 @@ internal static class ObdJ1979Mode06PhysicalReview
                 {
                     if(!actual.TryGetProperty(field.Name,out var value))
                         throw Invalid("required source field missing: "+field.Name);
-                    Match(value,field.Value);
+                    Match(value,field.Value,engineering || field.Name=="scaled");
                 }
                 break;
             }
@@ -59,7 +59,7 @@ internal static class ObdJ1979Mode06PhysicalReview
                 if(actual.GetArrayLength()!=expected.GetArrayLength())
                     throw Invalid("source record count differs from raw reply");
                 for(var i=0;i<expected.GetArrayLength();i++)
-                    Match(actual[i],expected[i]);
+                    Match(actual[i],expected[i],engineering);
                 break;
             }
             case JsonValueKind.String:
@@ -67,7 +67,12 @@ internal static class ObdJ1979Mode06PhysicalReview
                     throw Invalid("source label differs from decoded application bytes");
                 break;
             case JsonValueKind.Number:
-                if(actual.GetRawText()!=expected.GetRawText())
+                // Linux C++ and Windows .NET can emit different shortest
+                // decimal representations of the same IEEE-754 scaled value.
+                // Encoded integers, CAN IDs, MID and byte offsets remain exact.
+                if(engineering
+                    ? actual.GetDouble()!=expected.GetDouble()
+                    : actual.GetRawText()!=expected.GetRawText())
                     throw Invalid("noncanonical or altered numeric source field");
                 break;
             case JsonValueKind.True:
@@ -91,7 +96,8 @@ internal static class ObdJ1979Mode06PhysicalReview
             Strict(original);
             if(original.ValueKind!=JsonValueKind.Object ||
                original.GetProperty("schema").GetString()!=ObdJ1979Mode06Physical.Schema ||
-               original.GetProperty("source").GetString()!="J2534_PHYSICAL_CAN_LINK")
+               original.GetProperty("source").GetString() is not
+                   ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK"))
                 throw Invalid("physical Mode 06 acquisition schema or provenance");
             var pages=original.GetProperty("availability");
             if(pages.ValueKind!=JsonValueKind.Array ||
@@ -128,7 +134,9 @@ internal static class ObdJ1979Mode06PhysicalReview
                 original.GetProperty("ecu_rx_can_id").GetUInt32(),8,false);
             var baud=original.GetProperty("requested_baud").GetUInt32();
             var adapter=original.GetProperty("adapter").GetString() ?? "";
-            var rederived=ObdJ1979Mode06Physical.Encode(capture,settings,baud,adapter);
+            var sourceClass=original.GetProperty("source").GetString()!;
+            var rederived=ObdJ1979Mode06Physical.Encode(
+                capture,settings,baud,adapter,sourceClass);
             using var canonical=JsonDocument.Parse(rederived);
             Match(original,canonical.RootElement);
             var proof=new {

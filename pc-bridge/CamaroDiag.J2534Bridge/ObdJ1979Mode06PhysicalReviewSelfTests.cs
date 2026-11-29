@@ -33,6 +33,24 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
             ObdJ1979Mode06.DecodeTests(tx,rx));
         var scope=new IsoTpCanFdSession.Settings(0x7E0,0x7E8,8,false);
         var source=ObdJ1979Mode06Physical.Encode(capture,scope,500000,"SIMULATED");
+        // Source format is identical for Windows J2534 and Linux SocketCAN;
+        // only the explicitly named physical capture provider differs.
+        var linuxSource=ObdJ1979Mode06Physical.Encode(
+            capture,scope,500000,"SocketCAN:can0","SOCKETCAN_PHYSICAL_LINK");
+        using(var linuxReview=JsonDocument.Parse(
+            ObdJ1979Mode06PhysicalReview.Review(linuxSource)))
+        {
+            Check(linuxReview.RootElement.GetProperty("source_sha256").GetString() ==
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(linuxSource)) &&
+                linuxReview.RootElement.GetProperty("record_count").GetInt32()==1,
+                "independent Windows replay also accepts identical Linux SocketCAN scope.");
+        }
+        var badLinuxSource=Encoding.UTF8.GetString(linuxSource).Replace(
+            "\"adapter\":\"SocketCAN:can0\"",
+            "\"adapter\":\"unverified\"",
+            StringComparison.Ordinal);
+        Reject(Encoding.UTF8.GetBytes(badLinuxSource),
+            "Linux acquisition source is bound to a named SocketCAN adapter.");
         var proof=ObdJ1979Mode06PhysicalReview.Review(source);
         using(var document=JsonDocument.Parse(proof))
         {

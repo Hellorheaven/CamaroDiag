@@ -123,7 +123,7 @@ internal static class ObdJ1979Mode06Physical
     }
 
     internal static byte[] Encode(Capture capture,IsoTpCanFdSession.Settings settings,
-        uint baud,string adapter)
+        uint baud,string adapter,string source="J2534_PHYSICAL_CAN_LINK")
     {
         ArgumentNullException.ThrowIfNull(capture);
         settings.Validate();
@@ -133,6 +133,9 @@ internal static class ObdJ1979Mode06Physical
            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(settings.TxId,settings.RxId) ||
            baud is not (250000u or 500000u) ||
            string.IsNullOrWhiteSpace(adapter) || adapter.Length>256 ||
+           source is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK") ||
+           (source=="SOCKETCAN_PHYSICAL_LINK" &&
+               (adapter.Length<11 || !adapter.StartsWith("SocketCAN:",StringComparison.Ordinal))) ||
            capture.Availability.Count is <1 or >8)
             throw new InvalidDataException("Invalid physical Mode 06 acquisition context.");
         var advertised=new List<byte>(255);
@@ -168,7 +171,7 @@ internal static class ObdJ1979Mode06Physical
             throw new InvalidDataException("Mode 06 raw tests do not match decoded records.");
         var report=new {
             schema=Schema,protocol="SAE-J1979",transport="ISO-15765-4-CLASSIC-CAN",
-            source="J2534_PHYSICAL_CAN_LINK",adapter,requested_baud=baud,
+            source,adapter,requested_baud=baud,
             ecu_tx_can_id=settings.TxId,ecu_rx_can_id=settings.RxId,
             result="OBSERVED_MONITOR_TESTS",selected_mid=(int)capture.Mid,
             request_hex=capture.RequestHex,response_hex=capture.ResponseHex,
