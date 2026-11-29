@@ -178,6 +178,27 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
             ((IList<byte>)found.SupportedInfoTypes).Clear(),
             "Mode 09 discovery is a fixed observation.");
 
+        var canonicalLink = new FakeLink();
+        canonicalLink.Add(0x49, 0, 0xA0, 0, 0, 0);
+        var canonicalFound = Discover(canonicalLink);
+        var canonicalEvidence = ObdJ1979VehicleInfoDiscoveryReport.Encode(
+            canonicalFound,new(0x7E0,0x7E8,8,false),500000,"SIMULATED_VCI");
+        var lowerResponse = System.Text.Encoding.UTF8.GetString(canonicalEvidence)
+            .Replace("4900A0000000", "4900a0000000", StringComparison.Ordinal);
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Mode09EvidenceReview.Review(
+                System.Text.Encoding.UTF8.GetBytes(lowerResponse)),
+            "Replayer rejects noncanonical response case to match Linux/Android.");
+        var forgedLowercase = canonicalFound with {
+            Exchanges = Array.AsReadOnly(new[] {
+                new ObdJ1979VehicleInfoDiscovery.Exchange(0,"0900","4900a0000000")
+            })
+        };
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfoDiscoveryReport.Encode(forgedLowercase,
+                new(0x7E0,0x7E8,8,false),500000,"SIMULATED_VCI"),
+            "Publisher cannot emit noncanonical raw hex accepted by only one host.");
+
         var evidence = ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
             new(0x7E0, 0x7E8, 8, false), 500000, "SIMULATED_VCI");
         Reject<InvalidDataException>(() =>

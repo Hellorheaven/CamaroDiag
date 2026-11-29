@@ -116,8 +116,9 @@ internal static class ObdJ1979Mode09EvidenceReview
                     throw Invalid("page order or transmitted request");
 
                 var hex = entry.GetProperty("response_hex").GetString();
-                if (hex is null || hex.Length != 12)
-                    throw Invalid("response length");
+                if (hex is null || hex.Length != 12 ||
+                    !ObdJ1979VehicleInfoDiscoveryReport.CanonicalUpperHex(hex))
+                    throw Invalid("canonical uppercase response hexadecimal encoding");
                 byte[] response;
                 try { response = Convert.FromHexString(hex); }
                 catch (FormatException) { throw Invalid("response hexadecimal encoding"); }

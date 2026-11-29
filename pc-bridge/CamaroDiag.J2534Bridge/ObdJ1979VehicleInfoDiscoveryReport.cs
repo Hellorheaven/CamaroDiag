@@ -11,6 +11,10 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
 {
     internal const string Schema = "camarodiag-j1979-mode09-availability-can-v1";
 
+    internal static bool CanonicalUpperHex(string? hex) =>
+        hex is not null && hex.All(value =>
+            value is >= '0' and <= '9' or >= 'A' and <= 'F');
+
     internal static byte[] Encode(
         ObdJ1979VehicleInfoDiscovery.Discovery discovery,
         IsoTpCanFdSession.Settings settings, uint baud,
@@ -42,6 +46,10 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
                 exchange.RequestHex != Convert.ToHexString(
                     ObdJ1979VehicleInfo.BuildSupportedPageRequest(expectedBase)))
                 throw new InvalidDataException("Mode 09 page request evidence is out of order.");
+            if (!CanonicalUpperHex(exchange.ResponseHex) ||
+                exchange.ResponseHex.Length != 12)
+                throw new InvalidDataException(
+                    "Mode 09 source responses must use canonical uppercase hexadecimal.");
             byte[] response;
             try { response = Convert.FromHexString(exchange.ResponseHex); }
             catch (FormatException e)
