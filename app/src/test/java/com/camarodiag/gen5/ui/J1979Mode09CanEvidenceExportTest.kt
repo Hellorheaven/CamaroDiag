@@ -124,6 +124,30 @@ class J1979Mode09CanEvidenceExportTest {
         ))
     }
 
+    @Test fun portablePidExportIsScopedToCompletePhysicalCampaign() {
+        val base=ecu()
+        val e=base.copy(steps=listOf(
+            J1979NetworkStep("0100","410080000001",null,"PASSED",null,2,null),
+            J1979NetworkStep("0120","412080000000",null,"PASSED",null,2,null),
+            J1979NetworkStep("020000","42000080000000",null,"PASSED",null,2,null)
+        ),inventories=listOf(
+            com.camarodiag.gen5.data.obd.J1979NetworkInventory(1,"COMPLETE",listOf(1,32,33),2),
+            com.camarodiag.gen5.data.obd.J1979NetworkInventory(2,"COMPLETE",listOf(1),1)
+        ))
+        for(mode in listOf(1,2)){
+            val data=requireNotNull(J1979PidPortableEvidence.export(report(e),e,"ANDROID_ELM327",mode))
+            val replay=J1979PidPortableEvidence.review(data.toString().toByteArray())
+            assertEquals(mode,replay.mode)
+            assertEquals(if(mode==2)0 else null,replay.frame)
+            assertEquals(if(mode==1)listOf(1,32,33)else listOf(1),replay.supported)
+        }
+        val duplicates=e.copy(steps=e.steps+e.steps.first())
+        assertNull(J1979PidPortableEvidence.export(report(duplicates),duplicates,"ELM",1))
+        assertNull(J1979PidPortableEvidence.export(report(e,false),e,"ELM",1))
+        val wrong=e.copy(steps=e.steps.dropLast(1)+e.steps.last().copy(responseHex="42000180000000"))
+        assertNull(J1979PidPortableEvidence.export(report(wrong),wrong,"ELM",2))
+    }
+
     @Test fun rejectsMixedResponderOrForgedNetworkMembership() {
         val e = ecu()
         val absent = report(e).copy(ecus = emptyList())

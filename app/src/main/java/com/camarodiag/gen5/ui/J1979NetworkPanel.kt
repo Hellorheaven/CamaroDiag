@@ -38,6 +38,9 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
     var portableMode06Review by remember(vehicle,epoch) {
         mutableStateOf<J1979Mode06PortableReview.Review?>(null)
     }
+    var portablePidReview by remember(vehicle,epoch) {
+        mutableStateOf<J1979PidPortableEvidence.Review?>(null)
+    }
     var reviewRejected by remember(vehicle,epoch) { mutableStateOf(false) }
     var reviewSaved by remember(vehicle,epoch) { mutableStateOf(false) }
     var pendingCanReport by remember(vehicle,epoch) { mutableStateOf<String?>(null) }
@@ -115,8 +118,12 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     val dataReview = if (supportReview == null) runCatching {
                         J1979Mode09PhysicalDataPortableReview.review(bytes)
                     }.getOrNull() else null
-                    val mode06Review = if (supportReview == null && dataReview == null)
+                    val pidReview=if(supportReview==null&&dataReview==null) runCatching {
+                        J1979PidPortableEvidence.review(bytes)
+                    }.getOrNull() else null
+                    val mode06Review = if (supportReview == null && dataReview == null&&pidReview==null)
                         J1979Mode06PortableReview.review(bytes) else null
+                    portablePidReview=pidReview
                     portableReview = supportReview
                     portableDataReview = dataReview
                     portableMode06Review = mode06Review
@@ -126,16 +133,19 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     portableReview = null
                     portableDataReview = null
                     portableMode06Review = null
+                    portablePidReview = null
                     reviewRejected = true
                 } catch (_: IOException) {
                     portableReview = null
                     portableDataReview = null
                     portableMode06Review = null
+                    portablePidReview = null
                     reviewRejected = true
                 } catch (_: SecurityException) {
                     portableReview = null
                     portableDataReview = null
                     portableMode06Review = null
+                    portablePidReview = null
                     reviewRejected = true
                 }
             }
@@ -215,6 +225,17 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                 Text(stringResource(R.string.j1979_mode09_export_review))
             }
         }
+        portablePidReview?.let { review ->
+            Text(stringResource(R.string.j1979_pid_review_consistent,review.mode,review.pages,review.supported.size),fontSize=11.sp)
+            review.frame?.let { Text(stringResource(R.string.j1979_pid_review_frame,it),fontSize=11.sp) }
+            Text(stringResource(R.string.j1979_mode09_review_scope),fontSize=11.sp)
+            OutlinedButton(onClick={
+                pendingReviewReport=review.json
+                writeReview.launch("CamaroDiag_J1979_PID_Replay.json")
+            },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.j1979_mode09_export_review))
+            }
+        }
         if(reviewRejected)
             Text(stringResource(R.string.j1979_mode09_review_rejected),fontSize=11.sp)
         if(reviewSaved)
@@ -289,6 +310,21 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                     }
                 }
                 if(captureContext!=null) {
+                    for(mode in listOf(1,2)){
+                        val pidEvidence=remember(r,ecu,captureContext.adapterName,mode){
+                            J1979PidPortableEvidence.export(r,ecu,captureContext.adapterName,mode)
+                        }
+                        if(pidEvidence!=null) {
+                            OutlinedButton(onClick={
+                                pendingCanReport=pidEvidence.toString()+"\n"
+                                canReportSaved=false
+                                canReportFailed=false
+                                saveCanReport.launch("CamaroDiag_PID_Mode%02X_ECU_%X.json".format(Locale.ROOT,mode,ecu.responseId))
+                            },enabled=!state.running,modifier=Modifier.fillMaxWidth()){
+                                Text(stringResource(R.string.j1979_pid_can_export,mode,id(ecu.responseId)))
+                            }
+                        }
+                    }
                     val inventory=J1979Mode06CanEvidenceExport.encodeInventory(r,ecu,captureContext.adapterName)
                     if(inventory!=null) {
                         OutlinedButton(onClick={

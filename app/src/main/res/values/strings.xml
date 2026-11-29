@@ -1329,7 +1329,7 @@
     <string name="j1979_mode09_status">Mode 09 InfoTypes — %1$s</string>
     <string name="j1979_mode09_page">InfoType page 0x%1$s: %2$s</string>
     <string name="j1979_mode09_scope">Availability is ECU-specific, read-only, and does not validate a physical vehicle or authorize programming.</string>
-    <string name="j1979_mode09_import_review">Check a saved Mode 06 / Mode 09 report</string>
+    <string name="j1979_mode09_import_review">Check a saved J1979 PID / Mode 06 / Mode 09 report</string>
     <string name="j1979_mode09_export_review">Export offline review (JSON)</string>
     <string name="j1979_mode09_review_consistent">File consistent: %1$d pages, %2$d information types</string>
     <string name="j1979_mode09_review_scope">Offline data check only. ECU identity and vehicle hardware have not been verified.</string>
@@ -1346,4 +1346,7 @@
     <string name="j1979_mode06_review_consistent">Mode 06 MID %1$s: %2$d records, ECU %3$s — offline replay consistent</string>
     <string name="j1979_mode06_campaign_export">Export all Mode 06 monitors — ECU %1$s</string>
     <string name="j1979_mode06_campaign_consistent">Mode 06 campaign consistent: %1$d monitors, %2$d records</string>
+    <string name="j1979_pid_review_consistent">Mode %1$d: %2$d pages, %3$d advertised PIDs</string>
+    <string name="j1979_pid_review_frame">Freeze frame number: %1$d</string>
+    <string name="j1979_pid_can_export">Export Mode %1$d PID inventory — ECU %2$s</string>
 </resources>
