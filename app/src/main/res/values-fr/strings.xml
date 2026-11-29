@@ -34,7 +34,7 @@
     <string name="guide_tests_title">Lancer les tests fonctionnels en sécurité</string>
     <string name="guide_tests_body">Lorsque votre compte y a accès, Tests fonctionnels propose des vérifications en lecture seule et des opérations individuelles. Toute écriture, commande d’actionneur ou suppression de défaut exige une confirmation séparée.</string>
     <string name="guide_updates_title">Vérifier les mises à jour</string>
-    <string name="guide_updates_body">Dans Plus, ouvrez Mises à jour pour l’application et le firmware du boîtier. Vérifiez les informations de version et le résultat de l’installation ; un téléchargement ne prouve pas qu’une mise à jour est installée.</string>
+    <string name="guide_updates_body">Ouvrez Mises à jour pour l’application et le firmware du connecteur ESP32-S3. Le flash du connecteur utilise uniquement USB-C ; un prototype téléchargeable ne signifie pas que son installation est disponible. Le firmware ECU est une fonction distincte.</string>
     <string name="guide_show_adapters">Quelle interface utiliser ?</string>
     <string name="guide_hide_adapters">Masquer les conseils sur les interfaces</string>
     <string name="guide_adapter_basic_title">Interfaces OBD classiques</string>
@@ -1436,4 +1436,9 @@
     <string name="can_show_advanced_filters">Filtres avancés</string>
     <string name="can_frame_timestamp">Horodatage : %1$s</string>
     <string name="can_frame_byte">Octet %1$s</string>
+    <string name="guide_open_screen">Ouvrir %1$s</string>
+    <string name="guide_mileage_title">Comparer les sources kilométriques</string>
+    <string name="guide_mileage_body">Utilisez Odomètre pour comparer les sources physiques prises en charge. Une valeur absente ne signifie pas zéro et une estimation ne constitue pas une preuve.</string>
+    <string name="guide_about_title">Version et téléchargements</string>
+    <string name="guide_about_body">À propos affiche la version installée et les mises à jour de l’application. Les téléchargements Debug passent par GitHub et sont réservés aux comptes propriétaires vérifiés.</string>
 </resources>

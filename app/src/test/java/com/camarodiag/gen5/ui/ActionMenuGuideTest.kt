@@ -34,11 +34,24 @@ class ActionMenuGuideTest {
         }
     }
 
+    @Test fun guideRoutesAreUniqueAndOwnerGated() {
+        val public = guideTasks(false).map { it.destination }
+        val owner = guideTasks(true).map { it.destination }
+        assertEquals(public.size, public.toSet().size)
+        assertEquals(owner.size, owner.toSet().size)
+        assertFalse(DiagTab.FUNCTIONAL_TESTS in public)
+        assertFalse(DiagTab.DEBUG_DOWNLOADS in owner)
+        assertEquals(public.toSet() + DiagTab.FUNCTIONAL_TESTS, owner.toSet())
+        assertTrue(DiagTab.CAN_SNIFFER in public)
+        assertTrue(DiagTab.CALIBRATION in public)
+        assertTrue(DiagTab.ABOUT in public)
+    }
+
     @Test fun guideHasLocalizedTaskAndSafetyCopy() {
         val required = listOf("guide_title", "guide_intro", "guide_vehicle_step_title",
             "guide_scan_step_body", "guide_can_body", "guide_maps_body",
             "guide_tests_body", "guide_updates_body", "guide_safety_body",
-            "menu_group_information")
+            "menu_group_information", "guide_open_screen", "guide_mileage_title", "guide_mileage_body", "guide_about_title", "guide_about_body")
         for (locale in listOf("values", "values-fr")) {
             val file = File("src/main/res/$locale/strings.xml")
             val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()

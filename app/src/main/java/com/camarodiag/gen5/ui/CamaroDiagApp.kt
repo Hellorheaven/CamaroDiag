@@ -1016,7 +1016,11 @@ fun CamaroDiagApp(
                     },
                     onClearFile = { viewModel.clearCalibrationFile() }
                 )
-                DiagTab.GUIDE -> HardwareGuideScreen()
+                DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed) { target ->
+                    if (target != DiagTab.FUNCTIONAL_TESTS || ownerTestsAllowed) {
+                        currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
+                    }
+                }
                 DiagTab.CONTROL -> VehicleControlsScreen(vehicle)
                 DiagTab.SETTINGS -> SettingsScreen(
                     lang = lang,
@@ -3150,7 +3154,8 @@ fun MileageScreen(
 }
 
 @Composable
-private fun GuideTopicCard(titleRes: Int, descriptionRes: Int) {
+private fun GuideTopicCard(titleRes: Int, descriptionRes: Int, target: DiagTab? = null,
+                           onOpen: (DiagTab) -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = SurfaceDark)
@@ -3167,27 +3172,38 @@ private fun GuideTopicCard(titleRes: Int, descriptionRes: Int) {
                 color = TextPrimary,
                 fontSize = 14.sp
             )
+            if (target != null) {
+                OutlinedButton(onClick = { onOpen(target) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.guide_open_screen, stringResource(target.labelResourceId)))
+                }
+            }
         }
     }
 }
 
+internal data class GuideTask(val title: Int, val body: Int, val destination: DiagTab)
+
+internal fun guideTasks(ownerTestsAllowed: Boolean): List<GuideTask> = buildList {
+    add(GuideTask(R.string.guide_codes_title, R.string.guide_codes_body, DiagTab.DTCS))
+    add(GuideTask(R.string.guide_live_title, R.string.guide_live_body, DiagTab.LIVE))
+    add(GuideTask(R.string.guide_can_title, R.string.guide_can_body, DiagTab.CAN_SNIFFER))
+    add(GuideTask(R.string.guide_modules_title, R.string.guide_modules_body, DiagTab.MODULES))
+    add(GuideTask(R.string.guide_mileage_title, R.string.guide_mileage_body, DiagTab.MILEAGE))
+    add(GuideTask(R.string.guide_maps_title, R.string.guide_maps_body, DiagTab.CALIBRATION))
+    if (ownerTestsAllowed) add(GuideTask(R.string.guide_tests_title, R.string.guide_tests_body, DiagTab.FUNCTIONAL_TESTS))
+    add(GuideTask(R.string.guide_updates_title, R.string.guide_updates_body, DiagTab.UPDATES))
+    add(GuideTask(R.string.guide_about_title, R.string.guide_about_body, DiagTab.ABOUT))
+}
+
 @Composable
-fun HardwareGuideScreen() {
+fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) -> Unit = {}) {
     var showAdapterDetails by remember { mutableStateOf(false) }
     val quickStart = listOf(
-        R.string.guide_vehicle_step_title to R.string.guide_vehicle_step_body,
-        R.string.guide_connect_step_title to R.string.guide_connect_step_body,
-        R.string.guide_scan_step_title to R.string.guide_scan_step_body
+        GuideTask(R.string.guide_vehicle_step_title, R.string.guide_vehicle_step_body, DiagTab.SETUP),
+        GuideTask(R.string.guide_connect_step_title, R.string.guide_connect_step_body, DiagTab.ADAPTER),
+        GuideTask(R.string.guide_scan_step_title, R.string.guide_scan_step_body, DiagTab.OBD_SCAN)
     )
-    val features = listOf(
-        R.string.guide_codes_title to R.string.guide_codes_body,
-        R.string.guide_live_title to R.string.guide_live_body,
-        R.string.guide_can_title to R.string.guide_can_body,
-        R.string.guide_modules_title to R.string.guide_modules_body,
-        R.string.guide_maps_title to R.string.guide_maps_body,
-        R.string.guide_tests_title to R.string.guide_tests_body,
-        R.string.guide_updates_title to R.string.guide_updates_body
-    )
+    val features = guideTasks(ownerTestsAllowed)
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -3204,14 +3220,14 @@ fun HardwareGuideScreen() {
                 color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
             )
         }
-        items(quickStart) { (title, body) -> GuideTopicCard(title, body) }
+        items(quickStart, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
         item {
             Text(
                 stringResource(R.string.guide_choose_task),
                 color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
             )
         }
-        items(features) { (title, body) -> GuideTopicCard(title, body) }
+        items(features, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
         item {
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
