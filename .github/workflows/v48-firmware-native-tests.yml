@@ -23,6 +23,8 @@ jobs:
           /tmp/cdu-host
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install.cpp -lcrypto -o /tmp/cd-first-install
           /tmp/cd-first-install
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install_rom.cpp -lcrypto -o /tmp/cd-first-install-rom
+          /tmp/cd-first-install-rom
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
