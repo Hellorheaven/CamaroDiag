@@ -50,3 +50,7 @@ L'adaptateur Esp32OtaMedium raccorde le moteur aux fonctions ESP-IDF esp_ota_beg
 ### Clients CDU/1 natifs
 
 Les moteurs clients Kotlin, C# et C++20 vérifient les mêmes octets canoniques, la signature RSA PKCS#1 v1.5/SHA-256 (clé éditeur de confiance 2048–4096 bits), la taille, le nonce USB et l'identité matérielle avant staging. Aucun succès n'est retourné sans identité authentifiée après redémarrage. Ces moteurs exigent un adaptateur USB authentifié fourni par le client ; ils ne raccordent pas encore un périphérique physique, ne constituent pas le premier flash ROM et n'activent pas le bouton de production. Le signataire doit délivrer un manifeste lié au nonce de session, indépendamment de Firebase ; aucun secret éditeur ne doit être intégré aux clients.
+
+### Vérification de confiance embarquée
+
+BoundManifestVerifier exige le nonce de session USB attendu et la signature canonique avant consommation. Esp32PublisherSignature vérifie la clé publique DER contre son empreinte provisionnée puis RSA PKCS#1/SHA-256 ; Esp32NonceLedger enregistre et relit le nonce consommé dans les métadonnées NVS locales, jamais sur Firebase. La fraîcheur du nonce et sa liaison à la session USB authentifiée doivent être assurées par le futur transport ; le dernier nonce persistant seul ne constitue pas une protection générale contre les replays. Aucun secret éditeur ni clé de confiance inventée n'est livré. Le firmware prototype ne raccorde pas encore ces classes à une session active.
