@@ -352,7 +352,7 @@ class J1979CatalogueProjectionTest {
             assertEquals("MISSING_TERMINAL",partial["interruption"])
             val pinnedReport=partial.toMutableMap()
             pinnedReport["capture_sha256"]=J1979DocumentedCatalogue.sha(withoutTerminal)
-            val encodedPrefix=J1979CatalogueJson.encode(pinnedReport)
+            val encodedPrefix=J1979CatalogueJson.encodeReport(pinnedReport)
             val verified=J1979FreezePrefixVerification.verify(withoutTerminal,encodedPrefix,freezeVin)
             assertEquals(J1979FreezePrefixVerification.SCHEMA,verified.document["schema"])
             assertEquals(true,verified.document["consistent"])
@@ -366,11 +366,11 @@ class J1979CatalogueProjectionTest {
             val promoted=pinnedReport.toMutableMap()
             promoted["execution_completed"]=true
             assertTrue(runCatching { J1979FreezePrefixVerification.verify(withoutTerminal,
-                J1979CatalogueJson.encode(promoted),freezeVin) }.isFailure)
+                J1979CatalogueJson.encodeReport(promoted),freezeVin) }.isFailure)
             val unbound=pinnedReport.toMutableMap()
             unbound["capture_sha256"]="0".repeat(64)
             assertTrue(runCatching { J1979FreezePrefixVerification.verify(withoutTerminal,
-                J1979CatalogueJson.encode(unbound),freezeVin) }.isFailure)
+                J1979CatalogueJson.encodeReport(unbound),freezeVin) }.isFailure)
             val otherRaw=withoutTerminal.copyOfRange(0,withoutTerminal.size-1)
             assertTrue(runCatching { J1979FreezePrefixVerification.verify(otherRaw,
                 encodedPrefix,freezeVin) }.isFailure)
@@ -394,7 +394,7 @@ class J1979CatalogueProjectionTest {
             assertEquals(12,rowsPartial.size)
             assertEquals(12,partial["complete_observations"])
             assertEquals(13,partial["complete_records"])
-            val exported=J1979CatalogueJson.encode(partial)
+            val exported=J1979CatalogueJson.encodeReport(partial)
             assertEquals(false,J1979CatalogueJson.obj(
                 J1979CatalogueJson.parse(exported,1024*1024))["execution_completed"])
             val truncated=com.camarodiag.gen5.data.obd.J1979FreezePrefix.inspect(capture.copyOf(capture.size-1),freezeVin)

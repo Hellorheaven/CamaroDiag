@@ -196,7 +196,7 @@ internal object J1979NativePrefixFiles {
             report["capture_integrity_verified"]==false&&
             report["terminal_present"]==false&&report["execution_completed"]==false&&
             report["physical_vehicle_verified"]==false&&report["permits_programming"]==false)
-        val bytes=J1979CatalogueJson.encode(report)
+        val bytes=J1979CatalogueJson.encodeReport(report)
         check(digest(resolver,uri,current,max)==hash) { "CF/1 source changed during inspection" }
         current()
         return Prepared(report.toMap(),bytes,hash)

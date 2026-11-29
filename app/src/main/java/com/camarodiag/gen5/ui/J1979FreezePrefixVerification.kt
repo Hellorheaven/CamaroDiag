@@ -38,7 +38,7 @@ internal object J1979FreezePrefixVerification {
         // Parse *both* sides with the same bounded, strict JSON decoder.
         // Integer normalization is required because a native Kotlin Int and
         // an imported JSON integer have different runtime representations.
-        val authoritativeBytes = J1979CatalogueJson.encode(generated)
+        val authoritativeBytes = J1979CatalogueJson.encodeReport(generated)
         val expected = J1979CatalogueJson.parse(authoritativeBytes,MAX_REPORT_BYTES)
         val supplied = J1979CatalogueJson.parse(report,MAX_REPORT_BYTES)
         require(supplied == expected) {
