@@ -243,6 +243,24 @@ Scan scan_selected(Elm& elm,unsigned source,std::string_view vin,unsigned budget
         auto row=observe(command);if(sink)sink(row);return row;
     }).run();
 }
+PrefixProgress replay_scan_prefix(Protocol protocol,unsigned source,std::string_view vin,unsigned budget,std::span<const ScanExchange> trace){
+    if(!valid_protocol(protocol)||!valid_source(source)||!valid_vin(vin)||!budget||budget>600000||
+       trace.size()>scan_max_exchanges)throw std::invalid_argument("Invalid independent scan prefix scope");
+    struct EndOfEvidence {};
+    PrefixProgress progress{};
+    try{
+        (void)Campaign(protocol,source,vin,budget,[&](std::string_view command){
+            if(progress.consumed==trace.size()){
+                progress.next_command=std::string(command);throw EndOfEvidence{};
+            }
+            if(trace[progress.consumed].command!=command)throw std::invalid_argument("Reordered scan prefix exchange");
+            return trace[progress.consumed++];
+        }).run();
+        progress.recipe_ended=true;
+    }catch(const EndOfEvidence&){}
+    if(progress.consumed!=trace.size())throw std::invalid_argument("Extra scan prefix after recipe end");
+    return progress;
+}
 Scan replay_scan(Protocol protocol,unsigned source,std::string_view vin,unsigned budget,std::span<const ScanExchange> trace){
     if(!valid_protocol(protocol)||!valid_source(source)||!valid_vin(vin)||!budget||budget>600000||
        trace.empty()||trace.size()>scan_max_exchanges)throw std::invalid_argument("Invalid independent scan scope");

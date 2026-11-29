@@ -219,6 +219,23 @@ public:
 FreezeResult freeze_recipe(Protocol p,unsigned source,const FreezePlan& plan,const FreezeRead& observe){
     return Recipe(p,source,plan,observe).run();
 }
+PrefixProgress replay_freeze_prefix(Protocol p,unsigned source,const FreezePlan& plan,std::span<const FreezeExchange> trace){
+    if(trace.size()>freeze_max_trace)throw std::invalid_argument("Legacy freeze prefix exchange limit");
+    struct EndOfEvidence {};
+    PrefixProgress progress{};
+    try{
+        (void)freeze_recipe(p,source,plan,[&](std::string_view command){
+            if(progress.consumed==trace.size()){
+                progress.next_command=std::string(command);throw EndOfEvidence{};
+            }
+            if(trace[progress.consumed].command!=command)throw std::invalid_argument("Reordered legacy freeze prefix");
+            return trace[progress.consumed++];
+        });
+        progress.recipe_ended=true;
+    }catch(const EndOfEvidence&){}
+    if(progress.consumed!=trace.size())throw std::invalid_argument("Extra freeze prefix after recipe end");
+    return progress;
+}
 FreezeResult replay_freeze(Protocol p,unsigned source,const FreezePlan& plan,std::span<const FreezeExchange> trace){
     std::size_t index=0;
     auto result=freeze_recipe(p,source,plan,[&](std::string_view command){

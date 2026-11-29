@@ -60,6 +60,26 @@ void validate_capture(JournalKind kind,Bytes bytes,Protocol p,unsigned source,st
         break;
     }
 }
+PrefixProgress replay_prefix(JournalKind kind,Bytes bytes,Protocol p,unsigned source,std::string_view vin,bool plan_only){
+    switch(kind){
+    case JournalKind::scan:{
+        const auto c=decode_scan_capture(bytes);
+        require(c.protocol==p&&c.source==source&&c.vin==vin,"Scan prefix scope differs");
+        return replay_scan_prefix(p,source,vin,c.budget_ms,plan_only?std::span<const ScanExchange>{}:std::span<const ScanExchange>(c.trace));
+    }
+    case JournalKind::freeze:{
+        const auto c=decode_freeze_capture(bytes);
+        require(c.protocol==p&&c.source==source&&c.plan.vin==vin,"Freeze prefix scope differs");
+        return replay_freeze_prefix(p,source,c.plan,plan_only?std::span<const FreezeExchange>{}:std::span<const FreezeExchange>(c.trace));
+    }
+    case JournalKind::live:{
+        const auto c=decode_live_capture(bytes);
+        require(c.protocol==p&&c.source==source&&c.plan.vin==vin,"Live prefix scope differs");
+        return replay_live_prefix(p,source,c.plan,plan_only?std::span<const LiveExchange>{}:std::span<const LiveExchange>(c.trace));
+    }
+    }
+    throw std::invalid_argument("Invalid legacy journal prefix kind");
+}
 constexpr std::array<uint8_t,4> terminal{'L','J','E',1};
 }
 CaptureJournal::CaptureJournal(const char* path,const ScanCapture& scope):kind_(JournalKind::scan),scan_(scope){begin(path,prototype(scope));}
@@ -167,8 +187,13 @@ JournalEvidence inspect_journal(Bytes raw,Protocol p,unsigned source,std::string
     out.verified_bytes=pos;out.torn_bytes=raw.size()-pos;
     if(out.observations){
         fix_header(out.capture,l,out.observations);
-        validate_capture(out.kind,out.capture,p,source,vin,out.terminal);
-    }else out.capture.clear();
+        if(out.terminal)validate_capture(out.kind,out.capture,p,source,vin,true);
+        else out.prefix_progress=replay_prefix(out.kind,out.capture,p,source,vin,false);
+    }else{
+        out.capture.clear();
+        out.prefix_progress=replay_prefix(out.kind,sample,p,source,vin,true);
+    }
+    if(out.prefix_progress)require(out.prefix_progress->consumed==out.observations,"Prefix replay observation count differs");
     return out;
 }
 }

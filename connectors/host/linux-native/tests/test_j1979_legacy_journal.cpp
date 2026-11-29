@@ -28,12 +28,15 @@ void check_torn(const Data& bytes,size_t header,unsigned count,JournalKind kind)
         auto e=inspect_journal(Bytes(bytes).first(n),protocol,source,vin);
         assert(!e.terminal&&e.kind==kind&&e.observations<=count&&e.verified_bytes<=n);
         assert(e.verified_bytes+e.torn_bytes==n);
+        assert(e.prefix_progress&&e.prefix_progress->consumed==e.observations);
+        if(e.observations==0)assert(e.prefix_progress->next_command&&*e.prefix_progress->next_command=="0100");
+        if(e.observations==count)assert(e.prefix_progress->recipe_ended&&!e.prefix_progress->next_command);
     }
 }
 void check_complete(const Data& bytes,const Data& expected,JournalKind kind,unsigned count,size_t header){
     const auto e=inspect_journal(bytes,protocol,source,vin);
     assert(e.kind==kind&&e.terminal&&e.observations==count&&e.capture==expected);
-    assert(e.verified_bytes==bytes.size()&&e.torn_bytes==0);
+    assert(e.verified_bytes==bytes.size()&&e.torn_bytes==0&&!e.prefix_progress);
     const auto proof=verify_journal_capture(bytes,expected,protocol,source,vin);
     assert(proof.at("consistent").boolean()&&proof.at("candidate_capture_verified").boolean());
     assert(proof.at("journal_terminal_verified").boolean()&&!proof.at("execution_completed").boolean());

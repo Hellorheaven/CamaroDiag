@@ -185,6 +185,25 @@ public:
     }
 };
 }
+PrefixProgress replay_live_prefix(Protocol p,unsigned source,const LivePlan& plan,std::span<const LiveExchange> trace){
+    if(trace.size()>live_max_trace)throw std::invalid_argument("Legacy live prefix exchange limit");
+    struct EndOfEvidence {};
+    PrefixProgress progress{};
+    try{
+        (void)Recipe(p,source,plan,[&](LivePhase phase,unsigned cycle,std::string_view cmd,unsigned){
+            if(progress.consumed==trace.size()){
+                progress.next_command=std::string(cmd);throw EndOfEvidence{};
+            }
+            const auto& x=trace[progress.consumed];
+            if(x.phase!=phase||x.cycle!=cycle||x.exchange.command!=cmd)
+                throw std::invalid_argument("Reordered legacy live prefix");
+            ++progress.consumed;return x;
+        }).run();
+        progress.recipe_ended=true;
+    }catch(const EndOfEvidence&){}
+    if(progress.consumed!=trace.size())throw std::invalid_argument("Extra live prefix after recipe end");
+    return progress;
+}
 LiveResult replay_live(Protocol p,unsigned source,const LivePlan& plan,std::span<const LiveExchange> trace){
     std::size_t offset=0;
     auto result=Recipe(p,source,plan,[&](LivePhase phase,unsigned cycle,std::string_view cmd,unsigned){

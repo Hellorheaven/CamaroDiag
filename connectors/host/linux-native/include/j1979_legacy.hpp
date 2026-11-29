@@ -18,6 +18,13 @@ std::string hex(Bytes);
 Data unhex(std::string_view);
 bool read_allowed(Bytes);
 std::optional<Protocol> fixed_protocol(std::string_view response);
+// For an interrupted recording: replay until the first request absent
+// from the evidence. No synthetic response or physical I/O is performed.
+struct PrefixProgress {
+    std::size_t consumed{};
+    bool recipe_ended{};
+    std::optional<std::string> next_command;
+};
 struct Frame {
     unsigned source{};
     Data raw,payload;

@@ -120,6 +120,15 @@ void journal_round_trip(Protocol protocol,const LivePlan& plan,const Trace& trac
 void variants(){
     for(unsigned n=1;n<=5;++n){
         auto p=static_cast<Protocol>(n);auto t=fixture(p);
+        for(std::size_t count=0;count<=t.size();++count){
+            const auto prefix=replay_live_prefix(p,0x10,plan(),std::span<const LiveExchange>(t).first(count));
+            assert(prefix.consumed==count);
+            assert(prefix.recipe_ended==(count==t.size()));
+            if(count<t.size())assert(prefix.next_command&&*prefix.next_command==t[count].exchange.command);
+            else assert(!prefix.next_command);
+        }
+        auto invalid_prefix=t;invalid_prefix[1].exchange.command="010C";
+        rejects([&]{(void)replay_live_prefix(p,0x10,plan(),std::span<const LiveExchange>(invalid_prefix).first(2));});
         auto r=replay_live(p,0x10,plan(),t);
         assert(r.completed&&r.identity_rechecked&&r.inventory_complete&&r.completed_cycles==2);
         assert(r.samples.size()==2&&r.samples[0].status=="PASSED"&&r.advertised.contains(12));

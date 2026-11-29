@@ -36,5 +36,6 @@ struct Scan {
 };
 Scan scan_selected(Elm&,unsigned source,std::string_view expected_vin,unsigned budget_ms,Clock,Current,const std::function<void(const ScanExchange&)>& sink={});
 Scan replay_scan(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
+PrefixProgress replay_scan_prefix(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
 std::string scan_report(const Scan&);
 }

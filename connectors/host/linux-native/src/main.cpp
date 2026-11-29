@@ -2948,7 +2948,11 @@ static int legacy_journal_cli(const char* protocol,const char* source,const char
                 ",\"verified_bytes\":"+std::to_string(evidence.verified_bytes)+
                 ",\"unverified_tail_bytes\":"+std::to_string(evidence.torn_bytes)+
                 ",\"terminal_present\":"+(evidence.terminal?"true":"false")+
-                ",\"physical_vehicle_verified\":false,\"permits_programming\":false}\n";
+                ",\"prefix_recipe_replayed\":"+(evidence.prefix_progress?"true":"false")+
+                ",\"recipe_ended_in_prefix\":"+(evidence.prefix_progress&&evidence.prefix_progress->recipe_ended?"true":"false")+
+                ",\"next_unobserved_command\":"+(evidence.prefix_progress&&evidence.prefix_progress->next_command?
+                    cd::json::quote(*evidence.prefix_progress->next_command):std::string("null"))+
+                ",\"next_unobserved_command_transmitted\":false,\"physical_vehicle_verified\":false,\"permits_programming\":false}\n";
             if(!atomic_create(output,json.data(),json.size()))return error("Journal report unavailable");
         }
         return evidence.terminal?0:2;

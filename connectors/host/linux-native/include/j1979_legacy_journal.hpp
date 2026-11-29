@@ -11,6 +11,7 @@ struct JournalEvidence {
     size_t verified_bytes{},torn_bytes{};
     bool terminal{};
     Data capture;
+    std::optional<PrefixProgress> prefix_progress;
 };
 // The journal is append-only; every exchange is synced before another
 // request can be sent. No terminal is inferred from an interrupted file.
