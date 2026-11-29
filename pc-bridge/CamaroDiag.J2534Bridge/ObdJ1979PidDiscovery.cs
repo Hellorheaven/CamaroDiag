@@ -22,6 +22,9 @@ internal static class ObdJ1979PidDiscovery
         ArgumentNullException.ThrowIfNull(link);
         if (mode is not (0x01 or 0x02))
             throw new ArgumentException("Discovery requires J1979 mode 01 or 02.", nameof(mode));
+        if (mode == 0x01 && freezeFrame != 0)
+            throw new ArgumentException(
+                "SAE J1979 Mode 01 has no freeze-frame selector.", nameof(freezeFrame));
         if (timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout));
         settings.Validate();

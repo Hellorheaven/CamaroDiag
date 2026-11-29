@@ -92,6 +92,11 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Reject<ArgumentException>(() =>
             StandardProtocolCli.ParseJ1979PidDiscovery(modeOne),
             "Mode 01 cannot request a freeze frame.");
+        var illegalFrame = new FakeLink();
+        Reject<ArgumentException>(() => Discover(illegalFrame, 0x01, 0x01),
+            "Library rejects Mode 01 freeze-frame misuse even without CLI validation.");
+        Check(illegalFrame.SentPayloads.Count == 0,
+            "Invalid Mode 01 context cannot emit an ISO-TP request.");
         var twoPages = new FakeLink();
         twoPages.AddResponse(0x41, 0x00, 0x80, 0, 0, 1);
         twoPages.AddResponse(0x41, 0x20, 0x80, 0, 0, 0);
