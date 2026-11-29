@@ -46,3 +46,7 @@ The separate binary codec uses the magic CDU, version 1, opcode, reserved byte, 
 ### Support physique ESP-IDF — adaptateur de partition applicative inactive
 
 L'adaptateur Esp32OtaMedium raccorde le moteur aux fonctions ESP-IDF esp_ota_begin/write/end, à la relecture SHA-256 de la partition et à la sélection du prochain boot. Il refuse l'écriture en l'absence de secure boot actif, de rollback configuré et d'identité qualifiée. Aucun eFuse, bootloader, table de partitions ni ECU n'est modifié. Le firmware de découverte ne crée pas encore de session d'update ; l'admission USB authentifiée, les clés, le provisioning et la recette du redémarrage restent nécessaires. Documentation de référence : https://docs.espressif.com/projects/esp-idf/en/release-v4.4/esp32s3/api-reference/system/ota.html.
+
+### Clients CDU/1 natifs
+
+Les moteurs clients Kotlin, C# et C++20 vérifient les mêmes octets canoniques, la signature RSA PKCS#1 v1.5/SHA-256 (clé éditeur de confiance 2048–4096 bits), la taille, le nonce USB et l'identité matérielle avant staging. Aucun succès n'est retourné sans identité authentifiée après redémarrage. Ces moteurs exigent un adaptateur USB authentifié fourni par le client ; ils ne raccordent pas encore un périphérique physique, ne constituent pas le premier flash ROM et n'activent pas le bouton de production. Le signataire doit délivrer un manifeste lié au nonce de session, indépendamment de Firebase ; aucun secret éditeur ne doit être intégré aux clients.
