@@ -80,6 +80,7 @@ class J1979Mode09DataEvidenceExportTest {
         val independent=J1979Mode09PhysicalDataPortableReview.review(
             (json.toString()+"\n").toByteArray(Charsets.UTF_8))
         assertEquals(8,independent.infoType)
+        assertEquals(json.getJSONArray("values").length(),independent.values.size)
         assertEquals(2,independent.availabilityPages)
         assertEquals(2024L,independent.responseCanId)
         assertEquals(json.getJSONArray("values").getString(2),independent.values[2])

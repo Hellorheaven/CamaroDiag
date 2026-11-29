@@ -52,7 +52,7 @@ internal object J1979Mode09DataEvidenceExport {
             decoded.values.isEmpty() || decoded.values.size > 64)
             return null
 
-        return JSONObject()
+        val candidate = JSONObject()
             .put("schema", SCHEMA)
             .put("protocol", "SAE-J1979")
             .put("transport", "ISO-15765-4-CLASSIC-CAN")
@@ -72,5 +72,21 @@ internal object J1979Mode09DataEvidenceExport {
             .put("ecu_identity_verified", false)
             .put("permits_programming", false)
             .put("writes_executed", false)
+
+        // A successful decoder and one availability page are insufficient for
+        // export. Independently replay the complete nested physical evidence
+        // using the same strict verifier that imports PC and Linux reports.
+        return try {
+            val verification = J1979Mode09PhysicalDataPortableReview.review(
+                (candidate.toString() + "\n").toByteArray(Charsets.UTF_8))
+            if (verification.source != "ELM327_PHYSICAL_CAN_LINK" ||
+                verification.infoType != infoType ||
+                verification.requestCanId != ecu.requestId.toLong() ||
+                verification.responseCanId != ecu.responseId.toLong() ||
+                verification.availabilityPages != supportReplay.pageCount ||
+                verification.values != decoded.values) null else candidate
+        } catch (_: IllegalArgumentException) {
+            null
+        }
     }
 }

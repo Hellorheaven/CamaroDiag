@@ -55,6 +55,37 @@ internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
                 !root.GetProperty("authenticity_verified").GetBoolean(),
                 "offline replay verifies complete physical CAN evidence without hardware claims.");
         }
+        var spark=new byte[35];
+        spark[0]=0x49;spark[1]=8;spark[2]=16;
+        spark[4]=10;spark[6]=20;spark[8]=3;spark[10]=6;
+        var announced=ObdJ1979VehicleInfo.DecodeSupportedPage(
+            request,[0x49,0,0x01,0,0,0]);
+        var sparkSupport=new ObdJ1979VehicleInfoDiscovery.Discovery(
+            Array.AsReadOnly(new[]{announced}),Array.AsReadOnly(new byte[]{8}),
+            Array.AsReadOnly(new[]{
+                new ObdJ1979VehicleInfoDiscovery.Exchange(
+                    0,"0900","490001000000")}));
+        var sparkData=ObdJ1979Mode09DataCli.Decode("0908",Convert.ToHexString(spark));
+        var sparkBytes=ObdJ1979Mode09PhysicalData.Encode(
+            new ObdJ1979Mode09PhysicalData.Capture(sparkSupport,sparkData),
+            scope,500000,"SIMULATED_J2534");
+        using(var document=JsonDocument.Parse(
+            ObdJ1979Mode09PhysicalDataReview.Review(sparkBytes)))
+        {
+            var verified=document.RootElement;
+            Check(verified.GetProperty("info_type").GetInt32()==8 &&
+                verified.GetProperty("availability_pages").GetInt32()==1 &&
+                verified.GetProperty("values").GetArrayLength()==9 &&
+                verified.GetProperty("values")[2].GetString()=="catalyst-bank-1=3/6" &&
+                !verified.GetProperty("authenticity_verified").GetBoolean(),
+                "independent Windows replay validates spark IPT counters and selected ECU scope.");
+        }
+        Reject(Alter(sparkBytes,"catalyst-bank-1=3/6",
+            "catalyst-bank-1=3/5"),
+            "modified IPT denominator cannot pass raw-byte replay.");
+        Reject(Alter(sparkBytes,"\"supported_info_types\":[8]",
+            "\"supported_info_types\":[2]"),
+            "an IPT read without matching ECU support evidence must be rejected.");
         Reject(Alter(source,"\"request_hex\":\"0906\"",
             "\"request_hex\":\"0904\""),"request/response correlation is mandatory.");
         Reject(Alter(source,"\"response_hex\":\"49060101234567\"",

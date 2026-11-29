@@ -13,7 +13,7 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalReviewMode09Data = Button(J1979RecipeText("Mode09DataReview"));
     private readonly ComboBox functionalMode09DataType = new()
     {
-        Width = 132, DropDownStyle = ComboBoxStyle.DropDownList
+        Width = 200, DropDownStyle = ComboBoxStyle.DropDownList
     };
 
     /// <summary>
