@@ -1,6 +1,7 @@
 #include "j1979_mode09_physical.hpp"
 #include "j1979_can.h"
 #include "j1979_isotp.h"
+#include "j1979_socketcan_bitrate.hpp"
 #include "native_evidence_io.hpp"
 #include <array>
 #include <charconv>
@@ -104,6 +105,14 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         char consent[16]{};
         if(!fgets(consent,sizeof(consent),stdin)||std::strcmp(consent,"yes\n"))return 2;
         cancelled=0;SignalScope guard{};
+        // The caller-declared --baud is not evidence of SocketCAN bit timing.
+        // Fail closed for a different, absent, virtual, or DOWN interface,
+        // before sending a single diagnostic request.
+        if(!cd::j1979::socketcan::matches_configured_bitrate(
+            o.interface,o.baud)){
+            std::cerr<<"SocketCAN interface speed differs from --baud or cannot be verified\n";
+            return 2;
+        }
         Link link{};
         if(!j1979_isotp_open(&link.value,o.interface.c_str(),o.tx,o.rx,&cancelled)){
             std::cerr<<"Cannot open selected physical ISO-TP pair\n";return 2;
@@ -122,7 +131,9 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             const auto data=discover_and_read_data(exchange,
                 [&]{return j1979_isotp_current(&link.value);},
                 now_ms,o.budget,o.infoType);
-            if(!j1979_isotp_current(&link.value))return 2;
+            if(!j1979_isotp_current(&link.value) ||
+               !cd::j1979::socketcan::matches_configured_bitrate(
+                   o.interface,o.baud))return 2;
             const auto report=socket_data_report(data,o.tx,o.rx,o.baud,o.interface);
             const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
             if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
@@ -135,7 +146,9 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         }
         const auto pages=discover_physical(exchange,
             [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
-        if(!j1979_isotp_current(&link.value))return 2;
+        if(!j1979_isotp_current(&link.value) ||
+           !cd::j1979::socketcan::matches_configured_bitrate(
+               o.interface,o.baud))return 2;
         const auto report=socket_report(pages,o.tx,o.rx,o.baud,o.interface);
         const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
         if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){

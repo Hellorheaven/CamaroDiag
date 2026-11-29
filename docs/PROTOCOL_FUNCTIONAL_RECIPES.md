@@ -553,3 +553,9 @@ annoncé, le service et les données `49`, puis calcule le SHA-256 sur
 le fichier d'origine. Aucun lien réseau vers l'ECU n'est ouvert, et le
 résultat `CONSISTENT_OFFLINE` n'est **pas** une validation de véhicule ni
 une signature OEM. Test software-only de clôture encore à exécuter.
+
+### SAE J1979 — vérification du débit réel SocketCAN / actual link speed
+
+Le chemin Linux `--j1979-mode09-socketcan` et la lecture ciblée `--j1979-mode09-read` vérifient désormais la configuration CAN réelle via RTM_GETLINK/IFLA_CAN_BITTIMING, avant la première requête et avant le rapport JSON. Un débit déclaré qui ne correspond pas à l'interface, une interface virtuelle sans débit configuré, une interface désactivée ou une réponse noyau non exploitable sont refusés. La vitesse est une propriété de l'interface et non une preuve d'identité du véhicule. Les tests de parsing netlink sont des fixtures hors matériel et ne constituent pas une recette ECU.
+
+Linux Mode 09 SocketCAN support discovery and selected InfoType reads fail closed if the kernel does not confirm the declared 250/500 kbit/s bitrate on an UP real CAN link, both before transmission and before evidence export. This guards against a misleading `requested_baud` field; it does not authenticate the ECU or replace physical testing.
