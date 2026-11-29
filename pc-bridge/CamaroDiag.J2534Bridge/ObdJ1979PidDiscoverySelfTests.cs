@@ -6,6 +6,7 @@ internal static class ObdJ1979PidDiscoverySelfTests
     private sealed class FakeLink : IsoTpCanFdSession.ICanLink
     {
         internal readonly Queue<IsoTpCanFdSession.CanFrame> Responses = new();
+        internal Action? AfterReceive;
         internal readonly List<byte[]> SentPayloads = new();
 
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,
@@ -27,7 +28,9 @@ internal static class ObdJ1979PidDiscoverySelfTests
             token.ThrowIfCancellationRequested();
             if (Responses.Count == 0)
                 throw new TimeoutException("Mock ECU did not reply.");
-            return Task.FromResult(Responses.Dequeue());
+            var frame = Responses.Dequeue();
+            AfterReceive?.Invoke();
+            return Task.FromResult(frame);
         }
 
         public Task WaitMinimumSeparationAsync(
@@ -138,6 +141,18 @@ internal static class ObdJ1979PidDiscoverySelfTests
         Reject<InvalidDataException>(() => Discover(malformed),
             "Unexpected support base rejected.");
 
+        using var cancelledDuringRead = new CancellationTokenSource();
+        var callbackLink = new FakeLink();
+        callbackLink.AddResponse(0x41, 0x00, 0x80, 0, 0, 0);
+        callbackLink.AfterReceive = cancelledDuringRead.Cancel;
+        Reject<OperationCanceledException>(() =>
+            ObdJ1979PidDiscovery.DiscoverAsync(callbackLink,
+                new(0x7E0, 0x7E8, 8, false), 1, 0,
+                TimeSpan.FromSeconds(2), cancelledDuringRead.Token)
+                .GetAwaiter().GetResult(),
+            "Cancellation during ECU receive must suppress publication of PID support.");
+        Check(callbackLink.SentPayloads.Count == 1,
+            "Cancellation after RX prevents any next-page transmission.");
         using var stop = new CancellationTokenSource();
         stop.Cancel();
         var noSend = new FakeLink();

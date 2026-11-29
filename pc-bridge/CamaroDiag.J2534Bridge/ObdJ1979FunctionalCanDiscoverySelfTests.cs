@@ -5,6 +5,7 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
     private sealed class FakeCan : IsoTpCanFdSession.ICanLink
     {
         internal readonly Queue<IsoTpCanFdSession.CanFrame> Incoming = new();
+        internal Action? AfterReceive;
         internal readonly List<IsoTpCanFdSession.CanFrame> Outgoing = [];
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,
             CancellationToken token)
@@ -18,7 +19,9 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
         {
             token.ThrowIfCancellationRequested();
             if (Incoming.Count == 0) throw new TimeoutException("No mock ECU.");
-            return Task.FromResult(Incoming.Dequeue());
+            var frame = Incoming.Dequeue();
+            AfterReceive?.Invoke();
+            return Task.FromResult(frame);
         }
         public Task WaitMinimumSeparationAsync(
             TimeSpan minimum, CancellationToken token) => Task.CompletedTask;
@@ -91,6 +94,20 @@ internal static class ObdJ1979FunctionalCanDiscoverySelfTests
             silent, TimeSpan.FromSeconds(1), CancellationToken.None)
             .GetAwaiter().GetResult().Count == 0,
             "Silent bus produces no invented ECU.");
+        using var cancelledOnRx = new CancellationTokenSource();
+        var interrupted = new FakeCan();
+        interrupted.Incoming.Enqueue(sample);
+        interrupted.AfterReceive = cancelledOnRx.Cancel;
+        var stoppedDuringRx = false;
+        try
+        {
+            _ = ObdJ1979FunctionalCanDiscovery.DiscoverAsync(
+                interrupted, TimeSpan.FromSeconds(1), cancelledOnRx.Token)
+                .GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) { stoppedDuringRx = true; }
+        Check(stoppedDuringRx && interrupted.Outgoing.Count == 1,
+            "Cancellation during RX suppresses the discovered ECU result.");
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var stopped = new FakeCan();
