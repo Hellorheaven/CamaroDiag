@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: connector-prototype-firmware-${{ github.ref }}
@@ -83,6 +83,21 @@ jobs:
           path: dist/
           retention-days: 90
           if-no-files-found: error
+  publish-bench-prerelease:
+    # A publication permission failure must not obscure the compilation and
+    # retained GitHub Actions artifact. Do not substitute another storage service.
+    needs: build-bench-firmware
+    if: github.event_name == 'push' && github.ref == 'refs/heads/chore/unified-ci'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench
+          path: dist
+      - name: Verify retained artifact checksums before publication
+        run: cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt
       - name: Publish clearly labeled prototype pre-release
         if: github.event_name == 'push' && github.ref == 'refs/heads/chore/unified-ci'
         shell: bash
