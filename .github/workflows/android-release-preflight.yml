@@ -49,6 +49,8 @@ jobs:
           node --check functions/license-status.js
           node --check functions/entitlement-policy.js
           node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
+      - name: Run targeted Debug catalogue and owner menu regressions
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --stacktrace --warning-mode=fail
       - name: Validate Android unit tests, lint and Debug APK
         run: ./gradlew testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
       - name: Retain validated Android Debug APK for the active PR

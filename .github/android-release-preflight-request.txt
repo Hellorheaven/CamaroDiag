@@ -1,8 +1,6 @@
 scope: android-apk-only
-release: v2.0.47
-versionCode: 64
+release: v2.0.48
+versionCode: 65
 protocol-closure: pending
 pull-request: 117
-previous-debug-run: 46299745072
-correction: 6411f34c838d2948b31d3a9c260a45fbccddc098
-reason: Android API 29/30 exact integer conversion lint blocker; owner-authorized intermediate APK validation
+reason: Validate Android Debug catalogue and About owner menu changes; produce a downloadable Debug artifact only; no Release publication authorization until remaining functional corrections are complete.
