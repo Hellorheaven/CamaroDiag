@@ -14,3 +14,6 @@ previous-run: 46294556468
 
 retry: 5; correct Kotlin VIN matcher import, Long CAN masks, cross-module nullable DTC snapshot, portable Mode06 continuation and data-only campaign inventory regression
 previous-run: 46295435295
+
+retry: 6; fix J1979 maintenance verification test JSON object typing, preserving assertions (2552795ae05690d76613e861689401d390f8b2a0)
+previous-run: 46295916196
