@@ -1303,8 +1303,8 @@
     <string name="functional_clear_uncertain">Mode 04 campaign interrupted or failed. Reset state may be uncertain; do not repeat automatically.</string>
     <string name="functional_legacy_pwm_candidates">Candidate: older Ford Mustang (1996–2004, verify engine and market). The 2023 Mach-E is not a PWM candidate.</string>
     <string name="functional_legacy_vpw_candidates">Candidate: fourth-generation Camaro, for example a 1998 Z28; verify the actual ECU protocol.</string>
-    <string name="functional_legacy_iso9141_candidates">Candidate: early-2000s Toyota or Honda gasoline vehicle with confirmed ISO 9141-2 OBD support.</string>
-    <string name="functional_legacy_kwp_candidates">Candidate: early-2000s European gasoline vehicle with confirmed ISO 14230-4 emissions diagnostics. K-Line alone does not prove J1979 support.</string>
+    <string name="functional_legacy_iso9141_candidates">Candidate: Toyota or Honda gasoline vehicle from the early 2000s with confirmed OBD support for ISO 9141, part 2.</string>
+    <string name="functional_legacy_kwp_candidates">Candidate: European gasoline vehicle from the early 2000s with confirmed emissions diagnostics under ISO 14230, part 4. K-Line alone does not prove J1979 support.</string>
     <string name="functional_legacy_route_required">Connect a compatible ELM adapter on the selected legacy protocol. No automatic protocol switching. Read-only; anonymous identity fragments are not a verified ECU VIN.</string>
     <string name="functional_legacy_mutation_scope">Functional vehicle-wide request: even silent ECUs may be affected. Selecting response sources does not limit transmission scope. Follow the manufacturer procedure and export the original complete scan first.</string>
     <string name="functional_legacy_mutation_confirm">Confirm one functional vehicle-wide request on VIN %1$s, documented response sources %2$s? Other ECUs may also be affected.</string>
