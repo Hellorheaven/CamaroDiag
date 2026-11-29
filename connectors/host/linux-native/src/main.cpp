@@ -3340,6 +3340,10 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-pids --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --j1979-mode 1 --output-json NEW.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-elm-pids --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --j1979-mode 2 --freeze-frame 7 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
         "  camarodiag-native --verify-j1979-pids-report SOURCE.json NEW_REVIEW.json\n"
+        "  camarodiag-native --j1979-mode09-campaign --interface can0 --tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 --output-json NEW.json --confirm-physical-channel\n"
+        "  camarodiag-native --j1979-mode09-elm-campaign --port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 --timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json --confirm-physical-channel\n"
+        "  camarodiag-native --verify-j1979-mode09-campaign SOURCE.json REVIEW.json\n"
+        "  camarodiag-native --extract-j1979-mode09-campaign-type SOURCE.json 06 NEW.json\n"
         "  camarodiag-native --verify-j1979-mode09-report MODE09-CAN.json REVIEW.json\n"
         "  camarodiag-native --inspect-j1979-mode09-data 0902 4902013147314641315258585230313233343536 mode09-data.json\n"
         "  camarodiag-native --verify-j1979-mode09-data-report PHYSICAL.json NEW_REVIEW.json\n"
@@ -4343,6 +4347,9 @@ static int mode06_tests_cli(int argc,char** argv){
 }
 int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-socketcan"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"--j1979-mode09-campaign")||!strcmp(argv[1],"--j1979-mode09-elm-campaign")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-campaign"))return cd::j1979::mode09::verify_data_campaign_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--extract-j1979-mode09-campaign-type"))return cd::j1979::mode09::extract_data_campaign_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-read"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--j1979-mode06-discover")||!strcmp(argv[1],"--j1979-mode06-elm-discover")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--j1979-mode06-campaign")||!strcmp(argv[1],"--j1979-mode06-elm-campaign")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);

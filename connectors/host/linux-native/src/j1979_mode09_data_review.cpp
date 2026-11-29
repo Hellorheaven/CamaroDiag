@@ -5,6 +5,7 @@
 #include "native_json.hpp"
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -125,6 +126,125 @@ std::string physical_data_review_report(const DataReview& data){
         {"permits_programming",Value{false}}
     }};
     return cd::json::serialize(review,64u*1024u)+"\n";
+}
+namespace {
+struct CampaignReview {
+    Value root,availability;
+    std::vector<DataRecord> data;
+};
+CampaignReview parse_campaign(std::string_view input){
+    require(input.size()>=2&&input.size()<=64u*1024u,"Mode 09 campaign size");
+    CampaignReview result{};
+    result.root=cd::json::parse(input,64u*1024u);
+    const auto& root=result.root;
+    require(root.at("schema").string()=="camarodiag-j1979-mode09-campaign-can-v1"&&
+        root.at("result").string()=="OBSERVED_IMPLEMENTED_INFO_TYPES","Mode 09 campaign schema");
+    auto support=root.object();
+    for(auto key:{"observed_count","observations","unimplemented_info_types"})support.erase(key);
+    support["schema"]=text("camarodiag-j1979-mode09-availability-can-v1");
+    support["result"]=text("OBSERVED_SUPPORT_PAGES");
+    result.availability=Value{std::move(support)};
+    Review inventory{};
+    require(replay_can_report(cd::json::serialize(result.availability,64u*1024u),inventory),
+        "Invalid Mode 09 campaign availability");
+    const auto& rows=root.at("observations").array();
+    const auto& unimplemented=root.at("unimplemented_info_types").array();
+    require(rows.size()<=8&&root.at("observed_count").unsigned_integer()==rows.size(),
+        "Mode 09 campaign count invalid");
+    std::size_t index=0,unknown=0;
+    for(auto type:inventory.supported){
+        if(type%32==0)continue;
+        if(!implemented_data_type(type)){
+            require(unknown<unimplemented.size()&&unimplemented[unknown++].unsigned_integer()==type,
+                "Missing or reordered unimplemented Mode 09 type");
+            continue;
+        }
+        require(index<rows.size(),"Missing implemented Mode 09 type");
+        const auto& row=rows[index++];
+        cd::json::fields(row,{"info_type","request_hex","response_hex","values"});
+        const auto& tx=row.at("request_hex").string();
+        const auto& rx=row.at("response_hex").string();
+        DataRecord record{};
+        require(row.at("info_type").unsigned_integer()==type&&decode_data(tx,rx,record)&&
+            record.info_type==type&&record.request_hex==tx&&record.response_hex==rx,
+            "Mode 09 campaign raw response or order invalid");
+        const auto& values=row.at("values").array();
+        require(values.size()==record.values.size(),"Mode 09 campaign values count");
+        for(std::size_t i=0;i<values.size();++i)
+            require(values[i].string()==record.values[i],"Mode 09 campaign value differs");
+        result.data.push_back(std::move(record));
+    }
+    require(index==rows.size()&&unknown==unimplemented.size(),"Extra Mode 09 campaign type");
+    return result;
+}
+std::string_view view(const cd::evidenceio::Snapshot& source){
+    return {reinterpret_cast<const char*>(source.bytes.get()),source.length};
+}
+}
+bool replay_data_campaign(std::string_view input,std::string& proof) noexcept{
+    proof.clear();
+    try{
+        const auto review=parse_campaign(input);
+        char digest[65]{};
+        require(cd::evidenceio::sha256({reinterpret_cast<const unsigned char*>(input.data()),input.size()},digest),
+            "Mode 09 campaign digest failed");
+        Value::Array observed;
+        for(const auto& row:review.data)observed.push_back(number(row.info_type));
+        const auto& root=review.root;
+        proof=cd::json::serialize(Value{Value::Object{
+            {"schema",text("camarodiag-j1979-mode09-campaign-review-v1")},{"result",text("CONSISTENT_OFFLINE")},
+            {"source_sha256",text(digest)},{"ecu_tx_can_id",root.at("ecu_tx_can_id")},{"ecu_rx_can_id",root.at("ecu_rx_can_id")},
+            {"page_count",root.at("page_count")},{"observed_info_types",Value{std::move(observed)}},
+            {"unimplemented_info_types",root.at("unimplemented_info_types")},{"physical_vehicle_verified",Value{false}},
+            {"ecu_identity_verified",Value{false}},{"authenticity_verified",Value{false}},{"permits_programming",Value{false}}
+        }},64u*1024u-1)+"\n";
+        return true;
+    }catch(...){proof.clear();return false;}
+}
+std::string extract_data_campaign(std::string_view input,std::uint8_t type){
+    const auto review=parse_campaign(input);
+    const auto found=std::find_if(review.data.begin(),review.data.end(),[&](const auto& row){return row.info_type==type;});
+    require(found!=review.data.end(),"Selected InfoType absent from complete campaign");
+    const auto& support=review.availability;
+    const auto value=cd::json::parse(data_report(*found));
+    Value::Object root;
+    for(auto key:{"protocol","transport","source","adapter","requested_baud","ecu_tx_can_id","ecu_rx_can_id",
+        "vin_observed","physical_vehicle_verified","ecu_identity_verified","permits_programming","writes_executed"})
+        root.emplace(key,support.at(key));
+    root["schema"]=text("camarodiag-j1979-mode09-read-can-v1");root["result"]=text("OBSERVED_INFO_TYPE");
+    root["info_type"]=number(type);root["availability"]=support;
+    for(auto key:{"request_hex","response_hex","values"})root.emplace(key,value.at(key));
+    const auto report=cd::json::serialize(Value{std::move(root)},64u*1024u-1)+"\n";
+    DataReview proof{};
+    require(replay_physical_data(report,proof),"Extracted Mode 09 report failed replay");
+    return report;
+}
+int verify_data_campaign_cli(int argc,char** argv) noexcept{
+    if(argc!=4||!argv||!argv[1]||!argv[2]||!argv[3]||
+        std::string_view(argv[1])!="--verify-j1979-mode09-campaign")return 2;
+    cd::evidenceio::Snapshot original{},again{};
+    std::string proof;
+    if(!cd::evidenceio::read_snapshot(argv[2],64u*1024u,original)||
+        !replay_data_campaign(view(original),proof)||
+        !cd::evidenceio::read_snapshot(argv[2],64u*1024u,again)||
+        !cd::evidenceio::same_snapshot(original,again))return 2;
+    return cd::evidenceio::create_new(argv[3],{reinterpret_cast<const unsigned char*>(proof.data()),proof.size()})?0:2;
+}
+int extract_data_campaign_cli(int argc,char** argv) noexcept{
+    if(argc!=5||!argv||!argv[1]||!argv[2]||!argv[3]||!argv[4]||
+        std::string_view(argv[1])!="--extract-j1979-mode09-campaign-type")return 2;
+    try{
+        std::string_view raw(argv[3]);unsigned type{};
+        const auto [end,error]=std::from_chars(raw.data(),raw.data()+raw.size(),type,16);
+        require(raw.size()==2&&end==raw.data()+raw.size()&&error==std::errc{}&&implemented_data_type(type),
+            "Expected implemented Mode 09 InfoType");
+        cd::evidenceio::Snapshot original{},again{};
+        require(cd::evidenceio::read_snapshot(argv[2],64u*1024u,original),"Invalid source");
+        const auto report=extract_data_campaign(view(original),static_cast<std::uint8_t>(type));
+        require(cd::evidenceio::read_snapshot(argv[2],64u*1024u,again)&&
+            cd::evidenceio::same_snapshot(original,again),"Campaign source changed");
+        return cd::evidenceio::create_new(argv[4],{reinterpret_cast<const unsigned char*>(report.data()),report.size()})?0:2;
+    }catch(...){return 2;}
 }
 int verify_physical_data_cli(int argc,char** argv) noexcept{
     if(argc!=4||!argv||!argv[1]||!argv[2]||!argv[3]||

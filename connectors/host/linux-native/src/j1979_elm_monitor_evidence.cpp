@@ -75,6 +75,10 @@ std::vector<Pair> expected(const Scope& scope,std::string_view report){
         cd::j1979::mode09::Review r{};
         need(cd::j1979::mode09::replay_can_report(report,r),"Invalid Mode 09 inventory report");
         pages=&root.at("exchanges").array();
+    }else if(schema=="camarodiag-j1979-mode09-campaign-can-v1"){
+        std::string proof;
+        need(cd::j1979::mode09::replay_data_campaign(report,proof),"Invalid Mode 09 campaign report");
+        pages=&root.at("exchanges").array();campaign=true;
     }else if(schema=="camarodiag-j1979-mode09-read-can-v1"){
         cd::j1979::mode09::DataReview r{};
         need(cd::j1979::mode09::replay_physical_data(report,r),"Invalid Mode 09 data report");

@@ -20,67 +20,69 @@ cd::json::Value text(std::string_view value){
     return cd::json::Value{std::string(value)};
 }
 }
-DataCapture discover_and_read_data(Exchange exchange,
-    std::function<bool()> current,
-    std::function<std::uint64_t()> clock,
-    unsigned budget_ms,std::uint8_t info_type) {
-    require(exchange&&current&&clock&&budget_ms>=100&&budget_ms<=30000&&
-        (info_type==2||info_type==4||info_type==6||info_type==8||
-         info_type==10||info_type==11||info_type==13||info_type==15),
-        "Selected read-only Mode 09 data type, callbacks and budget required");
+namespace {
+std::string hex(std::span<const std::uint8_t> bytes){
+    constexpr char alphabet[]="0123456789ABCDEF";
+    std::string out;out.reserve(bytes.size()*2);
+    for(auto b:bytes){out+=alphabet[b>>4];out+=alphabet[b&15];}
+    return out;
+}
+DataCampaign acquire(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t selected){
+    require(exchange&&current&&clock&&budget>=100&&budget<=30000&&
+        (!selected||implemented_data_type(selected)),"Mode 09 data campaign scope");
     const auto start=clock();
     require(start!=0,"Physical ECU clock unavailable");
-    // The support-page scan and the subsequent data read share one hard
-    // deadline. Restarting the monotonic budget during nested discovery
-    // could otherwise allow a physical transmission after the caller's
-    // already consumed time window.
-    bool firstClock=true;
     auto previous=start;
-    auto anchoredClock=[&]() -> std::uint64_t {
-        if(firstClock){
-            firstClock=false;
-            return start;
-        }
+    bool first=true;
+    auto anchored=[&]()->std::uint64_t{
+        if(first){first=false;return start;}
         const auto now=clock();
-        if(now<previous)throw std::runtime_error("Mode 09 discovery clock regressed");
+        if(now<previous)throw std::runtime_error("Mode 09 campaign clock regressed");
         previous=now;return now;
     };
-    DataCapture result{};
-    result.availability=discover_physical(exchange,current,anchoredClock,budget_ms);
-    require(current(),"Mode 09 ECU context was cancelled after discovery");
-    if(std::find(result.availability.supported.begin(),
-        result.availability.supported.end(),info_type)==
-        result.availability.supported.end())
-        throw std::invalid_argument("Selected Mode 09 data type not advertised by ECU");
-
-    const auto before=clock();
-    if(before<previous||before<start||before-start>=budget_ms)
-        throw std::runtime_error("Mode 09 data budget exhausted after discovery");
-    const std::array<std::uint8_t,2> request{9,info_type};
-    std::vector<std::uint8_t> response;
-    const auto remaining=budget_ms-static_cast<unsigned>(before-start);
-    const auto limit=std::min(2500u,remaining);
-    const auto rc=exchange(request,response,limit);
-    require(current(),"Mode 09 ECU context revoked during data read");
-    const auto after=clock();
-    if(after<before||after-start>=budget_ms||after-before>=limit)
-        throw std::runtime_error("Late or regressed Mode 09 data response");
-    if(rc!=0)throw std::runtime_error(
-        rc==1?"Mode 09 data ECU timeout":"Mode 09 data transport error");
-    // Reject an oversized transport allocation before converting it into
-    // hexadecimal. Otherwise a malicious or malfunctioning link can double
-    // a huge reply in memory before the decoder applies its 1030-byte cap.
-    if(response.size()<3||response.size()>1030)
-        throw std::runtime_error("Mode 09 ECU application response exceeds bound");
-    constexpr char alphabet[]="0123456789ABCDEF";
-    auto hex=[&](std::span<const std::uint8_t> bytes){
-        std::string out;out.reserve(bytes.size()*2);
-        for(auto b:bytes){out+=alphabet[b>>4];out+=alphabet[b&15];}
-        return out;
-    };
-    if(!decode_data(hex(request),hex(response),result.data))
-        throw std::runtime_error("Mode 09 reply is not correlated to the selected InfoType");
+    DataCampaign result{};
+    result.availability=discover_physical(exchange,current,anchored,budget);
+    std::vector<std::uint8_t> targets;
+    if(selected){
+        require(std::find(result.availability.supported.begin(),result.availability.supported.end(),selected)
+            !=result.availability.supported.end(),"Selected InfoType not advertised");
+        targets.push_back(selected);
+    }else for(auto type:result.availability.supported)
+        if(implemented_data_type(type))targets.push_back(type);
+    for(auto type:targets){
+        require(current(),"Mode 09 context revoked");
+        const auto before=anchored();
+        if(before-start>=budget)throw std::runtime_error("Mode 09 campaign budget exhausted");
+        const auto limit=std::min(2500u,budget-static_cast<unsigned>(before-start));
+        const std::array<std::uint8_t,2> request{9,type};
+        std::vector<std::uint8_t> response;
+        const auto rc=exchange(request,response,limit);
+        require(current(),"Mode 09 context revoked during data read");
+        const auto after=anchored();
+        if(after-start>=budget||after-before>=limit)
+            throw std::runtime_error("Late Mode 09 data response");
+        if(rc!=0)throw std::runtime_error(rc==1?"Mode 09 ECU timeout":"Mode 09 transport error");
+        if(response.size()<3||response.size()>1030)
+            throw std::runtime_error("Mode 09 application response exceeds bound");
+        DataRecord record{};
+        if(!decode_data(hex(request),hex(response),record)||record.info_type!=type)
+            throw std::runtime_error("Mode 09 response differs from selected InfoType");
+        result.observations.push_back(std::move(record));
+    }
+    require(current(),"Mode 09 context revoked before publication");
     return result;
+}
+}
+DataCapture discover_and_read_data(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget,std::uint8_t type){
+    require(implemented_data_type(type),"Unsupported selected Mode 09 InfoType");
+    auto campaign=acquire(std::move(exchange),std::move(current),std::move(clock),budget,type);
+    return {std::move(campaign.availability),std::move(campaign.observations.front())};
+}
+DataCampaign discover_and_read_all_data(Exchange exchange,std::function<bool()> current,
+    std::function<std::uint64_t()> clock,unsigned budget){
+    return acquire(std::move(exchange),std::move(current),std::move(clock),budget,0);
 }
 static std::string physical_data_report(const DataCapture& capture,
     const std::string& availability){
@@ -118,6 +120,36 @@ static std::string physical_data_report(const DataCapture& capture,
 std::string socket_data_report(const DataCapture& capture,
     std::uint32_t tx,std::uint32_t rx,unsigned baud,std::string_view interface){
     return physical_data_report(capture,socket_report(capture.availability,tx,rx,baud,interface));
+}
+namespace {
+std::string encode_campaign(const DataCampaign& campaign,std::string availability){
+    using V=cd::json::Value;
+    auto root=cd::json::parse(availability,64u*1024u).object();
+    V::Array rows,unimplemented;
+    std::size_t index=0;
+    for(auto type:campaign.availability.supported){
+        if(type%32==0)continue;
+        if(!implemented_data_type(type)){unimplemented.push_back(integer(type));continue;}
+        require(index<campaign.observations.size()&&campaign.observations[index].info_type==type,
+            "Missing or reordered implemented Mode 09 InfoType");
+        const auto decoded=cd::json::parse(data_report(campaign.observations[index++]),64u*1024u);
+        rows.emplace_back(V{V::Object{{"info_type",integer(type)},{"request_hex",decoded.at("request_hex")},
+            {"response_hex",decoded.at("response_hex")},{"values",decoded.at("values")}}});
+    }
+    require(index==campaign.observations.size(),"Extra Mode 09 InfoType");
+    root["schema"]=text("camarodiag-j1979-mode09-campaign-can-v1");
+    root["result"]=text("OBSERVED_IMPLEMENTED_INFO_TYPES");
+    root["observed_count"]=integer(rows.size());
+    root["observations"]=V{std::move(rows)};
+    root["unimplemented_info_types"]=V{std::move(unimplemented)};
+    return cd::json::serialize(V{std::move(root)},64u*1024u-1)+"\n";
+}
+}
+std::string socket_data_campaign_report(const DataCampaign& campaign,std::uint32_t tx,std::uint32_t rx,unsigned baud,std::string_view interface){
+    return encode_campaign(campaign,socket_report(campaign.availability,tx,rx,baud,interface));
+}
+std::string elm_data_campaign_report(const DataCampaign& campaign,std::uint32_t tx,std::uint32_t rx,unsigned profile){
+    return encode_campaign(campaign,elm_report(campaign.availability,tx,rx,profile));
 }
 std::string elm_data_report(const DataCapture& capture,
     std::uint32_t tx,std::uint32_t rx,unsigned profile){

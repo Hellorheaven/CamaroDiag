@@ -99,9 +99,6 @@ int main(){
         else{tick=1500;response={0x49,6,1,1,0x23,0x45,0x67};}
         return 0;
     };
-    try{(void)discover_and_read_data(exchangeDeadline,current,clock,10000,6);}
-    catch(const std::runtime_error&){failed=true;}
-    assert(failed&&sends==2);
     return 0;
     };
     try{(void)discover_and_read_data(late,current,clock,1000,6);}
@@ -152,4 +149,28 @@ int main(){
         if(req[1]==0){response={0x49,0,4,0,0,0};tick+=1;}
         else{response={0x49,6,1,1,0x23,0x45,0x67};tick+=limit;}
         return 0;
+    };
+    try{(void)discover_and_read_data(exchangeDeadline,current,clock,10000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    sends=0;tick=100;active=true;
+    auto campaignExchange=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;tick+=10;
+        if(req[1]==0)response={0x49,0,0xC4,0,0,0}; // 01 (not implemented), 02, 06
+        else if(req[1]==2){
+            const std::string vin="1G1FA1RXXR0123456";
+            response={0x49,2,1};response.insert(response.end(),vin.begin(),vin.end());
+        }else if(req[1]==6)response={0x49,6,1,1,0x23,0x45,0x67};
+        else assert(false);
+        return 0;
+    };
+    const auto campaign=discover_and_read_all_data(campaignExchange,current,clock,1000);
+    assert(sends==3&&campaign.observations.size()==2&&campaign.observations[0].info_type==2&&campaign.observations[1].info_type==6);
+    const auto campaignReport=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
+    assert(campaignReport.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    auto partial=campaign;partial.observations.pop_back();failed=false;
+    try{(void)socket_data_campaign_report(partial,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    return 0;
 }

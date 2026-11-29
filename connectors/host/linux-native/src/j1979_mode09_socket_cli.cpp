@@ -57,7 +57,7 @@ struct Options{
     std::uint32_t tx{},rx{};
     unsigned baud{},budget{},profile{},serial_baud{},pidMode{},freezeFrame{};
     std::uint8_t infoType{},mid{};
-    bool approved{},readData{},readMonitor{},inventoryMonitor{},campaignMonitor{},elm{};
+    bool approved{},readData{},readMonitor{},inventoryMonitor{},campaignMonitor{},campaignData{},elm{};
 };
 bool number(std::string_view text,std::uint32_t& out,int base){
     if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
@@ -75,6 +75,7 @@ bool parse(int argc,char** argv,Options& o){
        command!="--j1979-pids" && command!="--j1979-elm-pids" &&
        command!="--j1979-mode09-socketcan" &&
        command!="--j1979-mode09-read" &&
+       command!="--j1979-mode09-campaign" && command!="--j1979-mode09-elm-campaign" &&
        command!="--j1979-mode06-read" &&
        command!="--j1979-mode06-discover" &&
        command!="--j1979-mode06-campaign" &&
@@ -86,8 +87,9 @@ bool parse(int argc,char** argv,Options& o){
     const bool pid=command=="--j1979-pids"||command=="--j1979-elm-pids";
     const bool controls=command=="--j1979-mode08-discover"||command=="--j1979-mode08-elm-discover";
     if(controls)o.pidMode=8;
-    o.elm=command=="--j1979-mode08-elm-discover"||command=="--j1979-elm-pids"||command=="--j1979-mode06-elm-campaign"||command=="--j1979-mode06-elm-read"||command=="--j1979-mode06-elm-discover"||
+    o.elm=command=="--j1979-mode09-elm-campaign"||command=="--j1979-mode08-elm-discover"||command=="--j1979-elm-pids"||command=="--j1979-mode06-elm-campaign"||command=="--j1979-mode06-elm-read"||command=="--j1979-mode06-elm-discover"||
         command=="--j1979-mode09-elm-discover"||command=="--j1979-mode09-elm-read";
+    o.campaignData=command=="--j1979-mode09-campaign"||command=="--j1979-mode09-elm-campaign";
     o.readData=command=="--j1979-mode09-read"||command=="--j1979-mode09-elm-read";
     o.readMonitor=command=="--j1979-mode06-read"||command=="--j1979-mode06-elm-read";
     o.inventoryMonitor=command=="--j1979-mode06-discover"||command=="--j1979-mode06-elm-discover";
@@ -161,6 +163,8 @@ void validate_report(const Options& o,std::string_view report){
     }else if(o.inventoryMonitor){
         std::string proof;
         valid=cd::j1979::mode06::replay_inventory_report(report,proof);
+    }else if(o.campaignData){
+        std::string proof;valid=replay_data_campaign(report,proof);
     }else if(o.readData){
         DataReview proof{};
         valid=replay_physical_data(report,proof);
@@ -204,6 +208,9 @@ int read_elm(const Options& o,cd::evidenceio::ReservedOutput& output,
     }else if(o.inventoryMonitor){
         const auto capture=cd::j1979::mode06::discover_physical(exchange,active,now_ms,o.budget);
         report=cd::j1979::mode06::elm_inventory_report(capture,o.tx,o.rx,o.profile);
+    }else if(o.campaignData){
+        const auto capture=discover_and_read_all_data(exchange,active,now_ms,o.budget);
+        report=elm_data_campaign_report(capture,o.tx,o.rx,o.profile);
     }else if(o.readData){
         const auto capture=discover_and_read_data(exchange,active,now_ms,o.budget,o.infoType);
         report=elm_data_report(capture,o.tx,o.rx,o.profile);
@@ -234,11 +241,11 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             std::cerr<<"Mode 08 read-only support: --j1979-mode08-discover OR --j1979-mode08-elm-discover (no mode/frame flags).\n"
                 "PID support: --j1979-pids (SocketCAN) OR --j1979-elm-pids (serial ELM) "
                 "--j1979-mode 1|2 [--freeze-frame 0..255 (required for Mode 2)] with the corresponding transport options below.\n"
-                "Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode06-read OR --j1979-mode06-discover OR --j1979-mode06-campaign "
+                "Usage: --j1979-mode09-socketcan OR --j1979-mode09-read OR --j1979-mode09-campaign OR --j1979-mode06-read OR --j1979-mode06-discover OR --j1979-mode06-campaign "
                 "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
                 "--timeout-ms 10000 --output-json NEW.json "
                 "[--info-type 02|04|06|08|0A|0B|0D|0F | --mid 21] --confirm-physical-channel\n"
-                "ELM: --j1979-mode06-elm-read OR --j1979-mode06-elm-discover OR --j1979-mode06-elm-campaign OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read "
+                "ELM: --j1979-mode06-elm-read OR --j1979-mode06-elm-discover OR --j1979-mode06-elm-campaign OR --j1979-mode09-elm-discover OR --j1979-mode09-elm-read OR --j1979-mode09-elm-campaign "
                 "--port /dev/ttyUSB0 --serial-baud 38400 --profile 6 --tx 7E0 --rx 7E8 "
                 "--timeout-ms 10000 --output-json NEW.json --trace-output TRACE.json [--mid 21 | --info-type 02] --confirm-physical-channel\n";return 2;
         }
@@ -336,6 +343,17 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
             validate_report(o,report);
             if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
             std::cout<<"Mode 06 inventory saved; no monitor verdict.\n";return 0;
+        }
+        if(o.campaignData){
+            const auto data=discover_and_read_all_data(exchange,
+                [&]{return !cancelled&&output.empty()&&j1979_isotp_current(&link.value);},now_ms,o.budget);
+            if(!j1979_isotp_current(&link.value)||!cd::j1979::socketcan::matches_configured_bitrate(o.interface,o.baud))return 2;
+            const auto report=socket_data_campaign_report(data,o.tx,o.rx,o.baud,o.interface);
+            j1979_isotp_close(&link.value);
+            validate_report(o,report);
+            if(cancelled||!output.persist(bytes(report))||!output.preserved(bytes(report))||!output.finish()||cancelled)return 2;
+            std::cout<<"Implemented Mode 09 InfoTypes observed: "<<data.observations.size()<<". Unknown types remain explicitly listed.\n";
+            return 0;
         }
         if(o.readData){
             const auto data=discover_and_read_data(exchange,

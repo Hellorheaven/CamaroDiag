@@ -79,6 +79,25 @@ int main(){
         "\"request_hex\":\"0906\",\"request_hex\":\"0906\""));
     reject(mutate(evidence,"\"ecu_rx_can_id\":2024",
         "\"ecu_rx_can_id\":2025"));
+    Page campaignPage{};assert(decode("0900","4900C4000000",campaignPage));
+    Capture campaignInventory{{campaignPage},{1,2,6}};
+    DataRecord vin{};
+    assert(decode_data("0902","4902013147314641315258585230313233343536",vin));
+    DataCampaign campaign{campaignInventory,{vin,data}};
+    const auto campaignJson=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
+    std::string campaignProof;
+    assert(replay_data_campaign(campaignJson,campaignProof));
+    assert(campaignProof.find("\"observed_info_types\":[2,6]")!=std::string::npos);
+    assert(campaignProof.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    const auto selected=extract_data_campaign(campaignJson,6);
+    assert(replay_physical_data(selected,review)&&review.info_type==6);
+    const auto altered=mutate(campaignJson,"\"observed_count\":2","\"observed_count\":1");
+    assert(!replay_data_campaign(altered,campaignProof)&&campaignProof.empty());
+    assert(!replay_data_campaign(mutate(campaignJson,"\"unimplemented_info_types\":[1]","\"unimplemented_info_types\":[]"),campaignProof));
+    bool rejected=false;
+    try{(void)extract_data_campaign(mutate(campaignJson,"1G1FA1RXXR0123456","2G1FA1RXXR0123456"),6);}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
     char folder[]="/tmp/camarodiag-mode09-physical-review-XXXXXX";
     assert(mkdtemp(folder)!=nullptr);
     const auto source=(std::filesystem::path(folder)/"physical.json").string();

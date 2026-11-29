@@ -196,11 +196,13 @@ const std::vector<Operation>& operations(){
         op("can-mode06-discover","CAN — Moniteurs disponibles","Inventaire des MID annoncés par un ECU choisi.","--j1979-mode06-discover",socket_monitor_fields(""),physical),
         op("can-mode06-read","CAN — Moniteur Mode 06","Lecture du MID annoncé sur un ECU choisi ; aucun verdict de moniteur ni validation du véhicule.","--j1979-mode06-read",socket_monitor_fields("mid"),physical),
         op("can-mode09-discover","CAN — Informations véhicule disponibles","Inventaire des InfoTypes annoncés par un ECU choisi.","--j1979-mode09-socketcan",socket_monitor_fields(""),physical),
+        op("can-mode09-campaign","CAN — Informations véhicule annoncées","Lit les InfoTypes implémentés et signale ceux restant non interprétés.","--j1979-mode09-campaign",socket_monitor_fields(""),physical),
         op("can-mode09-read","CAN — Informations véhicule","Lecture d’un InfoType annoncé sur un ECU choisi ; identité du véhicule non attestée.","--j1979-mode09-read",socket_monitor_fields("info-type"),physical),
         op("elm-mode06-campaign","ELM CAN — Tous les moniteurs annoncés","Lit les MID annoncés avec conservation des échanges bruts.","--j1979-mode06-elm-campaign",socket_monitor_fields("",true),physical),
         op("elm-mode06-discover","ELM CAN — Moniteurs disponibles","Inventaire des MID annoncés sur le profil CAN choisi.","--j1979-mode06-elm-discover",socket_monitor_fields("",true),physical),
         op("elm-mode06-read","ELM CAN — Moniteur Mode 06","Lecture du MID annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode06-elm-read",socket_monitor_fields("mid",true),physical),
         op("elm-mode09-discover","ELM CAN — Informations véhicule disponibles","Inventaire sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-discover",socket_monitor_fields("",true),physical),
+        op("elm-mode09-campaign","ELM CAN — Informations véhicule annoncées","Lit les InfoTypes implémentés avec trace ELM.","--j1979-mode09-elm-campaign",socket_monitor_fields("",true),physical),
         op("elm-mode09-read","ELM CAN — Informations véhicule","Lecture d’un InfoType annoncé sur le profil CAN et l’ECU choisis.","--j1979-mode09-elm-read",socket_monitor_fields("info-type",true),physical),
         op("verify-elm-monitor-trace","Hors ligne — Trace ELM Mode 06/09","Rejoue les réponses AT et lie les échanges au rapport par SHA-256.","--verify-j1979-elm-monitor-trace",{positional(report()),positional(f("trace","Trace adaptateur source","--trace",K::input_file)),positional(output())}),
         op("verify-mode06-campaign","Hors ligne — Campagne Mode 06","Rejoue chaque MID annoncé et le nombre de résultats.","--verify-j1979-mode06-campaign",{positional(report()),positional(output())}),
@@ -208,6 +210,8 @@ const std::vector<Operation>& operations(){
         op("verify-mode06-inventory","Hors ligne — Inventaire Mode 06","Rejoue les pages MID du rapport.","--verify-j1979-mode06-inventory",{positional(report()),positional(output())}),
         op("verify-mode06-physical","Hors ligne — Rapport Mode 06","Rejoue les octets et compare les données dérivées du rapport.","--verify-j1979-mode06-report",{positional(report()),positional(output())}),
         op("verify-mode09-physical","Hors ligne — Inventaire Mode 09","Rejoue les pages de disponibilité du rapport.","--verify-j1979-mode09-report",{positional(report()),positional(output())}),
+        op("verify-mode09-campaign","Hors ligne — Campagne Mode 09","Rejoue tous les InfoTypes implémentés et les types non interprétés.","--verify-j1979-mode09-campaign",{positional(report()),positional(output())}),
+        op("extract-mode09-campaign-type","Hors ligne — Extraire une information véhicule","Extrait un InfoType après rejeu intégral.","--extract-j1979-mode09-campaign-type",{positional(report()),positional(f("info-type","InfoType (hex)","",K::text,"06")),positional(output())}),
         op("verify-mode09-data","Hors ligne — Données Mode 09","Rejoue l’InfoType sélectionné depuis les octets du rapport.","--verify-j1979-mode09-data-report",{positional(report()),positional(output())}),
         op("can-freeze","CAN — Trames figées","Lecture Mode 02 sur le calculateur choisi.","--j1979-freeze-can",{interface(),tx(),rx(),vin(),extended(),frames(),pids(),budget(60000),capture(true),output()},physical),
         op("elm-scan","ELM CAN — Lecture ECU","Profil ELM imposé, réponses ISO-TP, journal adaptateur facultatif.","--j1979-elm-can",{port(),baud(),profile(),tx(),rx(),vin(),budget(),adapter_capture(),adapter_journal(),campaign(),output()},physical),
@@ -432,7 +436,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }else if(field.kind==K::decimal||field.kind==K::protocol||field.kind==K::profile){
             const auto n=parse(value,10,field.kind==K::protocol?1:field.kind==K::profile?6:field.minimum,
                 field.kind==K::protocol?5:field.kind==K::profile?9:field.maximum,"Valeur numérique hors limites");
-            if(field.key=="baud"&&(op.id=="can-mode08-inventory"||op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-read"))
+            if(field.key=="baud"&&(op.id=="can-mode08-inventory"||op.id=="can-pid-inventory"||op.id=="can-mode06-campaign"||op.id=="can-mode06-read"||op.id=="can-mode06-discover"||op.id=="can-mode09-discover"||op.id=="can-mode09-campaign"||op.id=="can-mode09-read"))
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;

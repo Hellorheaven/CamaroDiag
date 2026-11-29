@@ -19,6 +19,17 @@ std::string socket_report(const Capture&,std::uint32_t tx,std::uint32_t rx,
     unsigned declared_baud,std::string_view interface);
 std::string elm_report(const Capture&,std::uint32_t tx,std::uint32_t rx,unsigned profile);
 // Same ECU, same transport and a single cumulative clock budget.
+inline constexpr bool implemented_data_type(unsigned type) noexcept {
+    return type==2||type==4||type==6||type==8||type==10||type==11||type==13||type==15;
+}
+struct DataCampaign {
+    Capture availability;
+    std::vector<DataRecord> observations;
+};
+DataCampaign discover_and_read_all_data(Exchange,std::function<bool()>,
+    std::function<std::uint64_t()>,unsigned budget_ms);
+std::string socket_data_campaign_report(const DataCampaign&,std::uint32_t,std::uint32_t,unsigned,std::string_view);
+std::string elm_data_campaign_report(const DataCampaign&,std::uint32_t,std::uint32_t,unsigned);
 struct DataCapture {
     Capture availability;
     DataRecord data;
