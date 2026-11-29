@@ -3255,6 +3255,7 @@ static void usage(FILE *stream) {
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
         "  camarodiag-native --check-updates release INSTALLED_VERSION cli|desktop\n"
+        "  camarodiag-native --download-update release INSTALLED_VERSION cli|desktop EXPECTED_VERSION NEW.deb\n"
         "  camarodiag-native --j1979-can-discover --interface can0 --window-ms 1500 --output responders.json --confirm-functional-scope [--extended]\n"
         "  camarodiag-native --inspect-j1979-elm-campaign PROFILE TX RX VIN CAPTURE.ecp REPORT.json\n"
         "  camarodiag-native --verify-j1979-elm-campaign PROFILE TX RX VIN CAPTURE.ecp REPORT.json PROOF.json\n"
@@ -4368,7 +4369,7 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
-    if(argc>=2&&!strcmp(argv[1],"--check-updates"))return cd::updates::check_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"--check-updates")||!strcmp(argv[1],"--download-update")))return cd::updates::check_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--j1979-mode09-socketcan"))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--j1979-mode09-campaign")||!strcmp(argv[1],"--j1979-mode09-elm-campaign")))return cd::j1979::mode09::socket_discovery_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-mode09-campaign"))return cd::j1979::mode09::verify_data_campaign_cli(argc,argv);

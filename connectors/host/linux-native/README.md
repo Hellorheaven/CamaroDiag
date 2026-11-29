@@ -866,3 +866,7 @@ camarodiag-native --verify-j1979-maintenance-archive recovered.cm archive.json r
 Read-only offline verification of a Linux CU/5 report against the independently saved CM/1 journal. Exit 0: consistent without recovery required; 7: consistent but recovery still required; other nonzero: rejected. The verifier does not authenticate the original device or receipt, does not authorize a retry and never opens USB. Inputs must be distinct and the output must be new.
 
 Vérification hors ligne du rapport CU/5 Linux et du journal CM/1. Le code 7 signale une récupération toujours nécessaire malgré un rejeu cohérent. Aucune communication véhicule et aucune relance de maintenance.
+
+### Linux Release updates
+
+`camarodiag-native --check-updates release 0.1.0 desktop` selects only a newer official package for the compiled Debian architecture and product. `camarodiag-native --download-update release 0.1.0 desktop 2.0.48 NEW.deb` rechecks the exact selected version, verifies length and GitHub SHA-256, and saves a new file without overwrite. Install separately with the normal Debian package manager and system permissions. No automatic root execution. Debug remains unavailable pending protected owner distribution. GitHub metadata integrity does not constitute an independent publisher signature.

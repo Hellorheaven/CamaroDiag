@@ -1,6 +1,9 @@
 #include "j1979_desktop_commands.hpp"
 #include "j1979_desktop_process.hpp"
 #include <QApplication>
+#include <QProcess>
+#include <QLocale>
+#include <QDialog>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -110,6 +113,81 @@ public:
         }else add(nullptr,"Rapport",QJsonValue(doc.array()),0);
         if(nodes_>=5000)scope_->setText(scope_->text()+" Arbre limité à 5 000 éléments.");
         tree_->expandToDepth(0);
+    }
+};
+class ReleaseAbout final:public QWidget{
+    QProcess* query_{};
+    QProcess* command_{};
+    QLabel* status_{};
+    QLabel* version_{};
+    QPushButton* check_{};
+    QPushButton* download_{};
+    QString executable_,installed_,candidate_,filename_;
+    QByteArray output_;
+    bool downloading_{};
+    QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);}
+    void reset_candidate(){candidate_.clear();filename_.clear();download_->setEnabled(false);}
+    void finish_command(int code,QProcess::ExitStatus exit){
+        check_->setEnabled(!installed_.isEmpty());reset_candidate();
+        if(exit!=QProcess::NormalExit||code!=0||output_.size()>65536){
+            status_->setText(tr2("Échec de la vérification ou du téléchargement.","Update check or download failed."));return;
+        }
+        const auto doc=QJsonDocument::fromJson(output_);
+        const auto obj=doc.object();const auto state=obj.value("status").toString();
+        if(downloading_&&state=="download_verified"){
+            status_->setText(tr2("Paquet vérifié et enregistré. Installation manuelle avec les droits système.","Verified package saved. Install manually with system permissions."));return;
+        }
+        if(!downloading_&&state=="no_compatible_release"){
+            status_->setText(tr2("Aucune version Release compatible plus récente.","No newer compatible Release package."));return;
+        }
+        if(!downloading_&&state=="available"){
+            candidate_=obj.value("version").toString();filename_=obj.value("name").toString();
+            if(!candidate_.isEmpty()&&!filename_.isEmpty()&&!filename_.contains('/')&&!filename_.contains('\\')){
+                status_->setText(tr2("Version disponible : ","Available version: ")+candidate_+" · "+obj.value("architecture").toString());
+                download_->setEnabled(true);return;
+            }
+        }
+        reset_candidate();status_->setText(tr2("Réponse invalide.","Invalid response."));
+    }
+    void start(QStringList args,bool download){
+        if(command_->state()!=QProcess::NotRunning)return;
+        output_.clear();downloading_=download;check_->setEnabled(false);download_->setEnabled(false);
+        status_->setText(download?tr2("Téléchargement et vérification…","Downloading and verifying…"):tr2("Recherche…","Checking…"));
+        command_->start(executable_,args);
+    }
+public:
+    explicit ReleaseAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
+        auto* layout=new QVBoxLayout(this);
+        version_=new QLabel(tr2("Version installée : détection…","Installed version: detecting…"));
+        status_=new QLabel;status_->setWordWrap(true);
+        check_=new QPushButton(tr2("Rechercher une version Release","Check Release updates"));
+        download_=new QPushButton(tr2("Enregistrer le paquet vérifié","Save verified package"));
+        check_->setEnabled(false);download_->setEnabled(false);
+        layout->addWidget(version_);layout->addWidget(check_);layout->addWidget(download_);layout->addWidget(status_);
+        layout->addStretch();
+        command_=new QProcess(this);query_=new QProcess(this);
+        connect(command_,&QProcess::readyReadStandardOutput,this,[this]{
+            const auto data=command_->readAllStandardOutput();
+            if(data.size()>65536-output_.size()){output_.resize(65537);command_->kill();return;}
+            output_.append(data);
+        });
+        connect(command_,&QProcess::readyReadStandardError,this,[this]{command_->readAllStandardError();});
+        connect(command_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){finish_command(code,exit);});
+        connect(command_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish_command(2,QProcess::CrashExit);});
+        connect(query_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){
+            if(code==0&&exit==QProcess::NormalExit)installed_=QString::fromUtf8(query_->readAllStandardOutput()).trimmed();
+            version_->setText(tr2("Version installée : ","Installed version: ")+(installed_.isEmpty()?tr2("non détectée","not detected"):installed_));
+            check_->setEnabled(!installed_.isEmpty());
+        });
+        connect(query_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)version_->setText(tr2("Version installée non détectée.","Installed version not detected."));});
+        connect(check_,&QPushButton::clicked,this,[this]{reset_candidate();start({"--check-updates","release",installed_,"desktop"},false);});
+        connect(download_,&QPushButton::clicked,this,[this]{
+            if(candidate_.isEmpty()||filename_.isEmpty())return;
+            const auto path=QFileDialog::getSaveFileName(this,tr2("Nouveau paquet Debian","New Debian package"),filename_,"Debian (*.deb)");
+            if(path.isEmpty())return;
+            start({"--download-update","release",installed_,"desktop",candidate_,path},true);
+        });
+        query_->start("/usr/bin/dpkg-query",{"-W","-f=${Version}","camarodiag-native-j1979-desktop"});
     }
 };
 class Window final:public QMainWindow{
@@ -287,7 +365,9 @@ public:
         auto* right=new QWidget;auto* evidence=new QVBoxLayout(right);
         tabs_=new QTabWidget;console_=new QPlainTextEdit;console_->setReadOnly(true);
         console_->setMaximumBlockCount(3000);report_=new ReportView;
-        tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");evidence->addWidget(tabs_,1);
+        tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
+        tabs_->addTab(new ReleaseAbout(executable_),QLocale().language()==QLocale::French?"À propos":"About");
+        evidence->addWidget(tabs_,1);
         open_=new QPushButton("Ouvrir un rapport existant…");evidence->addWidget(open_);
         splitter->addWidget(right);splitter->setSizes({510,650});
         status_=new QLabel;status_->setWordWrap(true);main->addWidget(status_);setCentralWidget(central);
