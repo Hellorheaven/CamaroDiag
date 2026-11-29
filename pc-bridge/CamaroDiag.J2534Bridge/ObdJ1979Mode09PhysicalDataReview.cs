@@ -90,7 +90,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
             }
 
             var type=root.GetProperty("info_type").GetInt32();
-            if (type is not (2 or 4 or 6 or 10))
+            if (type is not (2 or 4 or 6 or 8 or 10 or 11 or 13 or 15))
                 throw Invalid("unsupported physical data InfoType");
             if (!support.GetProperty("supported_info_types")
                 .EnumerateArray().Any(x=>x.GetInt32()==type))

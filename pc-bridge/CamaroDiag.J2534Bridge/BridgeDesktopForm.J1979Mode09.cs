@@ -78,8 +78,8 @@ internal sealed partial class BridgeDesktopForm
         var selectedDataType = functionalMode09DataType.SelectedIndex;
         var expires = functionalAuthorizedUntil;
         if (infoType.HasValue &&
-            (selectedDataType is < 0 or > 3 ||
-             infoType.Value != new byte[] {0x02, 0x04, 0x06, 0x0A}[selectedDataType]))
+            (selectedDataType is < 0 or > 7 ||
+             infoType.Value != new byte[] {0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F}[selectedDataType]))
         {
             ShowError(J1979RecipeText("InvalidChannel"));
             return;

@@ -40,7 +40,7 @@ internal static class ObdJ1979Mode09PhysicalData
                 if (args[index + 1].Length != 2 ||
                     !byte.TryParse(args[index + 1], NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture, out var value) ||
-                    value is not (0x02 or 0x04 or 0x06 or 0x0A))
+                    value is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F))
                     throw new ArgumentException("Only InfoType 02, 04, 06 and 0A can be read.");
                 infoType = value;
             }
@@ -62,7 +62,7 @@ internal static class ObdJ1979Mode09PhysicalData
         TimeSpan budget, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(link);
-        if (infoType is not (0x02 or 0x04 or 0x06 or 0x0A))
+        if (infoType is not (0x02 or 0x04 or 0x06 or 0x08 or 0x0A or 0x0B or 0x0D or 0x0F))
             throw new ArgumentException("Unsafe or unsupported Mode 09 data read.", nameof(infoType));
         if (budget <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(budget));

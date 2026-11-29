@@ -60,10 +60,10 @@ internal static class ObdJ1979Mode09DataSelfTests
             dieselReport.Values[^1] == "fuel-system=0/0",
             "Diesel IPT records preserve all eight monitor numerator/denominator pairs.");
         var identification = new byte[] {0x49, 0x0D, 1}
-            .Concat(Enumerable.Repeat((byte)0, 3))
+            .Concat(Enumerable.Repeat((byte)0, 2))
             .Concat(Encoding.ASCII.GetBytes("MODULE-BUILD-01"))
             .ToArray();
-        // 3 leading padding bytes + 14 printable bytes = 17 data bytes.
+        // 2 leading padding bytes + 15 printable bytes = 17 data bytes.
         Check(identification.Length == 20 &&
             ObdJ1979Mode09DataCli.Decode("090D", Hex(identification))
                 .Values.Single() == "MODULE-BUILD-01",

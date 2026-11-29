@@ -10,11 +10,18 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         internal readonly Queue<IsoTpCanFdSession.CanFrame> Frames = new();
         internal readonly List<string> Requests = new();
         internal Action? OnReceive;
+        internal int FlowControls;
         public Task SendAsync(IsoTpCanFdSession.CanFrame frame,CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            if(frame.Id!=0x7E0 || frame.IsFd || frame.Data.Length!=8 ||
-               frame.Data[0]!=2 || frame.Data[1]!=9)
+            if(frame.Id!=0x7E0 || frame.IsFd || frame.Data.Length!=8)
+                throw new InvalidOperationException("Unexpected physical CAN target.");
+            if(frame.Data[0]==0x30)
+            {
+                FlowControls++;
+                return Task.CompletedTask;
+            }
+            if(frame.Data[0]!=2 || frame.Data[1]!=9)
                 throw new InvalidOperationException("Unexpected physical CAN request.");
             Requests.Add(Convert.ToHexString(frame.Data.AsSpan(1,2)));
             return Task.CompletedTask;
@@ -30,6 +37,28 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
         }
         public Task WaitMinimumSeparationAsync(
             TimeSpan minimum,CancellationToken token)=>Task.CompletedTask;
+        internal void ReplySegmented(byte[] app)
+        {
+            if (app.Length is < 8 or > 256)
+                throw new ArgumentException("Expected a bounded ISO-TP multiframe response.");
+            var first=new byte[8];
+            first[0]=(byte)(0x10|((app.Length>>8)&15));
+            first[1]=(byte)app.Length;
+            Array.Copy(app,0,first,2,6);
+            Frames.Enqueue(new(0x7E8,false,first));
+            var offset=6;
+            var sequence=1;
+            while(offset<app.Length)
+            {
+                var next=Enumerable.Repeat((byte)0xCC,8).ToArray();
+                next[0]=(byte)(0x20|(sequence&15));
+                var amount=Math.Min(7,app.Length-offset);
+                Array.Copy(app,offset,next,1,amount);
+                Frames.Enqueue(new(0x7E8,false,next));
+                offset+=amount;
+                sequence++;
+            }
+        }
         internal void Reply(params byte[] app)
         {
             if(app.Length>7)throw new ArgumentException("Test uses single-frame ISO-TP.");
@@ -90,8 +119,8 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             cli.Where((v,i)=>i!=11&&i!=12).ToArray()),
             "missing selected InfoType refused.");
         Reject<ArgumentException>(()=>ObdJ1979Mode09PhysicalData.Parse(
-            cli.Select(v=>v=="06"?"08":v).ToArray()),
-            "Mode 08 cannot be selected as an identification InfoType.");
+            cli.Select(v=>v=="06"?"05":v).ToArray()),
+            "Unsupported identification InfoType 05 is refused before hardware access.");
         var link=new FakeLink();
         link.Reply(0x49,0x00,0x04,0x00,0x00,0x00);
         link.Reply(0x49,0x06,0x01,0x01,0x23,0x45,0x67);
@@ -114,6 +143,32 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
                 !root.GetProperty("ecu_identity_verified").GetBoolean() &&
                 !root.GetProperty("physical_vehicle_verified").GetBoolean(),
                 "physical evidence includes its actual per-ECU support-page transcript.");
+        }
+        var extendedCli=ObdJ1979Mode09PhysicalData.Parse(
+            cli.Select(value=>value=="06"?"08":value).ToArray());
+        Check(extendedCli.InfoType==8, "Mode 09 InfoType 08 is selectable only as read-only data.");
+        var segmented=new FakeLink();
+        segmented.Reply(0x49,0,0x01,0,0,0);
+        var spark=new byte[35];
+        spark[0]=0x49; spark[1]=8; spark[2]=16;
+        spark[4]=10; spark[6]=20; spark[8]=3; spark[10]=6;
+        segmented.ReplySegmented(spark);
+        var extendedCapture=ObdJ1979Mode09PhysicalData.ReadAsync(
+            segmented,settings,8,TimeSpan.FromSeconds(2),CancellationToken.None)
+            .GetAwaiter().GetResult();
+        Check(segmented.Requests.SequenceEqual(["0900","0908"]) &&
+            segmented.FlowControls==1 &&
+            extendedCapture.Data.Values.Count==9 &&
+            extendedCapture.Data.Values[2]=="catalyst-bank-1=3/6",
+            "Extended 35-byte IPT records require one correlated ISO-TP FC and no extra request.");
+        using(var observed=JsonDocument.Parse(ObdJ1979Mode09PhysicalData.Encode(
+            extendedCapture,settings,500000,"SIMULATED_J2534")))
+        {
+            Check(observed.RootElement.GetProperty("info_type").GetInt32()==8 &&
+                observed.RootElement.GetProperty("values").GetArrayLength()==9 &&
+                observed.RootElement.GetProperty("availability")
+                    .GetProperty("supported_info_types")[0].GetInt32()==8,
+                "Mode 09 multiframe records retain the selected ECU availability transcript.");
         }
         var unavailable=new FakeLink();
         unavailable.Reply(0x49,0,0x80,0,0,0);
