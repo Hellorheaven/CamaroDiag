@@ -65,6 +65,23 @@ Les Camaro 2012 et véhicules récents sur CAN ne sont pas des candidats pour le
 On a confirmed legacy emissions link, run the independent J1979 recipe with a compatible interface. Only advertised oxygen sensors/test IDs are read; optional bitmap absence leaves coverage untested. The report retains encoded records, not ECU attribution or monitor completion. No automatic Mode 04/08.
 Reference: ISO 15031-5:2006, sections 6.5 and 6.6 (https://studylib.net/doc/25827573/iso-15031-5-2006).
 
+### Windows — Mode 06 MID physique avec preuve indépendante
+
+Dans le pont J2534 Windows, la commande de lecture seule
+`--j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NOUVEAU.json`
+découvre d'abord les pages de moniteurs 06 00 / 06 20 / … sur **le même ECU physique**,
+avec des réponses en attente bornées et une seule échéance cumulative. Elle refuse
+un MID non annoncé, une autre réponse ECU, un changement de contexte, un dépassement
+de budget et toute option de mutation. Une fois l'inventaire prouvé, elle lit un
+seul MID et conserve la réponse ISO-TP réassemblée, les valeurs encodées et les
+échelles historiques connues, **sans prétendre que le moniteur est réussi**.
+
+`--verify-j1979-mode06-report SOURCE.json NOUVELLE_REVUE.json` vérifie séparément,
+sans ouvrir de pilote, les échanges d'inventaire, la corrélation MID/ECU, les
+champs dérivés et l'empreinte SHA-256 de la preuve d'origine. Les tests synthétiques
+sont écrits pour le gate unique de clôture SAE J1979, non exécuté ici.
+La recette sur voiture reste distincte de la qualification logicielle.
+
 ### Windows — SAE J1979 sur ISO 15765-4 CAN
 Dans les tests fonctionnels privés, authentifiez-vous, sélectionnez votre pilote J2534, le profil CAN et les adresses physiques documentées, puis confirmez le profil du calculateur. Arrêtez le pont et la console avant de lancer **SAE J1979 CAN**. Le test vise un seul calculateur à la fois, sans GMLAN implicite ni diffusion fonctionnelle. Candidats prioritaires : Camaro 2012, Peugeot 207 CC 2010, Ford Mustang Mach-E 2023, Toyota Corolla 2023 et BMW X1 F48 2020, sous réserve de compatibilité du profil et de l'interface. VIN et DTC lus en priorité, puis PID, trame figée si DTC déclencheur, moniteurs 06, inventaires 08 et 09 et types 09 annoncés. Export JSON autonome : version, pilote, CAN IDs, profil, durée, VIN réellement reçu, requête/réponse et résultat par étape. Un NRC ou un silence ne signifie jamais zéro défaut ; un résultat positif ne prouve pas la réussite d'un moniteur embarqué. La campagne a une limite de temps ; les Modes 04, 05 legacy et l'actionnement 08 ne sont pas exécutés.
 In private functional tests, authenticate, select a documented J2534 physical ISO 15765-4 CAN profile, confirm the ECU and stop bridge/console. Run **SAE J1979 CAN**, then export its independent JSON. The candidate vehicles above are not confirmed compatible with every ECU or interface. Only read requests are emitted; no broadcast, mutation or simulated fallback.

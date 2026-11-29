@@ -1,0 +1,177 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>
+/// Independent, no-adapter Mode 06 physical evidence replay. Every source
+/// byte is checked against the same exact support-page and test decoders;
+/// caller-provided classifications are never trusted as an ECU verdict.
+/// </summary>
+internal static class ObdJ1979Mode06PhysicalReview
+{
+    internal const string Command="--verify-j1979-mode06-report";
+    internal const string Schema="camarodiag-j1979-mode06-review-v1";
+
+    private static InvalidDataException Invalid(string reason)=>
+        new("SAE J1979 Mode 06 physical review: "+reason);
+
+    private static void Strict(JsonElement value)
+    {
+        if(value.ValueKind==JsonValueKind.Object)
+        {
+            var seen=new HashSet<string>(StringComparer.Ordinal);
+            foreach(var property in value.EnumerateObject())
+            {
+                if(!seen.Add(property.Name))
+                    throw Invalid("duplicate source field: "+property.Name);
+                Strict(property.Value);
+            }
+        }
+        else if(value.ValueKind==JsonValueKind.Array)
+            foreach(var element in value.EnumerateArray())Strict(element);
+    }
+
+    // Compare recursively with a freshly decoded canonical report, not just
+    // its declared summary. Refuse unknown fields, wrong number types,
+    // forged scaled values or silently changed physical addresses.
+    private static void Match(JsonElement actual,JsonElement expected)
+    {
+        if(actual.ValueKind!=expected.ValueKind)
+            throw Invalid("source field type differs from independent replay");
+        switch(expected.ValueKind)
+        {
+            case JsonValueKind.Object:
+            {
+                var fields=expected.EnumerateObject().ToArray();
+                if(actual.EnumerateObject().Count()!=fields.Length)
+                    throw Invalid("source has missing or unrecognized fields");
+                foreach(var field in fields)
+                {
+                    if(!actual.TryGetProperty(field.Name,out var value))
+                        throw Invalid("required source field missing: "+field.Name);
+                    Match(value,field.Value);
+                }
+                break;
+            }
+            case JsonValueKind.Array:
+            {
+                if(actual.GetArrayLength()!=expected.GetArrayLength())
+                    throw Invalid("source record count differs from raw reply");
+                for(var i=0;i<expected.GetArrayLength();i++)
+                    Match(actual[i],expected[i]);
+                break;
+            }
+            case JsonValueKind.String:
+                if(actual.GetString()!=expected.GetString())
+                    throw Invalid("source label differs from decoded application bytes");
+                break;
+            case JsonValueKind.Number:
+                if(actual.GetRawText()!=expected.GetRawText())
+                    throw Invalid("noncanonical or altered numeric source field");
+                break;
+            case JsonValueKind.True:
+            case JsonValueKind.False:
+            case JsonValueKind.Null:
+                break;
+            default:throw Invalid("unsupported JSON value type");
+        }
+    }
+
+    internal static byte[] Review(ReadOnlySpan<byte> source)
+    {
+        if(source.Length is <2 or >64*1024)
+            throw Invalid("source evidence exceeds bounded 64 KiB");
+        try
+        {
+            using var document=JsonDocument.Parse(source.ToArray(),
+                new JsonDocumentOptions {MaxDepth=16,AllowTrailingCommas=false,
+                    CommentHandling=JsonCommentHandling.Disallow});
+            var original=document.RootElement;
+            Strict(original);
+            if(original.ValueKind!=JsonValueKind.Object ||
+               original.GetProperty("schema").GetString()!=ObdJ1979Mode06Physical.Schema ||
+               original.GetProperty("source").GetString()!="J2534_PHYSICAL_CAN_LINK")
+                throw Invalid("physical Mode 06 acquisition schema or provenance");
+            var pages=original.GetProperty("availability");
+            if(pages.ValueKind!=JsonValueKind.Array ||
+               pages.GetArrayLength() is <1 or >8)
+                throw Invalid("invalid physical support-page count");
+
+            var exchanges=new List<ObdJ1979Mode06Physical.Exchange>();
+            var inventory=new List<byte>();
+            foreach(var entry in pages.EnumerateArray())
+            {
+                var baseMid=entry.GetProperty("base_mid").GetByte();
+                var tx=entry.GetProperty("request_hex").GetString() ?? "";
+                var rx=entry.GetProperty("response_hex").GetString() ?? "";
+                var page=ObdJ1979Mode06.DecodeAvailability(
+                    Convert.FromHexString(tx),Convert.FromHexString(rx));
+                if(baseMid!=page.BaseId || tx!=Convert.ToHexString(
+                    Convert.FromHexString(tx)) || rx!=Convert.ToHexString(
+                    Convert.FromHexString(rx)))
+                    throw Invalid("noncanonical support-page source");
+                exchanges.Add(new(baseMid,tx,rx));
+                inventory.AddRange(page.MonitorIds);
+            }
+            var supported=inventory.Distinct().Order().ToArray();
+            var mid=original.GetProperty("selected_mid").GetByte();
+            var request=original.GetProperty("request_hex").GetString() ?? "";
+            var response=original.GetProperty("response_hex").GetString() ?? "";
+            var tests=ObdJ1979Mode06.DecodeTests(
+                Convert.FromHexString(request),Convert.FromHexString(response));
+            var capture=new ObdJ1979Mode06Physical.Capture(
+                Array.AsReadOnly(exchanges.ToArray()),
+                Array.AsReadOnly(supported),mid,request,response,tests);
+            var settings=new IsoTpCanFdSession.Settings(
+                original.GetProperty("ecu_tx_can_id").GetUInt32(),
+                original.GetProperty("ecu_rx_can_id").GetUInt32(),8,false);
+            var baud=original.GetProperty("requested_baud").GetUInt32();
+            var adapter=original.GetProperty("adapter").GetString() ?? "";
+            var rederived=ObdJ1979Mode06Physical.Encode(capture,settings,baud,adapter);
+            using var canonical=JsonDocument.Parse(rederived);
+            Match(original,canonical.RootElement);
+            var proof=new {
+                schema=Schema,protocol="SAE-J1979",
+                source_schema=ObdJ1979Mode06Physical.Schema,
+                source_sha256=Convert.ToHexString(SHA256.HashData(source)),
+                result="CONSISTENT_OFFLINE",
+                selected_mid=(int)mid,availability_pages=pages.GetArrayLength(),
+                record_count=tests.Count,ecu_tx_can_id=settings.TxId,
+                ecu_rx_can_id=settings.RxId,
+                physical_vehicle_verified=false,ecu_identity_verified=false,
+                authenticity_verified=false,monitor_verdict=(string?)null,
+                permits_programming=false
+            };
+            return JsonSerializer.SerializeToUtf8Bytes(proof);
+        }
+        catch(JsonException error){throw new InvalidDataException("Invalid Mode 06 source JSON",error);}
+        catch(InvalidOperationException error){throw new InvalidDataException("Invalid Mode 06 source field type",error);}
+        catch(KeyNotFoundException error){throw new InvalidDataException("Missing Mode 06 source field",error);}
+        catch(ArgumentException error){throw new InvalidDataException("Invalid physical Mode 06 source fields",error);}
+        catch(FormatException error){throw new InvalidDataException("Mode 06 nonhexadecimal source frames",error);}
+        catch(OverflowException error){throw new InvalidDataException("Mode 06 source numeric field overflow",error);}
+    }
+
+    internal static int Run(string[] args)
+    {
+        try
+        {
+            if(args.Length!=3 ||
+               !args[0].Equals(Command,StringComparison.OrdinalIgnoreCase) ||
+               string.IsNullOrWhiteSpace(args[1]) ||
+               string.IsNullOrWhiteSpace(args[2]))
+                throw new ArgumentException("Usage: --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json");
+            var bytes=ObdJ1979BoundedEvidenceFile.Read(args[1],64*1024);
+            var result=Review(bytes);
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2],result);
+            return 0;
+        }
+        catch(Exception error) when(error is ArgumentException or IOException or
+            InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+        {
+            Console.Error.WriteLine("Mode 06 physical review: "+error.Message);
+            return 2;
+        }
+    }
+}

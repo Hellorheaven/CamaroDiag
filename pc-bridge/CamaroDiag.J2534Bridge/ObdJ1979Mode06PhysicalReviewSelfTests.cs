@@ -1,0 +1,96 @@
+using System.Text;
+using System.Text.Json;
+
+namespace CamaroDiag.J2534Bridge;
+
+/// <summary>Offline-only adversarial replay; no driver or actual ECU involved.</summary>
+internal static class ObdJ1979Mode06PhysicalReviewSelfTests
+{
+    internal static int Run()
+    {
+        var checks=0;
+        void Check(bool ok,string reason)
+        {
+            checks++;if(!ok)throw new InvalidOperationException("Mode 06 replay: "+reason);
+        }
+        void Reject(byte[] bytes,string reason)
+        {
+            var thrown=false;
+            try{ObdJ1979Mode06PhysicalReview.Review(bytes);}
+            catch(InvalidDataException){thrown=true;}
+            Check(thrown,reason);
+        }
+        var tx=new byte[]{0x06,0x21};
+        var rx=new byte[]{0x46,0x21,0x80,0x24,0,100,0,0,0,200};
+        var exchanges=new[]{
+            new ObdJ1979Mode06Physical.Exchange(0,"0600","460080000001"),
+            new ObdJ1979Mode06Physical.Exchange(0x20,"0620","462080000000")
+        };
+        var capture=new ObdJ1979Mode06Physical.Capture(
+            Array.AsReadOnly(exchanges),
+            Array.AsReadOnly(new byte[]{1,0x20,0x21}),0x21,
+            Convert.ToHexString(tx),Convert.ToHexString(rx),
+            ObdJ1979Mode06.DecodeTests(tx,rx));
+        var scope=new IsoTpCanFdSession.Settings(0x7E0,0x7E8,8,false);
+        var source=ObdJ1979Mode06Physical.Encode(capture,scope,500000,"SIMULATED");
+        var proof=ObdJ1979Mode06PhysicalReview.Review(source);
+        using(var document=JsonDocument.Parse(proof))
+        {
+            var root=document.RootElement;
+            Check(root.GetProperty("schema").GetString()==ObdJ1979Mode06PhysicalReview.Schema &&
+                root.GetProperty("result").GetString()=="CONSISTENT_OFFLINE" &&
+                root.GetProperty("availability_pages").GetInt32()==2 &&
+                root.GetProperty("record_count").GetInt32()==1 &&
+                root.GetProperty("source_sha256").GetString()==
+                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(source)) &&
+                !root.GetProperty("authenticity_verified").GetBoolean() &&
+                root.GetProperty("monitor_verdict").ValueKind==JsonValueKind.Null,
+                "complete independent bitmap/test replay binds the original SHA-256.");
+        }
+        byte[] Tamper(string from,string to)
+        {
+            var text=Encoding.UTF8.GetString(source);
+            Check(text.Contains(from,StringComparison.Ordinal),"fixture exists for tampering: "+from);
+            return Encoding.UTF8.GetBytes(text.Replace(from,to,StringComparison.Ordinal));
+        }
+        Reject(Tamper("\"response_hex\":\"462180240064000000C8\"",
+            "\"response_hex\":\"462180240065000000C8\""),
+            "changed test value cannot keep the reported engineering result.");
+        Reject(Tamper("\"response_hex\":\"462080000000\"",
+            "\"response_hex\":\"462000000000\""),
+            "MID read without support from selected ECU rejected.");
+        Reject(Tamper("\"ecu_rx_can_id\":2024",
+            "\"ecu_rx_can_id\":2025"),"other ECU physical pair rejected.");
+        Reject(Tamper("\"physical_vehicle_verified\":false",
+            "\"physical_vehicle_verified\":true"),"fake real-vehicle qualification rejected.");
+        Reject(Tamper("\"monitor_verdict\":null",
+            "\"monitor_verdict\":\"PASSED\""),"no fake monitor verdict.");
+        Reject(Tamper("\"schema\":\"camarodiag-j1979-mode06-read-can-v1\"",
+            "\"schema\":\"wrong\""),"unrecognized evidence schema rejected.");
+        Reject(Tamper("\"selected_mid\":33",
+            "\"selected_mid\":34"),"wrong selected MID is not a valid report.");
+        Reject(Tamper("\"base_mid\":0",
+            "\"base_mid\":0,\"injected\":true"),"unknown nested fields cannot hide.");
+        Reject(Tamper("\"source\":\"J2534_PHYSICAL_CAN_LINK\"",
+            "\"source\":\"UNTRUSTED\""),"unverified source class rejected.");
+        Reject(Tamper("\"protocol\":\"SAE-J1979\"",
+            "\"protocol\":\"SAE-J1979\",\"protocol\":\"SAE-J1979\""),
+            "JSON duplicate-key injection is refused.");
+        Reject(new byte[64*1024+1],"oversized physical source rejected.");
+        var folder=Directory.CreateTempSubdirectory("j1979-mode06-review-");
+        try
+        {
+            var input=Path.Combine(folder.FullName,"capture.json");
+            var output=Path.Combine(folder.FullName,"proof.json");
+            ObdJ1979VehicleInfoDiscoveryReport.WriteNew(input,source);
+            Check(ObdJ1979Mode06PhysicalReview.Run(
+                [ObdJ1979Mode06PhysicalReview.Command,input,output])==0 &&
+                File.Exists(output),"CLI independently reviews offline capture.");
+            Check(ObdJ1979Mode06PhysicalReview.Run(
+                [ObdJ1979Mode06PhysicalReview.Command,input,output])==2,
+                "existing independent proof cannot be overwritten.");
+        }
+        finally{folder.Delete(recursive:true);}
+        return checks;
+    }
+}

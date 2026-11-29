@@ -175,6 +175,15 @@ SAE J1979 Mode 01/02 — physical ECU PID availability evidence:
     Offline review recomputes the advertised PID inventory from original bytes
     and SHA-256; neither report authenticates an ECU or a real vehicle.
 
+SAE J1979 Mode 06 — physical monitor test, selected ECU:
+  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NEW.json
+    Read-only physical J2534 ISO-TP. First discover every advertised MID bitmap
+    from the same ECU, then read only one explicitly selected, supported test MID.
+    Exact application TX/RX, numeric monitor records, no inferred monitor pass/fail.
+  --verify-j1979-mode06-report SOURCE.json NEW_REVIEW.json
+    Entirely offline independent replay of bitmap and monitor bytes, SHA-256
+    bound to the original source. No adapter, ECU verification or programming.
+
 SAE J1979 Mode 09 — physical data, selected ECU:
   --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json NEW.json
     One J2534 physical ECU, InfoTypes 02/04/06/08/0A/0B/0D/0F, first prove the selected ECU's own bitmap, then read one record.

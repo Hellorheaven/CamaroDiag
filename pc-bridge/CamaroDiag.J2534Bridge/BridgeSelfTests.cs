@@ -604,6 +604,7 @@ internal static class BridgeSelfTests
         checks += ObdJ1979MonitorStatusSelfTests.Run();
         checks += ObdJ1979Mode06SelfTests.Run();
         checks += ObdJ1979Mode06PhysicalSelfTests.Run();
+        checks += ObdJ1979Mode06PhysicalReviewSelfTests.Run();
         checks += ObdCanProtocolDetectionSelfTests.Run();
         checks += ObdOnUdsVehicleIdentificationSelfTests.Run();
         checks += ObdOnUdsDtcCountSelfTests.Run();

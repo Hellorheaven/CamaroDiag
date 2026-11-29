@@ -177,6 +177,15 @@ SAE J1979 Modes 01/02 — preuves de disponibilité PID par calculateur :
     Le rejeu hors ligne reconstruit les PID depuis les octets, calcule le SHA-256 ;
     aucun rapport ne certifie l'ECU ni la recette du véhicule réel.
 
+SAE J1979 Mode 06 — test de moniteur sur un ECU physique sélectionné :
+  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --output-json NOUVEAU.json
+    Lecture seule J2534 ISO-TP. Découvrir d’abord les pages MID réellement
+    annoncées par le même ECU, puis lire uniquement un MID autorisé et sélectionné.
+    TX/RX applicatifs exacts et valeurs numériques, aucun verdict de moniteur inventé.
+  --verify-j1979-mode06-report SOURCE.json NOUVELLE_REVUE.json
+    Rejeu indépendant hors ligne des pages et résultats depuis les octets bruts,
+    SHA-256 de la source. Aucun pilote, identité ECU ni programmation revendiquée.
+
 SAE J1979 Mode 09 — données d’un ECU physique sélectionné :
   --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json NOUVEAU.json
     Un seul ECU J2534, InfoTypes 02/04/06/08/0A/0B/0D/0F : vérifier les pages annoncées par l'ECU avant une seule lecture.
