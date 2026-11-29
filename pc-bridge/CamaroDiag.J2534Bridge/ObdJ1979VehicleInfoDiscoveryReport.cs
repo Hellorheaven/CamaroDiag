@@ -19,7 +19,14 @@ internal static class ObdJ1979VehicleInfoDiscoveryReport
         ArgumentNullException.ThrowIfNull(discovery);
         ArgumentException.ThrowIfNullOrWhiteSpace(adapterName);
         settings.Validate();
-        if (baud == 0 || adapterName.Length > 256 ||
+        if (settings.CanFd || settings.TxFrameLength != 8 ||
+            settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
+            settings.MixedAddressing || settings.TxId == settings.RxId ||
+            (settings.TxId > 0x7FF) != (settings.RxId > 0x7FF) ||
+            baud is not (250000 or 500000))
+            throw new InvalidDataException(
+                "SAE J1979 Mode 09 evidence requires exact classic CAN addressing and bitrate.");
+        if (adapterName.Length == 0 || adapterName.Length > 256 ||
             discovery.Pages.Count is < 1 or > 8 ||
             discovery.Pages.Count != discovery.Exchanges.Count ||
             discovery.SupportedInfoTypes.Count > 256)

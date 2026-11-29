@@ -140,6 +140,22 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
 
         var evidence = ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
             new(0x7E0, 0x7E8, 8, false), 500000, "SIMULATED_VCI");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
+                new(0x7E0, 0x7E8, 8, true), 500000, "SIMULATED_VCI"),
+            "CAN-FD cannot be mislabeled as classic SAE J1979 evidence.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfoDiscoveryReport.Encode(found,
+                new(0x7E0, 0x7E8, 8, false), 125000, "SIMULATED_VCI"),
+            "Unsupported bitrate cannot be mislabeled as ISO 15765-4.");
+        var incorrectLink = new FakeLink();
+        Reject<ArgumentException>(() =>
+            ObdJ1979VehicleInfoDiscovery.DiscoverAsync(incorrectLink,
+                new(0x7E0, 0x7E8, 8, true), TimeSpan.FromSeconds(1),
+                CancellationToken.None).GetAwaiter().GetResult(),
+            "Mode 09 rejects CAN-FD without emitting an ECU request.");
+        Check(incorrectLink.Requests.Count == 0,
+            "Invalid CAN transport cannot transmit.");
         using (var json = System.Text.Json.JsonDocument.Parse(evidence))
         {
             var root = json.RootElement;
@@ -215,6 +231,14 @@ internal static class ObdJ1979VehicleInfoDiscoverySelfTests
                 ObdJ1979Mode09EvidenceReview.Review(
                     System.Text.Encoding.UTF8.GetBytes(duplicate)),
                 "Ambiguous duplicate source fields are rejected.");
+            var extraProperty = System.Text.Encoding.UTF8.GetString(evidence)
+                .Replace("\"result\":\"OBSERVED_SUPPORT_PAGES\",",
+                    "\"result\":\"OBSERVED_SUPPORT_PAGES\",\"unexpected\":\"x\",",
+                    StringComparison.Ordinal);
+            Reject<InvalidDataException>(() =>
+                ObdJ1979Mode09EvidenceReview.Review(
+                    System.Text.Encoding.UTF8.GetBytes(extraProperty)),
+                "Unexpected fields cannot silently influence a strict cross-host schema.");
             var mixedOutput = Path.Combine(folder.FullName, "mixed.json");
             Check(ObdJ1979Mode09EvidenceReview.Run(
                 [ObdJ1979Mode09EvidenceReview.Command, input, mixedOutput,

@@ -64,7 +64,7 @@ object ObdJ1979Mode09Availability {
 
         val infoTypes = ArrayList<Int>(32)
         for (bit in 0..31) {
-            if (response[2 + bit / 8] and (0x80 ushr (bit % 8)) == 0)
+            if ((response[2 + bit / 8] and (0x80 ushr (bit % 8))) == 0)
                 continue
             val info = base + bit + 1
             if (info > 255) return null

@@ -25,6 +25,13 @@ internal static class ObdJ1979VehicleInfoDiscovery
         if (timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout));
         settings.Validate();
+        if (settings.CanFd || settings.TxFrameLength != 8 ||
+            settings.TxAddress.HasValue || settings.RxAddress.HasValue ||
+            settings.MixedAddressing || settings.TxId == settings.RxId ||
+            (settings.TxId > 0x7FF) != (settings.RxId > 0x7FF))
+            throw new ArgumentException(
+                "SAE J1979 Mode 09 discovery requires a classic physical CAN ECU pair.",
+                nameof(settings));
 
         var pages = new List<ObdJ1979VehicleInfo.SupportedPage>(8);
         var types = new List<byte>();

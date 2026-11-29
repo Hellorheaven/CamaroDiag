@@ -18,6 +18,18 @@ internal static class ObdJ1979Mode09EvidenceReview
     private static InvalidDataException Invalid(string detail) =>
         new("Invalid SAE J1979 Mode 09 evidence: " + detail);
 
+    private static void RequireExactly(JsonElement value, params string[] keys)
+    {
+        if (value.ValueKind != JsonValueKind.Object)
+            throw Invalid("expected a JSON object");
+        var remaining = new HashSet<string>(keys, StringComparer.Ordinal);
+        foreach (var property in value.EnumerateObject())
+            if (!remaining.Remove(property.Name))
+                throw Invalid("unexpected property: " + property.Name);
+        if (remaining.Count != 0)
+            throw Invalid("required JSON evidence properties missing");
+    }
+
     private static void RejectDuplicateProperties(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Object)
@@ -52,6 +64,11 @@ internal static class ObdJ1979Mode09EvidenceReview
             });
             var root = document.RootElement;
             RejectDuplicateProperties(root);
+            RequireExactly(root, "schema", "protocol", "transport", "adapter",
+                "requested_baud", "ecu_tx_can_id", "ecu_rx_can_id", "source",
+                "result", "page_count", "supported_info_types", "exchanges",
+                "vin_observed", "physical_vehicle_verified", "ecu_identity_verified",
+                "permits_programming", "writes_executed");
             if (root.ValueKind != JsonValueKind.Object ||
                 root.GetProperty("schema").GetString() !=
                     ObdJ1979VehicleInfoDiscoveryReport.Schema ||
