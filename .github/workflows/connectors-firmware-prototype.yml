@@ -42,6 +42,13 @@ jobs:
           /tmp/cd-binary-frame-test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/discovery_session_test.cpp -o /tmp/cd-discovery-session-test
           /tmp/cd-discovery-session-test
+      - name: Test connector firmware update session and CDU wire codec
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -o /tmp/cd-update-session
+          /tmp/cd-update-session
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_wire_test.cpp -o /tmp/cd-update-wire
+          /tmp/cd-update-wire
       - name: Compile both ESP32-S3 prototype variants
         shell: bash
         run: |
