@@ -166,5 +166,14 @@ Linux x64/ARM64 bridge and matching CLI remain planned in issue #115.SAE J1979 M
   --inspect-j1979-mode09-availability 0920 492080000001 NEW.json
     Offline Mode 09 bitmap inspection; no adapter is opened, no ECU origin inferred.
 
+SAE J1979 Mode 01/02 — physical ECU PID availability evidence:
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000 --output-json NEW.json
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0 --timeout-ms 5000 --output-json FREEZE.json
+  --verify-j1979-pids-report SOURCE.json NEW_REVIEW.json
+    One selected physical ECU, Mode 01/02 page discovery, bounded NRC 78,
+    canonical application TX/RX per page, no automatic retry or mutation.
+    Offline review recomputes the advertised PID inventory from original bytes
+    and SHA-256; neither report authenticates an ECU or a real vehicle.
+
 </value></data>
 </root>

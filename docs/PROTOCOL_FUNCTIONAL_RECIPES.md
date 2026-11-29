@@ -505,3 +505,11 @@ calculateur, le schéma partagé, les tailles, la provenance et les droits,
 puis compare le résultat à l'inventaire par ECU. Un rapport invalide n'est pas
 proposé à l'enregistrement. Cette double vérification reste un contrôle
 **logiciel**, sans qualification de véhicule ni de connecteur en réel.
+
+L'inspection Windows des Modes 01/02 peut maintenant conserver une preuve
+PID brute par ECU (`--j1979-pids ... --output-json PIDS.json`) et la rejouer
+sans pilote ni matériel (`--verify-j1979-pids-report PIDS.json PROOF.json`).
+La vérification recalculée du masque de disponibilité est distincte d'un
+test fonctionnel complet d'un capteur, d'une qualification réelle ou de
+toute permission d'écriture ECU. Une trame gelée du Mode 02 doit garder son
+numéro dans la requête, l'écho du calculateur et le rapport.

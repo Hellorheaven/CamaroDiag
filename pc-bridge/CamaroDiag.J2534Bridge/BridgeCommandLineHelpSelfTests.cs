@@ -92,6 +92,15 @@ internal static class BridgeCommandLineHelpSelfTests
         Require(english.Contains("SHA-256", StringComparison.Ordinal) &&
                 french.Contains("SHA-256", StringComparison.Ordinal),
             "Offline review distinguishes byte-bound proof from ECU authentication.");
+        foreach (var option in new[] {"--j1979-pids",
+            "--verify-j1979-pids-report", "--j1979-mode",
+            "--freeze-frame", "--output-json"})
+            Require(english.Contains(option,StringComparison.Ordinal) &&
+                french.Contains(option,StringComparison.Ordinal),
+                "Both locales document physical PID evidence and independent offline review.");
+        Require(english.Contains("no automatic retry",StringComparison.OrdinalIgnoreCase) &&
+            french.Contains("aucune mutation",StringComparison.OrdinalIgnoreCase),
+            "Physical PID availability documents read-only scope and retry protection.");
         Require(english.Contains("issue #115", StringComparison.Ordinal) &&
                 french.Contains("issue #115", StringComparison.Ordinal),
             "Windows/Linux CLI parity roadmap stays explicit");

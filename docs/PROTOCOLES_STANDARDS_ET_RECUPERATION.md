@@ -588,3 +588,25 @@ CAN-FD et de préfixe d'adressage ISO-TP additionnel. Une adresse fonctionnelle
 refusées **avant tout envoi CAN**. Cette restriction concerne exclusivement
 la voie de découverte physique : la découverte fonctionnelle multiple reste
 une opération distincte, explicite et en lecture seule.
+
+### SAE J1979 — preuves physiques PID Modes 01/02 (Windows)
+
+Une découverte PID physique explicite conserve, par page, la **requête
+réellement transmise** et la **réponse applicative reçue** de l'ECU CAN
+sélectionné. Le schéma `camarodiag-j1979-pid-availability-can-v1` inclut
+le mode, le numéro de trame gelée pour le Mode 02, les pages et PID annoncés,
+le transport CAN classique, la paire TX/RX physique et le débit déclaré.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000 --output-json pids.json
+CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0 --timeout-ms 5000 --output-json freeze-pids.json
+CamaroDiag.J2534Bridge.exe --verify-j1979-pids-report pids.json pids-review.json
+```
+
+Le vérificateur hors ligne re-décode les bitmaps depuis chaque réponse et
+refuse une page manquante, ajoutée ou contradictoire, un CAN ID étranger,
+un contenu non canonique, une revendication de validation réelle ou une
+écriture du rapport sur un fichier existant. Il lie le résultat
+`CONSISTENT_OFFLINE` à l'empreinte SHA-256 du fichier source original.
+Ni la découverte ni sa preuve n'attestent la conformité J1979DA exhaustive,
+le véhicule réel, la conformité d'une mesure PID ou l'identité ECU.

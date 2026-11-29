@@ -168,5 +168,14 @@ Pont Linux x64/ARM64 avec CLI identique prévu dans l'issue #115.SAE J1979 Mode 
   --inspect-j1979-mode09-availability 0920 492080000001 NOUVEAU.json
     Inspection hors ligne d’une page Mode 09, sans ouverture de pilote ni identité ECU supposée.
 
+SAE J1979 Modes 01/02 — preuves de disponibilité PID par calculateur :
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000 --output-json NOUVEAU.json
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0 --timeout-ms 5000 --output-json GEL.json
+  --verify-j1979-pids-report SOURCE.json NOUVELLE_PREUVE.json
+    ECU physique sélectionné, découverte des pages des Modes 01/02,
+    NRC 78 borné, échanges applicatifs TX/RX exacts, aucune mutation ni relance.
+    Le rejeu hors ligne reconstruit les PID depuis les octets, calcule le SHA-256 ;
+    aucun rapport ne certifie l'ECU ni la recette du véhicule réel.
+
 </value></data>
 </root>
