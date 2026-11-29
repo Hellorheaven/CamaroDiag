@@ -48,6 +48,7 @@ class DebugBuildCatalogTest {
             artifact(DebugBuildPlatform.ANDROID, branch = "main"),
             artifact(DebugBuildPlatform.ANDROID, shaInName = otherSha),
             artifact(DebugBuildPlatform.ANDROID, id = 0),
+            artifact(DebugBuildPlatform.ANDROID).copy(sizeBytes = 0),
             artifact(DebugBuildPlatform.WINDOWS)
         )
         assertNull(DebugBuildCatalog.choose(items, DebugBuildPlatform.ANDROID, currentPr, now))

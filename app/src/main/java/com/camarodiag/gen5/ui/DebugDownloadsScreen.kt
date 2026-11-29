@@ -68,9 +68,9 @@ internal fun DebugDownloadsScreen() {
         error = null
         try {
             check(hasCurrentDebugOwner())
-            val fetched = DebugBuildCatalog.fetchLatest()
+            val fetched = DebugBuildCatalog.fetchLatest(DebugBuildPlatform.ANDROID)
             check(hasCurrentDebugOwner())
-            listing = fetched.copy(windows = null)
+            listing = fetched
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

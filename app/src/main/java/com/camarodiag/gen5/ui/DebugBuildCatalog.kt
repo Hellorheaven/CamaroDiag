@@ -87,14 +87,14 @@ internal object DebugBuildCatalog {
         val namePattern = Regex("^$prefix-pr-${pr.number}-([a-f0-9]{40})$")
         return candidates.asSequence().filter { item ->
             val match = namePattern.matchEntire(item.name)
-            item.id > 0 && item.runId > 0 && !item.expired &&
+            item.id > 0 && item.runId > 0 && item.sizeBytes > 0 && !item.expired &&
                 item.headBranch == pr.branch &&
                 match != null && match.groupValues[1] == item.headSha &&
                 runCatching { Instant.parse(item.expiresAt).isAfter(now) }.getOrDefault(false)
         }.maxByOrNull { it.createdAt }
     }
 
-    suspend fun fetchLatest(): DebugBuildListing = withContext(Dispatchers.IO) {
+    suspend fun fetchLatest(platform: DebugBuildPlatform): DebugBuildListing = withContext(Dispatchers.IO) {
         val pr = openPullRequest() ?: return@withContext DebugBuildListing()
         val artifacts = mutableListOf<DebugBuildArtifact>()
         // Do not assume the most recent CI commit has a downloadable artifact:
@@ -128,18 +128,16 @@ internal object DebugBuildCatalog {
                     )
                 }
                 if (entries.length() < 100) break
-                // Stop early only when both artifacts already appear and the
-                // metadata is sorted newest-first, which GitHub documents.
-                if (choose(artifacts, DebugBuildPlatform.ANDROID, pr) != null &&
-                    choose(artifacts, DebugBuildPlatform.WINDOWS, pr) != null
-                ) break
+                // Search only the requested platform; never wait for another
+                // platform to produce an artifact before returning a match.
+                if (choose(artifacts, platform, pr) != null) break
             } finally {
                 connection.disconnect()
             }
         }
         DebugBuildListing(
-            android = choose(artifacts, DebugBuildPlatform.ANDROID, pr),
-            windows = choose(artifacts, DebugBuildPlatform.WINDOWS, pr),
+            android = if (platform == DebugBuildPlatform.ANDROID) choose(artifacts, platform, pr) else null,
+            windows = if (platform == DebugBuildPlatform.WINDOWS) choose(artifacts, platform, pr) else null,
             scanned = artifacts.size
         )
     }
