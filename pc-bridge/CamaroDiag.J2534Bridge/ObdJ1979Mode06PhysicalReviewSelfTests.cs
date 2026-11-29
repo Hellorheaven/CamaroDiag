@@ -35,6 +35,13 @@ internal static class ObdJ1979Mode06PhysicalReviewSelfTests
         var source=ObdJ1979Mode06Physical.Encode(capture,scope,500000,"SIMULATED");
         // Source format is identical for Windows J2534 and Linux SocketCAN;
         // only the explicitly named physical capture provider differs.
+        var elmSource=ObdJ1979Mode06Physical.Encode(
+            capture,scope,500000,"SYNTHETIC_ELM327","ELM327_PHYSICAL_CAN_LINK");
+        using(var elmReview=JsonDocument.Parse(
+            ObdJ1979Mode06PhysicalReview.Review(elmSource)))
+            Check(elmReview.RootElement.GetProperty("selected_mid").GetInt32()==33 &&
+                elmReview.RootElement.GetProperty("record_count").GetInt32()==1,
+                "physical ELM327 Mode 06 selected ECU report independently replays.");
         var linuxSource=ObdJ1979Mode06Physical.Encode(
             capture,scope,500000,"SocketCAN:can0","SOCKETCAN_PHYSICAL_LINK");
         using(var linuxReview=JsonDocument.Parse(

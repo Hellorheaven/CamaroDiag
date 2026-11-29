@@ -91,7 +91,9 @@ internal object J1979Mode06PortableReview {
                 text(root,"result")=="OBSERVED_MONITOR_TESTS")
             val source=text(root,"source")
             require(source in setOf("J2534_PHYSICAL_CAN_LINK",
-                "SOCKETCAN_PHYSICAL_LINK")) { "Unrecognized physical CAN source" }
+                "SOCKETCAN_PHYSICAL_LINK","ELM327_PHYSICAL_CAN_LINK")) {
+                "Unrecognized physical CAN source"
+            }
             val adapter=text(root,"adapter")
             require(adapter.isNotBlank() && adapter.length<=256)
             if(source=="SOCKETCAN_PHYSICAL_LINK")

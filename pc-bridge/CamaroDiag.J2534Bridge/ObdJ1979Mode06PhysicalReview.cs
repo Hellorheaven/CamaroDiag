@@ -97,7 +97,8 @@ internal static class ObdJ1979Mode06PhysicalReview
             if(original.ValueKind!=JsonValueKind.Object ||
                original.GetProperty("schema").GetString()!=ObdJ1979Mode06Physical.Schema ||
                original.GetProperty("source").GetString() is not
-                   ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK"))
+                   ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK" or
+                    "ELM327_PHYSICAL_CAN_LINK"))
                 throw Invalid("physical Mode 06 acquisition schema or provenance");
             var pages=original.GetProperty("availability");
             if(pages.ValueKind!=JsonValueKind.Array ||

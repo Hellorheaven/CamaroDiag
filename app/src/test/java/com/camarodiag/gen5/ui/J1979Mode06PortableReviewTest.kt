@@ -72,6 +72,14 @@ class J1979Mode06PortableReviewTest {
         assertEquals("SOCKETCAN_PHYSICAL_LINK",read(evidence).source)
         reject(evidence.put("adapter","somewhere else"))
     }
+    @Test fun replaysPhysicalElm327EcuCapture() {
+        val evidence=physical().put("source","ELM327_PHYSICAL_CAN_LINK")
+            .put("adapter","ANDROID_ELM327")
+        val verification=read(evidence)
+        assertEquals("ELM327_PHYSICAL_CAN_LINK",verification.source)
+        assertEquals(33,verification.mid)
+        assertEquals(1,verification.recordCount)
+    }
     @Test fun rejectsUnadvertisedOrMutatedPhysicalMonitor() {
         reject(physical().put("selected_mid",4294967329L))
         reject(physical().put("selected_mid",34))

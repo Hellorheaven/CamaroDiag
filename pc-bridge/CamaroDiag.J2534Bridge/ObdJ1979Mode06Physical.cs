@@ -140,7 +140,8 @@ internal static class ObdJ1979Mode06Physical
            !ObdJ1979VehicleInfoDiscovery.IsPhysicalPair(settings.TxId,settings.RxId) ||
            baud is not (250000u or 500000u) ||
            string.IsNullOrWhiteSpace(adapter) || adapter.Length>256 ||
-           source is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK") ||
+           source is not ("J2534_PHYSICAL_CAN_LINK" or "SOCKETCAN_PHYSICAL_LINK" or
+               "ELM327_PHYSICAL_CAN_LINK") ||
            (source=="SOCKETCAN_PHYSICAL_LINK" &&
                (adapter.Length<11 || !adapter.StartsWith("SocketCAN:",StringComparison.Ordinal) ||
                 adapter.Length>25 ||

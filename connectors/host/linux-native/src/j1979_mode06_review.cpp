@@ -62,7 +62,8 @@ void validate(const Value& root,Review& proof) {
         "Unexpected physical Mode 06 acquisition schema");
     const auto& source=root.at("source").string();
     require(source=="J2534_PHYSICAL_CAN_LINK"||
-        source=="SOCKETCAN_PHYSICAL_LINK",
+        source=="SOCKETCAN_PHYSICAL_LINK"||
+        source=="ELM327_PHYSICAL_CAN_LINK",
         "Unrecognized SAE J1979 Mode 06 acquisition source");
     const auto& adapter=root.at("adapter").string();
     require(!adapter.empty()&&adapter.size()<=256,
