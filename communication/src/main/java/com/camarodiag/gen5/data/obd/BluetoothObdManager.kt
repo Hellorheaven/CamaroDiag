@@ -12,6 +12,7 @@ import android.content.Context
 import com.camarodiag.gen5.domain.model.*
 import com.camarodiag.gen5.data.obd.Obd2FeatureEngine
 import com.camarodiag.gen5.data.obd.ObdCommandChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay

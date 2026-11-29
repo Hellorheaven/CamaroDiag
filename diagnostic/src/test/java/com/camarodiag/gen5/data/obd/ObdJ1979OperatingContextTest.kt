@@ -56,20 +56,20 @@ class ObdJ1979OperatingContextTest {
             assertFalse(cycle.supportVerified)
             assertTrue(cycle.monitors.all { it.supported==null })
         }
-        val projection=c.project(listOf(c.Observation("0101","410100010100","PASSED"),
-            c.Observation("0101","410100","RAW"),c.Observation("0141","414100010100","PASSED"),
-            c.Observation("011D","411D30","PASSED"),c.Observation("011D","411D3030","RAW"),
-            c.Observation("0106","41068090","PASSED")))
+        val projection=c.project(listOf(ObdJ1979OperatingContext.Observation("0101","410100010100","PASSED"),
+            ObdJ1979OperatingContext.Observation("0101","410100","RAW"),ObdJ1979OperatingContext.Observation("0141","414100010100","PASSED"),
+            ObdJ1979OperatingContext.Observation("011D","411D30","PASSED"),ObdJ1979OperatingContext.Observation("011D","411D3030","RAW"),
+            ObdJ1979OperatingContext.Observation("0106","41068090","PASSED")))
         assertFalse(projection.driveCycle!!.supportVerified)
         assertNull(projection.fuelTrims.single().signals[1].number)
     }
     @Test fun layoutAdmissionRequiresAdvertisedAndUniqueResponse(){
-        val page=c.Observation("0100","410004000008","PASSED")
-        val layout=c.Observation("011D","411D30","PASSED")
-        assertEquals(c.Layout("VERIFIED",48),c.resolveLayout(listOf(page,layout)))
-        assertEquals(c.Layout("UNVERIFIED",null),c.resolveLayout(listOf(page,layout,layout)))
-        assertEquals(c.Layout("UNVERIFIED",null),c.resolveLayout(listOf(page)))
+        val page=ObdJ1979OperatingContext.Observation("0100","410004000008","PASSED")
+        val layout=ObdJ1979OperatingContext.Observation("011D","411D30","PASSED")
+        assertEquals(ObdJ1979OperatingContext.Layout("VERIFIED",48),c.resolveLayout(listOf(page,layout)))
+        assertEquals(ObdJ1979OperatingContext.Layout("UNVERIFIED",null),c.resolveLayout(listOf(page,layout,layout)))
+        assertEquals(ObdJ1979OperatingContext.Layout("UNVERIFIED",null),c.resolveLayout(listOf(page)))
         val absent=page.copy(responseHex="410004000000")
-        assertEquals(c.Layout("NOT_ADVERTISED_BY_SELECTED_ECU",null),c.resolveLayout(listOf(absent)))
+        assertEquals(ObdJ1979OperatingContext.Layout("NOT_ADVERTISED_BY_SELECTED_ECU",null),c.resolveLayout(listOf(absent)))
     }
 }

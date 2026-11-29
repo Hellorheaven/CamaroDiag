@@ -39,8 +39,8 @@ class ObdJ1979Mode09AvailabilityTest {
 
     @Test fun independentReplayRecordsExactTxRx() {
         val result = parser.replay(listOf(
-            parser.Observation("0900", "490080000001", "PASSED"),
-            parser.Observation("0920", "492080000000", "PASSED")
+            ObdJ1979Mode09Availability.Observation("0900", "490080000001", "PASSED"),
+            ObdJ1979Mode09Availability.Observation("0920", "492080000000", "PASSED")
         ))
         assertEquals("COMPLETE", result.status)
         assertNull(result.reason)
@@ -56,30 +56,30 @@ class ObdJ1979Mode09AvailabilityTest {
     @Test fun noFabricatedContinuationOrAbsentEcu() {
         assertEquals("NOT_TESTED", parser.replay(emptyList()).status)
         val incomplete = parser.replay(listOf(
-            parser.Observation("0900", "490080000001", "PASSED")
+            ObdJ1979Mode09Availability.Observation("0900", "490080000001", "PASSED")
         ))
         assertEquals("PARTIAL", incomplete.status)
         assertEquals("CONTINUATION_NOT_OBSERVED", incomplete.reason)
         assertEquals(listOf(1,32), incomplete.supportedInfoTypes)
         assertEquals("UNAVAILABLE", parser.replay(listOf(
-            parser.Observation("0900", null, "TIMEOUT")
+            ObdJ1979Mode09Availability.Observation("0900", null, "TIMEOUT")
         )).status)
     }
 
     @Test fun rejectsWrongAndDuplicatePages() {
-        val first = parser.Observation("0900", "490080000001", "PASSED")
-        val other = parser.Observation("0940", "494080000000", "PASSED")
+        val first = ObdJ1979Mode09Availability.Observation("0900", "490080000001", "PASSED")
+        val other = ObdJ1979Mode09Availability.Observation("0940", "494080000000", "PASSED")
         val duplicate = listOf(first, first)
         assertEquals("INVALID", parser.replay(duplicate).status)
         assertEquals("INVALID", parser.replay(listOf(first, other)).status)
-        val completed = parser.Observation("0900", "490080000000", "PASSED")
+        val completed = ObdJ1979Mode09Availability.Observation("0900", "490080000000", "PASSED")
         assertEquals("INVALID", parser.replay(listOf(completed,
-            parser.Observation("0920", "492080000000", "PASSED"))).status)
+            ObdJ1979Mode09Availability.Observation("0920", "492080000000", "PASSED"))).status)
     }
 
     @Test fun callerCannotMutateObservationsOrInventTypes() {
         val report = parser.replay(listOf(
-            parser.Observation("0900", "490080000000", "PASSED")))
+            ObdJ1979Mode09Availability.Observation("0900", "490080000000", "PASSED")))
         try {
             @Suppress("UNCHECKED_CAST")
             (report.supportedInfoTypes as MutableList<Int>).clear()
@@ -95,7 +95,7 @@ class ObdJ1979Mode09AvailabilityTest {
 
     @Test fun availabilityNeverRepresentsHardwareQualification() {
         val report = parser.replay(listOf(
-            parser.Observation("0900", "490080000000", "PASSED")))
+            ObdJ1979Mode09Availability.Observation("0900", "490080000000", "PASSED")))
         assertEquals("COMPLETE", report.status)
         assertFalse(report.physicalVehicleVerified)
         assertFalse(report.permitsProgramming)

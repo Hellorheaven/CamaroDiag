@@ -6,3 +6,5 @@ pull-request: 117
 owner-decision: 2026-11-29; publish APK before continuing development
 retry: 2; resolve duplicate Android USB readiness resource in both locales
 previous-run: 46293799595
+retry: 3; canonical Kotlin packages for legacy reads and status tests; nested type constructors and coroutine cancellation import
+previous-run: 46294033681
