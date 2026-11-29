@@ -169,12 +169,26 @@ JournalEvidence inspect_journal(Bytes raw,Protocol p,unsigned source,std::string
         const auto remaining=raw.subspan(pos);
         const auto prefix=std::min<size_t>(remaining.size(),terminal.size());
         if(std::equal(remaining.begin(),remaining.begin()+prefix,terminal.begin())){
-            if(remaining.size()<12)break;
+            if(remaining.size()<12){
+                // A partial terminal can only contain the expected count
+                // and CRC bytes. It never proves a durable terminal.
+                Data expected(terminal.begin(),terminal.end());expected.resize(12);
+                put(expected,4,out.observations);put(expected,8,crc(Bytes(expected).first(8)));
+                require(std::equal(remaining.begin(),remaining.end(),expected.begin()),"Invalid partial journal terminal");
+                break;
+            }
             require(remaining.size()==12&&get(remaining,4)==out.observations&&out.observations&&
                 get(remaining,8)==crc(remaining.first(8)),"Invalid journal terminal");
             out.terminal=true;pos+=12;break;
         }
-        if(remaining.size()<l.row)break;
+        if(remaining.size()<l.row){
+            // Validate the available little-endian sequence prefix, not
+            // any uncommitted command or response bytes.
+            const auto available=std::min<std::size_t>(4,remaining.size());
+            for(std::size_t i=0;i<available;++i)
+                require(remaining[i]==std::uint8_t(out.observations>>(8*i)),"Invalid partial journal sequence");
+            break;
+        }
         require(out.observations<l.maximum&&get(remaining,0)==out.observations,"Invalid journal sequence");
         const size_t command=remaining[l.command],payload=get(remaining,l.raw);
         require(command>=2&&command<=(out.kind==JournalKind::scan?14:6)&&payload<=32768,"Invalid journal record size");

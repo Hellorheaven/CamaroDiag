@@ -253,7 +253,7 @@ PrefixProgress replay_scan_prefix(Protocol protocol,unsigned source,std::string_
             if(progress.consumed==trace.size()){
                 progress.next_command=std::string(command);throw EndOfEvidence{};
             }
-            if(trace[progress.consumed].command!=command)throw std::invalid_argument("Reordered scan prefix exchange");
+            if(trace[progress.consumed].command!=command)throw std::logic_error("Reordered scan prefix exchange");
             return trace[progress.consumed++];
         }).run();
         progress.recipe_ended=true;

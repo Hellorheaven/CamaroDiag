@@ -80,6 +80,14 @@ int main(){
     assert(parsed.trace==s.trace&&parsed.vin==vin);
     assert(scan_report(inspect_scan_capture(capture,Protocol::vpw,0x10,vin))==report);
     auto rejects=[](auto f){bool failed=false;try{f();}catch(const std::exception&){failed=true;}assert(failed);};
+    for(std::size_t count=0;count<=s.trace.size();++count){
+        const auto progress=replay_scan_prefix(s.protocol,s.source,vin,s.budget_ms,std::span<const ScanExchange>(s.trace).first(count));
+        assert(progress.consumed==count&&progress.recipe_ended==(count==s.trace.size()));
+        if(count<s.trace.size())assert(progress.next_command&&*progress.next_command==s.trace[count].command);
+        else assert(!progress.next_command);
+    }
+    auto wrong_order=s.trace;wrong_order.front().command="0900";
+    rejects([&]{(void)replay_scan_prefix(s.protocol,s.source,vin,s.budget_ms,wrong_order);});
     // Bind a separately validated Android discovery to the native capture.
     const auto discovery_wire=wire({0x41,0,0,0x10,0,0});
     const auto raw_frame=discovery_wire.substr(0,discovery_wire.size()-1);

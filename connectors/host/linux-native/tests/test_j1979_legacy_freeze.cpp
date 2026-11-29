@@ -71,6 +71,14 @@ void all_variants(){
     for(unsigned n=1;n<=5;++n){
         const auto p=static_cast<Protocol>(n);
         const auto t=fixture(p);
+        for(std::size_t count=0;count<=t.size();++count){
+            const auto progress=replay_freeze_prefix(p,0x10,plan(),std::span<const FreezeExchange>(t).first(count));
+            assert(progress.consumed==count&&progress.recipe_ended==(count==t.size()));
+            if(count<t.size())assert(progress.next_command&&*progress.next_command==t[count].command);
+            else assert(!progress.next_command);
+        }
+        auto wrong_order=t;wrong_order.front().command="0900";
+        rejects([&]{(void)replay_freeze_prefix(p,0x10,plan(),wrong_order);});
         const auto result=replay_freeze(p,0x10,plan(),t);
         assert(result.completed&&result.all_frames_stable&&result.identity_rechecked);
         assert(result.initial_vin==VIN&&result.final_vin==VIN);

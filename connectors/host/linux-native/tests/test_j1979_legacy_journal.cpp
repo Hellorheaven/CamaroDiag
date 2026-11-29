@@ -63,6 +63,12 @@ void check_complete(const Data& bytes,const Data& expected,JournalKind kind,unsi
     rejects([&]{(void)verify_journal_capture(Bytes(bytes).first(bytes.size()-1),expected,protocol,source,vin);});
     rejects([&]{(void)verify_journal_capture(bytes,expected,protocol,0x11,vin);});
     check_torn(bytes,header,count,kind);
+    auto bad_tail=Data(bytes.begin(),bytes.begin()+header+1);
+    bad_tail.back()=0xFF;
+    rejects([&]{(void)inspect_journal(bad_tail,protocol,source,vin);});
+    auto bad_terminal=Data(bytes.begin(),bytes.end()-5);
+    bad_terminal[bytes.size()-12+4]^=1;
+    rejects([&]{(void)inspect_journal(bad_terminal,protocol,source,vin);});
     rejects([&]{(void)inspect_journal(bytes,protocol,0x11,vin);});
     rejects([&]{(void)inspect_journal(bytes,protocol,source,"1G1FA1E30D1234568");});
     auto altered=bytes;altered[header+9]^=1;rejects([&]{(void)inspect_journal(altered,protocol,source,vin);});
