@@ -3305,6 +3305,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native project-cl1-live --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output NUMERIC.json\n"
         "  camarodiag-native export-cl1-live-csv --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SAMPLES.csv\n"
         "  camarodiag-native verify-cl1-live-projection --capture CAPTURE.cl --projection NUMERIC.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native --inspect-j1979-live-portable-prefix CAPTURE.cl VIN REPORT.json\n"
+        "  camarodiag-native --verify-j1979-live-portable-prefix CAPTURE.cl VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --compare-j1979-cl1-scalar --capture A.cl --capture B.cl --tx 7E0 --rx 7E8 --vin VIN --output COMPARISON.json [--extended]\n"
         "  camarodiag-native --verify-j1979-cl1-scalar-comparison --capture A.cl --capture B.cl --tx 7E0 --rx 7E8 --vin VIN --comparison COMPARISON.json --output PROOF.json [--extended]\n"
         "  camarodiag-native project-cl1-scalar --capture CAPTURE.cl --tx 7E0 --rx 7E8 --vin VIN --output SCALAR.json\n"
@@ -3636,6 +3638,30 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static int portable_cl1_prefix_cli(int argc,char** argv,bool verify){
+    if(argc!=(verify?6:5))return error("Expected original CL/1 prefix, independent VIN, saved report when verifying and new output");
+    const char* original=argv[2];const char* vin=argv[3];const char* destination=argv[argc-1];
+    constexpr std::size_t max_report=64u*1024u*1024u;
+    try{
+        input capture{},saved{};
+        if(!cf1_valid_vin(vin)||!load_regular(original,CL1_MAX_CAPTURE,&capture))
+            return error("Invalid bounded CL/1 prefix or independent VIN");
+        const std::span<const std::uint8_t> bytes{capture.bytes.get(),capture.length};
+        cd::json::Value report;
+        if(verify){
+            if(!load_regular(argv[4],max_report,&saved)||!separate(&capture,&saved))
+                return error("Distinct bounded portable prefix report required");
+            report=cd::network::history::verify_portable_cl1_prefix(bytes,vin,capture.digest,
+                cd::json::parse_report({reinterpret_cast<const char*>(saved.bytes.get()),saved.length},max_report),saved.digest);
+        }else report=cd::network::history::portable_cl1_prefix(bytes,vin,capture.digest);
+        const auto output=cd::json::serialize(report,max_report)+"\n";
+        if(output.size()>max_report||!recheck_input(original,CL1_MAX_CAPTURE,capture)||
+            (verify&&!recheck_input(argv[4],max_report,saved)))
+            return error("CL/1 prefix or report changed before publication");
+        if(!atomic_create(destination,output.data(),output.size()))return error("New CL/1 prefix output required");
+        return 7; // An interrupted recording cannot be marked as execution complete.
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int cl1_comparison_cli(int argc,char** argv,bool verify){
     std::vector<const char*> paths;
     const char *vin=nullptr,*tx=nullptr,*rx=nullptr,*output=nullptr,*candidate=nullptr;
@@ -4162,6 +4188,8 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"--export-j1979-live-native-values-csv")||!strcmp(argv[1],"--verify-j1979-live-native-projection")||
         !strcmp(argv[1],"--verify-j1979-live-native-values-csv")))
         return cl1_scalar_compat_cli(argc,argv,argv[1]);
+    if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-live-portable-prefix"))return portable_cl1_prefix_cli(argc,argv,false);
+    if(argc>=2&&!strcmp(argv[1],"--verify-j1979-live-portable-prefix"))return portable_cl1_prefix_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"--compare-j1979-cl1-scalar"))return cl1_comparison_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"--verify-j1979-cl1-scalar-comparison"))return cl1_comparison_cli(argc,argv,true);
     if(argc>=2&&(!strcmp(argv[1],"project-cl1-live")||!strcmp(argv[1],"export-cl1-live-csv")||

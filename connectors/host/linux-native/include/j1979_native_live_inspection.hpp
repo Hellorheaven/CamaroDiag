@@ -25,6 +25,11 @@ std::string native_live_csv(const NativeLiveProjection&);
 // promoted to a configuration merely because a matching PID was selected.
 NativeLiveProjection project_cl1_live(std::span<const std::uint8_t> capture,
     Pair pair,std::string_view expected_vin);
+// Portable interrupted CL/1 receipt: same observation schema as Kotlin and C#.
+json::Value portable_cl1_prefix(std::span<const std::uint8_t>,std::string_view independent_vin,
+    std::string_view capture_digest);
+json::Value verify_portable_cl1_prefix(std::span<const std::uint8_t>,std::string_view independent_vin,
+    std::string_view capture_digest,const json::Value& saved,std::string_view report_digest);
 // Historical raw CSV contract: only accepted sample events, exact CRLF
 // records and no derived values. A negative terminal is retained as such.
 struct Cl1RawCsv {

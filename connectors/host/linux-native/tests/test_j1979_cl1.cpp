@@ -170,6 +170,34 @@ int main(void) {
     // Compare two independently replayed recordings, never user-edited
     // engineering data. Different evidence digests are required.
     const auto cross=portable_fixture();
+    const auto prefix_length=cross.used-(CL1_TERMINAL_SIZE+12);
+    const std::string capture_digest(64,'a'),report_digest(64,'b');
+    const auto prefix=portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest);
+    assert(prefix.at("schema").string()=="camarodiag-j1979-native-live-prefix-v1");
+    assert(prefix.at("prefix_integrity_verified").boolean()&&!prefix.at("capture_integrity_verified").boolean());
+    assert(!prefix.at("terminal_present").boolean()&&!prefix.at("execution_completed").boolean());
+    assert(prefix.at("complete_records").unsigned_integer()==8&&prefix.at("observations").array().size()==7);
+    assert(prefix.at("samples").array().size()==4&&prefix.at("raw_samples_in_prefix").unsigned_integer()==4);
+    const auto& first_observation=prefix.at("observations").array().front();
+    assert(first_observation.at("cycle").null()&&first_observation.at("pid").null());
+    assert(first_observation.at("request_hex").string()=="0902"&&first_observation.at("accepted").boolean());
+    assert(prefix.at("samples").array().front().at("response_hex").string()=="410550");
+    const auto receipt=verify_portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest,
+        cd::json::parse(cd::json::serialize(prefix)),report_digest);
+    assert(receipt.at("consistent").boolean()&&!receipt.at("execution_completed").boolean());
+    for(const auto extra:{0u,5u,CL1_TERMINAL_SIZE+11u}){
+        const auto p=portable_cl1_prefix({cross.bytes,prefix_length+extra},vin,capture_digest);
+        assert(p.at("discarded_tail_bytes").unsigned_integer()==extra);
+        assert(p.at("interruption").string()==(extra==0?"MISSING_TERMINAL":extra<8?"TRUNCATED_HEADER":"TRUNCATED_RECORD"));
+    }
+    auto bad_prefix=prefix.object();bad_prefix["execution_completed"]=cd::json::Value{true};
+    bool refused=false;
+    try{(void)verify_portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest,
+        cd::json::Value{bad_prefix},report_digest);}catch(const std::invalid_argument&){refused=true;}
+    assert(refused);
+    refused=false;
+    try{(void)portable_cl1_prefix({cross.bytes,cross.used},vin,capture_digest);}
+    catch(const std::invalid_argument&){refused=true;}assert(refused);
     const auto warmer=portable_fixture(2);
     using Bytes=std::span<const std::uint8_t>;
     std::array<Bytes,2> originals{Bytes(cross.bytes,cross.used),Bytes(warmer.bytes,warmer.used)};
