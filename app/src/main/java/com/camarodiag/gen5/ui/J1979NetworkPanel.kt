@@ -228,6 +228,35 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                             id(ecu.responseId)))
                     }
                 }
+                if(captureContext!=null && transferable!=null) {
+                    val adapter = captureContext.adapterName
+                    ecu.mode09DataRecords.map { it.infoType }.distinct().forEach { type ->
+                        val dataProof=J1979Mode09DataEvidenceExport.encode(r,ecu,adapter,type)
+                        if(dataProof!=null) {
+                            OutlinedButton(
+                                onClick={
+                                    pendingCanReport=dataProof.toString()+"\\n"
+                                    canReportSaved=false
+                                    canReportFailed=false
+                                    saveCanReport.launch(
+                                        "CamaroDiag_Mode09_%02X_ECU_%X.json".format(
+                                            Locale.ROOT,type,ecu.responseId))
+                                },
+                                enabled=!state.running,modifier=Modifier.fillMaxWidth()
+                            ){
+                                Text(stringResource(R.string.j1979_mode09_data_export,
+                                    "%02X".format(Locale.ROOT,type),id(ecu.responseId)))
+                            }
+                        }
+                    }
+                }
+                for (data in ecu.mode09DataRecords.distinctBy {
+                    it.requestHex + it.responseHex
+                }) {
+                    Text(stringResource(R.string.j1979_mode09_data_value,
+                        "%02X".format(Locale.ROOT,data.infoType),
+                        data.values.joinToString(", ")),fontSize=11.sp)
+                }
                 if(infoTypes.status!="NOT_TESTED"){
                     Text(stringResource(R.string.j1979_mode09_status,infoTypes.status),fontSize=11.sp)
                     infoTypes.reason?.let { Text(it,fontSize=11.sp) }

@@ -44,6 +44,19 @@ internal object J1979NetworkEvidenceJson {
                     .put("operatingContext",J1979OperatingContextJson.encode(ecu.operatingContext))
                     .put("contextualMeasurements",J1979ScalingJson.encode(ecu.contextualMeasurements))
                     .put("multiSignalRecords",JSONArray(ecu.steps.mapNotNull { it.multiSignalRecord }.map(J1979MultiSignalJson::encode)))
+                    .put("mode09DataRecords",JSONArray(ecu.mode09DataRecords.map { record ->
+                        JSONObject()
+                            .put("infoType",record.infoType)
+                            .put("requestHex",record.requestHex)
+                            .put("responseHex",record.responseHex)
+                            .put("values",JSONArray(record.values))
+                            .put("advertisedByEcu",ecu.mode09Availability.let {
+                                availability -> availability.status=="COMPLETE" &&
+                                    record.infoType in availability.supportedInfoTypes
+                            })
+                            .put("physicalVehicleVerified",false)
+                            .put("ecuIdentityVerified",false)
+                    }))
                     .put("mode09Availability",ecu.mode09Availability.let { availability ->
                         JSONObject()
                             .put("schema","camarodiag-j1979-mode09-availability-android-v1")

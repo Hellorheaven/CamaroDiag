@@ -1,0 +1,76 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.J1979NetworkEcu
+import com.camarodiag.gen5.data.obd.J1979NetworkReport
+import com.camarodiag.gen5.data.obd.ObdJ1979Mode09Data
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * One ECU, one explicitly observed Mode 09 data InfoType. This can be emitted
+ * only if the original read-only campaign, ECU VIN and the ECU-local support
+ * pages are complete. The independent PC decoders must replay both parts.
+ *
+ * No application response authenticates the physical vehicle or ECU.
+ */
+internal object J1979Mode09DataEvidenceExport {
+    const val SCHEMA = "camarodiag-j1979-mode09-read-can-v1"
+
+    internal fun encode(
+        report: J1979NetworkReport,
+        ecu: J1979NetworkEcu,
+        adapter: String,
+        infoType: Int
+    ): JSONObject? {
+        if (infoType !in setOf(2, 4, 6, 10)) return null
+        val support = J1979Mode09CanEvidenceExport.encode(report, ecu, adapter)
+            ?: return null
+        val supportReplay = try {
+            J1979Mode09PortableReview.review(
+                (support.toString() + "\n").toByteArray(Charsets.UTF_8))
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        if (infoType !in supportReplay.supportedInfoTypes ||
+            supportReplay.responseCanId != ecu.responseId.toLong() ||
+            supportReplay.requestCanId != ecu.requestId.toLong() ||
+            supportReplay.source != "ELM327_PHYSICAL_CAN_LINK")
+            return null
+
+        // Repeated VIN reads are expected in this campaign. Only identical
+        // positive application replies are eligible for a single-source proof;
+        // a conflict is not silently resolved by choosing the latest value.
+        val observations = ecu.mode09DataRecords.filter { it.infoType == infoType }
+        if (observations.isEmpty() || observations.size > 16)
+            return null
+        val uniqueResponses = observations.map { it.requestHex to it.responseHex }.distinct()
+        if (uniqueResponses.size != 1)
+            return null
+        val (request, response) = uniqueResponses.single()
+        val decoded = ObdJ1979Mode09Data.decode(request, response) ?: return null
+        if (observations.any { it != decoded } ||
+            decoded.values.isEmpty() || decoded.values.size > 64)
+            return null
+
+        return JSONObject()
+            .put("schema", SCHEMA)
+            .put("protocol", "SAE-J1979")
+            .put("transport", "ISO-15765-4-CLASSIC-CAN")
+            .put("source", "ELM327_PHYSICAL_CAN_LINK")
+            .put("adapter", adapter)
+            .put("requested_baud", support.getLong("requested_baud"))
+            .put("ecu_tx_can_id", ecu.requestId.toLong())
+            .put("ecu_rx_can_id", ecu.responseId.toLong())
+            .put("result", "OBSERVED_INFO_TYPE")
+            .put("info_type", infoType)
+            .put("request_hex", decoded.requestHex)
+            .put("response_hex", decoded.responseHex)
+            .put("values", JSONArray(decoded.values))
+            .put("availability", support)
+            .put("vin_observed", JSONObject.NULL)
+            .put("physical_vehicle_verified", false)
+            .put("ecu_identity_verified", false)
+            .put("permits_programming", false)
+            .put("writes_executed", false)
+    }
+}
