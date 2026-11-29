@@ -184,6 +184,39 @@ class J1979NetworkCampaignTest {
         assertTrue(report.ecus.single().steps.first().detail=="LATE_RESPONSE")
     }
 
+    @Test fun oversizedPhysicalApplicationIsNeverCopiedIntoEvidence()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        var transmitted=0
+        val report=J1979NetworkCampaign.run(scoped,{reply(two)},
+            {_,_->},
+            {_,_,_->
+                transmitted++
+                J1979LiveRecorder.Reply(ByteArray(4096) { 0x41.toByte() }, "bounded")
+            },{})
+        assertEquals("ECU_RESPONSE_LIMIT",report.stopReason)
+        assertFalse(report.completed)
+        assertEquals(1,transmitted)
+        assertEquals(1,report.ecus.single().steps.size)
+        val step=report.ecus.single().steps.single()
+        assertEquals("FAILED",step.status)
+        assertNull(step.responseHex)
+        assertNull(step.rawResponse)
+        assertNull(step.application)
+    }
+
+    @Test fun oversizedPhysicalTextCannotExhaustEvidenceMemory()=runBlocking {
+        val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
+        val report=J1979NetworkCampaign.run(scoped,{reply(two)},
+            {_,_->},
+            {_,_,_->
+                J1979LiveRecorder.Reply(bytes("410008000000"),"A".repeat(16*1024+1))
+            },{})
+        assertEquals("ECU_RESPONSE_LIMIT",report.stopReason)
+        assertEquals("FAILED",report.ecus.single().steps.single().status)
+        assertNull(report.ecus.single().steps.single().rawResponse)
+        assertNull(report.ecus.single().steps.single().responseHex)
+    }
+
     @Test fun perEcuMode09AvailabilityCannotMergeResponders() {
         fun step(request:String,response:String)=J1979NetworkStep(
             request,response,null,"PASSED",null,0,null)

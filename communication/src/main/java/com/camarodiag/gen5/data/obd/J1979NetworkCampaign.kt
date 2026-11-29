@@ -89,6 +89,14 @@ data class J1979NetworkReport(
 internal object J1979NetworkCampaign {
     private const val MAX_DISCOVERY_FRAMES=512
     private const val MAX_RAW_LENGTH=256*1024
+    // Classic ISO-TP application payloads stop at 4095 bytes. The ELM text
+    // and the sum of retained snapshots have separate, tighter memory limits.
+    // Every limit is checked before hex conversion or retaining a frame.
+    private const val MAX_ECU_APPLICATION_BYTES=4095
+    private const val MAX_ECU_RAW_CHARS_PER_STEP=16*1024
+    private const val MAX_ECU_RETAINED_BYTES=1024*1024
+    private const val MAX_ECU_STEPS=1100
+    private class ReplyEvidenceLimit : RuntimeException()
     internal data class DiscoveryReply(val raw: String,val protocolResponse: String)
     private fun hex(bytes: ByteArray)=ElmJ1979EvapTest.hex(bytes)
     private fun u(value: Byte)=value.toInt() and 255
@@ -236,11 +244,16 @@ internal object J1979NetworkCampaign {
             }
             val steps=mutableListOf<J1979NetworkStep>()
             val inventories=mutableListOf<J1979NetworkInventory>()
+            var retainedBytes=0
             var observedVin:String?=null
             suspend fun read(request:ByteArray):J1979CampaignSemantics.Step?{
                 if(stop!=null)return null
                 guard()
                 if(remaining()<=0){stop=budgetReason();return null}
+                if(steps.size>=MAX_ECU_STEPS){
+                    stop="ECU_STEP_LIMIT"
+                    return null
+                }
                 check(allowed(request))
                 val begun=elapsed()
                 val allowance=remaining()
@@ -255,7 +268,16 @@ internal object J1979NetworkCampaign {
                 var status="NOT_TESTED"
                 var detail:String?=null
                 try {
-                    reply=exchange(target,request,minOf(2500L,allowance))
+                    val incoming=exchange(target,request,minOf(2500L,allowance))
+                    val payloadSize=incoming.payload?.size ?: 0
+                    val rawLength=incoming.raw?.length ?: 0
+                    if(payloadSize>MAX_ECU_APPLICATION_BYTES ||
+                        rawLength>MAX_ECU_RAW_CHARS_PER_STEP ||
+                        payloadSize>MAX_ECU_RETAINED_BYTES-retainedBytes ||
+                        rawLength>MAX_ECU_RETAINED_BYTES-retainedBytes-payloadSize)
+                        throw ReplyEvidenceLimit()
+                    retainedBytes+=payloadSize+rawLength
+                    reply=incoming
                     response=reply.payload?.let(::hex)
                     guard()
                     if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
@@ -323,6 +345,17 @@ internal object J1979NetworkCampaign {
                         }
                     }
                 }catch(_:CancellationException){status="NOT_TESTED";stop="CANCELLED";detail=stop;evidence=null;extended=null;multi=null;mode09Data=null}
+                catch(_:ReplyEvidenceLimit){
+                    status="FAILED"
+                    stop="ECU_RESPONSE_LIMIT"
+                    detail=stop
+                    reply=null
+                    response=null
+                    evidence=null
+                    extended=null
+                    multi=null
+                    mode09Data=null
+                }
                 catch(e:Exception){status="FAILED";stop="TRANSPORT_OR_CONTEXT_ERROR";detail=e.javaClass.simpleName;evidence=null;extended=null;multi=null;mode09Data=null}
                 val duration=(elapsed()-begun).coerceAtLeast(0)
                 if(clockRegressed){
