@@ -3,6 +3,7 @@
 #include "j1979_maintenance_archive_usb.h"
 #include <mbedtls/md.h>
 #include <esp_system.h>
+#include <esp_random.h>
 
 namespace cd {
 bool j1979UsbHmacSha256(const uint8_t* key,size_t keySize,const uint8_t* data,
