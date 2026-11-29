@@ -29,6 +29,30 @@ internal static class ObdJ1979VehicleInfoSelfTests
         Reject<NotSupportedException>(() =>
             ((IList<byte>)available.InfoTypes)[0] = 0x0F,
             "Mode 09 InfoType availability is immutable after decoding.");
+        Check(ObdJ1979VehicleInfo.BuildSupportedPageRequest(0x20)
+                .SequenceEqual(new byte[] {0x09, 0x20}),
+            "Next Mode 09 InfoType page uses a distinct exact request.");
+        var extension = ObdJ1979VehicleInfo.DecodeSupportedPage(
+            [0x09, 0x20], [0x49, 0x20, 0x80, 0, 0, 1]);
+        Check(extension.BaseInfoType == 0x20 &&
+            extension.InfoTypes.SequenceEqual(new byte[] {0x21, 0x40}) &&
+            extension.HasNextPage,
+            "Mode 09 extended page maps bits relative to the echoed base.");
+        var terminal = ObdJ1979VehicleInfo.DecodeSupportedPage(
+            [0x09, 0xE0], [0x49, 0xE0, 0x80, 0, 0, 0]);
+        Check(terminal.InfoTypes.SequenceEqual(new byte[] {0xE1}) && !terminal.HasNextPage,
+            "Final Mode 09 InfoType page never wraps to 00.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfo.DecodeSupportedPage(
+                [0x09, 0x20], [0x49, 0x00, 0x80, 0, 0, 0]),
+            "Mode 09 response from an unrelated page is rejected.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfo.DecodeSupportedPage(
+                [0x09, 0xE0], [0x49, 0xE0, 0, 0, 0, 1]),
+            "Mode 09 bitmap cannot advertise InfoType 100.");
+        Reject<ArgumentException>(() =>
+            ObdJ1979VehicleInfo.BuildSupportedPageRequest(0x21),
+            "Unaligned Mode 09 page requests are rejected.");
         var noNext = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x40, 0, 0, 0]);
         Check(noNext.InfoTypes.SequenceEqual(new byte[] { 2 }) &&

@@ -14,16 +14,53 @@ internal static class ObdJ1979VehicleInfo
     internal sealed record CalibrationIds(IReadOnlyList<string> Identifiers);
     internal sealed record CalibrationVerificationNumbers(IReadOnlyList<string> HexValues);
 
+    internal sealed record SupportedPage(byte BaseInfoType,
+        IReadOnlyList<byte> InfoTypes, bool HasNextPage);
+
+    internal static byte[] BuildSupportedPageRequest(byte baseInfoType)
+    {
+        ValidateSupportedPage(baseInfoType);
+        return [0x09, baseInfoType];
+    }
+
+    // Historical callers for 09 00 remain supported. A later InfoType page
+    // must instead be correlated with its own exact request via DecodeSupportedPage.
     internal static Supported DecodeSupported(ReadOnlySpan<byte> response)
     {
-        // 49 00 [4 information type availability bytes]
-        if (response.Length != 6 || response[0] != 0x49 || response[1] != 0x00)
-            throw new InvalidDataException("Mode 09 information availability must have four bytes.");
+        var page = DecodeSupportedPage([0x09, 0x00], response);
+        return new(page.InfoTypes, page.HasNextPage);
+    }
+
+    internal static SupportedPage DecodeSupportedPage(ReadOnlySpan<byte> request,
+        ReadOnlySpan<byte> response)
+    {
+        if (request.Length != 2 || request[0] != 0x09)
+            throw new ArgumentException("Expected a Mode 09 InfoType page request.", nameof(request));
+        var baseInfoType = request[1];
+        ValidateSupportedPage(baseInfoType);
+        // 49 [echoed page] [four availability bytes]; no synthetic next page.
+        if (response.Length != 6 || response[0] != 0x49 ||
+            response[1] != baseInfoType)
+            throw new InvalidDataException("Mode 09 InfoType bitmap must echo its page and contain four bytes.");
         var supported = new List<byte>(32);
         for (var bit = 0; bit < 32; bit++)
-            if ((response[2 + bit / 8] & (0x80 >> (bit % 8))) != 0)
-                supported.Add(checked((byte)(bit + 1)));
-        return new(Array.AsReadOnly(supported.ToArray()), supported.Contains(0x20));
+        {
+            if ((response[2 + bit / 8] & (0x80 >> (bit % 8))) == 0)
+                continue;
+            var infoType = baseInfoType + bit + 1;
+            if (infoType > byte.MaxValue)
+                throw new InvalidDataException("Mode 09 InfoType bitmap extends beyond FF.");
+            supported.Add((byte)infoType);
+        }
+        return new(baseInfoType, Array.AsReadOnly(supported.ToArray()),
+            baseInfoType < 0xE0 && supported.Contains((byte)(baseInfoType + 0x20)));
+    }
+
+    private static void ValidateSupportedPage(byte baseInfoType)
+    {
+        if (baseInfoType > 0xE0 || baseInfoType % 0x20 != 0)
+            throw new ArgumentException("Mode 09 availability pages are 00..E0, step 20.",
+                nameof(baseInfoType));
     }
 
     internal static CalibrationIds DecodeCalibrationIds(ReadOnlySpan<byte> response)
