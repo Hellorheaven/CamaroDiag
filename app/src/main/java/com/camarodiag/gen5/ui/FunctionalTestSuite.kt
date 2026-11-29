@@ -342,7 +342,20 @@ object FunctionalTestPlanner {
                 if (report.pidAttributionIncomplete) "Union des PID annoncés vérifiée ; attribution ECU incomplète."
                 else "Inventaire PID vérifié.")
         }
-        mark("live", report.liveData.isNotEmpty())
+        // Positive communication is not proof of complete interpretation.
+        // Preserve the transport result and expose coverage separately in its detail.
+        if (report.liveData.isNotEmpty()) {
+            val undecoded = report.mode01Reads.filter { read ->
+                read.observations.any { it.eligibleForDecode && it.decodedValueCount == 0 }
+            }.map { "0x%02X".format(java.util.Locale.ROOT, it.pid) }.distinct()
+            val limits = report.liveData.count { it.temperatureAtEncodingLimit }
+            val undecodedText = undecoded.joinToString(", ").ifBlank { "—" }
+            rows = updated(rows, "protocol:live", FunctionalTestOutcome.PASSED,
+                "Positive measurements received; full decoding not certified. " +
+                    "PIDs with observations without decoded values: $undecodedText; temperature encoding limits: $limits.",
+                "Mesures reçues ; décodage intégral non certifié. " +
+                    "PID avec observations sans valeur décodée : $undecodedText ; températures aux limites du codage : $limits.")
+        }
         mark("readiness", !report.readiness.isNullOrBlank())
         mark("freeze", report.freezeFrameDtc != null && report.freezeFrameSupportComplete == true &&
             report.freezeFrameReads.isNotEmpty() && report.freezeFrameReads.all { it.verifiedBytes != null })

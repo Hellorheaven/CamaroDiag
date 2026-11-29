@@ -47,6 +47,16 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.NOT_TESTED,outcome(empty,"protocol:live"))
         assertEquals(FunctionalTestOutcome.PASSED,outcome(empty,"service:dtc-mode:03"))
         assertEquals(FunctionalTestOutcome.NOT_TESTED,outcome(empty,"service:dtc-mode:07"))
+        val partialLive = FunctionalTestPlanner.j1979Results(state, report.copy(
+            liveData = listOf(com.camarodiag.gen5.data.obd.ObdValue(5, "Coolant temperature",
+                "215.00", "°C", listOf(255), "7EE")),
+            mode01Reads = listOf(com.camarodiag.gen5.data.obd.ObdMode01Read(0x9A, "raw",
+                listOf(com.camarodiag.gen5.data.obd.ObdMode01Observation(
+                    "7E8", listOf(14,2,86,224,0,0), true, 0))))))
+        val liveCheck = partialLive.checks.single { it.key == "protocol:live" }
+        assertEquals(FunctionalTestOutcome.PASSED, liveCheck.outcome)
+        assertTrue(liveCheck.detailEn.contains("0x9A"))
+        assertTrue(liveCheck.detailEn.contains("temperature encoding limits: 1"))
         val unresolved = FunctionalTestPlanner.j1979Results(state,report.copy(
             pidInventoryComplete=false,firstUnresolvedPid=0xE1))
         assertEquals(FunctionalTestOutcome.NOT_TESTED,outcome(unresolved,"protocol:pids"))
