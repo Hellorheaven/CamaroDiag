@@ -157,7 +157,7 @@ internal static class J1979LiveNativeCli
         finally{CryptographicOperations.ZeroMemory(key);}
     }
 
-    internal static J1979LiveNative.Report Inspect(string source,string vin,string destination,Func<bool>? current=null)
+    internal static J1979LiveNative.Report Inspect(string source,string vin,string destination,Func<bool>? current=null,bool portable=false)
     {
         if(!J1979LiveNative.ValidVin(vin)||Path.GetFullPath(source).Equals(Path.GetFullPath(destination),StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Independent VIN and distinct new output required");
@@ -165,6 +165,17 @@ internal static class J1979LiveNativeCli
         using var input=new FileStream(source,FileMode.Open,FileAccess.Read,FileShare.Read);
         var (report,digest)=ReplayPersisted(input);
         if(report.Profile?.ExpectedVin!=vin)throw new InvalidDataException("CL/1 plan differs from independently supplied VIN");
+        if(portable)
+        {
+            J1979LiveNative.Require(report.CaptureIntegrityVerified&&report.Summary is not null,"Valid terminal required");
+            byte[] data=Encoding.UTF8.GetBytes(J1979LiveNative.EncodeReport(report,digest,indented:false));
+            J1979LiveNative.Require(data.Length<=MaximumProjectionBytes,"Portable CL/1 report size limit");
+            input.Position=0;
+            J1979LiveNative.Require(digest==Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant(),"Original CL/1 changed");
+            if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
+            using var saved=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            saved.Write(data);saved.Flush(true);return report;
+        }
         if(current is not null&&!current())throw new OperationCanceledException("Owner revoked");
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         Write(output,report,digest,Path.GetFileName(source));return report;
@@ -394,9 +405,11 @@ internal static class J1979LiveNativeCli
         if(!CryptographicOperations.FixedTimeEquals(captureHash,SHA256.HashData(capture))||
             !CryptographicOperations.FixedTimeEquals(reportHash,SHA256.HashData(candidate)))
             throw new InvalidDataException("Original CL/1 or report changed before publication");
+        var proofBytes=JsonSerializer.SerializeToUtf8Bytes(proof);
+        J1979LiveNative.Require(proofBytes.Length<=MaximumProjectionBytes,"CL/1 proof size limit");
         Check();
         using var output=new FileStream(destination,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-        output.Write(JsonSerializer.SerializeToUtf8Bytes(proof));output.Flush(true);
+        output.Write(proofBytes);output.Flush(true);
         return proof;
     }
 
@@ -407,7 +420,7 @@ internal static class J1979LiveNativeCli
         var replay=J1979LiveNative.Decode(input);
         J1979LiveNative.Require(replay.CaptureIntegrityVerified&&replay.Profile?.ExpectedVin==vin&&replay.Summary is not null,
             "Valid CL/1 terminal and independent VIN required");
-        var canonical=J1979LiveNative.EncodeReport(replay,captureDigest);
+        var canonical=J1979LiveNative.EncodeReport(replay,captureDigest,indented:false);
         using var expected=JsonDocument.Parse(canonical);
         using var saved=JsonDocument.Parse(supplied,new JsonDocumentOptions{MaxDepth=64});
         J1979LiveNative.Require(saved.RootElement.ValueKind==JsonValueKind.Object,"CL/1 report must be an object");
@@ -534,7 +547,7 @@ internal static class J1979LiveNativeCli
             else if(args[0] is InspectCommand or PortableCompleteCommand)
             {
                 if(args.Length!=4)throw new ArgumentException("Expected CL/1 source, independently supplied VIN and new JSON output");
-                report=Inspect(args[1],args[2],args[3]);
+                report=Inspect(args[1],args[2],args[3],portable:args[0]==PortableCompleteCommand);
             }
             else
             {

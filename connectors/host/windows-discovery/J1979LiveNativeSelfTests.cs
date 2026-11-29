@@ -128,6 +128,27 @@ internal static class J1979LiveNativeSelfTests
             changedBodies[3][28]=0x52;changedBodies[5][28]=0x53;
             string second=Path.Combine(directory.FullName,"second.cl");
             File.WriteAllBytes(second,Capture(changedBodies));
+            string complete=Path.Combine(directory.FullName,"complete.json"),terminalProof=Path.Combine(directory.FullName,"terminal-proof.json");
+            J1979LiveNativeCli.Inspect(source,Vin,complete,portable:true);
+            var terminal=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof,prefix:false);
+            Check(Equals(terminal["execution_completed"],true)&&Equals(terminal["credential_independently_verified"],false),
+                "terminal receipt does not prove host credential");
+            string completeText=File.ReadAllText(complete);
+            var liveFields=System.Text.Json.JsonSerializer.Deserialize<Dictionary<string,object?>>(completeText)!;
+            liveFields["source"]="LIVE_USB_CU3";liveFields["device_credential_authenticated"]=true;
+            liveFields["client_proof_sent"]=true;liveFields["cancelled"]=false;liveFields["observed_vin"]=Vin;
+            liveFields["started_at_utc"]="2026-11-28T10:00:00.100Z";
+            liveFields["finished_at_utc"]="2026-11-28T10:00:00.2000000+00:00";
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            var liveProof=J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".live",prefix:false);
+            Check(Equals(liveProof["declared_live_credential_authenticated"],true)&&
+                Equals(liveProof["credential_independently_verified"],false),"declared live authentication is not replayed");
+            liveFields["finished_at_utc"]="2026-11-28T10:00:00.010Z";
+            File.WriteAllText(complete,System.Text.Json.JsonSerializer.Serialize(liveFields));
+            bool terminalRejected=false;
+            try{J1979LiveNativeCli.VerifyPrefix(source,Vin,complete,terminalProof+".bad",prefix:false);}
+            catch(InvalidDataException){terminalRejected=true;}
+            Check(terminalRejected&&!File.Exists(terminalProof+".bad"),"reversed declared UTC rejected");
             string comparison=Path.Combine(directory.FullName,"comparison.json");
             var compared=J1979ScalarComparison.Export([source,second],Vin,0x7e0,0x7e8,false,comparison);
             Check(compared.AllNumericComplete&&compared.AllIdentitiesRechecked,"comparison complete");

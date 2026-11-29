@@ -272,4 +272,7 @@
   <data name="LiveNativePrefixVerify" xml:space="preserve"><value>Vérifier une acquisition CL/1 interrompue</value></data>
   <data name="LiveNativePrefixVerified" xml:space="preserve"><value>Rapport du préfixe vérifié ; la capture reste incomplète.</value></data>
   <data name="LiveNativePrefixRejected" xml:space="preserve"><value>Vérification du préfixe refusée. Vérifiez la capture originale, le VIN et le rapport.</value></data>
+  <data name="LiveNativeReportVerify" xml:space="preserve"><value>Vérifier le rapport intégral CL/1</value></data>
+  <data name="LiveNativeReportVerified" xml:space="preserve"><value>Rapport CL/1 conforme à la capture originale. Les déclarations d’authentification du connecteur ne sont pas vérifiées indépendamment.</value></data>
+  <data name="LiveNativeReportRejected" xml:space="preserve"><value>Rapport CL/1 refusé. Vérifiez la capture originale avec terminal, le VIN et le rapport.</value></data>
 </root>

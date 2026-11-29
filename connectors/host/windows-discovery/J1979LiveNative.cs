@@ -391,7 +391,7 @@ internal static class J1979LiveNative
             error is null,false,false,false,false,false,received,summary,error is null?replay!.Build():null,error);
     }
     internal static string EncodeReport(Report report,string? digest=null,string? name=null,
-        IReadOnlyDictionary<string,object?>? metadata=null)
+        IReadOnlyDictionary<string,object?>? metadata=null,bool indented=true)
     {
         var json=new Dictionary<string,object?>{
             ["schema"]=report.Schema,["protocol"]=report.Protocol,["source"]=report.Source,["profile"]=report.Profile,
@@ -414,6 +414,6 @@ internal static class J1979LiveNative
                 Require(json.TryAdd(item.Key,item.Value),"Duplicate native report metadata");
             }
         }
-        return JsonSerializer.Serialize(json,new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
+        return JsonSerializer.Serialize(json,new JsonSerializerOptions{WriteIndented=indented,PropertyNamingPolicy=JsonNamingPolicy.SnakeCaseLower});
     }
 }
