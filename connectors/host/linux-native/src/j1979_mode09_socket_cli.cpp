@@ -33,7 +33,8 @@ struct Options{
     std::string interface,output;
     std::uint32_t tx{},rx{};
     unsigned baud{},budget{};
-    bool approved{};
+    std::uint8_t infoType{};
+    bool approved{},readData{};
 };
 bool number(std::string_view text,std::uint32_t& out,int base){
     if(text.empty()||text.size()>12||text.front()=='-'||text.front()=='+')return false;
@@ -45,9 +46,13 @@ bool number(std::string_view text,std::uint32_t& out,int base){
     out=parsed;return true;
 }
 bool parse(int argc,char** argv,Options& o){
-    if(argc<3||!argv||!argv[1]||
-        std::string_view(argv[1])!="--j1979-mode09-socketcan")return false;
-    bool has_if=false,has_tx=false,has_rx=false,has_baud=false,has_budget=false,has_output=false;
+    if(argc<3||!argv||!argv[1])return false;
+    const std::string_view command(argv[1]);
+    if(command!="--j1979-mode09-socketcan" &&
+       command!="--j1979-mode09-read")return false;
+    o.readData=command=="--j1979-mode09-read";
+    bool has_if=false,has_tx=false,has_rx=false,has_baud=false,
+         has_budget=false,has_output=false,has_info=false;
     for(int i=2;i<argc;++i){
         const std::string_view option(argv[i]?argv[i]:"");
         if(option=="--confirm-physical-channel"){
@@ -64,9 +69,13 @@ bool parse(int argc,char** argv,Options& o){
         else if(option=="--baud"&&!has_baud&&number(value,v,10)){o.baud=v;has_baud=true;}
         else if(option=="--timeout-ms"&&!has_budget&&number(value,v,10)){
             o.budget=v;has_budget=true;
+        }else if(option=="--info-type"&&!has_info&&value.size()==2&&
+                 number(value,v,16)&&(v==2||v==4||v==6||v==10)){
+            o.infoType=static_cast<std::uint8_t>(v);has_info=true;
         }else return false;
     }
-    return o.approved&&has_if&&has_tx&&has_rx&&has_baud&&has_budget&&has_output&&
+    return o.approved&&has_if&&has_tx&&has_rx&&has_baud&&has_budget&&
+        has_output&&(o.readData==has_info)&&
         j1979_isotp_valid_interface(o.interface.c_str())&&
         j1979_can_physical_pair(o.tx,o.rx)&&
         (o.baud==250000||o.baud==500000)&&
@@ -82,9 +91,10 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
     try{
         Options o{};
         if(!parse(argc,argv,o)){
-            std::cerr<<"Usage: --j1979-mode09-socketcan --interface can0 "
-                "--tx 7E0 --rx 7E8 --baud 500000 --timeout-ms 10000 "
-                "--output-json NEW.json --confirm-physical-channel\n";return 2;
+            std::cerr<<"Usage: --j1979-mode09-socketcan OR --j1979-mode09-read "
+                "--interface can0 --tx 7E0 --rx 7E8 --baud 500000 "
+                "--timeout-ms 10000 --output-json NEW.json "
+                "[--info-type 02|04|06|0A] --confirm-physical-channel\n";return 2;
         }
         if(!isatty(STDIN_FILENO)){
             std::cerr<<"A local, interactive operator is required for physical ECU access\n";return 2;
@@ -100,7 +110,7 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
         }
         auto exchange=[&](std::span<const std::uint8_t> request,
                 std::vector<std::uint8_t>& reply,unsigned timeout)->int{
-            std::array<std::uint8_t,64> buffer{};
+            std::array<std::uint8_t,J1979_CAN_MAX_PAYLOAD+1> buffer{};
             std::size_t size=buffer.size();
             const int status=j1979_isotp_exchange(&link.value,request.data(),request.size(),
                 buffer.data(),&size,timeout);
@@ -108,6 +118,21 @@ int socket_discovery_cli(int argc,char** argv) noexcept{
                 reply.assign(buffer.begin(),buffer.begin()+size);
             return status;
         };
+        if(o.readData){
+            const auto data=discover_and_read_data(exchange,
+                [&]{return j1979_isotp_current(&link.value);},
+                now_ms,o.budget,o.infoType);
+            if(!j1979_isotp_current(&link.value))return 2;
+            const auto report=socket_data_report(data,o.tx,o.rx,o.baud,o.interface);
+            const auto* bytes=reinterpret_cast<const unsigned char*>(report.data());
+            if(!cd::evidenceio::create_new(o.output.c_str(),{bytes,report.size()})){
+                std::cerr<<"Physical Mode 09 data needs a new verified JSON file\n";return 2;
+            }
+            std::cout<<"Mode 09 InfoType "<<static_cast<unsigned>(o.infoType)
+                <<" observed on one selected ECU. Vehicle identity and physical "
+                  "qualification are NOT established.\n";
+            return 0;
+        }
         const auto pages=discover_physical(exchange,
             [&]{return j1979_isotp_current(&link.value);},now_ms,o.budget);
         if(!j1979_isotp_current(&link.value))return 2;
