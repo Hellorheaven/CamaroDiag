@@ -218,7 +218,7 @@ test-j1979-isotp: build/test_j1979_isotp.o build/j1979_isotp.o build/j1979_can.o
 test-j1979-desktop-process: build/test_j1979_desktop_process.o build/j1979_desktop_process.o build/j1979_desktop_commands.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lutil -pthread -o $@
 
-test-j1979-desktop-commands: build/test_j1979_desktop_commands.o build/j1979_desktop_commands.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
+test-j1979-desktop-commands: build/test_j1979_desktop_commands.o build/j1979_desktop_commands.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-j1979-network-journal: build/test_j1979_network_journal.o build/j1979_network_journal.o build/j1979_network_journal_history.o build/j1979_network_journal_read.o build/j1979_socket_campaign.o build/j1979_socket_campaign_wire.o build/j1979_socket_campaign_storage.o build/j1979_network_history.o build/j1979_can_network.o build/j1979_can_network_report.o build/j1979_historical_can_plan.o build/j1979_historical_can_summary.o build/j1979_historical_can_derived.o build/j1979_native_can_inspection.o build/j1979_isotp.o build/j1979_can.o build/j1979_live.o build/native_json.o build/j1979_policy.o $(DECODER_OBJECTS)
@@ -257,7 +257,7 @@ deb: $(TARGET)
 # Optional native Qt 6 Widgets front end. Core CLI remains headless.
 QT_CFLAGS = $(shell pkg-config --cflags Qt6Widgets)
 QT_LIBS = $(shell pkg-config --libs Qt6Widgets)
-DESKTOP_OBJECTS = build/j1979_desktop_commands.o build/j1979_desktop_process.o build/j1979_desktop_ui.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
+DESKTOP_OBJECTS = build/j1979_desktop_commands.o build/j1979_desktop_process.o build/j1979_desktop_ui.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 
 build/j1979_desktop_ui.o: src/j1979_desktop_ui.cpp | build
 	$(CXX) $(CPPFLAGS) $(INCLUDES) $(CXXFLAGS) $(CXXSTRICT) $(QT_CFLAGS) -fPIC -c $< -o $@

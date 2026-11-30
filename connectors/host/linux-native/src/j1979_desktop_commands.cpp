@@ -1,5 +1,6 @@
 #include "j1979_desktop_commands.hpp"
 #include "j1979_can.h"
+#include "j1979_can_network.hpp"
 #include "j1979_isotp.h"
 #include <algorithm>
 #include <charconv>
@@ -191,7 +192,7 @@ const std::vector<Operation>& operations(){
         op("can-discover","CAN — Découverte","Une requête fonctionnelle PID 00 ; ne sélectionne aucun ECU automatiquement.","--j1979-can-discover",{interface(),extended(),window(),output()},functional),
         op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Fournir un VIN et un journal SCJ, ou choisir explicitement la découverte sans journal.","--j1979-can",{interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),scan_journal(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
-        op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
+        op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis, dans un budget global incluant la découverte.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
         op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
         op("elm-mode08-inventory","ELM CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule avec trace brute.","--j1979-mode08-elm-discover",socket_monitor_fields("",true),physical),
         op("verify-mode08-inventory","Hors ligne — Inventaire Mode 08","Rejoue uniquement les pages de disponibilité des tests.","--verify-j1979-mode08-inventory",{positional(report()),positional(output())}),
@@ -392,6 +393,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
     std::set<std::filesystem::path> paths;
     std::vector<std::filesystem::path> input_paths;
     unsigned selected_count=0,cycle_count=30,elm_profile=0;
+    unsigned network_window=1500,network_budget=180000;
     std::set<unsigned> legacy_set;
     for(const auto& field:op.fields){
         const auto it=values.find(field.key);
@@ -448,6 +450,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 require(n==250000||n==500000,"Débit CAN 250000 ou 500000 requis");
             if(field.key=="cycles")cycle_count=n;
             if(field.key=="profile")elm_profile=n;
+            if(field.key=="window")network_window=n;
+            if(field.key=="budget")network_budget=n;
         }else if(field.kind==K::legacy_sources){
             const auto tokens=words(value);
             require(!tokens.empty()&&tokens.size()<=32,"Liste de sources legacy vide ou trop longue");
@@ -466,7 +470,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 if(field.kind==K::pids)require(n%32!=0&&(!(op.id.find("freeze")!=std::string::npos)||n!=2),"Un PID de données est requis, sans bitmap ni déclencheur Mode 02");
                 if(field.kind==K::can_ids){
                     const bool ext=values.contains("extended")&&values.at("extended")=="true";
-                    require(ext?(n&0x1fffff00u)==0x18daf100u&&(n&255u)!=255u:n>=0x7e8&&n<=0x7ef,
+                    require(cd::network::response_pair(n,ext).has_value(),
                         "Réponse CAN hors famille sélectionnée");
                 }
                 if(field.kind!=K::can_ids&&token.size()==1){invocation.args.push_back(field.flag);invocation.args.push_back("0"+token);}
@@ -493,6 +497,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
         if(!field.flag.empty())invocation.args.push_back(field.flag);
         invocation.args.push_back(value);
     }
+    if(op.id=="can-network")
+        require(network_budget>=network_window,"Le budget global doit couvrir la fenêtre de découverte");
     if(op.id=="can-scan"){
         const auto given=[&](std::string_view key){
             const auto it=values.find(key);

@@ -83,6 +83,22 @@ int main(){
     ready=prepare(find("can-network"),network);
     assert(ready.args.back()=="--confirm-functional-scope"&&std::count(ready.args.begin(),ready.args.end(),"--rx")==2);
     network["targets"]="7E8 18DAF110";rejects([&]{(void)prepare(find("can-network"),network);});
+    network["targets"]="18DAF110 18DAF1EF";network["extended"]="true";
+    ready=prepare(find("can-network"),network);
+    assert(std::count(ready.args.begin(),ready.args.end(),"--rx")==2);
+    for(auto forbidden:{"18DAF1F0","18DAF1FE","18DAF1FF","7E8"}){
+        network["targets"]=forbidden;
+        rejects([&]{(void)prepare(find("can-network"),network);});
+    }
+    network["targets"]="7E8";network["extended"]="false";
+    network["budget"]="1000";
+    rejects([&]{(void)prepare(find("can-network"),network);});
+    network["window"]="1000";
+    ready=prepare(find("can-network"),network);
+    assert(std::count(ready.args.begin(),ready.args.end(),"--budget-ms")==1);
+    assert(std::count(ready.args.begin(),ready.args.end(),"--window-ms")==1);
+    network["window"]="1001";
+    rejects([&]{(void)prepare(find("can-network"),network);});
     Values offline{{"journal",directory+"/absent.scj"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",directory+"/proof.json"}};
     rejects([&]{(void)prepare(find("inspect-scj"),offline);});
     Values freeze{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
