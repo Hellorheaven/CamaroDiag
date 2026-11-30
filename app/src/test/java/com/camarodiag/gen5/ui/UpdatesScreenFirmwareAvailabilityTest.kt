@@ -32,7 +32,11 @@ class UpdatesScreenFirmwareAvailabilityTest {
 
     @Test fun packageInspectionIsOwnerOnlyAndNeverStartsAFlash() {
         val review = File("src/main/java/com/camarodiag/gen5/ui/FirmwarePackageInspectionCard.kt").readText()
-        assertTrue(navigation.contains("if (ownerTestsAllowed) item { FirmwarePackageInspectionCard() }"))
+        assertTrue(navigation.contains("if (ownerTestsAllowed) item { FirmwarePackageInspectionCard(accountUid) }"))
+        assertTrue(review.contains("currentDebugOwnerUid()==owner"))
+        assertTrue(review.contains("generation==admittedGeneration"))
+        assertTrue(review.contains("job?.cancel()"))
+        assertTrue(review.contains("operation.ensureActive()"))
         assertTrue(review.contains("CDFI1MAN"))
         assertTrue(review.contains("CDU1-MAN"))
         assertTrue(review.contains("firmware_package_not_authorized"))
