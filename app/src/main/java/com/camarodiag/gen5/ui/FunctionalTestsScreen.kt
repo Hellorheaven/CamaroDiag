@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.FilterChip
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -192,7 +196,19 @@ fun FunctionalTestsScreen(
     val passed = state.checks.count { it.outcome == FunctionalTestOutcome.PASSED }
     val failed = state.checks.count { it.outcome == FunctionalTestOutcome.FAILED }
     val untested = state.checks.count { it.outcome == FunctionalTestOutcome.NOT_TESTED }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    var resultFilter by remember { mutableStateOf<FunctionalTestOutcome?>(null) }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val visibleChecks = remember(state.checks, resultFilter) {
+        state.checks.filter { resultFilter == null || it.outcome == resultFilter }
+            .sortedBy { when (it.outcome) {
+                FunctionalTestOutcome.FAILED -> 0
+                FunctionalTestOutcome.NOT_TESTED -> 1
+                FunctionalTestOutcome.PASSED -> 2
+            } }
+    }
+    LaunchedEffect(state.startedAtMillis) { resultFilter = null }
+    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.functional_tests_title), style = MaterialTheme.typography.titleLarge)
@@ -226,6 +242,12 @@ fun FunctionalTestsScreen(
                                 stringResource(R.string.functional_tests_summary, passed, failed, untested),
                                 style = MaterialTheme.typography.titleMedium
                             )
+                        }
+                        if (state.checks.isNotEmpty()) {
+                            OutlinedButton(onClick = { scope.launch { listState.scrollToItem(1) } },
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.functional_results_open))
+                            }
                         }
                         if (state.canExport && !state.running) {
                             OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
@@ -462,7 +484,32 @@ fun FunctionalTestsScreen(
                 }
             }
         }
-        items(state.checks, key = { it.key }) { check ->
+        if (state.checks.isNotEmpty()) item(key = "functional-results") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.functional_results_heading), style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = resultFilter == null, onClick = { resultFilter = null },
+                        label = { Text(stringResource(R.string.functional_results_all)) })
+                    FilterChip(selected = resultFilter == FunctionalTestOutcome.FAILED,
+                        onClick = { resultFilter = FunctionalTestOutcome.FAILED },
+                        label = { Text(stringResource(R.string.functional_results_failed_count, failed)) })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = resultFilter == FunctionalTestOutcome.PASSED,
+                        onClick = { resultFilter = FunctionalTestOutcome.PASSED },
+                        label = { Text(stringResource(R.string.functional_results_passed_count, passed)) })
+                    FilterChip(selected = resultFilter == FunctionalTestOutcome.NOT_TESTED,
+                        onClick = { resultFilter = FunctionalTestOutcome.NOT_TESTED },
+                        label = { Text(stringResource(R.string.functional_results_skipped_count, untested)) })
+                }
+                if (visibleChecks.isEmpty()) Text(stringResource(R.string.functional_results_empty),
+                    style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { scope.launch { listState.scrollToItem(0) } }) {
+                    Text(stringResource(R.string.functional_results_back))
+                }
+            }
+        }
+        items(visibleChecks, key = { it.key }) { check ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(if (fr) check.labelFr else check.labelEn, style = MaterialTheme.typography.titleSmall)
