@@ -1,0 +1,1 @@
+V48: targeted Android screen compilation — guide localization, calibration and CAN navigation, owner USB inspector, cancellable Debug archive verification and extraction. No release publication.
