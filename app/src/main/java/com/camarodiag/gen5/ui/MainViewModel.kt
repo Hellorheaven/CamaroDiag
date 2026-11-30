@@ -5020,6 +5020,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** First flash on a blank ESP32-S3, with the existing live Firebase owner check.
+     * Only standard component checksums are used; no key or signed permit. */
+    internal suspend fun firstInstallConnectorFirmware(
+        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,
+        directory:Uri,progress:(Int,Int)->Unit
+    ){
+        check(_adapter.value.tier==AdapterTier.DISCONNECTED&&!_isBusy.value&&!_isObdScanning.value&&
+            !_calibrationWorkspace.value.isJ2534BridgeConnected&&
+            functionalTestJob?.isCompleted!=false&&nativeFunctionalCleanup?.isCompleted!=false&&
+            connectionAttemptJob?.isCompleted!=false&&enhancedUdsJob?.isCompleted!=false&&
+            canMonitorJob?.isCompleted!=false&&canRequestJob?.isCompleted!=false&&
+            detachedCanMonitorJob?.isCompleted!=false&&detachedCanRequestJob?.isCompleted!=false)
+        val uid=authenticatedAccountUid?:error("Owner account required")
+        val account=accountSessionGeneration
+        val connection=nextConnectionGeneration()
+        val app=getApplication<Application>()
+        val manager=app.getSystemService(android.hardware.usb.UsbManager::class.java)?:error("USB unavailable")
+        fun current()=isCurrentAccountGeneration(account)&&connection==connectionAttemptGeneration&&
+            FirebaseAuth.getInstance().currentUser?.let{it.uid==uid&&it.isEmailVerified}==true&&
+            _adapter.value.tier==AdapterTier.DISCONNECTED&&!_calibrationWorkspace.value.isJ2534BridgeConnected
+        beginBusyOperation()
+        try{
+            check(current()&&checkFirmwareOwnerEligibility(uid))
+            withContext(Dispatchers.IO){
+                val operation=currentCoroutineContext()
+                fun admitted()=operation.isActive&&current()
+                check(directory.scheme=="content"&&android.provider.DocumentsContract.isTreeUri(directory))
+                val parent=android.provider.DocumentsContract.getTreeDocumentId(directory)
+                val children=android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(directory,parent)
+                val required=setOf("bootloader.bin","partitions.bin","boot_app0.bin","firmware.bin")
+                    .flatMap{listOf(it,"$it.sha256")}.toSet()
+                val files=mutableMapOf<String,Uri>()
+                app.contentResolver.query(children,arrayOf(
+                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE),null,null,null)?.use{cursor->
+                    while(cursor.moveToNext()){
+                        operation.ensureActive();check(admitted())
+                        val name=cursor.getString(1)
+                        if(name in required){
+                            check(cursor.getString(2)!=android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                            val file=android.provider.DocumentsContract.buildDocumentUriUsingTree(directory,cursor.getString(0))
+                            check(files.put(name,file)==null){"Duplicate firmware file"}
+                        }
+                    }
+                }?:throw java.io.IOException("Firmware directory unavailable")
+                check(files.keys==required){"Firmware component or checksum missing"}
+                val bundle=com.camarodiag.connectors.Esp32FirstInstallFiles.load{name->
+                    operation.ensureActive();check(admitted())
+                    app.contentResolver.openInputStream(files.getValue(name))?:throw java.io.IOException("Firmware component unavailable")
+                }
+                com.camarodiag.connectors.AndroidFirmwareIntegrityUsb.firstInstall(manager,selection,bundle,
+                    ::admitted,confirm={
+                        kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
+                            admitted()&&checkFirmwareOwnerEligibility(uid)&&admitted()
+                        }
+                    },progress={done,total->
+                        kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
+                            check(admitted());progress(done,total)
+                        }
+                    })
+            }
+        }finally{endBusyOperation()}
+    }
+
     /** USB-only maintenance: no firmware key, account or publisher challenge.
      * Keep the diagnostic connection disconnected throughout the transfer. */
     internal suspend fun updateConnectorFirmware(
