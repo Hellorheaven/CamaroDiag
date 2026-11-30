@@ -135,6 +135,33 @@ internal static class J1979UsbSelfTests
         Require(odo.PidMeasurement is {Number:123456.7,Unit:"km"});
         Require(new J1979CampaignSemantics.Step(19,1,1,[1,0xA6],Convert.FromHexString("41A6FFFFFFFF")).PidMeasurement?.Number==429496729.5);
         Require(new J1979CampaignSemantics.Step(20,2,1,[1,0xA6],Convert.FromHexString("41A60012D687")).PidMeasurement is null);
+        // Exercise the standalone file CLI with the existing synthetic
+        // capture; a LINK_FAULT is valid evidence, but not a complete scan.
+        string folder=Path.Combine(Path.GetTempPath(),"cd-cj1-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try{
+            string source=Path.Combine(folder,"source.cj"),target=Path.Combine(folder,"report.json");
+            File.WriteAllBytes(source,capture);
+            string[] args=[J1979UsbCli.ExportAlias,"--input",source,"--output",target,
+                "--vehicle","Camaro 2012","--ecu","ECM","--connector","bench","--vin"," 1g1fa1rxxr0123456 "];
+            Require(J1979UsbCli.Export(args)==2&&File.Exists(target));
+            byte[] saved=File.ReadAllBytes(target);
+            using(var doc=System.Text.Json.JsonDocument.Parse(saved)){
+                var root=doc.RootElement;
+                Require(root.GetProperty("declared_vehicle").GetString()=="Camaro 2012"&&
+                    root.GetProperty("declared_vin").GetString()=="1G1FA1RXXR0123456"&&
+                    root.GetProperty("source").GetString()=="OFFLINE_CAPTURE"&&
+                    root.GetProperty("capture_integrity_verified").GetBoolean());
+            }
+            Require(J1979UsbCli.Export(args)==2&&File.ReadAllBytes(target).SequenceEqual(saved));
+            string refused=Path.Combine(folder,"refused.json");
+            var mixed=args.ToArray();mixed[4]=refused;
+            Require(J1979UsbCli.Export([..mixed,"--port","COM5"])==2&&!File.Exists(refused));
+            var invalid=mixed.ToArray();invalid[^1]="INVALID";
+            Require(J1979UsbCli.Export(invalid)==2&&!File.Exists(refused));
+            var same=args.ToArray();same[4]=source;
+            Require(J1979UsbCli.Export(same)==2&&File.ReadAllBytes(source).SequenceEqual(capture));
+        }finally{Directory.Delete(folder,true);}
         var partial=new Sim([.. challenge,.. capture[..^1]]);using var partialRaw=new MemoryStream();
         result=new J1979UsbCapture(partial).RunRequest(hello,10000,key,partialRaw);
         Require(result.DeviceCredentialAuthenticated&&!result.FrameIntegrityVerified&&partial.Closed&&partialRaw.Length==capture.Length-1);

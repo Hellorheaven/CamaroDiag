@@ -36,6 +36,10 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // File-only CJ/1 conversion must reject mixed hardware flags
+        // before any adapter discovery or ECU command.
+        if (CamaroDiagConnectors.Windows.J1979UsbCli.IsExportCommand(args))
+            return CamaroDiagConnectors.Windows.J1979UsbCli.Export(args);
         if (ConnectorFirmwareIntegrityCli.IsCommand(args))
             return await ConnectorFirmwareIntegrityCli.RunAsync(args);
         if (args.Contains(ConnectorFirmwarePackageCli.Command,StringComparer.OrdinalIgnoreCase))

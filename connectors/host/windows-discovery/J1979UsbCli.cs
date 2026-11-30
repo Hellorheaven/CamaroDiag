@@ -8,6 +8,55 @@ namespace CamaroDiagConnectors.Windows;
 
 internal static class J1979UsbCli
 {
+    internal const string ExportCommand="export-j1979-capture", ExportAlias="--j1979-capture";
+    internal static bool IsExportCommand(string[] args)=>
+        args.Any(x=>x==ExportCommand||x==ExportAlias);
+
+    // Offline file conversion is deliberately dispatched before all
+    // hardware commands. No serial port, credential or driver is used.
+    internal static int Export(string[] args)
+    {
+        if(args.Length<1||(args[0]!=ExportCommand&&args[0]!=ExportAlias))return 2;
+        var required=new HashSet<string>(StringComparer.Ordinal)
+            {"--input","--output","--vehicle","--ecu","--connector"};
+        var values=new Dictionary<string,string>(StringComparer.Ordinal);
+        for(int i=1;i<args.Length;i+=2){
+            if((!required.Contains(args[i])&&args[i]!="--vin")||i+1>=args.Length||
+                string.IsNullOrEmpty(args[i+1])||args[i+1].StartsWith("--",StringComparison.Ordinal)||
+                !values.TryAdd(args[i],args[i+1]))return 2;
+        }
+        if(!required.All(values.ContainsKey))return 2;
+        foreach(string name in new[]{"--vehicle","--ecu","--connector"}){
+            string value=values[name];
+            if(string.IsNullOrWhiteSpace(value)||value.Length>256||value.Any(char.IsControl))return 2;
+        }
+        string? vin=values.GetValueOrDefault("--vin")?.Trim().ToUpperInvariant();
+        if(vin is not null&&!Regex.IsMatch(vin,@"\A[A-HJ-NPR-Z0-9]{17}\z"))return 2;
+        try{
+            string inputPath=Path.GetFullPath(values["--input"]),outputPath=Path.GetFullPath(values["--output"]);
+            if(string.Equals(inputPath,outputPath,StringComparison.OrdinalIgnoreCase))return 2;
+            if((File.GetAttributes(inputPath)&(FileAttributes.Directory|FileAttributes.ReparsePoint|FileAttributes.Device))!=0)
+                throw new IOException("Bounded regular CJ/1 input required");
+            using var input=new FileStream(inputPath,FileMode.Open,FileAccess.Read,FileShare.Read);
+            if(input.Length<1||input.Length>2048L*(4110+12))throw new IOException("CJ/1 input size out of bounds");
+            long length=input.Length;
+            byte[] digest=SHA256.HashData(input);input.Position=0;
+            var result=J1979UsbCapture.Inspect(input);input.Position=0;
+            if(input.Length!=length||!CryptographicOperations.FixedTimeEquals(digest,SHA256.HashData(input)))
+                throw new IOException("CJ/1 source changed");
+            using var output=new FileStream(outputPath,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            J1979NativeReport.WriteOffline(output,result,values["--vehicle"],values["--ecu"],
+                values["--connector"],Path.GetFileName(inputPath),Convert.ToHexString(digest).ToLowerInvariant(),vin);
+            output.WriteByte((byte)'\n');output.Flush(flushToDisk:true);
+            Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{
+                capture_integrity_verified=result.CaptureIntegrityVerified,steps=result.Steps.Count,error=result.Error}));
+            return result.CaptureIntegrityVerified&&result.Summary?.End=="COMPLETE"&&
+                J1979NativeReport.OfflineVinMatch(result,vin) is "MATCH" or "NOT_REQUESTED"?0:2;
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException){
+            Console.Error.WriteLine("CJ/1 export: "+e.Message);return 2;
+        }
+    }
+
     internal static int Run(string[] args)
     {
         var required=new HashSet<string>(StringComparer.Ordinal)

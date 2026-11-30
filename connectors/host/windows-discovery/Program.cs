@@ -5,6 +5,9 @@ using CamaroDiagConnectors.Windows;
 if (args is ["--self-test"])
     return SelfTests.Run();
 
+if (J1979UsbCli.IsExportCommand(args))
+    return J1979UsbCli.Export(args);
+
 if ((args.Contains(J1979MaintenanceUsbCli.Command,StringComparer.OrdinalIgnoreCase)||args.Contains(J1979MaintenanceUsbCli.ArchiveCommand,StringComparer.OrdinalIgnoreCase)))
     return J1979MaintenanceUsbCli.Run(args);
 if (args.Contains(J1979MaintenanceJournal.Command,StringComparer.OrdinalIgnoreCase) ||
