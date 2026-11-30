@@ -3,6 +3,8 @@
 #include "j1979_live_evidence.hpp"
 #include "j1979_catalogue_projection.hpp"
 #include "j1979_native_live_inspection.hpp"
+#include "j1979_live_history.hpp"
+#include <fstream>
 #include <filesystem>
 #include <algorithm>
 #include <array>
@@ -208,7 +210,67 @@ void complete(bool live,Fake f={}){
     rejects([&]{w.append({Kind::clock,1,0,{}});});
 }
 }
-int main(){
+int main(int argc,char** argv){
+    using cd::network::history::historical_socket_live;
+    using cd::network::history::historical_live_csv;
+    if(argc==4&&std::string_view(argv[1])=="--write-historical-live-fixture"){
+        const std::string_view variant(argv[2]);
+        auto scope=plan(true);Fake transport{};
+        if(variant=="raw")scope.raw_recording_only=true;
+        else if(variant=="timeout")transport.timeout_speed=true;
+        else if(variant=="wrong-vin")transport.bad_final=true;
+        else if(variant!="numeric"&&variant!="prefix")return 2;
+        File file;Writer w(file.fd,scope);
+        const auto result=record(scope,link(transport),w);
+        if(variant!="prefix")finish(w,result);
+        const auto bytes=file.read();
+        std::ofstream out(argv[3],std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+        out.close();return out?0:2;
+    }
+    if(argc!=1)return 2;
+    // One acquisition, two representations. No transport is reopened and
+    // the historical report remains bound to its original SCJ bytes.
+    for(const bool raw:{false,true})for(const bool timeout:{false,true}){
+        File file;auto scope=plan(true);scope.raw_recording_only=raw;
+        Writer w(file.fd,scope);Fake transport{};transport.timeout_speed=timeout;
+        const auto result=record(scope,link(transport),w);
+        const auto prefix=file.read();
+        rejects([&]{(void)historical_socket_live(prefix,{0x7e0,0x7e8},vin);});
+        finish(w,result);
+        const auto bytes=file.read();const auto calls=transport.calls;
+        const auto report=historical_socket_live(bytes,{0x7e0,0x7e8},vin);
+        assert(report.at("schema").string()=="camarodiag-j1979-live-v1");
+        assert(report.at("completed").boolean()==!timeout);
+        assert(report.at("raw_only").boolean()==raw);
+        assert(report.at("native_capture_replayed").boolean());
+        assert(report.at("source_capture_sha256").string()==sha256(bytes));
+        assert(report.at("source_report_sha256").string()==sha256(result.report));
+        assert(report.at("observations").array().size()==4);
+        assert(report.at("admission").array().size()==3);
+        assert(report.at("observed_vin").string()==vin);
+        assert(!report.at("physical_vehicle_verified").boolean());
+        const auto& rpm=report.at("summary").array()[0];
+        assert(rpm.at("attempted").unsigned_integer()==2);
+        if(raw)assert(rpm.at("mean").null());
+        else assert(rpm.at("mean").finite_number()==1726);
+        const auto& speed=report.at("summary").array()[1];
+        if(timeout)assert(speed.at("status_counts").at("TIMEOUT").unsigned_integer()==2&&speed.at("mean").null());
+        const auto csv=historical_live_csv(report,std::string(vin));
+        assert(csv.find(raw?"RAW,,,010C,410C1AF8,RAW_UNINTERPRETED":"PASSED,1726.0,rpm,010C,410C1AF8,")!=std::string::npos);
+        assert(transport.calls==calls&&file.read()==bytes);
+        rejects([&]{(void)historical_socket_live(bytes,{0x7e1,0x7e9},vin);});
+        rejects([&]{(void)historical_socket_live(bytes,{0x7e0,0x7e8},"2G1FA1RXXR0123456");});
+    }
+    // A changed final identity may retain raw evidence but cannot produce
+    // attributed historical numeric measurements.
+    {
+        File file;auto scope=plan(true);Writer w(file.fd,scope);
+        Fake transport{};transport.bad_final=true;
+        const auto result=record(scope,link(transport),w);finish(w,result);
+        rejects([&]{(void)historical_socket_live(file.read(),{0x7e0,0x7e8},vin);});
+        assert(!result.completed);
+    }
     complete(false);complete(true);
     Fake f{};f.timeout_speed=true;complete(true,f);
     f={};f.bad_final=true;complete(true,f);complete(false,f);
