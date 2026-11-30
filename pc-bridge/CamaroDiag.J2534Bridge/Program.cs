@@ -36,6 +36,8 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        if (ConnectorFirmwareIntegrityCli.IsCommand(args))
+            return await ConnectorFirmwareIntegrityCli.RunAsync(args);
         if (args.Contains(ConnectorFirmwarePackageCli.Command,StringComparer.OrdinalIgnoreCase))
             return ConnectorFirmwarePackageCli.Run(args);
         if (args.Contains(ConnectorFirmwareRomCli.Command,StringComparer.OrdinalIgnoreCase))
