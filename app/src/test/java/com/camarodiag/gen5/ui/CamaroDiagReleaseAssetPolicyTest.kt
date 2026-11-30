@@ -7,10 +7,31 @@ import org.junit.Test
 class CamaroDiagReleaseAssetPolicyTest {
     private val base = "https://github.com/Hellorheaven/CamaroDiag/releases/download/v1.2.3/"
 
-    @Test fun officialChannelArtifactsAreAccepted() {
-        for (name in listOf("CamaroDiag-debug.apk", "CamaroDiag-release.apk")) {
-            assertTrue(CamaroDiagReleaseAssetPolicy.accepts(base + name, name, "v1.2.3"))
-        }
+    @Test fun onlyPublicReleaseAssetIsAccepted() {
+        val release = "CamaroDiag-release.apk"
+        val debug = "CamaroDiag-debug.apk"
+        assertTrue(CamaroDiagReleaseAssetPolicy.accepts(base + release, release, "v1.2.3"))
+        assertFalse(CamaroDiagReleaseAssetPolicy.accepts(base + debug, debug, "v1.2.3"))
+    }
+
+    @Test fun replacementMustBeNewerNonDebuggableAndHaveIdenticalSigners() {
+        val policy = CamaroDiagReleaseAssetPolicy
+        val pkg = "com.camarodiag.gen5"
+        val cert = setOf("cert")
+        fun accepts(name: String = pkg, installed: String = pkg, debug: Boolean = false,
+                    code: Long = 65, expected: Long = 65, current: Long = 64,
+                    signer: Set<String> = cert, previous: Set<String> = cert) =
+            policy.acceptsReplacement(name, installed, debug, code, expected, current, signer, previous)
+        assertTrue(accepts())
+        assertFalse(accepts(name = "$pkg.debug"))
+        assertFalse(accepts(installed = "$pkg.debug"))
+        assertFalse(accepts(debug = true))
+        assertFalse(accepts(code = 64))
+        assertFalse(accepts(code = 66))
+        assertFalse(accepts(current = 65))
+        assertFalse(accepts(current = 66))
+        assertFalse(accepts(signer = setOf("other")))
+        assertFalse(accepts(signer = emptySet(), previous = emptySet()))
     }
 
     @Test fun officialReleaseTagMustMatchTheApkAssetTag() {
