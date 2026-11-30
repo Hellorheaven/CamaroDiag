@@ -45,6 +45,28 @@ object Esp32FirstInstallTest {
         val p=Esp32FirstInstallPolicy.Permit(board,nonce,3,8388608,1,100,300,listOf(
             Esp32FirstInstallPolicy.Segment(0,image()),Esp32FirstInstallPolicy.Segment(0x8000,table),
             Esp32FirstInstallPolicy.Segment(0xe000,ByteArray(32)),Esp32FirstInstallPolicy.Segment(0x10000,image())))
+        fun entry(type:Int,subtype:Int,address:Int,size:Int)=ByteBuffer.allocate(32)
+            .order(ByteOrder.LITTLE_ENDIAN).apply {
+                put(0xaa.toByte());put(0x50.toByte());put(type.toByte());put(subtype.toByte())
+                putInt(address);putInt(size)
+            }.array()
+        fun withTable(bytes:ByteArray)=p.copy(segments=p.segments.mapIndexed { i,s->
+            if(i==1) s.copy(data=bytes) else s
+        })
+        val ota=entry(1,0,0xe000,0x2000)
+        val nvs=entry(1,2,0x9000,0x5000)
+        val valid=nvs+ota+table
+        val checksum=byteArrayOf(0xeb.toByte(),0xeb.toByte())+ByteArray(14){0xff.toByte()}+
+            java.security.MessageDigest.getInstance("MD5").digest(valid)
+        check(Esp32FirstInstallPolicy.signingBytes(withTable(valid+checksum+ByteArray(32){0xff.toByte()})).size==252)
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+entry(1,2,0x20000,0x1000)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+entry(1,2,0xe000,0x2000)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+entry(1,2,0x9001,0x1000)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+entry(0,0x11,0x151000,0x1000)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+ByteArray(32)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+byteArrayOf(1)))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(valid+checksum.copyOf().apply{this[31]=(this[31].toInt() xor 1).toByte()}))}
+        reject{Esp32FirstInstallPolicy.signingBytes(withTable(valid+checksum+ByteArray(32)))}
         val device=Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true)
         val keys=KeyPairGenerator.getInstance("RSA").apply{initialize(2048)}.generateKeyPair()
         val canonical=Esp32FirstInstallPolicy.signingBytes(p)
