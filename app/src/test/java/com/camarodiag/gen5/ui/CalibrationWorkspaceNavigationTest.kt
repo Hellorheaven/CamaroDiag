@@ -17,6 +17,24 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(source.contains("state.inspectionFormat != \"RAW_BINARY\""))
     }
 
+    @Test fun mapEditsCannotBeReplacedByStaleFileWork() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val mapActions = source.substringAfter("fun importCalibrationDefinitions(")
+            .substringBefore("fun clearCalibrationFile(")
+        assertTrue(mapActions.contains("if (current.mapDirty) return"))
+        assertTrue(mapActions.contains("fileGeneration == calibrationFileImportGeneration"))
+        assertTrue(mapActions.contains("_vehicle.value == profile"))
+        assertTrue(mapActions.contains("_calibrationWorkspace.compareAndSet(current, next)"))
+        assertTrue(mapActions.contains("discardEdits = true"))
+        assertTrue(mapActions.indexOf("compareAndSet(current, next)") >= 0)
+        val apply = mapActions.substringAfter("fun applyCalibrationTableEdits(")
+        assertTrue(apply.indexOf("compareAndSet(current, next)") < apply.indexOf("source.delete()"))
+        assertTrue(apply.contains("createdFile?.let"))
+        val ui = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(ui.contains("onClick = onClearFile, enabled = !state.mapDirty"))
+        assertTrue(ui.contains("onClick = onImportFile, enabled = !state.mapDirty"))
+    }
+
     @Test fun sectionOrderMatchesOptionalPanels() {
         for (doip in listOf(false, true)) for (lfx in listOf(false, true)) {
             val keys = CalibrationWorkspaceNavigation.keys(doip, lfx)
