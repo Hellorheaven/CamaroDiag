@@ -90,6 +90,16 @@ class FunctionalTestSuiteTest {
         }
         assertEquals(vin, result.context?.observedVin)
         assertEquals(report.rawLog, result.rawObdExchanges)
+        val earlier = listOf("> 03 -> NO DATA", "> 07 -> 47 00")
+        val combined = FunctionalTestPlanner.combinedJ1979Results(
+            state.copy(rawObdExchanges = earlier + report.rawLog), report, earlier)
+        assertEquals(earlier + report.rawLog, combined.rawObdExchanges)
+        assertEquals(report.rawLog, combined.obdScan?.rawLog)
+        val largeReport = report.copy(rawLog = List(200) { "response $it " + "A".repeat(9000) })
+        val bounded = FunctionalTestPlanner.combinedJ1979Results(state, largeReport, earlier)
+        assertEquals(128, bounded.rawObdExchanges.size)
+        assertTrue(bounded.rawObdExchanges.all { it.length <= 8192 })
+        assertEquals(largeReport.rawLog, bounded.obdScan?.rawLog)
     }
 
     @Test fun emptyMonitorInventoryIsNotAMonitorResult() {
