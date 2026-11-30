@@ -1,2 +1,1 @@
-V48 targeted validation: native offline key generator, ephemeral key regressions, Linux owner USB update CLI, Windows UI compile, ESP32-S3 target. No production secrets, no physical flash, no release publication.
-Code baseline: 62cbeffaecf7b04b0f5a264b3491cfb7092ee888
+V48 keyless USB-C firmware integration: SHA-256 readback and ROM MD5, Android/Windows/Linux clients. No production keys or hardware test. Baseline dac84379eefe295d0b4ef2903d003fc2e4f52379
