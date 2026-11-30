@@ -1536,4 +1536,8 @@
     <string name="firmware_integrity_checksum">Choose SHA-256 file</string>
     <string name="firmware_integrity_success">Flash verified. New partition selected. Restart the connector and check operation.</string>
     <string name="firmware_integrity_failed">Update interrupted or refused. Check the situation before restarting.</string>
+    <string name="firmware_first_install_title">ESP32-S3 first flash</string>
+    <string name="firmware_first_install_intro">Blank board, isolated from the vehicle, in ROM mode. Select the folder extracted from GitHub. A recent owner Google sign-in is required.</string>
+    <string name="firmware_first_install_directory">Choose firmware directory</string>
+    <string name="firmware_first_install_start">Install first firmware</string>
 </resources>
