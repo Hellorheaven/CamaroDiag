@@ -305,7 +305,27 @@ static bool hex(FILE *f,const uint8_t *b,size_t n) {
 }
 bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
     const j1979_live_result *r,const char *iface,const char *transport) {
-    if (!f||!p||!r||!r->steps||!iface||!transport) return false;
+    if (!f||!p||!r||!r->steps||!iface||!transport ||
+        p->pid_count==0 || p->pid_count>J1979_LIVE_MAX_PIDS ||
+        !j1979_can_valid_vin(p->channel.expected_vin) ||
+        r->step_count>J1979_LIVE_MAX_STEPS || r->raw_bytes>J1979_LIVE_MAX_RAW ||
+        (r->initial_vin_valid && !j1979_can_valid_vin(r->initial_vin)) ||
+        (r->final_vin_valid && !j1979_can_valid_vin(r->final_vin)) ||
+        !memchr(r->stop_reason,0,sizeof(r->stop_reason))) return false;
+    // Preflight both raw-only and numeric paths before reading payloads or
+    // publishing any JSON. The public ABI is not a trusted record parser.
+    size_t total_raw=0;
+    for (size_t i=0;i<r->step_count;++i) {
+        const auto& step=r->steps[i];
+        if (step.response_size>J1979_CAN_MAX_PAYLOAD ||
+            (step.response_size && !step.response) ||
+            step.response_size>J1979_LIVE_MAX_RAW-total_raw ||
+            !memchr(step.phase,0,sizeof(step.phase)) ||
+            !memchr(step.status,0,sizeof(step.status)) ||
+            !memchr(step.detail,0,sizeof(step.detail))) return false;
+        total_raw+=step.response_size;
+    }
+    if (total_raw!=r->raw_bytes) return false;
     if (fputs("{\"schema\":\"camarodiag-j1979-live-linux-c-v1\","
       "\"protocol\":\"SAE-J1979\",\"transport\":",f)==EOF||!string(f,transport)||fputs(","
       "\"source\":\"LIVE_PHYSICAL_PAIR\",\"raw_only\":true,"
@@ -376,11 +396,9 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
     if (fputs("],\"operating_context\":",f)==EOF) return false;
     if (p->raw_recording_only) return fputs("null}\n",f)!=EOF;
     std::vector<cd::j1979::Observation> observations;
-    if (r->step_count>J1979_LIVE_MAX_STEPS) return false;
     observations.reserve(r->step_count);
     for (size_t i=0;i<r->step_count;++i) {
         const auto& step=r->steps[i];
-        if (step.response_size>J1979_CAN_MAX_PAYLOAD || (step.response_size&&!step.response)) return false;
         const bool admission=!strcmp(step.phase,"CONTEXT") || !strcmp(step.phase,"INVENTORY");
         observations.push_back({{step.request,2},{step.response,step.response_size},
             !strcmp(step.status,"RAW") || !strcmp(step.status,"PASSED"),admission});

@@ -161,6 +161,44 @@ int main(void) {
     assert(r.step_count==7 && f.requests==7 && f.vin_requests==2);
     assert(!strcmp(r.initial_vin,vin) && !strcmp(r.final_vin,vin));
     assert(r.advertised[0x0c] && r.advertised[0x0d]);
+    // The raw-only shortcut must not bypass structural validation.
+    const auto rejects_report=[&](j1979_live_plan candidate_plan,const j1979_live_result& candidate){
+        for (bool raw_only:{false,true}) {
+            candidate_plan.raw_recording_only=raw_only;
+            FILE* rejected=tmpfile();assert(rejected);
+            assert(!j1979_live_write_json(rejected,&candidate_plan,&candidate,"vcan0"));
+            assert(ftell(rejected)==0);
+            fclose(rejected);
+        }
+    };
+    auto invalid_plan=p;
+    invalid_plan.pid_count=J1979_LIVE_MAX_PIDS+1u;
+    rejects_report(invalid_plan,r);
+    invalid_plan=p;invalid_plan.channel.expected_vin=nullptr;
+    rejects_report(invalid_plan,r);
+    auto invalid=r;
+    invalid.step_count=J1979_LIVE_MAX_STEPS+1u;
+    rejects_report(p,invalid);
+    invalid=r;invalid.raw_bytes++;
+    rejects_report(p,invalid);
+    invalid=r;invalid.final_vin[17]='X';
+    rejects_report(p,invalid);
+    invalid=r;memset(invalid.stop_reason,'X',sizeof(invalid.stop_reason));
+    rejects_report(p,invalid);
+    auto bad_step=r.steps[0];
+    invalid=r;invalid.steps=&bad_step;invalid.step_count=1;
+    invalid.raw_bytes=bad_step.response_size;
+    bad_step.response_size=J1979_CAN_MAX_PAYLOAD+1u;
+    rejects_report(p,invalid);
+    bad_step=r.steps[0];bad_step.response=nullptr;
+    rejects_report(p,invalid);
+    bad_step=r.steps[0];memset(bad_step.phase,'X',sizeof(bad_step.phase));
+    rejects_report(p,invalid);
+    bad_step=r.steps[0];memset(bad_step.status,'X',sizeof(bad_step.status));
+    rejects_report(p,invalid);
+    bad_step=r.steps[0];memset(bad_step.detail,'X',sizeof(bad_step.detail));
+    rejects_report(p,invalid);
+
     FILE *stream=tmpfile();assert(stream);
     assert(j1979_live_write_json(stream,&p,&r,"vcan0"));
     rewind(stream);
