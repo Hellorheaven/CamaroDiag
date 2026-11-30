@@ -2350,6 +2350,27 @@ static int catalogue_inventory_cli(const char* mode,const char* catalogue_path,c
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+// Named options matching the retired Python inventory commands. Reuse the
+// native parser and pinned-reference verification, never an interpreter.
+static int catalogue_inventory_options(int argc,char** argv,bool freeze){
+    const char* catalogue=nullptr;const char* reference=nullptr;const char* pin=nullptr;const char* output=nullptr;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))
+            return error("Missing catalogue inventory option value");
+        const char* value=argv[i++];
+        const char** slot=nullptr;
+        if(key=="--catalogue")slot=&catalogue;
+        else if(key=="--reference")slot=&reference;
+        else if(key=="--reference-sha256")slot=&pin;
+        else if(key=="--output")slot=&output;
+        if(!slot||*slot)return error("Unknown or duplicate catalogue inventory option");
+        *slot=value;
+    }
+    if(!catalogue||!reference||!pin||!output)
+        return error("Catalogue inventory requires --catalogue --reference --reference-sha256 --output");
+    return catalogue_inventory_cli(freeze?"freeze":"live",catalogue,reference,pin,output);
+}
 static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=false){
     const int required=verify?10:9;
     if(argc<required)return error("Invalid catalogue projection arguments");
@@ -3524,6 +3545,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-historical-legacy-discovery REPORT.json PROOF.json\n"
         "  camarodiag-native --bind-j1979-historical-legacy-discovery PROTOCOL SOURCE VIN DISCOVERY.json CAPTURE.lsr PROOF.json\n"
         "  camarodiag-native --inspect-j1979-catalogue live|freeze CATALOGUE REFERENCE SHA256 OUTPUT\n"
+        "  camarodiag-native inspect-catalogue|inspect-freeze-catalogue --catalogue FILE --reference FILE --reference-sha256 SHA256 --output JSON\n"
         "  camarodiag-native --project-j1979-catalogue cl1|cf1|llr1|lj1|scj1|ecp1|report|historical-can|historical-legacy CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
         "  camarodiag-native --verify-j1979-catalogue cl1|cf1|llr1|lj1|scj1|ecp1|report|historical-can|historical-legacy CATALOGUE REFERENCE SHA256 CAPTURE VIN PROJECTION PROOF [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
         "  camarodiag-native --export-j1979-catalogue-csv cl1|cf1|llr1|lj1|scj1|ecp1|report|historical-can|historical-legacy CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
@@ -4574,6 +4596,8 @@ int main(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
         usage(stdout); return 0;
     }
+    if(argc>=2&&!strcmp(argv[1],"inspect-catalogue"))return catalogue_inventory_options(argc,argv,false);
+    if(argc>=2&&!strcmp(argv[1],"inspect-freeze-catalogue"))return catalogue_inventory_options(argc,argv,true);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-catalogue"))return catalogue_inventory_cli(argv[2],argv[3],argv[4],argv[5],argv[6]);
     if (argc>=3 && !strcmp(argv[1],"--project-j1979-catalogue"))return catalogue_projection_cli(argc,argv,false);
     if (argc>=3 && !strcmp(argv[1],"--verify-j1979-catalogue"))return catalogue_projection_cli(argc,argv,true);
