@@ -2,6 +2,7 @@
 #include "firmware_first_install_serial.hpp"
 #include <cassert>
 #include <deque>
+#include <map>
 using namespace cd::esp32_first_install;
 namespace r=cd::esp32_rom_probe;
 struct Link:QualifiedRomLink{
@@ -12,6 +13,8 @@ struct Link:QualifiedRomLink{
     std::uint32_t address{},count{},sequence{},block{};
     bool closed{},rebooted{},corrupt{},current_flag=true,nonblank{},bad_reboot{},unexpected_gap{};
     unsigned writes{};
+    std::map<std::uint32_t,std::uint32_t> registers;
+    bool wrong_capacity{};
     Identity fresh{};
     explicit Link(const Permit& p):d{p.board,p.nonce,p.revision,p.flash_bytes,true,true},
         flash(p.flash_bytes,0xff){
@@ -39,9 +42,18 @@ struct Link:QualifiedRomLink{
         assert(raw.size()>=8&&raw[0]==0&&w::read16(raw.data()+2)==raw.size()-8);
         const auto op=raw[1];const auto* p=raw.data()+8;const auto size=raw.size()-8;
         std::vector<std::uint8_t> response;
+        std::uint32_t value=0;
         switch(op){
             case 8: assert(size==36&&p[0]==7&&p[3]==0x20);break;
             case 0x14: response.resize(20);w::put32(response.data()+12,9);w::put32(response.data()+16,d.revision);break;
+            case 9:{
+                assert(size==16);const auto reg=w::read32(p),data=w::read32(p+4);
+                assert(reg==0x60002000||reg==0x60002018||reg==0x60002020||reg==0x60002028||reg==0x60002058);
+                registers[reg]=data;
+                if(reg==0x60002000){assert(data==(1u<<18));registers[reg]=0;
+                    registers[0x60002058]=wrong_capacity?0x1740ef:0x1640ef;}
+                break;}
+            case 10: assert(size==4);value=registers[w::read32(p)];break;
             case 0x0d: assert(size==8&&w::read32(p)==0&&w::read32(p+4)==0);break;
             case 0x0b: assert(size==24&&w::read32(p+4)==d.flash_bytes);break;
             case 2:
@@ -67,6 +79,7 @@ struct Link:QualifiedRomLink{
         }
         std::vector<std::uint8_t> reply(12+response.size());
         reply[0]=1;reply[1]=op;w::put16(reply.data()+2,static_cast<std::uint16_t>(response.size()+4));
+        w::put32(reply.data()+4,value);
         std::copy(response.begin(),response.end(),reply.begin()+8);
         const auto encoded=r::slip(reply);rx.insert(rx.end(),encoded.begin(),encoded.end());
     }
@@ -193,6 +206,8 @@ int main(){
     assert(plain.closed&&!plain.rebooted&&plain.offsets.size()==4);
     auto tampered=images;tampered[0].segment.data.back()^=1;
     Link bad_file(p);reject([&]{keyless(bad_file,tampered);});assert(bad_file.closed&&!bad_file.writes);
+    Link wrong_chip_capacity(p);wrong_chip_capacity.wrong_capacity=true;
+    reject([&]{keyless(wrong_chip_capacity,images);});assert(!wrong_chip_capacity.writes);
     Link no_right(p);reject([&]{keyless(no_right,images,false);});assert(no_right.closed&&!no_right.writes);
     Link stopped(p);reject([&]{keyless(stopped,images,true,false);});assert(stopped.closed&&!stopped.writes);
     Link bad_read(p);bad_read.corrupt=true;reject([&]{keyless(bad_read,images);});
