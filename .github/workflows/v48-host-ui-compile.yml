@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v48-host-ui-compile.yml'
       - '.github/v48-host-ui-checkpoint.txt'
+      - '.github/v48-firmware-native-checkpoint.txt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,5 +47,9 @@ jobs:
           if ($LASTEXITCODE -ne 2) { throw "Wrong port family was not rejected" }
           & $bridge --probe-connector-rom COM5 --isolated --help
           if ($LASTEXITCODE -ne 2) { throw "Mixed help was not rejected" }
+          & $bridge --first-install-connector-firmware COM5 --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Incomplete first install was not rejected" }
+          & $bridge --update-connector-firmware COM5 firmware.bin wrong.txt --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Invalid checksum option was not rejected" }
           & $bridge --help
           if ($LASTEXITCODE -ne 0) { throw "Help failed" }
