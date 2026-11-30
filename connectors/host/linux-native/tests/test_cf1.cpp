@@ -46,7 +46,7 @@ static void append_observation(uint8_t result, int attempted,
     if (length) memcpy(p + 10 + rlen, response, length);
     append(2, p, 10 + rlen + length);
 }
-static void prepare_plan(void) {
+static void prepare_plan(bool multiple=false) {
     uint8_t plan[CF1_PLAN_SIZE] = {0};
     position = sequence = 0;
     put32(plan, 0x7e0); put32(plan + 4, 0x7e8);
@@ -54,6 +54,7 @@ static void prepare_plan(void) {
     memcpy(plan + 13, vin, 17);
     plan[30] = 1; plan[31] = 0;
     plan[39] = 1; plan[40] = 0x0c;
+    if(multiple){plan[30]=2;plan[32]=1;plan[39]=2;plan[41]=0x0d;}
     append(1, plan, sizeof(plan));
 }
 static void make_capture(bool changed_trigger=false,bool wrong_final=false) {
@@ -282,6 +283,7 @@ static int write_cli_fixture(const char* capture_path,const char* report_path){
     terminal[1]=1;terminal[2]=7;
     put32(terminal+4,6);put32(terminal+8,100);terminal[12]=2;
     append(3,terminal,sizeof(terminal));
+    }
     const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
     if(!decoded.at("capture_integrity_verified").boolean())return 2;
     const auto json=cd::json::serialize(decoded)+"\n";
@@ -295,8 +297,45 @@ static int write_cli_fixture(const char* capture_path,const char* report_path){
     return write(capture_path,data,position)&&write(report_path,json.data(),json.size())?0:2;
 }
 
+static void make_multi_catalogue_capture(bool incomplete,bool unvisited){
+    prepare_plan(true);
+    const uint8_t vq[]{9,2};uint8_t identity[20]{0x49,2,1};
+    memcpy(identity+3,vin,17);
+    if(unvisited)identity[19]='2';
+    append_observation(1,1,vq,2,identity,sizeof(identity));
+    uint8_t terminal[20]{};
+    if(unvisited){
+        terminal[0]=5;put32(terminal+4,1);put32(terminal+8,12);
+        append(3,terminal,sizeof(terminal));return;
+    }
+    unsigned count=2;
+    for(uint8_t frame:{uint8_t(0),uint8_t(1)}){
+        const uint8_t sq[]{2,0,frame},support[]{0x42,0,frame,0x40,0x18,0,
+            static_cast<uint8_t>(incomplete&&frame==0?1:0)};
+        const uint8_t tq[]{2,2,frame},trigger[]{0x42,2,frame,0x12,0x34};
+        const uint8_t rq[]{2,12,frame},rpm[]{0x42,12,frame,0x1f,0x40};
+        const uint8_t kq[]{2,13,frame},speed[]{0x42,13,frame,100};
+        append_observation(1,1,sq,3,support,sizeof(support));
+        append_observation(1,1,tq,3,trigger,sizeof(trigger));
+        if(incomplete&&frame==0){
+            const uint8_t next[]{2,32,frame};
+            append_observation(2,1,next,3,nullptr,0);++count;
+        }
+        append_observation(1,1,rq,3,rpm,sizeof(rpm));
+        append_observation(1,1,kq,3,speed,sizeof(speed));
+        append_observation(1,1,tq,3,trigger,sizeof(trigger));
+        count+=5;
+    }
+    append_observation(1,1,vq,2,identity,sizeof(identity));
+    terminal[1]=2;terminal[2]=incomplete?3:7;terminal[12]=incomplete?3:2;terminal[13]=2;
+    put32(terminal+4,count);put32(terminal+8,count*12);
+    append(3,terminal,sizeof(terminal));
+}
 static int write_catalogue_fixture(std::string_view variant,const char* path){
-    if(variant!="success"&&variant!="changed-trigger"&&variant!="wrong-final")return 2;
+    const bool multi=variant=="multi"||variant=="incomplete"||variant=="unvisited";
+    if(!multi&&variant!="success"&&variant!="changed-trigger"&&variant!="wrong-final")return 2;
+    if(multi)make_multi_catalogue_capture(variant=="incomplete",variant=="unvisited");
+    else{
     const bool changed=variant=="changed-trigger",wrong=variant=="wrong-final";
     make_capture(changed,wrong);
     uint8_t terminal[20]{};
