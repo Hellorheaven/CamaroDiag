@@ -72,6 +72,8 @@ int main(){
     const auto parse=[](const std::string& data){std::istringstream in(data,std::ios::binary);return h::UpdatePackage::read(in);};
     const auto denied=[](auto fn){bool failed=false;try{fn();}catch(const std::runtime_error&){failed=true;}assert(failed);};
     Link package_link(m);const auto admission=package_link.admission();
+    const auto details=parse(package).details();
+    assert(details.version==2&&details.image_bytes==image.size()&&equal(details.digest,m.digest));
     parse(package).verify(*key,admission);
     assert(parse(package).install(package_link,*key,[]{return true;}).version==2&&package_link.commands==5);
     for(auto n:{std::size_t(0),std::size_t(95),std::size_t(96),std::size_t(97),package.size()-1})
