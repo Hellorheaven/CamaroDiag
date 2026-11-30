@@ -96,3 +96,21 @@ network_accepted --j1979-can-discover --interface can0 --addressing 11bit --disc
 network_rejected --j1979-can-discover --interface can0 --source 7E8 --output responders.json --confirm-functional-pid00
 network_rejected --j1979-can-discover --interface can0 --addressing 29bit --discovery-timeout 30.001 --output responders.json --confirm-functional-pid00
 echo "J1979 network CLI compatibility checks passed (no ECU access)"
+
+# Shared Windows/Linux network command vocabulary; interface selection remains
+# platform-specific. All checks execute before interactive physical consent.
+set -- --j1979-network --interface can0 --addressing 11bit --output shared-network.json --confirm-functional-pid00
+network_accepted "$@" --discover-only --discovery-ms 1500 --budget-seconds 180
+network_accepted "$@" --source 7E8 --vin 1G1FA1RXXR0123456 --confirm-physical-channels
+network_accepted "$@" --source 7E8 --discover-vin --confirm-physical-channels
+network_rejected "$@" --source 7E8 --discover-vin
+network_rejected "$@" --source 7E8 --confirm-physical-channels
+network_rejected "$@" --discover-only --source 7E8
+network_rejected "$@" --discover-only --confirm-physical-channels
+network_rejected "$@" --discover-only --discover-only
+network_rejected "$@" --discover-only --vin 1G1FA1RXXR0123456
+network_rejected "$@" --discover-only --journal-directory journals
+network_rejected "$@" --discover-only --discovery-ms 1500 --window-ms 1500
+network_rejected "$@" --discover-only --budget-seconds 1 --discovery-ms 1500
+network_rejected "$@" --source 7E8 --discover-vin --confirm-physical-channels --confirm-physical-channels
+echo "Shared J1979 network CLI vocabulary checks passed (no ECU access)"

@@ -2128,14 +2128,25 @@ struct NetworkOptions{
     const char* interface{},*output{},*vin{},*journal_directory{};
     unsigned window_ms{1500},budget_ms{180000};
     bool extended{},addressing_set{},confirmed{},window_set{},budget_set{},discover_vin{};
+    bool physical_confirmed{},discover_only{},scan{};
     std::vector<std::uint32_t> ids;
 };
-static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
+enum class NetworkMode {discover,scan,common};
+static bool parse_network(int argc,char** argv,NetworkOptions& o,NetworkMode mode){
+    const bool may_scan=mode!=NetworkMode::discover;
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
         if(flag=="--discover-vin"){
-            if(!scan||o.discover_vin||o.vin)return false;
+            if(!may_scan||o.discover_vin||o.vin)return false;
             o.discover_vin=true;continue;
+        }
+        if(flag=="--discover-only"){
+            if(mode==NetworkMode::scan||o.discover_only)return false;
+            o.discover_only=true;continue;
+        }
+        if(flag=="--confirm-physical-channels"){
+            if(!may_scan||o.physical_confirmed)return false;
+            o.physical_confirmed=true;continue;
         }
         if(flag=="--extended"){
             if(o.addressing_set)return false;
@@ -2149,38 +2160,43 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
         const char* value=argv[++i];
         if(flag=="--interface"){if(o.interface)return false;o.interface=value;}
         else if(flag=="--output"){if(o.output)return false;o.output=value;}
-        else if(flag=="--journal-directory"&&scan){if(o.journal_directory)return false;o.journal_directory=value;}
-        else if(flag=="--vin"&&scan){if(o.vin||o.discover_vin||!cf1_valid_vin(value))return false;o.vin=value;}
+        else if(flag=="--journal-directory"&&may_scan){if(o.journal_directory)return false;o.journal_directory=value;}
+        else if(flag=="--vin"&&may_scan){if(o.vin||o.discover_vin||!cf1_valid_vin(value))return false;o.vin=value;}
         else if(flag=="--addressing"){
             const std::string_view kind(value);
             if(o.addressing_set||(kind!="11bit"&&kind!="29bit"))return false;
             o.addressing_set=true;o.extended=kind=="29bit";
-        }else if(flag=="--window-ms"||flag=="--discovery-timeout"){
+        }else if(flag=="--window-ms"||flag=="--discovery-ms"||flag=="--discovery-timeout"){
             unsigned n=0;
             if(o.window_set||(flag=="--discovery-timeout"?
                 !cd::liveoptions::seconds_ms(value,n):!decimal_uint32(value,&n))||n<1||n>30000)return false;
             o.window_set=true;o.window_ms=n;
-        }else if((flag=="--budget-ms"||flag=="--budget")&&scan){
+        }else if((flag=="--budget-ms"||flag=="--budget"||flag=="--budget-seconds")&&may_scan){
             unsigned n=0;
-            if(o.budget_set||(flag=="--budget"?
+            if(o.budget_set||(flag!="--budget-ms"?
                 !cd::liveoptions::seconds_ms(value,n):!decimal_uint32(value,&n))||n<1||n>600000)return false;
             o.budget_set=true;o.budget_ms=n;
-        }else if((flag=="--rx"||flag=="--source")&&scan){
+        }else if((flag=="--rx"||flag=="--source")&&may_scan){
             uint32_t n=0;
             if(o.ids.size()>=cd::network::max_targets||!hex_uint32(value,&n)||
                std::find(o.ids.begin(),o.ids.end(),n)!=o.ids.end())return false;
             o.ids.push_back(n);
         }else return false;
     }
-    return o.interface&&j1979_isotp_valid_interface(o.interface)&&o.output&&o.confirmed&&
-        (!scan||(o.budget_ms>=o.window_ms&&(o.vin||o.discover_vin)&&
-            !(o.discover_vin&&o.journal_directory)&&!o.ids.empty()&&std::all_of(o.ids.begin(),o.ids.end(),[&](auto id){
+    o.scan=mode==NetworkMode::scan||(mode==NetworkMode::common&&!o.discover_only);
+    if(!o.interface||!j1979_isotp_valid_interface(o.interface)||!o.output||!o.confirmed||
+        o.budget_ms<o.window_ms)return false;
+    if(!o.scan)return o.ids.empty()&&!o.vin&&!o.discover_vin&&!o.journal_directory&&!o.physical_confirmed;
+    if(mode==NetworkMode::common&&!o.physical_confirmed)return false;
+    return (o.vin||o.discover_vin)&&!(o.discover_vin&&o.journal_directory)&&
+        !o.ids.empty()&&std::all_of(o.ids.begin(),o.ids.end(),[&](auto id){
             return cd::network::response_pair(id,o.extended).has_value();
-        })));
+        });
 }
-static int network_cli(int argc,char** argv,bool scan){
+static int network_cli(int argc,char** argv,NetworkMode mode){
     NetworkOptions o;
-    if(!parse_network(argc,argv,o,scan))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin (no journal)");
+    if(!parse_network(argc,argv,o,mode))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin (no journal)");
+    const bool scan=o.scan;
     if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
     fputs(scan?"Confirm stationary authorized vehicle, one functional PID00 discovery and subsequent selected physical read-only scans. Type yes: ":
         "Confirm stationary authorized vehicle and a single functional PID00 read on selected classic CAN interface. Type yes: ",stderr);
@@ -3309,6 +3325,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --confirm-functional-scope [--extended]\n"
         "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window. Raw VIN discovery is read-only without journals; each ECU identity is observed separately.\n"
         "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
+        "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00\n"
+        "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
@@ -4563,8 +4581,9 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-can-freeze"))return elm_freeze_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-can"))return elm_can_cli(argc,argv,false);
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-live"))return elm_can_cli(argc,argv,true);
-    if (argc>=3 && !strcmp(argv[1],"--j1979-can-discover"))return network_cli(argc,argv,false);
-    if (argc>=3 && !strcmp(argv[1],"--j1979-can-network"))return network_cli(argc,argv,true);
+    if (argc>=3 && !strcmp(argv[1],"--j1979-can-discover"))return network_cli(argc,argv,NetworkMode::discover);
+    if (argc>=3 && !strcmp(argv[1],"--j1979-can-network"))return network_cli(argc,argv,NetworkMode::scan);
+    if (argc>=3 && !strcmp(argv[1],"--j1979-network"))return network_cli(argc,argv,NetworkMode::common);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-can") ||
                       !strcmp(argv[1], "--j1979-live")))
         return j1979_can_cli(argc, argv);

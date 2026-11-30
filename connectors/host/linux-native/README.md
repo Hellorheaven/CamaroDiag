@@ -551,6 +551,19 @@ activer explicitement `--discover-vin` pour cette dernière, et répondre
 à la confirmation interactive. Deux formes équivalentes d'une option
 ne peuvent pas être combinées.
 
+La commande commune avec le pont Windows est aussi disponible sous Linux :
+
+```sh
+camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00
+camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN17 --output network.json --confirm-functional-pid00 --confirm-physical-channels
+```
+
+Elle réutilise le même parseur et le même moteur natif. Seuls les arguments
+de sélection du transport diffèrent nécessairement de Windows
+(SocketCAN `--interface` / J2534 `--adapter-index` et `--protocol`).
+Sous Linux, la campagne sans VIN déclaré reste explicite via
+`--discover-vin`. Les anciennes commandes restent disponibles.
+
 ```sh
 camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN17 --window-ms 1500 --budget-ms 180000 --output network.json --journal-directory NEW_DIR --confirm-functional-scope
 camarodiag-native verify-network-journals --report network.json --journal-directory NEW_DIR --interface can0 --vin VIN17 --output network-proof.json
