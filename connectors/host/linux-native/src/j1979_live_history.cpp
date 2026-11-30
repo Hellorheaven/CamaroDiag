@@ -566,7 +566,7 @@ std::string historical_live_csv(const json::Value& source,std::optional<std::str
         require(sample.at("cycle").unsigned_integer()==raw.cycle&&
             sample.at("pid").unsigned_integer()==raw.pid&&sample.at("elapsed_ms").unsigned_integer()==raw.end,
             "Historical CSV chronology differs from replay");
-        const auto prefix=std::to_string(raw.cycle)+","+legacy::hex(Bytes(raw.request).subspan(1))+","+
+        const auto prefix=std::to_string(raw.cycle)+","+legacy::hex(std::span<const std::uint8_t>(raw.request).subspan(1))+","+
             std::to_string(raw.start)+","+std::to_string(raw.end)+","+std::to_string(raw.duration)+","+cell(raw.status);
         const auto suffix=","+legacy::hex(raw.request)+","+legacy::hex(raw.response)+","+cell(raw.detail);
         const auto emit=[&](const Value& number,const Value& unit,const Value& name,const Value& encoded){
