@@ -280,6 +280,19 @@ HistoricalFreeze rebuild_historical_freeze(const Value& plan_value,const Value::
     const bool complete=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
     return {std::move(p),std::move(replayed),complete,stable};
 }
+json::Value historical_freeze_plan(const legacy::FreezePlan& p){
+    require(p.valid(),"Invalid historical freeze plan");
+    return obj({{"expected_vin",str(p.vin)},{"frames",numbers(p.frames)},
+        {"selected_pids",numbers(p.pids)},{"budget_ms",integer(p.budget_ms)}});
+}
+HistoricalFreeze historical_freeze_startup_failure(const legacy::FreezePlan& p,bool cancelled){
+    // No exchange was attempted; this is a local startup report, never a
+    // reconstruction of an already-dispatched or torn capture.
+    return rebuild_historical_freeze(historical_freeze_plan(p),
+        {obj({{"request_hex",str("0902")},{"response_hex",Value{}},
+            {"transport_outcome",str(cancelled?"CANCELLED":"CONTEXT_CHANGED")},
+            {"duration_ms",integer(0)},{"transmission_attempted",flag(false)}})},0);
+}
 std::string encode_historical_json(const Value& v){
     return json::serialize(v);
 }
