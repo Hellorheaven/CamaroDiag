@@ -3,5 +3,5 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-previous-debug-run: 46325748171
-reason: Compile V48 owner ROM inspection interface and recent Debug archive/functional test changes; targeted UI regressions; Debug only, not release authorization.
+source-baseline: 6c25c1624c033823a897cf398c7c532d9baee018
+reason: Owner-authorized V48 intermediate release; validate Android unit tests, lint and Debug APK with keyless firmware update, first-install owner gate, functional screens and distribution fixes. Physical qualification deferred; no merge.
