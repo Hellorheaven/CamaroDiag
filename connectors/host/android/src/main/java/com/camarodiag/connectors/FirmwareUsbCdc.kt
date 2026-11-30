@@ -261,3 +261,40 @@ object AndroidFirmwareFirstInstallUsb {
         }
     }
 }
+
+/** Operator-facing composition of a physical firmware-only USB link and the
+ * signed update transaction. Publisher trust is fixed before USB is opened;
+ * callers cannot change it while waiting for the offline signed package.
+ * The independent admission callback must retain account and isolation rights.
+ */
+class AndroidFirmwareUpdateOperation private constructor(
+    private val transaction:ConnectorFirmwareTransaction,
+    private val publisher:java.security.interfaces.RSAPublicKey,
+    private val publisherPin:ByteArray
+):AutoCloseable {
+    fun challenge():ConnectorFirmwareTransaction.Challenge=transaction.challenge()
+    fun install(input:java.io.InputStream,confirmTransfer:()->Boolean,confirmActivation:()->Boolean,
+        progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity {
+        try{
+            val pkg=input.use{ConnectorFirmwarePackage.read(it)}
+            return transaction.install(pkg,publisher,publisherPin,confirmTransfer,confirmActivation,progress)
+        }catch(failure:Throwable){close();throw failure}
+    }
+    fun cancel()=transaction.cancel()
+    override fun close()=transaction.close()
+    companion object {
+        fun open(manager:UsbManager,selection:AndroidFirmwareUsbSelection,credential:ByteArray,board:ByteArray,
+            publisher:java.security.interfaces.RSAPublicKey,publisherPin:ByteArray,admitted:()->Boolean,
+            awaitReconnected:(Int)->AndroidFirmwareUsbSelection):AndroidFirmwareUpdateOperation {
+            val pin=publisherPin.copyOf()
+            val encoded=publisher.encoded?.copyOf()?:throw IOException("Publisher key unavailable")
+            if(pin.size!=32||encoded.size !in 1..8192||publisher.modulus.bitLength() !in 2048..4096||
+                !java.security.MessageDigest.isEqual(pin,java.security.MessageDigest.getInstance("SHA-256").digest(encoded))||
+                !admitted())throw IOException("Firmware publisher or admission unavailable")
+            val trusted=java.security.KeyFactory.getInstance("RSA").generatePublic(
+                java.security.spec.X509EncodedKeySpec(encoded)) as java.security.interfaces.RSAPublicKey
+            val usb=AndroidFirmwareAuthenticatedUsb.open(manager,selection,credential,board,admitted,awaitReconnected)
+            return AndroidFirmwareUpdateOperation(ConnectorFirmwareTransaction(usb,admitted),trusted,pin)
+        }
+    }
+}
