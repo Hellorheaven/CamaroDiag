@@ -359,7 +359,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           badging="$("$tools/aapt" dump badging "$apk")"
           package="$(printf '%s\n' "$badging" | sed -n '/^package: /p')"
-          [[ "$package" == *"name=\'com.camarodiag.gen5\'"* ]]
+          [[ "$package" == *"name='com.camarodiag.gen5'"* ]]
           [[ "$package" == *"versionCode='$EXPECTED_CODE'"* ]]
           [[ "$package" == *"versionName='$EXPECTED_VERSION'"* ]]
           "$tools/apksigner" verify --Werr --verbose --print-certs "$apk" > "$apk.signature.txt"
