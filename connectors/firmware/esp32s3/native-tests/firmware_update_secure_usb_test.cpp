@@ -90,6 +90,16 @@ void transfer_scenario(bool lose_interlock_at_commit,bool lose_activation_ack){
     }
     assert(send(w::Op::activate,4,{},60).phase==Phase::awaiting_reboot&&mem.activations==1);
     assert(s.state()==SecureUsbUpdateSession::State::activation_acknowledged);
+    // A terminal session cannot consume additional commands or re-activate.
+    assert(!link.closed);
+    const auto response=link.response;
+    link.push(hello);
+    assert(s.poll(61)==SecureUsbUpdateSession::State::activation_acknowledged);
+    assert(link.pending.size()==hello.size()&&link.response==response&&mem.activations==1);
+    assert(s.poll(60059)==SecureUsbUpdateSession::State::activation_acknowledged&&!link.closed);
+    assert(s.poll(60060)==SecureUsbUpdateSession::State::activation_acknowledged&&link.closed);
+    s.disconnect();
+    assert(mem.activations==1&&mem.aborts==0);
 }
 int main(){
     transfer_scenario(false,false);
