@@ -71,6 +71,9 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/host/linux-native/tools/provision_esp32_keys.cpp -lcrypto -o /tmp/cd-provision-keys
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/host/linux-native/tests/test_provision_esp32_keys.cpp -lcrypto -o /tmp/cd-provision-test
           /tmp/cd-provision-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_update_cli.cpp -lcrypto -o /tmp/cd-update-cli-test
+          /tmp/cd-update-cli-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include -c connectors/host/linux-native/src/linux_debug_auth.cpp -o /tmp/cd-debug-auth.o
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/sign_esp32_bootstrap.cpp connectors/host/linux-native/src/native_evidence_io.cpp -lcrypto -o /tmp/cd-sign-bootstrap
           set +e
           /tmp/cd-sign-bootstrap
