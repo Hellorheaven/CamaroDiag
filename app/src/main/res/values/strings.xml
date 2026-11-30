@@ -1493,4 +1493,5 @@
     <string name="cal_map_select_cell">Tap a cell to edit its value.</string>
     <string name="cal_map_cell_editor">Value — Y: %1$s · X: %2$s</string>
     <string name="cal_map_close_cell">Close cell editor</string>
+    <string name="about_debug_owner_channel">Debug updates are available only through GitHub Actions artifacts in the owner-only About catalogue.</string>
 </resources>
