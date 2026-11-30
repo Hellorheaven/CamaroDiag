@@ -52,6 +52,8 @@ jobs:
           set -euo pipefail
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_connector_firmware_update.cpp -lcrypto -o /tmp/cdu-host
           /tmp/cdu-host
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd-integrity-test
+          /tmp/cd-integrity-test
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_auth_test.cpp -lcrypto -o /tmp/firmware_update_auth_test
           /tmp/firmware_update_auth_test
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_secure_usb_test.cpp -lcrypto -o /tmp/firmware_update_secure_usb_test
@@ -180,3 +182,5 @@ jobs:
           pio run -d connectors/firmware/esp32s3 -e esp32s3-secure-usb-update
           test -s connectors/firmware/esp32s3/.pio/build/esp32s3-secure-usb-update/firmware.elf
           test -s connectors/firmware/esp32s3/.pio/build/esp32s3-secure-usb-update/firmware.bin
+          pio run -d connectors/firmware/esp32s3 -e esp32s3-integrity-usb-update
+          test -s connectors/firmware/esp32s3/.pio/build/esp32s3-integrity-usb-update/firmware.elf
