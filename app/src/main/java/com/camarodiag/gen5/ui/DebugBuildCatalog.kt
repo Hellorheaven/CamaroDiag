@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,6 +73,7 @@ internal object DebugBuildCatalog {
                 "GitHub pull requests HTTP " + connection.responseCode
             }
             val pulls = JSONArray(readMetadata(connection))
+            check(pulls.length() < 100) { "Active pull request catalogue incomplete" }
             var active: DebugBuildPullRequest? = null
             for (index in 0 until pulls.length()) {
                 val item = pulls.optJSONObject(index) ?: continue
@@ -138,6 +140,7 @@ internal object DebugBuildCatalog {
         // some workflow runs intentionally skip builds (or have failed).
         var scanComplete = false
         for (page in 1..MAX_PAGES) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val connection = URL(API + "?per_page=" + PAGE_SIZE + "&page=" + page)
                 .openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
