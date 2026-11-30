@@ -68,6 +68,27 @@ internal static class ConnectorFirmwareUpdateSelfTests
             using var stream=new MemoryStream(bytes,false);return ConnectorFirmwarePackage.Read(stream);
         }
         var admission=new Link().ReadAdmission();
+        var txLink=new Link();
+        using(var tx=new ConnectorFirmwareTransaction(txLink,()=>true)){
+            Check(tx.ReadChallenge().NonceHex.StartsWith("02")&&txLink.Commands==0);
+            Check(tx.Install(Parse(packageBytes),key,()=>true,()=>true).Version==2);
+            Check(tx.Status==ConnectorFirmwareTransaction.Phase.Complete&&txLink.Closed);
+        }
+        var declined=new Link();
+        using(var tx=new ConnectorFirmwareTransaction(declined,()=>true)){
+            Reject(()=>tx.Install(Parse(packageBytes),key,()=>false,()=>throw new Exception("Unexpected activation")));
+            Check(tx.Status==ConnectorFirmwareTransaction.Phase.Closed&&declined.Closed&&declined.Commands==0);
+        }
+        var revoked=new Link();bool allowedNow=true;
+        using(var tx=new ConnectorFirmwareTransaction(revoked,()=>allowedNow)){
+            Reject(()=>tx.Install(Parse(packageBytes),key,()=>{allowedNow=false;return true;},()=>true));
+            Check(revoked.Closed&&revoked.Commands==0);
+        }
+        var during=new Link();allowedNow=true;
+        using(var tx=new ConnectorFirmwareTransaction(during,()=>allowedNow)){
+            Reject(()=>tx.Install(Parse(packageBytes),key,()=>true,()=>true,(_,_)=>allowedNow=false));
+            Check(during.Closed&&!during.Activated&&during.Commands==2);
+        }
         Parse(packageBytes).Verify(key,admission);
         var packageLink=new Link();Check(Parse(packageBytes).Install(packageLink,key,()=>true).Version==2&&packageLink.Commands==5);
         foreach(int n in new[]{0,95,96,97,packageBytes.Length-1})Reject(()=>Parse(packageBytes[..n]));
