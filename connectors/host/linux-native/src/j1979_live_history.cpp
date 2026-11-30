@@ -528,47 +528,21 @@ HistoricalLive inspect_historical_live(const json::Value& source,std::optional<s
     auto fields=out.proof.object();fields.emplace("adapter_transcript_replayed",flag(out.adapter_replayed));
     out.proof=obj(std::move(fields));return out;
 }
-json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pair,std::string_view vin){
-    constexpr std::size_t limit=64u*1024u*1024u;
-    require(!capture.empty()&&capture.size()<=limit,"Bounded original SCJ/1 capture required");
-    const auto journal=cd::socketcampaign::decode(capture,false);
-    require(journal.terminal&&!journal.torn&&journal.plan.operation==cd::socketcampaign::Operation::live&&
-        journal.plan.tx==pair.tx&&journal.plan.rx==pair.rx&&journal.plan.vin==vin,
-        "Original live SCJ/1 scope differs");
-    const auto replay=cd::socketcampaign::replay(journal);
-    require(!replay.prefix&&!replay.pending_exchange&&!replay.report.empty(),"Sealed live SCJ/1 replay required");
-    const auto native=json::parse_report(replay.report,limit);
-    const auto verified=inspect_native_live(native,pair,vin);
-    require(verified.completed==replay.completed,"Native campaign completion differs from journal");
-    HistoricalLive h{};h.vin=vin;h.pair=pair;h.raw_only=journal.plan.raw_recording_only;
-    h.cycles=journal.plan.cycles;h.completed_cycles=verified.cycles;
-    h.interval=journal.plan.interval_ms;h.budget=journal.plan.budget_ms;
-    h.duration=bounded(native.at("duration_ms"),0,max_time);
-    h.completed=verified.completed;h.stop=verified.stop_reason;
-    for(auto p:journal.plan.pids)h.pids.push_back(p);
-    h.channel=obj({{"kind",str("can")},{"tx",num(pair.tx)},{"rx",num(pair.rx)}});
-    const auto& steps=native.at("steps").array();
-    // Historical numeric archives cannot express the native rule that all
-    // values remain unattributed until the final VIN succeeds. Preserve
-    // the original journal instead of fabricating a compatible result.
-    require(h.raw_only||verified.final_identity||std::none_of(steps.begin(),steps.end(),[](const auto& step){
-        return step.at("phase").string()=="SAMPLE"&&step.at("status").string()=="RAW";
-    }),"Final VIN unverified: use native report, not historical numeric export");
+namespace {
+// Single application formatter for independently replayed CAN and legacy captures.
+Value rebuild_historical_live(HistoricalLive h,std::vector<HistoricalLiveRow> normalized,Object envelope,
+    std::string_view capture_digest,std::string_view report_digest,bool expected_final){
     bool layout=false,scaling=false;
     for(auto pid:h.pids)if(!h.raw_only){
         layout=layout||cd::j1979::trim_pid(pid);
         scaling=scaling||cd::j1979::dependency(pid).has_value();
     }
-    std::vector<HistoricalLiveRow> normalized;normalized.reserve(steps.size());
-    std::vector<cd::j1979::Observation> contexts;contexts.reserve(steps.size());
+    std::vector<cd::j1979::Observation> contexts;contexts.reserve(normalized.size());
     std::set<unsigned> advertised;
     bool inventory_complete=false;
     Array admission,samples,pages;
-    for(const auto& step:steps){
-        const bool sample=step.at("phase").string()=="SAMPLE";
-        auto r=row(step,false);
-        r.sample=sample;
-        if(sample){r.pid=r.request[1];r.cycle=bounded(step.at("cycle"),1,1000);}
+    for(auto& r:normalized){
+        const bool sample=r.sample;
         if(r.phase=="CONTEXT"){
             if(r.request[1]==0x1d)r.phase="TRIM_LAYOUT";
             else if(r.request[1]==0x4f||r.request[1]==0x50)r.phase="SCALING";
@@ -577,7 +551,7 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
         // Only positive native statuses can become a positive historical
         // classification; negative and missing responses keep their state.
         if(accepted(r)){
-            r.status=application(r,h.raw_only,false);
+            r.status=application(r,h.raw_only,h.protocol.has_value());
             require(!r.status.empty(),"Native response has no historical application classification");
         }
         if(sample&&h.raw_only&&r.status=="RAW")r.detail="RAW_UNINTERPRETED";
@@ -590,10 +564,8 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
             pages.push_back(obj({{"mode",num(1)},{"base",num(r.request[1])},
                 {"supported_ids",numbers(ids)},{"has_next_page",flag(!inventory_complete)}}));
         }
-        normalized.push_back(std::move(r));
-        auto& current=normalized.back();
-        if(current.phase=="INVENTORY"||current.phase=="TRIM_LAYOUT"||current.phase=="SCALING")
-            contexts.push_back(observation(current));
+        if(r.phase=="INVENTORY"||r.phase=="TRIM_LAYOUT"||r.phase=="SCALING")
+            contexts.push_back(observation(r));
     }
     const auto ctx=cd::j1979::derive_context(contexts);
     for(const auto& r:normalized){
@@ -632,10 +604,9 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
         }
         (r.sample?samples:admission).push_back(obj(std::move(fields)));
     }
-    const auto& initial=native.at("initial_vin");
     // A native mismatch keeps the actual raw VIN but omits its untrusted
     // identity from the summary. Recover the observed value from that row.
-    Value observed=initial;
+    Value observed;
     if(observed.null()&&!admission.empty()){
         const auto& first=admission.front();
         if(first.at("phase").string()=="INITIAL_VIN"&&first.at("status").string()=="PASSED"){
@@ -645,11 +616,9 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
     }
     std::vector<unsigned> unverified;
     for(auto p:h.pids)if(!advertised.contains(p))unverified.push_back(p);
-    Object body{{"schema",str("camarodiag-j1979-live-v1")},{"protocol",str("SAE-J1979")},
-        {"scope",str("PHYSICAL_SELECTED_ECU_LIVE")},{"transport",str("LINUX_SOCKETCAN_ISOTP")},
-        {"interface",native.at("interface")},{"tx_can_id",native.at("tx_can_id")},{"rx_can_id",native.at("rx_can_id")},
-        {"declared_vin",str(vin)},{"observed_vin",observed},
-        {"vin_match",str(observed.null()?"UNVERIFIED":observed.string()==vin?"MATCH":"MISMATCH")},
+    Object body{{"protocol",str("SAE-J1979")},
+        {"declared_vin",str(h.vin)},{"observed_vin",observed},
+        {"vin_match",str(observed.null()?"UNVERIFIED":observed.string()==h.vin?"MATCH":"MISMATCH")},
         {"raw_only",flag(h.raw_only)},{"selected_pids",numbers(h.pids)},{"advertised_pids",numbers(advertised)},
         {"inventory_pages",arr(std::move(pages))},{"inventory_complete",flag(inventory_complete)},
         {"unverified_selected_pids",numbers(unverified)},{"requested_cycles",num(h.cycles)},
@@ -660,10 +629,11 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
         {"cancelled",flag(h.stop=="CANCELLED")},{"physical_vehicle_verified",flag(false)},
         {"whole_vehicle_coverage_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)},
         {"not_executed",arr({str("MODE_04_CLEAR"),str("MODE_08_CONTROL")})},
-        {"native_capture_replayed",flag(true)},{"source_capture_sha256",str(cd::socketcampaign::sha256(capture))},
-        {"source_report_sha256",str(cd::socketcampaign::sha256(replay.report))}};
+        {"native_capture_replayed",flag(true)},{"source_capture_sha256",str(capture_digest)},
+        {"source_report_sha256",str(report_digest)}};
     // Reuse exactly the inspector's accounting and validation. Only the two
     // summaries are generated instead of compared on the first pass.
+    for(auto& [key,value]:envelope)require(body.emplace(key,std::move(value)).second,"Historical envelope collides with application field");
     auto document=obj(std::move(body));
     std::vector<HistoricalLiveRow> rows;
     for(const auto& v:document.at("admission").array())rows.push_back(row(v,false));
@@ -675,10 +645,50 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
     body=document.object();body.emplace("summary",rebuilt.at("summary"));
     body.emplace("multi_signal_summary",rebuilt.at("multi_signal_summary"));
     document=obj(std::move(body));
-    const auto final=inspect_historical_live(document,std::string(vin));
-    require(final.completed==verified.completed&&final.final_identity==verified.final_identity,
+    const auto final=inspect_historical_live(document,h.vin);
+    require(final.completed==h.completed&&final.final_identity==expected_final,
         "Historical export differs from native terminal or identity");
     return document;
+}
+}
+json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pair,std::string_view vin){
+    constexpr std::size_t limit=64u*1024u*1024u;
+    require(!capture.empty()&&capture.size()<=limit,"Bounded original SCJ/1 capture required");
+    const auto journal=cd::socketcampaign::decode(capture,false);
+    require(journal.terminal&&!journal.torn&&journal.plan.operation==cd::socketcampaign::Operation::live&&
+        journal.plan.tx==pair.tx&&journal.plan.rx==pair.rx&&journal.plan.vin==vin,
+        "Original live SCJ/1 scope differs");
+    const auto replay=cd::socketcampaign::replay(journal);
+    require(!replay.prefix&&!replay.pending_exchange&&!replay.report.empty(),"Sealed live SCJ/1 replay required");
+    const auto native=json::parse_report(replay.report,limit);
+    const auto verified=inspect_native_live(native,pair,vin);
+    require(verified.completed==replay.completed,"Native campaign completion differs from journal");
+    HistoricalLive h{};h.vin=vin;h.pair=pair;h.raw_only=journal.plan.raw_recording_only;
+    h.cycles=journal.plan.cycles;h.completed_cycles=verified.cycles;
+    h.interval=journal.plan.interval_ms;h.budget=journal.plan.budget_ms;
+    h.duration=bounded(native.at("duration_ms"),0,max_time);
+    h.completed=verified.completed;h.stop=verified.stop_reason;
+    for(auto p:journal.plan.pids)h.pids.push_back(p);
+    h.channel=obj({{"kind",str("can")},{"tx",num(pair.tx)},{"rx",num(pair.rx)}});
+    const auto& steps=native.at("steps").array();
+    // Historical numeric archives cannot express the native rule that all
+    // values remain unattributed until the final VIN succeeds. Preserve
+    // the original journal instead of fabricating a compatible result.
+    require(h.raw_only||verified.final_identity||std::none_of(steps.begin(),steps.end(),[](const auto& step){
+        return step.at("phase").string()=="SAMPLE"&&step.at("status").string()=="RAW";
+    }),"Final VIN unverified: use native report, not historical numeric export");
+    std::vector<HistoricalLiveRow> normalized;normalized.reserve(steps.size());
+    for(const auto& step:steps){
+        const bool sample=step.at("phase").string()=="SAMPLE";
+        auto r=row(step,false);r.sample=sample;
+        if(sample){r.pid=r.request[1];r.cycle=bounded(step.at("cycle"),1,1000);}
+        normalized.push_back(std::move(r));
+    }
+    return rebuild_historical_live(h,std::move(normalized),
+        {{"schema",str("camarodiag-j1979-live-v1")},{"scope",str("PHYSICAL_SELECTED_ECU_LIVE")},
+         {"transport",str("LINUX_SOCKETCAN_ISOTP")},{"interface",native.at("interface")},
+         {"tx_can_id",native.at("tx_can_id")},{"rx_can_id",native.at("rx_can_id")}},
+        cd::socketcampaign::sha256(capture),cd::socketcampaign::sha256(replay.report),verified.final_identity);
 }
 std::string historical_live_report(const HistoricalLive& s,std::string_view digest){
     auto fields=s.proof.object();
