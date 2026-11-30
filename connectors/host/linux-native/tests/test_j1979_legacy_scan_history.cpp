@@ -1,6 +1,7 @@
 #include "j1979_legacy_scan_history.hpp"
 #include <algorithm>
 #include <cassert>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 using namespace cd::legacy;
@@ -105,6 +106,35 @@ std::string fixture(Protocol p,bool driver=false,bool mismatch=false){
     if(!mismatch)o<<R"(,"measurements":[{"mode":1,"pid":5,"name":"coolant-temperature","number":50.0,"unit":"degC","source":"10"},{"mode":1,"pid":12,"name":"engine-rpm","number":1000.0,"unit":"rpm","source":"10"}],"dtc_modes":[{"mode":3,"codes":["P0123"]},{"mode":7,"codes":[]},{"mode":10,"codes":null}],"inventory":[{"mode":1,"sensor_mask":null,"state":"COMPLETE","verified_pages":1,"advertised_ids":[1,5,12]},{"mode":2,"sensor_mask":null,"state":"NOT_APPLICABLE","verified_pages":0,"advertised_ids":[]},{"mode":6,"sensor_mask":null,"state":"COMPLETE","verified_pages":1,"advertised_ids":[1]},{"mode":8,"sensor_mask":null,"state":"COMPLETE","verified_pages":1,"advertised_ids":[1]},{"mode":9,"sensor_mask":null,"state":"COMPLETE","verified_pages":1,"advertised_ids":[1,2]}],"freeze_triggers":[{"present":false,"dtc":null}],"advertised_control_tests":[1],"readiness":{"mil_on":false,"confirmed_dtc_count":0,"compression_ignition":false,"byte_b":0,"byte_c":0,"byte_d":0,"supported_monitors":{}},"legacy_monitor_results":[{"mode":6,"test_id":1,"sensor_mask":null,"encoded_data_hex":"8100010002","component_and_limit_encoded":129,"component_id":1,"limit_type":"MINIMUM","value_encoded":1,"limit_encoded":2,"encoded_relation":"BELOW","scaled":null,"monitor_verdict":null,"request_hex":"0601","record_index":0}])";
     o<<'}';if(driver)o<<'}';return o.str();
 }
+// Generate original legacy discovery evidence using the same frame
+// builder as the historical scan. Conflicting and negative responders
+// remain in the transcript but never authorize another selected source.
+std::string discovery_fixture(Protocol p,bool changed=false,bool missing=false){
+    using V=cd::json::Value;
+    const unsigned selected=missing?0x13:0x10;
+    std::vector<Reply> replies{
+        {selected,unhex(changed?"410080000000":"410088100000")},
+        {0x11,unhex("410040000000")},{0x11,unhex("410020000000")},
+        {0x12,unhex("7F0111")}};
+    const auto step=cd::json::parse(row(p,"0100",replies,false));
+    const auto& frames=step.at("frames").array();
+    const auto number=[](unsigned n){return V{cd::json::Integer{std::to_string(n)}};};
+    const auto text=[](std::string v){return V{std::move(v)};};
+    const auto responder=[&](unsigned source,std::string status,V detail,V pids,V next,V::Array evidence){
+        return V{V::Object{{"source",text(address(source))},{"status",text(status)},
+            {"detail",detail},{"supported_pids",pids},{"has_next_page",next},{"frames",V{std::move(evidence)}}}};
+    };
+    V::Array groups{
+        responder(0x11,"FAILED",text("AMBIGUOUS_OR_INVALID_PID00"),V{},V{},{frames[1],frames[2]}),
+        responder(0x12,"NOT_TESTED",text("NRC_11"),V{},V{},{frames[3]})};
+    auto positive=responder(selected,"PASSED",V{},V{changed?V::Array{number(1)}:V::Array{number(1),number(5),number(12)}},V{false},{frames[0]});
+    groups.insert(missing?groups.end():groups.begin(),std::move(positive));
+    return cd::json::serialize(V{V::Object{
+        {"schema",text("camarodiag-functional-j1979-legacy-discovery-v1")},
+        {"expected_protocol",number(static_cast<unsigned>(p))},{"observed_protocol",number(static_cast<unsigned>(p))},
+        {"completed",V{true}},{"stop_reason",V{}},{"steps",V{V::Array{step}}},{"responders",V{groups}}
+    }});
+}
 std::string change(std::string s,std::string_view from,std::string_view to){
     const auto pos=s.find(from);assert(pos!=std::string::npos);s.replace(pos,from.size(),to);return s;
 }
@@ -115,7 +145,15 @@ void rejects(const std::string& text,std::optional<std::string> expected=std::nu
     assert(failed);
 }
 }
-int main(){
+int main(int argc,char** argv){
+    if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures"){
+        std::ofstream discovery(argv[2],std::ios::binary|std::ios::trunc);
+        std::ofstream scan(argv[3],std::ios::binary|std::ios::trunc);
+        discovery<<discovery_fixture(Protocol::vpw)<<'\n';
+        scan<<fixture(Protocol::vpw)<<'\n';
+        discovery.close();scan.close();return discovery&&scan?0:2;
+    }
+    assert(argc==1);
     for(unsigned n=1;n<=5;++n)for(bool driver:{false,true}){
         const auto p=static_cast<Protocol>(n);
         const auto raw=fixture(p,driver);
@@ -127,6 +165,17 @@ int main(){
         DiscoveryInspection discovery{};discovery.protocol=p;discovery.completed=true;discovery.eligible={0x10};
         Responder responder{};responder.source=0x10;responder.status="PASSED";
         responder.bitmap=std::array<std::uint8_t,4>{0x88,0x10,0,0};discovery.responders={responder};
+        const auto raw_discovery=history::inspect(cd::json::parse(discovery_fixture(p)));
+        assert(raw_discovery.completed&&raw_discovery.eligible==std::vector<unsigned>{0x10});
+        assert(raw_discovery.responders.size()==3&&raw_discovery.checksum_verified);
+        assert(raw_discovery.responders[1].status=="FAILED"&&raw_discovery.responders[2].status=="NOT_TESTED");
+        assert(compare_historical_discovery_scan(raw_discovery,inspected).at("bitmap_unchanged").boolean());
+        const auto changed=history::inspect(cd::json::parse(discovery_fixture(p,true)));
+        assert(!compare_historical_discovery_scan(changed,inspected).at("bitmap_unchanged").boolean());
+        const auto absent=history::inspect(cd::json::parse(discovery_fixture(p,false,true)));
+        bool absent_denied=false;
+        try{(void)compare_historical_discovery_scan(absent,inspected);}catch(const std::invalid_argument&){absent_denied=true;}
+        assert(absent_denied);
         const auto binding=compare_historical_discovery_scan(discovery,inspected,"discovery-digest","scan-digest");
         assert(binding.at("bitmap_unchanged").boolean()&&binding.at("scan_completed").boolean());
         assert(!binding.at("current_authorization_verified").boolean());

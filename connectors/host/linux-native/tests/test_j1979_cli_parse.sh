@@ -6,6 +6,7 @@ set -eu
 binary="${1:-./camarodiag-native}"
 fixture_writer="${2:-./test-j1979-cj1}"
 network_fixture_writer="${3:-./test-j1979-historical-can-network}"
+legacy_fixture_writer="${4:-./test-j1979-legacy-scan-history}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -236,3 +237,23 @@ if "$binary" verify-network --report "$tmp/old-network.json" --output "$tmp/old-
 fi
 cmp "$tmp/old-network.json" "$tmp/unchanged-network.json"
 echo "Native historical network CLI regression checks passed"
+
+# Historical legacy discovery and selected-source comparison, from one
+# shared synthetic fixture pair. These commands never open a transport.
+"$legacy_fixture_writer" --write-cli-fixtures "$tmp/legacy-discovery.json" "$tmp/legacy-scan.json"
+"$binary" verify-legacy-discovery --report "$tmp/legacy-discovery.json" --output "$tmp/legacy-discovery-proof.json" > "$tmp/legacy-discovery-stdout.json"
+cmp "$tmp/legacy-discovery-proof.json" "$tmp/legacy-discovery-stdout.json"
+grep -q '"eligible_sources":\["10"\]' "$tmp/legacy-discovery-proof.json"
+"$binary" compare-legacy-discovery-scan --discovery "$tmp/legacy-discovery.json" --scan "$tmp/legacy-scan.json" --output "$tmp/legacy-binding.json" > "$tmp/legacy-binding-stdout.json"
+cmp "$tmp/legacy-binding.json" "$tmp/legacy-binding-stdout.json"
+grep -q '"bitmap_unchanged":true' "$tmp/legacy-binding.json"
+grep -q '"current_authorization_verified":false' "$tmp/legacy-binding.json"
+cp "$tmp/legacy-discovery.json" "$tmp/legacy-original.json"
+if "$binary" verify-legacy-discovery --report "$tmp/legacy-discovery.json" --output "$tmp/legacy-discovery.json" >/dev/null 2>&1; then exit 1; fi
+cmp "$tmp/legacy-original.json" "$tmp/legacy-discovery.json"
+if "$binary" compare-legacy-discovery-scan --discovery "$tmp/legacy-discovery.json" --scan "$tmp/legacy-scan.json" --output "$tmp/legacy-binding.json" >/dev/null 2>&1; then exit 1; fi
+cmp "$tmp/legacy-binding.json" "$tmp/legacy-binding-stdout.json"
+ln "$tmp/legacy-discovery.json" "$tmp/legacy-alias.json"
+if "$binary" compare-legacy-discovery-scan --discovery "$tmp/legacy-discovery.json" --scan "$tmp/legacy-alias.json" --output "$tmp/legacy-invalid-proof.json" >/dev/null 2>&1; then exit 1; fi
+test ! -e "$tmp/legacy-invalid-proof.json"
+echo "Native historical legacy discovery CLI regression checks passed"

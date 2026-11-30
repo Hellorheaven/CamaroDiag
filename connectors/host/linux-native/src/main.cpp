@@ -3537,6 +3537,7 @@ static int historical_legacy_discovery_cli(const char* path,const char* output){
         const auto proof=cd::legacy::history::report(result,original.digest);
         if(!load_regular(path,max_size,&again)||!same_input(&original,&again))return error("Historical report changed");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Discovery proof destination unavailable");
+        if(fputs(proof.c_str(),stdout)==EOF||fflush(stdout)==EOF)return error("Discovery proof console output failed");
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
@@ -4328,17 +4329,18 @@ static int historical_discovery_compat_cli(int argc,char** argv,bool bind){
     try{
         constexpr std::size_t discovery_limit=4u*1024u*1024u,scan_limit=64u*1024u*1024u;
         input d{},s{},da{},sa{};
-        if(!load_regular(discovery,discovery_limit,&d)||!load_regular(scan,scan_limit,&s))
-            return error("Bounded discovery and historical scan inputs required");
+        if(!load_regular(discovery,discovery_limit,&d)||!load_regular(scan,scan_limit,&s)||!separate(&d,&s))
+            return error("Distinct bounded discovery and historical scan inputs required");
         const auto dv=cd::legacy::history::inspect(cd::json::parse_report(
-            std::string_view(reinterpret_cast<const char*>(d.bytes.get()),d.length)));
+            std::string_view(reinterpret_cast<const char*>(d.bytes.get()),d.length),discovery_limit));
         const auto sv=cd::legacy::history::inspect_historical_scan(cd::json::parse_report(
-            std::string_view(reinterpret_cast<const char*>(s.bytes.get()),s.length)));
+            std::string_view(reinterpret_cast<const char*>(s.bytes.get()),s.length),scan_limit));
         const auto result=cd::legacy::history::compare_historical_discovery_scan(dv,sv,d.digest,s.digest);
         const auto proof=cd::network::history::encode_historical_json(result)+"\n";
         if(!load_regular(discovery,discovery_limit,&da)||!same_input(&d,&da)||
             !load_regular(scan,scan_limit,&sa)||!same_input(&s,&sa))return error("Historical discovery or scan changed");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Binding proof destination unavailable");
+        if(fputs(proof.c_str(),stdout)==EOF||fflush(stdout)==EOF)return error("Binding proof console output failed");
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
