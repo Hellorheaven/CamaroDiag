@@ -65,7 +65,7 @@ std::optional<Data> identity(const std::vector<Exchange>& rows,bool driver){
     return {};
 }
 Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
-    std::set<unsigned>& others,std::size_t& total,bool& probe_verified){
+    std::set<unsigned>& others,std::size_t& total,bool& probe_verified,bool& checksum_verified){
     Exchange out{};
     out.command=v.at("request_hex").string();
     out.status=v.at("status").string();
@@ -137,7 +137,7 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
         json::fields(v,{"source","raw_hex","payload_hex"});
         require(source(v.at("source"))==f.source&&raw_bytes(v.at("raw_hex"),11)==f.raw&&
             raw_bytes(v.at("payload_hex"),7)==f.payload,"Legacy freeze frame differs from transcript");
-        if(f.source==report.source)out.selected.push_back(f.payload);else others.insert(f.source);
+        if(f.source==report.source){out.selected.push_back(f.payload);checksum_verified=true;}else others.insert(f.source);
     }
     require(out.selected.size()==selected.size(),"Legacy freeze selected record count differs");
     for(std::size_t i=0;i<selected.size();++i)require(raw_bytes(selected[i],7)==out.selected[i],"Legacy freeze selected payload differs");
@@ -204,7 +204,7 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
         const auto index=bounded(row.at("logical_query"),0,static_cast<unsigned>(steps.size()-1));
         require(index>=previous,"Unordered legacy freeze exchange");previous=index;
         require(groups[index].size()<5,"Too many exchanges for one logical freeze query");
-        groups[index].push_back(parse_exchange(row,out,others,total,probe));
+        groups[index].push_back(parse_exchange(row,out,others,total,probe,out.link_checksum_verified));
         require(total<=32u*1024u*1024u,"Legacy freeze trace byte limit");
     }
     for(std::size_t i=0;i<steps.size();++i){
@@ -385,7 +385,7 @@ std::string historical_freeze_report(const HistoricalFreezeInspection& s,std::st
     o<<"{\"schema\":\"camarodiag-j1979-legacy-freeze-inspection-v1\",\"consistent\":true,"
         "\"source_transport\":"<<json::quote(s.transport)<<",\"execution_completed\":"<<(s.execution_completed?"true":"false")
         <<",\"all_frames_stable\":"<<(s.all_frames_stable?"true":"false")<<",\"selected_response_source\":"<<json::quote(address(s.source))
-        <<",\"physically_addressed\":false,\"legacy_checksums_independently_verified\":"<<(!s.driver?"true":"false")
+        <<",\"physically_addressed\":false,\"legacy_checksums_independently_verified\":"<<(s.link_checksum_verified?"true":"false")
         <<",\"driver_checksums_independently_verified\":false,\"physical_vehicle_verified\":false,\"authenticated\":false,"
         "\"whole_vehicle_coverage_verified\":false,\"permits_programming\":false,\"source_sha256\":"
         <<(digest.empty()?"null":json::quote(digest))<<",\"replayed\":"<<cd::network::history::encode_historical_json(s.result.replayed)<<"}\n";
