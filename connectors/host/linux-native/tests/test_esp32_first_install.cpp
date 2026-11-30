@@ -45,6 +45,28 @@ int main(){
     std::vector<std::uint8_t> table(32);table[0]=0xaa;table[1]=0x50;table[3]=0x10;
     w::put32(table.data()+4,0x10000);w::put32(table.data()+8,0x140000);
     p.segments={{0,image()},{0x8000,table},{0xe000,std::vector<std::uint8_t>(32)},{0x10000,image()}};
+    const auto entry=[](std::uint8_t type,std::uint8_t subtype,std::uint32_t address,std::uint32_t size){
+        std::vector<std::uint8_t> b(32);b[0]=0xaa;b[1]=0x50;b[2]=type;b[3]=subtype;
+        w::put32(b.data()+4,address);w::put32(b.data()+8,size);return b;
+    };
+    const auto join=[](std::vector<std::uint8_t> a,const std::vector<std::uint8_t>& b){
+        a.insert(a.end(),b.begin(),b.end());return a;
+    };
+    const auto with_table=[&](std::vector<std::uint8_t> b){auto copy=p;copy.segments[1].data=std::move(b);return copy;};
+    auto valid=join(join(entry(1,2,0x9000,0x5000),entry(1,0,0xe000,0x2000)),table);
+    std::vector<std::uint8_t> checksum(32,0xff);checksum[0]=checksum[1]=0xeb;
+    unsigned checksum_length{};
+    assert(EVP_Digest(valid.data(),valid.size(),checksum.data()+16,&checksum_length,EVP_md5(),nullptr)==1&&checksum_length==16);
+    assert(signing_bytes(with_table(join(join(valid,checksum),std::vector<std::uint8_t>(32,0xff)))).size()==252);
+    reject([&]{(void)signing_bytes(with_table(join(table,entry(1,2,0x20000,0x1000))));});
+    reject([&]{(void)signing_bytes(with_table(join(table,entry(1,2,0xe000,0x2000))));});
+    reject([&]{(void)signing_bytes(with_table(join(table,entry(1,2,0x9001,0x1000))));});
+    reject([&]{(void)signing_bytes(with_table(join(table,entry(0,0x11,0x151000,0x1000))));});
+    reject([&]{(void)signing_bytes(with_table(join(table,std::vector<std::uint8_t>(32))));});
+    reject([&]{(void)signing_bytes(with_table(join(table,{1})));});
+    auto invalid_checksum=checksum;invalid_checksum.back()^=1;
+    reject([&]{(void)signing_bytes(with_table(join(valid,invalid_checksum)));});
+    reject([&]{(void)signing_bytes(with_table(join(join(valid,checksum),std::vector<std::uint8_t>(32))));});
     Device d{p.board,p.nonce,3,8388608,true,true};
     std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> gen(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA,nullptr),&EVP_PKEY_CTX_free);
     EVP_PKEY* ptr=nullptr;
