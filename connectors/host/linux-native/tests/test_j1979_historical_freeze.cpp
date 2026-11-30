@@ -2,6 +2,7 @@
 #include "j1979_legacy_freeze_history.hpp"
 #include <algorithm>
 #include <cassert>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 namespace {
@@ -75,17 +76,28 @@ std::string can_report(std::string_view transport){
     }
     o<<"\"result\":"<<result()<<'}';return o.str();
 }
-std::string legacy_report(bool driver){
+std::string legacy_report(bool driver,unsigned variant=2,bool android=false,bool extra_sources=false){
+    const auto protocol=static_cast<Protocol>(variant);
+    assert(valid_protocol(protocol)&&(!driver||!android)&&(!driver||!extra_sources));
+    const bool kwp=variant>=4;
     std::ostringstream o;
-    o<<common("camarodiag-functional-j1979-legacy-freeze-v1",driver?"WINDOWS_J2534_LEGACY":"ELM_SERIAL_LEGACY_HEADERED")
+    o<<common("camaradiag-functional-j1979-legacy-freeze-v1",driver?"WINDOWS_J2534_LEGACY":android?"ANDROID_ELM_LEGACY_HEADERED":"ELM_SERIAL_LEGACY_HEADERED")
         <<"\"scope\":\"FUNCTIONAL_SELECTED_RESPONSE_FREEZE\",\"physically_addressed\":false,"
-          "\"functional_scope_confirmed_by_operator\":true,\"expected_protocol\":2,\"selected_response_source\":\"10\","
+          "\"functional_scope_confirmed_by_operator\":true,\"expected_protocol\":"<<variant<<",\"selected_response_source\":\"10\","
           "\"response_hex_representation\":\"NORMALIZED_APPLICATION_PAYLOAD\",\"response_attribution\":"
         <<quote(driver?"J2534_DRIVER_MANAGED_SELECTED_HEADER":"CHECKSUM_VERIFIED_LEGACY_HEADER")<<',';
-    if(driver)o<<"\"adapter\":\"J2534\",\"j2534_protocol_id\":1,\"baud\":10400,\"initialization_evidence\":null,"
-        "\"physical_vehicle_verified\":false,\"whole_vehicle_coverage_verified\":false,";
-    else o<<"\"port\":\"/dev/ttyUSB0\",\"baud\":38400,\"dedicated_adapter_confirmed_by_operator\":true,"
-        "\"observed_protocol\":2,\"other_response_sources\":[],";
+    if(driver){
+        constexpr unsigned profiles[]{2,1,3,4,4};
+        o<<"\"adapter\":\"J2534\",\"j2534_protocol_id\":"<<profiles[variant-1]
+            <<",\"baud\":"<<(variant==1?41600:10400)<<",\"initialization_evidence\":"
+            <<(variant==5?"\"83F110C10808\"":variant>=3?"\"0808\"":"null")
+            <<",\"physical_vehicle_verified\":false,\"whole_vehicle_coverage_verified\":false,";
+    }else{
+        if(android)o<<"\"adapter\":\"ELM\",";
+        else o<<"\"port\":\"/dev/ttyUSB0\",\"baud\":38400,\"dedicated_adapter_confirmed_by_operator\":true,";
+        o<<"\"observed_protocol\":"<<variant<<",\"other_response_sources\":"
+            <<(extra_sources?"[\"18\",\"19\"]":"[]")<<',';
+    }
     o<<"\"transport_exchanges\":[";
     bool first=true;
     auto emit=[&](unsigned index,std::string_view q,std::string_view status,const std::vector<Data>& rows){
@@ -94,21 +106,34 @@ std::string legacy_report(bool driver){
         o<<"{\"logical_query\":"<<index<<",\"request_hex\":"<<quote(q)<<",\"status\":"<<quote(status)
             <<",\"detail\":null,\"frames\":[";
         std::string transcript;bool first_frame=true;
-        for(const auto& payload:rows){
-            Data wire{0x48,0x6b,0x10};wire.insert(wire.end(),payload.begin(),payload.end());
-            if(!driver)wire.push_back(checksum(Protocol::vpw,wire));
+        auto emit_frame=[&](const Data& payload,unsigned id){
+            Data wire{static_cast<std::uint8_t>(kwp?(0x80|payload.size()):variant==1?0x41:0x48),
+                static_cast<std::uint8_t>(kwp?0xf1:0x6b),static_cast<std::uint8_t>(id)};
+            wire.insert(wire.end(),payload.begin(),payload.end());
+            if(!driver)wire.push_back(checksum(protocol,wire));
             if(!first_frame){o<<',';transcript+='\r';}
             first_frame=false;transcript+=hex(wire);
-            o<<"{\"source\":\"10\",\"raw_hex\":"<<quote(hex(wire))<<",\"payload_hex\":"<<quote(hex(payload));
-            if(driver)o<<",\"timestamp\":1";
+            o<<"{\"source\":"<<quote(hex(Data{static_cast<std::uint8_t>(id)}))
+                <<",\"raw_hex\":"<<quote(hex(wire))<<",\"payload_hex\":"<<quote(hex(payload));
+            if(driver)o<<",\"timestamp\":1,\"in_frame_response_hex\":null";
             o<<'}';
+        };
+        for(const auto& payload:rows)emit_frame(payload,0x10);
+        if(extra_sources&&!rows.empty()){
+            emit_frame(rows.front(),0x19);
+            emit_frame(rows.front(),0x18);
         }
         o<<']';
-        if(driver)o<<",\"tx_hex\":"<<quote("686AF1"+std::string(q));
-        else{
-            o<<",\"raw_response\":"<<quote(q=="ATDPN"?"ATDPN\r2>":transcript)<<",\"selected_records_hex\":[";
+        if(driver){
+            const auto request=unhex(q);
+            Data tx{static_cast<std::uint8_t>(kwp?(0xc0|request.size()):variant==1?0x61:0x68),
+                static_cast<std::uint8_t>(kwp?0x33:0x6a),0xf1};
+            tx.insert(tx.end(),request.begin(),request.end());
+            o<<",\"tx_hex\":"<<quote(hex(tx));
+        }else{
+            o<<",\"raw_response\":"<<quote(q=="ATDPN"?"ATDPN\r"+std::to_string(variant)+">":transcript)<<",\"selected_records_hex\":[";
             for(std::size_t j=0;j<rows.size();++j){if(j)o<<',';o<<quote(hex(rows[j]));}
-            o<<']';if(q=="ATDPN")o<<",\"observed_protocol\":2";
+            o<<']';if(q=="ATDPN"&&!android)o<<",\"observed_protocol\":"<<variant;
         }
         o<<'}';
     };
@@ -137,7 +162,12 @@ template<class Inspector>void rejects(const std::string& raw,Inspector inspect){
     assert(failed);
 }
 }
-int main(){
+int main(int argc,char** argv){
+    if(argc==3&&std::string_view(argv[1])=="--write-cli-fixture"){
+        std::ofstream out(argv[2],std::ios::binary);
+        out<<legacy_report(false);out.close();return out?0:2;
+    }
+    if(argc!=1)return 2;
     namespace net=cd::network::history;
     namespace old=cd::legacy::history;
     const auto inspect_can=[](const cd::json::Value& v){return net::inspect_historical_can_freeze(v,std::string(vin));};
@@ -157,14 +187,39 @@ int main(){
         }
     }
     const auto inspect_legacy=[](const cd::json::Value& v){return old::inspect_historical_freeze(v,std::string(vin));};
-    for(bool driver:{false,true}){
-        const auto raw=legacy_report(driver);
+    for(unsigned variant=1;variant<=5;++variant)for(unsigned host=0;host<3;++host){
+        const bool driver=host==1,android=host==2;
+        const auto raw=legacy_report(driver,variant,android);
         auto r=inspect_legacy(cd::json::parse_report(raw));
         assert(r.execution_completed&&r.all_frames_stable&&r.driver==driver);
+        const auto proof=cd::json::parse_report(old::historical_freeze_report(r,std::string(64,'a')));
+        assert(!proof.at("physically_addressed").boolean()&&!proof.at("physical_vehicle_verified").boolean());
+        assert(!proof.at("permits_programming").boolean()&&!proof.at("driver_checksums_independently_verified").boolean());
+        assert(proof.at("legacy_checksums_independently_verified").boolean()==!driver);
         rejects(replace(raw,"\"number\":60.0","\"number\":61.0"),inspect_legacy);
         rejects(replace(raw,"\"payload_hex\":\"42050064\"","\"payload_hex\":\"42050065\""),inspect_legacy);
         rejects(replace(raw,"\"logical_query\":3","\"logical_query\":2"),inspect_legacy);
         rejects(replace(raw,"\"selected_response_source\":\"10\"","\"selected_response_source\":\"11\""),inspect_legacy);
-        if(!driver)rejects(replace(raw,"ATDPN\\r2>","ATDPN\\r3>"),inspect_legacy);
+        rejects(replace(raw,"\"physically_addressed\":false","\"physically_addressed\":true"),inspect_legacy);
+        rejects(replace(raw,"\"all_frames_stable\":true","\"all_frames_stable\":false"),inspect_legacy);
+        if(!driver){
+            const auto probe="ATDPN\\r"+std::to_string(variant)+">";
+            const auto wrong="ATDPN\\r"+std::to_string(variant==5?1:variant+1)+">";
+            rejects(replace(raw,probe,wrong),inspect_legacy);
+            assert(inspect_legacy(cd::json::parse_report(replace(raw,probe,"atdpn\\r"+std::to_string(variant)+">"))).all_frames_stable);
+        }else{
+            const std::string request=variant>=4?"C233F10100":variant==1?"616AF10100":"686AF10100";
+            auto changed=request;changed[0]=changed[0]=='0'?'1':'0';
+            rejects(replace(raw,"\"tx_hex\":"+quote(request),"\"tx_hex\":"+quote(changed)),inspect_legacy);
+        }
+        const auto interrupted=replace(replace(raw,"\"transport_problem\":null","\"transport_problem\":\"CANCELLED\""),
+            "\"execution_completed\":true","\"execution_completed\":false");
+        const auto partial=inspect_legacy(cd::json::parse_report(interrupted));
+        assert(!partial.execution_completed&&!partial.all_frames_stable);
     }
+    const auto multi=legacy_report(false,2,false,true);
+    assert(inspect_legacy(cd::json::parse_report(multi)).all_frames_stable);
+    rejects(replace(multi,"[\"18\",\"19\"]","[\"19\",\"18\"]"),inspect_legacy);
+    rejects(replace(multi,"[\"18\",\"19\"]","[\"18\"]"),inspect_legacy);
+    rejects(replace(multi,"[\"18\",\"19\"]","[\"18\",\"18\"]"),inspect_legacy);
 }
