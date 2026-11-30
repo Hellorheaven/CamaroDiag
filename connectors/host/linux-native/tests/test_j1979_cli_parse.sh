@@ -108,8 +108,8 @@ compat_sidecar_rejected(){
 compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.scj
 compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.values.json
 compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.values.json
-compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.historical.json
-compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.historical.json
+compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.native.json
+compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.native.json
 accepted "$@" --pid 0C --historical-output compat-archive.json
 rejected "$@" --pid 0C --historical-output compat-live.json
 rejected "$@" --pid 0C --historical-output compat-archive.json --historical-output second.json
@@ -150,7 +150,7 @@ for protocol in 1 2 3 4 5; do
     legacy_live_rejected "$@" --pid 0C --confirm-physical-channel
     legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr
     legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr.lj
-    legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.historical.json
+    legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.native.json
     legacy_live_rejected "$@" --pid 0C --historical-output compat-legacy.json
     legacy_live_rejected "$@" --pid 0C --historical-output compat-legacy.json.llr
     legacy_live_accepted "$@" --pid 0C --historical-output compat-archive.json
