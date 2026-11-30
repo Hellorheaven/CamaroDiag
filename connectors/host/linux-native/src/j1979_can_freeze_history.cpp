@@ -1,4 +1,5 @@
 #include "j1979_can_freeze_history.hpp"
+#include "j1979_cf1_history.hpp"
 #include "j1979_native_report_detail.hpp"
 #include "j1979_can.h"
 #include <algorithm>
@@ -220,6 +221,32 @@ CanFreezeInspection inspect_historical_can_freeze(const json::Value& root,std::o
     require(root.at("execution_completed").boolean()==out.execution_completed,"Historical CAN freeze completion differs");
     out.all_frames_stable=out.execution_completed&&out.result.all_frames_stable;
     return out;
+}
+json::Value historical_socket_freeze_report(const HistoricalFreeze& result,Pair pair,const FreezeHostMetadata& host){
+    using V=json::Value;
+    const auto text=[](std::string_view s){return V{std::string(s)};};
+    const auto document=V{V::Object{
+        {"schema",text("camarodiag-functional-j1979-freeze-v1")},{"protocol",text("SAE-J1979")},
+        {"transport",text("LINUX_SOCKETCAN_ISOTP")},{"version",text(host.version)},{"interface",text(host.label)},
+        {"tx_can_id",text(id(pair.tx))},{"rx_can_id",text(id(pair.rx))},
+        {"physical_channel_confirmed_by_operator",V{true}},
+        {"started_at_utc",text(host.started_at_utc)},{"finished_at_utc",text(host.finished_at_utc)},
+        {"transport_problem",host.transport_problem.empty()?V{}:text(host.transport_problem)},
+        {"execution_completed",V{result.completed&&host.transport_problem.empty()}},{"result",result.replayed}
+    }};
+    const auto checked=inspect_historical_can_freeze(document,result.plan.vin);
+    require(checked.result.completed==result.completed&&checked.result.all_frames_stable==result.all_frames_stable,
+        "Historical SocketCAN application result differs");
+    return document;
+}
+json::Value historical_socket_freeze(std::span<const std::uint8_t> original,Pair pair,std::string_view vin,const FreezeHostMetadata& host){
+    const auto decoded=cd::cfhistory::decode(original);
+    require(decoded.at("capture_integrity_verified").boolean(),"Sealed independently replayed CF/1 required");
+    const auto& profile=decoded.at("profile");
+    require(address(profile.at("request_can_id"))==pair.tx&&address(profile.at("response_can_id"))==pair.rx,
+        "CF/1 scope differs from independent CAN pair");
+    const auto result=replay_historical_freeze(decoded.at("result"),std::string(vin));
+    return historical_socket_freeze_report(result,pair,host);
 }
 std::string historical_can_freeze_report(const CanFreezeInspection& s,std::string_view digest){
     std::ostringstream o;
