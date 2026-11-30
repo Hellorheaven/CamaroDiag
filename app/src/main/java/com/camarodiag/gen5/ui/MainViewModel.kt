@@ -5002,6 +5002,73 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+
+    /** Exclusive owner firmware update. The private trust record is independent
+     * of the picked package; the live CDA challenge never leaves this operation
+     * except for its explicit operator export to the offline signing station. */
+    internal suspend fun updateConnectorFirmware(
+        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,boardHex:String,
+        awaitPackage:suspend (com.camarodiag.connectors.ConnectorFirmwareTransaction.Challenge)->Uri?,
+        confirmTransfer:suspend ()->Boolean,confirmActivation:suspend ()->Boolean,
+        awaitReconnected:suspend (Int)->com.camarodiag.connectors.AndroidFirmwareUsbSelection?,
+        progress:(Int,Int)->Unit
+    ):com.camarodiag.connectors.ConnectorFirmwareUpdate.Identity {
+        check(_adapter.value.tier==AdapterTier.DISCONNECTED&&!_isBusy.value&&!_isObdScanning.value&&
+            !_calibrationWorkspace.value.isJ2534BridgeConnected&&
+            functionalTestJob?.isCompleted!=false&&nativeFunctionalCleanup?.isCompleted!=false&&
+            connectionAttemptJob?.isCompleted!=false&&enhancedUdsJob?.isCompleted!=false&&
+            canMonitorJob?.isCompleted!=false&&canRequestJob?.isCompleted!=false&&
+            detachedCanMonitorJob?.isCompleted!=false&&detachedCanRequestJob?.isCompleted!=false)
+        val owner=authenticatedAccountUid?:error("Owner account required")
+        val account=accountSessionGeneration
+        val connection=nextConnectionGeneration()
+        val app=getApplication<Application>()
+        val manager=app.getSystemService(android.hardware.usb.UsbManager::class.java)?:error("USB unavailable")
+        fun current()=isCurrentAccountGeneration(account)&&connection==connectionAttemptGeneration&&
+            currentLicenseLevel==LicenseLevel.OWNER&&
+            FirebaseAuth.getInstance().currentUser?.let{it.uid==owner&&it.isEmailVerified}==true&&
+            _adapter.value.tier==AdapterTier.DISCONNECTED&&!_calibrationWorkspace.value.isJ2534BridgeConnected
+        beginBusyOperation()
+        try{
+            check(currentDebugOwnerUid()==owner&&current())
+            return withContext(Dispatchers.IO){
+                val operation=currentCoroutineContext()
+                fun admitted()=operation.isActive&&current()
+                fun <T> operator(action:suspend ()->T):T =
+                    kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
+                        check(admitted())
+                        action().also{check(admitted())}
+                    }
+                AndroidFirmwareTrustStore.forOwner(app,owner).load(boardHex).use{trust->
+                    com.camarodiag.connectors.AndroidFirmwareUpdateOperation.open(manager,selection,trust.credential,
+                        trust.board,trust.publisher,trust.pin,::admitted){timeout->
+                        operator{
+                            kotlinx.coroutines.withTimeout(timeout.toLong()){
+                                awaitReconnected(timeout)?:throw java.io.IOException("USB restart cancelled")
+                            }
+                        }
+                    }.use{update->
+                        val uri=operator{
+                            kotlinx.coroutines.withTimeout(300_000L){awaitPackage(update.challenge())}
+                        }?:throw java.io.IOException("Firmware package cancelled")
+                        check(uri.scheme=="content"&&admitted())
+                        val input=app.contentResolver.openInputStream(uri)?:throw java.io.IOException("Package unavailable")
+                        update.install(object:java.io.FilterInputStream(input){
+                            override fun read():Int{operation.ensureActive();check(admitted());return super.read()}
+                            override fun read(b:ByteArray,off:Int,len:Int):Int{
+                                operation.ensureActive();check(admitted());return super.read(b,off,len)
+                            }
+                        },confirmTransfer={
+                            operator{currentDebugOwnerUid()==owner&&confirmTransfer()&&currentDebugOwnerUid()==owner}
+                        },confirmActivation={
+                            operator{currentDebugOwnerUid()==owner&&confirmActivation()&&currentDebugOwnerUid()==owner}
+                        },progress={done,total->operator{progress(done,total)}})
+                    }
+                }
+            }.also{check(currentDebugOwnerUid()==owner&&current())}
+        }finally{endBusyOperation()}
+    }
+
     fun discoverCamaroDiagConnector(deviceLabel: String, binary: Boolean = false) {
         val id = com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.deviceIdFromLabel(deviceLabel)
         if (id == null || !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery
