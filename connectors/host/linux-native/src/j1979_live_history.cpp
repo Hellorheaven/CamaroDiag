@@ -1,5 +1,7 @@
 #include "j1979_live_history.hpp"
 #include "j1979_socket_campaign.hpp"
+#include "j1979_legacy_journal.hpp"
+#include "j1979_legacy_identity.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_historical_freeze.hpp"
 #include "j1979_native_report_detail.hpp"
@@ -689,6 +691,172 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair pa
          {"transport",str("LINUX_SOCKETCAN_ISOTP")},{"interface",native.at("interface")},
          {"tx_can_id",native.at("tx_can_id")},{"rx_can_id",native.at("rx_can_id")}},
         cd::socketcampaign::sha256(capture),cd::socketcampaign::sha256(replay.report),verified.final_identity);
+}
+json::Value historical_legacy_live(std::span<const std::uint8_t> original,legacy::Protocol protocol,
+    unsigned source,std::string_view vin){
+    require(!original.empty()&&original.size()<=legacy::journal_max_bytes,"Bounded original legacy live evidence required");
+    legacy::Data extracted;
+    auto capture=original;
+    bool journal=false;
+    if(original.size()>=3&&original[0]=='L'&&original[1]=='J'){
+        const auto evidence=legacy::inspect_journal(original,protocol,source,vin);
+        require(evidence.kind==legacy::JournalKind::live&&evidence.terminal&&!evidence.torn_bytes,
+            "Sealed original legacy live journal required");
+        extracted=evidence.capture;capture=extracted;journal=true;
+    }
+    const auto native=legacy::inspect_live_capture(capture,protocol,source,vin);
+    require(native.plan.raw_only||native.identity_rechecked||
+        std::none_of(native.samples.begin(),native.samples.end(),[](const auto& s){return s.status=="PASSED";}),
+        "Final VIN unverified: retain original legacy report instead of attributed historical values");
+    HistoricalLive h{};h.vin=vin;h.protocol=protocol;h.source=source;
+    h.raw_only=native.plan.raw_only;h.cycles=native.plan.cycles;h.completed_cycles=native.completed_cycles;
+    h.interval=native.plan.interval_ms;h.budget=native.plan.budget_ms;h.duration=native.duration_ms;
+    h.completed=native.completed;h.stop=native.error;
+    for(auto p:native.plan.pids)h.pids.push_back(p);
+    h.channel=obj({{"kind",str("legacy")},{"protocol",num(static_cast<unsigned>(protocol))},
+        {"source",num(source)},{"link_checksum_verified",flag(true)}});
+    std::vector<HistoricalLiveRow> normalized;
+    normalized.reserve(native.trace.size());
+    Array transport;
+    std::optional<unsigned> observed_protocol;
+    std::size_t sample_index=0;
+    const auto phase=[](legacy::LivePhase p)->std::string{
+        switch(p){
+        case legacy::LivePhase::initial:return "INITIAL_VIN";
+        case legacy::LivePhase::periodic:return "PERIODIC_VIN";
+        case legacy::LivePhase::final:return "FINAL_VIN";
+        case legacy::LivePhase::inventory:return "INVENTORY";
+        case legacy::LivePhase::context:return "CONTEXT";
+        case legacy::LivePhase::sample:return "SAMPLE";
+        }
+        throw std::invalid_argument("Unknown original legacy phase");
+    };
+    const auto absent_status=[](legacy::FreezeOutcome outcome)->std::string{
+        switch(outcome){
+        case legacy::FreezeOutcome::received:case legacy::FreezeOutcome::timeout:return "TIMEOUT";
+        case legacy::FreezeOutcome::transport:return "FAILED";
+        case legacy::FreezeOutcome::budget:case legacy::FreezeOutcome::cancelled:case legacy::FreezeOutcome::late:return "NOT_TESTED";
+        }
+        throw std::invalid_argument("Unknown original legacy outcome");
+    };
+    const auto negative=[](const Bytes& payload,unsigned mode){
+        return payload.size()==3&&payload[0]==0x7f&&payload[1]==mode&&payload[2]&&payload[2]!=0x78;
+    };
+    // A logical VIN row corresponds to several actual headered exchanges.
+    // WAIT is a scheduler event, not an ECU query: it remains in LLR/LJ.
+    for(std::size_t i=0;i<native.trace.size();){
+        const auto& first=native.trace[i];
+        if(first.exchange.command=="WAIT"){++i;continue;}
+        const bool identity=first.phase==legacy::LivePhase::initial||
+            first.phase==legacy::LivePhase::periodic||first.phase==legacy::LivePhase::final;
+        std::size_t end=i+1;
+        if(identity)while(end<native.trace.size()&&native.trace[end].phase==first.phase&&
+            native.trace[end].cycle==first.cycle)++end;
+        HistoricalLiveRow row{};
+        row.phase=phase(first.phase);row.start=first.started_ms;row.end=native.trace[end-1].ended_ms;
+        row.duration=row.end-row.start;row.sample=first.phase==legacy::LivePhase::sample;
+        row.cycle=first.cycle;row.request=identity?Bytes{9,2}:legacy::unhex(first.exchange.command);
+        require(row.request.size()==2,"Invalid original legacy live application request");
+        row.pid=row.sample?row.request[1]:0;
+        row.status="TIMEOUT";
+        bool positive_chain=true;
+        for(std::size_t j=i;j<end;++j){
+            const auto& x=native.trace[j].exchange;
+            const auto outcome=x.outcome;
+            const bool probe=x.command=="ATDPN";
+            std::string status=absent_status(outcome);
+            Array frames,selected_hex;
+            std::vector<Bytes> selected;
+            Value probe_value;
+            if(probe){
+                if(outcome==legacy::FreezeOutcome::received){
+                    const auto actual=legacy::fixed_protocol(x.raw);
+                    if(actual){
+                        observed_protocol=static_cast<unsigned>(*actual);probe_value=num(*observed_protocol);
+                    }
+                    status=actual==protocol?"PASSED":"FAILED";
+                }
+            }else if(!x.raw.empty()||outcome==legacy::FreezeOutcome::received){
+                try{
+                    for(const auto& frame:legacy::frames(protocol,x.command,x.raw)){
+                        const std::array<std::uint8_t,1> addr{static_cast<std::uint8_t>(frame.source)};
+                        frames.push_back(obj({{"source",str(legacy::hex(addr))},{"raw_hex",str(legacy::hex(frame.raw))},
+                            {"payload_hex",str(legacy::hex(frame.payload))}}));
+                        if(frame.source==source){selected.push_back(frame.payload);selected_hex.push_back(str(legacy::hex(frame.payload)));}
+                    }
+                    if(outcome==legacy::FreezeOutcome::received&&!selected.empty()){
+                        const auto command=legacy::unhex(x.command);
+                        status=selected.size()==1&&negative(selected.front(),command[0])?"NEGATIVE":"CORRELATED";
+                    }
+                }catch(const std::invalid_argument&){
+                    frames.clear();selected.clear();selected_hex.clear();status="FAILED";
+                }
+            }
+            if(identity){
+                const auto offset=j-i;
+                bool accepted_step=false;
+                if(outcome==legacy::FreezeOutcome::received){
+                    if(offset==0)accepted_step=selected.size()==1&&selected[0].size()==6&&selected[0][0]==0x41&&selected[0][1]==0;
+                    else if(offset==1)accepted_step=probe&&status=="PASSED";
+                    else if(offset==2)accepted_step=selected.size()==1&&legacy::vin_support_page(selected[0]);
+                    else if(offset==3)accepted_step=selected.size()==1&&legacy::vin_fragment_count(selected[0]);
+                    else if(offset==4){
+                        if(const auto decoded=legacy::normalized_vin(selected);decoded&&positive_chain){
+                            row.response={0x49,2,1};row.response.insert(row.response.end(),decoded->begin(),decoded->end());
+                            row.status="PASSED";accepted_step=true;
+                        }
+                    }
+                    if(accepted_step)status="PASSED";
+                    else if(status=="NEGATIVE"&&positive_chain&&offset>=2){
+                        row.response=selected.front();row.status="NEGATIVE";
+                    }else if(status=="CORRELATED")status="FAILED";
+                }
+                positive_chain=positive_chain&&accepted_step;
+                if(row.status!="PASSED"&&row.status!="NEGATIVE"&&!positive_chain){
+                    row.status=status=="TIMEOUT"?"TIMEOUT":status=="NOT_TESTED"?"NOT_TESTED":"FAILED";
+                    row.detail=native.error.empty()?"VIN_UNVERIFIED":native.error;
+                }
+            }else if(row.sample){
+                require(sample_index<native.samples.size(),"Missing replayed legacy sample");
+                const auto& sample=native.samples[sample_index++];
+                require(sample.cycle==row.cycle&&sample.pid==row.pid&&sample.elapsed_ms==row.end,
+                    "Legacy sample differs from original exchange");
+                row.status=sample.status;row.detail=sample.detail;row.response=sample.response;
+                if(row.status=="PASSED"||row.status=="RAW")status="CORRELATED";
+            }else if(outcome==legacy::FreezeOutcome::received&&selected.size()==1){
+                row.response=selected.front();
+                row.status=application(row,h.raw_only,true);
+                if(row.status.empty()){row.status="FAILED";row.detail="INVALID_APPLICATION_RESPONSE";status="FAILED";}
+            }else{
+                row.status=status=="CORRELATED"?"FAILED":status;
+                if(row.status!="PASSED")row.detail=native.error.empty()?"NO_SELECTED_RESPONSE":native.error;
+            }
+            Object item{{"logical_query",num(normalized.size())},{"request_hex",str(x.command)},
+                {"raw_response",x.raw.empty()&&outcome!=legacy::FreezeOutcome::received?Value{}:str(x.raw)},
+                {"frames",arr(std::move(frames))},{"selected_records_hex",arr(std::move(selected_hex))},
+                {"status",str(status)},{"detail",status=="FAILED"&&!native.error.empty()?str(native.error):Value{}},
+                {"started_elapsed_ms",num(native.trace[j].started_ms)},{"elapsed_ms",num(native.trace[j].ended_ms)},
+                {"transmission_attempted",flag(x.attempted)}};
+            if(probe)item.emplace("observed_protocol",probe_value);
+            transport.push_back(obj(std::move(item)));
+        }
+        normalized.push_back(std::move(row));i=end;
+    }
+    require(sample_index==native.samples.size(),"Legacy historical export omitted samples");
+    const std::array<std::uint8_t,1> source_bytes{static_cast<std::uint8_t>(source)};
+    Array others;for(auto id:native.other_sources){
+        const std::array<std::uint8_t,1> addr{static_cast<std::uint8_t>(id)};others.push_back(str(legacy::hex(addr)));
+    }
+    const auto report=legacy::live_report(native);
+    return rebuild_historical_live(h,std::move(normalized),
+        {{"schema",str("camarodiag-j1979-legacy-live-v1")},{"scope",str("FUNCTIONAL_SELECTED_RESPONSE_LIVE")},
+         {"transport",str("ELM_SERIAL_LEGACY_HEADERED")},{"physically_addressed",flag(false)},
+         {"expected_protocol",num(static_cast<unsigned>(protocol))},{"observed_protocol",observed_protocol?num(*observed_protocol):Value{}},
+         {"protocol_name",str(legacy::name(protocol))},{"selected_response_source",str(legacy::hex(source_bytes))},
+         {"other_response_sources",arr(std::move(others))},{"response_attribution",str("CHECKSUM_VERIFIED_LEGACY_HEADER")},
+         {"response_hex_representation",str("NORMALIZED_APPLICATION_PAYLOAD")},{"transport_exchanges",arr(std::move(transport))},
+         {"source_kind",str(journal?"LJ/1":"LLR/1")},{"original_capture_sha256",str(cd::socketcampaign::sha256(capture))}},
+        cd::socketcampaign::sha256(original),cd::socketcampaign::sha256(report),native.identity_rechecked);
 }
 std::string historical_live_report(const HistoricalLive& s,std::string_view digest){
     auto fields=s.proof.object();
