@@ -11,7 +11,7 @@ typedef struct {
     unsigned count;
     uint8_t emitted[24][3];
     size_t emitted_size[24];
-    bool force_bad_vin, force_final_vin_mismatch, force_partial_mode06;
+    bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
@@ -35,7 +35,8 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
     static uint8_t v[20];
     if (req[0] == 9 && req[1] == 2) {
         v[0]=0x49;v[1]=2;v[2]=1;
-        memcpy(v+3,s->force_bad_vin?"1FA6P8TH0L5100000":
+        memcpy(v+3,s->force_malformed_vin?"1G1FA1RXXR012345Q":
+            s->force_bad_vin?"1FA6P8TH0L5100000":
             s->force_final_vin_mismatch && s->count > 1 ?
             "2G1FA1RXXR0123456" : vin,17);
         bytes=v;size=20;
@@ -185,7 +186,10 @@ int main(void) {
     missing.current=NULL;
     assert(j1979_can_scan(&missing,&refused)!=0);
     assert(refused.steps==NULL);
-    missing=p;missing.expected_vin=NULL;
+    missing=p;missing.expected_vin="";
+    assert(j1979_can_scan(&missing,&refused)!=0);
+    assert(refused.steps==NULL);
+    missing=p;missing.expected_vin="NOT-A-VIN";
     assert(j1979_can_scan(&missing,&refused)!=0);
     assert(refused.steps==NULL);
     j1979_can_result r{};
@@ -211,6 +215,48 @@ int main(void) {
     assert(strstr(text,"\"final_vin_checked\":true"));
     fclose(output);
     j1979_can_result_free(&r);
+
+    // The pure read-only scanner may discover the first VIN on an already
+    // pinned physical channel; the interactive CLI still requires --vin.
+    s = stub{}; s.current=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.vin_valid && r.final_vin_valid);
+    assert(!strcmp(r.observed_vin,vin) && !strcmp(r.final_vin,vin));
+    assert(!strcmp(r.vin_match,"NOT_REQUESTED"));
+    assert(!strcmp(r.final_vin_match,"MATCH"));
+    assert(s.count==11);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"declared_vin\":null"));
+    assert(strstr(text,"\"vin_match\":\"NOT_REQUESTED\""));
+    fclose(output);j1979_can_result_free(&r);
+
+    // A valid but different VIN is observational evidence, not a mismatch
+    // against a declaration the caller never made.
+    s = stub{}; s.current=true; s.force_bad_vin=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && !strcmp(r.observed_vin,"1FA6P8TH0L5100000"));
+    assert(!strcmp(r.vin_match,"NOT_REQUESTED"));
+    j1979_can_result_free(&r);
+
+    // Malformed observed identity must stop all further ECU requests.
+    s = stub{}; s.current=true; s.force_malformed_vin=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_UNVERIFIED"));
+    assert(s.count==1);j1979_can_result_free(&r);
+
+    // Final identity continuity is mandatory even without a supplied VIN.
+    s = stub{}; s.current=true; s.force_final_vin_mismatch=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_CHANGED"));
+    assert(!strcmp(r.final_vin_match,"MISMATCH"));
+    assert(s.count==11);j1979_can_result_free(&r);
 
     s = stub{}; s.current=true; s.force_bad_vin=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);

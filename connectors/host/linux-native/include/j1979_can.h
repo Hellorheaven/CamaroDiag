@@ -28,7 +28,11 @@ typedef struct {
     void *context;
     uint32_t tx, rx;
     unsigned budget_ms;
-    const char *expected_vin; /* NULL: VIN is recorded, not used for authorization */
+    /* NULL allows raw read-only VIN discovery. A valid observed VIN and
+     * stable final VIN are still required. Without a declared reference VIN
+     * numeric evidence cannot be promoted to identity-verified values.
+     * The interactive SocketCAN CLI separately requires explicit --vin. */
+    const char *expected_vin;
 } j1979_can_plan;
 
 typedef struct {

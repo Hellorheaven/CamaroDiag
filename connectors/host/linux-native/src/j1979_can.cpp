@@ -294,12 +294,13 @@ static void measure_inventory(const j1979_can_plan *p, j1979_can_result *r,
 int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     if (!r) return -1;
     *r = {};
-    /* The pure campaign cannot be reused with an anonymous ECU or a
-     * channel that cannot be requalified before every request. */
+    /* Read-only VIN discovery can start without a declared VIN, but a
+     * selected physical pair and a current() check remain mandatory.
+     * Explicitly supplied VINs must still be well-formed. */
     if (!p || !p->exchange || !p->current ||
         !j1979_can_physical_pair(p->tx, p->rx) ||
         p->budget_ms == 0 || p->budget_ms > 600000 ||
-        !j1979_can_valid_vin(p->expected_vin))
+        (p->expected_vin && !j1979_can_valid_vin(p->expected_vin)))
         return -1;
     std::unique_ptr<j1979_can_step[]> owned{
         new (std::nothrow) j1979_can_step[J1979_CAN_MAX_STEPS]{}};
@@ -326,13 +327,16 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
             snprintf(s->detail, sizeof(s->detail), "INVALID_VIN_RECORD");
         }
     }
-    if (p->expected_vin) {
-        if (r->vin_valid && !strcmp(r->observed_vin, p->expected_vin))
+    /* Never continue to DTCs or PID inventories without a valid observed
+     * identity, including when no reference VIN was supplied. */
+    if (!r->vin_valid) {
+        stop(r, "VIN_UNVERIFIED");
+    } else if (p->expected_vin) {
+        if (!strcmp(r->observed_vin, p->expected_vin))
             snprintf(r->vin_match, sizeof(r->vin_match), "MATCH");
         else {
-            snprintf(r->vin_match, sizeof(r->vin_match), "%s",
-                     r->vin_valid ? "MISMATCH" : "UNVERIFIED");
-            stop(r, r->vin_valid ? "VIN_MISMATCH" : "VIN_UNVERIFIED");
+            snprintf(r->vin_match, sizeof(r->vin_match), "MISMATCH");
+            stop(r, "VIN_MISMATCH");
         }
     }
     for (size_t i = 0; i < 3 && !r->stop_reason[0]; ++i) {
