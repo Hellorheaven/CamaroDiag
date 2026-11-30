@@ -222,6 +222,24 @@ void catalogue_projection(){
         assert(projected.at("historical_transport_transcript_replayed").boolean()==adapter);
         assert(cat::projection_csv(catalogue,result).find("historical_transport_transcript_replayed")!=std::string::npos);
     }
+    const auto inner=report(true,false);
+    const auto wrapped=[&](std::string_view completion){
+        return "{\"schema\":\"camarodiag-j1979-live-v1\",\"tx_can_id\":\"7E0\",\"rx_can_id\":\"7E8\",\"completed\":"+
+            std::string(completion)+",\"result\":"+inner+"}";
+    };
+    for(auto state:{"true","false"}){
+        const auto cancelled=run(wrapped(state),0x7e0,0x7e8,0,0);
+        assert(cancelled.completed==(std::string_view(state)=="true"));
+        assert(cancelled.identity_rechecked&&cancelled.rows.size()==4);
+        const auto exported=cd::json::parse_report(cat::report(catalogue,cancelled));
+        assert(exported.at("source_completed").boolean()==cancelled.completed);
+    }
+    const auto nested="{\"liveReport\":"+wrapped("false")+"}";
+    assert(!run(nested,0x7e0,0x7e8,0,0).completed);
+    bool invalid_completion=false;
+    try{(void)run(wrapped("\"false\""),0x7e0,0x7e8,0,0);}
+    catch(const std::exception&){invalid_completion=true;}
+    assert(invalid_completion);
     const auto legacy=legacy_report();
     const auto result=run(legacy,0,0,2,0x10);
     assert(result.transport==cat::Transport::legacy&&result.historical_transcript_replayed&&result.rows.size()==4);
