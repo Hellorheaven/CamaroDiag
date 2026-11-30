@@ -149,15 +149,17 @@ ElmResult run_elm(const cf1_plan& p,elmcan::Scope target,legacy::Link& link,lega
     return result;
 }
 Result run_socket(const cf1_plan& p,const char* interface,int fd,const volatile sig_atomic_t* cancel){
-    if(!cf1_valid_plan(&p)||!j1979_isotp_valid_interface(interface)||(cancel&&*cancel))
+    if(!cf1_valid_plan(&p)||!j1979_isotp_valid_interface(interface))
         throw std::invalid_argument("Explicit approved SocketCAN freeze plan required");
     const auto scope=freeze_scope(p);
     Writer writer(fd);J1979FreezeEvidence evidence(writer);
     Result result{};
     if(!evidence.begin(p.tx,p.rx,p.extended,p.budget_ms,scope))return result;
     result.capture_started=true;
+    if(cancel&&*cancel){result.summary.stop=Campaign::Stop::ContextChanged;return result;}
     try{
         Application app(p,scope,interface,cancel);
+        result.transport_opened=true;
         J1979CanReadExchange::Result scratch{};
         result.summary=Campaign::runApplication(app,p.tx,p.rx,p.extended,scope,p.budget_ms,evidence,scratch);
         result.local_socket_closed=app.close_local();
