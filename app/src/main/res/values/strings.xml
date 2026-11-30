@@ -1531,4 +1531,9 @@
     <string name="firmware_update_usb_verify">Verify restarted connector</string>
     <string name="firmware_update_usb_success">Authenticated firmware version %1$d confirmed after restart.</string>
     <string name="firmware_update_usb_failed">Update failed or admission was lost. Do not retry with an old package; inspect the connector before starting a new session.</string>
+    <string name="firmware_integrity_intro">Download the firmware and its SHA-256 file from the official GitHub release. Connect USB-C only, in maintenance mode.</string>
+    <string name="firmware_integrity_image">Choose firmware (.bin)</string>
+    <string name="firmware_integrity_checksum">Choose SHA-256 file</string>
+    <string name="firmware_integrity_success">Flash verified. New partition selected. Restart the connector and check operation.</string>
+    <string name="firmware_integrity_failed">Update interrupted or refused. Check the situation before restarting.</string>
 </resources>
