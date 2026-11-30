@@ -364,7 +364,11 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
     no_claims(*body);
     out.vin=vin_value(optional(*body,"declared_vin"));
     if(expected_vin)require(out.vin==expected_vin,"Network VIN differs from independent target");
-    if(android||native)require(out.vin.has_value(),"Selected physical network VIN missing");
+    if(android)require(out.vin.has_value(),"Selected physical network VIN missing");
+    // A native raw discovery is explicitly encoded as declared_vin:null.
+    // A missing field is not equivalent to the new raw-only scope.
+    if(native)require(property(*body,"declared_vin")!=nullptr,"Native network VIN declaration missing");
+    const bool raw_native=native&&!out.vin.has_value();
     out.completed=required(root,"completed").boolean();
     require(required(*body,"completed").boolean()==out.completed,"Outer network completion differs");
     out.stop=optional_text(*body,"stop_reason");
@@ -407,7 +411,9 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
             if(const auto* rx=property(evidence,"rx_can_id"))require(address(*rx)==row.pair.rx,"Inner physical RX differs");
             if(native){
                 require(all_eligible&&!terminal&&native_stop.empty(),"Native report contains a campaign after selection or terminal failure");
-                row.native_plan=inspect_native_plan(evidence,row.pair,*out.vin);
+                row.native_plan=raw_native?
+                    inspect_native_discovery(evidence,row.pair):
+                    inspect_native_plan(evidence,row.pair,*out.vin);
                 require(row.native_plan->transport=="LINUX_SOCKETCAN_ISOTP","Native network physical transport differs");
                 require(row.status!="PASSED"||row.native_plan->completed,"Successful native ECU has incomplete campaign");
                 if(row.status=="PASSED")require(row.error.empty(),"Successful native ECU has error");
@@ -447,7 +453,9 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
 std::string report(const NetworkInspection& r,std::string_view digest){
     std::ostringstream o;
     o<<"{\"schema\":\"camarodiag-j1979-historical-can-network-inspection-linux-v1\","
-        "\"verification_scope\":"<<json::quote(r.discovery_only?"DISCOVERY_ONLY":"DISCOVERY_SELECTION_READ_PLAN_HISTORICAL_PROJECTIONS")
+        "\"verification_scope\":"<<json::quote(r.discovery_only?"DISCOVERY_ONLY":
+            r.admission.platform=="LINUX_NATIVE"&&!r.vin?"RAW_VIN_DISCOVERY_SELECTED_ECUS":
+            "DISCOVERY_SELECTION_READ_PLAN_HISTORICAL_PROJECTIONS")
         <<",\"consistent\":true,\"discovery_only\":"<<(r.discovery_only?"true":"false")<<",\"completed\":"<<(r.completed?"true":"false")
         <<",\"declared_vin\":"<<(r.vin?json::quote(*r.vin):"null")
         <<",\"stop_reason\":"<<(r.stop.empty()?"null":json::quote(r.stop))

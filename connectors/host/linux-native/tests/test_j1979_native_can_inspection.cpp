@@ -12,7 +12,7 @@ using namespace cd::network;
 namespace {
 constexpr char vin[]="1G1FA1RXXR0123456";
 constexpr Pair pair{0x7e0,0x7e8};
-struct Fake {unsigned count{};bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{};};
+struct Fake {unsigned count{};bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};};
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
 int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::size_t* size,unsigned){
@@ -23,7 +23,7 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     std::vector<std::uint8_t> out;
     if(n==2&&q[0]==9&&q[1]==2){
         out={0x49,2,1};
-        const std::string_view identity=f.mismatch&&f.count>1?"2G1FA1RXXR0123456":vin;
+        const std::string_view identity=f.alternate_vin||(f.mismatch&&f.count>1)?"2G1FA1RXXR0123456":vin;
         out.insert(out.end(),identity.begin(),identity.end());
     }else if(n==1)out={static_cast<std::uint8_t>(q[0]+0x40),0};
     else if(q[0]==2)out={0x42,2,0,0,0};
@@ -34,8 +34,8 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     else assert(false);
     assert(out.size()<=*size);std::copy(out.begin(),out.end(),r);*size=out.size();return 0;
 }
-std::string fixture(Fake f,const char* expected=vin){
-    j1979_can_plan plan{exchange,clock,current,&f,pair.tx,pair.rx,10000,expected};
+std::string fixture(Fake f,const char* expected=vin,Pair channel=pair){
+    j1979_can_plan plan{exchange,clock,current,&f,channel.tx,channel.rx,10000,expected};
     j1979_can_result result{};assert(j1979_can_scan(&plan,&result)==0);
     char* buffer=nullptr;std::size_t count=0;
     auto* file=open_memstream(&buffer,&count);assert(file);
@@ -105,6 +105,37 @@ int main(){
     auto network_json=report(network);
     auto inspected=history::inspect_network(cd::json::parse_report(network_json),std::string(vin));
     assert(inspected.completed&&inspected.rows[0].native_plan&&inspected.rows[0].native_plan->steps==11);
+    // The independent verifier accepts a raw network only through its null
+    // VIN declaration, with separately replayed raw reports for every ECU.
+    const Pair second_pair{0x7e1,0x7e9};
+    auto second_frame=frame;second_frame.id=second_pair.rx;
+    Fake alternate{};alternate.alternate_vin=true;
+    const auto second_discovery=fixture(alternate,nullptr,second_pair);
+    auto raw_network=network;
+    raw_network.discovery=replay_discovery(false,true,std::array{frame,second_frame},"",0);
+    raw_network.vin.clear();
+    raw_network.selected={pair.rx,second_pair.rx};
+    raw_network.ecus={{pair,"PASSED","",discovery},{second_pair,"PASSED","",second_discovery}};
+    const auto raw_network_json=report(raw_network);
+    const auto checked_raw=history::inspect_network(cd::json::parse_report(raw_network_json),{});
+    assert(checked_raw.completed&&!checked_raw.vin&&checked_raw.rows.size()==2);
+    for(const auto& row:checked_raw.rows)assert(row.native_plan&&row.native_plan->vin.empty());
+    const auto raw_proof=cd::json::parse_report(history::report(checked_raw));
+    assert(raw_proof.at("verification_scope").string()=="RAW_VIN_DISCOVERY_SELECTED_ECUS");
+    assert(raw_proof.at("declared_vin").null()&&!raw_proof.at("physical_vehicle_verified").boolean());
+    assert(cd::json::parse_report(checked_raw.rows[1].native_plan->canonical).at("observed_vin").string()=="2G1FA1RXXR0123456");
+    const auto rejects_network=[](const std::string& candidate,std::optional<std::string> expected={}){
+        bool refused=false;
+        try{(void)history::inspect_network(cd::json::parse_report(candidate),expected);}
+        catch(const std::exception&){refused=true;}
+        assert(refused);
+    };
+    rejects_network(raw_network_json,std::string(vin));
+    rejects_network(replace(raw_network_json,"\"declared_vin\":null","\"missing_vin\":null"));
+    auto mixed=raw_network;mixed.ecus[0].json=raw;
+    rejects_network(report(mixed));
+    mixed=raw_network;mixed.vin=vin;
+    rejects_network(report(mixed),std::string(vin));
     auto invalid_network=replace(network_json,"\"number\":60","\"number\":61");
     bool rejected=false;
     try{(void)history::inspect_network(cd::json::parse_report(invalid_network),std::string(vin));}
