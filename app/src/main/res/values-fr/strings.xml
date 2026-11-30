@@ -1025,6 +1025,10 @@
     <string name="debug_builds_intro">Consultez les archives Debug Android de la PR active. Connectez-vous à GitHub avec un compte autorisé pour télécharger les ZIP.</string>
     <string name="debug_builds_scan_incomplete">Recherche partielle : des archives plus anciennes peuvent encore exister sur GitHub.</string>
     <string name="debug_builds_commit">Commit : %1$s</string>
+    <string name="debug_builds_install_archive">Installer depuis le ZIP téléchargé</string>
+    <string name="debug_builds_digest_missing">Empreinte GitHub absente : installation vérifiée indisponible pour cette archive.</string>
+    <string name="debug_builds_install_failed">Installation refusée : vérifiez le compte, l’archive téléchargée, la version et la signature Debug.</string>
+    <string name="debug_builds_install_permission">Autorisez l’installation d’applications depuis CamaroDiag, puis relancez cette action.</string>
     <string name="debug_builds_android_archive">ZIP contenant l’APK Android Debug.</string>
     <string name="debug_builds_windows_archive">ZIP contenant les installateurs Windows x64 et x86.</string>
     <string name="debug_builds_caution">Les artefacts expirent après 30 jours. Leur présence ne prouve ni une compilation réussie ni des essais sur véhicule. La signature des APK Debug peut différer de celle des versions publiques.</string>
