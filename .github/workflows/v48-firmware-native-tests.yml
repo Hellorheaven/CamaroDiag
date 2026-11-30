@@ -107,6 +107,22 @@ jobs:
           CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
           EOF
           dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true
+  linux-firmware-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - name: Install native Qt and HTTPS headers
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev
+      - name: Compile actual Qt desktop including firmware screen
+        run: make -C connectors/host/linux-native -j2 gui
+      - name: Smoke test GUI offscreen
+        run: QT_QPA_PLATFORM=offscreen connectors/host/linux-native/camarodiag-j1979-desktop --self-test-ui
   windows-firmware-ui:
     needs: checkpoint
     if: needs.checkpoint.outputs.requested == 'true'
