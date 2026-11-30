@@ -74,7 +74,7 @@ Value parse_body(Bytes bytes){
     return v;
 }
 Plan parse_plan(const Value& v){
-    json::fields(v,{"operation","tx","rx","vin","interface","budget_ms","cycles","interval_ms","pids"},{"raw_recording_only"});
+    json::fields(v,{"operation","tx","rx","vin","interface","budget_ms","cycles","interval_ms","pids"},{"raw_recording_only","selected_inventory_only"});
     Plan p{};
     const auto& op=v.at("operation").string();
     require(op=="scan"||op=="live","Invalid SCJ operation");
@@ -86,6 +86,9 @@ Plan parse_plan(const Value& v){
     p.pids=network::history::detail::bytes(v.at("pids"),32);
     if(const auto* raw=v.find("raw_recording_only")){
         require(raw->boolean(),"Noncanonical SCJ raw-only flag");p.raw_recording_only=true;
+    }
+    if(const auto* selected=v.find("selected_inventory_only")){
+        require(selected->boolean(),"Noncanonical SCJ selected-inventory flag");p.selected_inventory_only=true;
     }
     require(p.valid(),"Invalid SCJ campaign plan");return p;
 }
@@ -100,7 +103,7 @@ bool Plan::valid()const{
     if(!j1979_can_physical_pair(tx,rx)||vin.size()!=17||!j1979_can_valid_vin(vin.c_str())||
         !j1979_isotp_valid_interface(interface.c_str())||interface.find('\0')!=std::string::npos||
         budget_ms<1000||budget_ms>600000)return false;
-    if(operation==Operation::scan)return !cycles&&!interval_ms&&pids.empty()&&!raw_recording_only;
+    if(operation==Operation::scan)return !cycles&&!interval_ms&&pids.empty()&&!raw_recording_only&&!selected_inventory_only;
     if(operation!=Operation::live||!cycles||cycles>1000||interval_ms<100||interval_ms>60000||
         pids.empty()||pids.size()>32||pids.size()*cycles>10000)return false;
     std::array<bool,256> seen{};
@@ -114,6 +117,7 @@ Data encode_header(const Plan& p){
         {"budget_ms",num(p.budget_ms)},{"cycles",num(p.cycles)},{"interval_ms",num(p.interval_ms)},
         {"pids",str(hex(p.pids))}};
     if(p.raw_recording_only)fields.emplace("raw_recording_only",Value{true});
+    if(p.selected_inventory_only)fields.emplace("selected_inventory_only",Value{true});
     return frame(magic,0,json::serialize(obj(std::move(fields)),max_frame));
 }
 Data encode_event(const Event& e,std::size_t seq){
