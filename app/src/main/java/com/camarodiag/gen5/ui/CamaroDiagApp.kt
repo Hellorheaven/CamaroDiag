@@ -738,6 +738,7 @@ fun CamaroDiagApp(
                             viewModel.runFunctionalLegacyRead(target,epoch,profile)
                         },
                         liveProtocol = viewModel.functionalLiveProtocol(),
+                        standardReadAvailable = viewModel.canConsoleReadObd(),
                         onRunLive = { plan,epoch,profile -> viewModel.runFunctionalLive(plan,epoch,profile) },
                         onExportLiveCsv = { withExportFolder { viewModel.exportFunctionalLiveCsv() } },
                         onExportNativeScalar = { csv -> withExportFolder { viewModel.exportFunctionalNativeScalar(csv) } },
