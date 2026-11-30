@@ -1,5 +1,5 @@
 #include "esp32_first_install_rom.hpp"
-#include "firmware_usb_authenticated.hpp"
+#include "firmware_first_install_serial.hpp"
 #include <cassert>
 #include <deque>
 using namespace cd::esp32_first_install;
@@ -150,7 +150,31 @@ void auth_host_test(){
     auto revoked=std::make_shared<PeerState>();auto stale=open(revoked,id.board);current=false;
     reject([&]{(void)stale->exchange(frame(1),1000);});assert(revoked->closed);
 }
+void qualified_serial_rejections(){
+    using cd::firmware_usb::QualifiedFirstInstallSerial;
+    auth::Key key{};key.fill(42);
+    Device d{};d.board[0]=1;d.nonce[0]=2;d.revision=3;d.flash_bytes=4194304;
+    d.blank_verified=true;d.qualified_usb=true;
+    const auto reconnect=[](unsigned){return std::string("/dev/ttyACM0");};
+    unsigned inspections=0;
+    const auto observe=[&]{++inspections;return d;};
+    reject([&]{QualifiedFirstInstallSerial link("/dev/ttyACM0",key,observe,[]{return false;},reconnect);});
+    assert(inspections==0);
+    reject([&]{QualifiedFirstInstallSerial link("/dev/ttyACM0",auth::Key{},observe,[]{return true;},reconnect);});
+    assert(inspections==0);
+    d.blank_verified=false;
+    reject([&]{QualifiedFirstInstallSerial link("/dev/ttyACM0",key,observe,[]{return true;},reconnect);});
+    assert(inspections==1);
+    d.blank_verified=true;
+    reject([&]{QualifiedFirstInstallSerial link("/dev/ttyACM0",key,[&]{
+        auto changed=d;if(++inspections>2)changed.nonce[0]^=1;return changed;
+    },[]{return true;},reconnect);});
+    assert(inspections==3);
+    // Even with an independently admitted fixture, a non-native path is refused.
+    reject([&]{QualifiedFirstInstallSerial link("/dev/ttyUSB0",key,observe,[]{return true;},reconnect);});
+}
 int main(){
+    qualified_serial_rejections();
     auth_host_test();
     Permit p{};p.board[0]=8;p.nonce[0]=2;p.revision=3;p.flash_bytes=4194304;p.version=1;p.issued=100;p.expires=300;
     std::vector<std::uint8_t> table(32);table[0]=0xaa;table[1]=0x50;table[3]=0x10;
