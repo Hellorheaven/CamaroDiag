@@ -25,4 +25,7 @@ HistoricalLive inspect_historical_live(const json::Value&,std::optional<std::str
 void verify_live_transport(const json::Value& root,HistoricalLive&,std::span<const HistoricalLiveRow> rows);
 json::Value compare_historical_live(std::span<const HistoricalLive>,std::span<const std::string> digests);
 std::string historical_live_report(const HistoricalLive&,std::string_view digest={});
+// Original long-form CSV for archived host JSON; replays the input before
+// using reconstructed engineering values or emitting a retained raw sample.
+std::string historical_live_csv(const json::Value&,std::optional<std::string> expected={});
 }
