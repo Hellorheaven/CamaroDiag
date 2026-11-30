@@ -993,3 +993,20 @@ Les commandes historiques `record-live` et `record-legacy-live` arrêtent la lec
 SCJ/1 conserve le champ optionnel canonique `selected_inventory_only:true` dans le plan ; LLR/1 réserve le bit 1 de l'octet de flags (bit 0 reste raw-only). LJ/1 conserve ce même plan. Les fichiers antérieurs sans ce champ/bit gardent leur recette exhaustive et leur représentation d'origine. Les lecteurs antérieurs peuvent refuser les nouveaux fichiers utilisant cette extension. Le rejeu vérifie la séquence exacte correspondant à la politique enregistrée, et non simplement un indicateur du rapport.
 
 In numeric mode, a successful raw capture with no interpreted channels is exported as an incomplete historical report (`NO_VERIFIED_MEASUREMENT`); the original observations and capture remain available. No vehicle authentication or whole-vehicle coverage is asserted.
+
+
+### Acquisition Freeze Frame au format historique
+
+```sh
+camarodiag-native record-freeze --interface can0 --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --output freeze.json --confirm-physical-channel
+camarodiag-native record-legacy-freeze --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --frame 00 --pid 0C --output freeze.json --confirm-dedicated-adapter --confirm-functional-scope
+```
+
+Utiliser le VIN documenté et des noms de sortie distincts. Ces commandes écrivent le rapport fonctionnel historique dans `--output` et conservent les originaux `.cf` ou `.lfr` / `.lfr.lj` et `.native.json`. Les confirmations interactives natives demeurent. Un échec avant ouverture/configuration donne un rapport négatif local sans réponse ECU inventée ; un préfixe ouvert sans terminal reste disponible dans son format natif. Certains arrêts legacy (notamment réponse tardive partielle, ambiguïté pendant la recette ou épuisement du délai après un sous-échange VIN) ne sont pas représentables fidèlement dans le format historique ; les originaux sont conservés sans fabriquer de rapport.
+
+```sh
+camarodiag-native export-freeze-report --capture freeze.json.cf --tx 7E0 --rx 7E8 --vin VIN --interface can0 --version VERSION --started-at UTC --finished-at UTC --output rebuilt.json
+camarodiag-native export-legacy-freeze-report --capture freeze.json.lfr.lj --protocol 2 --source 10 --vin VIN --port /dev/ttyUSB0 --baud 38400 --version VERSION --started-at UTC --finished-at UTC --output rebuilt-legacy.json
+```
+
+Renseigner les métadonnées réellement conservées de la session (UTC ISO 8601, version et interface) et, si nécessaire, `--transport-problem CANCELLED` ou `TRANSPORT_ERROR`. Les commandes `verify-freeze-report` et `verify-legacy-freeze-report` acceptent les mêmes paramètres et `--report REPORT.json`, avec une nouvelle sortie de preuve SHA-256. Elles vérifient la reconstruction et les métadonnées fournies, mais ne peuvent pas attester les horodatages ni l'interface depuis le seul binaire. Les durées legacy reconstruites sont les sommes des durées des échanges retenus, non les temps morts de la session. Pas d'accès véhicule ni de vérification physique lors du rejeu.
