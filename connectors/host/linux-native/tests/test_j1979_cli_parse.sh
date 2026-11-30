@@ -487,3 +487,43 @@ test ! -e "$tmp/live-history-invalid-proof.json"
 cmp "$tmp/live-history-a.json" "$tmp/live-history-a-original.json"
 cmp "$tmp/live-history-b.json" "$tmp/live-history-b-original.json"
 echo "Historical live CLI regression checks passed"
+
+# Native catalogue inventory uses the historical named-option contract.
+printf '%s' 'synthetic PID catalogue reference' > "$tmp/catalogue-reference.txt"
+catalogue_pin=$(sha256sum "$tmp/catalogue-reference.txt" | cut -d ' ' -f1)
+catalogue_definition='{"pid":12,"payload_bytes":2,"protocols":["CAN"],"reference":"synthetic RPM","signals":[{"name":"rpm","unit":"rpm","reference":"fixture","bits":{"offset":0,"width":16,"order":"MSB0"},"signed":false,"scale":[1,4],"offset":[0,1]}]}'
+printf '{"schema":"camarodiag-j1979-pid-catalogue-v1","edition":"fixture","reference_name":"fixture","reference_sha256":"%s","definitions":[%s]}\n' "$catalogue_pin" "$catalogue_definition" > "$tmp/catalogue-live.json"
+printf '{"schema":"camarodiag-j1979-freeze-catalogue-v1","edition":"fixture","reference_name":"fixture","reference_sha256":"%s","frames":[{"frame":0,"definitions":[%s]}]}\n' "$catalogue_pin" "$catalogue_definition" > "$tmp/catalogue-freeze.json"
+for mode in live freeze; do
+    command=inspect-catalogue
+    if test "$mode" = freeze; then command=inspect-freeze-catalogue; fi
+    "$binary" "$command" --output "$tmp/catalogue-$mode-named.json" --reference-sha256 "$catalogue_pin" --reference "$tmp/catalogue-reference.txt" --catalogue "$tmp/catalogue-$mode.json"
+    "$binary" --inspect-j1979-catalogue "$mode" "$tmp/catalogue-$mode.json" "$tmp/catalogue-reference.txt" "$catalogue_pin" "$tmp/catalogue-$mode-positional.json"
+    cmp "$tmp/catalogue-$mode-named.json" "$tmp/catalogue-$mode-positional.json"
+    grep -q '"normative_compliance_verified":false' "$tmp/catalogue-$mode-named.json"
+    grep -q '"reference_authenticity_verified":false' "$tmp/catalogue-$mode-named.json"
+    grep -q '"signals":\["rpm"\]' "$tmp/catalogue-$mode-named.json"
+done
+catalogue_inventory_reject(){
+    if "$binary" "$@" > "$tmp/catalogue-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful catalogue inventory: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/catalogue-rejected-stdout"
+}
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-mode-error.json"
+test ! -e "$tmp/catalogue-mode-error.json"
+catalogue_inventory_reject inspect-freeze-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-mode-error.json"
+test ! -e "$tmp/catalogue-mode-error.json"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-live-named.json"
+cmp "$tmp/catalogue-live-named.json" "$tmp/catalogue-live-positional.json"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-live.json"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-reference.txt"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-duplicate.json" --catalogue "$tmp/catalogue-live.json"
+test ! -e "$tmp/catalogue-duplicate.json"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --output "$tmp/catalogue-missing-pin.json"
+test ! -e "$tmp/catalogue-missing-pin.json"
+printf 'changed' >> "$tmp/catalogue-reference.txt"
+catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-pin-error.json"
+test ! -e "$tmp/catalogue-pin-error.json"
+echo "Historical catalogue inventory CLI regression checks passed"
