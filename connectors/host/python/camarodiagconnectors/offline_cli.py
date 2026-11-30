@@ -14,7 +14,6 @@ from .memory import Geometry, Patch, Region, Technology, plan_patches
 from .recovery_bundle import AndroidIdentity,inspect_bundle,write_report
 from .recovery_report_inspection import verify_recovery_report
 from .recovery_history import inspect_history as inspect_recovery_history, verify_history_report
-from .j1979_live_inspection import inspect_file, compare_files
 from .j1979_legacy_inspection import inspect_file as inspect_legacy_file
 from .connector_checkpoint import inspect_file as inspect_checkpoint, inspect_history, verify_report as verify_checkpoint_report
 
@@ -96,15 +95,6 @@ def _parser() -> argparse.ArgumentParser:
     recovery_report.add_argument("--original-bin", type=Path)
     recovery_report.add_argument("--vin")
     recovery_report.add_argument("--output", type=Path, required=True)
-
-    live = commands.add_parser("verify-live", help="Replay and verify a J1979 numeric live recording")
-    live.add_argument("--report", type=Path, required=True)
-    live.add_argument("--vin")
-    live.add_argument("--output", type=Path, required=True)
-    compare = commands.add_parser("compare-live", help="Compare independently verified recordings without time alignment")
-    compare.add_argument("--report", type=Path, action="append", required=True)
-    compare.add_argument("--vin")
-    compare.add_argument("--output", type=Path, required=True)
 
     checkpoint = commands.add_parser("inspect-checkpoint", help="Inspect one imported CDJ/1 record")
     checkpoint.add_argument("--input", type=Path, required=True)
@@ -208,11 +198,6 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
         _recovery_output(args.output, [args.journal], [args.report, args.original_bin])
         return write_report(args.output, verify_recovery_report(
             args.report, args.journal, original_bin=args.original_bin, expected_vin=args.vin))
-
-    if args.action == "verify-live":
-        return write_report(args.output, inspect_file(args.report, expected_vin=args.vin))
-    if args.action == "compare-live":
-        return write_report(args.output, compare_files(args.report, expected_vin=args.vin))
 
     if args.action == "inspect-checkpoint":
         return write_report(args.output, inspect_checkpoint(args.input,args.transaction,args.manifest))
