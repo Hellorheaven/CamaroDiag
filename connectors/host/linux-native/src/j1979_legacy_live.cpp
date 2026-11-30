@@ -235,11 +235,18 @@ LiveResult acquire_live(Elm& elm,unsigned source,const LivePlan& plan,Clock cloc
         if(!current()){row.outcome=FreezeOutcome::cancelled;return x;}
         if(x.started_ms>=plan.budget_ms){row.outcome=FreezeOutcome::budget;return x;}
         if(command=="WAIT"){
+            unsigned stagnant=0;
             while(x.ended_ms<earliest&&x.ended_ms<plan.budget_ms&&current()){
+                const auto before=x.ended_ms;
                 wait(std::min({100u,earliest-x.ended_ms,plan.budget_ms-x.ended_ms}));
                 x.ended_ms=time();
+                if(x.ended_ms==before){
+                    if(++stagnant>=32)break;
+                }else stagnant=0;
             }
-            row.outcome=!current()?FreezeOutcome::cancelled:
+            // A non-advancing injected clock or broken scheduler must not
+            // hang the capture indefinitely or dispatch the next request.
+            row.outcome=(!current()||stagnant>=32)?FreezeOutcome::cancelled:
                 x.ended_ms>=plan.budget_ms?FreezeOutcome::budget:FreezeOutcome::received;
         }else if(live_max_raw-retained<32768){
             row.outcome=FreezeOutcome::cancelled;
