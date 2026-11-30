@@ -176,9 +176,10 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
     private readonly Func<bool> admitted;
     private readonly ConnectorFirmwareUpdate.Admission initial;
     private Phase phase=Phase.WaitingPackage;
-    private bool released;
+    private int released,cancelled;
+    private readonly object gate=new();
     private static void Require(bool ok,string message){if(!ok)throw new IOException(message);}
-    private void Current()=>Require(admitted(),"Firmware USB authorization lost");
+    private void Current()=>Require(System.Threading.Volatile.Read(ref cancelled)==0&&admitted(),"Firmware USB authorization lost");
     internal ConnectorFirmwareTransaction(ConnectorFirmwareUpdate.IAuthenticatedUsb usb,Func<bool> admitted){
         this.usb=usb;this.admitted=admitted;
         try{
@@ -191,8 +192,8 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
             initial=new(a.Identity with{Board=a.Identity.Board.ToArray(),Digest=a.Identity.Digest.ToArray()},a.Nonce.ToArray(),a.Capacity);
         }catch{usb.Dispose();throw;}
     }
-    internal Phase Status=>phase;
-    internal Challenge ReadChallenge(){
+    internal Phase Status{get{lock(gate)return phase;}}
+    internal Challenge ReadChallenge(){lock(gate){
         Require(phase==Phase.WaitingPackage,"Firmware transaction is not awaiting a package");
         try{
             Current();
@@ -203,7 +204,7 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
             return new(Convert.ToHexString(initial.Identity.Board).ToLowerInvariant(),
                 Convert.ToHexString(initial.Nonce).ToLowerInvariant(),initial.Identity.Version,initial.Capacity);
         }catch{Dispose();throw;}
-    }
+    }}
     private sealed class Guarded(ConnectorFirmwareTransaction owner):ConnectorFirmwareUpdate.IAuthenticatedUsb{
         public ConnectorFirmwareUpdate.Admission ReadAdmission(){owner.Current();return owner.usb.ReadAdmission();}
         public byte[] Exchange(byte[] frame,int timeoutMs){
@@ -215,7 +216,7 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
         public void Dispose()=>owner.Release();
     }
     internal ConnectorFirmwareUpdate.Identity Install(ConnectorFirmwarePackage.Package package,RSA publisher,
-        byte[] publisherPin,Func<bool> confirmTransfer,Func<bool> confirmActivation,Action<int,int>? progress=null){
+        byte[] publisherPin,Func<bool> confirmTransfer,Func<bool> confirmActivation,Action<int,int>? progress=null){lock(gate){
         Require(phase==Phase.WaitingPackage,"Firmware transaction is not awaiting a package");
         try{
             _=ReadChallenge();
@@ -228,7 +229,8 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
             phase=Phase.Complete;return result;
         }catch{Dispose();throw;}
         finally{Release();}
-    }
-    private void Release(){if(!released){released=true;usb.Dispose();}}
-    public void Dispose(){if(phase!=Phase.Complete)phase=Phase.Closed;Release();}
+    }}
+    private void Release(){if(System.Threading.Interlocked.Exchange(ref released,1)==0)usb.Dispose();}
+    internal void Cancel()=>System.Threading.Interlocked.Exchange(ref cancelled,1);
+    public void Dispose(){Cancel();lock(gate){if(phase!=Phase.Complete)phase=Phase.Closed;Release();}}
 }
