@@ -1,6 +1,6 @@
 #pragma once
 #include "firmware_integrity_wire.h"
-#include "firmware_update_secure_usb.h"
+#include "firmware_usb_transport.h"
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <mbedtls/md.h>
