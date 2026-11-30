@@ -99,6 +99,21 @@ int main(){
     assert(std::count(ready.args.begin(),ready.args.end(),"--window-ms")==1);
     network["window"]="1001";
     rejects([&]{(void)prepare(find("can-network"),network);});
+    network["budget"]="180000";network["window"]="1500";
+    auto network_discovery=network;network_discovery["discover-vin"]="true";
+    rejects([&]{(void)prepare(find("can-network"),network_discovery);});
+    network_discovery.erase("vin");
+    rejects([&]{(void)prepare(find("can-network"),network_discovery);});
+    network_discovery.erase("directory");
+    const auto raw_network=prepare(find("can-network"),network_discovery);
+    assert(raw_network.physical&&raw_network.args.back()=="--confirm-functional-scope");
+    assert(std::count(raw_network.args.begin(),raw_network.args.end(),"--discover-vin")==1);
+    assert(std::find(raw_network.args.begin(),raw_network.args.end(),"--vin")==raw_network.args.end());
+    assert(std::find(raw_network.args.begin(),raw_network.args.end(),"--journal-directory")==raw_network.args.end());
+    network_discovery["discover-vin"]="false";
+    rejects([&]{(void)prepare(find("can-network"),network_discovery);});
+    auto no_directory=network;no_directory.erase("directory");
+    rejects([&]{(void)prepare(find("can-network"),no_directory);});
     Values offline{{"journal",directory+"/absent.scj"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"output",directory+"/proof.json"}};
     rejects([&]{(void)prepare(find("inspect-scj"),offline);});
     Values freeze{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
@@ -159,6 +174,13 @@ int main(){
     rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
     invalid_discovery=raw_can_discovery;invalid_discovery["output"]=report;
     rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
+    Values network_report{{"report",report},{"output",proof}};
+    auto inspect_network=prepare(find("verify-network-report"),network_report);
+    assert(!inspect_network.physical);
+    assert((inspect_network.args==std::vector<std::string>{"verify-network","--report",report,"--output",proof}));
+    network_report["vin"]=values["vin"];
+    assert((prepare(find("verify-network-report"),network_report).args==std::vector<std::string>{
+        "verify-network","--report",report,"--vin",values["vin"],"--output",proof}));
     Values historical_network{{"vin",values["vin"]},{"report",report},{"output",proof}};
     assert((prepare(find("inspect-historical-network"),historical_network).args==
         std::vector<std::string>{"--inspect-j1979-historical-can-network",values["vin"],report,proof}));
