@@ -75,6 +75,8 @@ object ConnectorFirmwareUpdateTest {
         fun parse(data:ByteArray)=ConnectorFirmwarePackage.read(data.inputStream())
         val publisher=pair.public as RSAPublicKey
         val admission=Link().admission()
+        val details=parse(packageBytes).details()
+        check(details.version==2&&details.size==image.size&&details.boardHex.startsWith("08")&&details.imageSha256.length==64)
         parse(packageBytes).verify(publisher,admission)
         Link().also{check(parse(packageBytes).install(it,publisher,{true}).version==2&&it.commands==5)}
         for(n in listOf(0,95,96,97,packageBytes.size-1))rejected{parse(packageBytes.copyOf(n))}
