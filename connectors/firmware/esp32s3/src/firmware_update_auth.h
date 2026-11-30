@@ -74,6 +74,9 @@ public:
     DeviceHandshake(const DeviceHandshake&)=delete;
     DeviceHandshake& operator=(const DeviceHandshake&)=delete;
     ~DeviceHandshake(){clear(credential_);clear(session_);}
+    // The channel owns its independent key after export. Erase the handshake
+    // credentials on completion or terminal failure, including while idle.
+    void retire(){(void)fail();}
     bool challenge(const Hello& hello,Challenge& out){
         out.fill(0);
         if(state_!=State::initial||!prefix(hello.data(),1)||!valid(identity_)||!nonzero(credential_))return fail();
