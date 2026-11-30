@@ -1878,15 +1878,18 @@ static int legacy_live_cli(int argc,char** argv){
         }
         ~Signals(){if(term)sigaction(SIGTERM,&oldterm,nullptr);if(intr)sigaction(SIGINT,&oldint,nullptr);}
     } signals;
+    bool journal_created=false,acquisition_entered=false;
     try{
         if(!signals.term)return error("Cancellation handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
         cd::legacy::CaptureJournal journal(journal_path.c_str(),cd::legacy::LiveCapture{o.protocol,o.source,o.plan,{}});
+        journal_created=true;
         cd::legacy::LiveResult result;
         {
             auto link=cd::legacy::serial_link(o.port,o.baud,current);
             cd::legacy::Elm elm(*link,o.protocol,true,current);
             elm.configure();
+            acquisition_entered=true;
             result=cd::legacy::acquire_live(elm,o.source,o.plan,cd::legacy::monotonic_ms,current,[](unsigned ms){
                 struct timespec delay{static_cast<time_t>(ms/1000),static_cast<long>((ms%1000)*1000000)};
                 nanosleep(&delay,nullptr);
@@ -1959,7 +1962,33 @@ static int legacy_live_cli(int argc,char** argv){
                 return error("Legacy live report persisted but summary stdout failed");
         }
         return completed?0:2;
-    }catch(const std::exception& e){return error(e.what());}
+    }catch(const std::exception& e){
+        if(o.compatibility&&journal_created&&!acquisition_entered&&historical->requested()){
+            try{
+                cd::network::history::HistoricalLive failure{};
+                failure.vin=o.plan.vin;failure.protocol=o.protocol;failure.source=o.source;
+                failure.raw_only=o.plan.raw_only;failure.cycles=o.plan.cycles;
+                failure.interval=o.plan.interval_ms;failure.budget=o.plan.budget_ms;
+                failure.pids.assign(o.plan.pids.begin(),o.plan.pids.end());
+                failure.stop=legacy_cancelled?"CANCELLED":"ADAPTER_CONFIGURATION_FAILED";
+                const auto report=cd::network::history::historical_live_startup_failure(failure,o.port);
+                const auto text=cd::json::serialize(report)+"\n";
+                const auto table=csv->requested()?cd::network::history::historical_live_csv(report,o.plan.vin):std::string{};
+                historical->persist(text);csv->persist(table);
+                using V=cd::json::Value;
+                const auto zero=V{cd::json::Integer{"0"}};
+                const auto summary=cd::json::serialize(V{V::Object{
+                    {"completed",V{false}},{"cycles",zero},{"observations",zero},{"stop_reason",V{failure.stop}},
+                    {"native_report",V{}},{"capture",V{}},{"journal",V{journal_path}},{"capture_terminal",V{false}},
+                    {"historical_report",V{std::string(o.historical)}},{"historical_completed",V{false}},
+                    {"csv",o.csv?V{std::string(o.csv)}:V{}}
+                }})+"\n";
+                if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)
+                    return error("Legacy startup report persisted but summary stdout failed");
+            }catch(const std::exception& failure){fprintf(stderr,"Legacy startup export unavailable: %s\n",failure.what());}
+        }
+        return error(e.what());
+    }
 }
 static int legacy_live_replay(const char* protocol,const char* source,const char* vin,
     const char* capture_path,const char* report_path,const char* proof_path){
