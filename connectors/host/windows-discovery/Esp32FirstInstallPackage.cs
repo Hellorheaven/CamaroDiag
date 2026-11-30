@@ -10,6 +10,10 @@ internal static class Esp32FirstInstallPackage
         var b=new byte[size];stream.ReadExactly(b);return b;
     }
     internal sealed class Package(Esp32FirstInstallPolicy.Permit permit,byte[] signature){
+        internal object Details()=>new{kind="first_install",board=Convert.ToHexString(permit.Board).ToLowerInvariant(),
+            version=permit.Version,revision=permit.Revision,flash_bytes=permit.FlashBytes,issued=permit.Issued,
+            expires=permit.Expires,component_bytes=permit.Segments.Select(s=>s.Data.Length).ToArray(),
+            signature_verified=false,usb_authenticated=false,write_authorized=false};
         internal Esp32FirstInstallPolicy.Verified Verify(RSA key,Esp32FirstInstallPolicy.Device device,long now,Func<bool> owner)=>
             Esp32FirstInstallPolicy.Verify(permit,signature,key,device,now,owner);
         internal ConnectorFirmwareUpdate.Identity Install(Esp32FirstInstallRom.IQualifiedRomLink link,RSA key,
