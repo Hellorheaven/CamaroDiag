@@ -9,7 +9,7 @@ import sys
 
 from .j1979_catalogue import read_catalogue, project, require, digest
 from .j1979_live_inspection import inspect, _unwrap, MAX_REPORT_BYTES
-from .j1979_freeze_catalogue import build_freeze_projection, read_freeze_catalogue
+from .j1979_freeze_catalogue import build_freeze_projection
 from .recovery_bundle import _regular, _json
 from .recovery_history import _compare_history_value
 
@@ -110,9 +110,6 @@ def projection_arguments(parser):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    inventory = commands.add_parser("inspect-catalogue")
-    common(inventory)
-    inventory.add_argument("--output", type=Path, required=True)
     projection = commands.add_parser("project-live")
     projection_arguments(projection)
     projection.add_argument("--output", type=Path, required=True)
@@ -125,9 +122,6 @@ def main(argv=None):
     local.add_argument("--projection", type=Path, required=True)
     native = commands.add_parser("project-native-live", help="Project original CL/1 capture")
     native_verify = commands.add_parser("verify-native-projection", help="Verify native CL/1 projection")
-    freeze_inventory = commands.add_parser("inspect-freeze-catalogue")
-    common(freeze_inventory)
-    freeze_inventory.add_argument("--output", type=Path, required=True)
     freeze = commands.add_parser("project-native-freeze")
     freeze_verify = commands.add_parser("verify-native-freeze-projection")
     freeze.add_argument("--output", type=Path, required=True)
@@ -141,18 +135,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         digest(args.reference_sha256)
-        if args.command in ("inspect-catalogue", "inspect-freeze-catalogue"):
-            reader = read_freeze_catalogue if args.command == "inspect-freeze-catalogue" else read_catalogue
-            catalogue, sha = reader(args.catalogue, args.reference, args.reference_sha256)
-            report = {"schema": ("camarodiag-j1979-freeze-catalogue-inspection-v1" if args.command == "inspect-freeze-catalogue" else "camarodiag-j1979-catalogue-inspection-v1"),
-                      "edition": catalogue.edition, "reference_name": catalogue.reference_name,
-                      "reference_sha256": catalogue.reference_sha256,
-                      "catalogue_sha256": sha, "definitions": catalogue.inventory(),
-                      "reference_authenticity_verified": False,
-                      "normative_compliance_verified": False,
-                      "permits_programming": False}
-            write_new(args.output, report)
-        elif args.command == "project-live":
+        if args.command == "project-live":
             write_new(args.output, build_projection(args))
         elif args.command == "project-native-live":
             write_new(args.output, build_native_projection(args))
