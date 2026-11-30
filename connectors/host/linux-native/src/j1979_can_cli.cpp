@@ -195,13 +195,20 @@ int j1979_can_cli(int argc, char **argv) {
     }
     // The historical CLI accepted an optional CSV without a journal path.
     // Give that export an original native journal, not a second acquisition.
-    std::string automatic_journal,automatic_projection,automatic_historical;
+    std::string automatic_journal,automatic_projection,automatic_native;
     if(o.compatibility){
         if(!o.journal){automatic_journal=std::string(o.output)+".scj";o.journal=automatic_journal.c_str();}
         if(!o.raw_only&&!o.projection){
             automatic_projection=std::string(o.output)+".values.json";o.projection=automatic_projection.c_str();
         }
-        if(!o.historical){automatic_historical=std::string(o.output)+".historical.json";o.historical=automatic_historical.c_str();}
+        // Preserve the original --output contract for historical callers.
+        // An explicitly separate historical destination selects the native
+        // report as --output instead, as in the modern CLI.
+        if(!o.historical){
+            o.historical=o.output;
+            automatic_native=std::string(o.output)+".native.json";
+            o.output=automatic_native.c_str();
+        }
         const std::array<const char*,5> paths{o.output,o.journal,o.projection,o.csv,o.historical};
         for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
             if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j])){
@@ -309,10 +316,11 @@ int j1979_can_cli(int argc, char **argv) {
                     {"numeric_projection",V{}},{"export_completed",V{!projection->requested()&&!csv->requested()}},
                     {"historical_report",V{}},{"historical_completed",V{false}}}};
             }
-            if(projection->requested()||csv->requested()){
+            if(projection->requested()||(!o.compatibility&&csv->requested())){
+                cd::liveexport::Destination none(nullptr);
                 const auto exported=cd::liveexport::publish_recorded(journal_fd.value,o.journal,
                     cd::network::history::LiveEvidenceKind::socket_journal,{},fd,o.output,result.report,
-                    {o.tx,o.rx},o.vin,0,*projection,*csv,o.raw_only);
+                    {o.tx,o.rx},o.vin,0,*projection,o.compatibility?none:*csv,o.raw_only);
                 complete=complete&&exported.complete;
                 if(completion){
                     auto fields=completion->object();
@@ -325,12 +333,14 @@ int j1979_can_cli(int argc, char **argv) {
             }
             if(historical->requested()){
                 const auto exported=cd::liveexport::publish_historical_socket(journal_fd.value,o.journal,
-                    fd,o.output,result.report,{o.tx,o.rx},o.vin,*historical);
+                    fd,o.output,result.report,{o.tx,o.rx},o.vin,*historical,o.compatibility?csv.get():nullptr);
                 complete=complete&&exported.complete;
                 if(completion){
                     auto fields=completion->object();
                     fields["historical_report"]=cd::json::Value{std::string(o.historical)};
                     fields["historical_completed"]=cd::json::Value{exported.complete};
+                    fields["csv"]=o.csv?cd::json::Value{std::string(o.csv)}:cd::json::Value{};
+                    if(!projection->requested())fields["export_completed"]=cd::json::Value{exported.complete};
                     completion=cd::json::Value{std::move(fields)};
                 }
             }
