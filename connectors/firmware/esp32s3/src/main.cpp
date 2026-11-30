@@ -1,6 +1,21 @@
 #include <Arduino.h>
 
-#ifdef CD_BINARY_DISCOVERY
+#if defined(CD_SECURE_USB_UPDATE)
+#include "firmware_update_native_runtime.h"
+
+// No guessed pin assignment. The board build must provide the dedicated
+// independent hardware interlock. Missing profile stays inert.
+#if defined(CD_UPDATE_ISOLATION_GPIO)
+static cd::firmware_update::NativeUpdateRuntime updater(
+    static_cast<gpio_num_t>(CD_UPDATE_ISOLATION_GPIO));
+void setup(){(void)updater.begin(millis());}
+void loop(){updater.poll(millis());delay(1);}
+#else
+void setup(){}
+void loop(){delay(100);}
+#endif
+
+#elif defined(CD_BINARY_DISCOVERY)
 #include "frame_receiver.h"
 #include "discovery_session.h"
 
