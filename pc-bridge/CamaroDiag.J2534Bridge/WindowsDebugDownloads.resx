@@ -26,4 +26,7 @@ Expires: {2}</value></data>
   <data name="RomInstructions" xml:space="preserve"><value>Manually enter ROM download mode. This test does not authenticate the board or prove blank flash.</value></data>
   <data name="RomError" xml:space="preserve"><value>Owner sign-in, native USB selection or ROM inspection failed.</value></data>
   <data name="RomResult" xml:space="preserve"><value>ESP32-S3 ROM: chip ID {0}, ECO {1}, security flags 0x{2:X}, flash encryption counter {3}. No flash authorized.</value></data>
+  <data name="PackageInspect" xml:space="preserve"><value>Inspect local firmware package</value></data>
+  <data name="PackageReviewed" xml:space="preserve"><value>Structure checked; signature unverified, no flash authorized.</value></data>
+  <data name="PackageInvalid" xml:space="preserve"><value>Invalid or unreadable firmware package.</value></data>
 </root>
