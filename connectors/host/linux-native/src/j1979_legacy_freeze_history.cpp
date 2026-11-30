@@ -104,8 +104,11 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
     const auto& raw=v.at("raw_response");
     if(!raw.null()){require(raw.string().size()<=32768,"Legacy freeze transcript size");total+=raw.string().size();}
     if(probe){
+        if(linux_serial)require(v.find("observed_protocol")!=nullptr,"Missing serial protocol probe declaration");
         require(frames_json.empty()&&selected.empty(),"Protocol probe includes application evidence");
-        const auto actual=raw.null()?std::nullopt:fixed_protocol(raw.string());
+        std::string probe_text=raw.null()?std::string{}:raw.string();
+        for(char& c:probe_text)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+        const auto actual=raw.null()?std::nullopt:fixed_protocol(probe_text);
         if(out.status=="PASSED"){
             require(actual==report.protocol,"Legacy freeze fixed protocol not verified");probe_verified=true;
         }
@@ -130,6 +133,7 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
     require(parsed.size()==frames_json.size(),"Freeze frame count differs from original transcript");
     for(std::size_t i=0;i<parsed.size();++i){
         const auto& f=parsed[i];const auto& v=frames_json[i];
+        json::fields(v,{"source","raw_hex","payload_hex"});
         require(source(v.at("source"))==f.source&&raw_bytes(v.at("raw_hex"),11)==f.raw&&
             raw_bytes(v.at("payload_hex"),7)==f.payload,"Legacy freeze frame differs from transcript");
         if(f.source==report.source)out.selected.push_back(f.payload);else others.insert(f.source);
@@ -224,9 +228,13 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
         const auto& observed=root.at("observed_protocol");
         if(!observed.null())require(bounded(observed,1,5)==static_cast<unsigned>(out.protocol)&&probe,"Missing matching freeze probe");
         out.protocol_verified=!observed.null();
-        std::set<unsigned> claimed;
-        for(const auto& v:root.at("other_response_sources").array())require(claimed.insert(source(v)).second,"Duplicate legacy freeze source");
-        require(claimed==others,"Other legacy freeze sources differ");
+        const auto& claimed=root.at("other_response_sources").array();
+        require(claimed.size()==others.size(),"Other legacy freeze source count differs");
+        auto it=others.begin();
+        for(const auto& v:claimed){
+            require(source(v)==*it,"Other legacy freeze source order or identity differs");
+            ++it;
+        }
     }
     out.execution_completed=out.result.completed&&problem.null()&&out.protocol_verified;
     require(root.at("execution_completed").boolean()==out.execution_completed,"Legacy freeze completion differs");
