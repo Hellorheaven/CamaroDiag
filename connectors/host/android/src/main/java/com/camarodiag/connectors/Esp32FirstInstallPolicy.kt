@@ -23,25 +23,22 @@ object Esp32FirstInstallPolicy {
 
     /** The only currently defined layout is ESP32-S3 Arduino factory OTA bootstrap.
      * A different layout must be added as a separately qualified profile. */
-    private fun layout(p: Permit) {
-        requireValid(p.board.size == 16 && nonzero(p.board) && p.nonce.size == 32 && nonzero(p.nonce) &&
-            p.revision >= 0 && p.flashBytes in setOf(4*1024*1024,8*1024*1024,MAX_FLASH) &&
-            p.version > 0 && p.issued > 0 && p.expires > p.issued &&
-            p.expires-p.issued <= MAX_TTL_SECONDS,"Invalid first-install permit")
+    internal fun imageLayout(flashBytes:Int,segments:List<Segment>) {
+        requireValid(flashBytes in setOf(4*1024*1024,8*1024*1024,MAX_FLASH),"Invalid flash capacity")
         val offsets = listOf(0,0x8000,0xe000,0x10000)
-        val limits = listOf(0x8000,0x1000,0x2000,p.flashBytes-0x10000)
-        requireValid(p.segments.size == 4,"Incomplete first-install image set")
-        p.segments.forEachIndexed { index, segment ->
+        val limits = listOf(0x8000,0x1000,0x2000,flashBytes-0x10000)
+        requireValid(segments.size == 4,"Incomplete first-install image set")
+        segments.forEachIndexed { index, segment ->
             requireValid(segment.address == offsets[index] && segment.data.size in 1..limits[index],
                 "Unexpected or overlapping image region")
         }
         for (index in listOf(0,3)) {
-            val image=p.segments[index].data
+            val image=segments[index].data
             requireValid(image.size >= 24 && image[0] == 0xe9.toByte() &&
                 (image[12].toInt() and 255) == CHIP_ID && image[13] == 0.toByte(),
                 "Image header does not target ESP32-S3")
         }
-        val table=p.segments[1].data
+        val table=segments[1].data
         requireValid(table.size>=32 && table[0]==0xaa.toByte() && table[1]==0x50.toByte(),
             "Invalid partition table header")
         // Locate the actual factory/OTA0 app partition; prevent the image
@@ -72,7 +69,7 @@ object Esp32FirstInstallPolicy {
             val end=address.toLong()+size
             val type=table[index+2].toInt() and 255
             val subtype=table[index+3].toInt() and 255
-            requireValid(address>=0x9000 && size>0 && end<=p.flashBytes &&
+            requireValid(address>=0x9000 && size>0 && end<=flashBytes &&
                 address%4096==0 && size%4096==0 && (type!=0 || address%65536==0),
                 "Partition outside flash or unaligned")
             requireValid(regions.none { (a,z)->address.toLong()<z && a<end },
@@ -88,8 +85,15 @@ object Esp32FirstInstallPolicy {
             }
             index+=32
         }
-        requireValid(appSize>0 && ((p.segments[3].data.size.toLong()+4095)/4096)*4096 <= appSize,
+        requireValid(appSize>0 && ((segments[3].data.size.toLong()+4095)/4096)*4096 <= appSize,
             "Application image exceeds initial partition")
+    }
+    private fun layout(p: Permit) {
+        requireValid(p.board.size == 16 && nonzero(p.board) && p.nonce.size == 32 && nonzero(p.nonce) &&
+            p.revision >= 0 && p.flashBytes in setOf(4*1024*1024,8*1024*1024,MAX_FLASH) &&
+            p.version > 0 && p.issued > 0 && p.expires > p.issued &&
+            p.expires-p.issued <= MAX_TTL_SECONDS,"Invalid first-install permit")
+        imageLayout(p.flashBytes,p.segments)
     }
     /** Domain plus fixed-width LE fields, sorted four segment entries.
      * Sign exact bytes, never JSON serialization or names from a downloaded archive. */
