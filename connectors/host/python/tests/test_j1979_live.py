@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from camarodiagconnectors.j1979_live import Plan,record,numeric_pid,csv_rows
+from camarodiagconnectors.j1979_live import Plan,record,numeric_pid,csv_rows,raw_sample
 from camarodiagconnectors import j1979_live_cli
 
 VIN="1G1FA1RXXR0123456"
@@ -34,6 +34,18 @@ class TestLive(unittest.TestCase):
         for values in ((5,5),(0x20,),(),(1,)):
             with self.assertRaises(ValueError):
                 self.plan(pids=values).validate()
+    def test_raw_envelope_is_not_numeric_definition(self):
+        request = bytes.fromhex("01F1")
+        self.assertEqual(raw_sample(request, bytes.fromhex("41F100"))["shape"], "RAW")
+        self.assertIsNone(raw_sample(request, bytes.fromhex("41F200")))
+        self.assertIsNone(raw_sample(request, bytes.fromhex("41F1")))
+        self.assertIsNone(raw_sample(request, bytes.fromhex("7F0178")))
+        self.assertEqual(raw_sample(request, bytes.fromhex("7F0112"))["shape"], "NEGATIVE")
+        self.assertIsNone(raw_sample(request, bytes.fromhex("41F1000000000000"), legacy=True))
+        Plan((0xF1,), "1G1YY22G965100001", raw_only=True).validate()
+        with self.assertRaises(ValueError):
+            Plan((0x20,), "1G1YY22G965100001", raw_only=True).validate()
+
     def test_separate_timestamps_and_numeric_summary(self):
         clock=Clock();sent=[];published=[]
         def exchange(req,timeout):
