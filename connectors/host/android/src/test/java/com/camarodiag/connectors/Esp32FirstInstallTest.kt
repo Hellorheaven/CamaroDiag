@@ -67,6 +67,17 @@ object Esp32FirstInstallTest {
         reject{Esp32FirstInstallPolicy.signingBytes(withTable(table+byteArrayOf(1)))}
         reject{Esp32FirstInstallPolicy.signingBytes(withTable(valid+checksum.copyOf().apply{this[31]=(this[31].toInt() xor 1).toByte()}))}
         reject{Esp32FirstInstallPolicy.signingBytes(withTable(valid+checksum+ByteArray(32)))}
+        // The full-flash digest includes all gaps and untouched sectors.
+        val expectedBytes=ByteArray(p.flashBytes){0xff.toByte()}
+        p.segments.forEach { it.data.copyInto(expectedBytes,it.address) }
+        fun digest(bytes:ByteArray)=java.security.MessageDigest.getInstance("MD5").digest(bytes)
+            .joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
+        val expectedDigest=Esp32FirstInstallRom.expectedFlashMd5(p.flashBytes,p.segments)
+        check(expectedDigest==digest(expectedBytes))
+        check(expectedDigest==Esp32FirstInstallRom.expectedFlashMd5(p.flashBytes,p.segments.reversed()))
+        expectedBytes[0x9000]=42
+        check(expectedDigest!=digest(expectedBytes))
+        reject{Esp32FirstInstallRom.expectedFlashMd5(16,listOf(Esp32FirstInstallPolicy.Segment(15,ByteArray(2))))}
         val device=Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true)
         val keys=KeyPairGenerator.getInstance("RSA").apply{initialize(2048)}.generateKeyPair()
         val canonical=Esp32FirstInstallPolicy.signingBytes(p)
