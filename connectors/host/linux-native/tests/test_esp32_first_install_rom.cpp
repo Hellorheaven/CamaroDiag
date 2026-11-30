@@ -9,7 +9,7 @@ struct Link:QualifiedRomLink{
     std::deque<std::uint8_t> rx;
     std::vector<std::uint32_t> offsets;
     std::uint32_t address{},count{},sequence{},block{};
-    bool closed{},rebooted{},corrupt{},current_flag=true,nonblank{},bad_reboot{};
+    bool closed{},rebooted{},corrupt{},current_flag=true,nonblank{},bad_reboot{},unexpected_gap{};
     unsigned writes{};
     Identity fresh{};
     explicit Link(const Permit& p):d{p.board,p.nonce,p.revision,p.flash_bytes,true,true},
@@ -56,6 +56,8 @@ struct Link:QualifiedRomLink{
                 std::copy_n(p+16,block,flash.begin()+address+block*sequence);++sequence;++writes;break;}
             case 0x13:{
                 assert(size==16);auto start=w::read32(p),n=w::read32(p+4);assert(std::uint64_t(start)+n<=flash.size());
+                if(unexpected_gap&&start==0&&n==d.flash_bytes&&offsets.size()==4)
+                    flash[0x9000]=0x42; // unrelated NVS region was unexpectedly modified
                 auto hash=detail::md5_digest({flash.data()+start,n});
                 if((nonblank&&offsets.empty())||(corrupt&&!offsets.empty()))hash[0]=hash[0]=='0'?'1':'0';
                 response.assign(hash.begin(),hash.end());break;}
@@ -100,5 +102,7 @@ int main(){
     Link replay(p);ledger=false;reject([&]{(void)run(replay);});assert(!replay.writes);ledger=true;
     Link corrupt(p);corrupt.corrupt=true;reject([&]{(void)run(corrupt);});
     assert(corrupt.closed&&!corrupt.rebooted&&corrupt.offsets.size()==1);
+    Link gap(p);gap.unexpected_gap=true;reject([&]{(void)run(gap);});
+    assert(gap.closed&&!gap.rebooted&&gap.offsets.size()==4);
     Link bad_boot(p);bad_boot.bad_reboot=true;reject([&]{(void)run(bad_boot);});assert(bad_boot.rebooted&&bad_boot.closed);
 }
