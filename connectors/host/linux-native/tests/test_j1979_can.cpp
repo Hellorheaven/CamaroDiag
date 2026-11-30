@@ -358,11 +358,23 @@ int main(void) {
     assert(strstr(text,"\"name\":\"engine-rpm\""));
     assert(strstr(text,"\"number\":1726"));
     fclose(output);j1979_can_result_free(&r);
-    s = stub{}; s.current=true; s.force_final_vin_mismatch=true;
+    // An identity change on the final VIN must not leave any previously
+    // observed physical measurement attributed to the old ECU identity.
+    s = stub{}; s.current=true;
+    s.force_final_vin_mismatch=true;s.force_measurement=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(!r.completed && !strcmp(r.stop_reason,"VIN_CHANGED"));
     assert(!strcmp(r.final_vin_match,"MISMATCH"));
-    assert(s.count==11);j1979_can_result_free(&r);
+    assert(s.count==12);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"response_hex\":\"410C1AF8\""));
+    const char *late_mismatch_rpm=strstr(text,"\"name\":\"engine-rpm\"");
+    assert(late_mismatch_rpm && strstr(late_mismatch_rpm,"\"number\":null"));
+    assert(strstr(text,"\"identity_rechecked\":false"));
+    fclose(output);j1979_can_result_free(&r);
     s = stub{}; s.current=true; s.force_partial_mode06=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(!r.completed && !strcmp(r.stop_reason,"INVENTORY_INCOMPLETE"));
