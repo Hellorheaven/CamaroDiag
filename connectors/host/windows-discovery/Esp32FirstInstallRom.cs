@@ -81,6 +81,22 @@ internal static class Esp32FirstInstallRom
         while(size>0){int n=Math.Min(size,bytes.Length);hash.AppendData(bytes,0,n);size-=n;}
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
     }
+    internal static string ExpectedFlashMd5(int size,IReadOnlyList<Esp32FirstInstallPolicy.Segment> segments){
+        using var hash=IncrementalHash.CreateHash(HashAlgorithmName.MD5);
+        var blank=new byte[4096];Array.Fill(blank,(byte)0xff);
+        int at=0;
+        void Gap(int until){
+            Require(until>=at&&until<=size,"Invalid flash verification region");
+            while(at<until){int n=Math.Min(until-at,blank.Length);hash.AppendData(blank,0,n);at+=n;}
+        }
+        foreach(var s in segments.OrderBy(s=>s.Address)){
+            Gap(s.Address);
+            Require(s.Data.Length>0&&s.Data.Length<=size-at,"Invalid flash verification segment");
+            hash.AppendData(s.Data);at+=s.Data.Length;
+        }
+        Gap(size);
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
     internal static ConnectorFirmwareUpdate.Identity Install(IQualifiedRomLink link,Esp32FirstInstallPolicy.Permit permit,
         byte[] signature,RSA publisher,Func<long> now,Func<bool> owner,Func<byte[],bool> consumeNonce,
         Func<bool> confirm,Action<int,int>? progress=null){
@@ -99,6 +115,8 @@ internal static class Esp32FirstInstallRom
                 protocol.Segment(segment,n=>{done+=n;progress?.Invoke(done,total);});
                 Require(protocol.Md5(segment.Address,segment.Data.Length)==Md5(segment.Data),"ROM readback mismatch");
             }
+            Require(protocol.Md5(0,d.FlashBytes)==ExpectedFlashMd5(d.FlashBytes,segments),
+                "Unexpected bytes outside signed firmware regions; recovery required");
             protocol.Finish();Check();var fresh=link.RebootAndVerify(60000);
             Require(fresh.Board.AsSpan().SequenceEqual(d.Board)&&fresh.Version==permit.Version&&
                 CryptographicOperations.FixedTimeEquals(fresh.Digest,digest),"First-install post-reboot identity mismatch");
