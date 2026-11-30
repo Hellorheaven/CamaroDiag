@@ -27,6 +27,7 @@ object Esp32FirstInstallTest {
     }
     @JvmStatic fun main(args:Array<String>){
         ledgerTest()
+        firmwareAuthenticationTest()
         val security=ByteArray(32).apply{this[0]=1;this[1]=0x14;this[2]=24;this[20]=9;this[24]=3}
         val wire=Esp32S3RomProbe.slip(security)
         val decoder=Esp32S3RomProbe.Decoder()
@@ -111,4 +112,98 @@ object Esp32FirstInstallTest {
         reject{verify()}
         println("Kotlin ROM probe and first-install authorization fixtures passed")
     }
+}
+
+/** Independent simulated peer for the authenticated USB host, never a real board. */
+private fun firmwareAuthenticationTest(){
+    val credential=ByteArray(32){0x42}
+    val board=ByteArray(16){0x19}
+    fun mac(key:ByteArray,b:ByteArray)=javax.crypto.Mac.getInstance("HmacSHA256").apply{
+        init(javax.crypto.spec.SecretKeySpec(key,"HmacSHA256"))
+    }.doFinal(b)
+    fun tag(key:ByteArray,domain:Char,t:ByteArray)=mac(key,
+        "CDA1MAC".toByteArray(Charsets.US_ASCII)+byteArrayOf(domain.code.toByte())+t)
+    fun prefix(kind:Int)=byteArrayOf(0x43,0x44,0x41,kind.toByte())
+    class Peer:Esp32S3RomProbe.UsbRomLink{
+        val queue=java.util.ArrayDeque<Int>()
+        var closed=false
+        var badChallenge=false
+        var badAck=false
+        var replay=false
+        var stage=0
+        var sent=0
+        var transcript=ByteArray(0)
+        var session=ByteArray(0)
+        fun enqueue(bytes:ByteArray){bytes.forEach{queue.addLast(it.toInt() and 255)}}
+        override fun write(bytes:ByteArray,timeoutMs:Int){
+            check(!closed&&timeoutMs>0)
+            when(stage){
+                0->{
+                    check(bytes.size==36&&bytes.copyOfRange(0,4).contentEquals(prefix(1)))
+                    val host=bytes.copyOfRange(4,36)
+                    val id=ByteBuffer.allocate(57).order(ByteOrder.LITTLE_ENDIAN)
+                        .put(board).putInt(1).put(ByteArray(32){0x33}).putInt(4096).put(1.toByte()).array()
+                    val nonce=ByteArray(32){0x7a}
+                    transcript=host+id+nonce
+                    val proof=tag(credential,'D',transcript)
+                    if(badChallenge)proof[0]=(proof[0].toInt() xor 1).toByte()
+                    enqueue(prefix(2)+id+nonce+proof);stage=1
+                }
+                1->{
+                    check(bytes.contentEquals(prefix(3)+tag(credential,'H',transcript)))
+                    session=tag(credential,'K',transcript)
+                    enqueue(prefix(4)+tag(session,'R',transcript));stage=2
+                }
+                else->{
+                    val header=ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                    val length=header.getShort(10).toInt() and 0xffff
+                    check(bytes.size==12+length+32&&header.getInt(6)==sent+1&&bytes[4]==1.toByte())
+                    check(mac(session,bytes.copyOfRange(0,12+length)).contentEquals(bytes.copyOfRange(12+length,bytes.size)))
+                    val request=ByteBuffer.wrap(bytes,12,length).slice().order(ByteOrder.LITTLE_ENDIAN)
+                    val op=request.get(4).toInt() and 255
+                    val id=request.getInt(6)
+                    val ack=ConnectorFirmwareUpdate.frame(op,id,ByteArray(12))
+                    ack[4]=(op or 128).toByte()
+                    val crc=java.util.zip.CRC32().apply{update(ack,0,ack.size-4)}.value.toInt()
+                    ByteBuffer.wrap(ack).order(ByteOrder.LITTLE_ENDIAN).putInt(ack.size-4,crc)
+                    sent++
+                    val response=ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+                        .put(prefix(5)).put(2.toByte()).put(0.toByte()).putInt(if(replay)1 else sent)
+                        .putShort(ack.size.toShort()).array()+ack
+                    val proof=mac(session,response)
+                    if(badAck)proof[0]=(proof[0].toInt() xor 1).toByte()
+                    enqueue(response+proof)
+                }
+            }
+        }
+        override fun readByte(timeoutMs:Int):Int=if(queue.isEmpty())-1 else queue.removeFirst()
+        override fun close(){closed=true}
+    }
+    fun reject(peer:Peer,action:()->Unit){
+        var denied=false
+        try{action()}catch(_:IOException){denied=true}
+        check(denied&&peer.closed)
+    }
+    val peer=Peer()
+    var current=true
+    val session=Esp32FirmwareUsbAuth.authenticate(peer,credential,board,{current})
+    check(session.admission().identity.board.contentEquals(board))
+    session.admission().identity.board.fill(0)
+    check(session.admission().identity.board.contentEquals(board))
+    val request=ConnectorFirmwareUpdate.frame(3,1,ByteArray(0))
+    check(ConnectorFirmwareUpdate.ack(session.exchange(request,1000),3,1).result==0)
+    peer.replay=true
+    reject(peer){session.exchange(ConnectorFirmwareUpdate.frame(3,2,ByteArray(0)),1000)}
+    val wrong=Peer()
+    reject(wrong){Esp32FirmwareUsbAuth.authenticate(wrong,credential,ByteArray(16){1},{true})}
+    val corrupt=Peer().apply{badChallenge=true}
+    reject(corrupt){Esp32FirmwareUsbAuth.authenticate(corrupt,credential,board,{true})}
+    val bad=Peer()
+    val channel=Esp32FirmwareUsbAuth.authenticate(bad,credential,board,{true})
+    bad.badAck=true
+    reject(bad){channel.exchange(request,1000)}
+    val revoked=Peer()
+    val revokedChannel=Esp32FirmwareUsbAuth.authenticate(revoked,credential,board,{current})
+    current=false
+    reject(revoked){revokedChannel.exchange(request,1000)}
 }
