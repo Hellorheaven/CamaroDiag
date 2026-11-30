@@ -151,7 +151,10 @@ Un VIN initial invalide interrompt immédiatement les échanges ; un VIN final
 différent empêche la réussite du scan. L'export marque `declared_vin: null`,
 `vin_match: NOT_REQUESTED` et `physical_vehicle_verified: false` : ce n'est ni
 une attribution physique de l'ECU, ni une recette réelle, ni une autorisation
-d'écriture. Les projections nécessitant un VIN déclaré restent non vérifiées.
+d'écriture. Les mesures numériques interprétées et les échelles physiques des
+moniteurs Mode 06 restent `null` lorsqu'aucun VIN déclaré n'a été recontrôlé.
+Les octets CAN, les compteurs et les valeurs encodées restent disponibles en
+preuve brute, sans attribution certifiée à un ECU.
 `--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
 les campagnes avec `--journal` continuent d'exiger `--vin`.
 

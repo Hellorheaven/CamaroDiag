@@ -297,6 +297,39 @@ int main(void) {
     assert(strstr(text,"\"vehicle_info\":{\"info_type\":13"));
     assert(strstr(text,"ECU-CAMARO-ENG1"));
     fclose(output);j1979_can_result_free(&r);
+    // Discovery without a reference VIN is raw evidence. Even a complete
+    // scan must not attribute an interpreted RPM value or an ECU context.
+    s = stub{}; s.current=true; s.force_measurement=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && !strcmp(r.vin_match,"NOT_REQUESTED"));
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"request_hex\":\"010C\""));
+    assert(strstr(text,"\"response_hex\":\"410C1AF8\""));
+    const char *rpm_discovery=strstr(text,"\"name\":\"engine-rpm\"");
+    assert(rpm_discovery && strstr(rpm_discovery,"\"number\":null"));
+    assert(strstr(text,"\"identity_rechecked\":false"));
+    fclose(output);j1979_can_result_free(&r);
+
+    // Mode 06 monitor records preserve encoded values but no interpreted
+    // physical scaling until the declared VIN has been checked twice.
+    s = stub{}; s.current=true; s.force_monitor=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    const char *monitor_discovery=strstr(text,"\"monitor_records\":[{\"record_index\":0");
+    assert(monitor_discovery && strstr(monitor_discovery,"\"unit_scaling_id\":7"));
+    assert(strstr(monitor_discovery,"\"scaled\":null"));
+    assert(!strstr(monitor_discovery,"\"numeric_relation\":\"WITHIN\""));
+    fclose(output);j1979_can_result_free(&r);
+
     s = stub{}; s.current=true; s.force_measurement=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(r.completed);

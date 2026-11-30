@@ -447,6 +447,11 @@ static bool hex(FILE *f, const uint8_t *data, size_t n) {
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     const j1979_can_result *r,const char *interface_name,const char *transport) {
     if (!f || !p || !r || !interface_name || !transport || !r->steps) return false;
+    /* A completed raw scan does not verify attribution to a declared VIN.
+     * Keep all wire bytes, but withhold interpreted engineering quantities
+     * until the VIN is checked both initially and at the end of the run. */
+    const bool identity=r->vin_valid && r->final_vin_valid &&
+        !strcmp(r->vin_match,"MATCH") && !strcmp(r->final_vin_match,"MATCH");
     if (fprintf(f, "{\"schema\":\"camarodiag-functional-j1979-can-linux-c-v1\","
       "\"protocol\":\"SAE-J1979\",\"transport\":") < 0 || !quoted(f,transport) ||
         fprintf(f,","
@@ -514,7 +519,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                           m.context_required?"true":"false",
                           m.upper_trim_unverified?"true":"false")<0)
                 return false;
-            if (m.interpreted) {
+            if (m.interpreted && identity) {
                 if (fprintf(f,"%.12g",m.number)<0) return false;
             } else if (fputs("null",f)==EOF) return false;
             if (fputc('}',f)==EOF) return false;
@@ -540,7 +545,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                               monitor.scaling_id,monitor.encoded_value,
                               monitor.encoded_minimum,monitor.encoded_maximum)<0)
                     return false;
-                if (monitor.scaled) {
+                if (monitor.scaled && identity) {
                     if (fputs("{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\","
                               "\"unit\":",f)==EOF ||
                         !quoted(f,monitor.unit) ||
@@ -625,8 +630,6 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         observations.push_back({{step.request,step.request_size},{step.response,step.response_size},
             !strcmp(step.status,"RAW") || !strcmp(step.status,"PASSED"),true});
     }
-    const bool identity=r->vin_valid && r->final_vin_valid &&
-        !strcmp(r->vin_match,"MATCH") && !strcmp(r->final_vin_match,"MATCH");
     if (!cd::j1979::write_context_json(f,observations,identity) ||
         !cd::j1979::write_projections(f,observations,identity)) return false;
     return fputs("}\n",f)!=EOF;
