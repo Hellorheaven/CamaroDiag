@@ -4297,8 +4297,13 @@ static int verify_legacy_compat_cli(int argc,char** argv,bool freeze=false,bool 
             cd::legacy::history::inspect_historical_freeze(root,vin),original.digest):
             cd::legacy::history::historical_scan_report(cd::legacy::history::inspect_historical_scan(root,vin),original.digest);
         if(!load_regular(path,maximum,&again)||!same_input(&original,&again))return error("Legacy report changed");
+        // A consistent incomplete freeze campaign is useful negative evidence,
+        // not a successful Mode 02 result. Preserve the Python CLI contract.
+        const bool stable=(!freeze&&!can_freeze)||cd::json::parse_report(proof,maximum).at("all_frames_stable").boolean();
         if(!atomic_create(output,proof.data(),proof.size()))return error("Legacy proof destination unavailable");
-        return 0;
+        if(fwrite(proof.data(),1,proof.size(),stdout)!=proof.size()||fflush(stdout)!=0)
+            return error("Legacy proof persisted but stdout failed");
+        return stable?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 static int verify_network_compat_cli(int argc,char** argv){
