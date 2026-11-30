@@ -5,24 +5,58 @@ on:
     branches: [chore/unified-ci]
     paths:
       - '.github/android-release-preflight-request.txt'
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+    paths:
+      - '.github/android-release-preflight-request.txt'
 permissions:
   contents: read
 concurrency:
-  group: android-intermediate-release-preflight
+  group: android-intermediate-release-preflight-${{ github.event.pull_request.head.sha || github.sha }}
   cancel-in-progress: true
 jobs:
-  android-preflight:
+  checkpoint:
+    if: github.event_name == 'push' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
     runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if git diff --name-only HEAD^ HEAD | grep -Fxq '.github/android-release-preflight-request.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
+  android-preflight:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VALIDATED_SHA: ${{ needs.checkpoint.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
           persist-credentials: false
       - name: Verify explicit APK-only request and exact checkout
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$VALIDATED_SHA"
           grep -Fx 'scope: android-apk-only' .github/android-release-preflight-request.txt
           grep -Ex 'release: v2\.0\.(47|48)' .github/android-release-preflight-request.txt
           grep -Fx 'protocol-closure: pending' .github/android-release-preflight-request.txt
@@ -65,7 +99,7 @@ jobs:
       - name: Retain validated Android Debug APK for the active PR
         uses: actions/upload-artifact@v7
         with:
-          name: CamaroDiag-debug-pr-117-${{ github.sha }}
+          name: CamaroDiag-debug-pr-117-${{ needs.checkpoint.outputs.sha }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
@@ -73,7 +107,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: android-preflight-${{ github.sha }}
+          name: android-preflight-${{ needs.checkpoint.outputs.sha }}
           path: |
             **/build/reports/tests/testDebugUnitTest/**
             **/build/test-results/testDebugUnitTest/**
