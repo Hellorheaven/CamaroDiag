@@ -5020,69 +5020,47 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Exclusive owner firmware update. The private trust record is independent
-     * of the picked package; the live CDA challenge never leaves this operation
-     * except for its explicit operator export to the offline signing station. */
+    /** USB-only maintenance: no firmware key, account or publisher challenge.
+     * Keep the diagnostic connection disconnected throughout the transfer. */
     internal suspend fun updateConnectorFirmware(
-        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,boardHex:String,
-        awaitPackage:suspend (com.camarodiag.connectors.ConnectorFirmwareTransaction.Challenge)->Uri?,
-        confirmTransfer:suspend ()->Boolean,confirmActivation:suspend ()->Boolean,
-        awaitReconnected:suspend (Int)->com.camarodiag.connectors.AndroidFirmwareUsbSelection?,
-        progress:(Int,Int)->Unit
-    ):com.camarodiag.connectors.ConnectorFirmwareUpdate.Identity {
+        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,
+        imageUri:Uri,checksumUri:Uri,progress:(Int,Int)->Unit
+    ){
         check(_adapter.value.tier==AdapterTier.DISCONNECTED&&!_isBusy.value&&!_isObdScanning.value&&
             !_calibrationWorkspace.value.isJ2534BridgeConnected&&
             functionalTestJob?.isCompleted!=false&&nativeFunctionalCleanup?.isCompleted!=false&&
             connectionAttemptJob?.isCompleted!=false&&enhancedUdsJob?.isCompleted!=false&&
             canMonitorJob?.isCompleted!=false&&canRequestJob?.isCompleted!=false&&
             detachedCanMonitorJob?.isCompleted!=false&&detachedCanRequestJob?.isCompleted!=false)
-        val owner=authenticatedAccountUid?:error("Owner account required")
-        val account=accountSessionGeneration
         val connection=nextConnectionGeneration()
         val app=getApplication<Application>()
         val manager=app.getSystemService(android.hardware.usb.UsbManager::class.java)?:error("USB unavailable")
-        fun current()=isCurrentAccountGeneration(account)&&connection==connectionAttemptGeneration&&
-            currentLicenseLevel==LicenseLevel.OWNER&&
-            FirebaseAuth.getInstance().currentUser?.let{it.uid==owner&&it.isEmailVerified}==true&&
+        fun current()=connection==connectionAttemptGeneration&&
             _adapter.value.tier==AdapterTier.DISCONNECTED&&!_calibrationWorkspace.value.isJ2534BridgeConnected
         beginBusyOperation()
         try{
-            check(checkFirmwareOwnerEligibility(owner)&&current())
-            return withContext(Dispatchers.IO){
+            withContext(Dispatchers.IO){
                 val operation=currentCoroutineContext()
                 fun admitted()=operation.isActive&&current()
-                fun <T> operator(action:suspend ()->T):T =
-                    kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
-                        check(admitted())
-                        action().also{check(admitted())}
-                    }
-                AndroidFirmwareTrustStore.forOwner(app,owner).load(boardHex).use{trust->
-                    com.camarodiag.connectors.AndroidFirmwareUpdateOperation.open(manager,selection,trust.credential,
-                        trust.board,trust.publisher,trust.pin,::admitted){timeout->
-                        operator{
-                            kotlinx.coroutines.withTimeout(timeout.toLong()){
-                                awaitReconnected(timeout)?:throw java.io.IOException("USB restart cancelled")
-                            }
-                        }
-                    }.use{update->
-                        val uri=operator{
-                            kotlinx.coroutines.withTimeout(300_000L){awaitPackage(update.challenge())}
-                        }?:throw java.io.IOException("Firmware package cancelled")
-                        check(uri.scheme=="content"&&admitted())
-                        val input=app.contentResolver.openInputStream(uri)?:throw java.io.IOException("Package unavailable")
-                        update.install(object:java.io.FilterInputStream(input){
-                            override fun read():Int{operation.ensureActive();check(admitted());return super.read()}
-                            override fun read(b:ByteArray,off:Int,len:Int):Int{
-                                operation.ensureActive();check(admitted());return super.read(b,off,len)
-                            }
-                        },confirmTransfer={
-                            operator{checkFirmwareOwnerEligibility(owner)&&confirmTransfer()&&checkFirmwareOwnerEligibility(owner)}
-                        },confirmActivation={
-                            operator{checkFirmwareOwnerEligibility(owner)&&confirmActivation()&&checkFirmwareOwnerEligibility(owner)}
-                        },progress={done,total->operator{progress(done,total)}})
-                    }
+                fun read(uri:Uri,maximum:Int):ByteArray{
+                    check(uri.scheme=="content"&&admitted())
+                    val stream=app.contentResolver.openInputStream(uri)?:throw java.io.IOException("File unavailable")
+                    return com.camarodiag.connectors.Esp32FirmwareIntegrity.readBounded(stream,maximum)
                 }
-            }.also{check(checkFirmwareOwnerEligibility(owner)&&current())}
+                val filename=app.contentResolver.query(imageUri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0)else null}
+                    ?:throw java.io.IOException("Firmware filename unavailable")
+                check(filename.endsWith(".bin",ignoreCase=true))
+                val image=read(imageUri,com.camarodiag.connectors.Esp32FirmwareIntegrity.MAX_IMAGE_BYTES)
+                val expected=com.camarodiag.connectors.Esp32FirmwareIntegrity.checksum(
+                    read(checksumUri,4096).toString(Charsets.US_ASCII),filename)
+                com.camarodiag.connectors.AndroidFirmwareIntegrityUsb.update(manager,selection,image,expected,
+                    ::admitted,{admitted()},progress={done,total->
+                        kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
+                            check(admitted());progress(done,total)
+                        }
+                    })
+            }
         }finally{endBusyOperation()}
     }
 
