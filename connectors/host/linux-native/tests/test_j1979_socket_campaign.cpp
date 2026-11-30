@@ -41,6 +41,7 @@ struct Fake{
     unsigned calls{},vin_calls{},clock_calls{},stall_at{},stall_ms{};
     bool revoked{},timeout_speed{},bad_final{},oversize{},fail_persistence{},continuation{};
     int fd{-1};
+    unsigned channel_fixture{},sample_count{};
 };
 std::uint64_t clock(void* p){auto& f=*static_cast<Fake*>(p);if(++f.clock_calls==f.stall_at)f.time+=f.stall_ms;return f.time;}
 bool current(void* p){return !static_cast<Fake*>(p)->revoked;}
@@ -57,6 +58,23 @@ int exchange(void* context,const uint8_t* q,std::size_t n,uint8_t* r,std::size_t
         out.insert(out.end(),identity.begin(),identity.end());
     }else if(n==1)out={static_cast<uint8_t>(q[0]+0x40),0};
     else if(n==3&&q[0]==2&&q[1]==2)out={0x42,2,0,0,0};
+    else if(f.channel_fixture&&q[0]==1){
+        const auto pid=q[1];
+        if(f.channel_fixture<=2){
+            if(pid==0)out={0x41,0,4,0,0,static_cast<uint8_t>(f.channel_fixture==1?8:0)};
+            else if(pid==0x1d){assert(f.channel_fixture==1);out={0x41,0x1d,0x30};}
+            else if(pid==6)out=++f.sample_count==1?Data{0x41,6,0x80,0x90}:Data{0x41,6,0x90};
+            else assert(false);
+        }else{
+            if(pid==0||pid==0x20||pid==0x40)out={0x41,pid,0,0,0,1};
+            else if(pid==0x60)out={0x41,pid,2,0,0,0};
+            else if(pid==0x67){
+                ++f.sample_count;
+                out=f.channel_fixture==4?Data{0x41,pid,0,0xff,0xff}:
+                    f.sample_count==1?Data{0x41,pid,3,90,40}:Data{0x41,pid,1,100,40};
+            }else assert(false);
+        }
+    }
     else if(q[1]==0)out={static_cast<uint8_t>(q[0]+0x40),0,0,static_cast<uint8_t>(q[0]==1?0x18:0),0,static_cast<uint8_t>(f.continuation&&q[0]==1?1:0)};
     else if(q[0]==1&&q[1]==0x20&&f.continuation)out={0x41,0x20,0,0,0,0};
     else if(q[0]==1&&q[1]==12){
@@ -230,6 +248,35 @@ int main(int argc,char** argv){
         out.close();return out?0:2;
     }
     if(argc!=1)return 2;
+    // Real native scheduler callbacks, independent SCJ replay, and the
+    // historical application export must agree on each signal, including
+    // a missing bank, an absent second coolant sensor and an empty mask.
+    for(unsigned fixture=1;fixture<=4;++fixture){
+        File file;auto scope=plan(true);scope.pids={static_cast<uint8_t>(fixture<=2?6:0x67)};
+        scope.interval_ms=100;scope.selected_inventory_only=true;
+        Fake transport{};transport.channel_fixture=fixture;
+        Writer w(file.fd,scope);const auto result=record(scope,link(transport),w);finish(w,result);
+        assert(result.completed&&transport.sample_count==2);
+        const auto bytes=file.read();const auto history=historical_socket_live(bytes,{0x7e0,0x7e8},vin);
+        const auto& channels=history.at("multi_signal_summary").array();
+        assert(history.at("summary").array()[0].at("mean").null());
+        assert(history.at("completed").boolean()==(fixture!=4));
+        const auto csv=historical_live_csv(history);
+        if(fixture==4){
+            assert(channels.empty()&&history.at("stop_reason").string()=="NO_VERIFIED_MEASUREMENT");
+            assert(history.at("observations").array().size()==2);
+            assert(csv.find("RAW,,,0167,416700FFFF,")!=std::string::npos);
+        }else{
+            assert(channels.size()==(fixture==2?1:2));
+            assert(channels[0].at("mean").finite_number()==(fixture<=2?6.25:55.0));
+            if(fixture!=2){
+                assert(channels[1].at("mean").finite_number()==(fixture==1?12.5:0.0));
+                assert(channels[1].at("missing").unsigned_integer()==1);
+            }else assert(history.at("observations").array()[0].at("detail").string()=="UPPER_BANK_UNVERIFIED");
+            assert(std::count(csv.begin(),csv.end(),'\n')==(fixture==2?3:4));
+        }
+        assert(file.read()==bytes);
+    }
     // The policy is part of the journal header and changes the exact
     // expected request sequence. Old headers continue to require all pages.
     for(bool selected:{false,true}){
