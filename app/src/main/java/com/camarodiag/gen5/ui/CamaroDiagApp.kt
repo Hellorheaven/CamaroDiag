@@ -2076,11 +2076,13 @@ fun CanSnifferScreen(
             searchText = frameSearch
         )
     }
-    val visibleFrames = if (filterInputValid) {
-        report?.frames.orEmpty().filterCanTrace(traceFilter)
-            .filter { CanConsoleDisplayFilter.visibleTrace(it, selectedObservedCanId) }
-            .asReversed()
-    } else emptyList()
+    val visibleFrames = remember(report, traceFilter, filterInputValid, selectedObservedCanId) {
+        if (filterInputValid) {
+            report?.frames.orEmpty().filterCanTrace(traceFilter)
+                .filter { CanConsoleDisplayFilter.visibleTrace(it, selectedObservedCanId) }
+                .asReversed()
+        } else emptyList()
+    }
     LazyColumn(state = captureListState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
@@ -2227,9 +2229,10 @@ fun CanSnifferScreen(
                     if (state.isSendingRequest) {
                         Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
                     }
-                    state.message?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = TextMuted, fontSize = 11.sp)
-                    }
+                    // The current capture status is already displayed above the transmit panel.
+                    // state.message?.takeIf { it.isNotBlank() }?.let {
+                    //     Text(it, color = TextMuted, fontSize = 11.sp)
+                    // }
                 }
             }
         }
@@ -2241,19 +2244,20 @@ fun CanSnifferScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(stringResource(R.string.can_console_history), color = CamaroAmber, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.can_console_history), modifier = Modifier.weight(1f),
+                            color = CamaroAmber, fontWeight = FontWeight.Bold)
                         TextButton(
                             onClick = onExport,
                             enabled = canExportAvailable
                         ) {
-                            Text(stringResource(R.string.can_sniffer_export_raw), color = CamaroBlue)
+                            Text(stringResource(R.string.can_sniffer_export_raw))
                         }
                         TextButton(
                             onClick = onClearHistory,
                             enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
                                 (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank())
                         ) {
-                            Text(stringResource(R.string.can_console_clear), color = CamaroBlue)
+                            Text(stringResource(R.string.can_console_clear))
                         }
                     }
                     Box {
@@ -2383,8 +2387,16 @@ fun CanSnifferScreen(
         } else {
             item {
                 Text(stringResource(R.string.can_sniffer_frame_count, report.frames.size), color = CamaroAmber, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } }) {
-                    Text(stringResource(R.string.can_capture_back_controls))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } },
+                        modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_capture_back_controls))
+                    }
+                    if (state.isCapturing) OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_sniffer_stop))
+                    } else OutlinedButton(onClick = onExport, enabled = canExportAvailable, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_sniffer_export_raw))
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -2456,6 +2468,9 @@ fun CanSnifferScreen(
                     color = TextMuted,
                     fontSize = 11.sp
                 )
+            }
+            if (visibleFrames.isEmpty() && filterInputValid) item {
+                Text(stringResource(R.string.can_capture_no_matching_frames), color = TextMuted)
             }
             items(visibleFrames, key = { it.lineNumber }) { frame ->
                 val expanded = expandedFrameLine == frame.lineNumber
