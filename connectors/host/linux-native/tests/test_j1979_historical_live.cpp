@@ -187,6 +187,66 @@ std::string channel_report(bool trim,bool layout=true){
         ",\"name\":null,\"unit\":null,\"minimum\":null,\"maximum\":null,\"mean\":null,\"last_verified_value\":null,"
         "\"last_verified_elapsed_ms\":null}],\"multi_signal_summary\":["+summaries+"]}";
 }
+void historical_catalogue_exact_projection(){
+    namespace cat=cd::catalogue;
+    const std::string pin(64,'a'),cat_sha(64,'b');
+    const auto catalogue=cat::parse_catalogue(
+        "{\"schema\":\"camarodiag-j1979-pid-catalogue-v1\",\"edition\":\"synthetic test\","
+        "\"reference_name\":\"synthetic fixture\",\"reference_sha256\":"+quote(pin)+
+        R"(,"definitions":[{"pid":241,"payload_bytes":3,"protocols":["CAN","LEGACY"],"reference":"fixture section 1","signals":[
+        {"name":"signed sample","unit":"fixture unit","bits":{"offset":8,"width":16,"order":"LE_BYTES"},
+        "signed":true,"scale":[1,3],"offset":[1,2],"reference":"fixture section 1.1",
+        "presence":{"bits":{"offset":0,"width":8,"order":"MSB0"},"mask":128,"equals":128},
+        "unavailable":[65535],"range":[[-100,1],[100,1]]},
+        {"name":"state","unit":"state","bits":{"offset":6,"width":2,"order":"MSB0"},
+        "signed":false,"scale":[1,1],"offset":[0,1],"reference":"fixture section 1.2",
+        "enumeration":[{"raw":1,"label":"fixture state"}]}]}]})",
+        cat::Mode::live,pin);
+    auto raw=report(true,false);
+    auto root=cd::json::parse_report(raw).object();
+    const auto number=[](unsigned n){return Value{cd::json::Integer{std::to_string(n)}};};
+    using Array=Value::Array;
+    const Array pids{number(241),number(242)};
+    root["selected_pids"]=Value{pids};root["advertised_pids"]=Value{pids};
+    root["requested_cycles"]=number(4);root["completed_cycles"]=number(4);root["duration_ms"]=number(312);
+    Array admission{cd::json::parse_report(row("INITIAL_VIN","0902",identity(),0))};
+    for(unsigned base=0;base<=224;base+=32){
+        const auto page=hex(Data{static_cast<std::uint8_t>(base)});
+        admission.push_back(cd::json::parse_report(row("INVENTORY","01"+page,
+            "41"+page+(base==224?"0000C000":"00000001"),1+base/32)));
+    }
+    admission.push_back(cd::json::parse_report(row("FINAL_VIN","0902",identity(),311)));
+    root["admission"]=Value{std::move(admission)};
+    constexpr std::array<std::string_view,4> replies{"41F181FEFF","41F1010000","41F180FFFF","41F18000"};
+    Array samples,summary;
+    for(unsigned i=0;i<4;++i){
+        samples.push_back(cd::json::parse_report(row("SAMPLE","01F1",replies[i],9+100*i,i+1,241,true)));
+        samples.push_back(cd::json::parse_report(row("SAMPLE","01F2","41F200",10+100*i,i+1,242,true)));
+    }
+    root["observations"]=Value{std::move(samples)};
+    for(unsigned pid:{241u,242u}){
+        auto r=cd::json::parse_report(stats(pid,true)).object();
+        r["attempted"]=number(4);r["status_counts"]=Value{Value::Object{{"RAW",number(4)}}};
+        summary.emplace_back(std::move(r));
+    }
+    root["summary"]=Value{std::move(summary)};
+    raw=cd::json::serialize(Value{root});
+    const auto data=cat::Bytes{reinterpret_cast<const std::uint8_t*>(raw.data()),raw.size()};
+    const auto archived=cat::project_historical_report(data,vin,0,0,0,0,catalogue,
+        cd::socketcampaign::sha256(raw),cat_sha,true);
+    const auto result=cd::json::parse(cat::historical_projection_report(catalogue,archived,true));
+    const auto& rows=result.at("rows").array();
+    assert(rows.size()==8);
+    assert(rows[0].at("signals").array()[0].at("value").at("numerator").string()=="-1");
+    assert(rows[0].at("signals").array()[0].at("value").at("denominator").string()=="6");
+    assert(rows[0].at("signals").array()[1].at("enumeration").string()=="fixture state");
+    assert(rows[2].at("signals").array()[0].at("status").string()=="NOT_PRESENT");
+    assert(rows[4].at("signals").array()[0].at("status").string()=="UNAVAILABLE");
+    assert(rows[6].at("projection_status").string()=="DOCUMENTED_WIDTH_MISMATCH");
+    assert(result.at("counts").at("PROJECTED").unsigned_integer()==3);
+    assert(result.at("counts").at("NO_DOCUMENTED_DEFINITION").unsigned_integer()==4);
+    assert(result.at("counts").at("DOCUMENTED_WIDTH_MISMATCH").unsigned_integer()==1);
+}
 void catalogue_projection(){
     namespace cat=cd::catalogue;
     const std::string pin(64,'a'),cat_sha(64,'b');
@@ -304,6 +364,7 @@ int main(int argc,char** argv){
     }
     if(argc!=1)return 2;
     catalogue_projection();
+    historical_catalogue_exact_projection();
     const auto trim=channel_report(true),trim_missing=channel_report(true,false),coolant=channel_report(false);
     const auto checked_trim=inspect_historical_live(cd::json::parse_report(trim));
     const auto checked_missing=inspect_historical_live(cd::json::parse_report(trim_missing));
