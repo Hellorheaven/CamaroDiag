@@ -973,3 +973,14 @@ Vérification hors ligne du rapport CU/5 Linux et du journal CM/1. Le code 7 sig
 ### Linux Debug distribution
 
 `camarodiag-native --check-debug-updates cli|desktop` starts Google sign-in using the existing desktop OAuth/Firebase configuration (CAMARODIAG_GOOGLE_DESKTOP_CLIENT_ID, CAMARODIAG_FIREBASE_WEB_API_KEY, CAMARODIAG_FIREBASE_PROJECT_ID and, if required, CAMARODIAG_GOOGLE_DESKTOP_CLIENT_SECRET). It verifies the Firebase-signed owner claim locally and retrieves only the active PR's matching architecture, distribution and product artifact on GitHub. `--open-debug-update cli|desktop RUN_ID ARTIFACT_ID` reauthenticates and revalidates the selected artifact before opening its GitHub download page. The desktop About screen uses these same commands. Tokens are not stored on disk; GitHub retains its own access rules. No Firebase storage or download service is used. Supported Debug package matrix: Debian/Raspberry Pi OS 13 (amd64, arm64, armhf) and Ubuntu 24.04 amd64; no compatibility claim for unbuilt combinations.
+
+### Historical legacy discovery and selected-source scan comparison
+
+The former Python offline entry points now use the native bridge:
+
+```sh
+camarodiag-native verify-legacy-discovery --report discovery.json --output discovery-proof.json
+camarodiag-native compare-legacy-discovery-scan --discovery discovery.json --scan scan.json --output comparison.json
+```
+
+Both commands read original evidence only and reserve an exclusive output. They replay the five historical transports, including ELM/Android framing and J2534 records without a link checksum. They report the selected source's bitmap change without treating a prior discovery as current authorization. The JSON proof is also printed on stdout after durable publication. Native LSR/1 capture binding remains available separately with explicit scope.
