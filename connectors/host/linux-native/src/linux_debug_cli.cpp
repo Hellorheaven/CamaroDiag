@@ -26,14 +26,18 @@ int cli(int argc,char** argv){
         const auto run=open?number(argv[3]):0,id=open?number(argv[4]):0;
         verify_owner_interactively();
         const std::string api="https://api.github.com/repos/Hellorheaven/CamaroDiag";
-        const auto p=select_pull(json::parse_report(https_get(api+"/pulls?state=open&per_page=100")));
+        const auto pulls=json::parse_report(https_get(api+"/pulls?state=open&per_page=100"));
+        const auto p=select_pull(pulls);
+        if(pulls.array().size()>=100)throw std::runtime_error("Active pull request catalogue incomplete");
         std::optional<Artifact> best;
-        if(p)for(unsigned page=1;page<=4;++page){
+        bool complete=!p;
+        if(p)for(unsigned page=1;page<=10;++page){
             const auto doc=json::parse_report(https_get(api+"/actions/artifacts?per_page=100&page="+std::to_string(page)));
             const auto& rows=doc.at("artifacts");const auto candidate=select_artifact(rows,*p,product,arch,distro,now());
             if(candidate&&(!best||candidate->created>best->created||(candidate->created==best->created&&candidate->id>best->id)))best=candidate;
-            if(rows.array().size()<100)break;
+            if(rows.array().size()<100){complete=true;break;}
         }
+        if(!best&&!complete)throw std::runtime_error("Debug catalogue scan incomplete; availability unknown");
         if(!best){if(open)throw std::runtime_error("Debug artifact unavailable");std::puts("{\"status\":\"empty\"}");return 0;}
         const auto& a=*best;
         if(open){if(a.id!=id||a.run!=run)throw std::runtime_error("Debug artifact changed; refresh before download");open_browser(a.url());std::puts("{\"status\":\"opened\"}");return 0;}
