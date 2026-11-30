@@ -19,7 +19,6 @@ from .j1979_legacy_inspection import inspect_file as inspect_legacy_file
 from .j1979_mutation_inspection import inspect_files as inspect_legacy_mutation
 from .j1979_can_mutation_inspection import inspect_files as inspect_can_mutation
 from .j1979_legacy_discovery_inspection import inspect_file as inspect_legacy_discovery, bind_files as bind_legacy_scan
-from .j1979_capture_inspection import verify_files as verify_j1979_capture
 from .j1979_freeze_inspection import inspect_file as inspect_freeze
 from .j1979_legacy_freeze_inspection import inspect_file as inspect_legacy_freeze
 from .j1979_freeze_native_inspection import verify_files as verify_native_freeze
@@ -169,11 +168,6 @@ def _parser() -> argparse.ArgumentParser:
     native_freeze.add_argument("--vin")
     native_freeze.add_argument("--output", type=Path, required=True)
 
-    capture = commands.add_parser("verify-j1979-capture", help="Recheck CJ/1 binary against exported host JSON")
-    capture.add_argument("--capture", type=Path, required=True)
-    capture.add_argument("--report", type=Path, required=True)
-    capture.add_argument("--vin")
-    capture.add_argument("--output", type=Path, required=True)
 
     plan = commands.add_parser("plan", help="Dry-run changes; no device programming")
     plan.add_argument("--target", required=True)
@@ -307,12 +301,6 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
         return write_report(args.output, verify_native_freeze(
             args.capture, args.report, expected_vin=args.vin))
 
-    if args.action == "verify-j1979-capture":
-        if args.output.resolve() in (args.capture.resolve(), args.report.resolve()):
-            raise ValueError("Inspection output must differ from the original evidence")
-        return write_report(args.output, verify_j1979_capture(
-            args.capture, args.report, expected_vin=args.vin))
-
     original = args.input.read_bytes()
     geometry = Geometry(args.target, Technology(args.technology), len(original), args.page_size,
                         args.erase_size, tuple(args.protected))
@@ -350,7 +338,7 @@ def main() -> None:
         raise SystemExit(7)
     if result.get("schema") in ("camarodiag-j1979-freeze-inspection-v1", "camarodiag-j1979-legacy-freeze-inspection-v1") and not result["all_frames_stable"]:
         raise SystemExit(2)
-    if result.get("schema") in ("camarodiag-j1979-capture-inspection-v1", "camarodiag-j1979-native-freeze-inspection-v1") and not result["verified"]:
+    if result.get("schema") == "camarodiag-j1979-native-freeze-inspection-v1" and not result["verified"]:
         raise SystemExit(2)
     if result.get("schema") in (
         "camaradiag-offline-recovery-bundle-v1",

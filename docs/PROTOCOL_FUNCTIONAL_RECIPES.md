@@ -242,7 +242,7 @@ Android : sélectionner la variante SAE J1979 legacy effectivement connectée da
 Conserver le fichier binaire CJ/1 et le JSON individuel exporté par Android, Windows ou l'hôte Python. Sur un ordinateur hors véhicule :
 
 ```sh
-camarodiagconnectors-offline verify-j1979-capture \
+camarodiag-native verify-j1979-capture \
   --capture capture.cj --report campaign.json --vin 1G1FA1RXXR0123456 \
   --output inspection.json
 ```
