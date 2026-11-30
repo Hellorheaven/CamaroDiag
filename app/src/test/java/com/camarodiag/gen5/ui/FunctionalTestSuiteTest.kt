@@ -65,6 +65,33 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.NOT_TESTED,outcome(noInitial,"protocol:transport"))
     }
 
+    @Test fun runAllRetainsGenericChecksAndDoesNotPassMutatingModes() {
+        val vin = "2G1FF3D30C9000001"
+        val generic = FunctionalTestPlanner.initial(modules, "USB", true)
+        val state = FunctionalTestState(
+            checks = generic + FunctionalTestPlanner.j1979Checks(),
+            context = FunctionalTestContext(vin, "USB adapter", "USB", 1))
+        val report = com.camarodiag.gen5.data.obd.ObdScanReport(
+            supportedPids = emptySet(), liveData = emptyList(), confirmedDtcs = emptyList(),
+            pendingDtcs = emptyList(), permanentDtcs = emptyList(), vin = vin,
+            calibrationIds = emptyList(), calibrationVerificationNumbers = emptyList(),
+            ecuNames = emptyList(), readiness = null, freezeFrame = emptyMap(), monitorTestRaw = null,
+            adapterInfo = emptyMap(), respondingEcuAddresses = listOf("7E8"),
+            rawLog = listOf("> 0100 -> 410000000000"), physicalCanResponder = "7E8",
+            pidInventoryComplete = true, verifiedDtcModes = setOf(3))
+        val result = FunctionalTestPlanner.j1979Results(state, report)
+        assertTrue(generic.all { before -> result.checks.any { it.key == before.key } })
+        assertEquals(result.checks.size, result.checks.map { it.key }.distinct().size)
+        assertEquals(FunctionalTestOutcome.PASSED,
+            result.checks.single { it.key == "protocol:pids" }.outcome)
+        for (key in listOf("protocol:04", "protocol:08")) {
+            assertEquals(FunctionalTestOutcome.NOT_TESTED,
+                result.checks.single { it.key == key }.outcome)
+        }
+        assertEquals(vin, result.context?.observedVin)
+        assertEquals(report.rawLog, result.rawObdExchanges)
+    }
+
     @Test fun emptyMonitorInventoryIsNotAMonitorResult() {
         val evidence = FunctionalTestPlanner::monitorEvidence
         assertEquals(true to false, evidence("DISCOVERED_MIDS=0"))
