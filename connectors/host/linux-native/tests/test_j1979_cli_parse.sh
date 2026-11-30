@@ -13,6 +13,7 @@ can_history_fixture_writer="${7:-./test-j1979-can-history}"
 legacy_mutation_fixture_writer="${8:-./test-j1979-legacy-mutation-history}"
 historical_live_fixture_writer="${9:-./test-j1979-historical-live}"
 cl1_catalogue_fixture_writer="${10:-./test-j1979-cl1}"
+socket_live_fixture_writer="${11:-./test-j1979-socket-campaign}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -805,3 +806,41 @@ test ! -e "$tmp/historical-csv-tampered.csv"
 cmp "$tmp/historical-csv-numeric.csv" "$tmp/historical-csv-numeric-original.csv"
 cmp "$tmp/historical-csv-numeric.json" "$tmp/historical-csv-numeric.original"
 echo "Historical live CSV archive regression checks passed"
+
+# Historical application JSON and CSV are reconstructed from a sealed SCJ,
+# not a second acquisition or a user-supplied engineering summary.
+for variant in numeric raw timeout prefix wrong-vin; do
+    "$socket_live_fixture_writer" --write-historical-live-fixture "$variant" "$tmp/socket-history-$variant.scj"
+    cp "$tmp/socket-history-$variant.scj" "$tmp/socket-history-$variant.original"
+    if test "$variant" = prefix || test "$variant" = wrong-vin; then
+        catalogue_inventory_reject export-live-report --capture "$tmp/socket-history-$variant.scj" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$tmp/socket-history-$variant.json"
+        test ! -e "$tmp/socket-history-$variant.json"
+    else
+        "$binary" export-live-report --capture "$tmp/socket-history-$variant.scj" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$tmp/socket-history-$variant.json"
+        "$binary" verify-live-report --capture "$tmp/socket-history-$variant.scj" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --report "$tmp/socket-history-$variant.json" --output "$tmp/socket-history-$variant-proof.json"
+        grep -q '"consistent":true' "$tmp/socket-history-$variant-proof.json"
+        grep -q '"schema":"camarodiag-j1979-live-v1"' "$tmp/socket-history-$variant.json"
+        grep -q '"physical_vehicle_verified":false' "$tmp/socket-history-$variant.json"
+        "$binary" export-live-csv --report "$tmp/socket-history-$variant.json" --vin 1G1FA1RXXR0123456 --output "$tmp/socket-history-$variant.csv"
+        case "$variant" in
+            numeric) grep -q 'PASSED,1726.0,rpm,010C,410C1AF8,' "$tmp/socket-history-$variant.csv" ;;
+            raw) grep -q 'RAW,,,010C,410C1AF8,RAW_UNINTERPRETED' "$tmp/socket-history-$variant.csv" ;;
+            timeout)
+                grep -q '"completed":false' "$tmp/socket-history-$variant.json"
+                grep -q '"stop_reason":"INCOMPLETE_SAMPLES"' "$tmp/socket-history-$variant.json"
+                grep -q 'TIMEOUT,,,010D,,' "$tmp/socket-history-$variant.csv"
+                ;;
+        esac
+    fi
+    cmp "$tmp/socket-history-$variant.scj" "$tmp/socket-history-$variant.original"
+done
+catalogue_inventory_reject export-live-report --capture "$tmp/socket-history-numeric.scj" --tx 7E1 --rx 7E9 --vin 1G1FA1RXXR0123456 --output "$tmp/socket-wrong-pair.json"
+test ! -e "$tmp/socket-wrong-pair.json"
+catalogue_inventory_reject export-live-report --capture "$tmp/socket-history-numeric.scj" --tx 7E0 --rx 7E8 --vin 2G1FA1RXXR0123456 --output "$tmp/socket-wrong-pair.json"
+test ! -e "$tmp/socket-wrong-pair.json"
+catalogue_inventory_reject export-live-report --capture "$tmp/socket-history-numeric.scj" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$tmp/socket-history-numeric.scj"
+sed 's/"native_capture_replayed":true/"native_capture_replayed":false/' "$tmp/socket-history-numeric.json" > "$tmp/socket-history-forged.json"
+catalogue_inventory_reject verify-live-report --capture "$tmp/socket-history-numeric.scj" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --report "$tmp/socket-history-forged.json" --output "$tmp/socket-history-forged-proof.json"
+grep -q '"consistent":false' "$tmp/socket-history-forged-proof.json"
+cmp "$tmp/socket-history-numeric.scj" "$tmp/socket-history-numeric.original"
+echo "Historical SocketCAN application report export and binding regressions passed"
