@@ -7,6 +7,7 @@
 #include <array>
 #include <algorithm>
 #include <cassert>
+#include <fstream>
 #include <stdexcept>
 
 namespace {
@@ -77,9 +78,9 @@ std::string report(bool raw=false,bool adapter=false){
 void replace(std::string& s,std::string_view from,std::string_view to){
     const auto p=s.find(from);assert(p!=std::string::npos);s.replace(p,from.size(),to);
 }
-std::string legacy_report(){
+std::string legacy_report(bool raw_only=true){
     using cd::legacy::Protocol;
-    auto source=report(true,false);
+    auto source=report(raw_only,false);
     replace(source,"camarodiag-j1979-live-v1","camarodiag-j1979-legacy-live-v1");
     replace(source,"\"tx_can_id\":\"7E0\",\"rx_can_id\":\"7E8\",",
         "\"expected_protocol\":2,\"selected_response_source\":\"10\",\"physically_addressed\":false,");
@@ -186,7 +187,13 @@ void rejected(std::string s,std::string_view from,std::string_view to){
     assert(bad);
 }
 }
-int main(){
+int main(int argc,char** argv){
+    if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures"){
+        std::ofstream first(argv[2],std::ios::binary),second(argv[3],std::ios::binary);
+        first<<report();second<<report()<<"\n";
+        first.close();second.close();return first&&second?0:2;
+    }
+    if(argc!=1)return 2;
     catalogue_projection();
     const auto source=report();
     auto r=inspect_historical_live(cd::json::parse_report(source),std::string(vin));
@@ -213,6 +220,54 @@ int main(){
     auto windows=source;replace(windows,"\"selected_pids\":[5,12]","\"selected_pids\":\"BQw=\"");
     assert(inspect_historical_live(cd::json::parse_report(windows)).completed);
     rejected(windows,"\"BQw=\"","\"BQx=\"");
+    // Historical envelopes may be direct or wrapped; aliases cannot coexist.
+    assert(inspect_historical_live(cd::json::parse_report("{\"live\":"+source+"}")).completed);
+    const auto rejects_value=[](const Value& v){
+        bool failed=false;try{(void)inspect_historical_live(v);}catch(const std::exception&){failed=true;}assert(failed);
+    };
+    rejects_value(cd::json::parse_report("{\"live\":"+source+",\"liveReport\":"+source+"}"));
+    rejected(source,"\"raw_only\":false","\"raw_only\":false,\"rawOnly\":false");
+    rejected(source,"\"response_hex\":\"410564\"","\"response_hex\":\"410564\",\"responseHex\":\"410564\"");
+    rejected(source,"\"completed\":true","\"completed\":true,\"physical_vehicle_verified\":true");
+    auto removed=cd::json::parse_report(source).object();
+    auto admission=removed.at("admission").array();admission.pop_back();
+    removed["admission"]=Value{std::move(admission)};rejects_value(Value{removed});
+    removed=cd::json::parse_report(source).object();
+    auto observations=removed.at("observations").array();
+    std::reverse(observations.begin(),observations.end());removed["observations"]=Value{std::move(observations)};
+    rejects_value(Value{removed});
+    for(bool raw_only:{false,true}){
+        const auto legacy=legacy_report(raw_only);
+        const auto checked=inspect_historical_live(cd::json::parse_report(legacy),std::string(vin));
+        assert(checked.completed&&checked.raw_only==raw_only);
+        auto root=cd::json::parse_report(legacy).object();
+        auto exchanges=root.at("transport_exchanges").array();
+        for(std::string_view command:{"0100","0900","0901","0902"}){
+            for(std::string_view status:{"FAILED","NEGATIVE"}){
+                auto changed=exchanges;
+                auto it=std::find_if(changed.begin(),changed.end(),[&](const Value& v){return v.at("request_hex").string()==command;});
+                assert(it!=changed.end());
+                auto item=it->object();item["status"]=Value{std::string(status)};*it=Value{std::move(item)};
+                auto altered=root;altered["transport_exchanges"]=Value{std::move(changed)};rejects_value(Value{altered});
+            }
+        }
+        const auto probe=std::find_if(exchanges.begin(),exchanges.end(),[](const Value& v){return v.at("request_hex").string()=="ATDPN";});
+        assert(probe!=exchanges.end());
+        auto item=probe->object();item["raw_response"]=Value{std::string("atdpn\r2>")};
+        *probe=Value{item};root["transport_exchanges"]=Value{exchanges};
+        assert(inspect_historical_live(Value{root}).completed);
+        for(std::string_view bad:{"3>","A2>","2\r3>"}){
+            item["raw_response"]=Value{std::string(bad)};*probe=Value{item};
+            root["transport_exchanges"]=Value{exchanges};rejects_value(Value{root});
+        }
+        root=cd::json::parse_report(legacy).object();exchanges=root.at("transport_exchanges").array();
+        const auto sample=std::find_if(exchanges.begin(),exchanges.end(),[](const Value& v){return v.at("request_hex").string()=="0105";});
+        assert(sample!=exchanges.end());item=sample->object();
+        for(const Value& bad:{Value{},Value{std::string("NO DATA")},Value{std::string(32769,'A')}}){
+            item["raw_response"]=bad;*sample=Value{item};
+            root["transport_exchanges"]=Value{exchanges};rejects_value(Value{root});
+        }
+    }
     auto raw=report(true,true);
     auto replay=inspect_historical_live(cd::json::parse_report(raw));
     assert(replay.completed&&replay.raw_only&&replay.adapter_replayed);
@@ -240,4 +295,25 @@ int main(){
     const std::array subset{r,second};
     const auto shared=cd::network::history::compare_historical_live(subset,digests);
     assert(shared.at("shared_pids").array().size()==1&&shared.at("shared_pids").array()[0].unsigned_integer()==5);
+    // Comparison must keep a channel absent from one report as null, not zero.
+    auto first=r,last=r;
+    using Object=Value::Object;using Array=Value::Array;
+    const auto signal=[](std::string_view name,double mean){
+        return Value{Object{{"pid",Value{cd::json::Integer{"5"}}},{"name",Value{std::string(name)}},
+            {"unit",Value{std::string("degC")}},{"mean",Value{cd::json::Decimal{std::to_string(mean)}}}}};
+    };
+    auto first_fields=first.proof.object(),last_fields=last.proof.object();
+    first_fields["multi_signal_summary"]=Value{Array{signal("sensor-a",60),signal("sensor-b",65)}};
+    last_fields["multi_signal_summary"]=Value{Array{signal("sensor-a",60)}};
+    first.proof=Value{std::move(first_fields)};last.proof=Value{std::move(last_fields)};
+    last.completed=false;
+    const std::array partial_recordings{first,last};
+    const auto channels=cd::network::history::compare_historical_live(partial_recordings,digests).at("channel_comparison").array();
+    assert(channels.size()==2&&channels[0].at("mean_range").finite_number()==0);
+    assert(channels[0].at("all_recordings_have_channel").boolean());
+    assert(!channels[0].at("all_recordings_complete").boolean());
+    assert(!channels[1].at("all_recordings_have_channel").boolean());
+    assert(channels[1].at("recordings").array()[1].null()&&channels[1].at("mean_range").null());
+    assert(channels[1].at("recordings_with_channel").unsigned_integer()==1);
+
 }
