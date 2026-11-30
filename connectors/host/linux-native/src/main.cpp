@@ -2377,8 +2377,11 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
     if(argc<required)return error("Invalid catalogue projection arguments");
     const std::string_view kind=argv[2];
     const bool historical_can=kind=="historical-can",historical_legacy=kind=="historical-legacy";
-    const bool historical=historical_can||historical_legacy||historical_v1;
-    if((kind=="historical-v1")!=historical_v1||(local_v1&&!historical_v1)||(csv&&historical_v1))
+    const bool archive_binary=historical_v1&&(kind=="cl1"||kind=="cf1");
+    const bool archive_report=historical_v1&&kind=="historical-v1";
+    const bool historical=historical_can||historical_legacy||archive_report;
+    if((historical_v1&&!archive_report&&!archive_binary)||(!historical_v1&&kind=="historical-v1")||
+        (local_v1&&!archive_report)||(csv&&historical_v1))
         return error("Invalid archived catalogue projection format");
     const bool legacy=kind=="llr1"||kind=="lj1"||historical_legacy,scj=kind=="scj1",ecp=kind=="ecp1";
     const bool application=kind=="report"||historical,can=scj||ecp||kind=="report"||historical_can;
@@ -2419,11 +2422,12 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
         const cd::catalogue::Bytes raw{capture.bytes.get(),capture.length};
         const auto projected=historical?cd::catalogue::project_historical_report(raw,vin,tx,rx,protocol,source,parsed,capture.digest,catalogue.digest,historical_v1):
             (scj||ecp||application)?cd::catalogue::project_can_recording(raw,vin,tx,rx,profile,parsed,capture.digest,catalogue.digest,application):
-            kind=="cf1"?cd::catalogue::project_cf1(raw,vin,parsed,capture.digest,catalogue.digest):
+            kind=="cf1"?cd::catalogue::project_cf1(raw,vin,parsed,capture.digest,catalogue.digest,archive_binary):
             kind=="lj1"?cd::catalogue::project_lj1(raw,vin,protocol,source,parsed,capture.digest,catalogue.digest):
             legacy?cd::catalogue::project_llr1(raw,vin,protocol,source,parsed,capture.digest,catalogue.digest):
-            cd::catalogue::project_cl1(raw,vin,parsed,capture.digest,catalogue.digest);
-        const auto canonical=historical_v1?cd::catalogue::historical_projection_report(parsed,projected,local_v1):
+            cd::catalogue::project_cl1(raw,vin,parsed,capture.digest,catalogue.digest,archive_binary);
+        const auto canonical=archive_binary?cd::catalogue::historical_binary_projection_report(parsed,projected):
+            archive_report?cd::catalogue::historical_projection_report(parsed,projected,local_v1):
             csv?cd::catalogue::projection_csv(parsed,projected):cd::catalogue::report(parsed,projected);
         if(verify){
             const auto projection_limit=csv?cd::catalogue::max_catalogue_csv:cd::catalogue::max_projection;
@@ -2452,9 +2456,11 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
             if(historical_v1){
                 const auto result=cd::json::serialize(Value{Value::Object{
                     {"verified",Value{true}},{"independent_source_replay_performed",Value{true}},
-                    {"projection_schema",text(local_v1?"camarodiag-j1979-catalogue-local-projection-v1":
-                        "camarodiag-j1979-catalogue-projection-v1")},
-                    {"projection_sha256",text(stored.digest)},{"source_report_sha256",text(capture.digest)},
+                    {"projection_schema",text(archive_binary?(kind=="cf1"?
+                        "camarodiag-j1979-native-freeze-catalogue-projection-v1":"camarodiag-j1979-native-catalogue-projection-v1"):
+                        local_v1?"camarodiag-j1979-catalogue-local-projection-v1":"camarodiag-j1979-catalogue-projection-v1")},
+                    {"projection_sha256",text(stored.digest)},
+                    {archive_binary?"source_capture_sha256":"source_report_sha256",text(capture.digest)},
                     {"catalogue_sha256",text(catalogue.digest)},{"normative_compliance_verified",Value{false}},
                     {"physical_vehicle_verified",Value{false}}
                 }})+"\n";
@@ -2497,7 +2503,7 @@ static int catalogue_projection_cli(int argc,char** argv,bool verify,bool csv=fa
 // The historical v1 command line did not request a second independent CAN
 // pair or legacy source. Reuse its original report scope and keep the old
 // output schema distinct from the explicit-scope native evidence commands.
-static int historical_catalogue_options(int argc,char** argv,bool verify,bool local){
+static int historical_catalogue_options(int argc,char** argv,bool verify,bool local,const char* binary_kind=nullptr){
     const char* catalogue=nullptr;const char* reference=nullptr;const char* pin=nullptr;
     const char* report=nullptr;const char* vin=nullptr;const char* output=nullptr;
     for(int i=2;i<argc;){
@@ -2509,7 +2515,7 @@ static int historical_catalogue_options(int argc,char** argv,bool verify,bool lo
         if(key=="--catalogue")slot=&catalogue;
         else if(key=="--reference")slot=&reference;
         else if(key=="--reference-sha256")slot=&pin;
-        else if(key=="--report")slot=&report;
+        else if(key==(binary_kind?"--capture":"--report"))slot=&report;
         else if(key=="--vin")slot=&vin;
         else if(key==(verify?"--projection":"--output"))slot=&output;
         if(!slot||*slot)return error("Unknown or duplicate historical catalogue option");
@@ -2517,7 +2523,7 @@ static int historical_catalogue_options(int argc,char** argv,bool verify,bool lo
     }
     if(!catalogue||!reference||!pin||!report||!vin||!output)
         return error("Historical catalogue projection requires catalogue, reference, pin, report, VIN and destination");
-    const char* args[]{argv[0],argv[1],"historical-v1",catalogue,reference,pin,report,vin,output};
+    const char* args[]{argv[0],argv[1],binary_kind?binary_kind:"historical-v1",catalogue,reference,pin,report,vin,output};
     char* forwarded[9]{};
     for(std::size_t i=0;i<9;++i)forwarded[i]=const_cast<char*>(args[i]);
     return catalogue_projection_cli(9,forwarded,verify,false,true,local);
@@ -3601,6 +3607,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-catalogue live|freeze CATALOGUE REFERENCE SHA256 OUTPUT\n"
         "  camarodiag-native inspect-catalogue|inspect-freeze-catalogue --catalogue FILE --reference FILE --reference-sha256 SHA256 --output JSON\n"
         "  camarodiag-native project-live --catalogue FILE --reference FILE --reference-sha256 SHA256 --report FILE --vin VIN --output JSON\n"
+        "  camarodiag-native project-native-live|project-native-freeze --catalogue FILE --reference FILE --reference-sha256 SHA256 --capture FILE --vin VIN --output JSON\n"
+        "  camarodiag-native verify-native-projection|verify-native-freeze-projection --catalogue FILE --reference FILE --reference-sha256 SHA256 --capture FILE --vin VIN --projection JSON\n"
         "  camarodiag-native verify-projection|verify-local-projection --catalogue FILE --reference FILE --reference-sha256 SHA256 --report FILE --vin VIN --projection JSON\n"
         "    Historical v1 catalogue reports; archived declared scope, no physical vehicle authentication.\n"
         "  camarodiag-native --project-j1979-catalogue cl1|cf1|llr1|lj1|scj1|ecp1|report|historical-can|historical-legacy CATALOGUE REFERENCE SHA256 CAPTURE VIN OUTPUT [PROTOCOL SOURCE | TX RX [PROFILE]]\n"
@@ -4625,7 +4633,16 @@ int main(int argc, char **argv) {
         !strcmp(argv[1],"verify-cl1-live-projection")||!strcmp(argv[1],"project-cl1-scalar")||
         !strcmp(argv[1],"export-cl1-scalar-csv")||!strcmp(argv[1],"verify-cl1-scalar")||!strcmp(argv[1],"verify-cl1-scalar-csv")))
         return cl1_numeric_cli(argc,argv,argv[1]);
-    if(argc>=2&&!strcmp(argv[1],"project-native-live"))return project_native_live_cli(argc,argv,false);
+    if(argc>=2&&!strcmp(argv[1],"project-native-live")){
+        // Preserve the established native --report command. Named catalogue
+        // arguments select the archived binary projection contract.
+        for(int i=2;i<argc;++i)if(std::string_view(argv[i])=="--catalogue"||std::string_view(argv[i])=="--capture")
+            return historical_catalogue_options(argc,argv,false,false,"cl1");
+        return project_native_live_cli(argc,argv,false);
+    }
+    if(argc>=2&&!strcmp(argv[1],"verify-native-projection"))return historical_catalogue_options(argc,argv,true,false,"cl1");
+    if(argc>=2&&!strcmp(argv[1],"project-native-freeze"))return historical_catalogue_options(argc,argv,false,false,"cf1");
+    if(argc>=2&&!strcmp(argv[1],"verify-native-freeze-projection"))return historical_catalogue_options(argc,argv,true,false,"cf1");
     if(argc>=2&&!strcmp(argv[1],"export-native-live-csv"))return project_native_live_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-csv"))return legacy_live_csv_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-csv"))return legacy_live_csv_cli(argc,argv,false,true);
