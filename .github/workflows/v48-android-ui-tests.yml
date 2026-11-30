@@ -7,9 +7,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: v48-android-ui-tests
-  cancel-in-progress: true
 jobs:
   checkpoint:
     if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
@@ -39,6 +36,9 @@ jobs:
   android-ui:
     needs: checkpoint
     if: needs.checkpoint.outputs.requested == 'true'
+    concurrency:
+      group: v48-android-ui-tests-${{ needs.checkpoint.outputs.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
