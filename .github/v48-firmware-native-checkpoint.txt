@@ -1,2 +1,2 @@
-V48 targeted native validation: fix C# CS0121 and compile updated native USB operation compositions. Retain physical test deferral; no release publication.
-Code baseline: 729669186c489deb2c164001dd92fbc716d3678e
+V48: validate physical native transport and actual Windows WinForms owner update integration, including live Firebase eligibility. No physical flash or publication.
+Code baseline: b6fe5b5300dbd39d981a53989f4c84657ed8dc57
