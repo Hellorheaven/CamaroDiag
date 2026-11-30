@@ -1,1 +1,2 @@
-V48: validate consolidated screen and APK correction lot, including owner-bound firmware package inspection and Release revalidation before system installer. Exact V48 versionCode 65. No release publication.
+V48: compile Android application with qualified native USB first-install adapter and existing targeted UI regressions. No physical flash or APK release publication.
+Code baseline: 264e8adeaed541f8c8c91501fee2edd7093f9a91
