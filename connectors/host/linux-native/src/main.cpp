@@ -4,6 +4,7 @@
 #include "linux_release_catalog.hpp"
 #include "linux_debug_catalog.hpp"
 #include "firmware_rom_cli.hpp"
+#include "firmware_package_cli.hpp"
 #include "j1979_mode06_review.hpp"
 #include "j1979_pid_availability.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
@@ -3257,6 +3258,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native --inspect-connector-package FILE.cdu|FILE.cdfi\n"
+        "    Local structural review; no signature trust, USB connection or write authorization.\n"
         "  camarodiag-native --probe-connector-rom /dev/ttyACM0 --isolated\n"
         "    Owner sign-in; isolated ESP32-S3 in manual ROM mode; read-only, no flash.\n"
         "  camarodiag-native --check-debug-updates cli|desktop\n"
@@ -4376,6 +4379,8 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--inspect-connector-package"))
+        return cd::firmware_package_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--probe-connector-rom"))
         return cd::firmware_usb::rom_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"--check-debug-updates")||!strcmp(argv[1],"--open-debug-update")))return cd::debug::cli(argc,argv);
