@@ -1497,4 +1497,15 @@
     <string name="functional_connect_compatible">Connect a compatible OBD-II adapter to run individual tests.</string>
     <string name="functional_results_observed_vin">VIN read from vehicle: %1$s</string>
     <string name="functional_results_previous_context">Results belong to an earlier vehicle or connection.</string>
+    <string name="guide_search_tasks">Find a function</string>
+    <string name="guide_no_matching_task">No matching function.</string>
+    <string name="guide_reset_search">Clear search</string>
+    <string name="guide_adapter_stn_title">STN / OBDLink</string>
+    <string name="guide_adapter_stn_body">Select the vehicle, then connect the device. Available networks and CAN profiles depend on the model and detected capabilities. Raw capture must be explicitly available in the CAN console.</string>
+    <string name="guide_adapter_j2534_title">Windows and Linux J2534 bridges</string>
+    <string name="guide_adapter_j2534_body">Use a bridge compatible with your interface and its driver. Configure the connection from the connection or calibration screens. Available protocols depend on the hardware, bridge and ECU.</string>
+    <string name="guide_adapter_doip_title">DoIP / Ethernet</string>
+    <string name="guide_adapter_doip_body">Use the DoIP panel with the appropriate vehicle, logical addresses and network. Read operations and commands requiring confirmation are separate. Follow the ECU TLS requirements.</string>
+    <string name="guide_adapter_native_title">CamaroDiagConnectors ESP32-S3</string>
+    <string name="guide_adapter_native_body">Identify the connector and its version in Updates. First installation and firmware updates use USB-C only. Bench packages and package inspection do not constitute an authorized installation.</string>
 </resources>
