@@ -178,7 +178,9 @@ internal fun DebugDownloadsScreen() {
                     val apk = DebugApkInstaller.stage(context, uri, artifact)
                     staged = apk
                     check(stillCurrent(captured, currentDebugOwnerUid()) && validArtifact())
-                    DebugApkInstaller.launch(context, apk)
+                    DebugApkInstaller.launch(context, apk) {
+                        stillCurrent(captured, currentDebugOwnerUid()) && validArtifact()
+                    }
                     launched = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
