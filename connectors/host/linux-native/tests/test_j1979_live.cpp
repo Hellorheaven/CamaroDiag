@@ -19,6 +19,7 @@ typedef struct {
     uint8_t pressure_range{};
     bool scaling_fixture{};
     bool boundary_sample{},stalled_wait{},continuation{},higher_page_timeout{};
+    bool raw_high_pid{};unsigned raw_variant{};
     uint8_t emitted[64][2];
 } fake;
 static uint64_t clock_fake(void *ctx) {
@@ -52,6 +53,21 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
                    "2G1FA1RXXR0123456":vin,17);
         *length=20;
         return 0;
+    }
+    if(f->raw_high_pid&&request[0]==1){
+        const auto pid=request[1];
+        if(pid%32==0){
+            const uint8_t page[]{0x41,pid,0,0,static_cast<uint8_t>(pid==0xe0?0x80:0),
+                static_cast<uint8_t>(pid==0xe0?0:1)};
+            memcpy(reply,page,sizeof(page));*length=sizeof(page);return 0;
+        }
+        assert(pid==0xf1);
+        const std::array<std::array<uint8_t,3>,5> response{{
+            {0x41,0xf1,0},{0x41,0xf2,0},{0x41,0xf1,0},
+            {0x7f,1,0x78},{0x7f,1,0x12}}};
+        assert(f->raw_variant<response.size());
+        const auto& data=response[f->raw_variant];
+        memcpy(reply,data.data(),data.size());*length=f->raw_variant==2?2:data.size();return 0;
     }
     if(f->scaling_fixture&&request[0]==1){
         const auto pid=request[1];
@@ -175,6 +191,23 @@ int main(void) {
         j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0&&result.completed);
         assert(fixture.emitted[2][1]==0x20&&fixture.emitted[3][1]==0x40&&fixture.emitted[4][1]==0x4f);
         check_replay(scope,result);j1979_live_free(&result);
+    }
+    // Historical raw envelope contract: unknown PID bytes are retained,
+    // a wrong echo, empty data or response pending is never a measurement.
+    for(unsigned variant=0;variant<5;++variant){
+        fake fixture{};fixture.clock=1000;fixture.raw_high_pid=true;fixture.raw_variant=variant;
+        auto scope=plan(&fixture);scope.raw_recording_only=true;scope.selected_inventory_only=true;
+        scope.pid_count=1;scope.pids[0]=0xf1;scope.cycles=1;
+        j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0);
+        const auto& sample=result.steps[9];
+        assert(sample.request[1]==0xf1);
+        if(variant==0)assert(result.completed&&result.raw_samples==1&&!strcmp(sample.status,"RAW"));
+        else if(variant==4)assert(!result.completed&&result.final_vin_valid&&!strcmp(sample.status,"NEGATIVE"));
+        else assert(!result.completed&&!strcmp(sample.status,"FAILED")&&result.raw_samples==0);
+        check_replay(scope,result);
+        const auto archived=cd::json::parse_report(json_report(scope,result));
+        assert(archived.at("steps").array()[9].at("measurement").null());
+        j1979_live_free(&result);
     }
     fake f{}; f.clock=1000;
     j1979_live_plan p=plan(&f);
