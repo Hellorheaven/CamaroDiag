@@ -1511,4 +1511,8 @@
     <string name="can_capture_no_matching_frames">No frames match the filters.</string>
     <string name="cal_map_invalid_cells">Invalid cells: %1$d. Correct values before applying changes.</string>
     <string name="cal_map_first_invalid">Edit first invalid cell</string>
+    <string name="debug_install_preparing">Preparing installation…</string>
+    <string name="debug_install_verifying_bytes">Verifying archive: %1$d KiB read</string>
+    <string name="debug_install_extracting_bytes">Extracting APK: %1$d KiB written</string>
+    <string name="debug_install_cancel">Cancel preparation</string>
 </resources>
