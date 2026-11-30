@@ -5,6 +5,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CalibrationWorkspaceNavigationTest {
+    @Test fun localMapWorkflowKeepsWriteOperationsOutOfQuickActions() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+            .substringAfter("item(key = \"workspace\")").substringBefore("if (showDoIp) item")
+        assertTrue(source.contains("cal_workflow_local_only"))
+        assertTrue(source.contains("onClick = onImportFile"))
+        assertTrue(source.contains("onClick = onImportDefinitions"))
+        assertTrue(source.contains("jump(\"maps\")"))
+        assertTrue(source.contains("state.mapDirty"))
+        assertTrue(source.contains("onClick = onExportFile"))
+        assertTrue(source.contains("state.inspectionFormat != \"RAW_BINARY\""))
+    }
+
     @Test fun sectionOrderMatchesOptionalPanels() {
         for (doip in listOf(false, true)) for (lfx in listOf(false, true)) {
             val keys = CalibrationWorkspaceNavigation.keys(doip, lfx)
