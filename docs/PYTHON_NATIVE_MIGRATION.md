@@ -2,6 +2,12 @@
 
 Directive utilisateur : **supprimer tout Python du projet livré**, sans réécrire les composants natifs existants pour changer de langage. Le C++ ESP32 est conservé. Les scripts Python restent transitoirement en dépôt tant que le remplacement natif de leurs capacités n'est pas complet et validé : ne pas provoquer de régression par suppression prématurée.
 
+## Critère de clôture J1979 — décision du 30/11/2026
+
+Le propriétaire précise que **la totalité du Python SAE J1979 doit disparaître avant la clôture du protocole**, y compris ses tests et commandes. Le portage est une exigence de livraison J1979 et non une tâche reportée à la migration générale. Les anciens formats de rapports et captures restent lisibles. Aucun nouveau wrapper Python n'est autorisé. Les modules indépendants des autres protocoles restent hors de ce lot.
+
+Inventaire initial du HEAD `997416cab1f5de672c48120759c3865889c6b603` : 56 modules `j1979*.py` sous `connectors/host/python/camarodiagconnectors`, 35 fichiers de tests `test_j1979*.py` sous `connectors/host/python/tests` et 16 points d'entrée J1979 sous `pyproject.toml`. Les fichiers génériques, références CI et scripts restent à recenser. Ces fichiers restent des références temporaires de portage, pas des livrables à conserver à la clôture. Les équivalences fonctionnelles ne sont pas encore validées.
+
 ## Séquencement prioritaire (28/11/2026)
 
 Clôturer SAE J1979 avec ses seules migrations indispensables, puis publier l'APK signée v2.0.47 avant la migration générale de tout le Python et C restant. La finalisation des autres protocoles et de la PR #117 vient ensuite. Voir l'ordre obligatoire en tête de `AGENTS.md`. Les anciennes mentions d'une migration par chantier n'autorisent pas à différer la release 47 au profit d'une migration générale.

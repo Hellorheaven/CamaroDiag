@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## SAE J1979 — zéro Python à la clôture (décision propriétaire du 30/11/2026)
+
+- Migrer **tout** le code Python propre à SAE J1979 avant de déclarer ce protocole terminé : bibliothèques, CLI, inspections/rejeux, captures, scripts, tests et appels de distribution/CI. Aucune implémentation Python J1979 résiduelle, aucun wrapper appelant Python et aucune dépendance d'exécution ou de test J1979 à un interpréteur Python dans le périmètre livré.
+- Portage fonctionnel dans les composants existants (Linux C++20, Windows C#, Android Kotlin, firmware C++ existant), sans duplication de moteur, sans régression de fonctionnalités et sans inflation de lignes. Réutiliser les décodeurs, transports et tests natifs existants. Préserver les données historiques et leurs formats d'échange.
+- Tenir un inventaire explicite de tous les modules, commandes, tests, imports et références Python J1979, y compris les fichiers génériques qui en dépendent. Retirer les anciens fichiers et points d'entrée après portage et rapprochement de leurs contrats; les sources historiques restent accessibles dans Git. Effectuer le gate unique de clôture sur le périmètre natif sans Python J1979. Si le gate échoue, corriger la migration, ne pas annoncer la clôture.
+- Le Python indépendant des autres protocoles reste à migrer dans son chantier ultérieur, sans le supprimer arbitrairement maintenant. Après clôture de J1979, traiter immédiatement #120 et #121 avant les autres protocoles. Ne pas fusionner ni fermer PR117.
+
 ## C8 — audit de proportionnalité de la sécurité (décision propriétaire du 30/11/2026)
 
 - Lors du véritable C8 final, auditer systématiquement Android, Windows, Linux, firmwares, backend et CI : contrôles d'accès redondants, secrets, signatures, appairages, permissions, confirmations, restrictions de transport, blocages et dépendances de provisionnement. Pour chaque contrôle, identifier la menace concrète, le besoin utilisateur ou normatif, le périmètre, le coût ergonomique et l'alternative minimale ; supprimer ou simplifier les contrôles sans justification, sans supprimer les protections indispensables aux écritures ECU, à la confidentialité, à la sécurité du véhicule, aux comptes ou à la distribution APK.
