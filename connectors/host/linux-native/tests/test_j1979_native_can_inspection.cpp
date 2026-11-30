@@ -12,7 +12,11 @@ using namespace cd::network;
 namespace {
 constexpr char vin[]="1G1FA1RXXR0123456";
 constexpr Pair pair{0x7e0,0x7e8};
-struct Fake {unsigned count{};bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};};
+struct Fake {
+    unsigned count{};
+    bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
+    unsigned dtc{};
+};
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
 int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::size_t* size,unsigned){
@@ -25,7 +29,11 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
         out={0x49,2,1};
         const std::string_view identity=f.alternate_vin||(f.mismatch&&f.count>1)?"2G1FA1RXXR0123456":vin;
         out.insert(out.end(),identity.begin(),identity.end());
-    }else if(n==1)out={static_cast<std::uint8_t>(q[0]+0x40),0};
+    }else if(n==1){
+        if(q[0]==3&&f.dtc){
+            out={0x43,1,static_cast<std::uint8_t>(f.dtc>>8),static_cast<std::uint8_t>(f.dtc)};
+        }else out={static_cast<std::uint8_t>(q[0]+0x40),0};
+    }
     else if(q[0]==2)out={0x42,2,0,0,0};
     else if(q[1]==0){
         if(q[0]==6&&f.partial)return 1;
@@ -109,6 +117,34 @@ int main(){
     // VIN declaration, with separately replayed raw reports for every ECU.
     const Pair second_pair{0x7e1,0x7e9};
     auto second_frame=frame;second_frame.id=second_pair.rx;
+    // Port the former Python multi-ECU DTC-isolation regression using the
+    // real native scanner and independent raw replay, not invented JSON.
+    Fake firstDtc{},secondDtc{};
+    firstDtc.dtc=0x0123;secondDtc.dtc=0x0456;
+    auto third_frame=frame;third_frame.id=0x7ea;
+    auto two=network;
+    two.discovery=replay_discovery(false,true,std::array{frame,second_frame,third_frame},"",0);
+    two.selected={pair.rx,second_pair.rx};
+    two.ecus={{pair,"PASSED","",fixture(firstDtc)},{second_pair,"PASSED","",fixture(secondDtc,vin,second_pair)}};
+    const auto two_json=report(two);
+    const auto isolated=history::inspect_network(cd::json::parse_report(two_json),std::string(vin));
+    assert(isolated.completed&&isolated.rows.size()==2&&isolated.selected==two.selected);
+    assert(isolated.admission.discovery.eligible.size()==3);
+    const auto code=[](const history::NativeInspection& plan){
+        const auto report=cd::json::parse_report(plan.canonical);
+        for(const auto& step:report.at("steps").array())
+            if(step.at("request_hex").string()=="03")
+                return step.at("dtc_codes").array().at(0).string();
+        throw std::runtime_error("Mode 03 result missing");
+    };
+    assert(code(*isolated.rows[0].native_plan)=="P0123");
+    assert(code(*isolated.rows[1].native_plan)=="P0456");
+    auto wrong=two;
+    wrong.ecus[1].json=wrong.ecus[0].json;
+    bool mixed_denied=false;
+    try{(void)history::inspect_network(cd::json::parse_report(report(wrong)),std::string(vin));}
+    catch(const std::exception&){mixed_denied=true;}
+    assert(mixed_denied);
     Fake alternate{};alternate.alternate_vin=true;
     const auto second_discovery=fixture(alternate,nullptr,second_pair);
     auto raw_network=network;

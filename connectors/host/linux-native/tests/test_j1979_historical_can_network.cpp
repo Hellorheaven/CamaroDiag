@@ -19,7 +19,7 @@ std::string physical(){
     std::string s="{\"completed\":true,\"declared_vin\":\""+std::string(vin)+"\",\"observed_vin\":\""+vin+
         "\",\"stop_reason\":null,\"steps\":[";
     for(std::size_t i=0;i<rows.size();++i){if(i)s+=',';s+=step(rows[i].first,rows[i].second);}
-    return s+"]}";
+    return s+"],\"measurements\":[{\"mode\":1,\"pid\":5,\"name\":\"coolant-temperature\",\"number\":60,\"unit\":\"degC\"}]}";
 }
 std::string discovery(){
     Frame a{0x7e8,false,false,false,{6,0x41,0,8,0,0,0,0}};
@@ -78,6 +78,17 @@ int main(){
     rejects(replace(data,"\"cancelled\":false","\"cancelled\":true"));
     rejects(replace(data,"\"report\":{\"completed\":true","\"report\":{\"tx_can_id\":\"7E1\",\"completed\":true"));
     assert(r.completed&&r.rows.size()==2&&r.rows[1].plan->measurements[0].number==60);
+    rejects(replace(data,"\"supported_pids\":[5]","\"supported_pids\":[6]"));
+    rejects(replace(data,"\"observed_vin\":\"1G1FF3D36C9104199\"","\"observed_vin\":\"1G1FF3D36C9104198\""));
+    rejects(replace(data,"\"number\":60","\"number\":0"));
+    rejects(replace(data,",\"steps\":[",",\"missing_steps\":["));
+    auto removed=cd::json::parse_report(data);
+    auto& outer=std::get<cd::json::Value::Object>(removed.data);
+    auto& rows=std::get<cd::json::Value::Array>(outer.at("ecu_reports").data);
+    auto& ecu=std::get<cd::json::Value::Object>(rows.front().data);
+    auto& physical=std::get<cd::json::Value::Object>(ecu.at("report").data);
+    std::get<cd::json::Value::Array>(physical.at("steps").data).pop_back();
+    rejects(cd::json::serialize(removed));
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E9\",\"7E8\"]"));
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E8\",\"7E8\"]"));
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E8\",\"7EA\"]"));
@@ -89,6 +100,9 @@ int main(){
         ",\"ecu_reports\":[{\"tx_can_id\":\"7E2\",\"rx_can_id\":\"7EA\",\"status\":\"NOT_TESTED\",\"report\":null,\"error\":\"SELECTED_RESPONDER_UNVERIFIED\"}]}";
     auto q=history::inspect_network(cd::json::parse_report(partial),std::string(vin));
     assert(!q.completed&&!q.rows[0].plan);
+    assert(q.rows[0].status=="NOT_TESTED"&&q.rows[0].error=="SELECTED_RESPONDER_UNVERIFIED");
+    const auto partial_proof=cd::json::parse_report(history::report(q));
+    assert(partial_proof.at("ecu_reports").array()[0].at("plan").null());
     rejects(replace(partial,"\"report\":null","\"report\":"+physical()));
     auto windows="{\"schema\":\"camarodiag-functional-j1979-can-network-v1\",\"profile\":33,\"baud\":500000,"
         "\"completed\":true,\"discovery\":"+discovery()+",\"network\":"+data+"}";

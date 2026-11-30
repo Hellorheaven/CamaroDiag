@@ -30,6 +30,10 @@ void classification(){
     auto pending=negative(0x7e8,0x78),unresolved=negative(0x7eb,0x78);
     auto conflicting=b;conflicting.data[3]=0;
     auto invalid=positive(0x7ec);invalid.data.pop_back();
+    auto first_frame=positive(0x7e8);first_frame.data.assign(8,0x10);
+    auto short_frame=positive(0x7e8);short_frame.data={6,0x41,0};
+    assert(classify(first_frame,false)->state==State::invalid);
+    assert(classify(short_frame,false)->state==State::invalid);
     auto unrelated=positive(0x100),rtr=a;rtr.rtr=true;
     auto ext=positive(0x18daf110,true);
     auto error=a;error.error=true;
@@ -85,6 +89,8 @@ void classification(){
     assert(checked_discovery(stopped)==stopped);
     const std::array<std::uint32_t,2> duplicate{0x7e8,0x7e8};
     assert(!valid_targets(d,duplicate));
+    const std::array<std::uint32_t,1> functional{0x7df},other_family{0x18daf110};
+    assert(!valid_targets(d,functional)&&!valid_targets(d,other_family));
     auto cancelled=replay_discovery(false,true,frames,"CANCELLED",10);
     assert(!cancelled.completed&&cancelled.eligible.empty()&&!valid_targets(cancelled,good));
     auto limited=replay_discovery(false,true,std::vector<Frame>(max_frames,a),"FRAME_LIMIT",10);
