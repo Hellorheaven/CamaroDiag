@@ -50,7 +50,17 @@ Discovery replay_discovery(bool extended,bool sent,std::span<const Frame>,std::s
 Discovery checked_discovery(const Discovery&);
 bool valid_targets(const Discovery&,std::span<const std::uint32_t>);
 Discovery discover_socket(const char* interface,bool extended,unsigned window_ms,std::function<bool()> current);
-std::string report(const Discovery&);
+// Declared acquisition context, separate from raw CAN evidence. Empty
+// UTC labels mean the wall clock was unavailable. Never infer a physical
+// identity or a monotonic duration from these descriptive fields.
+struct CaptureMetadata {
+    std::string interface,started_at_utc,finished_at_utc;
+    unsigned window_ms{},budget_ms{};
+    bool operator==(const CaptureMetadata&)const=default;
+};
+bool valid_capture_metadata(const CaptureMetadata&);
+std::string capture_metadata_json(const CaptureMetadata&);
+std::string report(const Discovery&,const CaptureMetadata* metadata=nullptr);
 struct EcuReport{
     Pair pair;
     std::string status{"NOT_TESTED"},error,json;
@@ -76,7 +86,7 @@ Scan scan_selected(const Discovery&,std::span<const std::uint32_t>,std::string_v
     std::function<std::uint64_t()> clock,std::function<bool()> current,PhysicalScan,
     std::optional<std::uint64_t> campaign_start=std::nullopt);
 EcuReport scan_socket(Pair,unsigned,const char* interface,const char* vin,const volatile sig_atomic_t* cancel);
-std::string report(const Scan&);
+std::string report(const Scan&,const CaptureMetadata* metadata=nullptr);
 // Human-readable summaries of the same classified evidence used in JSON.
 // No transport access or reclassification is performed here.
 std::string summary(const Discovery&);

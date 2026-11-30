@@ -49,6 +49,23 @@ void classification(){
     auto small_nrc=negative(0x7e8,1);
     assert(summary(replay_discovery(false,true,std::array{small_nrc},"",1))=="7E8 [NOT_TESTED] NRC_01\n");
     assert(summary(replay_discovery(true,true,std::array{ext},"",1))=="18DAF110 [PASSED] \n");
+    CaptureMetadata meta{"can0","2026-02-28T15:00:00Z","2026-02-28T15:00:01Z",1500,180000};
+    assert(valid_capture_metadata(meta));
+    const auto contextual=report(d,&meta);
+    assert(contextual.find("\"acquisition\":"+capture_metadata_json(meta))!=std::string::npos);
+    assert(contextual.find("\"physical_context_verified\":false")!=std::string::npos);
+    assert(report(d).find("\"acquisition\"")==std::string::npos);
+    meta.started_at_utc="2024-02-29T23:59:60Z";assert(valid_capture_metadata(meta));
+    meta.started_at_utc="2026-02-29T00:00:00Z";assert(!valid_capture_metadata(meta));
+    meta.started_at_utc="2026-01-01T24:00:00Z";assert(!valid_capture_metadata(meta));
+    meta.started_at_utc.clear();meta.finished_at_utc.clear();
+    assert(capture_metadata_json(meta).find("\"started_at_utc\":null")!=std::string::npos);
+    meta.interface="can0\n";
+    assert(!valid_capture_metadata(meta));
+    meta.interface="can0";meta.budget_ms=1499;assert(!valid_capture_metadata(meta));
+    bool bad_metadata=false;
+    try{(void)report(d,&meta);}catch(const std::invalid_argument&){bad_metadata=true;}
+    assert(bad_metadata);
     auto forged=d;forged.eligible.push_back(0x7e9);
     const std::array<std::uint32_t,1> bad{0x7e9},good{0x7e8};
     assert(!valid_targets(forged,bad)&&!valid_targets(forged,good)&&valid_targets(d,good));
@@ -172,6 +189,14 @@ void multi_ecu(){
     const auto whole_report=report(whole);
     assert(whole_report.find("\"budget_ms\":10000")!=std::string::npos);
     assert(whole_report.find("\"budget_scope\":\"TOTAL_DISCOVERY_AND_PHYSICAL\"")!=std::string::npos);
+    CaptureMetadata context{"can0","2026-11-30T14:00:00Z","2026-11-30T14:00:01Z",1500,10000};
+    const auto contextual=report(whole,&context);
+    assert(contextual.find("\"acquisition\":"+capture_metadata_json(context))!=std::string::npos);
+    assert(contextual.find("\"discovery\":"+report(whole.discovery))!=std::string::npos);
+    context.budget_ms=10001;
+    bool bad_context=false;
+    try{(void)report(whole,&context);}catch(const std::invalid_argument&){bad_context=true;}
+    assert(bad_context);
     opened=0;tick=11000;
     auto expired=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
     assert(!expired.completed&&opened==0&&expired.duration_ms==10000);

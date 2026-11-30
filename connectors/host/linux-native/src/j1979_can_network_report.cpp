@@ -1,5 +1,8 @@
 #include "j1979_can_network.hpp"
+#include <algorithm>
+#include <chrono>
 #include <iomanip>
+#include <stdexcept>
 #include <locale>
 #include <sstream>
 namespace cd::network {
@@ -34,7 +37,47 @@ template<class R,class F>void array(std::ostream& o,const R& rows,F emit){
     o<<']';
 }
 }
-std::string report(const Discovery& d){
+namespace {
+bool valid_utc(std::string_view stamp){
+    if(stamp.empty())return true;
+    if(stamp.size()!=20||stamp[4]!='-'||stamp[7]!='-'||stamp[10]!='T'||
+        stamp[13]!=':'||stamp[16]!=':'||stamp[19]!='Z')return false;
+    for(std::size_t i=0;i<stamp.size();++i){
+        if(i==4||i==7||i==10||i==13||i==16||i==19)continue;
+        if(stamp[i]<'0'||stamp[i]>'9')return false;
+    }
+    const auto number=[&](std::size_t offset,unsigned count){
+        unsigned n=0;while(count--)n=n*10+unsigned(stamp[offset++]-'0');return n;
+    };
+    const std::chrono::year_month_day day{std::chrono::year{static_cast<int>(number(0,4))},
+        std::chrono::month{number(5,2)},std::chrono::day{number(8,2)}};
+    return number(0,4)!=0&&day.ok()&&number(11,2)<=23&&number(14,2)<=59&&number(17,2)<=60;
+}
+}
+bool valid_capture_metadata(const CaptureMetadata& m){
+    if(m.interface.empty()||m.interface.size()>15||m.window_ms<1||m.window_ms>30000||
+        m.budget_ms<m.window_ms||m.budget_ms>600000)return false;
+    if(!std::all_of(m.interface.begin(),m.interface.end(),[](unsigned char c){
+        return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.';
+    }))return false;
+    // A wall-clock correction can make finish earlier than start. These
+    // are recorded labels only; the monotonic duration is independent.
+    return valid_utc(m.started_at_utc)&&valid_utc(m.finished_at_utc);
+}
+std::string capture_metadata_json(const CaptureMetadata& m){
+    if(!valid_capture_metadata(m))throw std::invalid_argument("Invalid network acquisition metadata");
+    std::ostringstream o;o.imbue(std::locale::classic());
+    // The validator admits only JSON-safe ASCII characters in these strings.
+    o<<"{\"transport\":\"LINUX_SOCKETCAN_CLASSIC\",\"interface\":\""<<m.interface
+     <<"\",\"window_ms\":"<<m.window_ms<<",\"budget_ms\":"<<m.budget_ms;
+    const auto stamp=[&](const char* key,const std::string& value){
+        o<<",\""<<key<<"\":";
+        if(value.empty())o<<"null";else o<<'"'<<value<<'"';
+    };
+    stamp("started_at_utc",m.started_at_utc);stamp("finished_at_utc",m.finished_at_utc);
+    o<<",\"physical_context_verified\":false}";return o.str();
+}
+std::string report(const Discovery& d,const CaptureMetadata* metadata){
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"{\"schema\":\"camarodiag-j1979-can-discovery-linux-v1\",\"protocol\":\"SAE-J1979\","
       "\"scope\":\"FUNCTIONAL_PID00_DISCOVERY\",\"addressing\":\""<<(d.extended?"29BIT":"11BIT")
@@ -68,9 +111,10 @@ std::string report(const Discovery& d){
     });
     o<<",\"eligible_response_ids\":";array(o,d.eligible,[&](auto id){o<<'"'<<hex(id)<<'"';});
     o<<",\"raw_frames\":";array(o,d.frames,[&](const Frame& f){frame(o,f);});
+    if(metadata)o<<",\"acquisition\":"<<capture_metadata_json(*metadata);
     o<<"}\n";return o.str();
 }
-std::string report(const Scan& s){
+std::string report(const Scan& s,const CaptureMetadata* metadata){
     std::ostringstream o;o.imbue(std::locale::classic());
     auto quoted=[&](std::string_view value){
         o<<'"';for(unsigned char c:value){
@@ -98,6 +142,11 @@ std::string report(const Scan& s){
         o<<",\"report\":";if(row.json.empty())o<<"null";else o<<row.json;
         o<<'}';
     });
+    if(metadata){
+        if(!s.budget_ms||*s.budget_ms!=metadata->budget_ms||!s.budget_includes_discovery)
+            throw std::invalid_argument("Network metadata budget differs from campaign");
+        o<<",\"acquisition\":"<<capture_metadata_json(*metadata);
+    }
     o<<"}\n";return o.str();
 }
 std::string summary(const Discovery& d){
