@@ -1,6 +1,8 @@
 #pragma once
 #include "native_json.hpp"
 #include <optional>
+#include <functional>
+#include <chrono>
 #include <string>
 #include <string_view>
 namespace cd::debug {
@@ -12,6 +14,13 @@ std::optional<Artifact> select_artifact(const json::Value&,const Pull&,std::stri
 bool owner_claims(const json::Value&,std::string_view project,std::uint64_t now);
 std::string https_get(const std::string&);
 void verify_owner_interactively();
+struct FirmwareOwnerSession {
+    std::string uid;
+    std::chrono::steady_clock::time_point deadline;
+    std::function<bool()> check;
+    bool current()const{return std::chrono::steady_clock::now()<deadline;}
+};
+FirmwareOwnerSession firmware_owner_interactively();
 void open_browser(const std::string&);
 int cli(int,char**);
 }
