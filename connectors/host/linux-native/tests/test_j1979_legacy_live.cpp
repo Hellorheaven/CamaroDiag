@@ -334,6 +334,32 @@ int main(int argc,char** argv){
     }
     if(argc!=1)return 2;
     for(const auto protocol:{Protocol::pwm,Protocol::vpw,Protocol::iso9141,Protocol::kwp_slow,Protocol::kwp_fast}){
+        // The original LLR header binds early inventory termination.
+        // LJ reconstruction must retain the same policy and source bytes.
+        {
+            auto scope=plan();scope.selected_inventory_only=true;
+            auto trace=fixture(protocol);
+            trace[5].exchange.raw=wire(protocol,0x10,{0x41,0,0,0x10,0,1});
+            const auto capture=encode_live_capture({protocol,0x10,scope,trace});
+            assert(capture[6]==2&&decode_live_capture(capture).plan==scope);
+            const auto result=inspect_live_capture(capture,protocol,0x10,VIN);
+            assert(result.completed&&!result.inventory_complete&&result.advertised.contains(12));
+            assert(cd::json::parse_report(live_report(result)).at("selected_inventory_only").boolean());
+            const auto report=historical_legacy_live(capture,protocol,0x10,VIN);
+            assert(report.at("completed").boolean()&&!report.at("inventory_complete").boolean());
+            assert(report.at("inventory_pages").array().size()==1);
+            assert(report.at("summary").array()[0].at("mean").finite_number()==2050);
+            journal_round_trip(protocol,scope,trace,live_csv(result));
+            auto strict=scope;strict.selected_inventory_only=false;
+            rejects([&]{(void)replay_live(protocol,0x10,strict,trace);});
+            // Another source's advertisement cannot admit the selected ECU.
+            auto unadvertised=trace;
+            unadvertised[5].exchange.raw=wire(protocol,0x10,{0x41,0,0,0,0,0})+
+                wire(protocol,0x20,{0x41,0,0,0x10,0,0});
+            unadvertised.resize(6);
+            const auto denied=replay_live(protocol,0x10,scope,unadvertised);
+            assert(!denied.completed&&denied.samples.empty()&&denied.error=="SELECTED_PID_NOT_VERIFIED");
+        }
         for(const bool raw:{false,true}){
             const auto scope=plan(raw);
             const auto trace=fixture(protocol);
