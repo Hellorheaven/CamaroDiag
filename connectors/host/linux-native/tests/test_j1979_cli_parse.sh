@@ -623,3 +623,42 @@ for kind in cl cf; do
     cmp "$capture" "$capture.original"
 done
 echo "Historical binary catalogue projection CLI regression checks passed"
+
+# Separate Mode 02 definitions for the same PID and frame-specific coverage.
+catalogue_speed='{"pid":13,"payload_bytes":1,"protocols":["CAN"],"reference":"synthetic speed","signals":[{"name":"speed","unit":"km/h","reference":"fixture","bits":{"offset":0,"width":8,"order":"MSB0"},"signed":false,"scale":[1,1],"offset":[0,1]}]}'
+catalogue_rpm_second=$(printf '%s' "$catalogue_definition" | sed 's/"offset":\[0,1\]/"offset":[100,1]/')
+printf '{"schema":"camarodiag-j1979-freeze-catalogue-v1","edition":"fixture","reference_name":"fixture","reference_sha256":"%s","frames":[{"frame":0,"definitions":[%s,%s]},{"frame":1,"definitions":[%s]}]}\n' "$catalogue_pin" "$catalogue_definition" "$catalogue_speed" "$catalogue_rpm_second" > "$tmp/catalogue-multi-freeze.json"
+for variant in multi incomplete unvisited; do
+    "$cf1_fixture_writer" --write-catalogue-cli-fixture "$variant" "$tmp/catalogue-$variant.cf"
+    "$binary" project-native-freeze --catalogue "$tmp/catalogue-multi-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cf" --vin 2G1FA1E30D7654321 --output "$tmp/catalogue-$variant-projection.json"
+    "$binary" verify-native-freeze-projection --catalogue "$tmp/catalogue-multi-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cf" --vin 2G1FA1E30D7654321 --projection "$tmp/catalogue-$variant-projection.json" > "$tmp/catalogue-$variant-proof.json"
+    grep -q '"verified":true' "$tmp/catalogue-$variant-proof.json"
+    case "$variant" in
+        multi)
+            grep -q '"numerator":"2000"' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"numerator":"2100"' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"advertised_without_documentation":\[13\]' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"PROJECTED":3' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"NO_DOCUMENTED_DEFINITION":1' "$tmp/catalogue-$variant-projection.json"
+            ;;
+        incomplete)
+            grep -q '"documented_without_advertisement":null' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"inventory_complete":false' "$tmp/catalogue-$variant-projection.json"
+            ;;
+        unvisited)
+            grep -q '"unvisited_frames":\[0,1\]' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"frames":\[\]' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"rows":\[\]' "$tmp/catalogue-$variant-projection.json"
+            grep -q '"documented_without_advertisement":null' "$tmp/catalogue-$variant-projection.json"
+            ;;
+    esac
+done
+# A different documented width is not evidence that the actual ECU responded
+# incorrectly. The catalogue cannot force a numeric interpretation.
+sed 's/"payload_bytes":2/"payload_bytes":1/;s/"width":16/"width":8/' "$tmp/catalogue-freeze.json" > "$tmp/catalogue-width-freeze.json"
+"$binary" project-native-freeze --catalogue "$tmp/catalogue-width-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-success.cf" --vin 2G1FA1E30D7654321 --output "$tmp/catalogue-width-freeze-projection.json"
+grep -q '"projection_status":"DOCUMENTED_WIDTH_MISMATCH"' "$tmp/catalogue-width-freeze-projection.json"
+grep -q '"signals":\[\]' "$tmp/catalogue-width-freeze-projection.json"
+catalogue_inventory_reject project-native-freeze --catalogue "$tmp/catalogue-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-success.cf" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-wrong-vin-freeze.json"
+test ! -e "$tmp/catalogue-wrong-vin-freeze.json"
+echo "Historical multi-frame catalogue coverage regression checks passed"
