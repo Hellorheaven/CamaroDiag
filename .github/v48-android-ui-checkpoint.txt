@@ -1,2 +1,1 @@
-V48: rerun Android targeted screen compilation after missing activity-result import fix and live owner eligibility recheck. No physical flash or publication.
-Code baseline: b6fe5b5300dbd39d981a53989f4c84657ed8dc57
+V48 Android UI: keyless public USB firmware update with binary/checksum and native USB permission. No physical flash. Baseline dac84379eefe295d0b4ef2903d003fc2e4f52379
