@@ -74,6 +74,10 @@ rejected --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output live.json --co
 # after the existing interactive operator confirmation.
 set -- record-live --interface can0 --tx 7E0 --rx 7E8 --output compat-live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456
 accepted "$@" --pid 0C --csv compat-live.csv
+accepted "$@" --pid 0C --selected-inventory-only
+rejected "$@" --pid 0C --selected-inventory-only --selected-inventory-only
+accepted --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output selected-native.json --pid 0C --selected-inventory-only --confirm-physical-channel
+rejected --j1979-can --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output selected-native.json --selected-inventory-only --confirm-physical-channel
 accepted "$@" --pid 0c --interval 0.125 --budget 3.5 --cycles 2 --quiet
 accepted "$@" --pid 0C --journal compat-live.scj --projection-output compat-values.json
 accepted "$@" --pid FF --raw-only
@@ -137,6 +141,8 @@ legacy_live_rejected(){
 for protocol in 1 2 3 4 5; do
     set -- record-legacy-live --port /dev/ttyUSB0 --protocol "$protocol" --source 10 --vin 1G1FA1RXXR0123456 --output compat-legacy.json --confirm-dedicated-adapter --confirm-functional-scope
     legacy_live_accepted "$@" --pid 0C --csv compat-legacy.csv
+    legacy_live_accepted "$@" --pid 0C --selected-inventory-only
+    legacy_live_rejected "$@" --pid 0C --selected-inventory-only --selected-inventory-only
     legacy_live_accepted "$@" --pid 67 --interval 0.125 --budget 3.5 --quiet
     legacy_live_accepted "$@" --pid FF --raw-only
     legacy_live_rejected "$@" --pid FF
