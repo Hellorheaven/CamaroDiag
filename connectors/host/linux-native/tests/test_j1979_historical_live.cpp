@@ -362,6 +362,16 @@ int main(int argc,char** argv){
         std::ofstream out(argv[2],std::ios::binary);
         out<<report(true,false);out.close();return out?0:2;
     }
+    if(argc==4&&std::string_view(argv[1])=="--write-historical-csv-fixture"){
+        const std::string_view kind(argv[2]);
+        std::string capture;
+        if(kind=="numeric")capture=report();
+        else if(kind=="raw")capture=report(true,false);
+        else if(kind=="legacy")capture=legacy_report(false);
+        else if(kind=="multi")capture=channel_report(false);
+        else return 2;
+        std::ofstream out(argv[3],std::ios::binary);out<<capture;out.close();return out?0:2;
+    }
     if(argc!=1)return 2;
     catalogue_projection();
     historical_catalogue_exact_projection();
@@ -388,6 +398,29 @@ int main(int argc,char** argv){
     assert(!trim_channels[1].at("all_recordings_have_channel").boolean());
     assert(trim_channels[1].at("recordings").array()[1].null()&&trim_channels[1].at("mean_range").null());
 
+    // Archived exports keep the old conditional column count and CRLF.
+    using cd::network::history::historical_live_csv;
+    constexpr std::string_view header="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail";
+    const auto numeric_csv=historical_live_csv(cd::json::parse_report(report()),std::string(vin));
+    assert(numeric_csv.starts_with(std::string(header)+"\r\n"));
+    assert(numeric_csv.find("1,05,2,3,1,PASSED,60.0,degC,0105,410564,\r\n")!=std::string::npos);
+    assert(numeric_csv.find("2,0C,103,104,1,PASSED,2000.0,rpm,010C,410C1F40,\r\n")!=std::string::npos);
+    assert(std::count(numeric_csv.begin(),numeric_csv.end(),'\n')==5);
+    const auto raw_csv=historical_live_csv(cd::json::parse_report(report(true,false)));
+    assert(raw_csv.starts_with(std::string(header)+"\r\n"));
+    assert(raw_csv.find("1,05,2,3,1,RAW,,,0105,410564,RAW_UNINTERPRETED\r\n")!=std::string::npos);
+    assert(raw_csv.find("degC")==std::string::npos);
+    const auto legacy_csv=historical_live_csv(cd::json::parse_report(legacy_report(false)));
+    assert(legacy_csv==numeric_csv);
+    const auto multi_csv=historical_live_csv(cd::json::parse_report(coolant));
+    assert(multi_csv.starts_with(std::string(header)+",signal_name,raw_encoded\r\n"));
+    assert(multi_csv.find("50.0,degC,0167,4167035A28,,coolant-1,90\r\n")!=std::string::npos);
+    assert(multi_csv.find("0.0,degC,0167,4167035A28,,coolant-2,40\r\n")!=std::string::npos);
+    assert(std::count(multi_csv.begin(),multi_csv.end(),'\n')==4);
+    bool csv_denied=false;
+    try{(void)historical_live_csv(cd::json::parse_report(report()),std::string("2G1FA1RXXR0123456"));}
+    catch(const std::invalid_argument&){csv_denied=true;}
+    assert(csv_denied);
     const auto source=report();
     auto r=inspect_historical_live(cd::json::parse_report(source),std::string(vin));
     assert(r.completed&&r.final_identity&&r.completed_cycles==2&&!r.adapter_replayed);
