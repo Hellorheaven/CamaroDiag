@@ -19,7 +19,6 @@ from .j1979_legacy_inspection import inspect_file as inspect_legacy_file
 from .j1979_mutation_inspection import inspect_files as inspect_legacy_mutation
 from .j1979_can_mutation_inspection import inspect_files as inspect_can_mutation
 from .j1979_freeze_inspection import inspect_file as inspect_freeze
-from .j1979_legacy_freeze_inspection import inspect_file as inspect_legacy_freeze
 from .connector_checkpoint import inspect_file as inspect_checkpoint, inspect_history, verify_report as verify_checkpoint_report
 
 
@@ -147,11 +146,6 @@ def _parser() -> argparse.ArgumentParser:
     freeze.add_argument("--vin")
     freeze.add_argument("--output", type=Path, required=True)
 
-    legacy_freeze = commands.add_parser("verify-legacy-freeze", help="Replay selected-source legacy freeze frame report")
-    legacy_freeze.add_argument("--report", type=Path, required=True)
-    legacy_freeze.add_argument("--vin")
-    legacy_freeze.add_argument("--output", type=Path, required=True)
-
 
     plan = commands.add_parser("plan", help="Dry-run changes; no device programming")
     plan.add_argument("--target", required=True)
@@ -266,11 +260,6 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
             raise ValueError("Inspection output must differ from original evidence")
         return write_report(args.output, inspect_freeze(args.report, expected_vin=args.vin))
 
-    if args.action == "verify-legacy-freeze":
-        if args.output.resolve() == args.report.resolve():
-            raise ValueError("Inspection output must differ from original evidence")
-        return write_report(args.output, inspect_legacy_freeze(args.report, expected_vin=args.vin))
-
     original = args.input.read_bytes()
     geometry = Geometry(args.target, Technology(args.technology), len(original), args.page_size,
                         args.erase_size, tuple(args.protected))
@@ -306,7 +295,7 @@ def main() -> None:
     if result.get("schema") in ("camarodiag-j1979-legacy-mutation-inspection-v1",
                                 "camarodiag-j1979-can-mutation-inspection-v1") and result["baseline_required_missing"]:
         raise SystemExit(7)
-    if result.get("schema") in ("camarodiag-j1979-freeze-inspection-v1", "camarodiag-j1979-legacy-freeze-inspection-v1") and not result["all_frames_stable"]:
+    if result.get("schema") == "camarodiag-j1979-freeze-inspection-v1" and not result["all_frames_stable"]:
         raise SystemExit(2)
     if result.get("schema") in (
         "camaradiag-offline-recovery-bundle-v1",
