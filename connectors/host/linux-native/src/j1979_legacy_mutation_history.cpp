@@ -85,13 +85,14 @@ struct Scope {
 };
 void no_claims(const Value& v){
     for(auto key:{"whole_vehicle_coverage_verified","physical_vehicle_verified","leak_test_performed",
-        "evidence_authenticated","permits_automatic_retry","physically_addressed","permits_programming"})
+        "evidence_authenticated","permits_automatic_retry","physically_addressed","permits_programming",
+        "operator_consent_verified","durable_before_tx_verified","protocol_probe_independently_verified"})
         if(const auto* p=property(v,key))require(!p->boolean(),"Historical report claims unsupported authority");
 }
 Scope scope(const Value& root,bool baseline){
     require(root.at("schema").string()==(baseline?"camarodiag-j1979-legacy-baseline-v1":
         "camarodiag-functional-j1979-legacy-mutation-v1"),"Unsupported historical legacy maintenance schema");
-    const auto* android_body=root.find("legacyMutation");const auto* driver_body=root.find("result");
+    const auto* android_body=property(root,"legacy_mutation");const auto* driver_body=root.find("result");
     const bool android=android_body||property(root,"elm_protocol"),driver=driver_body!=nullptr;
     require(!android||!driver,"Ambiguous historical maintenance envelope");
     Scope out{};out.platform=android?Platform::android:driver?Platform::j2534:Platform::elm;
@@ -149,6 +150,8 @@ Observation parse(const Value& v,const Scope& s,std::size_t& total){
         o.raw=raw.string();require(o.raw.size()<=32768&&total<=1024u*1024u-o.raw.size(),"Historical legacy transcript bound");
         total+=o.raw.size();
     }
+    require(s.platform==Platform::j2534||!o.has_tx,"Serial maintenance cannot claim driver transmission");
+    require(s.platform!=Platform::j2534||!o.has_raw,"Driver maintenance cannot claim serial transcript");
     if(o.has_tx){const auto b=bytes(tx,10);require(b==driver_request_frame(s.plan.protocol,request),"Driver legacy transmitted bytes differ");o.tx=hex(b);}
     if(s.platform==Platform::j2534){
         const auto& rows=field(v,"replies").array();require(rows.size()<=128&&(o.has_tx||rows.empty()),"Driver replies without request");
@@ -161,6 +164,7 @@ Observation parse(const Value& v,const Scope& s,std::size_t& total){
                 if(o.error.empty())o.error="INVALID_MUTATION_RESPONSE";
             }
         }
+        require(o.frames.size()<=128,"Historical maintenance frame limit");
         if(s.platform==Platform::android){
             const auto& rows=field(v,"sources").array();require(rows.size()<=128,"Android historical source count");
             std::vector<unsigned> saved;for(const auto& f:rows)saved.push_back(source(f));
@@ -170,6 +174,7 @@ Observation parse(const Value& v,const Scope& s,std::size_t& total){
             require(rows.size()==o.frames.size(),"Legacy maintenance frame count differs");
             for(std::size_t i=0;i<rows.size();++i){
                 const auto& f=rows[i];
+                json::fields(f,{"source","raw_hex","payload_hex"});
                 require(source(field(f,"source"))==o.frames[i].source&&bytes(field(f,"raw_hex"),11)==o.frames[i].raw&&
                     bytes(field(f,"payload_hex"),7)==o.frames[i].payload,"Legacy maintenance frame differs from transcript");
             }
@@ -387,9 +392,13 @@ LegacyMaintenanceInspection inspect_historical_maintenance(const Value& final,co
     };
     if(baseline){correlate(*baseline);origin="SEPARATE_FILE";}
     else if(s.platform==Platform::android){
-        if(const auto* b=final.find("legacyBaseline");b&&!b->null()){
+        if(const auto* b=property(final,"legacy_baseline");b&&!b->null()){
+            // Never replace a contradictory VIN or schema in supplied evidence.
+            if(const auto* v=property(*b,"expected_vin"))require(v->string()==s.plan.vin,"Embedded legacy baseline VIN differs");
+            if(const auto* v=b->find("schema"))require(v->string()=="camarodiag-j1979-legacy-baseline-v1","Embedded legacy baseline schema differs");
             auto fields=b->object();fields["schema"]=str("camarodiag-j1979-legacy-baseline-v1");
-            fields["expectedVin"]=str(s.plan.vin);correlate(obj(std::move(fields)));origin="EMBEDDED_COPY";
+            if(!property(*b,"expected_vin"))fields["expectedVin"]=str(s.plan.vin);
+            correlate(obj(std::move(fields)));origin="EMBEDDED_COPY";
         }
     }
     Object proof=r.json().object();
