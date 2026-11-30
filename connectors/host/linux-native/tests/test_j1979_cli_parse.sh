@@ -770,3 +770,38 @@ test ! -e "$tmp/legacy-scan-forged-proof.json"
 cmp "$tmp/legacy-scan-proof.json" "$tmp/legacy-scan-stdout.json"
 cmp "$tmp/legacy-scan.json" "$tmp/legacy-scan-original.json"
 echo "Historical selected-source legacy CLI regression checks passed"
+
+# Export original historical application reports without Python or transport.
+for kind in numeric raw legacy multi; do
+    "$historical_live_fixture_writer" --write-historical-csv-fixture "$kind" "$tmp/historical-csv-$kind.json"
+    cp "$tmp/historical-csv-$kind.json" "$tmp/historical-csv-$kind.original"
+    "$binary" export-live-csv --report "$tmp/historical-csv-$kind.json" --vin 1G1FA1RXXR0123456 --output "$tmp/historical-csv-$kind.csv"
+    cmp "$tmp/historical-csv-$kind.json" "$tmp/historical-csv-$kind.original"
+    case "$kind" in
+        numeric|legacy)
+            grep -q 'PASSED,60.0,degC,0105,410564,' "$tmp/historical-csv-$kind.csv"
+            grep -q 'PASSED,2000.0,rpm,010C,410C1F40,' "$tmp/historical-csv-$kind.csv"
+            ;;
+        raw)
+            grep -q 'RAW,,,0105,410564,RAW_UNINTERPRETED' "$tmp/historical-csv-$kind.csv"
+            if grep -q 'degC' "$tmp/historical-csv-$kind.csv"; then exit 1; fi
+            ;;
+        multi)
+            grep -q 'detail,signal_name,raw_encoded' "$tmp/historical-csv-$kind.csv"
+            grep -q 'coolant-1,90' "$tmp/historical-csv-$kind.csv"
+            grep -q 'coolant-2,40' "$tmp/historical-csv-$kind.csv"
+            ;;
+    esac
+done
+cmp "$tmp/historical-csv-numeric.csv" "$tmp/historical-csv-legacy.csv"
+cp "$tmp/historical-csv-numeric.csv" "$tmp/historical-csv-numeric-original.csv"
+catalogue_inventory_reject export-live-csv --report "$tmp/historical-csv-numeric.json" --output "$tmp/historical-csv-numeric.csv"
+catalogue_inventory_reject export-live-csv --report "$tmp/historical-csv-numeric.json" --output "$tmp/historical-csv-numeric.json"
+catalogue_inventory_reject export-live-csv --report "$tmp/historical-csv-numeric.json" --vin 2G1FA1RXXR0123456 --output "$tmp/historical-csv-wrong-vin.csv"
+test ! -e "$tmp/historical-csv-wrong-vin.csv"
+sed 's/"number":60/"number":0/' "$tmp/historical-csv-numeric.json" > "$tmp/historical-csv-tampered.json"
+catalogue_inventory_reject export-live-csv --report "$tmp/historical-csv-tampered.json" --output "$tmp/historical-csv-tampered.csv"
+test ! -e "$tmp/historical-csv-tampered.csv"
+cmp "$tmp/historical-csv-numeric.csv" "$tmp/historical-csv-numeric-original.csv"
+cmp "$tmp/historical-csv-numeric.json" "$tmp/historical-csv-numeric.original"
+echo "Historical live CSV archive regression checks passed"
