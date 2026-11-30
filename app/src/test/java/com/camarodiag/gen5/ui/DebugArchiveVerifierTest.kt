@@ -39,6 +39,42 @@ class DebugArchiveVerifierTest {
         assertFalse(zip.exists())
     }
 
+    @Test fun progressReportsActualBytesInEachPhase() {
+        val bytes = archive(DebugArchiveVerifier.APK_NAME to payload)
+        val zip = temp.newFile()
+        val apk = temp.newFile()
+        val progress = mutableListOf<DebugArchiveVerifier.Progress>()
+        DebugArchiveVerifier.extract(bytes.inputStream(), sha(bytes), zip, apk,
+            onProgress = { progress += it })
+        val archiveProgress = progress.filter { it.phase == DebugArchiveVerifier.Phase.ARCHIVE }
+        val apkProgress = progress.filter { it.phase == DebugArchiveVerifier.Phase.APK }
+        assertTrue(archiveProgress.first().bytes == 0L)
+        assertTrue(archiveProgress.last().bytes == bytes.size.toLong())
+        assertTrue(apkProgress.first().bytes == 0L)
+        assertTrue(apkProgress.last().bytes == payload.size.toLong())
+        assertTrue(progress.indexOf(archiveProgress.last()) < progress.indexOf(apkProgress.first()))
+        assertArrayEquals(payload, apk.readBytes())
+        assertFalse(zip.exists())
+    }
+
+    @Test fun cancellationInEitherPhaseDeletesBothTemporaryFiles() {
+        val bytes = archive(DebugArchiveVerifier.APK_NAME to payload)
+        for (phase in DebugArchiveVerifier.Phase.entries) {
+            val zip = temp.newFile()
+            val apk = temp.newFile()
+            val failure = runCatching {
+                DebugArchiveVerifier.extract(bytes.inputStream(), sha(bytes), zip, apk,
+                    onProgress = {
+                        if (it.phase == phase && it.bytes > 0)
+                            throw java.util.concurrent.CancellationException("test cancellation")
+                    })
+            }.exceptionOrNull()
+            assertTrue(failure is java.util.concurrent.CancellationException)
+            assertFalse(apk.exists())
+            assertFalse(zip.exists())
+        }
+    }
+
     @Test fun changedArchiveNeverProducesAnApk() {
         val bytes = archive(DebugArchiveVerifier.APK_NAME to payload)
         assertRejected(bytes, "0".repeat(64))
