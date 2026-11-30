@@ -373,6 +373,25 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
     require(required(*body,"completed").boolean()==out.completed,"Outer network completion differs");
     out.stop=optional_text(*body,"stop_reason");
     require(out.completed==out.stop.empty(),"Inconsistent network completion");
+    if(native){
+        out.duration_ms=bounded_int(required(*body,"duration_ms"),3600000);
+        const auto* budget=property(*body,"budget_ms");
+        const auto* scope=property(*body,"budget_scope");
+        require(bool(budget)==bool(scope),"Native network budget metadata incomplete");
+        if(budget){
+            out.budget_ms=bounded_int(*budget,600000);
+            require(*out.budget_ms>0,"Native network budget must be positive");
+            const auto& kind=scope->string();
+            require(kind=="TOTAL_DISCOVERY_AND_PHYSICAL"||kind=="PHYSICAL_ONLY",
+                "Invalid native network budget scope");
+            out.budget_includes_discovery=kind=="TOTAL_DISCOVERY_AND_PHYSICAL";
+            if(out.budget_includes_discovery&&out.stop!="CLOCK_INVALID"&&
+                out.stop!="SELECTED_RESPONDER_UNVERIFIED")
+                require(*out.duration_ms>=d.duration_ms,"Total network duration excludes discovery");
+            if(out.completed)
+                require(*out.duration_ms<*out.budget_ms,"Completed network exceeded declared budget");
+        }
+    }
     if(windows){
         const auto outer_error=optional_text(root,"error");
         require(!out.completed||outer_error.empty(),"Completed J2534 network reports outer error");
@@ -459,7 +478,11 @@ std::string report(const NetworkInspection& r,std::string_view digest){
         <<",\"consistent\":true,\"discovery_only\":"<<(r.discovery_only?"true":"false")<<",\"completed\":"<<(r.completed?"true":"false")
         <<",\"declared_vin\":"<<(r.vin?json::quote(*r.vin):"null")
         <<",\"stop_reason\":"<<(r.stop.empty()?"null":json::quote(r.stop))
-        <<",\"admission\":"<<report(r.admission)<<",\"selected_response_ids\":[";
+        <<",\"admission\":"<<report(r.admission);
+    if(r.duration_ms)o<<",\"network_duration_ms\":"<<*r.duration_ms;
+    if(r.budget_ms)o<<",\"declared_budget_ms\":"<<*r.budget_ms
+        <<",\"budget_scope\":"<<json::quote(r.budget_includes_discovery?"TOTAL_DISCOVERY_AND_PHYSICAL":"PHYSICAL_ONLY");
+    o<<",\"selected_response_ids\":[";
     for(std::size_t i=0;i<r.selected.size();++i){if(i)o<<',';o<<json::quote(hex(r.selected[i]));}
     o<<"],\"ecu_reports\":[";
     for(std::size_t i=0;i<r.rows.size();++i){

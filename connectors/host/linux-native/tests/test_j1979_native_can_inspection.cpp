@@ -130,6 +130,30 @@ int main(){
         catch(const std::exception&){refused=true;}
         assert(refused);
     };
+    // New budget metadata is optional for historical native reports, but
+    // every present field must agree with the selected campaign chronology.
+    assert(!checked_raw.budget_ms&&checked_raw.duration_ms==0);
+    auto budgeted=raw_network;
+    budgeted.discovery=replay_discovery(false,true,std::array{frame,second_frame},"",100);
+    budgeted.duration_ms=200;
+    budgeted.budget_ms=1000;
+    budgeted.budget_includes_discovery=true;
+    const auto budgeted_report=report(budgeted);
+    const auto checked_budget=history::inspect_network(cd::json::parse_report(budgeted_report),{});
+    assert(checked_budget.completed&&checked_budget.budget_ms==1000&&
+        checked_budget.duration_ms==200&&checked_budget.budget_includes_discovery);
+    const auto budget_proof=cd::json::parse_report(history::report(checked_budget));
+    assert(budget_proof.at("declared_budget_ms").unsigned_integer()==1000);
+    assert(budget_proof.at("network_duration_ms").unsigned_integer()==200);
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":200"));
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":0"));
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":600001"));
+    rejects_network(replace(budgeted_report,"\"budget_scope\":\"TOTAL_DISCOVERY_AND_PHYSICAL\"","\"budget_scope\":\"UNKNOWN\""));
+    rejects_network(replace(budgeted_report,"\"budget_scope\":","\"missing_scope\":"));
+    rejects_network(replace(budgeted_report,"\"duration_ms\":200","\"duration_ms\":99"));
+    rejects_network(replace(budgeted_report,"\"duration_ms\":200","\"duration_ms\":3600001"));
+    budgeted.budget_includes_discovery=false;budgeted.duration_ms=99;
+    assert(history::inspect_network(cd::json::parse_report(report(budgeted)),{}).completed);
     rejects_network(raw_network_json,std::string(vin));
     rejects_network(replace(raw_network_json,"\"declared_vin\":null","\"missing_vin\":null"));
     auto mixed=raw_network;mixed.ecus[0].json=raw;

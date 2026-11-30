@@ -25,6 +25,8 @@ struct NetworkInspection {
     std::string stop;
     std::vector<std::uint32_t> selected;
     std::vector<PhysicalRow> rows;
+    std::optional<unsigned> budget_ms, duration_ms;
+    bool budget_includes_discovery{};
 };
 NetworkInspection inspect_network(const json::Value&,std::optional<std::string> expected_vin);
 std::string report(const NetworkInspection&,std::string_view source_sha256={});
