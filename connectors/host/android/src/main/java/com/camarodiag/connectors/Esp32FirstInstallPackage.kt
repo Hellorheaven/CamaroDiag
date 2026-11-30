@@ -24,7 +24,13 @@ object Esp32FirstInstallPackage {
         }
         return b
     }
+    data class Details(val boardHex:String,val version:Int,val revision:Int,val flashBytes:Int,
+        val issued:Long,val expires:Long,val componentBytes:List<Int>)
+    private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
     class Package internal constructor(private val permit:Esp32FirstInstallPolicy.Permit,private val proof:ByteArray) {
+        /** Read-only metadata, not an authenticated board or an installation permit. */
+        fun details():Details=Details(hex(permit.board),permit.version,permit.revision,permit.flashBytes,
+            permit.issued,permit.expires,permit.segments.map{it.data.size})
         /** The independently provisioned publisher key and current owner are mandatory. */
         fun verify(key:RSAPublicKey,device:Esp32FirstInstallPolicy.Device,now:Long,owner:()->Boolean)=
             Esp32FirstInstallPolicy.verify(permit,proof,key,device,now,owner)
