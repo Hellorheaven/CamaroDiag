@@ -1490,4 +1490,7 @@
     <string name="can_capture_back_controls">Return to CAN controls</string>
     <string name="can_capture_hide_decoded">Hide decoded observations</string>
     <string name="can_capture_show_decoded">Show decoded observations</string>
+    <string name="cal_map_select_cell">Tap a cell to edit its value.</string>
+    <string name="cal_map_cell_editor">Value — Y: %1$s · X: %2$s</string>
+    <string name="cal_map_close_cell">Close cell editor</string>
 </resources>
