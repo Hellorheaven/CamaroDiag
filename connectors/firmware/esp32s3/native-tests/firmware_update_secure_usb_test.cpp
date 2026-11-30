@@ -1,6 +1,7 @@
 #include "../src/firmware_update_secure_usb.h"
 #include <cassert>
 #include <deque>
+#include <functional>
 #include <vector>
 #include <openssl/hmac.h>
 using namespace cd::firmware_update;
@@ -17,7 +18,8 @@ struct Sig:PublisherSignature{
     bool verify(const std::uint8_t*,std::size_t,const std::uint8_t*,std::size_t n)override{return n==256;}
 };
 struct Ledger:NonceLedger{
-    bool used{};bool consume_once(const Nonce&)override{if(used)return false;used=true;return true;}
+    bool used{};std::function<void()> after_commit;
+    bool consume_once(const Nonce&)override{if(used)return false;used=true;if(after_commit)after_commit();return true;}
 };
 struct Mem:Medium{
     Identity id{};unsigned opens{},writes{},aborts{},activations{};
@@ -30,17 +32,17 @@ struct Mem:Medium{
     void abort()override{++aborts;}
 };
 struct Link:PhysicalUpdateUsb{
-    bool allowed=true,closed=false;std::deque<std::uint8_t> pending;std::vector<std::uint8_t> response;
+    bool allowed=true,closed=false,fail_write=false;std::deque<std::uint8_t> pending;std::vector<std::uint8_t> response;
     bool exclusive_isolated_usb()const override{return allowed&&!closed;}
     Read read(std::uint8_t& b)override{if(pending.empty())return Read::empty;b=pending.front();pending.pop_front();return Read::byte;}
-    bool write_all(const std::uint8_t* p,std::size_t n)override{response.assign(p,p+n);return true;}
+    bool write_all(const std::uint8_t* p,std::size_t n)override{if(fail_write)return false;response.assign(p,p+n);return true;}
     void close()override{closed=true;}
     template<class T>void push(const T& bytes){pending.insert(pending.end(),bytes.begin(),bytes.end());}
 };
 void drain(SecureUsbUpdateSession& s,Link& link,std::uint32_t now){
     for(unsigned i=0;i<40&&!link.pending.empty()&&!link.closed;++i)s.poll(now);
 }
-int main(){
+void transfer_scenario(bool lose_interlock_at_commit,bool lose_activation_ack){
     Crypto crypto;a::Key key{};key.fill(7);Mem mem;Sig sig;Ledger ledger;Link link;
     SecureUsbUpdateSession s(link,crypto,key,sig,ledger,mem,0);
     a::HostHandshake host(crypto,key,mem.id.board);a::Hello hello{};a::Challenge challenge{};a::Proof proof{},ready{};
@@ -63,12 +65,38 @@ int main(){
         assert(c.open(link.response.data(),link.response.size(),frame)&&w::parse_ack(frame,op,seq,r));
         return r;
     };
+    if(lose_interlock_at_commit){
+        ledger.after_commit=[&]{link.allowed=false;};
+        std::array<std::uint8_t,w::max_frame> raw{};std::array<std::uint8_t,a::max_packet> packet{};
+        const auto n=w::encode(static_cast<std::uint8_t>(w::Op::begin),1,begin.data(),begin.size(),raw.data(),raw.size());
+        const auto len=c.seal(raw.data(),n,packet.data(),packet.size());assert(len);
+        link.pending.insert(link.pending.end(),packet.begin(),packet.begin()+len);drain(s,link,30);
+        assert(ledger.used&&mem.opens==0&&mem.writes==0&&mem.activations==0&&link.closed);
+        assert(s.state()==SecureUsbUpdateSession::State::closed);return;
+    }
     assert(send(w::Op::begin,1,begin,30).phase==Phase::receiving&&ledger.used&&mem.opens==1);
     std::vector<std::uint8_t> block(9);block.back()=9;
     assert(send(w::Op::block,2,block,40).accepted_bytes==1&&mem.writes==1);
     assert(send(w::Op::finalize,3,{},50).phase==Phase::staged);
+    if(lose_activation_ack){
+        link.fail_write=true;
+        std::array<std::uint8_t,w::max_frame> raw{};std::array<std::uint8_t,a::max_packet> packet{};
+        const auto n=w::encode(static_cast<std::uint8_t>(w::Op::activate),4,nullptr,0,raw.data(),raw.size());
+        const auto len=c.seal(raw.data(),n,packet.data(),packet.size());assert(len);
+        link.pending.insert(link.pending.end(),packet.begin(),packet.begin()+len);drain(s,link,60);
+        assert(mem.activations==1&&link.closed&&s.state()==SecureUsbUpdateSession::State::activation_unconfirmed);
+        s.disconnect();assert(s.poll(1000)==SecureUsbUpdateSession::State::activation_unconfirmed);
+        assert(mem.activations==1);return;
+    }
     assert(send(w::Op::activate,4,{},60).phase==Phase::awaiting_reboot&&mem.activations==1);
     assert(s.state()==SecureUsbUpdateSession::State::activation_acknowledged);
+}
+int main(){
+    transfer_scenario(false,false);
+    transfer_scenario(true,false);
+    transfer_scenario(false,true);
+    Crypto crypto;a::Key key{};key.fill(7);Sig sig;
+    a::Hello hello{};a::Challenge challenge{};a::Proof proof{};
     {
         Mem m2;Ledger l2;Link link2;SecureUsbUpdateSession rejected(link2,crypto,key,sig,l2,m2,0);
         link2.allowed=false;assert(rejected.poll(1)==SecureUsbUpdateSession::State::closed&&m2.opens==0);
