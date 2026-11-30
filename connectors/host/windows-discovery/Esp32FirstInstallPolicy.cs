@@ -10,18 +10,16 @@ internal static class Esp32FirstInstallPolicy
     internal sealed record Permit(byte[] Board,byte[] Nonce,int Revision,int FlashBytes,int Version,long Issued,long Expires,IReadOnlyList<Segment> Segments);
     private static void Require(bool ok,string message){if(!ok)throw new IOException(message);}
     private static bool Nonzero(byte[] b)=>b.Any(x=>x!=0);
-    private static void Layout(Permit p){
-        Require(p.Board.Length==16&&Nonzero(p.Board)&&p.Nonce.Length==32&&Nonzero(p.Nonce)&&
-            p.Revision>=0&&p.FlashBytes is 4194304 or 8388608 or MaxFlash&&p.Version>0&&
-            p.Issued>0&&p.Expires>p.Issued&&p.Expires-p.Issued<=300,"Invalid first-install permit");
-        int[] offsets=[0,0x8000,0xe000,0x10000],limits=[0x8000,0x1000,0x2000,p.FlashBytes-0x10000];
-        Require(p.Segments.Count==4,"Incomplete image set");
-        for(int i=0;i<4;i++)Require(p.Segments[i].Address==offsets[i]&&p.Segments[i].Data.Length>0&&p.Segments[i].Data.Length<=limits[i],"Unexpected image region");
+    internal static void ImageLayout(int flashBytes,IReadOnlyList<Segment> segments){
+        Require(flashBytes is 4194304 or 8388608 or MaxFlash,"Invalid flash capacity");
+        int[] offsets=[0,0x8000,0xe000,0x10000],limits=[0x8000,0x1000,0x2000,flashBytes-0x10000];
+        Require(segments.Count==4,"Incomplete image set");
+        for(int i=0;i<4;i++)Require(segments[i].Address==offsets[i]&&segments[i].Data.Length>0&&segments[i].Data.Length<=limits[i],"Unexpected image region");
         foreach(int i in new[]{0,3}){
-            var b=p.Segments[i].Data;
+            var b=segments[i].Data;
             Require(b.Length>=24&&b[0]==0xe9&&b[12]==ChipId&&b[13]==0,"Image header does not target ESP32-S3");
         }
-        var table=p.Segments[1].Data;
+        var table=segments[1].Data;
         Require(table.Length>=32&&table[0]==0xaa&&table[1]==0x50,"Invalid partition table");
         int appSize=0;
         var regions=new List<(long Start,long End)>();
@@ -43,7 +41,7 @@ internal static class Esp32FirstInstallPolicy
             int size=BinaryPrimitives.ReadInt32LittleEndian(table.AsSpan(i+8));
             long end=(long)address+size;
             int type=table[i+2],subtype=table[i+3];
-            Require(address>=0x9000&&size>0&&end<=p.FlashBytes&&address%4096==0&&size%4096==0&&
+            Require(address>=0x9000&&size>0&&end<=flashBytes&&address%4096==0&&size%4096==0&&
                 (type!=0||address%65536==0),"Partition outside flash or unaligned");
             Require(!regions.Any(x=>address<x.End&&x.Start<end),"Overlapping partition regions");
             regions.Add((address,end));
@@ -53,7 +51,13 @@ internal static class Esp32FirstInstallPolicy
                 Require(appSize==0,"Duplicate initial app partition");appSize=size;
             }
         }
-        Require(appSize>0&&((p.Segments[3].Data.Length+4095L)/4096)*4096<=appSize,"Application exceeds partition");
+        Require(appSize>0&&((segments[3].Data.Length+4095L)/4096)*4096<=appSize,"Application exceeds partition");
+    }
+    private static void Layout(Permit p){
+        Require(p.Board.Length==16&&Nonzero(p.Board)&&p.Nonce.Length==32&&Nonzero(p.Nonce)&&
+            p.Revision>=0&&p.FlashBytes is 4194304 or 8388608 or MaxFlash&&p.Version>0&&
+            p.Issued>0&&p.Expires>p.Issued&&p.Expires-p.Issued<=300,"Invalid first-install permit");
+        ImageLayout(p.FlashBytes,p.Segments);
     }
     internal static byte[] SigningBytes(Permit p){
         Layout(p);
