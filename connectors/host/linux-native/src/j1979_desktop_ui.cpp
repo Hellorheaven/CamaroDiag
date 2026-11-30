@@ -1,3 +1,4 @@
+#include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
 #include "j1979_desktop_process.hpp"
 #include <QApplication>
@@ -174,6 +175,75 @@ public:
         connect(download_,&QPushButton::clicked,this,[this]{if(!run_.isEmpty()&&!artifact_.isEmpty())start(true);});
     }
 };
+class FirmwareRomAbout final:public QWidget{
+    QComboBox* ports_{};
+    QCheckBox* isolated_{};
+    QPushButton *refresh_{},*probe_{};
+    QLabel* status_{};
+    QProcess* process_{};
+    QString executable_;
+    QByteArray output_;
+    QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);}
+    void update(){
+        const bool idle=process_->state()==QProcess::NotRunning;
+        ports_->setEnabled(idle);isolated_->setEnabled(idle);refresh_->setEnabled(idle);
+        probe_->setEnabled(idle&&isolated_->isChecked()&&ports_->currentIndex()>=0);
+    }
+    void refresh(){
+        ports_->clear();isolated_->setChecked(false);status_->clear();
+        std::error_code ec;
+        for(const auto& entry:std::filesystem::directory_iterator("/dev",ec)){
+            if(cd::firmware_usb::native_esp_usb(entry.path()))
+                ports_->addItem(QString::fromStdString(entry.path().string()));
+        }
+        ports_->setCurrentIndex(-1);update();
+    }
+    void finish(int code,QProcess::ExitStatus exit){
+        const auto tail=process_->readAllStandardOutput();
+        if(tail.size()>65536-output_.size())output_.resize(65537);else output_.append(tail);
+        const auto obj=QJsonDocument::fromJson(output_).object();
+        if(code==0&&exit==QProcess::NormalExit&&output_.size()<=65536&&
+           obj.value("status").toString()=="rom_detected"&&obj.value("chip_id").toInt()==9&&
+           obj.value("authenticated").isBool()&&!obj.value("authenticated").toBool()&&
+           obj.value("first_install_authorized").isBool()&&!obj.value("first_install_authorized").toBool()){
+            status_->setText(tr2("ROM ESP32-S3 détectée · ECO ","ESP32-S3 ROM detected · ECO ")+
+                QString::number(obj.value("eco_version").toInteger())+tr2(" · aucun flash autorisé"," · no flash authorized"));
+        }else status_->setText(tr2("Connexion propriétaire ou inspection ROM refusée.","Owner sign-in or ROM inspection failed."));
+        isolated_->setChecked(false);update();
+    }
+public:
+    explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
+        auto* layout=new QVBoxLayout(this);
+        auto* label=new QLabel(tr2("Première installation ESP32-S3 — inspection ROM USB-C","ESP32-S3 first installation — USB-C ROM inspection"));
+        layout->addWidget(label);
+        auto* info=new QLabel(tr2("Carte isolée, mode ROM manuel. Connexion Google propriétaire requise. Lecture seule.","Isolated board, manual ROM mode. Owner Google sign-in required. Read only."));
+        info->setWordWrap(true);layout->addWidget(info);
+        ports_=new QComboBox;
+        isolated_=new QCheckBox(tr2("Carte débranchée du véhicule","Board disconnected from vehicle"));
+        refresh_=new QPushButton(tr2("Actualiser les ports USB natifs","Refresh native USB ports"));
+        probe_=new QPushButton(tr2("Inspecter la ROM","Inspect ROM"));
+        status_=new QLabel;status_->setWordWrap(true);
+        layout->addWidget(refresh_);layout->addWidget(ports_);layout->addWidget(isolated_);layout->addWidget(probe_);layout->addWidget(status_);
+        process_=new QProcess(this);
+        connect(ports_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){isolated_->setChecked(false);status_->clear();update();});
+        connect(isolated_,&QCheckBox::toggled,this,[this](bool){update();});
+        connect(refresh_,&QPushButton::clicked,this,[this]{refresh();});
+        connect(probe_,&QPushButton::clicked,this,[this]{
+            if(!isolated_->isChecked()||ports_->currentIndex()<0||process_->state()!=QProcess::NotRunning)return;
+            output_.clear();probe_->setEnabled(false);ports_->setEnabled(false);isolated_->setEnabled(false);refresh_->setEnabled(false);
+            status_->setText(tr2("Connexion propriétaire dans le navigateur…","Owner sign-in in browser…"));
+            process_->start(executable_,{"--probe-connector-rom",ports_->currentText(),"--isolated"});
+        });
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{
+            const auto data=process_->readAllStandardOutput();
+            if(data.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}output_.append(data);
+        });
+        connect(process_,&QProcess::readyReadStandardError,this,[this]{process_->readAllStandardError();});
+        connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){finish(code,exit);});
+        connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(2,QProcess::CrashExit);});
+        refresh();
+    }
+};
 class ReleaseAbout final:public QWidget{
     QProcess* query_{};
     QProcess* command_{};
@@ -224,6 +294,7 @@ public:
         check_->setEnabled(false);download_->setEnabled(false);
         layout->addWidget(version_);layout->addWidget(check_);layout->addWidget(download_);layout->addWidget(status_);
         layout->addWidget(new DebugAbout(executable_));
+        layout->addWidget(new FirmwareRomAbout(executable_));
         layout->addStretch();
         command_=new QProcess(this);query_=new QProcess(this);
         connect(command_,&QProcess::readyReadStandardOutput,this,[this]{

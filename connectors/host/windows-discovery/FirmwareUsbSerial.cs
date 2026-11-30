@@ -47,6 +47,16 @@ internal sealed class FirmwareUsbSerial : Esp32S3RomProbe.IUsbRomLink
         }
         return matches.Count==1?matches[0]:throw new IOException("Missing or ambiguous native ESP32 USB device");
     }
+    internal static IReadOnlyList<string> EnumerateNativePorts(){
+        var ports=new List<string>();
+        foreach(string name in SerialPort.GetPortNames().Distinct(StringComparer.OrdinalIgnoreCase)){
+            try{_ = FindInstance(name);ports.Add(name);}
+            catch(IOException){}
+            catch(UnauthorizedAccessException){}
+            catch(System.Security.SecurityException){}
+        }
+        return ports.OrderBy(p=>p,StringComparer.OrdinalIgnoreCase).ToArray();
+    }
     internal FirmwareUsbSerial(string portName,Func<bool> retained){
         if(!retained())throw new IOException("USB admission denied");
         this.portName=portName;this.retained=retained;instanceId=FindInstance(portName);

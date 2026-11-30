@@ -161,6 +161,7 @@ internal sealed partial class BridgeDesktopForm
         };
         WideRow(fields, showUpdateLog, 46);
         AddDebugDownloadsSection(fields);
+        AddFirmwareRomSection(fields);
         tab.Controls.Add(fields);
         return tab;
     }
