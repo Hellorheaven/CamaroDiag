@@ -38,7 +38,7 @@ typedef struct {
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
-    bool live, compatibility, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin;
+    bool live, compatibility, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin, selected_inventory;
 } options;
 static bool parse_hex(const char *s, uint32_t *out) {
     if (!s || !*s || *s == '-' || *s == '+') return false;
@@ -64,10 +64,16 @@ static bool parse(int argc, char **argv, options *o) {
     *o={};o->budget_ms=180000;
     o->compatibility=!strcmp(argv[1],"record-live");
     o->live=o->compatibility||!strcmp(argv[1],"--j1979-live");
+    o->selected_inventory=o->compatibility;
+    bool selected_flag=false;
     o->cycles=30;o->interval_ms=1000;
     bool has_budget=false;
     for (int i=2;i<argc;++i) {
         const char *flag=argv[i];
+        if (!strcmp(flag,"--selected-inventory-only")&&o->live) {
+            if(selected_flag)return false;
+            selected_flag=true;o->selected_inventory=true;continue;
+        }
         if (!strcmp(flag,"--raw-only")&&o->live) {
             if(o->raw_only)return false;
             o->raw_only=true;continue;
@@ -181,7 +187,7 @@ cd::socketcampaign::Plan journal_plan(const options& o){
     cd::socketcampaign::Plan p{};
     p.operation=o.live?cd::socketcampaign::Operation::live:cd::socketcampaign::Operation::scan;
     p.tx=o.tx;p.rx=o.rx;p.vin=o.vin;p.interface=o.interface_name;p.budget_ms=o.budget_ms;
-    if(o.live){p.cycles=o.cycles;p.interval_ms=o.interval_ms;p.pids.assign(o.pids,o.pids+o.pid_count);p.raw_recording_only=o.raw_only;}
+    if(o.live){p.cycles=o.cycles;p.interval_ms=o.interval_ms;p.pids.assign(o.pids,o.pids+o.pid_count);p.raw_recording_only=o.raw_only;p.selected_inventory_only=o.selected_inventory;}
     return p;
 }
 }
@@ -394,6 +400,7 @@ int j1979_can_cli(int argc, char **argv) {
     live_plan.cycles=o.cycles;
     live_plan.interval_ms=o.interval_ms;
     live_plan.raw_recording_only=o.raw_only;
+    live_plan.selected_inventory_only=o.selected_inventory;
     std::copy_n(o.pids,o.pid_count,live_plan.pids);
     int scan_status=opened ?
         (o.live ? j1979_live_record_observed(&live_plan,&live_result,
