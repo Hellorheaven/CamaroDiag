@@ -242,6 +242,7 @@ fun FirmwareUpdateCard(
     firmwareVersion: String?,
     connectionStatus: String?,
     isBusy: Boolean,
+    ownerTestsAllowed: Boolean,
     onRefreshDevices: () -> Unit,
     onInspectDevice: (String) -> Unit
 ) {
@@ -252,8 +253,8 @@ fun FirmwareUpdateCard(
     var chosen by remember(compatible) { mutableStateOf(compatible.firstOrNull()) }
     var benchChecking by remember { mutableStateOf(false) }
     var benchDownloading by remember { mutableStateOf(false) }
-    var benchImage by remember { mutableStateOf<CamaroDiagBenchFirmwareImage?>(null) }
-    var benchMessage by remember { mutableStateOf<String?>(null) }
+    var benchImage by remember(ownerTestsAllowed) { mutableStateOf<CamaroDiagBenchFirmwareImage?>(null) }
+    var benchMessage by remember(ownerTestsAllowed) { mutableStateOf<String?>(null) }
     val benchScope = rememberCoroutineScope()
     val benchContext = LocalContext.current
 
@@ -297,6 +298,8 @@ fun FirmwareUpdateCard(
             connectionStatus?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
             }
+            // Prototype bench artifacts belong to the owner test workflow, not Release.
+            if (ownerTestsAllowed) {
             // A read-only bench download never changes connector or vehicle state.
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -313,6 +316,8 @@ fun FirmwareUpdateCard(
                             else benchContext.getString(
                                 R.string.firmware_update_bench_found, benchImage!!.assetName
                             )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (_: Exception) {
                             benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
                         } finally {
@@ -333,6 +338,8 @@ fun FirmwareUpdateCard(
                             try {
                                 CamaroDiagFirmwareBenchDownloads.stageBenchImage(benchContext, image)
                                 benchMessage = benchContext.getString(R.string.firmware_update_bench_verified)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (_: Exception) {
                                 benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
                             } finally {
@@ -345,6 +352,7 @@ fun FirmwareUpdateCard(
                 }
             }
             benchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
             Text(stringResource(R.string.firmware_update_unavailable),
                 style = MaterialTheme.typography.bodyMedium)
             Button(modifier = Modifier.fillMaxWidth(), onClick = {}, enabled = false) {
