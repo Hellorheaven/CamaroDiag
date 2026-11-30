@@ -26,16 +26,15 @@ int main(int argc,char** argv){
         if(result.ec!=std::errc{}||result.ptr!=text.data()+text.size()||capacity!=8388608)
             throw std::invalid_argument("Only the 8 MiB DevKitC-1 bench profile is qualified for packaging");
         const std::filesystem::path dir(argv[1]);
-        Permit p{};
-        // Placeholders only for shared structural validation. No signing,
-        // authorization, device identity, or flash command is emitted.
-        p.board[0]=1;p.nonce[0]=1;p.revision=0;p.version=1;p.flash_bytes=capacity;p.issued=1;p.expires=2;
-        p.segments={{0,load(dir/"bootloader.bin",0x8000)},
+        const std::vector<Segment> segments={{0,load(dir/"bootloader.bin",0x8000)},
             {0x8000,load(dir/"partitions.bin",0x1000)},
             {0xe000,load(dir/"boot_app0.bin",0x2000)},
             {0x10000,load(dir/"firmware.bin",capacity-0x10000)}};
-        layout(p);
-        std::cout<<"Complete ESP32-S3 bootstrap layout validated; unsigned, not authorized for installation.\n";
+        image_layout(capacity,segments);
+        const auto size_code=segments[0].data[3]>>4;
+        if(size_code<2||size_code>4||(1u<<(20+size_code))!=capacity)
+            throw std::runtime_error("Bootloader flash size does not match build profile");
+        std::cout<<"Complete ESP32-S3 bootstrap layout validated; physical qualification pending.\n";
         return 0;
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 2;}
 }
