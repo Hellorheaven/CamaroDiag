@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## C8 — audit de proportionnalité de la sécurité (décision propriétaire du 30/11/2026)
+
+- Lors du véritable C8 final, auditer systématiquement Android, Windows, Linux, firmwares, backend et CI : contrôles d'accès redondants, secrets, signatures, appairages, permissions, confirmations, restrictions de transport, blocages et dépendances de provisionnement. Pour chaque contrôle, identifier la menace concrète, le besoin utilisateur ou normatif, le périmètre, le coût ergonomique et l'alternative minimale ; supprimer ou simplifier les contrôles sans justification, sans supprimer les protections indispensables aux écritures ECU, à la confidentialité, à la sécurité du véhicule, aux comptes ou à la distribution APK.
+- Vérifier en particulier l'interopérabilité des connecteurs avec les logiciels tiers, l'absence de clé spécifique au firmware, la séparation entre premier flash propriétaire, mise à jour et diagnostic, et l'absence de double validation inutile des opérations en lecture. Tester les chemins autorisés et les refus réellement nécessaires, consigner les décisions et les preuves. Ne pas assimiler une authentification à un contrôle d'intégrité.
+- Cette obligation complète C8 sans changer l'ordre des chantiers : poursuivre C6 et SAE J1979, ne pas déclarer C8 commencé prématurément.
+
 ## Firmware sans clé spécifique — décision propriétaire du 30/11/2026 (prioritaire)
 
 - Le contrôle demandé du flash est un contrôle d'intégrité, pas une authentification de l'éditeur ni des hôtes. Aucun secret RSA, HMAC, clé par carte, coffre de signature firmware, appairage obligatoire, permis signé ou provisionnement de clés ne doit être requis pour le premier flash ou la mise à jour officielle du connecteur. Cette directive remplace les exigences antérieures de signatures et de clés firmware ; elle ne concerne pas la signature APK Android existante ni les protections propres aux ECU.
