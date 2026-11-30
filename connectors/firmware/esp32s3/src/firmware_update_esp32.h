@@ -12,7 +12,9 @@ bool persist_verified_slot_identity(const esp_partition_t* target,const Manifest
 // bootloader, partition-table, NVS or eFuse programming is exposed.
 // A trusted board identity source and authenticated recovery configuration
 // must be provisioned independently before a Session may use this medium.
+class PhysicalUpdateUsb;
 class Esp32OtaMedium final:public Medium {
+    PhysicalUpdateUsb& usb_;
     Identity installed_;
     const esp_partition_t* target_{};
     esp_ota_handle_t handle_{};
@@ -21,7 +23,7 @@ class Esp32OtaMedium final:public Medium {
     Digest verified_digest_{};
     bool eligible()const;
 public:
-    explicit Esp32OtaMedium(const Identity& qualified_identity):installed_(qualified_identity){}
+    Esp32OtaMedium(const Identity& qualified_identity,PhysicalUpdateUsb& usb):usb_(usb),installed_(qualified_identity){}
     ~Esp32OtaMedium()override{abort();}
     Esp32OtaMedium(const Esp32OtaMedium&)=delete;
     Esp32OtaMedium& operator=(const Esp32OtaMedium&)=delete;
