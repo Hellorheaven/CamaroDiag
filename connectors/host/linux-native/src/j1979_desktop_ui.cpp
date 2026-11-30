@@ -48,6 +48,17 @@ using cd::desktop::Values;
 QString q(std::string_view s){return QString::fromUtf8(s.data(),static_cast<qsizetype>(s.size()));}
 std::string u(const QString& s){const auto b=s.toUtf8();return {b.constData(),static_cast<std::size_t>(b.size())};}
 constexpr qsizetype preview_limit=4*1024*1024;
+// Stop child processes while the derived widget and its state still exist.
+// QObject destroys children after derived members have been destroyed; a
+// QProcess destructor can otherwise emit finished/error into dangling state.
+void stop_child(QProcess* child,QObject* receiver)noexcept{
+    if(!child)return;
+    QObject::disconnect(child,nullptr,receiver,nullptr);
+    if(child->state()!=QProcess::NotRunning){
+        child->kill();
+        child->waitForFinished(3000);
+    }
+}
 class ReportView final:public QWidget{
     QTreeWidget* tree_{};
     QPlainTextEdit* raw_{};
@@ -158,6 +169,7 @@ class DebugAbout final:public QWidget{
         process_->start(executable_,args);
     }
 public:
+    ~DebugAbout()override{stop_child(process_,this);}
     explicit DebugAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         check_=new QPushButton(tr2("Connexion propriétaire","Owner sign-in"));
@@ -245,6 +257,7 @@ class FirmwareRomAbout final:public QWidget{
         if(on_busy_)on_busy_(false);
     }
 public:
+    ~FirmwareRomAbout()override{on_busy_={};stop_child(process_,this);}
     void set_diagnostic_busy(bool busy){diagnostic_busy_=busy;controls();}
     void on_busy(std::function<void(bool)> callback){on_busy_=std::move(callback);}
     // Offscreen UI fixture: exercise the real enable/disable rules without
@@ -350,6 +363,7 @@ class ReleaseAbout final:public QWidget{
         command_->start(executable_,args);
     }
 public:
+    ~ReleaseAbout()override{firmware_->on_busy({});stop_child(query_,this);stop_child(command_,this);}
     void set_diagnostic_busy(bool busy){firmware_->set_diagnostic_busy(busy);}
     void on_firmware_busy(std::function<void(bool)> callback){firmware_->on_busy(std::move(callback));}
     bool self_test_firmware_gate(){return firmware_->self_test_gate();}
@@ -549,6 +563,7 @@ protected:
         event->ignore();
     }
 public:
+    ~Window()override{if(about_)about_->on_firmware_busy({});}
     bool self_test_ui(){return about_&&about_->self_test_firmware_gate();}
     Window(){
         setWindowTitle("CamaroDiag — SAE J1979 Linux");resize(1180,820);
