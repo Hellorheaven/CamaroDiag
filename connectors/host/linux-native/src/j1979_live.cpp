@@ -147,6 +147,21 @@ static bool identity(const j1979_live_plan *p,j1979_live_result *r,
     snprintf(s->status,sizeof(s->status),"PASSED");
     return true;
 }
+bool j1979_live_selected_inventory_ready(const j1979_live_plan *p,const j1979_live_result *r,unsigned last_base) {
+    if(!p||!r||!p->selected_inventory_only||!p->pid_count||p->pid_count>J1979_LIVE_MAX_PIDS||
+       last_base>224||last_base%32)return false;
+    for(unsigned i=0;i<p->pid_count;++i){
+        const unsigned pid=p->pids[i];
+        if(!r->advertised[pid])return false;
+        // A selected PID is not sufficient if its scaling configuration
+        // belongs to a later page. The bitmap must prove presence or absence.
+        if(!p->raw_recording_only){
+            if(const auto dep=cd::j1979::dependency(pid))
+                if(last_base<(*dep/32u)*32u)return false;
+        }
+    }
+    return true;
+}
 static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start) {
     for (unsigned base=0;base<=224;++base) {
         if (base%32u) continue;
@@ -162,6 +177,7 @@ static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start
         snprintf(s->status,sizeof(s->status),"PASSED");
         if (!next) {r->inventory_complete=true;break;}
         if (base==224) {halt(r,"INVALID_SUPPORT_CHAIN");return false;}
+        if (j1979_live_selected_inventory_ready(p,r,base)) return true;
     }
     if (!r->inventory_complete) {halt(r,"INVENTORY_INCOMPLETE");return false;}
     for (unsigned i=0;i<p->pid_count;++i)
@@ -326,7 +342,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
         (r->final_vin_valid&&(!r->initial_vin_valid||
             strcmp(r->final_vin,p->channel.expected_vin))) ||
         (r->completed&&(r->stop_reason[0]||!r->initial_vin_valid||
-            !r->final_vin_valid||!r->inventory_complete||
+            !r->final_vin_valid||(!r->inventory_complete&&!p->selected_inventory_only)||
             r->cycles_completed!=p->cycles||r->missing_samples||
             r->raw_samples!=p->cycles*p->pid_count))) return false;
     bool selected[256]{};
@@ -358,6 +374,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
                p->channel.tx,p->channel.rx)<0||
         !string(f,p->channel.expected_vin)) return false;
     if (p->raw_recording_only && fputs(",\"raw_recording_only\":true",f)==EOF) return false;
+    if (p->selected_inventory_only && fputs(",\"selected_inventory_only\":true",f)==EOF) return false;
     if (fputs(",\"initial_vin\":",f)==EOF) return false;
     if (r->initial_vin_valid ? !string(f,r->initial_vin) :
         fputs("null",f)==EOF) return false;
