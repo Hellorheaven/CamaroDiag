@@ -375,6 +375,11 @@ int main(int argc,char** argv){
     if(argc!=1)return 2;
     // Local failures contain an approved plan and a negative terminal
     // declaration, not fabricated measurements or verified capture claims.
+    const auto rejects_startup=[](const Value& value){
+        bool rejected=false;
+        try{(void)inspect_historical_live(value);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    };
     for(const bool legacy:{false,true})for(const bool raw:{false,true}){
         using namespace cd::network::history;
         HistoricalLive failure{};failure.vin=vin;failure.pair={0x7e0,0x7e8};failure.raw_only=raw;
@@ -397,9 +402,9 @@ int main(int argc,char** argv){
             assert(std::count(csv.begin(),csv.end(),'\n')==1&&csv.ends_with("\r\n"));
             auto fields=report.object();
             fields["native_capture_replayed"]=Value{true};
-            rejects_value(Value{fields});
+            rejects_startup(Value{fields});
             fields=report.object();fields["source_capture_sha256"]=Value{std::string(64,'a')};
-            rejects_value(Value{fields});
+            rejects_startup(Value{fields});
         }
     }
     catalogue_projection();
