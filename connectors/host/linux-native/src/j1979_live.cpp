@@ -312,6 +312,29 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
         (r->initial_vin_valid && !j1979_can_valid_vin(r->initial_vin)) ||
         (r->final_vin_valid && !j1979_can_valid_vin(r->final_vin)) ||
         !memchr(r->stop_reason,0,sizeof(r->stop_reason))) return false;
+    // Keep the serializer independent from transport callback pointers,
+    // but enforce the same declarative plan and completion constraints.
+    if (!j1979_can_physical_pair(p->channel.tx,p->channel.rx) ||
+        !p->cycles || p->cycles>1000 ||
+        p->cycles*p->pid_count>J1979_LIVE_MAX_SAMPLES ||
+        p->interval_ms<100 || p->interval_ms>60000 ||
+        p->channel.budget_ms<1000 || p->channel.budget_ms>600000 ||
+        r->cycles_completed>p->cycles ||
+        r->raw_samples>J1979_LIVE_MAX_SAMPLES ||
+        r->missing_samples>J1979_LIVE_MAX_SAMPLES-r->raw_samples ||
+        (r->initial_vin_valid&&strcmp(r->initial_vin,p->channel.expected_vin)) ||
+        (r->final_vin_valid&&(!r->initial_vin_valid||
+            strcmp(r->final_vin,p->channel.expected_vin))) ||
+        (r->completed&&(r->stop_reason[0]||!r->initial_vin_valid||
+            !r->final_vin_valid||!r->inventory_complete||
+            r->cycles_completed!=p->cycles||r->missing_samples||
+            r->raw_samples!=p->cycles*p->pid_count))) return false;
+    bool selected[256]{};
+    for(unsigned i=0;i<p->pid_count;++i){
+        const auto pid=p->pids[i];
+        if(!pid||pid%32u==0||selected[pid])return false;
+        selected[pid]=true;
+    }
     // Preflight both raw-only and numeric paths before reading payloads or
     // publishing any JSON. The public ABI is not a trusted record parser.
     size_t total_raw=0;
