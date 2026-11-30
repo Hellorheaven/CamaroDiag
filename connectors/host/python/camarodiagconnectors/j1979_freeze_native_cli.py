@@ -16,11 +16,14 @@ import zlib
 import struct
 
 from .j1979_freeze_native_prefix import inspect_prefix_file
-from .j1979_freeze_inspection import MAX_REPORT
 from .recovery_bundle import _regular, _json
 from .recovery_history import _compare_history_value
 from .j1979_freeze import FreezePlan, MAX_STEPS
 from .j1979_freeze_native import NativeProfile, hello, proof, decode, inspect_file, HEADER, MAX_BODY
+
+
+# Bound retained CF/1 prefix reports independently of retired Mode 02 inspection.
+MAX_REPORT = 64 * 1024 * 1024
 
 
 def capture_live(port, profile, key, capture, *, clock=time.monotonic, nonce=None):
