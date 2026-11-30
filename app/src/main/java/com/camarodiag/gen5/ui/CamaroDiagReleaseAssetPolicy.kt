@@ -11,12 +11,22 @@ internal object CamaroDiagReleaseAssetPolicy {
         // any older or attacker-selected asset under the same repository.
         if (!allowedTag.matches(expectedTag) ||
             expectedTag == "." || expectedTag == "..") return false
-        if (fileName != "CamaroDiag-debug.apk" && fileName != "CamaroDiag-release.apk") return false
+        if (fileName != "CamaroDiag-release.apk") return false
         if (url == null || !url.startsWith(prefix)) return false
         val remainder = url.removePrefix(prefix).split('/')
         return remainder.size == 2 && remainder[0] == expectedTag &&
             remainder[1] == fileName
     }
+    /** Release replacement must be strictly newer, non-debuggable, and signed by
+     * exactly the certificate set of the installed release. */
+    fun acceptsReplacement(packageName: String?, installedPackage: String,
+        debuggable: Boolean, downloadedCode: Long, expectedCode: Long, installedCode: Long,
+        downloadedSigners: Set<String>, installedSigners: Set<String>): Boolean =
+        installedPackage == "com.camarodiag.gen5" && packageName == installedPackage &&
+            !debuggable && installedCode > 0 && expectedCode > installedCode &&
+            downloadedCode == expectedCode && installedSigners.isNotEmpty() &&
+            downloadedSigners == installedSigners
+
     /** Refuse truncated or excessively large APKs before writing past the limit. */
     fun copyBounded(input: java.io.InputStream, output: java.io.OutputStream,
                     maxBytes: Long = MAX_APK_BYTES,
