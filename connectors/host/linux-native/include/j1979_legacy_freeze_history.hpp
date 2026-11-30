@@ -4,7 +4,7 @@ namespace cd::legacy::history {
 struct HistoricalFreezeInspection {
     Protocol protocol{};
     unsigned source{};
-    bool driver{},protocol_verified{},execution_completed{},all_frames_stable{};
+    bool driver{},protocol_verified{},execution_completed{},all_frames_stable{},link_checksum_verified{};
     std::string transport;
     cd::network::history::HistoricalFreeze result;
 };
