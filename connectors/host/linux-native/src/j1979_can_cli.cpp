@@ -290,7 +290,7 @@ int j1979_can_cli(int argc, char **argv) {
                 completion=V{V::Object{{"completed",V{complete}},{"cycles",report.at("completed_cycles")},
                     {"observations",V{cd::json::Integer{std::to_string(samples)}}},{"stop_reason",report.at("stop_reason")},
                     {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.journal)}},
-                    {"numeric_projection",V{}},{"export_completed",V{false}}}};
+                    {"numeric_projection",V{}},{"export_completed",V{!projection->requested()&&!csv->requested()}}}};
             }
             if(projection->requested()||csv->requested()){
                 const auto exported=cd::liveexport::publish_recorded(journal_fd.value,o.journal,
