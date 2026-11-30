@@ -446,7 +446,24 @@ static bool hex(FILE *f, const uint8_t *data, size_t n) {
 }
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     const j1979_can_result *r,const char *interface_name,const char *transport) {
-    if (!f || !p || !r || !interface_name || !transport || !r->steps) return false;
+    if (!f || !p || !r || !interface_name || !transport || !r->steps ||
+        r->step_count>J1979_CAN_MAX_STEPS ||
+        (p->expected_vin && !j1979_can_valid_vin(p->expected_vin)) ||
+        (r->vin_valid && !j1979_can_valid_vin(r->observed_vin)) ||
+        (r->final_vin_valid && !j1979_can_valid_vin(r->final_vin)) ||
+        !memchr(r->vin_match,0,sizeof(r->vin_match)) ||
+        !memchr(r->final_vin_match,0,sizeof(r->final_vin_match)) ||
+        !memchr(r->stop_reason,0,sizeof(r->stop_reason))) return false;
+    // Validate the public ABI's bounded records before writing anything or
+    // dereferencing a payload. A malformed result is not a partial report.
+    for (size_t i=0;i<r->step_count;++i) {
+        const auto& step=r->steps[i];
+        if (!step.request_size || step.request_size>sizeof(step.request) ||
+            step.response_size>J1979_CAN_MAX_PAYLOAD ||
+            (step.response_size && !step.response) ||
+            !memchr(step.status,0,sizeof(step.status)) ||
+            !memchr(step.detail,0,sizeof(step.detail))) return false;
+    }
     /* A completed raw scan does not verify attribution to a declared VIN.
      * Keep all wire bytes, but withhold interpreted engineering quantities
      * until the VIN is checked both initially and at the end of the run. */
@@ -624,12 +641,9 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     }
     if (fputs("],\"operating_context\":",f)==EOF) return false;
     std::vector<cd::j1979::Observation> observations;
-    if (r->step_count>J1979_CAN_MAX_STEPS) return false;
     observations.reserve(r->step_count);
     for (size_t i=0;i<r->step_count;++i) {
         const auto& step=r->steps[i];
-        if (step.request_size>sizeof(step.request) || step.response_size>J1979_CAN_MAX_PAYLOAD ||
-            (step.response_size && !step.response)) return false;
         observations.push_back({{step.request,step.request_size},{step.response,step.response_size},
             !strcmp(step.status,"RAW") || !strcmp(step.status,"PASSED"),true});
     }

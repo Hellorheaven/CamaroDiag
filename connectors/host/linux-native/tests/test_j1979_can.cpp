@@ -205,6 +205,36 @@ int main(void) {
     assert(!r.freeze_present && r.freeze_trigger_verified);
     for (unsigned i=0;i<s.count;++i)
         assert(!(s.emitted[i][0]==4 || (s.emitted[i][0]==8 && s.emitted[i][1]!=0)));
+    // Invalid external result metadata must be rejected before any output,
+    // even if the step pointer only references one allocated record.
+    const auto rejects_report=[&](const j1979_can_result& candidate){
+        FILE* rejected=tmpfile();assert(rejected);
+        assert(!j1979_can_write_json(rejected,&p,&candidate,"vcan0"));
+        assert(ftell(rejected)==0);
+        fclose(rejected);
+    };
+    auto invalid=r;
+    invalid.step_count=J1979_CAN_MAX_STEPS+1u;
+    rejects_report(invalid);
+    invalid=r;
+    memset(invalid.vin_match,'X',sizeof(invalid.vin_match));
+    rejects_report(invalid);
+    invalid=r;
+    invalid.observed_vin[17]='X';
+    rejects_report(invalid);
+    auto bad_step=r.steps[0];
+    invalid=r;invalid.steps=&bad_step;invalid.step_count=1;
+    bad_step.request_size=sizeof(bad_step.request)+1;
+    rejects_report(invalid);
+    bad_step=r.steps[0];bad_step.response_size=J1979_CAN_MAX_PAYLOAD+1u;
+    rejects_report(invalid);
+    bad_step=r.steps[0];bad_step.response=nullptr;bad_step.response_size=1;
+    rejects_report(invalid);
+    bad_step=r.steps[0];memset(bad_step.status,'X',sizeof(bad_step.status));
+    rejects_report(invalid);
+    bad_step=r.steps[0];memset(bad_step.detail,'X',sizeof(bad_step.detail));
+    rejects_report(invalid);
+
     FILE *output=tmpfile();assert(output);
     assert(j1979_can_write_json(output,&p,&r,"vcan0"));
     rewind(output);char text[8192]={0};

@@ -31,7 +31,8 @@ typedef struct {
     /* NULL allows raw read-only VIN discovery. A valid observed VIN and
      * stable final VIN are still required. Without a declared reference VIN
      * numeric evidence cannot be promoted to identity-verified values.
-     * The interactive SocketCAN CLI separately requires explicit --vin. */
+     * The interactive SocketCAN CLI requires --vin or explicit
+     * --discover-vin; journaled campaigns still require --vin. */
     const char *expected_vin;
 } j1979_can_plan;
 
