@@ -1,0 +1,67 @@
+name: V48 targeted Android screen regressions
+# V48 owner-authorized targeted correction validation; not the Release gate.
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/v48-android-ui-tests.yml'
+      - '.github/v48-android-ui-checkpoint.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v48-android-ui-tests
+  cancel-in-progress: true
+jobs:
+  android-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Verify checkout and artifact distribution boundary
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --test tools/admin/github-distribution-boundary.test.cjs
+          gradle wrapper --gradle-version 8.11.1
+      - name: Compile affected Android screens and execute targeted regressions
+        run: |
+          ./gradlew -PreleasePatch=48 :app:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' \
+            --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' \
+            --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \
+            --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' \
+            --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' \
+            --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' \
+            --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' \
+            --stacktrace --warning-mode=fail
+      - name: Retain targeted test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: v48-android-ui-tests-${{ github.sha }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14
