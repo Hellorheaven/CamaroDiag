@@ -1,6 +1,7 @@
 #include "j1979_catalogue_projection.hpp"
 #include "cl1.h"
 #include "cf1.h"
+#include "j1979_cf1_history.hpp"
 #include "j1979_legacy_live_wire.hpp"
 #include "j1979_legacy_journal.hpp"
 #include "j1979_live_evidence.hpp"
@@ -33,7 +34,7 @@ void add(Projection& p,ProjectionRow row,const Catalogue& catalogue,bool stable,
     require(p.rows.size()<max_rows,"Projection row bound");
     const auto* def=catalogue.find(row.pid,p.transport,row.frame);
     const bool accepted=row.source_status=="RAW"||(freeze&&row.source_status=="PASSED");
-    if(!p.identity_rechecked&&!p.historical_v1)row.status="IDENTITY_NOT_RECHECKED";
+    if(!p.identity_rechecked&&(!p.historical_v1||freeze))row.status="IDENTITY_NOT_RECHECKED";
     else if(freeze&&!stable)row.status="TRIGGER_NOT_STABLE";
     else if(!accepted)row.status="NO_CORRELATED_RAW_PAYLOAD";
     else if(!def)row.status="NO_DOCUMENTED_DEFINITION";
@@ -51,8 +52,9 @@ void add(Projection& p,ProjectionRow row,const Catalogue& catalogue,bool stable,
     p.rows.push_back(std::move(row));
 }
 }
-Projection project_cl1(Bytes bytes,std::string_view vin,const Catalogue& c,std::string_view source,std::string_view sha){
-    auto p=begin(Mode::live,vin,c,source,sha);
+Projection project_cl1(Bytes bytes,std::string_view vin,const Catalogue& c,std::string_view source,std::string_view sha,bool historical_v1){
+    auto p=begin(Mode::live,vin,c,source,sha);p.historical_v1=historical_v1;
+    if(historical_v1)require(cd::socketcampaign::sha256(bytes)==source,"CL/1 archive digest differs");
     cl1_result e{};char failure[256]{};
     if(cl1_inspect_complete(bytes.data(),bytes.size(),p.vin.c_str(),&e,failure,sizeof(failure))!=0)
         throw std::invalid_argument(failure);
@@ -64,7 +66,7 @@ Projection project_cl1(Bytes bytes,std::string_view vin,const Catalogue& c,std::
         const auto header=bytes.subspan(pos,8);
         const auto size=u16(header,6);
         const auto body=bytes.subspan(pos+8,size);
-        if(header[3]==2&&body[0]==4){
+        if(header[3]==2&&body[0]==4&&(!historical_v1||body[2]!=0)){
             ProjectionRow row{};row.pid=body[6];row.cycle=u16(body,4);row.elapsed_ms=u32(body,12);
             const auto accepted=body[2]!=0;const auto state=body[1];
             row.source_status=!accepted?"FAILED":state==2?"RAW":state==3?"NEGATIVE":state==4?"TIMEOUT":"FAILED";
@@ -73,10 +75,63 @@ Projection project_cl1(Bytes bytes,std::string_view vin,const Catalogue& c,std::
         }
         pos+=size+12;
     }
+    if(historical_v1)require(p.rows.size()==e.samples,"CL/1 archived sample count differs");
     return p;
 }
-Projection project_cf1(Bytes bytes,std::string_view vin,const Catalogue& c,std::string_view source,std::string_view sha){
-    auto p=begin(Mode::freeze,vin,c,source,sha);
+Projection project_cf1(Bytes bytes,std::string_view vin,const Catalogue& c,std::string_view source,std::string_view sha,bool historical_v1){
+    auto p=begin(Mode::freeze,vin,c,source,sha);p.historical_v1=historical_v1;
+    if(historical_v1){
+        // Reuse the already migrated CF/1 binary and application replayer,
+        // which preserves the exact v1 classification and trigger DTCs.
+        require(cd::socketcampaign::sha256(bytes)==source,"CF/1 archive digest differs");
+        const auto decoded=cd::cfhistory::decode(bytes);
+        require(decoded.at("capture_integrity_verified").boolean(),"Original complete CF/1 archive required");
+        const auto& profile=decoded.at("profile");const auto& result=decoded.at("result");
+        require(profile.at("plan").at("expected_vin").string()==vin&&
+            result.at("plan").at("expected_vin").string()==vin,"CF/1 archive VIN differs");
+        namespace detail=cd::network::history::detail;
+        p.tx=detail::address(profile.at("request_can_id"));p.rx=detail::address(profile.at("response_can_id"));
+        p.extended=profile.at("extended").boolean();p.completed=result.at("completed").boolean();
+        p.identity_rechecked=result.at("identity_rechecked").boolean();
+        const auto& frames=result.at("frames").array();const auto& steps=result.at("steps").array();
+        std::size_t signals=0;std::set<unsigned> consumed;
+        for(const auto& number:result.at("plan").at("frames").array()){
+            FrameCoverage coverage{};coverage.frame=static_cast<unsigned>(number.unsigned_integer());
+            for(const auto& d:c.definitions)if(d.frame==coverage.frame)coverage.documented.insert(d.pid);
+            const auto frame=std::find_if(frames.begin(),frames.end(),[&](const auto& v){
+                return v.at("frame").unsigned_integer()==coverage.frame;
+            });
+            if(frame!=frames.end()){
+                coverage.state=frame->at("status").string();
+                coverage.inventory_complete=frame->at("inventory_complete").boolean();
+                coverage.trigger_stable=frame->at("trigger_stable").boolean();
+                const auto& trigger=frame->at("trigger_dtc");const auto& final=frame->at("final_trigger_dtc");
+                if(!trigger.null())coverage.trigger_dtc=trigger.string();
+                if(!final.null())coverage.final_trigger_dtc=final.string();
+                const bool stable=coverage.trigger_stable&&coverage.trigger_dtc&&coverage.trigger_dtc==coverage.final_trigger_dtc;
+                for(const auto& v:frame->at("advertised_pids").array()){
+                    const auto pid=static_cast<unsigned>(v.unsigned_integer());
+                    if(pid!=2&&pid%32)coverage.advertised.insert(pid);
+                }
+                for(const auto& index:frame->at("measurement_steps").array()){
+                    const auto i=static_cast<unsigned>(index.unsigned_integer());
+                    require(i<steps.size()&&consumed.insert(i).second,"Invalid archive measurement index");
+                    const auto& step=steps[i];const auto request=detail::bytes(step.at("request_hex"),3);
+                    require(request.size()==3&&request[0]==2&&request[2]==coverage.frame&&
+                        coverage.advertised.contains(request[1]),"CF/1 archive measurement scope differs");
+                    ProjectionRow row{};row.pid=request[1];row.frame=coverage.frame;row.step_index=i;
+                    row.source_status=step.at("status").string();
+                    if(!step.at("response_hex").null())row.response=detail::bytes(step.at("response_hex"),4095);
+                    coverage.requested.insert(row.pid);
+                    if(row.source_status=="RAW"||row.source_status=="PASSED")coverage.responded.insert(row.pid);
+                    add(p,std::move(row),c,stable,signals);
+                    if(p.rows.back().status=="PROJECTED")coverage.projected.insert(p.rows.back().pid);
+                }
+            }
+            p.coverage.push_back(std::move(coverage));
+        }
+        return p;
+    }
     struct Evidence{
         cf1_evidence e{};
         ~Evidence(){cf1_evidence_free(&e);}
