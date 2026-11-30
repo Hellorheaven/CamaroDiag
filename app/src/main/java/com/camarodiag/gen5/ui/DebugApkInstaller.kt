@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -56,12 +58,13 @@ internal object DebugApkInstaller {
         }
     }
 
-    suspend fun stage(context: Context, uri: Uri, artifact: DebugBuildArtifact): File { 
+    suspend fun stage(context: Context, uri: Uri, artifact: DebugBuildArtifact,
+                      onProgress: (DebugArchiveVerifier.Progress) -> Unit = {}): File {
         // The outer finally also covers cancellation at the dispatcher handoff:
         // withContext can discard a completed result before returning to Main.
         val pending = java.util.concurrent.atomic.AtomicReference<File?>()
         try {
-            val result = stageOnIo(context, uri, artifact, pending)
+            val result = stageOnIo(context, uri, artifact, pending, onProgress)
             pending.set(null)
             return result
         } finally {
@@ -70,8 +73,11 @@ internal object DebugApkInstaller {
     }
 
     private suspend fun stageOnIo(context: Context, uri: Uri, artifact: DebugBuildArtifact,
-                                  pending: java.util.concurrent.atomic.AtomicReference<File?>): File =
+                                  pending: java.util.concurrent.atomic.AtomicReference<File?>,
+                                  onProgress: (DebugArchiveVerifier.Progress) -> Unit): File =
         withContext(Dispatchers.IO) {
+            val operation = currentCoroutineContext()
+            operation.ensureActive()
             val digest = requireNotNull(artifact.archiveSha256) { "No official artifact digest" }
             require(uri.scheme == "content")
             val directory = File(context.cacheDir, "camarodiag-install-apks")
@@ -85,12 +91,17 @@ internal object DebugApkInstaller {
                 try {
                     context.contentResolver.openInputStream(uri).use { source ->
                         requireNotNull(source) { "Cannot open Debug archive" }
-                        DebugArchiveVerifier.extract(source, digest, scratch, apk)
+                        DebugArchiveVerifier.extract(source, digest, scratch, apk) { progress ->
+                            operation.ensureActive()
+                            onProgress(progress)
+                        }
                     }
                 } finally {
                     scratch.delete()
                 }
+                operation.ensureActive()
                 verifyApk(context, apk)
+                operation.ensureActive()
                 apk
             } catch (failure: Throwable) {
                 apk.delete()
