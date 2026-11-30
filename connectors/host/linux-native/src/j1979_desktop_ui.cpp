@@ -178,93 +178,110 @@ public:
 class FirmwareRomAbout final:public QWidget{
     QComboBox* ports_{};
     QCheckBox* isolated_{};
-    QPushButton *refresh_{},*probe_{},*package_{};
+    QPushButton *refresh_{},*probe_{},*first_{},*update_{},*cancel_{};
     QLabel* status_{};
     QProcess* process_{};
     QString executable_;
-    QByteArray output_;
-    bool reviewing_package_{};
+    QByteArray output_,input_;
+    enum class Operation{probe,first,update};
+    Operation operation_{Operation::probe};
     QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);}
-    void update(){
+    void controls(){
         const bool idle=process_->state()==QProcess::NotRunning;
-        ports_->setEnabled(idle);isolated_->setEnabled(idle);refresh_->setEnabled(idle);package_->setEnabled(idle);
-        probe_->setEnabled(idle&&isolated_->isChecked()&&ports_->currentIndex()>=0);
+        ports_->setEnabled(idle);isolated_->setEnabled(idle);refresh_->setEnabled(idle);
+        const bool ready=idle&&isolated_->isChecked()&&ports_->currentIndex()>=0;
+        probe_->setEnabled(ready);first_->setEnabled(ready);update_->setEnabled(ready);
+        cancel_->setEnabled(!idle);
     }
     void refresh(){
         ports_->clear();isolated_->setChecked(false);status_->clear();
         std::error_code ec;
-        for(const auto& entry:std::filesystem::directory_iterator("/dev",ec)){
+        for(const auto& entry:std::filesystem::directory_iterator("/dev",ec))
             if(cd::firmware_usb::native_esp_usb(entry.path()))
                 ports_->addItem(QString::fromStdString(entry.path().string()));
+        ports_->setCurrentIndex(-1);controls();
+    }
+    void start(Operation operation,QStringList args,QByteArray input={}){
+        if(process_->state()!=QProcess::NotRunning||!isolated_->isChecked()||ports_->currentIndex()<0)return;
+        operation_=operation;output_.clear();input_=std::move(input);
+        status_->setText(operation==Operation::update?tr2("Mise à jour USB-C…","USB-C update…"):
+            tr2("Connexion propriétaire dans le navigateur…","Owner sign-in in browser…"));
+        process_->start(executable_,args);controls();
+    }
+    void consume(){
+        const auto data=process_->readAllStandardOutput();
+        if(operation_==Operation::probe){
+            if(data.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}
+            output_.append(data);return;
         }
-        ports_->setCurrentIndex(-1);update();
+        output_.append(data);
+        if(output_.size()>4096)output_=output_.right(4096);
+        auto last=output_.lastIndexOf('\r');
+        if(last>=0){
+            const auto value=QString::fromUtf8(output_.mid(last+1)).trimmed();
+            if(!value.isEmpty())status_->setText(value);
+        }
     }
     void finish(int code,QProcess::ExitStatus exit){
-        const auto tail=process_->readAllStandardOutput();
-        if(tail.size()>65536-output_.size())output_.resize(65537);else output_.append(tail);
-        const auto obj=QJsonDocument::fromJson(output_).object();
-        if(reviewing_package_){
-            const bool ok=code==0&&exit==QProcess::NormalExit&&output_.size()<=65536&&
-                (obj.value("kind").toString()=="update"||obj.value("kind").toString()=="first_install")&&
-                obj.value("signature_verified").isBool()&&!obj.value("signature_verified").toBool()&&
-                obj.value("usb_authenticated").isBool()&&!obj.value("usb_authenticated").toBool()&&
-                obj.value("write_authorized").isBool()&&!obj.value("write_authorized").toBool();
-            if(ok){
-                QMessageBox::information(this,tr2("Inspection du paquet","Package inspection"),
-                    QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented)));
-                status_->setText(tr2("Structure contrôlée ; signature non vérifiée, aucun flash autorisé.",
-                    "Structure checked; signature unverified, no flash authorized."));
-            }else status_->setText(tr2("Paquet firmware invalide.","Invalid firmware package."));
-            reviewing_package_=false;update();return;
-        }
-        if(code==0&&exit==QProcess::NormalExit&&output_.size()<=65536&&
-           obj.value("status").toString()=="rom_detected"&&obj.value("chip_id").toInt()==9&&
-           obj.value("authenticated").isBool()&&!obj.value("authenticated").toBool()&&
-           obj.value("first_install_authorized").isBool()&&!obj.value("first_install_authorized").toBool()){
-            status_->setText(tr2("ROM ESP32-S3 détectée · ECO ","ESP32-S3 ROM detected · ECO ")+
-                QString::number(obj.value("eco_version").toInteger())+tr2(" · aucun flash autorisé"," · no flash authorized"));
-        }else status_->setText(tr2("Connexion propriétaire ou inspection ROM refusée.","Owner sign-in or ROM inspection failed."));
-        isolated_->setChecked(false);update();
+        consume();
+        const bool ok=code==0&&exit==QProcess::NormalExit;
+        if(operation_==Operation::probe){
+            const auto obj=QJsonDocument::fromJson(output_).object();
+            if(ok&&obj.value("status").toString()=="rom_detected"&&obj.value("chip_id").toInt()==9){
+                status_->setText(tr2("ROM ESP32-S3 détectée · ECO ","ESP32-S3 ROM detected · ECO ")+
+                    QString::number(obj.value("eco_version").toInteger()));
+            }else status_->setText(tr2("Inspection ROM refusée.","ROM inspection failed."));
+        }else if(ok){
+            status_->setText(tr2("Mémoire flash vérifiée. Redémarrez et vérifiez le connecteur.",
+                "Flash verified. Restart and check connector operation."));
+        }else status_->setText(tr2("Flash interrompu ou refusé. Vérifiez avant de redémarrer.",
+            "Flash interrupted or refused. Check before restarting."));
+        input_.clear();isolated_->setChecked(false);controls();
     }
 public:
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
-        auto* label=new QLabel(tr2("Première installation ESP32-S3 — inspection ROM USB-C","ESP32-S3 first installation — USB-C ROM inspection"));
-        layout->addWidget(label);
-        auto* info=new QLabel(tr2("Carte isolée, mode ROM manuel. Connexion Google propriétaire requise. Lecture seule.","Isolated board, manual ROM mode. Owner Google sign-in required. Read only."));
+        layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
+        auto* info=new QLabel(tr2("Téléchargez les fichiers binaires et SHA-256 depuis GitHub. Premier flash : compte propriétaire et mode ROM. Mise à jour : mode maintenance, sans clé.",
+            "Download binary and SHA-256 files from GitHub. First flash: owner account and ROM mode. Update: maintenance mode, no key."));
         info->setWordWrap(true);layout->addWidget(info);
         ports_=new QComboBox;
-        isolated_=new QCheckBox(tr2("Carte débranchée du véhicule","Board disconnected from vehicle"));
+        isolated_=new QCheckBox(tr2("Connecteur débranché du véhicule","Connector disconnected from vehicle"));
         refresh_=new QPushButton(tr2("Actualiser les ports USB natifs","Refresh native USB ports"));
         probe_=new QPushButton(tr2("Inspecter la ROM","Inspect ROM"));
-        package_=new QPushButton(tr2("Inspecter un paquet firmware local","Inspect local firmware package"));
+        first_=new QPushButton(tr2("Premier flash (propriétaire)","First flash (owner)"));
+        update_=new QPushButton(tr2("Mettre à jour le firmware","Update firmware"));
+        cancel_=new QPushButton(tr2("Annuler","Cancel"));
         status_=new QLabel;status_->setWordWrap(true);
-        layout->addWidget(refresh_);layout->addWidget(ports_);layout->addWidget(isolated_);layout->addWidget(probe_);layout->addWidget(package_);layout->addWidget(status_);
+        layout->addWidget(refresh_);layout->addWidget(ports_);layout->addWidget(isolated_);
+        layout->addWidget(probe_);layout->addWidget(first_);layout->addWidget(update_);layout->addWidget(cancel_);layout->addWidget(status_);
         process_=new QProcess(this);
-        connect(ports_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){isolated_->setChecked(false);status_->clear();update();});
-        connect(isolated_,&QCheckBox::toggled,this,[this](bool){update();});
+        connect(ports_,qOverload<int>(&QComboBox::currentIndexChanged),this,[this](int){isolated_->setChecked(false);controls();});
+        connect(isolated_,&QCheckBox::toggled,this,[this](bool){controls();});
         connect(refresh_,&QPushButton::clicked,this,[this]{refresh();});
-        connect(package_,&QPushButton::clicked,this,[this]{
-            if(process_->state()!=QProcess::NotRunning)return;
-            const auto path=QFileDialog::getOpenFileName(this,tr2("Paquet firmware","Firmware package"),{},
-                tr2("Paquets firmware (*.cdu *.cdfi);;Tous les fichiers (*)","Firmware packages (*.cdu *.cdfi);;All files (*)"));
-            if(path.isEmpty())return;
-            output_.clear();reviewing_package_=true;
-            package_->setEnabled(false);probe_->setEnabled(false);ports_->setEnabled(false);
-            isolated_->setEnabled(false);refresh_->setEnabled(false);
-            status_->setText(tr2("Inspection locale…","Local inspection…"));
-            process_->start(executable_,{"--inspect-connector-package",path});
-        });
         connect(probe_,&QPushButton::clicked,this,[this]{
-            if(!isolated_->isChecked()||ports_->currentIndex()<0||process_->state()!=QProcess::NotRunning)return;
-            output_.clear();reviewing_package_=false;package_->setEnabled(false);probe_->setEnabled(false);ports_->setEnabled(false);isolated_->setEnabled(false);refresh_->setEnabled(false);
-            status_->setText(tr2("Connexion propriétaire dans le navigateur…","Owner sign-in in browser…"));
-            process_->start(executable_,{"--probe-connector-rom",ports_->currentText(),"--isolated"});
+            start(Operation::probe,{"--probe-connector-rom",ports_->currentText(),"--isolated"});
         });
-        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{
-            const auto data=process_->readAllStandardOutput();
-            if(data.size()>65536-output_.size()){output_.resize(65537);process_->kill();return;}output_.append(data);
+        connect(first_,&QPushButton::clicked,this,[this]{
+            const auto directory=QFileDialog::getExistingDirectory(this,tr2("Dossier du premier flash","First-install directory"));
+            if(directory.isEmpty())return;
+            if(QMessageBox::question(this,tr2("Premier flash","First flash"),tr2("Installer sur une carte vierge isolée ?","Install on an isolated blank board?"))!=QMessageBox::Yes)return;
+            start(Operation::first,{"--first-install-connector-firmware",ports_->currentText(),directory,"--isolated"},"INSTALL\n");
         });
+        connect(update_,&QPushButton::clicked,this,[this]{
+            const auto image=QFileDialog::getOpenFileName(this,tr2("Firmware","Firmware"),{},"Firmware (*.bin)");
+            if(image.isEmpty())return;
+            const auto hash=QFileDialog::getOpenFileName(this,tr2("Empreinte SHA-256","SHA-256 checksum"),{},"SHA-256 (*.sha256)");
+            if(hash.isEmpty())return;
+            if(QMessageBox::question(this,tr2("Mise à jour","Update"),tr2("Écrire le firmware et vérifier la mémoire ?","Write firmware and verify flash?"))!=QMessageBox::Yes)return;
+            start(Operation::update,{"--update-connector-firmware",ports_->currentText(),image,hash,"--isolated"},"UPDATE\n");
+        });
+        connect(cancel_,&QPushButton::clicked,this,[this]{if(process_->state()!=QProcess::NotRunning)process_->kill();});
+        connect(process_,&QProcess::started,this,[this]{
+            if(!input_.isEmpty())process_->write(input_);
+            process_->closeWriteChannel();controls();
+        });
+        connect(process_,&QProcess::readyReadStandardOutput,this,[this]{consume();});
         connect(process_,&QProcess::readyReadStandardError,this,[this]{process_->readAllStandardError();});
         connect(process_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int code,QProcess::ExitStatus exit){finish(code,exit);});
         connect(process_,&QProcess::errorOccurred,this,[this](QProcess::ProcessError e){if(e==QProcess::FailedToStart)finish(2,QProcess::CrashExit);});
