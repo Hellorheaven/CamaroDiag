@@ -191,9 +191,10 @@ class ConnectorFirmwareTransaction(
     enum class State { WAITING_PACKAGE, TRANSFERRING, COMPLETE, CLOSED }
     data class Challenge(val boardHex:String,val nonceHex:String,val installedVersion:Int,val capacity:Int)
     private var state=State.WAITING_PACKAGE
-    private var released=false
+    private val released=java.util.concurrent.atomic.AtomicBoolean(false)
+    private val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
     private fun checkCurrent(){
-        if(!admitted())throw IOException("Firmware USB authorization lost")
+        if(cancelled.get()||!admitted())throw IOException("Firmware USB authorization lost")
     }
     private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
     private val initial:ConnectorFirmwareUpdate.Admission=try{
@@ -250,9 +251,12 @@ class ConnectorFirmwareTransaction(
         finally{release()}
     }
     private fun release(){
-        if(!released){released=true;usb.close()}
+        if(released.compareAndSet(false,true))usb.close()
     }
+    /** Signal cancellation without waiting for the transfer monitor. */
+    fun cancel(){cancelled.set(true)}
     @Synchronized override fun close(){
+        cancel()
         if(state!=State.COMPLETE)state=State.CLOSED
         release()
     }
