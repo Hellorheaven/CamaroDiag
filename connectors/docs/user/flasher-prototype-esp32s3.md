@@ -2,41 +2,37 @@
 
 ## Français
 
-**Prototype de développement non validé sur matériel. Ne jamais brancher sur un véhicule, un calculateur ou son alimentation.**
-Ce firmware réalise uniquement la découverte USB `PING`, `CAPS` et `STATUS`. Il n'active ni CAN, ni EEPROM, ni flash ECU, ni J2534.
+**Prototype logiciel non validé physiquement. Ne jamais brancher sur un véhicule ou un calculateur.** Le firmware actuel implémente la découverte USB ASCII ou CD/1 binaire et la maintenance USB-C. CAN, EEPROM, J2534 et les autres interfaces de diagnostic véhicule ne sont pas opérationnels dans ce prototype.
 
-**Matériel visé** : ESP32-S3 DevKitC-1 ; le fichier PlatformIO du projet ne garantit aucune compatibilité avec une carte personnalisée CamaroDiagConnectors. L'identité déclarée par USB n'est pas une preuve d'authenticité.
+Profil de build : ESP32-S3 DevKitC-1 N8, flash 8 Mo. Les variantes ASCII et binaire sont proposées séparément sur GitHub. Vérifier la référence de la carte et le SHA source ; une compilation réussie ne vaut pas recette physique.
 
-Deux images incompatibles entre elles sont fournies :
-- `CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin` : commandes USB ASCII (115200 bauds).
-- `CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin` : protocole expérimental binaire CD/1.
+### Première installation
 
-**Avant flash** : vérifier le SHA-256 indiqué dans `SHA256SUMS.txt`, l'origine du dépôt GitHub, le `SOURCE_SHA` dans `BUILD-INFO.txt`, et surtout la référence physique ESP32-S3 DevKitC-1. Aucun flash à travers l'application Android n'est pris en charge. La publication d'un `.bin` ne prouve ni validation physique ni possibilité de récupération en cas d'échec.
+1. Télécharger sur GitHub l'archive first-install de la variante souhaitée, vérifier son SHA-256 dans `FIRST-INSTALL-SHA256.txt` puis extraire le dossier.
+2. Isoler la carte du véhicule, brancher uniquement l'USB-C et entrer manuellement en mode ROM.
+3. Dans CamaroDiag Android ou les ponts Windows/Linux, sélectionner le port, le dossier des quatre fichiers `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, `firmware.bin` et leurs quatre fichiers `.sha256`.
+4. Le compte Google propriétaire existant est contrôlé en direct via Firebase Auth. Aucun secret propre au firmware, permis signé ou clé par carte n'est demandé. Le programme vérifie le profil mémoire, la puce et la capacité JEDEC, la mémoire vierge et les SHA-256 source, puis compare les MD5 de la flash après écriture. Redémarrer manuellement uniquement après réussite.
 
-**Flash conseillé pour une carte de développement isolée**, par câble USB et PlatformIO : partir du commit indiqué dans `BUILD-INFO.txt`, puis :
+### Mise à jour
 
+Télécharger le fichier firmware binaire et son fichier `.sha256` individuel depuis GitHub. Débrancher la carte du véhicule et la redémarrer avec USB-C uniquement. Le premier message CDI/1 après le démarrage sélectionne le mode maintenance ; ne pas ouvrir la découverte avant la mise à jour. Choisir le fichier et son empreinte dans l'écran de mise à jour, confirmer et attendre la vérification. Aucun compte propriétaire ni clé n'est requis pour cette mise à jour ordinaire. Le firmware écrit la partition OTA inactive, relit son SHA-256 et ne la sélectionne au démarrage que si l'empreinte concorde. Le redémarrage et le contrôle fonctionnel sont manuels. Le slot précédent est conservé ; aucun rollback automatique n'est garanti par ce prototype.
+
+Exemples Linux :
 ```sh
-git clone https://github.com/Hellorheaven/CamaroDiag.git
-cd CamaroDiag
-git checkout <SOURCE_SHA>
-python -m pip install platformio==6.1.18
-# Version ASCII :
-pio run -d connectors/firmware/esp32s3 -e esp32s3 -t upload
-# OU version binaire : ne flasher qu'une variante à la fois
-pio run -d connectors/firmware/esp32s3 -e esp32s3-binary-discovery -t upload
+camarodiag-native --first-install-connector-firmware /dev/ttyACM0 ./esp32s3 --isolated
+camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated
 ```
 
-Cette méthode compile depuis le SHA connu et confie au profil PlatformIO les composants d'amorçage et offsets de flash. Le `firmware.bin` téléchargeable est fourni pour vérification et pour les outils spécialisés maîtrisant la disposition mémoire exacte ; ne pas supposer qu'il suffit à flasher une carte vierge. Brancher le câble USB uniquement à une carte de développement **hors véhicule**. En cas d'erreur, arrêter et examiner le journal ; ne pas improviser les adresses flash.
+Sous Windows, mêmes options avec `CamaroDiag.J2534Bridge.exe` et `COM5`. Sous Android, utiliser les boutons de l'écran des mises à jour et autoriser l'accès USB. En cas d'échec, ne pas redémarrer sans examiner le résultat ; conserver le mode ROM pour la récupération.
 
-**Vérification après démarrage** : sur la variante ASCII, envoyer `PING\n` via le port USB CDC configuré à 115200 bauds ; la réponse attendue est `PONG CamaroDiagConnectors 0.1.0`. La variante binaire nécessite le client CD/1 compatible et ne doit pas être interrogée en ASCII. Cette vérification n'autorise aucune connexion au véhicule.
+Après démarrage ASCII, envoyer `PING\n` à 115200 bauds ; réponse attendue : `PONG CamaroDiagConnectors 0.1.0`. La variante binaire utilise CD/1. Aucun résultat de découverte ne qualifie l'utilisation sur véhicule.
 
 ## English
 
-**Unqualified development prototype for an isolated ESP32-S3 DevKitC-1 board only. Do not connect it to a car, ECU, or vehicle power.**
-Only USB read-only discovery (`PING`, `CAPS`, `STATUS`) exists; CAN and other vehicle-facing functions are disabled. ASCII and binary discovery builds are mutually exclusive. This is **not** an Android OTA update.
+**Unqualified development prototype for an isolated ESP32-S3 DevKitC-1 N8 board only. No vehicle connection.** The current ASCII and binary discovery builds support USB discovery and keyless USB maintenance, not CAN or vehicle-facing operations.
 
-Verify the downloaded SHA-256 hashes and exact source commit in `BUILD-INFO.txt`. For physical flashing, use the pinned PlatformIO environment in that commit with `pio run -d connectors/firmware/esp32s3 -e esp32s3 -t upload` (or `esp32s3-binary-discovery`, but never both). PlatformIO selects the required boot components and offsets. The standalone `.bin` does not guarantee a complete blank-device flash. A successful software build is not evidence of electrical qualification or recovery ability.
+First installation: verify and extract the corresponding GitHub bootstrap archive; select the four standard binaries and individual SHA-256 files through the host's first-install screen. A live existing Firebase owner role is required. Native ROM identifies the chip and actual JEDEC flash capacity, verifies blank memory, programs the components and compares the MD5 of physical flash against the source. Restart manually after successful readback.
 
-## Complete unsigned bootstrap artifacts
+Ordinary update: download the binary and its individual SHA-256 file, disconnect from the vehicle and power-cycle the board on USB-C. The first CDI/1 request selects maintenance; do not use discovery first. Select the image and checksum and confirm. No firmware key or owner account is required. The inactive OTA slot is written and independently read back before activation. Restart manually and check operation. The previous slot is preserved, but automatic rollback and physical recovery have not been qualified.
 
-The GitHub Actions artifact named `CamaroDiagConnectors-first-install-unsigned-<commit>` contains separate archives for the ASCII and binary discovery builds, each with the four bootstrap components, offsets and checksums. These are development packages only. They do not contain a signed FIRST_INSTALL permit, do not qualify a physical board and must not be treated as production installation bundles.
+All binaries and archives remain on GitHub. Software tests and compilation do not constitute hardware qualification.
