@@ -1493,4 +1493,7 @@
     <string name="can_capture_back_controls">Revenir aux commandes CAN</string>
     <string name="can_capture_hide_decoded">Masquer les observations décodées</string>
     <string name="can_capture_show_decoded">Afficher les observations décodées</string>
+    <string name="cal_map_select_cell">Touchez une cellule pour modifier sa valeur.</string>
+    <string name="cal_map_cell_editor">Valeur — Y : %1$s · X : %2$s</string>
+    <string name="cal_map_close_cell">Fermer la saisie</string>
 </resources>
