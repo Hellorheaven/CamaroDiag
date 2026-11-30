@@ -1518,7 +1518,7 @@
     <string name="firmware_update_usb_title">ESP32-S3 USB-C firmware update</string>
     <string name="firmware_update_usb_intro">Use an isolated, already provisioned connector only. Obtain a signed package for the live USB challenge; the transfer and activation require separate confirmation. Physical tests are not yet qualified.</string>
     <string name="firmware_update_usb_no_trust">Independent publisher trust and board credentials are not provisioned. Writing is unavailable.</string>
-    <string name="firmware_update_usb_start">Open authenticated USB session</string>
+    <string name="firmware_update_usb_start">Update firmware</string>
     <string name="firmware_update_usb_challenge">Board %1$s · installed version %2$d · capacity %3$d bytes</string>
     <string name="firmware_update_usb_copy">Copy challenge for offline signing</string>
     <string name="firmware_update_usb_package">Select signed update package</string>
