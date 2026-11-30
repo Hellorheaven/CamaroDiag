@@ -468,11 +468,27 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
             !memchr(step.status,0,sizeof(step.status)) ||
             !memchr(step.detail,0,sizeof(step.detail))) return false;
     }
+    // Do not turn externally supplied result flags into verified values.
+    // The independently selected reference and both observed identities
+    // must agree, even when a caller invokes the serializer directly.
+    if (!j1979_can_physical_pair(p->tx,p->rx) ||
+        (r->final_vin_valid&&!r->final_vin_checked) ||
+        (r->completed&&(r->stop_reason[0]||!r->vin_valid||!r->final_vin_valid)) ||
+        (r->cancelled&&strcmp(r->stop_reason,"CONTEXT_CHANGED")&&strcmp(r->stop_reason,"CANCELLED")))
+        return false;
+    const bool initial_match=p->expected_vin&&r->vin_valid&&
+        !strcmp(p->expected_vin,r->observed_vin);
+    const bool final_match=r->vin_valid&&r->final_vin_valid&&
+        !strcmp(r->observed_vin,r->final_vin);
+    const char* initial_state=!p->expected_vin?"NOT_REQUESTED":
+        !r->vin_valid?"UNVERIFIED":initial_match?"MATCH":"MISMATCH";
+    if(strcmp(r->vin_match,initial_state))return false;
+    if(r->final_vin_valid&&strcmp(r->final_vin_match,final_match?"MATCH":"MISMATCH"))return false;
+    if(r->completed&&(!final_match||(p->expected_vin&&!initial_match)))return false;
     /* A completed raw scan does not verify attribution to a declared VIN.
      * Keep all wire bytes, but withhold interpreted engineering quantities
      * until the VIN is checked both initially and at the end of the run. */
-    const bool identity=r->vin_valid && r->final_vin_valid &&
-        !strcmp(r->vin_match,"MATCH") && !strcmp(r->final_vin_match,"MATCH");
+    const bool identity=initial_match&&final_match&&r->final_vin_checked;
     if (fprintf(f, "{\"schema\":\"camarodiag-functional-j1979-can-linux-c-v1\","
       "\"protocol\":\"SAE-J1979\",\"transport\":") < 0 || !quoted(f,transport) ||
         fprintf(f,","
