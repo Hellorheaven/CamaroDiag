@@ -197,6 +197,15 @@ fun FunctionalTestsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.functional_tests_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.functional_tests_readonly), style = MaterialTheme.typography.bodySmall)
+                // Connection and authorization failures must remain visible
+                // before the potentially long expert controls and reports.
+                state.error?.let { message ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Text(message, modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 // Keep the safe, one-tap workflow above every expert control.
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -451,7 +460,6 @@ fun FunctionalTestsScreen(
                         J1979NativeScalarPanel(native,!state.running&&state.canExport,fr,onExportNativeScalar)
                     }
                 }
-                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         }
         items(state.checks, key = { it.key }) { check ->
