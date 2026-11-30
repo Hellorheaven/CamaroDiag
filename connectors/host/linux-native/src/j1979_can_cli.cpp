@@ -276,6 +276,17 @@ int j1979_can_cli(int argc, char **argv) {
         // A failure leaves a prefix; never invent a terminal or retry.
         bool complete=false;
         std::optional<cd::json::Value> completion;
+        if(o.compatibility){
+            using V=cd::json::Value;
+            const auto zero=V{cd::json::Integer{"0"}};
+            // No sealed capture yet. A transport startup failure still
+            // produces a negative summary, never a fabricated measurement.
+            completion=V{V::Object{{"completed",V{false}},{"cycles",zero},{"observations",zero},
+                {"stop_reason",V{std::string(opened?"CAMPAIGN_FAILED":"TRANSPORT_UNAVAILABLE")}},
+                {"native_report",V{}},{"capture",V{std::string(o.journal)}},{"capture_terminal",V{false}},
+                {"numeric_projection",V{}},{"export_completed",V{false}},
+                {"historical_report",V{}},{"historical_completed",V{false}}}};
+        }
         try{
             if(!opened)throw std::runtime_error("Selected SocketCAN ISO-TP unavailable");
             const cd::socketcampaign::Link physical{j1979_isotp_exchange,journal_clock,j1979_isotp_current,journal_wait,&link};
@@ -290,11 +301,11 @@ int j1979_can_cli(int argc, char **argv) {
             complete=result.completed;
             if(o.compatibility){
                 using V=cd::json::Value;
-                const auto report=cd::json::parse_report(result.report);
+                const auto report=cd::json::parse_report(result.report,64u*1024u*1024u);
                 const auto samples=report.at("raw_samples").unsigned_integer()+report.at("missing_samples").unsigned_integer();
                 completion=V{V::Object{{"completed",V{complete}},{"cycles",report.at("completed_cycles")},
                     {"observations",V{cd::json::Integer{std::to_string(samples)}}},{"stop_reason",report.at("stop_reason")},
-                    {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.journal)}},
+                    {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.journal)}},{"capture_terminal",V{true}},
                     {"numeric_projection",V{}},{"export_completed",V{!projection->requested()&&!csv->requested()}},
                     {"historical_report",V{}},{"historical_completed",V{false}}}};
             }
