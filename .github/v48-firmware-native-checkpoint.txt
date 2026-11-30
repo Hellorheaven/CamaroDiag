@@ -1,2 +1,2 @@
-V48: validate physical native transport and actual Windows WinForms owner update integration, including live Firebase eligibility. No physical flash or publication.
-Code baseline: b6fe5b5300dbd39d981a53989f4c84657ed8dc57
+V48 targeted validation: native offline key generator, ephemeral key regressions, Linux owner USB update CLI, Windows UI compile, ESP32-S3 target. No production secrets, no physical flash, no release publication.
+Code baseline: 62cbeffaecf7b04b0f5a264b3491cfb7092ee888
