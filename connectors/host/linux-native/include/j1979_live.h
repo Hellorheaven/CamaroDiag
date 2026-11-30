@@ -23,6 +23,8 @@ typedef struct {
     unsigned pid_count, cycles, interval_ms;
     j1979_live_wait wait;
     bool raw_recording_only;
+    /* Opt-in compatibility policy, persisted in the original plan. */
+    bool selected_inventory_only;
 } j1979_live_plan;
 typedef struct {
     uint8_t request[2];
@@ -44,6 +46,9 @@ typedef struct {
 } j1979_live_result;
 
 bool j1979_live_plan_valid(const j1979_live_plan *plan);
+/* True only when the requested PIDs and required context pages are known.
+ * Does not imply complete ECU inventory. Shared with independent replay. */
+bool j1979_live_selected_inventory_ready(const j1979_live_plan*,const j1979_live_result*,unsigned last_base);
 int j1979_live_record(const j1979_live_plan *plan, j1979_live_result *result);
 /* A synchronous, display-only sample observer. It receives the retained
  * raw application step, not an authenticated or final engineering value.
