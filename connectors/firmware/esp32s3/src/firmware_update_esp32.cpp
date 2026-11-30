@@ -4,6 +4,8 @@
 #include <mbedtls/md.h>
 #include <algorithm>
 #include <array>
+#include <nvs.h>
+#include <cstdio>
 
 namespace cd::firmware_update {
 namespace {
@@ -32,6 +34,58 @@ bool read_digest(const esp_partition_t* partition,std::uint32_t size,Digest& out
     if(!ok)out.fill(0);
     return ok;
 }
+}
+namespace {
+struct SlotRecord {
+    std::uint32_t version{},bytes{};
+    Digest digest{};
+};
+static_assert(sizeof(SlotRecord)==40,"Unexpected slot record layout");
+bool slot_key(const esp_partition_t* p,char (&key)[12]){
+    if(!application_slot(p))return false;
+    return std::snprintf(key,sizeof(key),"slot%02x",static_cast<unsigned>(p->subtype))==6;
+}
+bool read_record(const esp_partition_t* p,SlotRecord& record){
+    char key[12]{};
+    if(!slot_key(p,key))return false;
+    nvs_handle_t handle{};
+    if(nvs_open("cdu_slots",NVS_READONLY,&handle)!=ESP_OK)return false;
+    std::size_t n=sizeof(record);
+    const auto status=nvs_get_blob(handle,key,&record,&n);
+    nvs_close(handle);
+    return status==ESP_OK&&n==sizeof(record)&&record.version&&record.bytes&&
+        record.bytes<=p->size&&record.bytes<=max_image_bytes&&nonzero(record.digest);
+}
+}
+bool load_running_slot_identity(const Board& board,Identity& out){
+    out={};
+    if(!nonzero(board)||!esp_secure_boot_enabled())return false;
+    const auto* running=esp_ota_get_running_partition();
+    if(!same(running,esp_ota_get_boot_partition())||esp_ota_get_app_partition_count()<2)return false;
+    SlotRecord record{};
+    Digest actual{};
+    if(!read_record(running,record)||!read_digest(running,record.bytes,actual)||!equal(actual,record.digest))return false;
+    out.board=board;
+    out.version=record.version;
+    out.running_digest=actual;
+    // Recovery capability is still checked by Esp32OtaMedium against
+    // actual bootloader configuration, active slot status and geometry.
+    out.recovery_available=true;
+    return true;
+}
+bool persist_verified_slot_identity(const esp_partition_t* target,const Manifest& manifest){
+    char key[12]{};
+    if(!slot_key(target,key)||same(target,esp_ota_get_running_partition())||
+       !manifest.version||!manifest.image_bytes||manifest.image_bytes>target->size||
+       manifest.image_bytes>max_image_bytes||!nonzero(manifest.digest))return false;
+    SlotRecord record{manifest.version,manifest.image_bytes,manifest.digest};
+    nvs_handle_t handle{};
+    if(nvs_open("cdu_slots",NVS_READWRITE,&handle)!=ESP_OK)return false;
+    const bool saved=nvs_set_blob(handle,key,&record,sizeof(record))==ESP_OK&&nvs_commit(handle)==ESP_OK;
+    nvs_close(handle);
+    SlotRecord reread{};
+    return saved&&read_record(target,reread)&&reread.version==record.version&&
+        reread.bytes==record.bytes&&equal(reread.digest,record.digest);
 }
 bool Esp32OtaMedium::eligible()const{
 #if defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) && CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
@@ -95,6 +149,7 @@ bool Esp32OtaMedium::activate(const Manifest& m){
        same(target_,esp_ota_get_running_partition()))return false;
     // Deliberately no esp_restart() here: the USB owner must deliver the ACK,
     // then orchestrate an authenticated reboot and validate the new identity.
+    if(!persist_verified_slot_identity(target_,m))return false;
     if(esp_ota_set_boot_partition(target_)!=ESP_OK)return false;
     activated_=true;return true;
 }
