@@ -101,6 +101,62 @@ internal static class ObdJ1979CanNetwork
         (a.SupportedPids is null?b.SupportedPids is null:
             b.SupportedPids is not null&&a.SupportedPids.SequenceEqual(b.SupportedPids));
 
+    private static Responder[] Summarize(IEnumerable<List<Responder>> groups)=>groups.Select(group=>{
+        var terminals=group.Where(x=>x.Detail!="PENDING_WITHOUT_FINAL_RESPONSE").ToArray();
+        var first=terminals.FirstOrDefault()??group[0];
+        var evidence=group.SelectMany(x=>x.Frames).ToArray();
+        if(terminals.Any(x=>!SameObservation(first,x)))
+            return first with {Status="FAILED",Detail="CONFLICTING_RESPONSES",
+                SupportedPids=null,NextPage=null,NegativeResponseCode=null,Frames=evidence};
+        return first with {Frames=evidence};
+    }).ToArray();
+
+    // Admission must depend on retained raw frames, not a mutable list of
+    // claimed positive responders. The acquisition and verification paths
+    // deliberately share the same decoder and conflict classification.
+    internal static bool ConsistentDiscovery(Discovery discovery)
+    {
+        if(discovery.Responders is null||discovery.RawFrames is null||
+            discovery.RawFrames.Count>512||discovery.Responders.Count>512||
+            discovery.IgnoredFrames<0||discovery.IgnoredFrames>512-discovery.RawFrames.Count||
+            discovery.DurationMs<0||discovery.DurationMs>3600000||
+            (!discovery.RequestSent&&discovery.RawFrames.Count!=0)||
+            discovery.Completed!=(discovery.StopReason is null)||
+            (discovery.Completed&&(!discovery.RequestSent||
+                discovery.RawFrames.Count+discovery.IgnoredFrames>=512)))
+            return false;
+        var rows=new SortedDictionary<uint,List<Responder>>();
+        foreach(var frame in discovery.RawFrames){
+            if(frame is null||frame.CanId is null||frame.DataHex is null||
+                frame.CanId.Length is <1 or >8||frame.DataHex.Length>16||
+                frame.DataHex.Length%2!=0||
+                !uint.TryParse(frame.CanId,System.Globalization.NumberStyles.AllowHexSpecifier,
+                    System.Globalization.CultureInfo.InvariantCulture,out uint id)||
+                frame.CanId!=Hex(id)||AddressPair(id,discovery.Extended) is null)
+                return false;
+            byte[] data;
+            try{data=Convert.FromHexString(frame.DataHex);}
+            catch(FormatException){return false;}
+            if(Convert.ToHexString(data)!=frame.DataHex)return false;
+            var decoded=Decode(new IsoTpCanFdSession.CanFrame(id,false,data),discovery.Extended);
+            if(decoded is null)return false;
+            if(!rows.TryGetValue(id,out var group))rows.Add(id,group=[]);
+            group.Add(decoded);
+        }
+        var canonical=Summarize(rows.Values);
+        if(canonical.Length!=discovery.Responders.Count||
+            (discovery.Completed&&!canonical.Any(x=>x.Status=="PASSED")))return false;
+        for(int i=0;i<canonical.Length;i++){
+            var expected=canonical[i];
+            var actual=discovery.Responders[i];
+            if(actual is null||actual.Frames is null||
+                actual.TxCanId!=expected.TxCanId||actual.RxCanId!=expected.RxCanId||
+                !SameObservation(actual,expected)||!actual.Frames.SequenceEqual(expected.Frames))
+                return false;
+        }
+        return true;
+    }
+
     internal static async Task<Discovery> DiscoverAsync(IsoTpCanFdSession.ICanLink link,bool extended,
         TimeSpan timeout,CancellationToken token,Action requireActive)
     {
@@ -137,15 +193,7 @@ internal static class ObdJ1979CanNetwork
         catch(Exception e) when(e is IOException or InvalidDataException or InvalidOperationException or ArgumentException){
             stop=e.GetType().Name;
         }
-        var responders=rows.Values.Select(group=>{
-            var terminals=group.Where(x=>x.Detail!="PENDING_WITHOUT_FINAL_RESPONSE").ToArray();
-            var first=terminals.FirstOrDefault()??group[0];
-            var evidence=group.SelectMany(x=>x.Frames).ToArray();
-            if(terminals.Any(x=>!SameObservation(first,x)))
-                return first with {Status="FAILED",Detail="CONFLICTING_RESPONSES",
-                    SupportedPids=null,NextPage=null,NegativeResponseCode=null,Frames=evidence};
-            return first with {Frames=evidence};
-        }).ToArray();
+        var responders=Summarize(rows.Values);
         if(stop is null&&!responders.Any(x=>x.Status=="PASSED"))stop="NO_VERIFIED_RESPONDER";
         return new(extended,sent,responders,frames.ToArray(),ignored,stop is null,stop,watch.ElapsedMilliseconds);
     }
@@ -175,6 +223,7 @@ internal static class ObdJ1979CanNetwork
             throw new ArgumentException("Invalid campaign budget or VIN.");
         var targets=ValidateTargets(selected,discovery.Extended);
         if(targets.Length==0)throw new ArgumentException("Explicit response IDs required.");
+        if(!ConsistentDiscovery(discovery))throw new ArgumentException("Discovery differs from retained raw CAN frames.");
         var watch=Stopwatch.StartNew();
         var reports=new List<EcuResult>();
         bool Eligible(uint rx){

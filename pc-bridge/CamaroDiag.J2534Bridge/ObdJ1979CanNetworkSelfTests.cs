@@ -55,6 +55,27 @@ internal static class ObdJ1979CanNetworkSelfTests
         var capped=Discover(new Link(Enumerable.Repeat(Positive(0x7E8),512)));
         Check(!capped.Completed&&capped.EligibleResponseIds.Count==0,"bounded observation");
         var both=Discover(new Link([Positive(0x7E8),Positive(0x7E9),Positive(0x7EA)]));
+        Check(ObdJ1979CanNetwork.ConsistentDiscovery(both),"canonical discovery");
+        Check(ObdJ1979CanNetwork.ConsistentDiscovery(discovery),"conflict and pending replay");
+        Check(ObdJ1979CanNetwork.ConsistentDiscovery(d29),"29-bit replay");
+        Check(ObdJ1979CanNetwork.ConsistentDiscovery(capped),"incomplete capped replay");
+        var badDiscoveries=new[]{
+            both with {Responders=[..both.Responders,new("7E7","7EF","PASSED",null,[],false,null,[])]},
+            both with {RawFrames=both.RawFrames.Skip(1).ToArray()},
+            both with {Responders=both.Responders.Reverse().ToArray()},
+            both with {RequestSent=false},
+            both with {IgnoredFrames=512},
+            both with {RawFrames=[..both.RawFrames,new("7E8","not-hex")]},
+            both with {Responders=[both.Responders[0] with {SupportedPids=[5]},..both.Responders.Skip(1)]}
+        };
+        foreach(var forged in badDiscoveries){
+            Check(!ObdJ1979CanNetwork.ConsistentDiscovery(forged),"modified discovery rejected");
+            bool denied=false;
+            try{ObdJ1979CanNetwork.Scan(forged,[0x7E8],
+                _=>throw new Exception("unexpected open"),Vin,TimeSpan.FromSeconds(20),()=>{});}
+            catch(ArgumentException){denied=true;}
+            Check(denied,"modified discovery rejected before opening physical channel");
+        }
         var opened=new List<int>();var sessions=new List<Physical>();
         var network=ObdJ1979CanNetwork.Scan(both,[0x7E8,0x7E9],pair=>{
             opened.Add(pair.ResponseId);var p=new Physical(Vin,pair.ResponseId==0x7E8?"0123":"0456");sessions.Add(p);return p;
