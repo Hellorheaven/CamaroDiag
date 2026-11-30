@@ -1,2 +1,2 @@
-V48: targeted native firmware/USB validation, including Linux qualified first-install transport and Windows physical transport compilation; no physical flash, no release publication. Android application compilation is requested separately.
-Code baseline: 264e8adeaed541f8c8c91501fee2edd7093f9a91
+V48 targeted native validation: fix C# CS0121 and compile updated native USB operation compositions. Retain physical test deferral; no release publication.
+Code baseline: 729669186c489deb2c164001dd92fbc716d3678e
