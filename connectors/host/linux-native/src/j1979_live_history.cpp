@@ -358,7 +358,10 @@ class Replay {
                 next_page_+=32;
             }else{inventory_closed_=true;if(!selected_supported())terminal_=true;}
         }else if(r.phase=="SCALING"){
-            require(scaling_&&!layout_attempted_&&identity_==out_.vin&&!sample_index_&&!final_&&selected_supported()&&
+            // The native acquisition reads trim layout before scaling;
+            // both are independent prerequisites. Preserve actual order
+            // while requiring each configuration once and before samples.
+            require(scaling_&&identity_==out_.vin&&!sample_index_&&!final_&&selected_supported()&&
                 q[0]==1&&required_configs_.contains(q[1])&&advertised_.contains(q[1])&&
                 (configs_.empty()||configs_.back()<q[1]),"Unexpected historical scaling request");
             if(accepted(r))require(r.response.size()==6&&(q[1]!=0x50||!(r.response[3]||r.response[4]||r.response[5])),
@@ -432,7 +435,8 @@ public:
         require(out_.completed_cycles==possible||(!out_.completed&&terminal_&&sample_index_%out_.pids.size()==0&&
             possible>0&&out_.completed_cycles==possible-1),"Historical completed cycle count differs");
         Array summary,channel_summary;
-        const auto& saved=rebuild_summary?Array{}:array(field(body_,"summary"),32);
+        const Array empty;
+        const auto& saved=rebuild_summary?empty:array(field(body_,"summary"),32);
         require(rebuild_summary||saved.size()==out_.pids.size(),"Missing historical PID summaries");
         bool has_measurement=false,all_raw=true;
         for(std::size_t i=0;i<out_.pids.size();++i){
