@@ -1,2 +1,2 @@
-V48: targeted Android update operator screen, exclusive ViewModel session, private owner trust and regression test. No physical flash or release publication.
-Code baseline: 9aefbbb821b643083cc94c90d126107d6b2611a9
+V48: rerun Android targeted screen compilation after missing activity-result import fix and live owner eligibility recheck. No physical flash or publication.
+Code baseline: b6fe5b5300dbd39d981a53989f4c84657ed8dc57
