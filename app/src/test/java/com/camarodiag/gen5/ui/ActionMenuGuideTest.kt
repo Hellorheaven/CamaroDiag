@@ -47,6 +47,16 @@ class ActionMenuGuideTest {
         assertTrue(DiagTab.ABOUT in public)
     }
 
+    @Test fun publicReleaseUpdaterCannotDiscoverDebugApks() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val updater = File("src/main/java/com/camarodiag/gen5/ui/UpdateManager.kt").readText()
+        assertTrue(updater.contains("check(!BuildConfig.DEBUG)"))
+        assertTrue(updater.contains("val wanted = \"CamaroDiag-release.apk\""))
+        assertFalse(updater.contains("val wanted = if (channel == \"debug\")"))
+        assertTrue(updater.contains("if (!ownerTestsAllowed) return"))
+        assertTrue(ui.contains("if (ownerTestsAllowed) item { DebugDownloadsScreen() }"))
+    }
+
     @Test fun guideHasLocalizedTaskAndSafetyCopy() {
         val required = listOf("guide_title", "guide_intro", "guide_vehicle_step_title",
             "guide_scan_step_body", "guide_can_body", "guide_maps_body",
