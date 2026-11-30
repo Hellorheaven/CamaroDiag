@@ -177,3 +177,80 @@ object ConnectorFirmwarePackage {
         return Package(board,version,nonce,image,signature,canonical)
     }
 }
+
+
+/** One operator transaction on an already authenticated, isolated USB connection.
+ * The challenge is available for the offline publisher while this exact session
+ * remains open. No firmware command is sent until both package verification and
+ * explicit transfer approval succeed. Closing, denial or failure is terminal.
+ */
+class ConnectorFirmwareTransaction(
+    private val usb:ConnectorFirmwareUpdate.AuthenticatedUsb,
+    private val admitted:()->Boolean
+):AutoCloseable {
+    enum class State { WAITING_PACKAGE, TRANSFERRING, COMPLETE, CLOSED }
+    data class Challenge(val boardHex:String,val nonceHex:String,val installedVersion:Int,val capacity:Int)
+    private var state=State.WAITING_PACKAGE
+    private var released=false
+    private fun checkCurrent(){
+        if(!admitted())throw IOException("Firmware USB authorization lost")
+    }
+    private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
+    private val initial:ConnectorFirmwareUpdate.Admission=try{
+        checkCurrent()
+        val a=usb.admission()
+        require(a.identity.board.size==16&&a.identity.board.any{it!=0.toByte()}&&
+            a.identity.digest.size==32&&a.identity.digest.any{it!=0.toByte()}&&a.identity.version>0&&
+            a.nonce.size==32&&a.nonce.any{it!=0.toByte()}&&a.capacity in 1..ConnectorFirmwareUpdate.MAX_IMAGE_BYTES)
+        ConnectorFirmwareUpdate.Admission(a.identity.copy(board=a.identity.board.copyOf(),digest=a.identity.digest.copyOf()),
+            a.nonce.copyOf(),a.capacity)
+    }catch(failure:Throwable){usb.close();throw failure}
+    @Synchronized fun status()=state
+    @Synchronized fun challenge():Challenge{
+        check(state==State.WAITING_PACKAGE)
+        try{
+            checkCurrent()
+            val a=usb.admission()
+            check(a.identity.board.contentEquals(initial.identity.board)&&a.identity.version==initial.identity.version&&
+                a.identity.digest.contentEquals(initial.identity.digest)&&a.nonce.contentEquals(initial.nonce)&&
+                a.capacity==initial.capacity){"USB session changed"}
+            return Challenge(hex(initial.identity.board),hex(initial.nonce),initial.identity.version,initial.capacity)
+        }catch(failure:Throwable){close();throw failure}
+    }
+    @Synchronized fun install(packageFile:ConnectorFirmwarePackage.Package,publisher:RSAPublicKey,
+        confirmTransfer:()->Boolean,confirmActivation:()->Boolean,
+        progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity {
+        check(state==State.WAITING_PACKAGE)
+        try{
+            challenge()
+            packageFile.verify(publisher,initial)
+            checkCurrent()
+            if(!confirmTransfer())throw IOException("Firmware transfer cancelled before writing")
+            challenge()
+            state=State.TRANSFERRING
+            val guarded=object:ConnectorFirmwareUpdate.AuthenticatedUsb{
+                override fun admission():ConnectorFirmwareUpdate.Admission{checkCurrent();return usb.admission()}
+                override fun exchange(frame:ByteArray,timeoutMs:Int):ByteArray{
+                    checkCurrent()
+                    return usb.exchange(frame,timeoutMs).also{checkCurrent()}
+                }
+                override fun rebootAndReadAuthenticatedIdentity(timeoutMs:Int):ConnectorFirmwareUpdate.Identity{
+                    checkCurrent()
+                    return usb.rebootAndReadAuthenticatedIdentity(timeoutMs).also{checkCurrent()}
+                }
+                override fun close()=release()
+            }
+            val result=packageFile.install(guarded,publisher,{checkCurrent();confirmActivation()},progress)
+            state=State.COMPLETE
+            return result
+        }catch(failure:Throwable){close();throw failure}
+        finally{release()}
+    }
+    private fun release(){
+        if(!released){released=true;usb.close()}
+    }
+    @Synchronized override fun close(){
+        if(state!=State.COMPLETE)state=State.CLOSED
+        release()
+    }
+}
