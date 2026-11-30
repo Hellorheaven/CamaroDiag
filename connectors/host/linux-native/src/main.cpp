@@ -4581,6 +4581,79 @@ static int compare_live_compat_cli(int argc,char** argv){
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool legacy){
+    const char* capture=nullptr,*tx=nullptr,*rx=nullptr,*vin=nullptr,*output=nullptr,*saved=nullptr;
+    const char* label=nullptr,*version=nullptr,*started=nullptr,*finished=nullptr,*baud=nullptr,*problem=nullptr;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))return error("Missing freeze export option");
+        const char* value=argv[i++];const char** slot=nullptr;
+        if(key=="--capture")slot=&capture;
+        else if(key==(legacy?"--protocol":"--tx"))slot=&tx;
+        else if(key==(legacy?"--source":"--rx"))slot=&rx;
+        else if(key=="--vin")slot=&vin;
+        else if(key=="--output")slot=&output;
+        else if(key=="--report"&&verify)slot=&saved;
+        else if(key==(legacy?"--port":"--interface"))slot=&label;
+        else if(key=="--version")slot=&version;
+        else if(key=="--started-at")slot=&started;
+        else if(key=="--finished-at")slot=&finished;
+        else if(key=="--transport-problem")slot=&problem;
+        else if(key=="--baud"&&legacy)slot=&baud;
+        if(!slot||*slot)return error("Unknown or duplicate freeze export option");
+        *slot=value;
+    }
+    uint32_t t=0,r=0,b=0;
+    if(!capture||!tx||!rx||!vin||!output||!label||!version||!started||!finished||(verify&&!saved)||
+        !hex_uint32(rx,&r)||!cf1_valid_vin(vin)||
+        (legacy?(!decimal_uint32(tx,&t)||t<1||t>5||!cd::liveoptions::hex_digits(rx,2,2)||
+            !cd::legacy::valid_source(r)||!baud||!decimal_uint32(baud,&b)||!cd::liveoptions::serial_baud(b)):
+            (!hex_uint32(tx,&t)||!j1979_can_physical_pair(t,r))))
+        return error("Freeze export requires original capture, independent scope and explicit host session metadata");
+    const cd::network::history::FreezeHostMetadata host{label,version,started,finished,problem?problem:""};
+    try{
+        constexpr std::size_t limit=64u*1024u*1024u;
+        input original{},again{},candidate{},candidate_again{};
+        if(!load_regular(capture,limit,&original))return error("Bounded original freeze capture required");
+        std::span<const uint8_t> bytes(original.bytes.get(),original.length);
+        cd::legacy::Data extracted;
+        if(legacy&&bytes.size()>=4&&bytes[0]=='L'&&bytes[1]=='J'){
+            const auto journal=cd::legacy::inspect_journal(bytes,static_cast<cd::legacy::Protocol>(t),r,vin);
+            if(journal.kind!=cd::legacy::JournalKind::freeze||!journal.terminal||journal.torn_bytes)
+                return error("Sealed original freeze LJ/1 required");
+            extracted=journal.capture;bytes=extracted;
+        }
+        const auto report=legacy?cd::legacy::history::historical_legacy_freeze(bytes,
+            static_cast<cd::legacy::Protocol>(t),r,vin,b,host):
+            cd::network::history::historical_socket_freeze(bytes,{t,r},vin,host);
+        const auto canonical=cd::json::serialize(report,limit-1);
+        if(verify){
+            if(!load_regular(saved,limit,&candidate)||!separate(&candidate,&original))
+                return error("Distinct historical freeze report required");
+            const auto parsed=cd::json::parse_report({reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length},limit);
+            const bool consistent=cd::json::serialize(parsed,limit-1)==canonical;
+            if(!load_regular(saved,limit,&candidate_again)||!same_input(&candidate,&candidate_again)||
+                !load_regular(capture,limit,&again)||!same_input(&original,&again))
+                return error("Freeze report or original capture changed");
+            using V=cd::json::Value;
+            const auto proof=cd::json::serialize(V{V::Object{
+                {"schema",V{std::string("camarodiag-j1979-historical-freeze-capture-verification-v1")}},
+                {"consistent",V{consistent}},{"source_capture_sha256",V{std::string(original.digest)}},
+                {"historical_report_sha256",V{std::string(candidate.digest)}},
+                {"execution_completed",V{consistent&&report.at("execution_completed").boolean()}},
+                {"all_frames_stable",V{consistent&&report.at("execution_completed").boolean()&&report.at("result").at("all_frames_stable").boolean()}},
+                {"host_metadata_independently_verified",V{false}},
+                {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
+            }})+"\n";
+            if(!atomic_create(output,proof.data(),proof.size()))return error("Freeze proof destination unavailable");
+            return consistent?0:2;
+        }
+        if(!load_regular(capture,limit,&again)||!same_input(&original,&again))return error("Original freeze capture changed");
+        const auto payload=canonical+"\n";
+        if(!atomic_create(output,payload.data(),payload.size()))return error("Freeze report destination unavailable");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int historical_socket_live_cli(int argc,char** argv,bool verify,bool legacy=false){
     const char* capture=nullptr;const char* tx=nullptr;const char* rx=nullptr;const char* vin=nullptr;
     const char* output=nullptr;const char* saved=nullptr;
@@ -5053,6 +5126,10 @@ int main(int argc, char **argv) {
         return j1979_can_cli(argc, argv);
     if (argc >= 3 && !strcmp(argv[1], "--j1979-freeze-can"))return socket_freeze_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"record-freeze"))return socket_freeze_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"export-freeze-report"))return historical_freeze_capture_cli(argc,argv,false,false);
+    if(argc>=2&&!strcmp(argv[1],"verify-freeze-report"))return historical_freeze_capture_cli(argc,argv,true,false);
+    if(argc>=2&&!strcmp(argv[1],"export-legacy-freeze-report"))return historical_freeze_capture_cli(argc,argv,false,true);
+    if(argc>=2&&!strcmp(argv[1],"verify-legacy-freeze-report"))return historical_freeze_capture_cli(argc,argv,true,true);
     if (argc >= 3 && !strcmp(argv[1], "--j1979-freeze-native"))
         return capture_native(argc, argv);
     if (argc == 5 && !strcmp(argv[1], "--inspect-j1979-live-native-prefix"))
