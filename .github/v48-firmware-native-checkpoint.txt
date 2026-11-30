@@ -1,1 +1,1 @@
-V48 software validation: keyless first install and update, JEDEC capacity, ROM MD5/OTA SHA-256, Android/Windows/Linux GUI/CLI, GitHub binary sidecars. No hardware flash or APK publication. Baseline 08bda8f40d52af275467d323c432c01a72c34b87
+V48 native checkpoint: C++20/Qt desktop, Windows C#, Kotlin and ESP32-S3 keyless integrity paths. Source baseline 2e2f0cc35a5459445f4f7d3627c58d2c54d44869
