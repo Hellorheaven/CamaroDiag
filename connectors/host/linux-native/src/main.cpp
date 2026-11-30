@@ -3301,7 +3301,7 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
     try{
         constexpr std::size_t maximum=8u*1024u*1024u;
         input original{},base{};
-        if(!load_regular(path,maximum,&original)||(baseline&&(!load_regular(baseline,maximum,&base)||!separate(&original,&base))))
+        if(!load_regular(path,maximum,&original)||(baseline&&(!load_regular(baseline,maximum,&base)||!base.length||!separate(&original,&base))))
             return error("Historical maintenance inputs must be distinct bounded files");
         const auto view=[](const input& f){return f.length?std::string_view(reinterpret_cast<const char*>(f.bytes.get()),f.length):std::string_view{};};
         const auto root=cd::json::parse_report(view(original),maximum);
@@ -3327,8 +3327,12 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
         }
         if(!recheck_input(path,maximum,original)||(baseline&&!recheck_input(baseline,maximum,base)))
             return error("Historical maintenance input changed");
+        const bool missing_baseline=cd::json::parse_report(proof,maximum).at("baseline_required_missing").boolean();
         if(!atomic_create(output,proof.data(),proof.size()))return error("Historical maintenance proof destination unavailable");
-        return 0;
+        if(fwrite(proof.data(),1,proof.size(),stdout)!=proof.size()||fflush(stdout)!=0)
+            return error("Historical maintenance proof persisted but stdout failed");
+        // Preserve the offline CLI's negative result while keeping the proof.
+        return missing_baseline?7:0;
     }catch(const std::exception& e){return error(e.what());}
 }
 
