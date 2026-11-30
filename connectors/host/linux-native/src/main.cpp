@@ -5,6 +5,7 @@
 #include "linux_debug_catalog.hpp"
 #include "firmware_rom_cli.hpp"
 #include "firmware_package_cli.hpp"
+#include "firmware_update_cli.hpp"
 #include "j1979_mode06_review.hpp"
 #include "j1979_pid_availability.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
@@ -3258,6 +3259,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native --update-connector-firmware /dev/ttyACM0 BOARD_HEX --isolated\n"
+        "    Owner sign-in; requires private provisioned board trust and interactive signed package/activation confirmations.\n"
         "  camarodiag-native --inspect-connector-package FILE.cdu|FILE.cdfi\n"
         "    Local structural review; no signature trust, USB connection or write authorization.\n"
         "  camarodiag-native --probe-connector-rom /dev/ttyACM0 --isolated\n"
@@ -4379,6 +4382,8 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--update-connector-firmware"))
+        return cd::firmware_usb::update_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--inspect-connector-package"))
         return cd::firmware_package_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--probe-connector-rom"))
