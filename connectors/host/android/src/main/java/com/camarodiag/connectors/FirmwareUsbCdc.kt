@@ -123,3 +123,60 @@ object AndroidFirmwareRomProbe {
         Esp32S3RomProbe.SecurityInfo =
         Esp32S3RomProbe.probe(FirmwareUsbCdc.open(manager,selected,controlId,dataId,ownerCurrent))
 }
+
+/** An explicitly selected native Espressif USB device. Never a vehicle adapter. */
+data class AndroidFirmwareUsbSelection(val device:UsbDevice,val controlId:Int,val dataId:Int)
+
+/** Connect the CDA channel to real Android USB CDC. The provisioned per-board
+ * secret must come from an independent trusted store, not the Firebase token,
+ * the signed firmware file or an editable USB descriptor.
+ * Reconnection is explicit: the caller must observe a physical restart and
+ * select the new USB device within the bounded deadline; no automatic reset.
+ */
+object AndroidFirmwareAuthenticatedUsb {
+    fun open(manager:UsbManager,selection:AndroidFirmwareUsbSelection,
+        credential:ByteArray,expectedBoard:ByteArray,admitted:()->Boolean,
+        awaitReconnected:(Int)->AndroidFirmwareUsbSelection):ConnectorFirmwareUpdate.AuthenticatedUsb {
+        val key=credential.copyOf()
+        val board=expectedBoard.copyOf()
+        fun connect(target:AndroidFirmwareUsbSelection):Esp32FirmwareUsbAuth.Session =
+            Esp32FirmwareUsbAuth.authenticate(FirmwareUsbCdc.open(manager,target.device,
+                target.controlId,target.dataId,admitted),key,board,admitted)
+        val initial=try{connect(selection)}catch(failure:Throwable){key.fill(0);throw failure}
+        return object:ConnectorFirmwareUpdate.AuthenticatedUsb {
+            private var session:Esp32FirmwareUsbAuth.Session?=initial
+            private var closed=false
+            private var rebootAttempted=false
+            override fun admission():ConnectorFirmwareUpdate.Admission =
+                session?.admission()?:throw IOException("Firmware USB session closed")
+            override fun exchange(frame:ByteArray,timeoutMs:Int):ByteArray =
+                session?.exchange(frame,timeoutMs)?:throw IOException("Firmware USB session closed")
+            override fun rebootAndReadAuthenticatedIdentity(timeoutMs:Int):ConnectorFirmwareUpdate.Identity {
+                if(closed||rebootAttempted||!admitted()||timeoutMs !in 1..60000)
+                    throw IOException("Firmware restart not admitted")
+                rebootAttempted=true
+                val end=SystemClock.elapsedRealtime()+timeoutMs
+                val before=admission()
+                session?.close();session=null
+                try{
+                    val selected=awaitReconnected(timeoutMs)
+                    if(!admitted()||SystemClock.elapsedRealtime()>=end)
+                        throw IOException("Firmware reconnection deadline")
+                    val fresh=connect(selected)
+                    session=fresh
+                    val observed=fresh.admission()
+                    if(SystemClock.elapsedRealtime()>=end||
+                        java.security.MessageDigest.isEqual(before.nonce,observed.nonce))
+                        throw IOException("Fresh authenticated USB session not proved")
+                    return observed.identity
+                }catch(failure:Throwable){close();throw failure}
+            }
+            override fun close(){
+                if(closed)return
+                closed=true
+                key.fill(0)
+                try{session?.close()}finally{session=null}
+            }
+        }
+    }
+}
