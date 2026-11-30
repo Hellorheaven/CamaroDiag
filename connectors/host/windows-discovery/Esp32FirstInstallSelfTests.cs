@@ -60,6 +60,15 @@ internal static class Esp32FirstInstallSelfTests
         var invalidChecksum=checksum.ToArray();invalidChecksum[31]^=1;
         Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..valid,..invalidChecksum])));
         Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..valid,..checksum,..new byte[32]])));
+        var expectedBytes=Enumerable.Repeat((byte)0xff,p.FlashBytes).ToArray();
+        foreach(var segment in p.Segments)segment.Data.CopyTo(expectedBytes,segment.Address);
+        string Digest(byte[] bytes)=>Convert.ToHexString(MD5.HashData(bytes)).ToLowerInvariant();
+        string expectedDigest=Esp32FirstInstallRom.ExpectedFlashMd5(p.FlashBytes,p.Segments);
+        Check(expectedDigest==Digest(expectedBytes));
+        Check(expectedDigest==Esp32FirstInstallRom.ExpectedFlashMd5(p.FlashBytes,p.Segments.Reverse().ToArray()));
+        expectedBytes[0x9000]=42;
+        Check(expectedDigest!=Digest(expectedBytes));
+        Reject(()=>Esp32FirstInstallRom.ExpectedFlashMd5(16,[new(15,new byte[2])]));
         var d=new Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true);
         using var key=RSA.Create(2048);
         var canonical=Esp32FirstInstallPolicy.SigningBytes(p);
