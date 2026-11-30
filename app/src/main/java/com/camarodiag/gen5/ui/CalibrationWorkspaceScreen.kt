@@ -499,6 +499,41 @@ fun CalibrationWorkspaceScreen(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.cal_workspace_title), color = CamaroAmber, fontWeight = FontWeight.ExtraBold)
                 Text(stringResource(R.string.cal_workspace_quick_tasks), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.cal_workflow_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.cal_workflow_local_only), color = TextMuted, fontSize = 12.sp)
+                        if (state.importedFileName == null) {
+                            Button(onClick = onImportFile, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.cal_workflow_open_binary))
+                            }
+                        } else {
+                            Text(state.importedFileName.orEmpty(), color = TextPrimary)
+                            if (state.inspectionFormat != "RAW_BINARY") {
+                                Text(stringResource(R.string.cal_workflow_not_binary), color = CamaroAmber, fontSize = 12.sp)
+                                OutlinedButton(onClick = { jump("files") }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.calibration_files))
+                                }
+                            } else if (state.mapDefinitions.isEmpty()) {
+                                Button(onClick = onImportDefinitions, enabled = state.importedFilePath != null,
+                                    modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.cal_import_table_definitions))
+                                }
+                            } else {
+                                Button(onClick = { jump("maps") }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.cal_workflow_edit_maps))
+                                }
+                                if (state.mapDirty) {
+                                    Text(stringResource(R.string.cal_unsaved_edits), color = CamaroAmber)
+                                } else {
+                                    OutlinedButton(onClick = onExportFile, modifier = Modifier.fillMaxWidth()) {
+                                        Text(stringResource(R.string.cal_export_file))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 for ((label, key) in sections.filter { it.second in setOf("identity", "files", "maps", "trace") }) {
                     OutlinedButton(onClick = { jump(key) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(label))
