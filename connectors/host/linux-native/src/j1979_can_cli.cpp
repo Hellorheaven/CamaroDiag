@@ -7,6 +7,8 @@
 #include "j1979_live_export.hpp"
 #include "j1979_live_options.hpp"
 #include "j1979_live_progress.hpp"
+#include "j1979_measurement.h"
+#include "j1979_multi.hpp"
 #include <time.h>
 #include <memory>
 #include <exception>
@@ -35,7 +37,7 @@ typedef struct {
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
-    bool live, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin;
+    bool live, compatibility, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin;
 } options;
 static bool parse_hex(const char *s, uint32_t *out) {
     if (!s || !*s || *s == '-' || *s == '+') return false;
@@ -59,7 +61,8 @@ static bool parse_milliseconds(const char *s, unsigned *out) {
 }
 static bool parse(int argc, char **argv, options *o) {
     *o={};o->budget_ms=180000;
-    o->live=!strcmp(argv[1],"--j1979-live");
+    o->compatibility=!strcmp(argv[1],"record-live");
+    o->live=o->compatibility||!strcmp(argv[1],"--j1979-live");
     o->cycles=30;o->interval_ms=1000;
     bool has_budget=false;
     for (int i=2;i<argc;++i) {
@@ -91,10 +94,10 @@ static bool parse(int argc, char **argv, options *o) {
             if (o->interface_name) return false;
             o->interface_name=value;
         } else if (!strcmp(flag,"--tx")) {
-            if (o->tx_set||!parse_hex(value,&o->tx)) return false;
+            if (o->tx_set||(o->compatibility&&!cd::liveoptions::hex_digits(value,1,8))||!parse_hex(value,&o->tx)) return false;
             o->tx_set=true;
         } else if (!strcmp(flag,"--rx")) {
-            if (o->rx_set||!parse_hex(value,&o->rx)) return false;
+            if (o->rx_set||(o->compatibility&&!cd::liveoptions::hex_digits(value,1,8))||!parse_hex(value,&o->rx)) return false;
             o->rx_set=true;
         } else if (!strcmp(flag,"--output")) {
             if (o->output) return false;
@@ -118,6 +121,7 @@ static bool parse(int argc, char **argv, options *o) {
         } else if (!strcmp(flag,"--pid") && o->live) {
             uint32_t pid=0;
             if (o->pid_count==J1979_LIVE_MAX_PIDS ||
+                (o->compatibility&&!cd::liveoptions::hex_digits(value,2,2)) ||
                 !parse_hex(value,&pid) || !pid || pid>255 || pid%32u==0) return false;
             for (unsigned j=0;j<o->pid_count;++j)
                 if (o->pids[j]==pid) return false;
@@ -134,7 +138,12 @@ static bool parse(int argc, char **argv, options *o) {
         } else return false;
     }
     // Numeric exports require a durable independently replayed campaign.
-    if((o->projection||o->csv)&&!o->journal)return false;
+    if((o->projection||o->csv)&&!o->journal&&!o->compatibility)return false;
+    if(o->compatibility&&!o->raw_only)for(unsigned i=0;i<o->pid_count;++i){
+        const auto pid=o->pids[i];
+        if(!j1979_measurement_width(pid)&&!cd::j1979::multi_width(pid)&&!cd::j1979::trim_pid(pid))return false;
+    }
+    if(o->live&&o->budget_ms<1000)return false;
     if(o->raw_only&&o->projection)return false;
     const std::array<const char*,4> outputs{o->output,o->journal,o->projection,o->csv};
     for(std::size_t i=0;i<outputs.size();++i)for(std::size_t j=i+1;j<outputs.size();++j)
@@ -180,6 +189,15 @@ int j1979_can_cli(int argc, char **argv) {
             "or --discover-vin for read-only scan without journal. "
             "Live and journal require --vin; live additionally requires --pid\n");
         return 2;
+    }
+    // The historical CLI accepted an optional CSV without a journal path.
+    // Give that export an original native journal, not a second acquisition.
+    std::string automatic_journal;
+    if(o.compatibility&&!o.journal){
+        automatic_journal=std::string(o.output)+".scj";o.journal=automatic_journal.c_str();
+        if((o.csv&&automatic_journal==o.csv)||(o.projection&&automatic_journal==o.projection)){
+            fprintf(stderr,"Native J1979: generated journal destination aliases export\n");return 2;
+        }
     }
     if (!isatty(STDIN_FILENO)) {
         fprintf(stderr,"Native J1979: interactive local physical operator approval required\n");
