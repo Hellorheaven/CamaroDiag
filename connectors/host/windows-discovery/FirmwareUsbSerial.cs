@@ -248,3 +248,43 @@ internal sealed class WindowsFirmwareFirstInstallUsb:Esp32FirstInstallRom.IQuali
         try{serial?.Dispose();}finally{serial=null;}
     }
 }
+
+[SupportedOSPlatform("windows")]
+internal sealed class WindowsFirmwareUpdateOperation:IDisposable
+{
+    private readonly ConnectorFirmwareTransaction transaction;
+    private readonly System.Security.Cryptography.RSA publisher;
+    private readonly byte[] pin;
+    private WindowsFirmwareUpdateOperation(ConnectorFirmwareTransaction transaction,
+        System.Security.Cryptography.RSA publisher,byte[] pin){
+        this.transaction=transaction;this.publisher=publisher;this.pin=pin;
+    }
+    internal static WindowsFirmwareUpdateOperation Open(string port,byte[] credential,byte[] board,
+        System.Security.Cryptography.RSA publisher,byte[] publisherPin,Func<bool> admitted,
+        Func<int,string> awaitReconnected){
+        var pin=publisherPin.ToArray();
+        var encoded=publisher.ExportSubjectPublicKeyInfo();
+        if(pin.Length!=32||encoded.Length is <1 or >8192||publisher.KeySize is <2048 or >4096||
+            !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(pin,
+                System.Security.Cryptography.SHA256.HashData(encoded))||!admitted())
+            throw new IOException("Firmware publisher or admission unavailable");
+        var trusted=System.Security.Cryptography.RSA.Create();
+        try{
+            trusted.ImportSubjectPublicKeyInfo(encoded,out int consumed);
+            if(consumed!=encoded.Length)throw new IOException("Invalid publisher key");
+            var usb=new WindowsFirmwareAuthenticatedUsb(port,credential,board,admitted,awaitReconnected);
+            return new WindowsFirmwareUpdateOperation(new ConnectorFirmwareTransaction(usb,admitted),trusted,pin);
+        }catch{trusted.Dispose();throw;}
+    }
+    internal ConnectorFirmwareTransaction.Challenge ReadChallenge()=>transaction.ReadChallenge();
+    internal ConnectorFirmwareUpdate.Identity Install(Stream input,Func<bool> confirmTransfer,
+        Func<bool> confirmActivation,Action<int,int>? progress=null){
+        try{
+            ConnectorFirmwarePackage.Package package;
+            using(input){package=ConnectorFirmwarePackage.Read(input);}
+            return transaction.Install(package,publisher,pin,confirmTransfer,confirmActivation,progress);
+        }catch{Dispose();throw;}
+    }
+    internal void Cancel()=>transaction.Cancel();
+    public void Dispose(){try{transaction.Dispose();}finally{publisher.Dispose();}}
+}
