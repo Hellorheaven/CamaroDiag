@@ -2,6 +2,16 @@
 #include <string_view>
 
 namespace cd::liveoptions {
+// Historical command spellings use exactly two hexadecimal digits for PID
+// and selected source. CAN IDs permit one to eight digits, without a prefix.
+constexpr bool hex_digits(std::string_view text,unsigned min,unsigned max) noexcept {
+    if(text.size()<min||text.size()>max)return false;
+    for(char c:text)if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F')))return false;
+    return true;
+}
+constexpr bool serial_baud(unsigned baud) noexcept {
+    return baud==9600||baud==19200||baud==38400||baud==57600||baud==115200||baud==230400;
+}
 // Exact millisecond conversion for the historical CLI seconds arguments.
 // Reject nonrepresentable precision and avoid locale-dependent floating point.
 constexpr bool seconds_ms(std::string_view text,unsigned& result) noexcept {
