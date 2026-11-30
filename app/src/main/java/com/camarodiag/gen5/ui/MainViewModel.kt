@@ -4915,6 +4915,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** Read-only ROM inspection of a native ESP32-S3, including a blank board
+     * which has no CamaroDiag product name. No vehicle adapter or flash command. */
+    suspend fun inspectConnectorRom(
+        device: android.hardware.usb.UsbDevice, controlId: Int, dataId: Int
+    ): com.camarodiag.connectors.Esp32S3RomProbe.SecurityInfo {
+        check(_adapter.value.tier == AdapterTier.DISCONNECTED && !_isBusy.value && !_isObdScanning.value &&
+            !_calibrationWorkspace.value.isJ2534BridgeConnected &&
+            functionalTestJob?.isCompleted != false && nativeFunctionalCleanup?.isCompleted != false &&
+            connectionAttemptJob?.isCompleted != false && enhancedUdsJob?.isCompleted != false &&
+            canMonitorJob?.isCompleted != false && canRequestJob?.isCompleted != false &&
+            detachedCanMonitorJob?.isCompleted != false && detachedCanRequestJob?.isCompleted != false)
+        val owner = authenticatedAccountUid ?: error("Owner account required")
+        val account = accountSessionGeneration
+        val connection = nextConnectionGeneration()
+        val usb = getApplication<Application>().getSystemService(android.hardware.usb.UsbManager::class.java)
+            ?: error("USB unavailable")
+        fun current(): Boolean = isCurrentAccountGeneration(account) &&
+            connection == connectionAttemptGeneration && currentLicenseLevel == LicenseLevel.OWNER &&
+            FirebaseAuth.getInstance().currentUser?.let { it.uid == owner && it.isEmailVerified } == true &&
+            _adapter.value.tier == AdapterTier.DISCONNECTED &&
+            !_calibrationWorkspace.value.isJ2534BridgeConnected && usb.hasPermission(device) &&
+            usb.deviceList[device.deviceName] == device
+        beginBusyOperation()
+        try {
+            check(confirmFunctionalTestOwner(owner) && current())
+            val info = withContext(Dispatchers.IO) {
+                val context = kotlinx.coroutines.currentCoroutineContext()
+                com.camarodiag.connectors.AndroidFirmwareRomProbe.probe(usb, device, controlId, dataId) {
+                    context.isActive && current()
+                }
+            }
+            check(confirmFunctionalTestOwner(owner) && current())
+            return info
+        } finally {
+            endBusyOperation()
+        }
+    }
+
     fun discoverCamaroDiagConnector(deviceLabel: String, binary: Boolean = false) {
         val id = com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.deviceIdFromLabel(deviceLabel)
         if (id == null || !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery

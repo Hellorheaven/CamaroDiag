@@ -859,6 +859,12 @@ fun CamaroDiagApp(
                             onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
                         )
                     }
+                    if (ownerTestsAllowed) item {
+                        FirmwareRomInspectionCard(
+                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy,
+                            onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
+                        )
+                    }
                 }
                 DiagTab.ABOUT -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { AboutAppCard() }

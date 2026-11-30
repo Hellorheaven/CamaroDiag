@@ -1441,4 +1441,17 @@
     <string name="guide_mileage_body">Utilisez Odomètre pour comparer les sources physiques prises en charge. Une valeur absente ne signifie pas zéro et une estimation ne constitue pas une preuve.</string>
     <string name="guide_about_title">Version et téléchargements</string>
     <string name="guide_about_body">À propos affiche la version installée et les mises à jour de l’application. Les téléchargements Debug passent par GitHub et sont réservés aux comptes propriétaires vérifiés.</string>
+    <string name="firmware_rom_title">Première installation — inspection ROM USB-C</string>
+    <string name="firmware_rom_intro">Branchez uniquement une carte ESP32-S3 isolée, placez-la manuellement en mode de téléchargement ROM puis sélectionnez le périphérique USB natif. Cette inspection ne flashe ni n’authentifie la carte.</string>
+    <string name="firmware_rom_refresh">Actualiser les périphériques USB natifs</string>
+    <string name="firmware_rom_none">Aucun périphérique USB natif ESP32 compatible détecté.</string>
+    <string name="firmware_rom_permission">Autoriser l’accès au périphérique USB sélectionné</string>
+    <string name="firmware_rom_isolated">Le connecteur est débranché de tout câblage et de toute alimentation du véhicule.</string>
+    <string name="firmware_rom_probe">Inspecter la ROM (lecture seule)</string>
+    <string name="firmware_rom_running">Lecture de l’identité ROM…</string>
+    <string name="firmware_rom_result">ROM ESP32-S3 détectée — puce %1$d, révision ECO %2$d, indicateurs de sécurité %3$s, compteur de chiffrement flash %4$d.</string>
+    <string name="firmware_rom_not_authorized">La détection ne prouve ni que la mémoire est vierge, ni l’identité cryptographique, ni l’autorisation d’installation.</string>
+    <string name="firmware_rom_error">Inspection ROM échouée ou accès refusé. Vérifiez l’autorisation USB, l’isolement et le mode ROM.</string>
+    <string name="firmware_rom_disconnect">Déconnectez l’interface véhicule et arrêtez les autres opérations au préalable.</string>
+    <string name="firmware_rom_device">USB natif ESP32 — périphérique %1$d</string>
 </resources>

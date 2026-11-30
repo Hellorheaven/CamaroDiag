@@ -1438,4 +1438,17 @@
     <string name="guide_mileage_body">Use the mileage screen to compare supported physical sources. A missing reading is not zero and predicted values are not evidence.</string>
     <string name="guide_about_title">Version and downloads</string>
     <string name="guide_about_body">About shows the installed version and the available application update. Debug downloads use GitHub and are visible only to verified owner accounts.</string>
+    <string name="firmware_rom_title">First installation — USB-C ROM inspection</string>
+    <string name="firmware_rom_intro">Connect only an isolated ESP32-S3 board, enter its ROM download mode manually, then select the native USB device. This inspection neither flashes nor authenticates the board.</string>
+    <string name="firmware_rom_refresh">Refresh native USB devices</string>
+    <string name="firmware_rom_none">No supported native ESP32 USB device found.</string>
+    <string name="firmware_rom_permission">Allow access to selected USB device</string>
+    <string name="firmware_rom_isolated">The connector is disconnected from all vehicle wiring and power.</string>
+    <string name="firmware_rom_probe">Inspect ROM (read only)</string>
+    <string name="firmware_rom_running">Reading ROM identity…</string>
+    <string name="firmware_rom_result">ESP32-S3 ROM detected — chip ID %1$d, ECO %2$d, security flags %3$s, flash encryption counter %4$d.</string>
+    <string name="firmware_rom_not_authorized">Detection does not prove blank flash, cryptographic identity or installation authorization.</string>
+    <string name="firmware_rom_error">ROM inspection failed or access was denied. Check USB permission, isolation and ROM mode.</string>
+    <string name="firmware_rom_disconnect">Disconnect the vehicle interface and stop other operations first.</string>
+    <string name="firmware_rom_device">ESP32 native USB — device %1$d</string>
 </resources>

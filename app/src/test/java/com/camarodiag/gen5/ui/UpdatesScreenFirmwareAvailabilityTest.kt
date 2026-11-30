@@ -14,6 +14,16 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertTrue(navigation.contains("FirmwareUpdateCard("))
         assertTrue(navigation.contains("DiagTab.ABOUT -> LazyColumn"))
     }
+    @Test fun romProbeIsSeparateAndOwnerOnly() {
+        val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
+        assertTrue(navigation.contains("if (ownerTestsAllowed) item {\n                        FirmwareRomInspectionCard("))
+        assertTrue(rom.contains("0x303a"))
+        assertTrue(rom.contains("0x1001"))
+        assertTrue(rom.contains("firmware_rom_isolated"))
+        assertTrue(rom.contains("hasPermission"))
+        assertFalse(rom.contains("Esp32FirstInstallRom.install"))
+    }
+
     @Test fun firmwareFlashRemainsDisabledUntilDeviceProtocolSupportsIt() {
         val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
             .substringBefore("@Composable\nfun AboutUpdateCard()")
