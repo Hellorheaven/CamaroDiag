@@ -23,6 +23,7 @@ internal static class Esp32FirstInstallSelfTests
     }
     internal static void Run(){
         LedgerTest();
+        AuthHostTest();
         var raw=new byte[32];raw[0]=1;raw[1]=0x14;raw[2]=24;raw[20]=9;raw[24]=3;
         var decoder=new Esp32S3RomProbe.Decoder();
         byte[]? decoded=null;
@@ -99,4 +100,76 @@ internal static class Esp32FirstInstallSelfTests
         Reject(()=>verified.Consume(150,()=>true,()=>d,_=>true));Reject(()=>Verify());
         Console.WriteLine("C# ROM probe and first-install authorization fixtures passed");
     }
+    // Independent simulated peer; never a production credential or hardware claim.
+    private sealed class AuthPeer(byte[] key,byte[] board):Esp32S3RomProbe.IUsbRomLink{
+        private readonly Queue<byte> rx=new();
+        private byte[] transcript=[],session=[];
+        private int stage,sequence;
+        internal bool Closed,BadMac,Replay,BadChallenge;
+        private static byte[] Prefix(byte kind)=>[0x43,0x44,0x41,kind];
+        private static byte[] Tag(byte[] key,byte domain,byte[] t)=>
+            HMACSHA256.HashData(key,[.."CDA1MAC"u8.ToArray(),domain,..t]);
+        private void Enqueue(byte[] b){foreach(byte value in b)rx.Enqueue(value);}
+        private static uint Crc(ReadOnlySpan<byte> b){
+            uint crc=0xffffffff;
+            foreach(byte value in b){crc^=value;for(int i=0;i<8;i++)crc=(crc>>1)^((crc&1)!=0?0xedb88320u:0u);}
+            return crc^0xffffffff;
+        }
+        public void Write(byte[] b,int timeoutMs){
+            Check(!Closed&&timeoutMs>0);
+            if(stage==0){
+                Check(b.Length==36&&b.AsSpan(0,4).SequenceEqual(Prefix(1)));
+                var identity=new byte[57];board.CopyTo(identity,0);
+                BinaryPrimitives.WriteInt32LittleEndian(identity.AsSpan(16),1);
+                Array.Fill(identity,(byte)0x33,20,32);
+                BinaryPrimitives.WriteInt32LittleEndian(identity.AsSpan(52),4096);identity[56]=1;
+                var nonce=Enumerable.Repeat((byte)0x7a,32).ToArray();
+                transcript=[..b.AsSpan(4).ToArray(),..identity,..nonce];
+                var proof=Tag(key,(byte)'D',transcript);if(BadChallenge)proof[0]^=1;
+                Enqueue([..Prefix(2),..identity,..nonce,..proof]);stage++;return;
+            }
+            if(stage==1){
+                Check(b.AsSpan().SequenceEqual((byte[])[..Prefix(3),..Tag(key,(byte)'H',transcript)]));
+                session=Tag(key,(byte)'K',transcript);
+                Enqueue([..Prefix(4),..Tag(session,(byte)'R',transcript)]);stage++;return;
+            }
+            int length=BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(10));
+            Check(b.Length==12+length+32&&b[4]==1&&BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(6))==sequence+1);
+            Check(CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(session,b.AsSpan(0,12+length)),b.AsSpan(12+length)));
+            byte op=b[16];int id=BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(18));
+            var ack=ConnectorFirmwareUpdate.Frame(op,id,new byte[12]);
+            ack[4]=(byte)(op|128);BinaryPrimitives.WriteUInt32LittleEndian(ack.AsSpan(ack.Length-4),Crc(ack.AsSpan(0,ack.Length-4)));
+            var header=new byte[12];Prefix(5).CopyTo(header,0);header[4]=2;sequence++;
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(6),Replay?1:sequence);
+            BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10),(ushort)ack.Length);
+            byte[] response=[..header,..ack];var tag=HMACSHA256.HashData(session,response);
+            if(BadMac)tag[0]^=1;
+            Enqueue([..response,..tag]);
+        }
+        public int ReadByte(int timeoutMs)=>rx.Count==0?-1:rx.Dequeue();
+        public void Dispose(){Closed=true;}
+    }
+    private static void AuthHostTest(){
+        var key=Enumerable.Repeat((byte)0x42,32).ToArray();var board=Enumerable.Repeat((byte)0x19,16).ToArray();
+        bool current=true;
+        var peer=new AuthPeer(key,board);
+        using var channel=Esp32FirmwareUsbAuth.Authenticate(peer,key,board,()=>current);
+        Check(channel.ReadAdmission().Identity.Board.AsSpan().SequenceEqual(board));
+        Array.Clear(channel.ReadAdmission().Identity.Board);
+        Check(channel.ReadAdmission().Identity.Board.AsSpan().SequenceEqual(board));
+        var request=ConnectorFirmwareUpdate.Frame(3,1,[]);
+        Check(ConnectorFirmwareUpdate.ParseAck(channel.Exchange(request,1000),3,1).Result==0);
+        peer.Replay=true;Reject(()=>channel.Exchange(ConnectorFirmwareUpdate.Frame(3,2,[]),1000));Check(peer.Closed);
+        var wrong=new AuthPeer(key,board);
+        Reject(()=>Esp32FirmwareUsbAuth.Authenticate(wrong,key,new byte[16],()=>true));Check(wrong.Closed);
+        var corrupt=new AuthPeer(key,board){BadChallenge=true};
+        Reject(()=>Esp32FirmwareUsbAuth.Authenticate(corrupt,key,board,()=>true));Check(corrupt.Closed);
+        var bad=new AuthPeer(key,board);
+        using var tamper=Esp32FirmwareUsbAuth.Authenticate(bad,key,board,()=>true);
+        bad.BadMac=true;Reject(()=>tamper.Exchange(request,1000));Check(bad.Closed);
+        var revoked=new AuthPeer(key,board);
+        using var stale=Esp32FirmwareUsbAuth.Authenticate(revoked,key,board,()=>current);
+        current=false;Reject(()=>stale.Exchange(request,1000));Check(revoked.Closed);
+    }
+
 }
