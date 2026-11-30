@@ -10,6 +10,7 @@ legacy_fixture_writer="${4:-./test-j1979-legacy-scan-history}"
 cf1_fixture_writer="${5:-./test-cf1}"
 freeze_fixture_writer="${6:-./test-j1979-historical-freeze}"
 can_history_fixture_writer="${7:-./test-j1979-can-history}"
+legacy_mutation_fixture_writer="${8:-./test-j1979-legacy-mutation-history}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -375,3 +376,40 @@ test ! -e "$tmp/can-maintenance-alias-proof.json"
 cmp "$tmp/can-maintenance.json" "$tmp/can-maintenance-original.json"
 cmp "$tmp/can-baseline.json" "$tmp/can-baseline-original.json"
 echo "Native historical CAN maintenance CLI regression checks passed"
+
+# Historical legacy Mode 04/08 evidence: only files, never a transport.
+"$legacy_mutation_fixture_writer" --write-cli-fixtures "$tmp/legacy-maintenance.json" "$tmp/legacy-maintenance-baseline.json"
+cp "$tmp/legacy-maintenance.json" "$tmp/legacy-maintenance-original.json"
+cp "$tmp/legacy-maintenance-baseline.json" "$tmp/legacy-maintenance-baseline-original.json"
+"$binary" verify-legacy-mutation --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --vin 1G1FA1RXXR0123456 --output "$tmp/legacy-maintenance-proof.json" > "$tmp/legacy-maintenance-stdout.json"
+cmp "$tmp/legacy-maintenance-proof.json" "$tmp/legacy-maintenance-stdout.json"
+grep -q '"baseline_consistent":true' "$tmp/legacy-maintenance-proof.json"
+grep -q '"complete_acknowledgment":true' "$tmp/legacy-maintenance-proof.json"
+grep -q '"durable_before_tx_verified":false' "$tmp/legacy-maintenance-proof.json"
+grep -q '"permits_automatic_retry":false' "$tmp/legacy-maintenance-proof.json"
+grep -q '"report_sha256":"[0-9a-f]\{64\}"' "$tmp/legacy-maintenance-proof.json"
+grep -q '"baseline_sha256":"[0-9a-f]\{64\}"' "$tmp/legacy-maintenance-proof.json"
+rc=0
+"$binary" verify-legacy-mutation --report "$tmp/legacy-maintenance.json" --output "$tmp/legacy-maintenance-missing-proof.json" > "$tmp/legacy-maintenance-missing-stdout.json" || rc=$?
+test "$rc" -eq 7
+cmp "$tmp/legacy-maintenance-missing-proof.json" "$tmp/legacy-maintenance-missing-stdout.json"
+grep -q '"baseline_required_missing":true' "$tmp/legacy-maintenance-missing-proof.json"
+legacy_maintenance_reject(){
+    if "$binary" verify-legacy-mutation "$@" > "$tmp/legacy-maintenance-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful historical legacy maintenance verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/legacy-maintenance-rejected-stdout"
+}
+legacy_maintenance_reject --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --output "$tmp/legacy-maintenance.json"
+legacy_maintenance_reject --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --output "$tmp/legacy-maintenance-baseline.json"
+legacy_maintenance_reject --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --output "$tmp/legacy-maintenance-proof.json"
+cmp "$tmp/legacy-maintenance-proof.json" "$tmp/legacy-maintenance-stdout.json"
+legacy_maintenance_reject --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --vin 2G1FA1E30D7654321 --output "$tmp/legacy-maintenance-wrong-vin.json"
+test ! -e "$tmp/legacy-maintenance-wrong-vin.json"
+ln -s "$tmp/legacy-maintenance-baseline.json" "$tmp/legacy-maintenance-link.json"
+legacy_maintenance_reject --report "$tmp/legacy-maintenance.json" --baseline "$tmp/legacy-maintenance-baseline.json" --output "$tmp/legacy-maintenance-link.json"
+test -L "$tmp/legacy-maintenance-link.json"
+cmp "$tmp/legacy-maintenance.json" "$tmp/legacy-maintenance-original.json"
+cmp "$tmp/legacy-maintenance-baseline.json" "$tmp/legacy-maintenance-baseline-original.json"
+echo "Native historical legacy maintenance CLI regression checks passed"
