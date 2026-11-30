@@ -81,6 +81,24 @@ void schema(){
     rejects([&]{parse_catalogue(live(definition()),Mode::live,source);});
     auto d=definition();auto pos=d.find("\"pid\":12");d.replace(pos,8,"\"pid\":32");
     rejects([&]{parse_catalogue(live(d),Mode::live,pin);});
+    // Reject malformed archive definitions before any payload interpretation.
+    const auto altered=[](std::string value,std::string_view from,std::string_view to){
+        const auto pos=value.find(from);assert(pos!=std::string::npos);value.replace(pos,from.size(),to);return value;
+    };
+    for(const auto& bad:{
+        altered(definition(),"\"pid\":12","\"pid\":12,\"formula\":\"eval(data)\""),
+        altered(definition(),"\"offset\":0","\"offset\":1"),
+        altered(definition(),"\"scale\":[1,4]","\"scale\":[1,0]"),
+        altered(definition(),"\"signed\":false","\"signed\":false,\"presence\":{\"bits\":{\"offset\":0,\"width\":8,\"order\":\"MSB0\"},\"mask\":128,\"equals\":129}")})
+        rejects([&]{parse_catalogue(live(bad),Mode::live,pin);});
+    rejects([&]{parse_catalogue(freeze(definition("[\"CAN\"]"),256),Mode::freeze,pin);});
+    rejects([&]{parse_catalogue(freeze(altered(definition("[\"CAN\"]"),"\"pid\":12","\"pid\":2")),Mode::freeze,pin);});
+    rejects([&]{parse_catalogue(freeze(definition("[\"CAN\"]")+","+definition("[\"CAN\"]")),Mode::freeze,pin);});
+    const auto one_frame=freeze(definition("[\"CAN\"]"));
+    auto duplicate_frame=cd::json::parse(one_frame).object();
+    auto entries=duplicate_frame.at("frames").array();entries.push_back(entries.front());
+    duplicate_frame["frames"]=cd::json::Value{std::move(entries)};
+    rejects([&]{parse_catalogue(cd::json::serialize(cd::json::Value{duplicate_frame}),Mode::freeze,pin);});
     Signal s{};s.name="flags";s.unit="state";s.reference="Local";s.bits={0,4,Order::msb0};
     s.scale={1,1};s.offset={0,1};s.presence=Presence{{4,4,Order::msb0},1,1};
     s.unavailable={15};s.enumeration={{1,"On"},{2,"Off"}};
