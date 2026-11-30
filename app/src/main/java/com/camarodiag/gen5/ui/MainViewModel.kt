@@ -4416,9 +4416,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Imports a semicolon-separated table-definition file supplied for the exact calibration image. */
     fun importCalibrationDefinitions(uri: Uri) {
         if (!requirePremiumLicense()) return
+        val owner = authenticatedAccountUid ?: return
+        val generation = accountSessionGeneration
+        val profile = _vehicle.value
+        val fileGeneration = calibrationFileImportGeneration
+        val current = _calibrationWorkspace.value
+        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
+            _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
+        if (current.mapDirty) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val current = _calibrationWorkspace.value
+                check(stillCurrent())
                 require(current.importedFilePath != null && current.inspectionFormat == "RAW_BINARY") {
                     "Importe d'abord une image BIN brute."
                 }
@@ -4428,6 +4436,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val buffer = CharArray(4096)
                     var total = 0
                     while (true) {
+                        currentCoroutineContext().ensureActive()
+                        check(stillCurrent())
                         val count = reader.read(buffer)
                         if (count < 0) break
                         total += count
@@ -4444,7 +4454,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val binary = workingFile.readBytes()
                 val validationIssues = CalibrationTableCodec.validateMetadataForImage(
                     metadata = metadata,
-                    selectedVin = _vehicle.value.vin,
+                    selectedVin = profile.vin,
                     ecuVin = current.ecuVinResponse,
                     binary = binary,
                     ecuCalibrationIds = current.calibrationIdResponse.lineSequence().toList(),
@@ -4455,7 +4465,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val first = parsed.definitions.first()
                 val decoded = CalibrationTableCodec.decode(binary, first)
-                _calibrationWorkspace.value = current.copy(
+                val next = current.copy(
                     mapDefinitions = parsed.definitions,
                     selectedMapId = first.id,
                     mapValues = decoded.values.map { row -> row.map(CalibrationTableCodec::formatEngineeringValue) },
@@ -4476,22 +4486,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     mapError = null,
                     message = localizedContext.getString(R.string.msg_cal_definitions_loaded, parsed.definitions.size)
                 )
+                withContext(Dispatchers.Main) {
+                    if (stillCurrent()) _calibrationWorkspace.compareAndSet(current, next)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    mapError = localizedContext.getString(R.string.msg_cal_definitions_import_failed),
-                    message = localizedContext.getString(R.string.msg_cal_definitions_import_failed)
-                )
+                withContext(Dispatchers.Main) {
+                    if (stillCurrent()) _calibrationWorkspace.compareAndSet(current, current.copy(
+                        mapError = localizedContext.getString(R.string.msg_cal_definitions_import_failed),
+                        message = localizedContext.getString(R.string.msg_cal_definitions_import_failed)
+                    ))
+                }
             }
         }
     }
 
-    fun selectCalibrationMap(mapId: String) {
+    fun selectCalibrationMap(mapId: String) = loadCalibrationMap(mapId, discardEdits = false)
+
+    private fun loadCalibrationMap(mapId: String, discardEdits: Boolean) {
         if (!requirePremiumLicense()) return
+        val owner = authenticatedAccountUid ?: return
+        val generation = accountSessionGeneration
+        val profile = _vehicle.value
+        val fileGeneration = calibrationFileImportGeneration
+        val current = _calibrationWorkspace.value
+        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
+            _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
+        if (current.mapDirty && (!discardEdits || mapId != current.selectedMapId)) return
         viewModelScope.launch(Dispatchers.IO) {
-            val current = _calibrationWorkspace.value
             try {
+            check(stillCurrent())
             val definition = current.mapDefinitions.firstOrNull { it.id == mapId }
                 ?: error("Définition de table introuvable.")
             val path = current.activeFilePath ?: current.importedFilePath
@@ -4499,7 +4524,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val file = File(path)
             check(file.isFile && file.exists()) { "Le fichier BIN actif est introuvable." }
             val decoded = CalibrationTableCodec.decode(file.readBytes(), definition)
-            _calibrationWorkspace.value = current.copy(
+            val next = current.copy(
                 selectedMapId = mapId,
                 mapValues = decoded.values.map { row -> row.map(CalibrationTableCodec::formatEngineeringValue) },
                 mapXAxisValues = decoded.xAxisValues.map(CalibrationTableCodec::formatEngineeringValue),
@@ -4507,12 +4532,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mapDirty = false,
                 mapError = null
             )
+            withContext(Dispatchers.Main) {
+                if (stillCurrent()) _calibrationWorkspace.compareAndSet(current, next)
+            }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _calibrationWorkspace.value = current.copy(
-                    mapError = localizedContext.getString(R.string.msg_cal_map_read_failed)
-                )
+                withContext(Dispatchers.Main) {
+                    if (stillCurrent()) _calibrationWorkspace.compareAndSet(current, current.copy(
+                        mapError = localizedContext.getString(R.string.msg_cal_map_read_failed)
+                    ))
+                }
             }
         }
     }
@@ -4530,16 +4560,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun discardCalibrationTableChanges() {
-        _calibrationWorkspace.value.selectedMapId?.let(::selectCalibrationMap)
+        _calibrationWorkspace.value.selectedMapId?.let { loadCalibrationMap(it, discardEdits = true) }
     }
 
     /** Saves edited cells to a new local BIN image. No ECU programming command is sent. */
     fun applyCalibrationTableEdits() {
         if (!requirePremiumLicense()) return
+        val owner = authenticatedAccountUid ?: return
+        val generation = accountSessionGeneration
+        val profile = _vehicle.value
+        val fileGeneration = calibrationFileImportGeneration
+        val current = _calibrationWorkspace.value
+        fun stillCurrent() = canResumeExport(generation, owner) && hasPremiumLicense() &&
+            _vehicle.value == profile && fileGeneration == calibrationFileImportGeneration
+        if (!current.mapDirty) return
         viewModelScope.launch(Dispatchers.IO) {
             var createdFile: File? = null
             try {
-                val current = _calibrationWorkspace.value
+                check(stillCurrent())
                 val mapId = current.selectedMapId ?: error("Aucune table sélectionnée.")
                 val definition = current.mapDefinitions.firstOrNull { it.id == mapId }
                     ?: error("Définition de table introuvable.")
@@ -4557,14 +4595,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val directory = File(getApplication<Application>().filesDir, "calibrations")
                 check(directory.exists() || directory.mkdirs()) { "Impossible de créer le dossier de cartographies." }
                 val name = current.importedFileName.orEmpty().replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "calibration.bin" }
-                createdFile = File(directory, "edited_${System.currentTimeMillis()}_${name}")
+                createdFile = File.createTempFile("edited_", "_${name.take(100)}", directory)
                 createdFile!!.writeBytes(modifiedBytes)
                 val hash = MessageDigest.getInstance("SHA-256").digest(modifiedBytes)
                     .joinToString("") { "%02x".format(it) }
                 val inspection = CalibrationFileInspector.inspect(current.importedFileName ?: "calibration.bin", modifiedBytes)
                 val decoded = CalibrationTableCodec.decode(modifiedBytes, definition)
-                if (activePath != current.importedFilePath) runCatching { source.delete() }
-                _calibrationWorkspace.value = current.copy(
+                val next = current.copy(
                     activeFilePath = createdFile!!.absolutePath,
                     importedFileSize = modifiedBytes.size.toLong(),
                     importedFileSha256 = hash,
@@ -4584,14 +4621,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     mapError = null,
                     message = localizedContext.getString(R.string.msg_cal_table_saved)
                 )
+                withContext(Dispatchers.Main) {
+                    if (stillCurrent() && _calibrationWorkspace.compareAndSet(current, next)) {
+                        createdFile = null
+                        if (activePath != current.importedFilePath) runCatching { source.delete() }
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (stillCurrent()) _calibrationWorkspace.compareAndSet(current, current.copy(
+                        mapError = localizedContext.getString(R.string.msg_cal_table_edit_failed),
+                        message = localizedContext.getString(R.string.msg_cal_table_edit_failed)
+                    ))
+                }
+            } finally {
                 createdFile?.let { runCatching { it.delete() } }
-                _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
-                    mapError = localizedContext.getString(R.string.msg_cal_table_edit_failed),
-                    message = localizedContext.getString(R.string.msg_cal_table_edit_failed)
-                )
             }
         }
     }
