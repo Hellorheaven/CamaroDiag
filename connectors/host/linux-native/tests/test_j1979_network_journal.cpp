@@ -123,6 +123,14 @@ int main(){
     rejects([&]{(void)check(Value{altered},inputs);});
     auto reversed=capture(second,99000);wrong=inputs;wrong.journals[second.rx]=reversed.bytes;
     rejects([&]{(void)check(source,wrong);});
+    // A smaller budget is not sufficient: the first campaign already
+    // consumed 55 ms. Require that consumption to be reflected.
+    const auto almost_equal=capture(second,89999);
+    wrong=inputs;wrong.journals[second.rx]=almost_equal.bytes;
+    rejects([&]{(void)check(source,wrong);});
+    const auto exact_remaining=capture(second,89945);
+    wrong=inputs;wrong.journals[second.rx]=exact_remaining.bytes;
+    assert(check(source,wrong).at("completed").boolean());
     const auto different_discovery=replay_discovery(false,true,std::span(frames).first(1),"",10);
     wrong=inputs;wrong.discovery=report(different_discovery);rejects([&]{(void)check(source,wrong);});
 

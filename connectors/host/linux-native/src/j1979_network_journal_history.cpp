@@ -44,7 +44,7 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
     bool terminal=false;
     bool physical_started=false;
     unsigned replayed=0,header_only=0,partial=0,unattempted=0;
-    std::uint64_t total_budget=0,previous_budget=0;
+    std::uint64_t total_elapsed=0,previous_budget=0,previous_elapsed=0;
     Array rows;
     for(std::size_t i=0;i<checked.rows.size();++i){
         const auto& row=checked.rows[i];
@@ -68,8 +68,16 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
             const auto journal=socketcampaign::decode(bytes,true);
             require(journal.plan.operation==socketcampaign::Operation::scan&&journal.plan.tx==row.pair.tx&&journal.plan.rx==row.pair.rx&&
                 journal.plan.vin==vin&&journal.plan.interface==interface,"Network journal physical scope differs");
-            require(!physical_started||journal.plan.budget_ms<=previous_budget,"Network remaining budget increased");
-            physical_started=true;previous_budget=journal.plan.budget_ms;
+            // The next selected ECU cannot be allocated more than the
+            // preceding journal's budget less that campaign's known
+            // elapsed time. Outer scheduling/IO may consume additional
+            // time, which cannot be reconstructed from the journals.
+            require(!physical_started||
+                (previous_elapsed<=previous_budget&&journal.plan.budget_ms<=previous_budget-previous_elapsed),
+                "Network remaining budget contradicts prior elapsed campaign");
+            physical_started=true;
+            previous_budget=journal.plan.budget_ms;
+            previous_elapsed=0;
             const auto replay=socketcampaign::replay(journal);
             const auto digest=socketcampaign::sha256(bytes);
             item.emplace("journal",text(journal_name(row.pair.rx)));
@@ -86,8 +94,9 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
                     "Network terminal status differs from ECU journal");
                 const auto duration=rebuilt.at("duration_ms").unsigned_integer();
                 require(duration<=3600000,"Native ECU elapsed duration limit");
-                if(total_budget+duration<total_budget)throw std::invalid_argument("Network elapsed overflow");
-                total_budget+=duration;
+                previous_elapsed=duration;
+                require(total_elapsed+duration>=total_elapsed,"Network elapsed overflow");
+                total_elapsed+=duration;
                 ++replayed;
                 item.emplace("binding",text("TERMINAL_CALLBACK_REPLAY_MATCHED"));
             }else{
@@ -107,7 +116,7 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
     require(duration<=3600000,"Network duration exceeds limit");
     // A failed outer clock cannot bound an otherwise replayable inner
     // journal. Preserve its raw evidence but never certify completion.
-    const bool timing_consistent=total_budget<=duration;
+    const bool timing_consistent=total_elapsed<=duration;
     require(timing_consistent||checked.stop=="CLOCK_INVALID","Network duration shorter than its completed physical campaigns");
     const bool complete=checked.completed&&all_bound&&timing_consistent&&replayed==checked.selected.size();
     require(!checked.completed||complete,"Completed network lacks complete bound journals");
