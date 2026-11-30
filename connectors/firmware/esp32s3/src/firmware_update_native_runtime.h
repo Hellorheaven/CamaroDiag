@@ -134,7 +134,7 @@ public:
             usb_.close();return false;
 #endif
         }else if(status!=ESP_OTA_IMG_VALID){usb_.close();return false;}
-        Esp32OtaMedium gate(running);
+        Esp32OtaMedium gate(running,usb_);
         if(!auth::valid(gate.identity())||!usb_.exclusive_isolated_usb()){usb_.close();return false;}
         // Allocate the bounded session on heap, not the Arduino loop stack.
         session_.reset(new(std::nothrow) Esp32SecureUpdate(usb_,provision.credential,
