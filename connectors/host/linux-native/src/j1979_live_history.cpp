@@ -631,8 +631,8 @@ Value rebuild_historical_live(HistoricalLive h,std::vector<HistoricalLiveRow> no
         {"cancelled",flag(h.stop=="CANCELLED")},{"physical_vehicle_verified",flag(false)},
         {"whole_vehicle_coverage_verified",flag(false)},{"authenticated",flag(false)},{"permits_programming",flag(false)},
         {"not_executed",arr({str("MODE_04_CLEAR"),str("MODE_08_CONTROL")})},
-        {"native_capture_replayed",flag(true)},{"source_capture_sha256",str(capture_digest)},
-        {"source_report_sha256",str(report_digest)}};
+        {"native_capture_replayed",flag(!capture_digest.empty())},{"source_capture_sha256",capture_digest.empty()?Value{}:str(capture_digest)},
+        {"source_report_sha256",report_digest.empty()?Value{}:str(report_digest)}};
     // Reuse exactly the inspector's accounting and validation. Only the two
     // summaries are generated instead of compared on the first pass.
     for(auto& [key,value]:envelope)require(body.emplace(key,std::move(value)).second,"Historical envelope collides with application field");
@@ -857,6 +857,47 @@ json::Value historical_legacy_live(std::span<const std::uint8_t> original,legacy
          {"response_hex_representation",str("NORMALIZED_APPLICATION_PAYLOAD")},{"transport_exchanges",arr(std::move(transport))},
          {"source_kind",str(journal?"LJ/1":"LLR/1")},{"original_capture_sha256",str(cd::socketcampaign::sha256(capture))}},
         cd::socketcampaign::sha256(original),cd::socketcampaign::sha256(report),native.identity_rechecked);
+}
+json::Value historical_live_startup_failure(const HistoricalLive& approved,std::string_view label){
+    require(!approved.completed&&!approved.completed_cycles&&!approved.duration&&
+        (approved.stop=="TRANSPORT_UNAVAILABLE"||approved.stop=="CANCELLED"||approved.stop=="ADAPTER_CONFIGURATION_FAILED"),
+        "Only a pre-acquisition startup failure can omit the original capture");
+    require(!label.empty()&&label.size()<=4096&&label.find('\0')==std::string_view::npos,"Invalid local transport label");
+    auto h=approved;
+    Object envelope{{"source_kind",str("LOCAL_STARTUP_FAILURE")}};
+    if(h.protocol){
+        const std::array<std::uint8_t,1> addr{static_cast<std::uint8_t>(h.source)};
+        require(legacy::valid_protocol(*h.protocol)&&legacy::valid_source(h.source),"Invalid selected legacy startup scope");
+        h.channel=obj({{"kind",str("legacy")},{"protocol",num(static_cast<unsigned>(*h.protocol))},
+            {"source",num(h.source)},{"link_checksum_verified",flag(false)}});
+        envelope.emplace("schema",str("camarodiag-j1979-legacy-live-v1"));
+        envelope.emplace("scope",str("FUNCTIONAL_SELECTED_RESPONSE_LIVE"));
+        envelope.emplace("transport",str("ELM_SERIAL_LEGACY_HEADERED"));
+        envelope.emplace("port",str(label));
+        envelope.emplace("physically_addressed",flag(false));
+        envelope.emplace("expected_protocol",num(static_cast<unsigned>(*h.protocol)));
+        envelope.emplace("observed_protocol",Value{});
+        envelope.emplace("protocol_name",str(legacy::name(*h.protocol)));
+        envelope.emplace("selected_response_source",str(legacy::hex(addr)));
+        envelope.emplace("other_response_sources",arr({}));
+        envelope.emplace("transport_exchanges",arr({}));
+    }else{
+        const auto address_text=[](unsigned value){
+            char buffer[8];const auto converted=std::to_chars(buffer,buffer+sizeof(buffer),value,16);
+            require(converted.ec==std::errc{},"CAN startup address format failed");
+            std::string hex(buffer,converted.ptr);
+            for(char& c:hex)if(c>='a'&&c<='f')c=static_cast<char>(c-'a'+'A');
+            return hex;
+        };
+        h.channel=obj({{"kind",str("can")},{"tx",num(h.pair.tx)},{"rx",num(h.pair.rx)}});
+        envelope.emplace("schema",str("camarodiag-j1979-live-v1"));
+        envelope.emplace("scope",str("PHYSICAL_SELECTED_ECU_LIVE"));
+        envelope.emplace("transport",str("LINUX_SOCKETCAN_ISOTP"));
+        envelope.emplace("interface",str(label));
+        envelope.emplace("tx_can_id",str(address_text(h.pair.tx)));
+        envelope.emplace("rx_can_id",str(address_text(h.pair.rx)));
+    }
+    return rebuild_historical_live(std::move(h),{},std::move(envelope),{},{},false);
 }
 std::string historical_live_report(const HistoricalLive& s,std::string_view digest){
     auto fields=s.proof.object();
