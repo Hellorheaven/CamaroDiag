@@ -41,20 +41,24 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
     for(auto& row:result.ecus){
         if(!result.stop.empty()){row.error=result.stop;continue;}
         if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}
-        const auto time=result.duration_ms;
         try{
-            if(!current()){result.stop=row.error="CANCELLED";continue;}
-            if(time>=budget){result.stop=row.error="BUDGET_EXHAUSTED";continue;}
+            const bool admitted=current();
+            // The context callback may itself take time. Charge that
+            // latency to the selected network budget before opening an ECU.
+            if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}
+            if(!admitted){result.stop=row.error="CANCELLED";continue;}
+            if(result.duration_ms>=budget){result.stop=row.error="BUDGET_EXHAUSTED";continue;}
             const auto pair=row.pair;
-            auto scanned=physical(pair,budget-time);
+            auto scanned=physical(pair,budget-result.duration_ms);
             if(scanned.pair!=pair ||
                 (scanned.status!="PASSED"&&scanned.status!="NOT_TESTED"&&scanned.status!="FAILED") ||
                 (scanned.status=="PASSED"&&(!scanned.error.empty()||scanned.json.empty())) ||
                 (scanned.status!="PASSED"&&scanned.error.empty()))
                 throw std::runtime_error("INVALID_PHYSICAL_OUTCOME");
             row=std::move(scanned);
+            const bool still_admitted=current();
             if(!sample_time()){row.status="NOT_TESTED";result.stop=row.error="CLOCK_INVALID";}
-            else if(!current()){row.status="NOT_TESTED";result.stop=row.error="CANCELLED";}
+            else if(!still_admitted){row.status="NOT_TESTED";result.stop=row.error="CANCELLED";}
             else if(result.duration_ms>=budget){row.status="NOT_TESTED";result.stop=row.error="BUDGET_EXHAUSTED";}
             else if(row.status!="PASSED")result.stop=row.error;
         }catch(const std::exception&){

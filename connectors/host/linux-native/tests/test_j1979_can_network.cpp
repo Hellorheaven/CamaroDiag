@@ -137,6 +137,33 @@ void multi_ecu(){
     assert(clock_regression.ecus[0].status=="NOT_TESTED"&&!clock_regression.ecus[0].json.empty());
     assert(clock_regression.ecus[1].error=="CLOCK_INVALID"&&clock_regression.ecus[1].json.empty());
 
+    // Context revalidation is not free time. No ECU opens if admission
+    // consumes the budget, and a slow final check cannot promote a row.
+    opened=0;tick=1000;
+    const auto before_deadline=scan_selected(d,ids,vin,10000,clock,[&]{
+        tick+=10000;return true;
+    },[&](Pair pair,unsigned){
+        ++opened;return EcuReport{pair,"PASSED","","{}"};
+    });
+    assert(!before_deadline.completed&&opened==0&&before_deadline.duration_ms==10000);
+    assert(before_deadline.stop=="BUDGET_EXHAUSTED");
+
+    opened=0;tick=1000;
+    unsigned checks=0;
+    const auto after_deadline=scan_selected(d,ids,vin,10000,clock,[&]{
+        if(++checks==2)tick+=10000;
+        else tick+=25;
+        return true;
+    },[&](Pair pair,unsigned remaining){
+        assert(remaining==9975);
+        ++opened;tick+=10;
+        return EcuReport{pair,"PASSED","","{}"};
+    });
+    assert(!after_deadline.completed&&opened==1&&after_deadline.stop=="BUDGET_EXHAUSTED");
+    assert(after_deadline.duration_ms==10035);
+    assert(after_deadline.ecus[0].status=="NOT_TESTED"&&!after_deadline.ecus[0].json.empty());
+    assert(after_deadline.ecus[1].error=="BUDGET_EXHAUSTED");
+
     for(const auto& response:std::array{
         EcuReport{{0x7e0,0x7e8},"PASSED","",""},
         EcuReport{{0x7e0,0x7e8},"PASSED","TRANSPORT_ERROR","{}"},
