@@ -35,4 +35,7 @@ json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair,st
 // Original LLR/1 capture (or sealed LJ/1 journal), with independently
 // selected legacy protocol, source and VIN. WAIT records remain in source.
 json::Value historical_legacy_live(std::span<const std::uint8_t> capture,legacy::Protocol,unsigned source,std::string_view expected_vin);
+// A local startup failure before the first application request has no
+// sealed capture or measured value. Retain the approved plan, not a proof.
+json::Value historical_live_startup_failure(const HistoricalLive& approved,std::string_view transport_label);
 }
