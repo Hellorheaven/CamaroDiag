@@ -70,7 +70,7 @@ internal fun FirmwarePackageInspectionCard() {
                 try{
                     val result=withContext(Dispatchers.IO){
                         require(uri.scheme=="content")
-                        requireNotNull(context.contentResolver.openInputStream(uri)).use(FirmwarePackagePreview::read)
+                        requireNotNull(context.contentResolver.openInputStream(uri)).use { FirmwarePackagePreview.read(it) }
                     }
                     preview=result
                 }catch(cancelled:CancellationException){throw cancelled}
