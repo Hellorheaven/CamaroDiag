@@ -34,8 +34,8 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     else assert(false);
     assert(out.size()<=*size);std::copy(out.begin(),out.end(),r);*size=out.size();return 0;
 }
-std::string fixture(Fake f){
-    j1979_can_plan plan{exchange,clock,current,&f,pair.tx,pair.rx,10000,vin};
+std::string fixture(Fake f,const char* expected=vin){
+    j1979_can_plan plan{exchange,clock,current,&f,pair.tx,pair.rx,10000,expected};
     j1979_can_result result{};assert(j1979_can_scan(&plan,&result)==0);
     char* buffer=nullptr;std::size_t count=0;
     auto* file=open_memstream(&buffer,&count);assert(file);
@@ -68,6 +68,35 @@ int main(){
     rejects(replace(raw,"\"physical_vehicle_verified\":false","\"physical_vehicle_verified\":true"));
     rejects(replace(raw,"\"duration_ms\":0","\"duration_ms\":-1"));
     rejects(raw,{0x7e1,0x7e9});
+    // Raw discovery has its own explicit entry point; strict replay and
+    // network verification must not silently treat it as a declared VIN.
+    const auto discovery=fixture({},nullptr);
+    rejects(discovery);
+    const auto inspect_discovery=[](const std::string& input){
+        return history::inspect_native_discovery(cd::json::parse_report(input),pair);
+    };
+    const auto reject_discovery=[&](const std::string& input){
+        bool refused=false;
+        try{(void)inspect_discovery(input);}catch(const std::exception&){refused=true;}
+        assert(refused);
+    };
+    const auto discovered=inspect_discovery(discovery);
+    assert(discovered.completed&&discovered.vin.empty()&&discovered.steps==11);
+    const auto discovered_report=cd::json::parse_report(discovered.canonical);
+    assert(discovered_report.at("declared_vin").null());
+    assert(discovered_report.at("observed_vin").string()==vin);
+    assert(discovered_report.at("vin_match").string()=="NOT_REQUESTED");
+    assert(discovered_report.at("final_vin_match").string()=="MATCH");
+    reject_discovery(raw);
+    reject_discovery(replace(discovery,"\"vin_match\":\"NOT_REQUESTED\"","\"vin_match\":\"MATCH\""));
+    reject_discovery(replace(discovery,"\"transport\":\"LINUX_SOCKETCAN_ISOTP\"","\"transport\":\"ELM_SERIAL_CLASSIC_ISOTP\""));
+    reject_discovery(replace(discovery,"\"final_vin_checked\":true","\"final_vin_checked\":false"));
+    Fake discovery_changed{};discovery_changed.mismatch=true;
+    const auto changed=inspect_discovery(fixture(discovery_changed,nullptr));
+    assert(!changed.completed&&changed.stop_reason=="VIN_CHANGED");
+    Fake discovery_inactive{};discovery_inactive.inactive=true;
+    const auto unavailable=inspect_discovery(fixture(discovery_inactive,nullptr));
+    assert(!unavailable.completed&&unavailable.steps==0&&unavailable.stop_reason=="CONTEXT_CHANGED");
     Frame frame{pair.rx,false,false,false,{6,0x41,0,8,0,0,0,0}};
     Scan network{};
     network.discovery=replay_discovery(false,true,std::array{frame},"",0);

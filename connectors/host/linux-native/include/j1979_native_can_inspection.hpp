@@ -14,5 +14,9 @@ struct NativeInspection {
     std::string canonical;
 };
 NativeInspection inspect_native_plan(const json::Value&,Pair,std::string_view expected_vin);
+// Explicit replay of standalone SocketCAN VIN discovery. No declared VIN
+// or authenticated physical identity is inferred, even on a complete scan.
+// The result's vin is empty and canonical retains declared_vin:null.
+NativeInspection inspect_native_discovery(const json::Value&,Pair);
 std::string native_plan_report(const NativeInspection&);
 }

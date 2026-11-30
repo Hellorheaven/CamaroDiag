@@ -155,14 +155,15 @@ public:
         recorded_(rows),rows_(std::max<std::size_t>(1,rows.size())),
         declared_stop_(std::move(stop_reason)),expected_vin_(std::move(expected)),declared_cancelled_(cancelled){
         result_.steps=rows_.data();
-        set(result_.vin_match,"UNVERIFIED");set(result_.final_vin_match,"NOT_TESTED");
+        set(result_.vin_match,expected_vin_.empty()?"NOT_REQUESTED":"UNVERIFIED");
+        set(result_.final_vin_match,"NOT_TESTED");
     }
     const j1979_can_result& run(std::uint64_t duration){
         read({9,2},Role::initial_vin);
-        if(result_.vin_valid&&result_.observed_vin==expected_vin_)set(result_.vin_match,"MATCH");
-        else{
-            set(result_.vin_match,result_.vin_valid?"MISMATCH":"UNVERIFIED");
-            stop(result_.vin_valid?"VIN_MISMATCH":"VIN_UNVERIFIED");
+        if(!result_.vin_valid)stop("VIN_UNVERIFIED");
+        else if(!expected_vin_.empty()){
+            if(result_.observed_vin==expected_vin_)set(result_.vin_match,"MATCH");
+            else{set(result_.vin_match,"MISMATCH");stop("VIN_MISMATCH");}
         }
         for(auto mode:{3,7,10})read({static_cast<std::uint8_t>(mode)});
         inventory(1,true);
@@ -174,7 +175,8 @@ public:
             result_.final_vin_checked=s!=nullptr;
             if(!result_.final_vin_valid){
                 set(result_.final_vin_match,"UNVERIFIED");stop("FINAL_VIN_UNVERIFIED");
-            }else if(result_.final_vin!=expected_vin_){
+            }else if(std::strcmp(result_.final_vin,result_.observed_vin)!=0||
+                (!expected_vin_.empty()&&result_.final_vin!=expected_vin_)){
                 set(result_.final_vin_match,"MISMATCH");stop("VIN_CHANGED");
             }else set(result_.final_vin_match,"MATCH");
         }
@@ -216,16 +218,23 @@ std::string serialize(const j1979_can_plan& plan,const j1979_can_result& result,
     return std::string(buffer,count);
 }
 }
-NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_view expected_vin){
+namespace {
+NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expected_vin,bool discovery){
     no_claims(root);
     require(root.at("schema").string()=="camarodiag-functional-j1979-can-linux-c-v1"&&
         root.at("protocol").string()=="SAE-J1979","Unsupported native physical report schema");
     require(j1979_can_physical_pair(pair.tx,pair.rx)&&address(root.at("tx_can_id"))==pair.tx&&
         address(root.at("rx_can_id"))==pair.rx,"Native physical pair differs from selection");
-    require(expected_vin.size()==17&&j1979_can_valid_vin(std::string(expected_vin).c_str())&&
-        root.at("declared_vin").string()==expected_vin,"Native VIN differs from independent scope");
+    if(discovery){
+        require(expected_vin.empty()&&root.at("declared_vin").null(),
+            "Raw discovery requires a report without a declared VIN");
+    }else{
+        require(expected_vin.size()==17&&j1979_can_valid_vin(std::string(expected_vin).c_str())&&
+            !root.at("declared_vin").null()&&root.at("declared_vin").string()==expected_vin,
+            "Native VIN differs from independent scope");
+    }
     const auto transport=root.at("transport").string();
-    require(transport=="LINUX_SOCKETCAN_ISOTP"||transport=="ELM_SERIAL_CLASSIC_ISOTP",
+    require(transport=="LINUX_SOCKETCAN_ISOTP"||(!discovery&&transport=="ELM_SERIAL_CLASSIC_ISOTP"),
         "Unsupported native report transport");
     const auto interface=root.at("interface").string();
     require(!interface.empty()&&interface.size()<=4096&&interface.find('\0')==std::string::npos,
@@ -242,11 +251,18 @@ NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_vie
     Replay replay(recorded,stop,std::string(expected_vin),root.at("cancelled").boolean());
     const auto& result=replay.run(duration);
     j1979_can_plan plan{};const std::string vin(expected_vin);
-    plan.tx=pair.tx;plan.rx=pair.rx;plan.expected_vin=vin.c_str();
+    plan.tx=pair.tx;plan.rx=pair.rx;plan.expected_vin=discovery?nullptr:vin.c_str();
     auto canonical=serialize(plan,result,interface,transport);
     require(compare(root,json::parse_report(canonical,32u*1024u*1024u)),
         "Native report fields or derived projections differ from replay");
     return {pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),std::move(canonical)};
+}
+}
+NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_view expected_vin){
+    return inspect_plan(root,pair,expected_vin,false);
+}
+NativeInspection inspect_native_discovery(const Value& root,Pair pair){
+    return inspect_plan(root,pair,{},true);
 }
 std::string native_plan_report(const NativeInspection& r){
     std::ostringstream out;
