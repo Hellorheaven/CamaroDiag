@@ -1,4 +1,5 @@
 #include "esp32_first_install_rom.hpp"
+#include "firmware_usb_authenticated.hpp"
 #include <cassert>
 #include <deque>
 using namespace cd::esp32_first_install;
@@ -72,7 +73,79 @@ struct Link:QualifiedRomLink{
 };
 template<class F>void reject(F f){bool denied=false;try{f();}catch(const std::runtime_error&){denied=true;}assert(denied);}
 std::vector<std::uint8_t> img(std::size_t n){std::vector<std::uint8_t> b(n,0x3c);b[0]=0xe9;b[12]=9;b[13]=0;return b;}
+namespace fw=cd::firmware_update;
+namespace auth=fw::auth;
+struct PeerState{bool closed{},bad_mac{},replay{};};
+class AuthPeer final:public r::UsbRomLink{
+    cd::firmware_usb::OpenSslCrypto crypto_;
+    auth::DeviceHandshake handshake_;
+    std::unique_ptr<auth::Channel> channel_;
+    std::shared_ptr<PeerState> state_;
+    std::deque<std::uint8_t> rx_;
+    std::vector<std::uint8_t> prior_;
+    unsigned stage_{};
+    void enqueue(std::span<const std::uint8_t> bytes){rx_.insert(rx_.end(),bytes.begin(),bytes.end());}
+public:
+    AuthPeer(const auth::Key& key,const fw::Identity& identity,std::shared_ptr<PeerState> state):
+        handshake_(crypto_,key,identity),state_(std::move(state)){}
+    void write(std::span<const std::uint8_t> bytes,unsigned timeout)override{
+        assert(!state_->closed&&timeout>0);
+        if(stage_==0){
+            auth::Hello hello{};auth::Challenge challenge{};assert(bytes.size()==hello.size());
+            std::copy(bytes.begin(),bytes.end(),hello.begin());
+            assert(handshake_.challenge(hello,challenge));enqueue(challenge);++stage_;return;
+        }
+        if(stage_==1){
+            auth::Proof proof{},ready{};assert(bytes.size()==proof.size());std::copy(bytes.begin(),bytes.end(),proof.begin());
+            assert(handshake_.accept(proof,ready));auth::Key key{};fw::Nonce nonce{};
+            assert(handshake_.export_session(key,nonce));
+            channel_=std::make_unique<auth::Channel>(crypto_,key,auth::Direction::device);auth::clear(key);
+            enqueue(ready);++stage_;return;
+        }
+        fw::wire::Frame frame{};
+        assert(channel_&&channel_->open(bytes.data(),bytes.size(),frame));
+        if(state_->replay){assert(!prior_.empty());enqueue(prior_);return;}
+        std::array<std::uint8_t,fw::wire::max_frame> ack{};
+        std::array<std::uint8_t,12> body{};
+        const auto n=fw::wire::encode(frame.opcode|fw::wire::ack_bit,frame.id,body.data(),body.size(),ack.data(),ack.size());
+        std::array<std::uint8_t,auth::max_packet> packet{};
+        const auto length=channel_->seal(ack.data(),n,packet.data(),packet.size());assert(length);
+        prior_.assign(packet.begin(),packet.begin()+static_cast<std::ptrdiff_t>(length));
+        if(state_->bad_mac)prior_.back()^=1;
+        enqueue(prior_);
+    }
+    int read_byte(unsigned)override{
+        if(rx_.empty())return -1;
+        const auto byte=rx_.front();rx_.pop_front();return byte;
+    }
+    void close()noexcept override{state_->closed=true;}
+};
+void auth_host_test(){
+    auth::Key key{};key.fill(42);
+    fw::Identity id{};id.board[0]=3;id.version=1;id.running_digest[0]=8;id.inactive_capacity=4096;id.recovery_available=true;
+    bool current=true;
+    auto open=[&](std::shared_ptr<PeerState> state,const fw::Board& board){
+        return std::make_unique<cd::firmware_usb::AuthenticatedSession>(
+            std::make_unique<AuthPeer>(key,id,std::move(state)),key,board,[&]{return current;});
+    };
+    auto frame=[](std::uint32_t id){
+        std::array<std::uint8_t,16> bytes{};
+        assert(fw::wire::encode(3,id,nullptr,0,bytes.data(),bytes.size())==bytes.size());return bytes;
+    };
+    auto state=std::make_shared<PeerState>();auto link=open(state,id.board);
+    assert(link->admission().identity.version==1);
+    auto response=link->exchange(frame(1),1000);fw::wire::Frame parsed{};fw::Reply reply{};
+    assert(fw::wire::decode(response.data(),response.size(),parsed)&&fw::wire::parse_ack(parsed,fw::wire::Op::finalize,1,reply));
+    state->replay=true;reject([&]{(void)link->exchange(frame(2),1000);});assert(state->closed);
+    auto bad=std::make_shared<PeerState>();auto tamper=open(bad,id.board);bad->bad_mac=true;
+    reject([&]{(void)tamper->exchange(frame(1),1000);});assert(bad->closed);
+    auto wrong=std::make_shared<PeerState>();auto board=id.board;board[0]=4;
+    reject([&]{(void)open(wrong,board);});assert(wrong->closed);
+    auto revoked=std::make_shared<PeerState>();auto stale=open(revoked,id.board);current=false;
+    reject([&]{(void)stale->exchange(frame(1),1000);});assert(revoked->closed);
+}
 int main(){
+    auth_host_test();
     Permit p{};p.board[0]=8;p.nonce[0]=2;p.revision=3;p.flash_bytes=4194304;p.version=1;p.issued=100;p.expires=300;
     std::vector<std::uint8_t> table(32);table[0]=0xaa;table[1]=0x50;table[3]=0x10;
     w::put32(table.data()+4,0x10000);w::put32(table.data()+8,0x140000);
