@@ -273,7 +273,30 @@ static void historical_checks(){
     put32(data+prefix+8+sizeof(terminal),cf1_crc32(data+prefix,8+sizeof(terminal)));
 }
 
-int main(void) {
+// Reuse the canonical synthetic capture for the shipped CLI regression.
+static int write_cli_fixture(const char* capture_path,const char* report_path){
+    make_capture();
+    uint8_t terminal[20]={};
+    terminal[1]=1;terminal[2]=7;
+    put32(terminal+4,6);put32(terminal+8,100);terminal[12]=2;
+    append(3,terminal,sizeof(terminal));
+    const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
+    if(!decoded.at("capture_integrity_verified").boolean())return 2;
+    const auto json=cd::json::serialize(decoded)+"\n";
+    auto write=[](const char* path,const void* bytes,size_t length){
+        FILE* file=fopen(path,"wbx");
+        if(!file)return false;
+        const bool ok=fwrite(bytes,1,length,file)==length;
+        const bool closed=fclose(file)==0;
+        return ok&&closed;
+    };
+    return write(capture_path,data,position)&&write(report_path,json.data(),json.size())?0:2;
+}
+
+int main(int argc,char** argv) {
+    if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures")
+        return write_cli_fixture(argv[2],argv[3]);
+    if(argc!=1)return 2;
     historical_checks();
     checks();
     puts("CF/1 native C++ fixture assertions passed (offline simulation only)");
