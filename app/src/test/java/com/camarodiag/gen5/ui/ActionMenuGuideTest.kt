@@ -63,6 +63,8 @@ class ActionMenuGuideTest {
         assertTrue(guide.contains("val features = guideTasks(ownerTestsAllowed)"))
         assertTrue(guide.contains("val visibleFeatures = features.filter"))
         assertTrue(guide.contains("items(visibleFeatures"))
+        assertTrue(guide.contains("key = { \"quick-\" + it.destination.name }"))
+        assertTrue(guide.contains("key = { \"feature-\" + it.destination.name }"))
         assertTrue(guide.contains("guide_no_matching_task"))
         for (locale in listOf("values", "values-fr")) {
             val labels = File("src/main/res/$locale/strings.xml").readText()
