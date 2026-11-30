@@ -17,6 +17,7 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
         !clock||!current||!physical||ids.empty()||ids.size()>max_targets)
         throw std::invalid_argument("Valid declared VIN or raw discovery, selected CAN responders and bounded budget required");
     Scan result{};result.discovery=checked_discovery(discovery);result.vin=expected;result.selected.assign(ids.begin(),ids.end());
+    result.budget_ms=budget;result.budget_includes_discovery=campaign_start.has_value();
     std::set<std::uint32_t> unique;
     for(auto id:ids){
         if(!unique.insert(id).second)throw std::invalid_argument("Duplicate selected responder");
@@ -33,7 +34,8 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
         try{
             const auto n=clock();
             if(!clock_started){start=previous=n;clock_started=true;return true;}
-            if(n<previous||n-start>3600000)return false;
+            if(n<previous||n-start>3600000||
+                (campaign_start&&n-start<result.discovery.duration_ms))return false;
             previous=n;result.duration_ms=static_cast<unsigned>(n-start);
             return true;
         }catch(...){return false;}

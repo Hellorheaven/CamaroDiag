@@ -92,6 +92,8 @@ void multi_ecu(){
     };
     auto result=scan_selected(d,ids,vin,10000,clock,current,scan);
     assert(result.completed&&opened==2&&result.ecus.size()==2);
+    assert(result.budget_ms==10000&&!result.budget_includes_discovery);
+    assert(report(result).find("\"budget_scope\":\"PHYSICAL_ONLY\"")!=std::string::npos);
     assert(report(result).find("EXPLICIT_PHYSICAL_RESPONDER_SET")!=std::string::npos);
     const std::array<std::uint32_t,2> bad{0x7e8,0x7ea};
     opened=0;
@@ -158,6 +160,10 @@ void multi_ecu(){
         return EcuReport{pair,"PASSED","","{}"};
     },1000);
     assert(whole.completed&&opened==2&&whole.duration_ms==700);
+    assert(whole.budget_ms==10000&&whole.budget_includes_discovery);
+    const auto whole_report=report(whole);
+    assert(whole_report.find("\"budget_ms\":10000")!=std::string::npos);
+    assert(whole_report.find("\"budget_scope\":\"TOTAL_DISCOVERY_AND_PHYSICAL\"")!=std::string::npos);
     opened=0;tick=11000;
     auto expired=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
     assert(!expired.completed&&opened==0&&expired.duration_ms==10000);
@@ -165,6 +171,9 @@ void multi_ecu(){
     tick=999;
     auto future_start=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
     assert(!future_start.completed&&opened==0&&future_start.stop=="CLOCK_INVALID");
+    tick=1050;
+    auto contradictory_start=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
+    assert(!contradictory_start.completed&&opened==0&&contradictory_start.stop=="CLOCK_INVALID");
     tick=1500;
     auto unverified=scan_selected(d,bad,vin,10000,clock,current,scan,1000);
     assert(!unverified.completed&&opened==0&&unverified.duration_ms==500);

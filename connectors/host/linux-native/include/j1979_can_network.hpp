@@ -62,6 +62,9 @@ struct Scan{
     std::vector<EcuReport> ecus;
     unsigned duration_ms{};
     bool completed{};
+    // Absent for historical reports whose declared budget was not retained.
+    std::optional<unsigned> budget_ms;
+    bool budget_includes_discovery{};
 };
 using PhysicalScan=std::function<EcuReport(Pair,unsigned)>;
 // An empty VIN selects raw, read-only VIN discovery on each selected ECU.

@@ -75,7 +75,10 @@ std::string report(const Scan& s){
     o<<"{\"schema\":\"camarodiag-j1979-can-network-linux-v1\",\"protocol\":\"SAE-J1979\","
        "\"scope\":\"EXPLICIT_PHYSICAL_RESPONDER_SET\",\"declared_vin\":";
     if(s.vin.empty())o<<"null";else quoted(s.vin);
-    o<<",\"completed\":"<<tf(s.completed)<<",\"duration_ms\":"<<s.duration_ms<<",\"stop_reason\":";
+    o<<",\"completed\":"<<tf(s.completed)<<",\"duration_ms\":"<<s.duration_ms;
+    if(s.budget_ms)o<<",\"budget_ms\":"<<*s.budget_ms
+        <<",\"budget_scope\":\""<<(s.budget_includes_discovery?"TOTAL_DISCOVERY_AND_PHYSICAL":"PHYSICAL_ONLY")<<'"';
+    o<<",\"stop_reason\":";
     if(s.stop.empty())o<<"null";else quoted(s.stop);
     o<<",\"physical_vehicle_verified\":false,\"whole_vehicle_coverage_verified\":false,"
         "\"permits_programming\":false,\"selected_response_ids\":";
