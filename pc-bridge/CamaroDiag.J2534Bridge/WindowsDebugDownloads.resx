@@ -47,4 +47,7 @@ Expires: {2}</value></data>
   <data name="IntegrityChecksum" xml:space="preserve"><value>Choose SHA-256 file</value></data>
   <data name="IntegritySuccess" xml:space="preserve"><value>Flash verified. New partition selected. Restart and check operation.</value></data>
   <data name="IntegrityFailed" xml:space="preserve"><value>Update interrupted or refused. Check the situation before restarting.</value></data>
+  <data name="FirstInstallStart" xml:space="preserve"><value>Install first firmware</value></data>
+  <data name="FirstInstallDirectory" xml:space="preserve"><value>Select the component directory downloaded from GitHub</value></data>
+  <data name="FirstInstallConfirm" xml:space="preserve"><value>Install on the blank board disconnected from the vehicle, in USB-C ROM mode?</value></data>
 </root>
