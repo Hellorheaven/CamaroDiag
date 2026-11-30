@@ -33,7 +33,7 @@ static void cancel_handler(int signal_number) {
     cancel_requested = 1;
 }
 typedef struct {
-    const char *interface_name, *output, *vin, *journal, *projection, *csv;
+    const char *interface_name, *output, *vin, *journal, *projection, *csv, *historical;
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
@@ -108,6 +108,9 @@ static bool parse(int argc, char **argv, options *o) {
         } else if (!strcmp(flag,"--projection-output") && o->live) {
             if(o->projection)return false;
             o->projection=value;
+        } else if (!strcmp(flag,"--historical-output") && o->live) {
+            if(o->historical)return false;
+            o->historical=value;
         } else if (!strcmp(flag,"--csv") && o->live) {
             if(o->csv)return false;
             o->csv=value;
@@ -138,14 +141,14 @@ static bool parse(int argc, char **argv, options *o) {
         } else return false;
     }
     // Numeric exports require a durable independently replayed campaign.
-    if((o->projection||o->csv)&&!o->journal&&!o->compatibility)return false;
+    if((o->projection||o->csv||o->historical)&&!o->journal&&!o->compatibility)return false;
     if(o->compatibility&&!o->raw_only)for(unsigned i=0;i<o->pid_count;++i){
         const auto pid=o->pids[i];
         if(!j1979_measurement_width(pid)&&!cd::j1979::multi_width(pid)&&!cd::j1979::trim_pid(pid))return false;
     }
     if(o->live&&o->budget_ms<1000)return false;
     if(o->raw_only&&o->projection)return false;
-    const std::array<const char*,4> outputs{o->output,o->journal,o->projection,o->csv};
+    const std::array<const char*,5> outputs{o->output,o->journal,o->projection,o->csv,o->historical};
     for(std::size_t i=0;i<outputs.size();++i)for(std::size_t j=i+1;j<outputs.size();++j)
         if(outputs[i]&&outputs[j]&&!strcmp(outputs[i],outputs[j]))return false;
     return (!o->journal || o->budget_ms>=1000) && o->confirmed && o->tx_set && o->rx_set && o->output &&
@@ -192,13 +195,14 @@ int j1979_can_cli(int argc, char **argv) {
     }
     // The historical CLI accepted an optional CSV without a journal path.
     // Give that export an original native journal, not a second acquisition.
-    std::string automatic_journal,automatic_projection;
+    std::string automatic_journal,automatic_projection,automatic_historical;
     if(o.compatibility){
         if(!o.journal){automatic_journal=std::string(o.output)+".scj";o.journal=automatic_journal.c_str();}
         if(!o.raw_only&&!o.projection){
             automatic_projection=std::string(o.output)+".values.json";o.projection=automatic_projection.c_str();
         }
-        const std::array<const char*,4> paths{o.output,o.journal,o.projection,o.csv};
+        if(!o.historical){automatic_historical=std::string(o.output)+".historical.json";o.historical=automatic_historical.c_str();}
+        const std::array<const char*,5> paths{o.output,o.journal,o.projection,o.csv,o.historical};
         for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
             if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j])){
                 fprintf(stderr,"Native J1979: generated journal or projection destination aliases export\n");return 2;
@@ -229,11 +233,12 @@ int j1979_can_cli(int argc, char **argv) {
     }
     FILE *stream=fdopen(fd,"w");
     if (!stream) {close(fd);return 2;}
-    std::unique_ptr<cd::liveexport::Destination> projection,csv;
+    std::unique_ptr<cd::liveexport::Destination> projection,csv,historical;
     try{
         cd::liveexport::validate_reservation(fd,o.output);
         projection=std::make_unique<cd::liveexport::Destination>(o.projection);
         csv=std::make_unique<cd::liveexport::Destination>(o.csv);
+        historical=std::make_unique<cd::liveexport::Destination>(o.historical);
     }catch(const std::exception& e){
         fprintf(stderr,"Native J1979: %s\n",e.what());
         fclose(stream);return 2;
@@ -290,7 +295,8 @@ int j1979_can_cli(int argc, char **argv) {
                 completion=V{V::Object{{"completed",V{complete}},{"cycles",report.at("completed_cycles")},
                     {"observations",V{cd::json::Integer{std::to_string(samples)}}},{"stop_reason",report.at("stop_reason")},
                     {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.journal)}},
-                    {"numeric_projection",V{}},{"export_completed",V{!projection->requested()&&!csv->requested()}}}};
+                    {"numeric_projection",V{}},{"export_completed",V{!projection->requested()&&!csv->requested()}},
+                    {"historical_report",V{}},{"historical_completed",V{false}}}};
             }
             if(projection->requested()||csv->requested()){
                 const auto exported=cd::liveexport::publish_recorded(journal_fd.value,o.journal,
@@ -305,6 +311,17 @@ int j1979_can_cli(int argc, char **argv) {
                 }
                 fprintf(stderr,"J1979 live export: %zu samples, source SHA-256 %s, %s\n",
                     exported.samples,exported.source_sha256.c_str(),exported.complete?"complete":"incomplete");
+            }
+            if(historical->requested()){
+                const auto exported=cd::liveexport::publish_historical_socket(journal_fd.value,o.journal,
+                    fd,o.output,result.report,{o.tx,o.rx},o.vin,*historical);
+                complete=complete&&exported.complete;
+                if(completion){
+                    auto fields=completion->object();
+                    fields["historical_report"]=cd::json::Value{std::string(o.historical)};
+                    fields["historical_completed"]=cd::json::Value{exported.complete};
+                    completion=cd::json::Value{std::move(fields)};
+                }
             }
         }catch(const std::exception& e){
             complete=false;
