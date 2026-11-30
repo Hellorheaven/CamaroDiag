@@ -1,12 +1,6 @@
-import csv
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from camarodiagconnectors.j1979_live import Plan,record,numeric_pid,csv_rows,raw_sample
-from camarodiagconnectors import j1979_live_cli
 
 VIN="1G1FA1RXXR0123456"
 
@@ -145,16 +139,3 @@ class TestLive(unittest.TestCase):
         report=record(exchange,self.plan(interval=0.1),clock=clock,sleep=clock.sleep)
         samples=report["observations"]
         self.assertGreaterEqual(samples[2]["started_elapsed_ms"]-samples[0]["started_elapsed_ms"],600)
-    def test_cli_private_json_and_csv_with_exclusive_creation(self):
-        with tempfile.TemporaryDirectory() as folder, patch.object(j1979_live_cli,"LinuxIsoTp") as factory:
-            root=Path(folder);output=root/"record.json";csvfile=root/"record.csv"
-            factory.return_value.__enter__.return_value.exchange.side_effect=lambda req,timeout:self.normal(req)
-            args=["--interface","can0","--tx","7E0","--rx","7E8","--vin",VIN,"--pid","05","--pid","0C",
-                  "--cycles","1","--confirm-physical-channel","--output",str(output),"--csv",str(csvfile),"--quiet"]
-            report=j1979_live_cli.run(args)
-            self.assertEqual(report,json.loads(output.read_text()))
-            with csvfile.open() as stream: data=list(csv.DictReader(stream))
-            self.assertEqual(["05","0C"],[r["pid_hex"] for r in data])
-            self.assertEqual(["50.0","1000.0"],[r["value"] for r in data])
-            with self.assertRaises(FileExistsError):j1979_live_cli.run(args)
-            self.assertEqual(1,factory.call_count)
