@@ -52,7 +52,7 @@ jobs:
           node --check functions/entitlement-policy.js
           node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
       - name: Run targeted Debug catalogue and owner menu regressions
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' --stacktrace --warning-mode=fail
+        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' --stacktrace --warning-mode=fail
       - name: Recheck DoIP mutual TLS regression
         run: ./gradlew :communication:testDebugUnitTest --tests 'com.camarodiag.gen5.data.obd.DoIpClientTlsTest' --stacktrace --warning-mode=fail
       - name: Validate Android unit tests, lint and Debug APK
