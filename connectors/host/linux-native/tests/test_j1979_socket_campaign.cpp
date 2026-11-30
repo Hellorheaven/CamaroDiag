@@ -39,7 +39,7 @@ struct File{
 struct Fake{
     std::uint64_t time{1000};
     unsigned calls{},vin_calls{},clock_calls{},stall_at{},stall_ms{};
-    bool revoked{},timeout_speed{},bad_final{},oversize{},fail_persistence{};
+    bool revoked{},timeout_speed{},bad_final{},oversize{},fail_persistence{},continuation{};
     int fd{-1};
 };
 std::uint64_t clock(void* p){auto& f=*static_cast<Fake*>(p);if(++f.clock_calls==f.stall_at)f.time+=f.stall_ms;return f.time;}
@@ -57,7 +57,8 @@ int exchange(void* context,const uint8_t* q,std::size_t n,uint8_t* r,std::size_t
         out.insert(out.end(),identity.begin(),identity.end());
     }else if(n==1)out={static_cast<uint8_t>(q[0]+0x40),0};
     else if(n==3&&q[0]==2&&q[1]==2)out={0x42,2,0,0,0};
-    else if(q[1]==0)out={static_cast<uint8_t>(q[0]+0x40),0,0,static_cast<uint8_t>(q[0]==1?0x18:0),0,0};
+    else if(q[1]==0)out={static_cast<uint8_t>(q[0]+0x40),0,0,static_cast<uint8_t>(q[0]==1?0x18:0),0,static_cast<uint8_t>(f.continuation&&q[0]==1?1:0)};
+    else if(q[0]==1&&q[1]==0x20&&f.continuation)out={0x41,0x20,0,0,0,0};
     else if(q[0]==1&&q[1]==12){
         if(f.oversize){*size=4096;return 0;}
         out={0x41,12,0x1a,0xf8};
@@ -229,6 +230,25 @@ int main(int argc,char** argv){
         out.close();return out?0:2;
     }
     if(argc!=1)return 2;
+    // The policy is part of the journal header and changes the exact
+    // expected request sequence. Old headers continue to require all pages.
+    for(bool selected:{false,true}){
+        File file;auto scope=plan(true);scope.selected_inventory_only=selected;
+        Fake transport{};transport.continuation=true;
+        Writer w(file.fd,scope);const auto result=record(scope,link(transport),w);finish(w,result);
+        const auto bytes=file.read();const auto journal=decode(bytes,false);
+        assert(journal.plan==scope&&result.completed);
+        assert(replay(journal).report==result.report);
+        assert(transport.calls==(selected?7:8));
+        const auto report=historical_socket_live(bytes,{0x7e0,0x7e8},vin);
+        assert(report.at("completed").boolean()&&report.at("inventory_complete").boolean()!=selected);
+        assert(report.at("inventory_pages").array().size()==(selected?1:2));
+        assert(report.at("summary").array()[0].at("mean").finite_number()==1726);
+        auto changed=journal;changed.plan.selected_inventory_only=!selected;
+        rejects([&]{(void)replay(changed);});
+        assert(file.read()==bytes);
+    }
+    auto invalid_selection=plan(false);invalid_selection.selected_inventory_only=true;assert(!invalid_selection.valid());
     // One acquisition, two representations. No transport is reopened and
     // the historical report remains bound to its original SCJ bytes.
     for(const bool raw:{false,true})for(const bool timeout:{false,true}){
