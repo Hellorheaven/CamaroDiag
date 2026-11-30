@@ -19,10 +19,12 @@ internal object CamaroDiagReleaseAssetPolicy {
     }
     /** Refuse truncated or excessively large APKs before writing past the limit. */
     fun copyBounded(input: java.io.InputStream, output: java.io.OutputStream,
-                    maxBytes: Long = MAX_APK_BYTES): Long {
+                    maxBytes: Long = MAX_APK_BYTES,
+                    onProgress: (Long) -> Unit = {}): Long {
         require(maxBytes > 0)
         val buffer = ByteArray(64 * 1024)
         var copied = 0L
+        onProgress(copied)
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
@@ -31,6 +33,7 @@ internal object CamaroDiagReleaseAssetPolicy {
                 throw java.io.IOException("Downloaded APK exceeds the allowed size")
             output.write(buffer, 0, count)
             copied += count
+            onProgress(copied)
         }
         if (copied == 0L) throw java.io.IOException("Downloaded APK is empty")
         return copied
