@@ -2247,7 +2247,11 @@ fun CalibrationWorkspaceScreen(
                         // stringResource(R.string.cal_file_inspection_hint),
                         // color = TextMuted, fontSize = 12.sp
                     // )
-                    OutlinedButton(onClick = onImportFile, modifier = Modifier.fillMaxWidth()) {
+                    if (state.mapDirty) {
+                        Text(stringResource(R.string.cal_map_save_before_select), color = CamaroAmber, fontSize = 12.sp)
+                        TextButton(onClick = { jump("maps") }) { Text(stringResource(R.string.cal_table_editor)) }
+                    }
+                    OutlinedButton(onClick = onImportFile, enabled = !state.mapDirty, modifier = Modifier.fillMaxWidth()) {
                         androidx.compose.material3.Icon(Icons.Default.CloudDownload, contentDescription = null)
                         Text(stringResource(R.string.cal_import_file))
                     }
@@ -2335,7 +2339,7 @@ fun CalibrationWorkspaceScreen(
                             state.inspectionAddressRanges.forEach { range -> Text(range, color = TextMuted, fontFamily = FontFamily.Monospace, fontSize = 10.sp) }
                             state.inspectionWarnings.forEach { warning -> Text("• $warning", color = CamaroAmber, fontSize = 10.sp) }
                         }
-                        OutlinedButton(onClick = onExportFile, modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = onExportFile, enabled = !state.mapDirty, modifier = Modifier.fillMaxWidth()) {
                             androidx.compose.material3.Icon(Icons.Default.CloudUpload, contentDescription = null)
                             Text(stringResource(R.string.cal_export_file))
                         }
@@ -2363,7 +2367,7 @@ fun CalibrationWorkspaceScreen(
                             }
                             if (state.comparisonIdentical == true) Text(stringResource(R.string.cal_images_identical), color = OkGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
-                        TextButton(onClick = onClearFile) { Text(stringResource(R.string.cal_remove_files)) }
+                        TextButton(onClick = onClearFile, enabled = !state.mapDirty) { Text(stringResource(R.string.cal_remove_files)) }
                     }
                 }
             }
@@ -2388,7 +2392,7 @@ fun CalibrationWorkspaceScreen(
                     )
                     OutlinedButton(
                         onClick = onImportDefinitions,
-                        enabled = state.importedFilePath != null && state.inspectionFormat == "RAW_BINARY",
+                        enabled = state.importedFilePath != null && state.inspectionFormat == "RAW_BINARY" && !state.mapDirty,
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(stringResource(R.string.cal_import_table_definitions)) }
                     TextButton(onClick = onExportDefinitionTemplate, modifier = Modifier.fillMaxWidth()) {
@@ -2458,7 +2462,7 @@ fun CalibrationWorkspaceScreen(
                             // A single horizontal scroll position keeps the X axis aligned
                             // with every row; independent LazyRow scrolls made cells ambiguous.
                             val mapColumns = state.mapValues.maxOfOrNull { it.size } ?: 0
-                            val mapTableWidth = (80 + mapColumns * 88).dp
+                            val mapTableWidth = (72 + mapColumns * 88).dp
                             Text(stringResource(R.string.cal_map_select_cell), color = TextMuted, fontSize = 12.sp)
                             selectedCell?.let { (row, col) ->
                                 state.mapValues.getOrNull(row)?.getOrNull(col)?.let { currentValue ->
@@ -2505,7 +2509,7 @@ fun CalibrationWorkspaceScreen(
                                 LazyColumn(
                                     // Retain bounded vertical virtualization for large maps.
                                     modifier = Modifier.width(mapTableWidth).height(
-                                        (state.mapValues.size.coerceIn(3, 8) * 48).dp
+                                        (state.mapValues.size.coerceIn(3, 8) * 54).dp
                                     ),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -2525,7 +2529,7 @@ fun CalibrationWorkspaceScreen(
                                             rowValues.forEachIndexed { columnIndex, value ->
                                                 val active = selectedCell == (rowIndex to columnIndex)
                                                 Box(
-                                                    modifier = Modifier.width(80.dp).height(42.dp)
+                                                    modifier = Modifier.width(80.dp).height(48.dp)
                                                         .border(if (active) 2.dp else 1.dp,
                                                             if (active) CamaroAmber else TextMuted.copy(alpha = .4f))
                                                         .clickable { selectedCell = rowIndex to columnIndex }
