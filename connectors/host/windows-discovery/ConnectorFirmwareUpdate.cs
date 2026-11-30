@@ -215,10 +215,13 @@ internal sealed class ConnectorFirmwareTransaction:IDisposable
         public void Dispose()=>owner.Release();
     }
     internal ConnectorFirmwareUpdate.Identity Install(ConnectorFirmwarePackage.Package package,RSA publisher,
-        Func<bool> confirmTransfer,Func<bool> confirmActivation,Action<int,int>? progress=null){
+        byte[] publisherPin,Func<bool> confirmTransfer,Func<bool> confirmActivation,Action<int,int>? progress=null){
         Require(phase==Phase.WaitingPackage,"Firmware transaction is not awaiting a package");
         try{
-            _=ReadChallenge();package.Verify(publisher,initial);Current();
+            _=ReadChallenge();
+            Require(publisherPin.Length==32&&CryptographicOperations.FixedTimeEquals(publisherPin,
+                SHA256.HashData(publisher.ExportSubjectPublicKeyInfo())),"Untrusted publisher key");
+            package.Verify(publisher,initial);Current();
             Require(confirmTransfer(),"Firmware transfer cancelled before writing");
             _=ReadChallenge();phase=Phase.Transferring;
             var result=package.Install(new Guarded(this),publisher,()=>{Current();return confirmActivation();},progress);
