@@ -95,17 +95,22 @@ internal static class WindowsDebugCatalog
         if (arch is null) return null;
         using var pulls = await FetchJsonAsync(Api + "/pulls?state=open&per_page=100");
         var pull = SelectPull(pulls.RootElement);
+        if (pulls.RootElement.GetArrayLength() >= 100)
+            throw new InvalidDataException("Active pull request catalogue incomplete.");
         if (pull is null) return null;
         Artifact? best = null;
-        for (var page = 1; page <= 4; page++)
+        bool complete = false;
+        for (var page = 1; page <= 10; page++)
         {
             using var data = await FetchJsonAsync(Api + "/actions/artifacts?per_page=100&page=" + page);
             var entries = data.RootElement.GetProperty("artifacts");
             var selected = SelectArtifact(entries, pull, DateTimeOffset.UtcNow, arch);
             if (selected is not null && (best is null || selected.CreatedAt > best.CreatedAt ||
                 (selected.CreatedAt == best.CreatedAt && selected.Id > best.Id))) best = selected;
-            if (entries.GetArrayLength() < 100) break;
+            if (entries.GetArrayLength() < 100) { complete = true; break; }
         }
+        if (best is null && !complete)
+            throw new InvalidDataException("Debug catalogue scan incomplete; availability unknown.");
         return best;
     }
 }
