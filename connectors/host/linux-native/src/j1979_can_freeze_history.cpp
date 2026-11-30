@@ -182,6 +182,14 @@ CanFreezeInspection inspect_historical_can_freeze(const json::Value& root,std::o
         root.at("protocol").string()=="SAE-J1979","Invalid historical CAN freeze schema");
     const auto& version=root.at("version").string();
     require(!version.empty()&&version.size()<=128,"Invalid historical host version");
+    // The historical freeze schema uses uppercase CAN identifiers. Do not
+    // silently normalize altered identifiers in an independent proof.
+    for(auto key:{"tx_can_id","rx_can_id"}){
+        const auto& value=root.at(key).string();
+        require(!value.empty()&&value.size()<=8&&std::all_of(value.begin(),value.end(),[](char c){
+            return (c>='0'&&c<='9')||(c>='A'&&c<='F');
+        }),"Noncanonical historical freeze CAN ID");
+    }
     out.pair={address(root.at("tx_can_id")),address(root.at("rx_can_id"))};
     require(j1979_can_physical_pair(out.pair.tx,out.pair.rx),"Invalid historical freeze physical pair");
     unsigned profile=0;
@@ -201,6 +209,7 @@ CanFreezeInspection inspect_historical_can_freeze(const json::Value& root,std::o
     require(root.at("physical_channel_confirmed_by_operator").boolean(),"Missing historical CAN channel selection");
     validate_historical_timestamp(root.at("started_at_utc"));validate_historical_timestamp(root.at("finished_at_utc"));
     out.transport_problem=nullable(root.at("transport_problem"),64);
+    require(root.at("transport_problem").null()||!out.transport_problem.empty(),"Empty historical transport problem");
     require(out.transport_problem.empty()||out.transport_problem=="TRANSPORT_ERROR"||out.transport_problem=="CANCELLED",
         "Unknown historical CAN transport problem");
     out.independent_vin=expected.has_value();
