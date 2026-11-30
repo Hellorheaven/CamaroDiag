@@ -91,6 +91,26 @@ object Esp32FirstInstallTest {
         fun parse(bytes:ByteArray)=Esp32FirstInstallPackage.read(bytes.inputStream())
         check(parse(packageBytes).verify(keys.public as RSAPublicKey,device,150,{true})
             .consume(150,{true},{device},{true})[3].data.contentEquals(p.segments[3].data))
+        val publisher=keys.public as RSAPublicKey
+        val pin=java.security.MessageDigest.getInstance("SHA-256").digest(publisher.encoded)
+        check(parse(packageBytes).verifyPinned(publisher,pin,device,150,{true})
+            .consume(150,{true},{device},{true}).size==4)
+        reject{parse(packageBytes).verifyPinned(publisher,ByteArray(32),device,150,{true})}
+        class PreflightLink(private val retained:Boolean):Esp32FirstInstallRom.QualifiedRomLink{
+            var closed=false
+            override fun current()=retained
+            override fun inspection()=device
+            override fun write(bytes:ByteArray,timeoutMs:Int){error("No ROM write allowed")}
+            override fun readByte(timeoutMs:Int):Int=error("No ROM read allowed")
+            override fun rebootAndVerify(timeoutMs:Int):ConnectorFirmwareUpdate.Identity=error("No reboot allowed")
+            override fun close(){closed=true}
+        }
+        val wrongPin=PreflightLink(true)
+        reject{parse(packageBytes).install(wrongPin,publisher,ByteArray(32),{150},{true},{error("No nonce consumption")},{error("No confirmation")})}
+        check(wrongPin.closed)
+        val disconnected=PreflightLink(false)
+        reject{parse(packageBytes).install(disconnected,publisher,pin,{150},{true},{false},{false})}
+        check(disconnected.closed)
         for(size in listOf(0,251,packageBytes.size-1))reject{parse(packageBytes.copyOf(size))}
         reject{parse(packageBytes+byteArrayOf(1))}
         reject{parse(packageBytes.copyOf().apply{this[lastIndex]=(this[lastIndex].toInt() xor 1).toByte()})}
