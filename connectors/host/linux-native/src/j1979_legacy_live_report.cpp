@@ -101,8 +101,9 @@ std::string live_report(const LiveResult& r){
     o<<",\"declared_vin\":";quote(o,r.plan.vin);
     o<<",\"observed_initial_vin\":";nullable(o,r.initial_vin);
     o<<",\"observed_final_vin\":";nullable(o,r.final_vin);
-    o<<",\"identity_rechecked\":"<<tf(r.identity_rechecked)<<",\"raw_only\":"<<tf(r.plan.raw_only)
-        <<",\"completed\":"<<tf(r.completed)<<",\"inventory_complete\":"<<tf(r.inventory_complete)
+    o<<",\"identity_rechecked\":"<<tf(r.identity_rechecked)<<",\"raw_only\":"<<tf(r.plan.raw_only);
+    if(r.plan.selected_inventory_only)o<<",\"selected_inventory_only\":true";
+    o<<",\"completed\":"<<tf(r.completed)<<",\"inventory_complete\":"<<tf(r.inventory_complete)
         <<",\"requested_cycles\":"<<r.plan.cycles<<",\"completed_cycles\":"<<r.completed_cycles
         <<",\"interval_ms\":"<<r.plan.interval_ms<<",\"budget_ms\":"<<r.plan.budget_ms
         <<",\"duration_ms\":"<<r.duration_ms<<",\"selected_pids\":";
