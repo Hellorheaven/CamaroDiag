@@ -64,6 +64,14 @@ internal static class ObdJ1979Transaction
                 response[1] != request[1])
                 throw new InvalidDataException("OBD response identifier mismatch.");
         }
+        // Mode 02 uses both the echoed PID and the freeze-frame selector.
+        // A response for a different freeze frame must not be attributed to
+        // the current request, even when a caller omitted the optional
+        // generic identifier-echo check.
+        if (service == 0x02 && request.Length == 3 &&
+            (response.Length < 3 || response[1] != request[1] ||
+             response[2] != request[2]))
+            throw new InvalidDataException("OBD freeze-frame response selector mismatch.");
 
         return new Reply(ReplyKind.Positive, service,
             response[1..].ToArray(), null);

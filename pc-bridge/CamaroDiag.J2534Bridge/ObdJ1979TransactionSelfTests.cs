@@ -37,6 +37,26 @@ internal static class ObdJ1979TransactionSelfTests
                 "Negative response does not become success: " + service);
         }
 
+        // The Mode 02 freeze selector is part of the response correlation.
+        // The check applies even if a generic caller forgot the echo flag.
+        var freeze = ObdJ1979Transaction.Decode(
+            [0x02, 0x0C, 0x01], [0x42, 0x0C, 0x01, 0x1A, 0xF8]);
+        Check(freeze.Kind == ObdJ1979Transaction.ReplyKind.Positive &&
+              freeze.Data.SequenceEqual(new byte[] { 0x0C, 0x01, 0x1A, 0xF8 }),
+              "Mode 02 response matching the requested freeze frame succeeds.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Transaction.Decode(
+                [0x02, 0x0C, 0x01], [0x42, 0x0C, 0x00, 0x1A, 0xF8]),
+            "Mode 02 stale freeze-frame selector is rejected.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Transaction.Decode(
+                [0x02, 0x0C, 0x01], [0x42, 0x0D, 0x01, 0x1A, 0xF8]),
+            "Mode 02 unrelated PID is rejected.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Transaction.Decode(
+                [0x02, 0x0C, 0x01], [0x42, 0x0C]),
+            "Mode 02 missing freeze selector is rejected.");
+
         var clear = ObdJ1979Transaction.Request(0x04, []);
         Check(clear.SequenceEqual(new byte[] {0x04}) &&
             ObdJ1979Transaction.Decode(clear, [0x44]).Kind ==
