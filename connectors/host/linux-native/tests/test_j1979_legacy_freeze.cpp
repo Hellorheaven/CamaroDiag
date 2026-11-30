@@ -97,6 +97,7 @@ void all_variants(){
         const auto historical=cd::legacy::history::historical_legacy_freeze(capture,p,0x10,VIN,38400,host);
         const auto checked=cd::legacy::history::inspect_historical_freeze(historical,std::string(VIN));
         assert(checked.execution_completed&&checked.all_frames_stable&&checked.protocol_verified);
+        assert(checked.link_checksum_verified);
         assert(historical.at("transport_exchanges").array().size()==t.size());
         assert(historical.at("result").at("steps").array().size()==result.steps.size());
         assert(historical.at("other_response_sources").array().front().string()=="20");
@@ -106,6 +107,10 @@ void all_variants(){
             const auto startup=cd::legacy::history::historical_legacy_freeze_startup_failure(plan(),p,0x10,38400,failure_host,cancelled);
             assert(!startup.at("execution_completed").boolean());
             assert(startup.at("observed_protocol").null()&&startup.at("transport_exchanges").array().empty());
+            const auto checked_startup=cd::legacy::history::inspect_historical_freeze(startup,std::string(VIN));
+            assert(!checked_startup.link_checksum_verified&&!checked_startup.protocol_verified);
+            const auto proof=cd::json::parse_report(cd::legacy::history::historical_freeze_report(checked_startup));
+            assert(!proof.at("legacy_checksums_independently_verified").boolean());
             const auto& row=startup.at("result").at("steps").array().front();
             assert(!row.at("transmission_attempted").boolean()&&row.at("response_hex").null());
         }
