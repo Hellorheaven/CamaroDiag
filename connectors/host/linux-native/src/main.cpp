@@ -6,6 +6,7 @@
 #include "firmware_rom_cli.hpp"
 #include "firmware_package_cli.hpp"
 #include "firmware_update_cli.hpp"
+#include "firmware_first_install_cli.hpp"
 #include "j1979_mode06_review.hpp"
 #include "j1979_pid_availability.hpp"
 #include "j1979_elm_monitor_evidence.hpp"
@@ -3259,6 +3260,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native --first-install-connector-firmware /dev/ttyACM0 COMPONENT_DIRECTORY --isolated\n"
+        "    Owner sign-in; blank ESP32-S3 ROM mode; four binary files and SHA-256 sidecars.\n"
         "  camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated\n"
         "    Download image and SHA-256 from GitHub; native USB only, no key or account required for update.\n"
         "  camarodiag-native --inspect-connector-package FILE.cdu|FILE.cdfi\n"
@@ -4382,6 +4385,8 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--first-install-connector-firmware"))
+        return cd::firmware_usb::first_install_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--update-connector-firmware"))
         return cd::firmware_usb::update_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--inspect-connector-package"))
