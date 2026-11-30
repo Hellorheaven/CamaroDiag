@@ -5,6 +5,7 @@
 #include "j1979_live.h"
 #include "j1979_socket_campaign.hpp"
 #include "j1979_live_export.hpp"
+#include "j1979_live_history.hpp"
 #include "j1979_live_options.hpp"
 #include "j1979_live_progress.hpp"
 #include "j1979_measurement.h"
@@ -295,7 +296,25 @@ int j1979_can_cli(int argc, char **argv) {
                 {"historical_report",V{}},{"historical_completed",V{false}}}};
         }
         try{
-            if(!opened)throw std::runtime_error("Selected SocketCAN ISO-TP unavailable");
+            if(!opened){
+                if(o.compatibility&&historical->requested()){
+                    cd::network::history::HistoricalLive failure{};
+                    failure.vin=o.vin;failure.pair={o.tx,o.rx};failure.raw_only=o.raw_only;
+                    failure.cycles=o.cycles;failure.interval=o.interval_ms;failure.budget=o.budget_ms;
+                    failure.pids.assign(o.pids,o.pids+o.pid_count);
+                    failure.stop=cancel_requested?"CANCELLED":"TRANSPORT_UNAVAILABLE";
+                    const auto report=cd::network::history::historical_live_startup_failure(failure,o.interface_name);
+                    const auto text=cd::json::serialize(report)+"\n";
+                    const auto table=csv->requested()?cd::network::history::historical_live_csv(report,std::string(o.vin)):std::string{};
+                    historical->persist(text);csv->persist(table);
+                    auto fields=completion->object();
+                    fields["stop_reason"]=cd::json::Value{failure.stop};
+                    fields["historical_report"]=cd::json::Value{std::string(o.historical)};
+                    fields["csv"]=o.csv?cd::json::Value{std::string(o.csv)}:cd::json::Value{};
+                    completion=cd::json::Value{std::move(fields)};
+                }
+                throw std::runtime_error("Selected SocketCAN ISO-TP unavailable");
+            }
             const cd::socketcampaign::Link physical{j1979_isotp_exchange,journal_clock,j1979_isotp_current,journal_wait,&link};
             const auto result=cd::socketcampaign::record(scope,physical,*journal,
                 o.live&&!o.quiet?cd::liveoptions::show_sample:nullptr);
