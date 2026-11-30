@@ -129,6 +129,64 @@ std::string legacy_report(bool raw_only=true){
     exchange(4,"0105",{{0x41,5,100}});exchange(5,"010C",{{0x41,12,0x1f,0x40}});
     identify(6);source+="]}";return source;
 }
+// Independent historical fixture for numeric multi-signal and trim archives.
+// Each signal's summary includes its own sample count and missing count.
+std::string signal(unsigned pid,std::string_view name,std::string_view unit,unsigned encoded,double value){
+    return "{\"pid\":"+std::to_string(pid)+",\"name\":"+quote(name)+",\"unit\":"+quote(unit)+
+        ",\"raw_encoded\":"+std::to_string(encoded)+",\"number\":"+std::to_string(value)+"}";
+}
+std::string channel(unsigned pid,std::string_view name,std::string_view unit,unsigned count,
+    double minimum,double maximum,double mean,double last,unsigned elapsed){
+    return "{\"pid\":"+std::to_string(pid)+",\"name\":"+quote(name)+",\"unit\":"+quote(unit)+
+        ",\"count\":"+std::to_string(count)+",\"attempted\":2,\"missing\":"+std::to_string(2-count)+
+        ",\"minimum\":"+std::to_string(minimum)+",\"maximum\":"+std::to_string(maximum)+
+        ",\"mean\":"+std::to_string(mean)+",\"last_verified_value\":"+std::to_string(last)+
+        ",\"last_verified_elapsed_ms\":"+std::to_string(elapsed)+"}";
+}
+std::string channel_report(bool trim,bool layout=true){
+    const unsigned pid=trim?6:0x67;
+    const auto command=trim?"0106":"0167";
+    const auto first_name=trim?"short-term-fuel-trim-bank-1":"coolant-1";
+    const auto second_name=trim?"short-term-fuel-trim-bank-3":"coolant-2";
+    const auto unit=trim?"%":"degC";
+    const unsigned start=trim?(layout?3:2):5;
+    std::string admission=row("INITIAL_VIN","0902",identity(),0);
+    if(trim){
+        admission+=","+row("INVENTORY","0100",layout?"410004000008":"410004000000",1);
+        if(layout)admission+=","+row("TRIM_LAYOUT","011D","411D30",2);
+    }else{
+        admission+=","+row("INVENTORY","0100","410000000001",1)+","+
+            row("INVENTORY","0120","412000000001",2)+","+
+            row("INVENTORY","0140","414000000001",3)+","+
+            row("INVENTORY","0160","416002000000",4);
+    }
+    admission+=","+row("FINAL_VIN","0902",identity(),start+101);
+    auto sample=[&](unsigned cycle,std::string_view reply,std::string_view signals,bool second){
+        auto r=row("SAMPLE",command,reply,start+(cycle-1)*100,cycle,pid,true);
+        replace(r,"\"RAW_UNINTERPRETED\"",trim&&!layout&&!second?"\"UPPER_BANK_UNVERIFIED\"":"null");
+        if(trim&&second)replace(r,"\"status\":\"RAW\"","\"status\":\"PASSED\"");
+        r.pop_back();return r+",\"multi_signals\":["+std::string(signals)+"]}";
+    };
+    auto first=signal(pid,first_name,unit,trim?128:90,trim?0:50);
+    if(!trim||layout)first+=","+signal(pid,second_name,unit,trim?144:40,trim?12.5:0);
+    const auto second=signal(pid,first_name,unit,trim?144:100,trim?12.5:60);
+    auto summaries=channel(pid,first_name,unit,2,trim?0:50,trim?12.5:60,trim?6.25:55,trim?12.5:60,start+101);
+    if(!trim||layout)summaries+=","+channel(pid,second_name,unit,1,trim?12.5:0,trim?12.5:0,trim?12.5:0,trim?12.5:0,start+1);
+    const auto selection=std::to_string(pid);
+    std::string out="{\"schema\":\"camarodiag-j1979-live-v1\",\"tx_can_id\":\"7E0\",\"rx_can_id\":\"7E8\","
+        "\"declared_vin\":"+quote(vin)+",\"observed_vin\":"+quote(vin)+",\"selected_pids\":["+selection+
+        "],\"advertised_pids\":["+selection+(trim&&layout?",29":"")+"],\"inventory_complete\":true,"
+        "\"requested_cycles\":2,\"completed_cycles\":2,\"interval_ms\":100,\"budget_ms\":10000,"
+        "\"duration_ms\":"+std::to_string(start+102)+",\"completed\":true,\"stop_reason\":null,\"raw_only\":false,";
+    if(trim)out+="\"trim_layout\":{\"state\":"+quote(layout?"VERIFIED":"NOT_ADVERTISED_BY_SELECTED_ECU")+
+        ",\"raw_encoded\":"+(layout?std::string("48"):std::string("null"))+"},";
+    return out+"\"admission\":["+admission+"],\"observations\":["+
+        sample(1,trim?"41068090":"4167035A28",first,false)+","+
+        sample(2,trim?"410690":"4167016428",second,true)+"],\"summary\":[{\"pid\":"+selection+
+        ",\"attempted\":2,\"status_counts\":"+(trim?std::string("{\"RAW\":1,\"PASSED\":1}"):std::string("{\"RAW\":2}"))+
+        ",\"name\":null,\"unit\":null,\"minimum\":null,\"maximum\":null,\"mean\":null,\"last_verified_value\":null,"
+        "\"last_verified_elapsed_ms\":null}],\"multi_signal_summary\":["+summaries+"]}";
+}
 void catalogue_projection(){
     namespace cat=cd::catalogue;
     const std::string pin(64,'a'),cat_sha(64,'b');
@@ -195,6 +253,29 @@ int main(int argc,char** argv){
     }
     if(argc!=1)return 2;
     catalogue_projection();
+    const auto trim=channel_report(true),trim_missing=channel_report(true,false),coolant=channel_report(false);
+    const auto checked_trim=inspect_historical_live(cd::json::parse_report(trim));
+    const auto checked_missing=inspect_historical_live(cd::json::parse_report(trim_missing));
+    const auto checked_coolant=inspect_historical_live(cd::json::parse_report(coolant));
+    assert(checked_trim.completed&&checked_missing.completed&&checked_coolant.completed);
+    const auto& values=checked_coolant.proof.at("multi_signal_summary").array();
+    assert(values.size()==2&&values[0].at("mean").finite_number()==55);
+    assert(values[1].at("mean").finite_number()==0&&values[1].at("missing").unsigned_integer()==1);
+    rejected(coolant,"\"raw_encoded\":90","\"raw_encoded\":0");
+    rejected(coolant,"\"number\":50.000000","\"number\":999.000000");
+    rejected(coolant,"\"mean\":55.000000","\"mean\":123.000000");
+    rejected(coolant,"\"missing\":1","\"missing\":0");
+    rejected(trim,"\"raw_encoded\":48","\"raw_encoded\":255");
+    rejected(trim,"\"number\":12.500000","\"number\":0.000000");
+    const std::array trim_recordings{checked_trim,checked_missing};
+    const std::array trim_digests{std::string(64,'c'),std::string(64,'d')};
+    const auto trim_comparison=cd::network::history::compare_historical_live(trim_recordings,trim_digests);
+    const auto& trim_channels=trim_comparison.at("channel_comparison").array();
+    assert(trim_channels.size()==2&&trim_channels[0].at("mean_range").finite_number()==0);
+    assert(trim_channels[0].at("all_recordings_have_channel").boolean());
+    assert(!trim_channels[1].at("all_recordings_have_channel").boolean());
+    assert(trim_channels[1].at("recordings").array()[1].null()&&trim_channels[1].at("mean_range").null());
+
     const auto source=report();
     auto r=inspect_historical_live(cd::json::parse_report(source),std::string(vin));
     assert(r.completed&&r.final_identity&&r.completed_cycles==2&&!r.adapter_replayed);
