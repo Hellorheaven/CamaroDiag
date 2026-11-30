@@ -1,4 +1,5 @@
 #include "firmware_update_esp32.h"
+#include "firmware_update_secure_usb.h"
 #include <esp_secure_boot.h>
 #include <sdkconfig.h>
 #include <mbedtls/md.h>
@@ -91,7 +92,7 @@ bool Esp32OtaMedium::eligible()const{
 #if defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) && CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE
     // The standard discovery build has no qualified secure boot/rollback
     // provisioning. Do not silently weaken this check to enable writes there.
-    if(!esp_secure_boot_enabled()||!installed_.recovery_available||
+    if(!usb_.exclusive_isolated_usb()||!esp_secure_boot_enabled()||!installed_.recovery_available||
        !nonzero(installed_.board)||!installed_.version||!nonzero(installed_.running_digest))return false;
     const auto* running=esp_ota_get_running_partition();
     const auto* boot=esp_ota_get_boot_partition();
@@ -149,7 +150,7 @@ bool Esp32OtaMedium::activate(const Manifest& m){
        same(target_,esp_ota_get_running_partition()))return false;
     // Deliberately no esp_restart() here: the USB owner must deliver the ACK,
     // then orchestrate an authenticated reboot and validate the new identity.
-    if(!persist_verified_slot_identity(target_,m))return false;
+    if(!persist_verified_slot_identity(target_,m)||!eligible())return false;
     if(esp_ota_set_boot_partition(target_)!=ESP_OK)return false;
     activated_=true;return true;
 }
