@@ -1500,4 +1500,15 @@
     <string name="functional_connect_compatible">Connectez un adaptateur compatible OBD-II pour lancer les tests individuels.</string>
     <string name="functional_results_observed_vin">VIN lu sur le véhicule : %1$s</string>
     <string name="functional_results_previous_context">Résultats d’un véhicule ou d’une connexion antérieure.</string>
+    <string name="guide_search_tasks">Rechercher une fonction</string>
+    <string name="guide_no_matching_task">Aucune fonction correspondante.</string>
+    <string name="guide_reset_search">Effacer la recherche</string>
+    <string name="guide_adapter_stn_title">STN / OBDLink</string>
+    <string name="guide_adapter_stn_body">Sélectionnez le véhicule, puis connectez le périphérique. Les réseaux et les profils CAN disponibles dépendent du modèle et des capacités détectées. La capture brute doit être explicitement disponible dans la console CAN.</string>
+    <string name="guide_adapter_j2534_title">Ponts J2534 Windows et Linux</string>
+    <string name="guide_adapter_j2534_body">Utilisez un pont compatible avec votre interface et son pilote. Configurez la liaison depuis les écrans de connexion ou de cartographie. Les protocoles utilisables dépendent du matériel, du pont et du calculateur.</string>
+    <string name="guide_adapter_doip_title">DoIP / Ethernet</string>
+    <string name="guide_adapter_doip_body">Utilisez le panneau DoIP avec le véhicule, les adresses logiques et le réseau appropriés. Les opérations de lecture et les commandes nécessitant une confirmation sont séparées. Respectez les exigences TLS du calculateur.</string>
+    <string name="guide_adapter_native_title">CamaroDiagConnectors ESP32-S3</string>
+    <string name="guide_adapter_native_body">Identifiez le connecteur et sa version dans Mises à jour. Le premier flash et les mises à jour du firmware utilisent exclusivement USB-C. Les paquets de banc et leur inspection ne constituent pas une installation autorisée.</string>
 </resources>
