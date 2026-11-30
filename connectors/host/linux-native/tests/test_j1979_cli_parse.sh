@@ -107,6 +107,13 @@ compat_sidecar_rejected(){
 compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.scj
 compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.values.json
 compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.values.json
+compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.historical.json
+compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.historical.json
+accepted "$@" --pid 0C --historical-output compat-archive.json
+rejected "$@" --pid 0C --historical-output compat-live.json
+rejected "$@" --pid 0C --historical-output compat-archive.json --historical-output second.json
+accepted --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output native-live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456 --pid 0C --journal native.scj --historical-output native-archive.json
+rejected --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output native-live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456 --pid 0C --historical-output native-archive.json
 
 legacy_live_accepted(){
     if message=$("$binary" "$@" </dev/null 2>&1); then
