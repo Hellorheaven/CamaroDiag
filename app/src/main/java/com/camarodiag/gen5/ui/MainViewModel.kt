@@ -5003,6 +5003,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
 
+    /** Server reads the existing owner claim and revocation status live.
+     * This is eligibility only; the signed USB transaction remains separate. */
+    private suspend fun checkFirmwareOwnerEligibility(expectedUid:String):Boolean {
+        if(currentDebugOwnerUid()!=expectedUid)return false
+        return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+            com.google.firebase.functions.FirebaseFunctions.getInstance("europe-west1")
+                .getHttpsCallable("checkConnectorFirstInstallOwner").call(emptyMap<String,Any>())
+                .addOnCompleteListener { task ->
+                    if(continuation.isActive){
+                        val response=if(task.isSuccessful)task.result?.data as? Map<*,*> else null
+                        continuation.resume(response?.get("ownerEligibilityVerified")==true&&
+                            FirebaseAuth.getInstance().currentUser?.uid==expectedUid)
+                    }
+                }
+        }
+    }
+
     /** Exclusive owner firmware update. The private trust record is independent
      * of the picked package; the live CDA challenge never leaves this operation
      * except for its explicit operator export to the offline signing station. */
@@ -5030,7 +5047,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _adapter.value.tier==AdapterTier.DISCONNECTED&&!_calibrationWorkspace.value.isJ2534BridgeConnected
         beginBusyOperation()
         try{
-            check(currentDebugOwnerUid()==owner&&current())
+            check(checkFirmwareOwnerEligibility(owner)&&current())
             return withContext(Dispatchers.IO){
                 val operation=currentCoroutineContext()
                 fun admitted()=operation.isActive&&current()
@@ -5059,13 +5076,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 operation.ensureActive();check(admitted());return super.read(b,off,len)
                             }
                         },confirmTransfer={
-                            operator{currentDebugOwnerUid()==owner&&confirmTransfer()&&currentDebugOwnerUid()==owner}
+                            operator{checkFirmwareOwnerEligibility(owner)&&confirmTransfer()&&checkFirmwareOwnerEligibility(owner)}
                         },confirmActivation={
-                            operator{currentDebugOwnerUid()==owner&&confirmActivation()&&currentDebugOwnerUid()==owner}
+                            operator{checkFirmwareOwnerEligibility(owner)&&confirmActivation()&&checkFirmwareOwnerEligibility(owner)}
                         },progress={done,total->operator{progress(done,total)}})
                     }
                 }
-            }.also{check(currentDebugOwnerUid()==owner&&current())}
+            }.also{check(checkFirmwareOwnerEligibility(owner)&&current())}
         }finally{endBusyOperation()}
     }
 
