@@ -283,7 +283,6 @@ static int write_cli_fixture(const char* capture_path,const char* report_path){
     terminal[1]=1;terminal[2]=7;
     put32(terminal+4,6);put32(terminal+8,100);terminal[12]=2;
     append(3,terminal,sizeof(terminal));
-    }
     const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
     if(!decoded.at("capture_integrity_verified").boolean())return 2;
     const auto json=cd::json::serialize(decoded)+"\n";
@@ -342,6 +341,7 @@ static int write_catalogue_fixture(std::string_view variant,const char* path){
     terminal[0]=wrong?7:0;terminal[1]=1;terminal[2]=wrong?0:changed?3:7;
     put32(terminal+4,6);put32(terminal+8,100);terminal[12]=changed?4:2;
     append(3,terminal,sizeof(terminal));
+    }
     const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
     if(!decoded.at("capture_integrity_verified").boolean())return 2;
     FILE* file=fopen(path,"wbx");
