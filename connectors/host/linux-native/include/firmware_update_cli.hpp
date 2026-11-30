@@ -26,7 +26,7 @@ inline fi::Digest checksum(std::string_view record,std::string_view filename){
     return fi::host::parse_sha256(record.substr(0,64));
 }
 inline int run(int argc,char** argv){
-    if(!valid_args(argc,argv)||!isatty(STDIN_FILENO)){
+    if(!valid_args(argc,argv)){
         std::cerr<<"Use --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated\n"
             <<"Download both files from the official GitHub release. Native USB only; no key or account required for updates.\n";
         return 2;
