@@ -303,6 +303,26 @@ void failures(){
     auto cancelled=t;cancelled.resize(7);auto& row=cancelled.back();
     row.exchange.outcome=FreezeOutcome::cancelled;
     assert(replay_live(p,0x10,plan(),cancelled).error=="CONTEXT_CHANGED");
+    // Retire Python transport regressions only after covering the native
+    // selected-source admission, checksum, protocol and width decisions.
+    wrong=t;wrong[1].exchange.raw="3";wrong.resize(2);
+    auto protocol_changed=replay_live(p,0x10,plan(),wrong);
+    assert(!protocol_changed.completed&&protocol_changed.samples.empty()&&
+        protocol_changed.error=="PROTOCOL_UNVERIFIED_OR_CHANGED");
+    wrong=t;wrong[4].exchange.raw=wrong[4].exchange.raw.substr(wrong[4].exchange.raw.find('\r')+1);
+    wrong.resize(5);
+    const auto missing_vin=replay_live(p,0x10,plan(),wrong);
+    assert(!missing_vin.completed&&missing_vin.samples.empty()&&missing_vin.error=="VIN_UNVERIFIED");
+    wrong=t;wrong[7].exchange.raw[wrong[7].exchange.raw.size()-2]=
+        wrong[7].exchange.raw[wrong[7].exchange.raw.size()-2]=='0'?'1':'0';
+    wrong.resize(8);
+    const auto checksum_failure=replay_live(p,0x10,plan(),wrong);
+    assert(!checksum_failure.completed&&checksum_failure.error=="MALFORMED_LEGACY_RESPONSE");
+    for(unsigned pid:{0x14,0x24,0x64,0x66,0x67,0x68,0x6d,0x78,0x7f}){
+        auto candidate=plan();candidate.pids={static_cast<uint8_t>(pid)};
+        assert(candidate.valid()==(pid==0x14||pid==0x24||pid==0x64||pid==0x66||pid==0x67));
+        candidate.raw_only=true;assert(candidate.valid());
+    }
     auto invalid=plan();invalid.pids={12,12};assert(!invalid.valid());
     invalid=plan();invalid.pids={0};assert(!invalid.valid());
     invalid=plan();invalid.interval_ms=99;assert(!invalid.valid());
