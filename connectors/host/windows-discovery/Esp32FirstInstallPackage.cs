@@ -16,9 +16,22 @@ internal static class Esp32FirstInstallPackage
             signature_verified=false,usb_authenticated=false,write_authorized=false};
         internal Esp32FirstInstallPolicy.Verified Verify(RSA key,Esp32FirstInstallPolicy.Device device,long now,Func<bool> owner)=>
             Esp32FirstInstallPolicy.Verify(permit,signature,key,device,now,owner);
+        internal Esp32FirstInstallPolicy.Verified VerifyPinned(RSA key,byte[] publisherPin,
+            Esp32FirstInstallPolicy.Device device,long now,Func<bool> owner){
+            Require(publisherPin.Length==32&&CryptographicOperations.FixedTimeEquals(publisherPin,
+                SHA256.HashData(key.ExportSubjectPublicKeyInfo())),"Untrusted first-install publisher");
+            return Verify(key,device,now,owner);
+        }
+        // The trust pin is provisioned independently of the signed package.
         internal ConnectorFirmwareUpdate.Identity Install(Esp32FirstInstallRom.IQualifiedRomLink link,RSA key,
-            Func<long> now,Func<bool> owner,Func<byte[],bool> consumeNonce,Func<bool> confirm,Action<int,int>? progress=null)=>
-            Esp32FirstInstallRom.Install(link,permit,signature,key,now,owner,consumeNonce,confirm,progress);
+            byte[] publisherPin,Func<long> now,Func<bool> owner,Func<byte[],bool> consumeNonce,Func<bool> confirm,Action<int,int>? progress=null){
+            try{
+                Require(owner()&&link.Current(),"Owner or qualified USB admission lost");
+                _=VerifyPinned(key,publisherPin,link.Inspection(),now(),owner);
+                Require(owner()&&link.Current(),"Owner or qualified USB admission lost");
+            }catch{link.Dispose();throw;}
+            return Esp32FirstInstallRom.Install(link,permit,signature,key,now,owner,consumeNonce,confirm,progress);
+        }
     }
     internal static Package Read(Stream stream){
         var canonical=Exact(stream,252);
