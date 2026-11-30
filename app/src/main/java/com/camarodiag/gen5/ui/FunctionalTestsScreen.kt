@@ -58,6 +58,7 @@ fun FunctionalTestsScreen(
     onRunLegacy: (LegacyMutationTarget, EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit,
     onRunLegacyRead: (com.camarodiag.gen5.data.obd.LegacyReadTarget, Long, VehicleProfile) -> Unit,
     liveProtocol: Int?,
+    standardReadAvailable: Boolean,
     onRunLive: (com.camarodiag.gen5.data.obd.J1979LivePlan,Long,VehicleProfile)->Unit,
     onExportLiveCsv: ()->Unit,
     onExportNativeScalar: (Boolean)->Unit,
@@ -260,9 +261,13 @@ fun FunctionalTestsScreen(
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.functional_quick_individual), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.functional_quick_individual_hint), style = MaterialTheme.typography.bodySmall)
+                        if (!standardReadAvailable) {
+                            Text(stringResource(R.string.functional_connect_compatible),
+                                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                         for (protocol in FunctionalProtocol.entries.filter { it.implemented && it.isJ1979Recipe }) {
-                            val compatible = protocol.expectedLegacyElmProtocol == null ||
-                                protocol.expectedLegacyElmProtocol == liveProtocol
+                            val compatible = standardReadAvailable && (protocol.expectedLegacyElmProtocol == null ||
+                                protocol.expectedLegacyElmProtocol == liveProtocol)
                             OutlinedButton(
                                 onClick = { onRunProtocol(protocol, null) },
                                 enabled = !state.running && compatible,
