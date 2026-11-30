@@ -858,8 +858,6 @@ fun CamaroDiagApp(
                             firmwareVersion = adapter.firmwareId,
                             connectionStatus = connError,
                             isBusy = isBusy,
-                            ownerTestsAllowed = ownerTestsAllowed,
-                            accountUid = accountUid,
                             onRefreshDevices = { viewModel.refreshPairedDevices() },
                             onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
                         )
