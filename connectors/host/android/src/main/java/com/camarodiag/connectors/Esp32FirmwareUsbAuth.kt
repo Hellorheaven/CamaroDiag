@@ -40,6 +40,12 @@ object Esp32FirmwareUsbAuth {
             b.toByte()
         }.also{requireIo(current(),"USB authentication revoked")}
     }
+    private fun remainingMs(end:Long,current:()->Boolean):Int{
+        requireIo(current(),"USB authentication revoked")
+        val left=(end-System.nanoTime())/1_000_000L
+        requireIo(left>0,"USB authentication deadline")
+        return minOf(left,120000).toInt()
+    }
     private fun deadline(timeoutMs:Int):Long{
         requireIo(timeoutMs in 1..120000,"USB authentication timeout bounds")
         return System.nanoTime()+timeoutMs*1_000_000L
@@ -75,7 +81,7 @@ object Esp32FirmwareUsbAuth {
                     .put(prefix(5)).put(1.toByte()).put(0.toByte()).putInt((sent+1).toInt())
                     .putShort(frame.size.toShort()).array()
                 val authenticated=header+frame
-                link.write(authenticated+mac(sessionKey,authenticated),timeoutMs)
+                link.write(authenticated+mac(sessionKey,authenticated),remainingMs(end,current))
                 sent++
                 val incoming=readExact(link,HEADER,end,current)
                 val b=little(incoming)
@@ -98,7 +104,7 @@ object Esp32FirmwareUsbAuth {
         }
     }
     fun authenticate(link:Esp32S3RomProbe.UsbRomLink,credential:ByteArray,expectedBoard:ByteArray,
-        current:()->Boolean,random:SecureRandom=SecureRandom()):Session{
+        current:()->Boolean,random:SecureRandom=SecureRandom(),timeoutMs:Int=10000):Session{
         val key=credential.copyOf()
         var sessionKey:ByteArray?=null
         try{
@@ -107,8 +113,8 @@ object Esp32FirmwareUsbAuth {
                 "Independent USB credential and expected board required")
             val hostNonce=ByteArray(32).also(random::nextBytes)
             requireIo(nonzero(hostNonce),"Invalid host challenge")
-            val end=deadline(10000)
-            link.write(prefix(1)+hostNonce,10000)
+            val end=deadline(timeoutMs)
+            link.write(prefix(1)+hostNonce,remainingMs(end,current))
             val challenge=readExact(link,4+IDENTITY+64,end,current)
             requireIo(checkPrefix(challenge,2),"Invalid device challenge")
             val identity=challenge.copyOfRange(4,4+IDENTITY)
@@ -127,10 +133,11 @@ object Esp32FirmwareUsbAuth {
             sessionKey=derived
             requireIo(nonzero(derived),"Invalid USB session key")
             requireIo(current(),"USB authentication revoked")
-            link.write(prefix(3)+tagged(key,'H',transcript),10000)
+            link.write(prefix(3)+tagged(key,'H',transcript),remainingMs(end,current))
             val ready=readExact(link,36,end,current)
             requireIo(checkPrefix(ready,4)&&MessageDigest.isEqual(tagged(derived,'R',transcript),ready.copyOfRange(4,36)),
                 "Connector authentication confirmation failed")
+            remainingMs(end,current)
             val admission=ConnectorFirmwareUpdate.Admission(
                 ConnectorFirmwareUpdate.Identity(observedBoard,version,digest),peerNonce,capacity)
             return Session(link,derived,admission,current).also{sessionKey=null}
