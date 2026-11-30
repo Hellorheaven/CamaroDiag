@@ -113,3 +113,63 @@ object ConnectorFirmwareUpdate {
         after
     }
 }
+
+
+/** Signed CDU1-MAN container: canonical 96 bytes, LE signature length, signature,
+ * exact application image. Parsing performs no USB operation. The package
+ * is specific to the authenticated device nonce, not a generic release image.
+ */
+object ConnectorFirmwarePackage {
+    private fun requireIo(ok:Boolean,why:String){if(!ok)throw IOException(why)}
+    private fun java.io.InputStream.exact(size:Int):ByteArray{
+        requireIo(size in 1..ConnectorFirmwareUpdate.MAX_IMAGE_BYTES,"Firmware package bounds")
+        val result=ByteArray(size)
+        var offset=0
+        while(offset<size){
+            val n=read(result,offset,size-offset)
+            requireIo(n>0,"Truncated firmware package")
+            offset+=n
+        }
+        return result
+    }
+    class Package internal constructor(private val board:ByteArray,private val version:Int,
+        private val nonce:ByteArray,private val image:ByteArray,private val signature:ByteArray,
+        private val canonical:ByteArray){
+        fun verify(publisher:RSAPublicKey,admission:ConnectorFirmwareUpdate.Admission){
+            requireIo(publisher.modulus.bitLength() in 2048..4096&&
+                signature.size==(publisher.modulus.bitLength()+7)/8,"Invalid publisher key")
+            requireIo(admission.identity.board.contentEquals(board)&&admission.nonce.contentEquals(nonce)&&
+                admission.identity.version in 1 until version&&admission.capacity>=image.size&&
+                admission.identity.digest.size==32&&admission.identity.digest.any{it!=0.toByte()},
+                "Firmware package does not match current authenticated connector")
+            val verifier=Signature.getInstance("SHA256withRSA")
+            verifier.initVerify(publisher);verifier.update(canonical)
+            requireIo(verifier.verify(signature),"Invalid firmware publisher signature")
+        }
+        fun install(link:ConnectorFirmwareUpdate.AuthenticatedUsb,publisher:RSAPublicKey,
+            confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity =
+            ConnectorFirmwareUpdate.update(link,publisher,image,board,version,nonce,signature,confirm,progress)
+    }
+    fun read(input:java.io.InputStream):Package{
+        val canonical=input.exact(96)
+        requireIo(canonical.copyOfRange(0,8).contentEquals("CDU1-MAN".toByteArray(Charsets.US_ASCII)),
+            "Not a connector update package")
+        val b=ByteBuffer.wrap(canonical).order(ByteOrder.LITTLE_ENDIAN)
+        val board=canonical.copyOfRange(8,24)
+        val version=b.getInt(24);val size=b.getInt(28)
+        val digest=canonical.copyOfRange(32,64);val nonce=canonical.copyOfRange(64,96)
+        requireIo(version>0&&size in 1..ConnectorFirmwareUpdate.MAX_IMAGE_BYTES&&
+            board.any{it!=0.toByte()}&&digest.any{it!=0.toByte()}&&nonce.any{it!=0.toByte()},
+            "Invalid firmware manifest")
+        val sigSize=ByteBuffer.wrap(input.exact(2)).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xffff
+        requireIo(sigSize in 256..512,"Invalid publisher signature length")
+        val signature=input.exact(sigSize)
+        val image=input.exact(size)
+        requireIo(input.read()==-1,"Trailing firmware package bytes")
+        requireIo(MessageDigest.isEqual(digest,MessageDigest.getInstance("SHA-256").digest(image)),
+            "Firmware package image digest mismatch")
+        requireIo(MessageDigest.isEqual(canonical,ConnectorFirmwareUpdate.signingBytes(board,version,size,digest,nonce)),
+            "Noncanonical firmware package")
+        return Package(board,version,nonce,image,signature,canonical)
+    }
+}
