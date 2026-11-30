@@ -145,6 +145,16 @@ int main(){
     const auto budget_proof=cd::json::parse_report(history::report(checked_budget));
     assert(budget_proof.at("declared_budget_ms").unsigned_integer()==1000);
     assert(budget_proof.at("network_duration_ms").unsigned_integer()==200);
+    const CaptureMetadata context{"vcan0","2026-11-30T14:00:00Z","2026-11-30T14:00:01Z",100,1000};
+    const auto contextual=report(budgeted,&context);
+    auto verified_context=history::inspect_network(cd::json::parse_report(contextual),{});
+    assert(verified_context.completed&&verified_context.admission.acquisition==context);
+    rejects_network(replace(contextual,"\"acquisition\":"+capture_metadata_json(context),
+        "\"acquisition\":"+capture_metadata_json(CaptureMetadata{"other0",context.started_at_utc,context.finished_at_utc,100,1000})));
+    auto wrong_budget=context;wrong_budget.budget_ms=999;
+    rejects_network(replace(contextual,"\"acquisition\":"+capture_metadata_json(context),
+        "\"acquisition\":"+capture_metadata_json(wrong_budget)));
+    rejects_network(replace(contextual,"\"physical_context_verified\":false","\"physical_context_verified\":true"));
     rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":200"));
     rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":0"));
     rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":600001"));

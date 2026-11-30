@@ -199,6 +199,23 @@ const Value& unwrap(const Value& v){
 namespace {
 bool equal_value(const Value& a,const Value& b);
 }
+static CaptureMetadata parse_acquisition(const Value& v){
+    json::fields(v,{"transport","interface","window_ms","budget_ms","started_at_utc",
+        "finished_at_utc","physical_context_verified"});
+    require(v.at("transport").string()=="LINUX_SOCKETCAN_CLASSIC"&&
+        !v.at("physical_context_verified").boolean(),"Unsupported acquisition context claim");
+    const auto timestamp=[&](std::string_view key){
+        const auto& value=v.at(key);
+        if(value.null())return std::string{};
+        require(!value.string().empty(),"Empty acquisition UTC label");
+        return value.string();
+    };
+    CaptureMetadata m{v.at("interface").string(),timestamp("started_at_utc"),
+        timestamp("finished_at_utc"),bounded_int(v.at("window_ms"),30000),
+        bounded_int(v.at("budget_ms"),600000)};
+    require(valid_capture_metadata(m),"Invalid native acquisition metadata");
+    return m;
+}
 static Inspection inspect_admission(const Value& root,bool campaign){
     no_claims(root);
     // A discovery-only inspection is deliberately not a physical campaign
@@ -235,6 +252,12 @@ static Inspection inspect_admission(const Value& root,bool campaign){
         if(campaign)d=&required(root,"discovery");
     }
     no_claims(*d);
+    if(const auto* m=property(root,"acquisition")){
+        require(contains_schema(root,campaign?"camarodiag-j1979-can-network-linux-v1":
+            "camarodiag-j1979-can-discovery-linux-v1"),"Acquisition metadata requires native SocketCAN schema");
+        result.acquisition=parse_acquisition(*m);
+    }
+    if(d!=&root)require(!property(*d,"acquisition"),"Unexpected nested acquisition metadata");
     if(const auto* p=property(*d,"extended"))require(p->boolean()==extended,"Discovery addressing flag differs");
     if(const auto* p=property(*d,"addressing"))require(addressing(*p)==extended,"Discovery addressing differs");
     auto& out=result.discovery;out.extended=extended;
@@ -273,7 +296,11 @@ static Inspection inspect_admission(const Value& root,bool campaign){
         // every field, including request, cancellation, scope, frame order,
         // non-executed services, and eligible responder IDs.
         const auto canonical=json::parse_report(cd::network::report(replay),4u*1024u*1024u);
-        require(equal_value(*d,canonical),"Native discovery differs from canonical raw replay");
+        if(result.acquisition&&d==&root){
+            auto fields=d->object();
+            fields.erase("acquisition");
+            require(equal_value(Value{std::move(fields)},canonical),"Native discovery differs from canonical raw replay");
+        }else require(equal_value(*d,canonical),"Native discovery differs from canonical raw replay");
         out=std::move(replay);
         return result;
     }
@@ -392,6 +419,10 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                 require(*out.duration_ms<*out.budget_ms,"Completed network exceeded declared budget");
         }
     }
+    if(out.admission.acquisition){
+        require(out.budget_includes_discovery&&out.budget_ms&&
+            *out.budget_ms==out.admission.acquisition->budget_ms,"Acquisition budget differs from campaign");
+    }
     if(windows){
         const auto outer_error=optional_text(root,"error");
         require(!out.completed||outer_error.empty(),"Completed J2534 network reports outer error");
@@ -434,6 +465,9 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     inspect_native_discovery(evidence,row.pair):
                     inspect_native_plan(evidence,row.pair,*out.vin);
                 require(row.native_plan->transport=="LINUX_SOCKETCAN_ISOTP","Native network physical transport differs");
+                if(out.admission.acquisition)
+                    require(required(evidence,"interface").string()==out.admission.acquisition->interface,
+                        "Physical campaign interface differs from declared acquisition context");
                 require(row.status!="PASSED"||row.native_plan->completed,"Successful native ECU has incomplete campaign");
                 if(row.status=="PASSED")require(row.error.empty(),"Successful native ECU has error");
                 else require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
@@ -504,8 +538,9 @@ std::string report(const Inspection& r,std::string_view digest){
     out<<"{\"schema\":\"camarodiag-j1979-can-discovery-inspection-linux-v1\",\"consistent\":true,"
         "\"verification_scope\":\"DISCOVERY_ONLY\",\"platform\":"<<json::quote(r.platform)<<",\"profile\":";
     if(r.profile)out<<*r.profile;else out<<"null";
-    out<<",\"protocol_probe_independently_verified\":"<<(r.probe_verified?"true":"false")
-        <<",\"discovery\":"<<discovery
+    out<<",\"protocol_probe_independently_verified\":"<<(r.probe_verified?"true":"false");
+    if(r.acquisition)out<<",\"declared_acquisition\":"<<capture_metadata_json(*r.acquisition);
+    out<<",\"discovery\":"<<discovery
         <<",\"source_sha256\":"<<(digest.empty()?"null":json::quote(digest))
         <<",\"physical_vehicle_verified\":false,\"whole_vehicle_coverage_verified\":false,"
           "\"authenticated\":false,\"automatic_selection_permitted\":false,\"permits_programming\":false}\n";

@@ -9,6 +9,7 @@ struct Inspection {
     std::string platform;
     std::optional<unsigned> profile;
     bool probe_verified{};
+    std::optional<CaptureMetadata> acquisition;
 };
 Inspection inspect_discovery(const json::Value& root);
 std::string report(const Inspection&,std::string_view source_sha256={});

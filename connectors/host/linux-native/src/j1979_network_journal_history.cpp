@@ -28,6 +28,8 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
     require(source.at("schema").string()=="camarodiag-j1979-can-network-linux-v1","Native network report required");
     auto checked=inspect_network(source,std::string(vin));
     require(!checked.discovery_only&&checked.admission.platform=="LINUX_NATIVE","Selected native network required");
+    if(checked.admission.acquisition)
+        require(checked.admission.acquisition->interface==interface,"Declared network interface differs from independent journal scope");
     require(!inputs.discovery.empty()&&inputs.discovery.size()<=4u*1024u*1024u,"Bounded discovery evidence required");
     const auto discovery=json::parse_report(inputs.discovery,4u*1024u*1024u);
     require(detail::compare(discovery,source.at("discovery")),"Network discovery differs from durable discovery");
