@@ -50,4 +50,5 @@ Expires: {2}</value></data>
   <data name="FirstInstallStart" xml:space="preserve"><value>Install first firmware</value></data>
   <data name="FirstInstallDirectory" xml:space="preserve"><value>Select the component directory downloaded from GitHub</value></data>
   <data name="FirstInstallConfirm" xml:space="preserve"><value>Install on the blank board disconnected from the vehicle, in USB-C ROM mode?</value></data>
+  <data name="FirstInstallSuccess" xml:space="preserve"><value>Flash memory verified. Restart the connector and check its operation.</value></data>
 </root>
