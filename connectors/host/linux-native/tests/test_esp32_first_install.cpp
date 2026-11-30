@@ -87,6 +87,29 @@ int main(){
     for(const auto& s:p.segments)package.append(reinterpret_cast<const char*>(s.data.data()),s.data.size());
     const auto parse=[](const std::string& bytes){std::istringstream stream(bytes,std::ios::binary);return Package::read(stream);};
     assert(parse(package).verify(*key,d,150,yes)->consume(150,yes,[&]{return d;},[](const Nonce&){return true;})[3].data==p.segments[3].data);
+    const int pin_length=i2d_PUBKEY(key.get(),nullptr);assert(pin_length>0);
+    std::vector<std::uint8_t> pin_der(static_cast<std::size_t>(pin_length));auto* pin_cursor=pin_der.data();
+    assert(i2d_PUBKEY(key.get(),&pin_cursor)==pin_length);
+    Digest publisher_pin{};unsigned pin_size{};
+    assert(EVP_Digest(pin_der.data(),pin_der.size(),publisher_pin.data(),&pin_size,EVP_sha256(),nullptr)==1&&pin_size==32);
+    assert(parse(package).verify_pinned(*key,publisher_pin,d,150,yes)->consume(150,yes,[&]{return d;},[](const Nonce&){return true;}).size()==4);
+    reject([&]{(void)parse(package).verify_pinned(*key,Digest{},d,150,yes);});
+    struct PreflightLink:QualifiedRomLink{
+        Device d;bool retained,closed{};
+        PreflightLink(Device device,bool live):d(device),retained(live){}
+        Device inspection()override{return d;}
+        bool current()override{return retained;}
+        void write(std::span<const std::uint8_t>,unsigned)override{assert(false);}
+        int read_byte(unsigned)override{assert(false);return -1;}
+        Identity reboot_and_verify(unsigned)override{assert(false);return {};}
+        void close()noexcept override{closed=true;}
+    };
+    PreflightLink wrong_pin(d,true);
+    reject([&]{(void)parse(package).install(wrong_pin,*key,Digest{},[]{return 150;},yes,[](const Nonce&){assert(false);return false;},[]{assert(false);return false;});});
+    assert(wrong_pin.closed);
+    PreflightLink disconnected(d,false);
+    reject([&]{(void)parse(package).install(disconnected,*key,publisher_pin,[]{return 150;},yes,[](const Nonce&){return false;},no);});
+    assert(disconnected.closed);
     for(auto size:{std::size_t(0),std::size_t(251),package.size()-1})
         reject([&]{(void)parse(package.substr(0,size));});
     reject([&]{(void)parse(package+"x");});
