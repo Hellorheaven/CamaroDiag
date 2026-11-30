@@ -9,6 +9,7 @@ network_fixture_writer="${3:-./test-j1979-historical-can-network}"
 legacy_fixture_writer="${4:-./test-j1979-legacy-scan-history}"
 cf1_fixture_writer="${5:-./test-cf1}"
 freeze_fixture_writer="${6:-./test-j1979-historical-freeze}"
+can_history_fixture_writer="${7:-./test-j1979-can-history}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -335,3 +336,42 @@ legacy_freeze_reject --report "$tmp/legacy-freeze.json" --output "$tmp/legacy-fr
 test -L "$tmp/legacy-freeze-link.json"
 cmp "$tmp/legacy-freeze.json" "$tmp/legacy-freeze-original.json"
 echo "Native historical legacy freeze CLI regression checks passed"
+
+# Historical CAN maintenance evidence, entirely offline.
+"$can_history_fixture_writer" --write-cli-fixtures "$tmp/can-maintenance.json" "$tmp/can-baseline.json"
+cp "$tmp/can-maintenance.json" "$tmp/can-maintenance-original.json"
+cp "$tmp/can-baseline.json" "$tmp/can-baseline-original.json"
+"$binary" verify-can-mutation --report "$tmp/can-maintenance.json" --baseline "$tmp/can-baseline.json" --vin 1G1FA1RXXR0123456 --output "$tmp/can-maintenance-proof.json" > "$tmp/can-maintenance-stdout.json"
+cmp "$tmp/can-maintenance-proof.json" "$tmp/can-maintenance-stdout.json"
+grep -q '"baseline_consistent":true' "$tmp/can-maintenance-proof.json"
+grep -q '"permits_automatic_retry":false' "$tmp/can-maintenance-proof.json"
+grep -q '"durable_before_tx_verified":false' "$tmp/can-maintenance-proof.json"
+grep -q '"report_sha256":"[0-9a-f]\{64\}"' "$tmp/can-maintenance-proof.json"
+grep -q '"baseline_sha256":"[0-9a-f]\{64\}"' "$tmp/can-maintenance-proof.json"
+rc=0
+"$binary" verify-can-mutation --report "$tmp/can-maintenance.json" --output "$tmp/can-maintenance-missing-proof.json" > "$tmp/can-maintenance-missing-stdout.json" || rc=$?
+test "$rc" -eq 7
+cmp "$tmp/can-maintenance-missing-proof.json" "$tmp/can-maintenance-missing-stdout.json"
+grep -q '"baseline_required_missing":true' "$tmp/can-maintenance-missing-proof.json"
+can_maintenance_reject(){
+    if "$binary" verify-can-mutation "$@" > "$tmp/can-maintenance-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful historical CAN maintenance verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/can-maintenance-rejected-stdout"
+}
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-baseline.json" --output "$tmp/can-baseline.json"
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-baseline.json" --output "$tmp/can-maintenance.json"
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-baseline.json" --output "$tmp/can-maintenance-proof.json"
+cmp "$tmp/can-maintenance-proof.json" "$tmp/can-maintenance-stdout.json"
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-baseline.json" --vin 2G1FA1E30D7654321 --output "$tmp/can-maintenance-wrong-vin.json"
+test ! -e "$tmp/can-maintenance-wrong-vin.json"
+: > "$tmp/can-empty-baseline.json"
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-empty-baseline.json" --output "$tmp/can-empty-baseline-proof.json"
+test ! -e "$tmp/can-empty-baseline-proof.json"
+ln "$tmp/can-maintenance.json" "$tmp/can-maintenance-alias.json"
+can_maintenance_reject --report "$tmp/can-maintenance.json" --baseline "$tmp/can-maintenance-alias.json" --output "$tmp/can-maintenance-alias-proof.json"
+test ! -e "$tmp/can-maintenance-alias-proof.json"
+cmp "$tmp/can-maintenance.json" "$tmp/can-maintenance-original.json"
+cmp "$tmp/can-baseline.json" "$tmp/can-baseline-original.json"
+echo "Native historical CAN maintenance CLI regression checks passed"
