@@ -78,7 +78,8 @@ internal static class ObdJ1979CanNetwork
         new(Hex(frame.Id),Convert.ToHexString(frame.Data));
     private static Responder? Decode(IsoTpCanFdSession.CanFrame frame,bool extended)
     {
-        if(frame.IsFd||AddressPair(frame.Id,extended) is not {} pair||frame.Data is null)return null;
+        if(frame.IsFd||AddressPair(frame.Id,extended) is not {} pair||
+            frame.Data is null||frame.Data.Length>8)return null;
         var data=frame.Data;
         var evidence=Evidence(frame);
         var invalid=new Responder(Hex((uint)pair.RequestId),Hex(frame.Id),"FAILED","INVALID_PID00_FRAME",
@@ -179,7 +180,11 @@ internal static class ObdJ1979CanNetwork
                 try {frame=await link.ReceiveAsync(remaining,token);}
                 catch(TimeoutException){break;}
                 token.ThrowIfCancellationRequested();requireActive();
-                if(watch.Elapsed>=timeout){ignored++;break;}
+                if(watch.Elapsed>=timeout){
+                    ignored++;
+                    if(count==511)stop="FRAME_LIMIT";
+                    break;
+                }
                 var decoded=Decode(frame,extended);
                 if(decoded is null)ignored++;
                 else {
@@ -189,6 +194,7 @@ internal static class ObdJ1979CanNetwork
                 }
                 if(count==511)stop="FRAME_LIMIT";
             }
+            token.ThrowIfCancellationRequested();requireActive();
         }catch(OperationCanceledException){stop="CANCELLED";}
         catch(Exception e) when(e is IOException or InvalidDataException or InvalidOperationException or ArgumentException){
             stop=e.GetType().Name;
@@ -253,7 +259,12 @@ internal static class ObdJ1979CanNetwork
                     result=ObdJ1979FunctionalScan.Run(session.Exchange,requireActive,left,
                         retainCancelledEvidence:true,expectedVin:expectedVin);
                 }
-                if(!result.Completed)stop=result.StopReason??"INCOMPLETE_CAMPAIGN";
+                // The vendor channel's Dispose can block or observe a
+                // cancellation. Charge that time before accepting a result
+                // or opening any further selected ECU.
+                requireActive();
+                if(watch.Elapsed>=budget)stop="BUDGET_EXHAUSTED";
+                else if(!result.Completed)stop=result.StopReason??"INCOMPLETE_CAMPAIGN";
                 error=stop;
             }catch(OperationCanceledException){stop=error="CANCELLED";}
             catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or

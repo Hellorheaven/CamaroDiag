@@ -28,7 +28,8 @@ internal static class ObdJ1979CanNetworkSelfTests
                 _=>[(byte)(req[0]+0x40),req[1],0,0,0,0]
             };
         }
-        public void Dispose(){}
+        public Action? OnDispose {get;init;}
+        public void Dispose()=>OnDispose?.Invoke();
     }
     private static IsoTpCanFdSession.CanFrame Positive(uint id,byte first=0x80)=>
         new(id,false,[6,0x41,0,first,0,0,0,0xCC]);
@@ -48,6 +49,10 @@ internal static class ObdJ1979CanNetworkSelfTests
         Check(discovery.Responders.Single(x=>x.RxCanId=="7E9").Detail=="CONFLICTING_RESPONSES","conflict retained");
         Check(discovery.Responders.Single(x=>x.RxCanId=="7EA").NegativeResponseCode==0x11,"terminal NRC");
         Check(discovery.IgnoredFrames==1,"unrelated frame ignored");
+        var oversized=new IsoTpCanFdSession.CanFrame(0x7E8,false,new byte[9]);
+        var malformed=Discover(new Link([oversized,Positive(0x7E8)]));
+        Check(malformed.Completed&&malformed.IgnoredFrames==1&&malformed.RawFrames.Count==1&&
+            ObdJ1979CanNetwork.ConsistentDiscovery(malformed),"oversized non-classic frame excluded");
         var ext=new Link([Positive(0x18DAF110),Positive(0x18DAF1F1),Positive(0x7E8)]);
         var d29=Discover(ext,true);
         Check(ext.Sent.Single().Id==0x18DB33F1&&d29.EligibleResponseIds.SequenceEqual(new[]{"18DAF110"}),"29-bit family");
@@ -93,6 +98,19 @@ internal static class ObdJ1979CanNetworkSelfTests
             opened.Add(pair.ResponseId);return new Physical("1FA6P8TH0L5100000","0123");
         },Vin,TimeSpan.FromSeconds(20),()=>{});
         Check(mismatch.StopReason=="VIN_MISMATCH"&&opened.SequenceEqual(new[]{0x7E8}),"mismatch stops later targets");
+        opened.Clear();
+        bool contextWithdrawn=false;
+        var retired=ObdJ1979CanNetwork.Scan(both,[0x7E8,0x7E9],pair=>{
+            opened.Add(pair.ResponseId);
+            return new Physical(Vin,"0123"){OnDispose=()=>contextWithdrawn=true};
+        },Vin,TimeSpan.FromSeconds(20),()=>{
+            if(contextWithdrawn)throw new OperationCanceledException();
+        });
+        Check(!retired.Completed&&retired.StopReason=="CANCELLED"&&opened.SequenceEqual(new[]{0x7E8}),
+            "context retired on close stops network");
+        Check(retired.EcuReports[0].Report is {Completed:false,StopReason:"CANCELLED"} retained&&
+            retained.Steps.Count>1&&retired.EcuReports[1].Report is null,
+            "accepted prefix retained after cancellation on close");
         var args=new[]{"--j1979-network","--adapter-index","0","--protocol","33","--source","7E8","--source","7E9",
             "--confirm-functional-pid00","--confirm-physical-channels","--output","new.json"};
         Check(ObdJ1979CanNetworkCli.Parse(args).Sources.SequenceEqual(new uint[]{0x7E8,0x7E9}),"CLI multiple sources");
