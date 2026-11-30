@@ -127,6 +127,15 @@ object AndroidFirmwareRomProbe {
 /** An explicitly selected native Espressif USB device. Never a vehicle adapter. */
 data class AndroidFirmwareUsbSelection(val device:UsbDevice,val controlId:Int,val dataId:Int)
 
+/** Keyless native USB firmware maintenance; no connection to vehicle protocols. */
+object AndroidFirmwareIntegrityUsb {
+    fun update(manager:UsbManager,selection:AndroidFirmwareUsbSelection,image:ByteArray,sha256:ByteArray,
+        current:()->Boolean,confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}){
+        Esp32FirmwareIntegrity.update(FirmwareUsbCdc.open(manager,selection.device,selection.controlId,
+            selection.dataId,current),image,sha256,confirm,progress)
+    }
+}
+
 /** Connect the CDA channel to real Android USB CDC. The provisioned per-board
  * secret must come from an independent trusted store, not the Firebase token,
  * the signed firmware file or an editable USB descriptor.
