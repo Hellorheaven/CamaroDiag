@@ -192,11 +192,19 @@ int j1979_can_cli(int argc, char **argv) {
     }
     // The historical CLI accepted an optional CSV without a journal path.
     // Give that export an original native journal, not a second acquisition.
-    std::string automatic_journal;
-    if(o.compatibility&&!o.journal){
-        automatic_journal=std::string(o.output)+".scj";o.journal=automatic_journal.c_str();
-        if((o.csv&&automatic_journal==o.csv)||(o.projection&&automatic_journal==o.projection)){
-            fprintf(stderr,"Native J1979: generated journal destination aliases export\n");return 2;
+    std::string automatic_journal,automatic_projection;
+    if(o.compatibility){
+        if(!o.journal){automatic_journal=std::string(o.output)+".scj";o.journal=automatic_journal.c_str();}
+        if(!o.raw_only&&!o.projection){
+            automatic_projection=std::string(o.output)+".values.json";o.projection=automatic_projection.c_str();
+        }
+        const std::array<const char*,4> paths{o.output,o.journal,o.projection,o.csv};
+        for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
+            if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j])){
+                fprintf(stderr,"Native J1979: generated journal or projection destination aliases export\n");return 2;
+            }
+        if(!journal_plan(o).valid()){
+            fprintf(stderr,"Native J1979: invalid original journal scope\n");return 2;
         }
     }
     if (!isatty(STDIN_FILENO)) {
@@ -262,6 +270,7 @@ int j1979_can_cli(int argc, char **argv) {
         // The journal header exists before opening a physical channel.
         // A failure leaves a prefix; never invent a terminal or retry.
         bool complete=false;
+        std::optional<cd::json::Value> completion;
         try{
             if(!opened)throw std::runtime_error("Selected SocketCAN ISO-TP unavailable");
             const cd::socketcampaign::Link physical{j1979_isotp_exchange,journal_clock,j1979_isotp_current,journal_wait,&link};
@@ -274,11 +283,26 @@ int j1979_can_cli(int argc, char **argv) {
             // The terminal binds the exact report only after durable output.
             cd::socketcampaign::finish(*journal,result);
             complete=result.completed;
+            if(o.compatibility){
+                using V=cd::json::Value;
+                const auto report=cd::json::parse_report(result.report);
+                const auto samples=report.at("raw_samples").unsigned_integer()+report.at("missing_samples").unsigned_integer();
+                completion=V{V::Object{{"completed",V{complete}},{"cycles",report.at("completed_cycles")},
+                    {"observations",V{cd::json::Integer{std::to_string(samples)}}},{"stop_reason",report.at("stop_reason")},
+                    {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.journal)}},
+                    {"numeric_projection",V{}},{"export_completed",V{false}}}};
+            }
             if(projection->requested()||csv->requested()){
                 const auto exported=cd::liveexport::publish_recorded(journal_fd.value,o.journal,
                     cd::network::history::LiveEvidenceKind::socket_journal,{},fd,o.output,result.report,
                     {o.tx,o.rx},o.vin,0,*projection,*csv,o.raw_only);
                 complete=complete&&exported.complete;
+                if(completion){
+                    auto fields=completion->object();
+                    fields["numeric_projection"]=o.projection?cd::json::Value{std::string(o.projection)}:cd::json::Value{};
+                    fields["export_completed"]=cd::json::Value{exported.complete};
+                    completion=cd::json::Value{std::move(fields)};
+                }
                 fprintf(stderr,"J1979 live export: %zu samples, source SHA-256 %s, %s\n",
                     exported.samples,exported.source_sha256.c_str(),exported.complete?"complete":"incomplete");
             }
@@ -289,6 +313,12 @@ int j1979_can_cli(int argc, char **argv) {
         }
         if(restored_handlers){sigaction(SIGINT,&old_int,NULL);sigaction(SIGTERM,&old_term,NULL);}
         if(fclose(stream))complete=false;
+        if(completion){
+            auto fields=completion->object();fields["completed"]=cd::json::Value{complete};
+            if(!complete&&fields.at("stop_reason").null())fields["stop_reason"]=cd::json::Value{std::string("NATIVE_EXPORT_INCOMPLETE")};
+            const auto summary=cd::json::serialize(cd::json::Value{std::move(fields)})+"\n";
+            if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)complete=false;
+        }
         return complete?0:2;
     }
     j1979_can_plan plan{};
