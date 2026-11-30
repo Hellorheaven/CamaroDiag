@@ -618,6 +618,16 @@ Value rebuild_historical_live(HistoricalLive h,std::vector<HistoricalLiveRow> no
         }
         (r.sample?samples:admission).push_back(obj(std::move(fields)));
     }
+    // A sealed native raw recording may complete with zero interpreted
+    // channels (for example a valid sensor presence mask of zero). The
+    // historical numeric contract must remain incomplete, while retaining
+    // every original observation and the final identity check.
+    if(h.completed&&!h.raw_only&&std::none_of(samples.begin(),samples.end(),[](const auto& sample){
+        const auto& signals=sample.at("multi_signals");
+        return !sample.at("measurement").null()||(!signals.null()&&!signals.array().empty());
+    })){
+        h.completed=false;h.stop="NO_VERIFIED_MEASUREMENT";
+    }
     // A native mismatch keeps the actual raw VIN but omits its untrusted
     // identity from the summary. Recover the observed value from that row.
     Value observed;
@@ -661,7 +671,7 @@ Value rebuild_historical_live(HistoricalLive h,std::vector<HistoricalLiveRow> no
     document=obj(std::move(body));
     const auto final=inspect_historical_live(document,h.vin);
     require(final.completed==h.completed&&final.final_identity==expected_final,
-        "Historical export differs from native terminal or identity");
+        "Historical export differs from reconstructed terminal or native identity");
     return document;
 }
 }
