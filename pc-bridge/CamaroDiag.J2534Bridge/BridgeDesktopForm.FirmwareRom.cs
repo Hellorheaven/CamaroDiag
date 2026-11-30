@@ -24,10 +24,7 @@ internal sealed partial class BridgeDesktopForm
         var probeRom=Button(DebugText("RomProbe"));
         var package=Button(DebugText("PackageInspect"));
         var status=new Label{AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
-        var updateFirmware=Button(DebugText("UsbUpdateStart"));
-        var cancelUpdate=Button(DebugText("UsbUpdateCancel"));
-        var progress=new ProgressBar{Width=250,Minimum=0,Maximum=100};
-        panel.Controls.AddRange([heading,instructions,port,refresh,isolated,probeRom,package,updateFirmware,cancelUpdate,progress,status]);
+        panel.Controls.AddRange([heading,instructions,port,refresh,isolated,probeRom,package,status]);
         WideRow(fields,panel,440);
         bool running=false,wasAllowed=false;
         CancellationTokenSource? cancellation=null;
@@ -44,8 +41,6 @@ internal sealed partial class BridgeDesktopForm
             panel.Visible=allowed;
             refresh.Enabled=port.Enabled=isolated.Enabled=allowed&&!running&&Idle();
             package.Enabled=allowed&&!running&&Idle();
-            updateFirmware.Enabled=allowed&&!running&&Idle()&&isolated.Checked&&port.SelectedItem is string;
-            cancelUpdate.Enabled=running&&cancellation!=null;
             probeRom.Enabled=allowed&&!running&&Idle()&&isolated.Checked&&port.SelectedItem is string;
         }
         refresh.Click+=(_,_)=>{
@@ -91,87 +86,89 @@ internal sealed partial class BridgeDesktopForm
             finally{running=false;cancellation?.Dispose();cancellation=null;Update();}
         };
 
-        cancelUpdate.Click+=(_,_)=>cancellation?.Cancel();
-        updateFirmware.Click+=async(_,_)=>{
-            if(!Idle()||running||!isolated.Checked||port.SelectedItem is not string selected||
-                DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
-            running=true;progress.Value=0;
-            cancellation=new CancellationTokenSource();var token=cancellation.Token;
+        var timer=new System.Windows.Forms.Timer{Interval=500};
+        timer.Tick+=(_,_)=>Update();timer.Start();
+        Disposed+=(_,_)=>{cancellation?.Cancel();timer.Dispose();};
+        Update();
+        AddFirmwareIntegritySection(fields);
+    }
+    private void AddFirmwareIntegritySection(TableLayoutPanel fields){
+        var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
+        var title=new Label{Text=DebugText("IntegrityTitle"),AutoSize=true};
+        var intro=new Label{Text=DebugText("IntegrityIntro"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
+        var port=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=250};
+        var refresh=Button(DebugText("RomRefresh"));
+        var chooseImage=Button(DebugText("IntegrityImage"));
+        var chooseChecksum=Button(DebugText("IntegrityChecksum"));
+        var isolated=new CheckBox{Text=DebugText("RomIsolated"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
+        var start=Button(DebugText("UsbUpdateStart"));
+        var cancel=Button(DebugText("UsbUpdateCancel"));
+        var progress=new ProgressBar{Width=250,Minimum=0,Maximum=100};
+        var status=new Label{AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
+        panel.Controls.AddRange([title,intro,port,refresh,chooseImage,chooseChecksum,isolated,start,cancel,progress,status]);
+        WideRow(fields,panel,440);
+        string? imagePath=null,checksumPath=null;
+        CancellationTokenSource? cancellation=null;
+        bool running=false;
+        bool Idle()=>!busy&&bridgeTask is not {IsCompleted:false}&&!bridgeListening&&consoleDevice is null&&functionalCancellation is null;
+        void Update(){
+            if(IsDisposed||Disposing)return;
+            bool ready=Idle()&&!running;
+            refresh.Enabled=port.Enabled=chooseImage.Enabled=chooseChecksum.Enabled=isolated.Enabled=ready;
+            start.Enabled=ready&&isolated.Checked&&port.SelectedItem is string&&imagePath!=null&&checksumPath!=null;
+            cancel.Enabled=running&&cancellation!=null;
+        }
+        refresh.Click+=(_,_)=>{
+            if(!Idle()||running)return;
+            try{
+                port.Items.Clear();isolated.Checked=false;
+                port.Items.AddRange(FirmwareUsbSerial.EnumerateNativePorts().Cast<object>().ToArray());
+            }catch(Exception){status.Text=DebugText("RomError");}
             Update();
+        };
+        port.SelectedIndexChanged+=(_,_)=>{isolated.Checked=false;Update();};
+        isolated.CheckedChanged+=(_,_)=>Update();
+        chooseImage.Click+=(_,_)=>{
+            using var dialog=new OpenFileDialog{Filter="Firmware (*.bin)|*.bin",CheckFileExists=true};
+            if(dialog.ShowDialog(this)==DialogResult.OK){imagePath=dialog.FileName;chooseImage.Text=Path.GetFileName(imagePath);}
+            Update();
+        };
+        chooseChecksum.Click+=(_,_)=>{
+            using var dialog=new OpenFileDialog{Filter="SHA-256 (*.sha256)|*.sha256",CheckFileExists=true};
+            if(dialog.ShowDialog(this)==DialogResult.OK){checksumPath=dialog.FileName;chooseChecksum.Text=Path.GetFileName(checksumPath);}
+            Update();
+        };
+        cancel.Click+=(_,_)=>cancellation?.Cancel();
+        start.Click+=async(_,_)=>{
+            if(!Idle()||running||!isolated.Checked||port.SelectedItem is not string selected||
+                imagePath is not string image||checksumPath is not string checksum)return;
+            running=true;progress.Value=0;status.Text="";
+            cancellation=new CancellationTokenSource();var token=cancellation.Token;Update();
+            bool Current()=>!token.IsCancellationRequested&&!bridgeListening&&
+                bridgeTask is not {IsCompleted:false}&&consoleDevice is null&&functionalCancellation is null;
             try{
                 await RunBusyAsync(async()=>{
-                    var session=await DesktopOwnerGoogleAuth.SignInFirmwareAsync();
-                    var store=new WindowsFirmwareTrustStore(session.Uid);
-                    bool Current()=>!token.IsCancellationRequested&&DateTimeOffset.UtcNow<session.Expires&&
-                        DateTimeOffset.UtcNow<functionalAuthorizedUntil&&!bridgeListening&&
-                        bridgeTask is not {IsCompleted:false}&&consoleDevice is null&&functionalCancellation is null;
-                    if(!Current())throw new IOException(DebugText("RomBusy"));
-                    string[] boards=store.Boards();
-                    if(boards.Length==0)throw new IOException(DebugText("UsbUpdateNoTrust"));
-                    string board=SelectFirmwareChoice(DebugText("UsbUpdateBoard"),boards)??throw new OperationCanceledException();
-                    using var trust=store.Load(board);
-                    // A fresh server-side rights check at every approval. The
-                    // USB worker never writes without live local admission.
-                    bool Approve(string label){
-                        if(!Current()||!session.CheckAsync(token).GetAwaiter().GetResult())return false;
-                        bool yes=(bool)Invoke(new Func<bool>(()=>Current()&&MessageBox.Show(this,
-                            DebugText(label),DebugText("UsbUpdateStart"),MessageBoxButtons.YesNo,
-                            MessageBoxIcon.Warning)==DialogResult.Yes));
-                        return yes&&Current()&&session.CheckAsync(token).GetAwaiter().GetResult();
-                    }
-                    string Reconnect(int timeout){
-                        long end=Environment.TickCount64+timeout;
-                        // Observe disappearance of the old native USB port
-                        // before allowing explicit selection and reauthentication.
-                        bool detached=false;
-                        while(Current()&&Environment.TickCount64<end){
-                            var ports=FirmwareUsbSerial.EnumerateNativePorts();
-                            if(!ports.Contains(selected,StringComparer.OrdinalIgnoreCase))detached=true;
-                            if(detached&&ports.Count>0){
-                                string? choice=(string?)Invoke(new Func<string?>(()=>SelectFirmwareChoice(
-                                    DebugText("UsbUpdateReconnect"),ports.ToArray())));
-                                if(choice!=null&&Current()&&Environment.TickCount64<end)return choice;
-                                throw new OperationCanceledException();
-                            }
-                            token.WaitHandle.WaitOne(150);
-                        }
-                        throw new IOException("USB reconnection deadline");
-                    }
-                    var identity=await Task.Run(()=>{
-                        using var operation=WindowsFirmwareUpdateOperation.Open(selected,trust.Credential,trust.Board,
-                            trust.Publisher,trust.Pin,Current,Reconnect);
-                        var challenge=operation.ReadChallenge();
-                        string? path=(string?)Invoke(new Func<string?>(()=>{
-                            if(!Current())return null;
-                            var challengeText=$"board={challenge.BoardHex}\nnonce={challenge.NonceHex}\nversion={challenge.InstalledVersion}\ncapacity={challenge.Capacity}";
-                            using var prompt=new Form{Text=DebugText("UsbUpdateChallenge"),Width=650,Height=240,
-                                StartPosition=FormStartPosition.CenterParent};
-                            var details=new TextBox{Multiline=true,ReadOnly=true,Dock=DockStyle.Fill,Text=challengeText};
-                            var copy=new Button{Text=DebugText("UsbUpdateCopy"),Dock=DockStyle.Bottom};
-                            copy.Click+=(_,_)=>Clipboard.SetText(challengeText);
-                            var choose=new Button{Text=DebugText("UsbUpdatePackage"),Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};
-                            prompt.Controls.Add(details);prompt.Controls.Add(copy);prompt.Controls.Add(choose);
-                            using var timer=new System.Windows.Forms.Timer{Interval=250};
-                            timer.Tick+=(_,_)=>{if(!Current())prompt.Close();};timer.Start();
-                            if(prompt.ShowDialog(this)!=DialogResult.OK||!Current())return null;
-                            using var dialog=new OpenFileDialog{Filter="Signed firmware (*.cdu)|*.cdu",CheckFileExists=true};
-                            return dialog.ShowDialog(this)==DialogResult.OK&&Current()?dialog.FileName:null;
-                        }));
-                        if(path==null||!Current())throw new OperationCanceledException();
-                        return operation.Install(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read),
-                            ()=>Approve("UsbUpdateTransfer"),()=>Approve("UsbUpdateActivate"),(done,total)=>{
+                    try{
+                        await Task.Run(()=>{
+                            var bytes=Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(image),Esp32FirmwareIntegrity.MaxImageBytes);
+                            var expected=Esp32FirmwareIntegrity.Checksum(
+                                System.Text.Encoding.ASCII.GetString(Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(checksum),4096)),
+                                Path.GetFileName(image));
+                            Esp32FirmwareIntegrity.Update(new FirmwareUsbSerial(selected,Current),bytes,expected,Current,(done,total)=>{
                                 if(!Current())throw new OperationCanceledException();
                                 int percent=(int)((long)done*100/Math.Max(total,1));
                                 if(!IsDisposed&&!Disposing)BeginInvoke(new Action(()=>{
                                     if(!IsDisposed&&!Disposing)progress.Value=Math.Clamp(percent,0,100);
                                 }));
                             });
-                    },token);
-                    if(Current()&&!IsDisposed&&!Disposing)
-                        status.Text=string.Format(CultureInfo.CurrentCulture,DebugText("UsbUpdateSuccess"),identity.Version);
+                        },token);
+                        if(!IsDisposed&&!Disposing)status.Text=DebugText("IntegritySuccess");
+                    }catch(Exception){
+                        if(!IsDisposed&&!Disposing)status.Text=DebugText("IntegrityFailed");
+                        throw;
+                    }
                 });
-            }catch(Exception){if(!IsDisposed&&!Disposing)status.Text=DebugText("UsbUpdateFailed");}
-            finally{running=false;cancellation?.Dispose();cancellation=null;Update();}
+            }finally{running=false;cancellation?.Dispose();cancellation=null;isolated.Checked=false;Update();}
         };
         var timer=new System.Windows.Forms.Timer{Interval=500};
         timer.Tick+=(_,_)=>Update();timer.Start();
