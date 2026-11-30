@@ -662,3 +662,31 @@ grep -q '"signals":\[\]' "$tmp/catalogue-width-freeze-projection.json"
 catalogue_inventory_reject project-native-freeze --catalogue "$tmp/catalogue-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-success.cf" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-wrong-vin-freeze.json"
 test ! -e "$tmp/catalogue-wrong-vin-freeze.json"
 echo "Historical multi-frame catalogue coverage regression checks passed"
+
+# Archived selected-source CLI output preserves the original flat schema.
+cp "$tmp/legacy-scan.json" "$tmp/legacy-scan-original.json"
+"$binary" verify-legacy --report "$tmp/legacy-scan.json" --vin 1G1FA1RXXR0123456 --output "$tmp/legacy-scan-proof.json" > "$tmp/legacy-scan-stdout.json"
+cmp "$tmp/legacy-scan-proof.json" "$tmp/legacy-scan-stdout.json"
+grep -q '"schema":"camarodiag-j1979-legacy-inspection-v1"' "$tmp/legacy-scan-proof.json"
+grep -q '"verified":true' "$tmp/legacy-scan-proof.json"
+grep -q '"vin_match":"MATCH"' "$tmp/legacy-scan-proof.json"
+grep -q '"link_checksum_verified":true' "$tmp/legacy-scan-proof.json"
+grep -q '"physical_vehicle_verified":false' "$tmp/legacy-scan-proof.json"
+grep -q '"source_sha256":"[0-9a-f]\{64\}"' "$tmp/legacy-scan-proof.json"
+legacy_scan_reject(){
+    if "$binary" verify-legacy "$@" > "$tmp/legacy-scan-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful historical legacy verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/legacy-scan-rejected-stdout"
+}
+legacy_scan_reject --report "$tmp/legacy-scan.json" --output "$tmp/legacy-scan-proof.json"
+legacy_scan_reject --report "$tmp/legacy-scan.json" --output "$tmp/legacy-scan.json"
+legacy_scan_reject --report "$tmp/legacy-scan.json" --vin 2G1FA1E30D7654321 --output "$tmp/legacy-scan-wrong-vin.json"
+test ! -e "$tmp/legacy-scan-wrong-vin.json"
+sed 's/"number":50.0/"number":51.0/' "$tmp/legacy-scan.json" > "$tmp/legacy-scan-forged.json"
+legacy_scan_reject --report "$tmp/legacy-scan-forged.json" --output "$tmp/legacy-scan-forged-proof.json"
+test ! -e "$tmp/legacy-scan-forged-proof.json"
+cmp "$tmp/legacy-scan-proof.json" "$tmp/legacy-scan-stdout.json"
+cmp "$tmp/legacy-scan.json" "$tmp/legacy-scan-original.json"
+echo "Historical selected-source legacy CLI regression checks passed"
