@@ -51,4 +51,9 @@ Result publish_recorded(int capture_fd,const char* capture_path,
     int report_fd,const char* report_path,std::string_view expected_report,
     cd::network::Pair pair,std::string_view vin,unsigned elm_profile,Destination& projection,Destination& csv,
     bool raw_only=false);
+// Publish a compatibility application report only from the same sealed
+// SocketCAN journal and original durable native report. No second I/O.
+Result publish_historical_socket(int capture_fd,const char* capture_path,
+    int report_fd,const char* report_path,std::string_view expected_report,
+    cd::network::Pair pair,std::string_view vin,Destination& historical);
 }
