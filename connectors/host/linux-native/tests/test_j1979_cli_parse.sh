@@ -527,3 +527,33 @@ printf 'changed' >> "$tmp/catalogue-reference.txt"
 catalogue_inventory_reject inspect-catalogue --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --output "$tmp/catalogue-pin-error.json"
 test ! -e "$tmp/catalogue-pin-error.json"
 echo "Historical catalogue inventory CLI regression checks passed"
+
+# Archived v1 live and local catalogue projection compatibility.
+printf '%s' 'synthetic PID catalogue reference' > "$tmp/catalogue-reference.txt"
+"$historical_live_fixture_writer" --write-catalogue-cli-fixture "$tmp/catalogue-raw-live.json"
+cp "$tmp/catalogue-raw-live.json" "$tmp/catalogue-raw-live-original.json"
+"$binary" project-live --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-v1-projection.json"
+grep -q '"schema":"camarodiag-j1979-catalogue-projection-v1"' "$tmp/catalogue-v1-projection.json"
+grep -q '"numerator":"2000"' "$tmp/catalogue-v1-projection.json"
+grep -q '"source_replay_verified":true' "$tmp/catalogue-v1-projection.json"
+grep -q '"NO_DOCUMENTED_DEFINITION":2' "$tmp/catalogue-v1-projection.json"
+{
+    printf '\n '
+    cat "$tmp/catalogue-v1-projection.json"
+    printf '\n'
+} > "$tmp/catalogue-v1-reformatted.json"
+"$binary" verify-projection --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --projection "$tmp/catalogue-v1-reformatted.json" > "$tmp/catalogue-v1-proof.json"
+grep -q '"independent_source_replay_performed":true' "$tmp/catalogue-v1-proof.json"
+grep -q '"verified":true' "$tmp/catalogue-v1-proof.json"
+grep -q '"physical_vehicle_verified":false' "$tmp/catalogue-v1-proof.json"
+sed 's/^{/{"final_identity_verified":true,"source_application_replay_verified":true,/;s/"source_replay_verified":true/"source_replay_verified":false/;s/camarodiag-j1979-catalogue-projection-v1/camarodiag-j1979-catalogue-local-projection-v1/' "$tmp/catalogue-v1-projection.json" > "$tmp/catalogue-v1-local.json"
+"$binary" verify-local-projection --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --projection "$tmp/catalogue-v1-local.json" > "$tmp/catalogue-v1-local-proof.json"
+grep -q '"projection_schema":"camarodiag-j1979-catalogue-local-projection-v1"' "$tmp/catalogue-v1-local-proof.json"
+for mutation in 's/"numerator":"2000"/"numerator":"0"/' 's/"physical_vehicle_verified":false/"physical_vehicle_verified":true/' 's/"final_identity_verified":true/"final_identity_verified":false/' 's/"rx":2024/"rx":2025/' 's/"PROJECTED":2/"PROJECTED":3/' 's/"source_replay_verified":false/"source_replay_verified":true/'; do
+    sed "$mutation" "$tmp/catalogue-v1-local.json" > "$tmp/catalogue-v1-forged.json"
+    catalogue_inventory_reject verify-local-projection --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --projection "$tmp/catalogue-v1-forged.json"
+done
+catalogue_inventory_reject verify-projection --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --projection "$tmp/catalogue-v1-local.json"
+catalogue_inventory_reject project-live --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-v1-projection.json"
+cmp "$tmp/catalogue-raw-live.json" "$tmp/catalogue-raw-live-original.json"
+echo "Historical catalogue projection CLI regression checks passed"
