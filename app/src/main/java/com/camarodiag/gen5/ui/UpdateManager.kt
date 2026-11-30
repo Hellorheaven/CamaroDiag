@@ -243,6 +243,7 @@ fun FirmwareUpdateCard(
     connectionStatus: String?,
     isBusy: Boolean,
     ownerTestsAllowed: Boolean,
+    accountUid: String?,
     onRefreshDevices: () -> Unit,
     onInspectDevice: (String) -> Unit
 ) {
@@ -257,6 +258,17 @@ fun FirmwareUpdateCard(
     var benchMessage by remember(ownerTestsAllowed) { mutableStateOf<String?>(null) }
     val benchScope = rememberCoroutineScope()
     val benchContext = LocalContext.current
+    val liveOwnerAllowed by rememberUpdatedState(ownerTestsAllowed)
+    val liveAccountUid by rememberUpdatedState(accountUid)
+    var benchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    LaunchedEffect(accountUid, ownerTestsAllowed) {
+        benchJob?.cancel()
+        benchJob = null
+        benchImage = null
+        benchMessage = null
+    }
+    suspend fun authorizeBench(owner: String?): Boolean = owner != null && liveOwnerAllowed &&
+        currentDebugOwnerUid() == owner && liveAccountUid == owner && liveOwnerAllowed
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,12 +317,16 @@ fun FirmwareUpdateCard(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !benchChecking && !benchDownloading && !isBusy,
                 onClick = {
-                    benchScope.launch {
+                    val owner = accountUid
+                    benchJob = benchScope.launch {
                         benchChecking = true
                         benchImage = null
                         benchMessage = null
                         try {
-                            benchImage = CamaroDiagFirmwareBenchDownloads.latestBenchImage()
+                            check(authorizeBench(owner))
+                            val candidate = CamaroDiagFirmwareBenchDownloads.latestBenchImage()
+                            check(authorizeBench(owner))
+                            benchImage = candidate
                             benchMessage = if (benchImage == null)
                                 benchContext.getString(R.string.firmware_update_bench_missing)
                             else benchContext.getString(
@@ -319,7 +335,8 @@ fun FirmwareUpdateCard(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
-                            benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
+                            if (liveAccountUid == owner && liveOwnerAllowed)
+                                benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
                         } finally {
                             benchChecking = false
                         }
@@ -333,14 +350,21 @@ fun FirmwareUpdateCard(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !benchChecking && !benchDownloading && !isBusy,
                     onClick = {
-                        benchScope.launch {
+                        val owner = accountUid
+                        benchJob = benchScope.launch {
                             benchDownloading = true
                             try {
-                                CamaroDiagFirmwareBenchDownloads.stageBenchImage(benchContext, image)
+                                check(authorizeBench(owner))
+                                val file = CamaroDiagFirmwareBenchDownloads.stageBenchImage(benchContext, image)
+                                if (!authorizeBench(owner)) {
+                                    file.delete()
+                                    error("Bench access revoked")
+                                }
                                 benchMessage = benchContext.getString(R.string.firmware_update_bench_verified)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) {
+                                if (liveAccountUid == owner && liveOwnerAllowed)
                                 benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
                             } finally {
                                 benchDownloading = false
