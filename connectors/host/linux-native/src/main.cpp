@@ -1775,11 +1775,17 @@ struct LegacyLiveOptions{
 };
 static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
     o.compatibility=std::string_view(argv[1])=="record-legacy-live";
+    o.plan.selected_inventory_only=o.compatibility;
+    bool selected_flag=false;
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
         if(flag=="--quiet"){
             if(o.quiet)return false;
             o.quiet=true;continue;
+        }
+        if(flag=="--selected-inventory-only"){
+            if(selected_flag)return false;
+            selected_flag=true;o.plan.selected_inventory_only=true;continue;
         }
         if(flag=="--raw-only"){
             if(o.plan.raw_only)return false;
@@ -3554,6 +3560,8 @@ static void usage(FILE *stream) {
         "    record-live and record-legacy-live write historical JSON to --output and raw native evidence to OUTPUT.native.json.\n"
         "    Explicit --historical-output FILE instead leaves --output as native JSON. Compatibility --csv keeps historical columns.\n"
         "    --j1979-live supports --historical-output FILE with an explicit --journal.\n"
+        "    record-live and record-legacy-live stop the inventory once the selected PID scope is verified.\n"
+        "    Native live commands accept --selected-inventory-only; inventory_complete remains false for partial pages.\n"
         "    Unconfirmed final VIN prevents attributed historical numeric export. Original capture is retained. Interactive approval remains required.\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
