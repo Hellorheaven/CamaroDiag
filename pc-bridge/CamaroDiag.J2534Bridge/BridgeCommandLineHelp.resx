@@ -14,6 +14,10 @@ Usage:
   CamaroDiag.J2534Bridge.exe --probe-drivers
   CamaroDiag.J2534Bridge.exe --inspect-connector-package FILE.cdu|FILE.cdfi
     Local inspection only; no flash authorization.
+  CamaroDiag.J2534Bridge.exe --first-install-connector-firmware COM5 COMPONENT_DIRECTORY --isolated
+    Owner first flash: ESP32-S3 ROM, four binaries and .sha256 files, actual MD5 flash readback.
+  CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 firmware.bin firmware.bin.sha256 --isolated
+    USB-C update without key or owner account; SHA-256 flash readback.
   CamaroDiag.J2534Bridge.exe --probe-connector-rom COM5 --isolated
     Owner sign-in required. Isolate the ESP32-S3 and manually enter ROM mode. Read-only; no flash.
   CamaroDiag.J2534Bridge.exe --j1979-legacy --adapter-index 0 --variant 2 --source 10 --confirm-legacy-profile --output legacy-vpw.json
