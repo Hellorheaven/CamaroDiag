@@ -6168,6 +6168,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // A physical standard OBD read is not proof of every GM
                     // module or of programming, actuation or DTC reset.
                 }
+                // "Run all" includes the complete applicable read-only J1979 recipe,
+                // not only the four generic OBD checks. No mutation or manual DoIP
+                // target may be inferred from the current connection.
+                if (protocol == null && connected && current() &&
+                    obdManager.isStandardObdReadAvailable()) {
+                    val beforeRecipe = _functionalTestState.value.rawObdExchanges
+                    _functionalTestState.update { state ->
+                        state.copy(checks = state.checks + FunctionalTestPlanner.j1979Checks())
+                    }
+                    try {
+                        val report = if (obdManager.isJ2534StandardObdAvailable())
+                            obdManager.fullJ2534StandardObdScan()
+                        else withRecordedObd { it.fullReadOnlyScan(null) }
+                        if (current()) {
+                            _functionalTestState.update { state ->
+                                FunctionalTestPlanner.j1979Results(state, report).copy(
+                                    rawObdExchanges = beforeRecipe + report.rawLog
+                                )
+                            }
+                            val legacy = report.negotiatedElmProtocol
+                            if (legacy != null && legacy in 1..5 &&
+                                obdManager.isObdCommandChannelAvailable &&
+                                obdManager.legacyMutationProtocol == legacy && current()) {
+                                val discovery = obdManager.discoverElmLegacySources(legacy, ::current)
+                                if (current()) _functionalTestState.update { state ->
+                                    FunctionalTestPlanner.withLegacyDiscovery(state, discovery)
+                                }
+                            }
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        mark("protocol:transport", FunctionalTestOutcome.FAILED,
+                            "Read-only protocol campaign failed; no write attempted.",
+                            "Campagne protocole en lecture seule échouée ; aucune écriture tentée.")
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
