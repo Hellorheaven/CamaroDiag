@@ -1515,4 +1515,20 @@
     <string name="debug_install_verifying_bytes">Verifying archive: %1$d KiB read</string>
     <string name="debug_install_extracting_bytes">Extracting APK: %1$d KiB written</string>
     <string name="debug_install_cancel">Cancel preparation</string>
+    <string name="firmware_update_usb_title">ESP32-S3 USB-C firmware update</string>
+    <string name="firmware_update_usb_intro">Use an isolated, already provisioned connector only. Obtain a signed package for the live USB challenge; the transfer and activation require separate confirmation. Physical tests are not yet qualified.</string>
+    <string name="firmware_update_usb_no_trust">Independent publisher trust and board credentials are not provisioned. Writing is unavailable.</string>
+    <string name="firmware_update_usb_start">Open authenticated USB session</string>
+    <string name="firmware_update_usb_challenge">Board %1$s · installed version %2$d · capacity %3$d bytes</string>
+    <string name="firmware_update_usb_copy">Copy challenge for offline signing</string>
+    <string name="firmware_update_usb_package">Select signed update package</string>
+    <string name="firmware_update_usb_progress">Transferred %1$d / %2$d bytes</string>
+    <string name="firmware_update_usb_transfer">The package signature and live connector identity are checked. Confirm transfer to the inactive partition.</string>
+    <string name="firmware_update_usb_transfer_yes">Confirm firmware transfer</string>
+    <string name="firmware_update_usb_activate">The image is staged. Confirm activation, then restart the isolated connector.</string>
+    <string name="firmware_update_usb_activate_yes">Confirm activation</string>
+    <string name="firmware_update_usb_reconnect">Physically disconnect and reconnect the isolated connector, select its USB device and grant permission. Verify the authenticated new identity within 60 seconds.</string>
+    <string name="firmware_update_usb_verify">Verify restarted connector</string>
+    <string name="firmware_update_usb_success">Authenticated firmware version %1$d confirmed after restart.</string>
+    <string name="firmware_update_usb_failed">Update failed or admission was lost. Do not retry with an old package; inspect the connector before starting a new session.</string>
 </resources>
