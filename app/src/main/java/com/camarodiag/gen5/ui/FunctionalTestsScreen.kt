@@ -342,7 +342,9 @@ fun FunctionalTestsScreen(
                     onRunProtocol(selected, doIp.takeIf { selected == FunctionalProtocol.DOIP })
                     if (selected == FunctionalProtocol.DOIP) physical = false
                 }, enabled = !state.running && selected.implemented &&
-                    (selected != FunctionalProtocol.DOIP || doIp.valid),
+                    (if (selected == FunctionalProtocol.DOIP) doIp.valid else
+                        standardReadAvailable && (selected.expectedLegacyElmProtocol == null ||
+                            selected.expectedLegacyElmProtocol == liveProtocol)),
                     modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.functional_protocol_run))
                 }
@@ -462,13 +464,6 @@ fun FunctionalTestsScreen(
                 state.evapResult?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (state.clearCampaign) Text(stringResource(R.string.functional_clear_run))
                 state.clearResult?.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                state.context?.let { evidence ->
-                    Text(stringResource(R.string.vehicle_vin) + ": " +
-                        evidence.selectedVin.ifBlank { stringResource(R.string.obd_not_available) },
-                        style = MaterialTheme.typography.bodySmall)
-                    Text(evidence.adapterName + " • " + evidence.transport,
-                        style = MaterialTheme.typography.bodySmall)
-                }
                 state.nativeMaintenanceEvidence?.let { native ->
                     if(native.recoveryRequired) Text(stringResource(R.string.j1979_native_maintenance_recovery))
                     else if(native.verified) Text(stringResource(R.string.j1979_native_maintenance_journal_checked))
@@ -492,6 +487,27 @@ fun FunctionalTestsScreen(
         if (state.checks.isNotEmpty()) item(key = "functional-results") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.functional_results_heading), style = MaterialTheme.typography.titleLarge)
+                state.context?.let { evidence ->
+                    val unavailable = stringResource(R.string.obd_not_available)
+                    Text(stringResource(R.string.vehicle_vin) + ": " + evidence.selectedVin.ifBlank { unavailable },
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.functional_results_observed_vin, evidence.observedVin ?: unavailable),
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(evidence.adapterName + " • " + evidence.transport, style = MaterialTheme.typography.bodySmall)
+                    if (evidence.selectedVin != vehicle.vin || evidence.connectionGeneration != connectionGeneration) {
+                        Text(stringResource(R.string.functional_results_previous_context),
+                            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (state.running) {
+                    OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.functional_tests_stop))
+                    }
+                } else if (state.canExport) {
+                    OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.functional_tests_export))
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(selected = resultFilter == null, onClick = { resultFilter = null },
                         label = { Text(stringResource(R.string.functional_results_all)) })
