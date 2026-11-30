@@ -1,4 +1,5 @@
 #include "j1979_live_export.hpp"
+#include "j1979_live_history.hpp"
 #include "j1979_native_live_inspection.hpp"
 #include "j1979_socket_campaign.hpp"
 #include "j1979_elm_can_campaign.hpp"
@@ -229,4 +230,24 @@ Result publish_recorded(int capture_fd,const char* capture_path,
     check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
     return {evidence.projection.complete,evidence.source_sha256,evidence.projection.report.at("samples").array().size()};
 }
+Result publish_historical_socket(int capture_fd,const char* capture_path,
+    int report_fd,const char* report_path,std::string_view expected_report,
+    cd::network::Pair pair,std::string_view vin,Destination& historical){
+    require(historical.requested(),"Historical report destination required");
+    require(!same(private_file(capture_fd,capture_path),private_file(report_fd,report_path)),
+        "Journal and native report must be independent files");
+    historical.check_empty();
+    const auto captured=read_source(capture_fd,capture_path);
+    const auto reconstructed=cd::network::history::historical_socket_live(
+        {reinterpret_cast<const std::uint8_t*>(captured.data()),captured.size()},pair,vin);
+    require(reconstructed.at("source_report_sha256").string()==cd::socketcampaign::sha256(expected_report),
+        "Historical replay does not match the durable native report");
+    const auto text=cd::json::serialize(reconstructed,limit-1)+"\n";
+    check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
+    historical.check_empty();historical.persist(text);
+    check_source(capture_fd,capture_path,captured);check_source(report_fd,report_path,expected_report);
+    return {reconstructed.at("completed").boolean(),reconstructed.at("source_capture_sha256").string(),
+        reconstructed.at("observations").array().size()};
+}
+
 }
