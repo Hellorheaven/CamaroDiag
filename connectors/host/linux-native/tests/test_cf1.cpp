@@ -56,7 +56,7 @@ static void prepare_plan(void) {
     plan[39] = 1; plan[40] = 0x0c;
     append(1, plan, sizeof(plan));
 }
-static void make_capture(void) {
+static void make_capture(bool changed_trigger=false,bool wrong_final=false) {
     const uint8_t vin_req[] = {9, 2};
     uint8_t vin_response[20] = {0x49, 2, 1};
     const uint8_t support_req[] = {2, 0, 0};
@@ -71,7 +71,9 @@ static void make_capture(void) {
     append_observation(1, 1, support_req, 3, support_response, sizeof(support_response));
     append_observation(1, 1, trigger_req, 3, trigger_response, sizeof(trigger_response));
     append_observation(1, 1, measurement_req, 3, measurement_response, sizeof(measurement_response));
-    append_observation(1, 1, trigger_req, 3, trigger_response, sizeof(trigger_response));
+    const uint8_t changed_response[] = {0x42,2,0,0x03,0x02};
+    append_observation(1, 1, trigger_req, 3, changed_trigger?changed_response:trigger_response, sizeof(trigger_response));
+    if(wrong_final)vin_response[19]='2';
     append_observation(1, 1, vin_req, 2, vin_response, sizeof(vin_response));
 }
 static void allowed(const uint8_t *bytes, size_t length) {
@@ -293,7 +295,25 @@ static int write_cli_fixture(const char* capture_path,const char* report_path){
     return write(capture_path,data,position)&&write(report_path,json.data(),json.size())?0:2;
 }
 
+static int write_catalogue_fixture(std::string_view variant,const char* path){
+    if(variant!="success"&&variant!="changed-trigger"&&variant!="wrong-final")return 2;
+    const bool changed=variant=="changed-trigger",wrong=variant=="wrong-final";
+    make_capture(changed,wrong);
+    uint8_t terminal[20]{};
+    terminal[0]=wrong?7:0;terminal[1]=1;terminal[2]=wrong?0:changed?3:7;
+    put32(terminal+4,6);put32(terminal+8,100);terminal[12]=changed?4:2;
+    append(3,terminal,sizeof(terminal));
+    const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
+    if(!decoded.at("capture_integrity_verified").boolean())return 2;
+    FILE* file=fopen(path,"wbx");
+    if(!file)return 2;
+    const bool ok=fwrite(data,1,position,file)==position;
+    const bool closed=fclose(file)==0;
+    return ok&&closed?0:2;
+}
 int main(int argc,char** argv) {
+    if(argc==4&&std::string_view(argv[1])=="--write-catalogue-cli-fixture")
+        return write_catalogue_fixture(argv[2],argv[3]);
     if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures")
         return write_cli_fixture(argv[2],argv[3]);
     if(argc!=1)return 2;
