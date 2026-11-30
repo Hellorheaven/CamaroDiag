@@ -24,6 +24,16 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertFalse(rom.contains("Esp32FirstInstallRom.install"))
     }
 
+    @Test fun packageInspectionIsOwnerOnlyAndNeverStartsAFlash() {
+        val review = File("src/main/java/com/camarodiag/gen5/ui/FirmwarePackageInspectionCard.kt").readText()
+        assertTrue(navigation.contains("if (ownerTestsAllowed) item { FirmwarePackageInspectionCard() }"))
+        assertTrue(review.contains("CDFI1MAN"))
+        assertTrue(review.contains("CDU1-MAN"))
+        assertTrue(review.contains("firmware_package_not_authorized"))
+        assertFalse(review.contains(".install("))
+        assertFalse(review.contains("UsbManager"))
+    }
+
     @Test fun firmwareFlashRemainsDisabledUntilDeviceProtocolSupportsIt() {
         val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
             .substringBefore("@Composable\nfun AboutUpdateCard()")
