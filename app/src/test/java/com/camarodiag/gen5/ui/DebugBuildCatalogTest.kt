@@ -78,6 +78,32 @@ class DebugBuildCatalogTest {
             DebugBuildPlatform.ANDROID, currentPr, now))
     }
 
+    @Test fun historyIncludesOlderCompatibleBuildsAndDeduplicatesAcrossPages() {
+        val old = artifact(DebugBuildPlatform.ANDROID, id = 1, createdAt = "2026-11-20T10:00:00Z")
+        val newest = artifact(DebugBuildPlatform.ANDROID, id = 3, createdAt = "2026-11-21T11:00:00Z")
+        val invalid = artifact(DebugBuildPlatform.ANDROID, id = 4, expired = true)
+        val windows = artifact(DebugBuildPlatform.WINDOWS, id = 5)
+        assertEquals(listOf(newest, old), DebugBuildCatalog.compatibleHistory(
+            listOf(old, invalid, newest, windows, old, newest),
+            DebugBuildPlatform.ANDROID, currentPr, now))
+    }
+
+    @Test fun historyIsBoundedAndNewestSelectionRemainsConsistent() {
+        val items = (1L..45L).map { artifact(DebugBuildPlatform.ANDROID, id = it) }
+        val history = DebugBuildCatalog.compatibleHistory(items, DebugBuildPlatform.ANDROID, currentPr, now)
+        assertEquals(30, history.size)
+        assertEquals((45L downTo 16L).toList(), history.map { it.id })
+        assertEquals(history.first(), DebugBuildCatalog.choose(items,
+            DebugBuildPlatform.ANDROID, currentPr, now))
+    }
+
+    @Test fun partialScanIsNotAnAuthoritativeEmptyCatalogue() {
+        val partial = DebugBuildListing(scanned = 1000, scanComplete = false)
+        assertEquals(false, partial.scanComplete)
+        assertEquals(emptyList<DebugBuildArtifact>(), partial.androidHistory)
+        assertEquals(true, DebugBuildListing().scanComplete)
+    }
+
     @Test fun generatedLinksStayOnPinnedGithubRepoAndNumericIds() {
         val result = artifact(DebugBuildPlatform.ANDROID, id = 345L)
         assertEquals(
