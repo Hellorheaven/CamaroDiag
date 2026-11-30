@@ -34,9 +34,9 @@ std::string result(){
         "\"physical_vehicle_verified\":false,\"authenticated\":false,\"whole_vehicle_coverage_verified\":false,"
         "\"permits_programming\":false,\"duration_ms\":6}";
 }
-std::string can_lines(const Data& p){
-    const auto line=[](const Data& data){
-        std::string out="7E8";for(auto b:data)out+=" "+hex(Data{b});return out;
+std::string can_lines(const Data& p,std::string_view header="7E8"){
+    const auto line=[header](const Data& data){
+        std::string out(header);for(auto b:data)out+=" "+hex(Data{b});return out;
     };
     if(p.size()<=7){Data sf{static_cast<std::uint8_t>(p.size())};sf.insert(sf.end(),p.begin(),p.end());return line(sf);}
     Data ff{static_cast<std::uint8_t>(0x10|(p.size()>>8)),static_cast<std::uint8_t>(p.size())};
@@ -60,17 +60,20 @@ const std::vector<Data> responses=[](){
     Data id{0x49,2,1};id.insert(id.end(),vin.begin(),vin.end());
     return std::vector<Data>{id,unhex("42000048000000"),unhex("4202000123"),unhex("42050064"),unhex("4202000123"),id};
 }();
-std::string can_report(std::string_view transport){
+std::string can_report(std::string_view transport,bool extended=false,bool split_header=false){
     std::ostringstream o;
     o<<common("camarodiag-functional-j1979-freeze-v1",transport)
-        <<"\"tx_can_id\":\"7E0\",\"rx_can_id\":\"7E8\",\"physical_channel_confirmed_by_operator\":true,";
+        <<"\"tx_can_id\":"<<quote(extended?"18DA10F1":"7E0")
+        <<",\"rx_can_id\":"<<quote(extended?"18DAF110":"7E8")<<",\"physical_channel_confirmed_by_operator\":true,";
     if(transport=="LINUX_SOCKETCAN_ISOTP")o<<"\"interface\":\"vcan0\",";
-    else if(transport=="WINDOWS_J2534_ISOTP")o<<"\"adapter\":\"driver\",\"profile\":33,";
+    else if(transport=="WINDOWS_J2534_ISOTP")o<<"\"adapter\":\"driver\",\"profile\":"<<(extended?34:33)<<',';
     else{
-        o<<"\"adapter\":\"ELM\",\"profile\":6,\"observed_protocol\":6,\"raw_protocol_response\":\"6>\",\"adapter_exchanges\":[";
+        const auto profile=extended?7:6;
+        o<<"\"adapter\":\"ELM\",\"profile\":"<<profile<<",\"observed_protocol\":"<<profile
+            <<",\"raw_protocol_response\":"<<quote(std::to_string(profile)+">")<<",\"adapter_exchanges\":[";
         for(std::size_t i=0;i<commands.size();++i){
             if(i)o<<',';
-            o<<"{\"step\":"<<i<<",\"request_hex\":"<<quote(commands[i])<<",\"raw_response\":"<<quote(can_lines(responses[i]))<<'}';
+            o<<"{\"step\":"<<i<<",\"request_hex\":"<<quote(commands[i])<<",\"raw_response\":"<<quote(can_lines(responses[i],extended?(split_header?"18 DA F1 10":"18DAF110"):"7E8"))<<'}';
         }
         o<<"],";
     }
@@ -167,6 +170,10 @@ int main(int argc,char** argv){
         std::ofstream out(argv[2],std::ios::binary);
         out<<legacy_report(false);out.close();return out?0:2;
     }
+    if(argc==3&&std::string_view(argv[1])=="--write-can-cli-fixture"){
+        std::ofstream out(argv[2],std::ios::binary);
+        out<<can_report("ANDROID_ELM_ISOTP",true,true);out.close();return out?0:2;
+    }
     if(argc!=1)return 2;
     namespace net=cd::network::history;
     namespace old=cd::legacy::history;
@@ -184,6 +191,43 @@ int main(int argc,char** argv){
         if(std::string_view(transport)=="ANDROID_ELM_ISOTP"){
             rejects(replace(raw,"7E8 10 14","7E9 10 14"),inspect_can);
             rejects(replace(raw,"\"observed_protocol\":6","\"observed_protocol\":8"),inspect_can);
+        }
+    }
+
+    for(auto transport:{"LINUX_SOCKETCAN_ISOTP","WINDOWS_J2534_ISOTP","ANDROID_ELM_ISOTP"}){
+        const auto raw=can_report(transport,true);
+        const auto checked=inspect_can(cd::json::parse_report(raw));
+        assert(checked.all_frames_stable&&checked.pair.tx==0x18DA10F1&&checked.pair.rx==0x18DAF110);
+        const auto proof=cd::json::parse_report(net::historical_can_freeze_report(checked,std::string(64,'a')));
+        assert(!proof.at("timing_independently_verified").boolean()&&!proof.at("permits_programming").boolean());
+        assert(proof.at("expected_vin_independently_supplied").boolean());
+        rejects(replace(raw,"18DA10F1","18da10f1"),inspect_can);
+        rejects(replace(raw,"\"transport_problem\":null","\"transport_problem\":\"\""),inspect_can);
+        rejects(replace(raw,"\"number\":60.0","\"number\":true"),inspect_can);
+        assert(inspect_can(cd::json::parse_report(replace(raw,"\"number\":60.0","\"number\":60"))).all_frames_stable);
+        rejects(replace(raw,"\"permits_programming\":false","\"permits_programming\":true"),inspect_can);
+        rejects(replace(raw,"\"duration_ms\":6","\"duration_ms\":-1"),inspect_can);
+        const auto partial=replace(replace(raw,"\"transport_problem\":null","\"transport_problem\":\"TRANSPORT_ERROR\""),
+            "\"execution_completed\":true","\"execution_completed\":false");
+        const auto interrupted=inspect_can(cd::json::parse_report(partial));
+        assert(!interrupted.execution_completed&&interrupted.result.completed);
+        if(std::string_view(transport)=="WINDOWS_J2534_ISOTP")
+            rejects(replace(raw,"\"profile\":34","\"profile\":33"),inspect_can);
+        if(std::string_view(transport)=="ANDROID_ELM_ISOTP"){
+            assert(inspect_can(cd::json::parse_report(can_report(transport,true,true))).all_frames_stable);
+            for(auto probe:{"A7>","7\\r8>","OK>",""}){
+                rejects(replace(raw,"\"raw_protocol_response\":\"7>\"",
+                    "\"raw_protocol_response\":"+quote(probe)),inspect_can);
+            }
+            const auto v=can_lines(responses.front(),"18DAF110");
+            for(const std::string damaged:{"18DAF110 10 14 49 02 01 31 47 31>",
+                "18DAF110 01 42\r18DAF110 01 42>",
+                "18DAF110 10 14 49 02 01 31 47 31\r18DAF110 22 46 41 31 45 33 30 44>"}){
+                rejects(replace(raw,quote(v),quote(damaged)),inspect_can);
+            }
+            rejects(replace(raw,"\"step\":1","\"step\":0"),inspect_can);
+            rejects(replace(raw,quote(can_lines(responses[1],"18DAF110")),
+                quote(can_lines(unhex("42000000000000"),"18DAF110"))),inspect_can);
         }
     }
     const auto inspect_legacy=[](const cd::json::Value& v){return old::inspect_historical_freeze(v,std::string(vin));};
