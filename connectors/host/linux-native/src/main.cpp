@@ -1854,15 +1854,12 @@ static int legacy_live_cli(int argc,char** argv){
     fputs("Legacy live: functional reads only, selected checksum-verified response source, stationary vehicle. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
-    struct File{int fd;~File(){if(fd>=0)close(fd);}};
-    File capture{open(o.capture,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(capture.fd<0)return error("Capture destination unavailable");
-    File output{open(o.output,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(output.fd<0)return error("Report destination unavailable");
-    std::unique_ptr<cd::liveexport::Destination> csv;
-    try{csv=std::make_unique<cd::liveexport::Destination>(o.csv);}
-    catch(const std::exception& e){return error(e.what());}
-    if(!sync_parent(o.capture)||!sync_parent(o.output))return error("Legacy output reservation not durable");
+    std::unique_ptr<cd::liveexport::Destination> capture,output,csv;
+    try{
+        capture=std::make_unique<cd::liveexport::Destination>(o.capture);
+        output=std::make_unique<cd::liveexport::Destination>(o.output);
+        csv=std::make_unique<cd::liveexport::Destination>(o.csv);
+    }catch(const std::exception& e){return error(e.what());}
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -1896,7 +1893,8 @@ static int legacy_live_cli(int argc,char** argv){
         journal.finish();
         const auto raw=cd::legacy::encode_live_capture({o.protocol,o.source,o.plan,result.trace});
         if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy journal differs from capture");
-        if(!write_owned_file(capture.fd,raw.data(),raw.size()))return error("Live capture persistence failed");
+        const std::string_view raw_view(reinterpret_cast<const char*>(raw.data()),raw.size());
+        capture->persist(raw_view);
         input original{},again{};
         if(!load_regular(o.capture,cd::legacy::live_max_capture,&original)||original.length!=raw.size()||
            memcmp(original.bytes.get(),raw.data(),raw.size())||
@@ -1905,17 +1903,33 @@ static int legacy_live_cli(int argc,char** argv){
         const auto replay=cd::legacy::inspect_live_capture({original.bytes.get(),original.length},o.protocol,o.source,o.plan.vin);
         const auto report=cd::legacy::live_report(replay);
         if(report!=cd::legacy::live_report(result))return error("Live result differs from independent raw replay");
-        if(!write_owned_file(output.fd,report.data(),report.size()))return error("Live report persistence failed");
+        output->persist(report);
         if(csv->requested()){
             const auto table=replay.plan.raw_only?cd::legacy::raw_live_csv(replay):cd::legacy::live_csv(replay);
             input before{},after{};
             if(!load_regular(o.capture,cd::legacy::live_max_capture,&before)||!same_input(&original,&before))
                 return error("Legacy capture changed before CSV export");
+            output->check_preserved(report);capture->check_preserved(raw_view);
             csv->persist(table);
+            output->check_preserved(report);capture->check_preserved(raw_view);
             if(!load_regular(o.capture,cd::legacy::live_max_capture,&after)||!same_input(&original,&after))
                 return error("Legacy capture changed after CSV export");
         }
-        return replay.completed&&replay.identity_rechecked?0:2;
+        const bool completed=replay.completed&&replay.identity_rechecked;
+        if(o.compatibility){
+            using V=cd::json::Value;
+            const auto num=[](std::size_t n){return V{cd::json::Integer{std::to_string(n)}};};
+            const auto summary=cd::json::serialize(V{V::Object{
+                {"completed",V{completed}},{"cycles",num(replay.completed_cycles)},
+                {"observations",num(replay.samples.size())},
+                {"stop_reason",replay.error.empty()?V{}:V{replay.error}},
+                {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.capture)}},
+                {"journal",V{journal_path}},{"csv",o.csv?V{std::string(o.csv)}:V{}}
+            }})+"\n";
+            if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)
+                return error("Legacy live report persisted but summary stdout failed");
+        }
+        return completed?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 static int legacy_live_replay(const char* protocol,const char* source,const char* vin,
@@ -3472,7 +3486,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "  camarodiag-native record-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval 1 --budget 180 --output live.json --confirm-physical-channel [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "  camarodiag-native record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --pid 0C --output live.json --confirm-dedicated-adapter --confirm-functional-scope [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
-        "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified. Interactive approval remains required.\n"
+        "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified.\n"
+        "    record-live numeric mode also writes .values.json unless --projection-output is set. Interactive approval remains required.\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
         "    SocketCAN exports require --journal. Raw evidence is never overwritten.\n"
