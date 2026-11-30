@@ -91,9 +91,10 @@ Row read_row(const V& row,bool evap){
     if(!evap)r.stage=row.at("stage").string();
     r.command=field(row,"request_hex").string();
     require(!bytes(r.command,2,true).empty(),"Empty historical request");
-    const auto* response=alias(row,"response_hex");
-    if(response&&!response->null())r.response=bytes(response->string(),4095,false);
+    const auto& response=field(row,"response_hex");
+    if(!response.null())r.response=bytes(response.string(),4095,false);
     r.error=nullable(row.find("error"),256);
+    if(const auto* e=row.find("error");e&&!e->null())require(!r.error.empty(),"Empty historical exchange error");
     return r;
 }
 bool reply(const Row& row,Data expected){return row.response&&*row.response==expected;}
@@ -243,9 +244,12 @@ Inspection inspect(std::string_view raw,std::string_view baseline,std::string_vi
         require(declared.scope==doc.scope&&declared.platform==doc.platform,"CAN baseline scope differs");
         compare(*declared.body);result.baseline_origin="SEPARATE_FILE";
     }else{
-        const auto* clear=root.find("clearBaseline");const auto* generic=root.find("baseline");
+        const auto* clear=alias(root,"clear_baseline");const auto* generic=root.find("baseline");
         require(!clear||!generic,"Ambiguous embedded baseline");
         if(const auto* embedded=clear?clear:generic;embedded&&!embedded->null()){
+            for(auto key:{"physical_vehicle_verified","monitor_completion_verified","whole_vehicle_coverage_verified",
+                "evidence_authenticated","permits_automatic_retry"})if(const auto* v=alias(*embedded,key))
+                require(!v->boolean(),"Unsupported embedded baseline verification claim");
             for(auto key:{"request_can_id","tx_can_id"})if(const auto* v=alias(*embedded,key))require(identifier(*v)==doc.scope.tx,"Embedded baseline TX differs");
             for(auto key:{"response_can_id","rx_can_id"})if(const auto* v=alias(*embedded,key))require(identifier(*v)==doc.scope.rx,"Embedded baseline RX differs");
             if(const auto* v=alias(*embedded,"expected_vin"))require(v->string()==doc.scope.vin,"Embedded baseline VIN differs");
