@@ -3,6 +3,7 @@
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
 #include <functional>
+#include <istream>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -78,4 +79,60 @@ inline Identity update(AuthenticatedUsb& usb,EVP_PKEY& publisher,std::span<const
     require(equal(fresh.board,m.board)&&fresh.version==m.version&&equal(fresh.running_digest,digest),"Post-reboot identity mismatch");
     return fresh;
 }
+
+// Signed update container. No USB I/O during parsing and no trust key in the file.
+class UpdatePackage {
+    Manifest manifest_;
+    std::vector<std::uint8_t> image_,signature_;
+    UpdatePackage(Manifest m,std::vector<std::uint8_t> image,std::vector<std::uint8_t> signature):
+        manifest_(m),image_(std::move(image)),signature_(std::move(signature)){}
+    static std::vector<std::uint8_t> exact(std::istream& input,std::size_t size){
+        require(size>0&&size<=max_image_bytes,"Firmware package bounds");
+        std::vector<std::uint8_t> data(size);
+        require(bool(input.read(reinterpret_cast<char*>(data.data()),static_cast<std::streamsize>(size))),
+            "Truncated firmware package");
+        return data;
+    }
+public:
+    static UpdatePackage read(std::istream& input){
+        const auto canonical=exact(input,96);
+        require(std::memcmp(canonical.data(),"CDU1-MAN",8)==0,"Not a connector update package");
+        const auto m=wire::manifest(canonical.data()+8);
+        require(m.version>0&&m.version<=0x7fffffffu&&m.image_bytes>0&&m.image_bytes<=max_image_bytes&&
+            nonzero(m.board)&&nonzero(m.nonce)&&nonzero(m.digest),"Invalid firmware manifest");
+        const auto length=exact(input,2);
+        const auto size=wire::read16(length.data());
+        require(size>=256&&size<=512,"Invalid publisher signature length");
+        auto signature=exact(input,size);
+        auto image=exact(input,m.image_bytes);
+        require(input.peek()==std::char_traits<char>::eof()&&input.eof()&&!input.bad(),"Trailing or unreadable package bytes");
+        Digest digest{};unsigned n{};
+        require(EVP_Digest(image.data(),image.size(),digest.data(),&n,EVP_sha256(),nullptr)==1&&
+            n==digest.size()&&equal(digest,m.digest),"Firmware image digest mismatch");
+        const auto expected=wire::signing_bytes(m);
+        require(CRYPTO_memcmp(canonical.data(),expected.data(),expected.size())==0,"Noncanonical firmware package");
+        return UpdatePackage(m,std::move(image),std::move(signature));
+    }
+    void verify(EVP_PKEY& publisher,const HostAdmission& admission)const{
+        const auto bits=EVP_PKEY_bits(&publisher);
+        require(EVP_PKEY_base_id(&publisher)==EVP_PKEY_RSA&&bits>=2048&&bits<=4096&&
+            signature_.size()==static_cast<std::size_t>((bits+7)/8),"Invalid publisher key");
+        const auto& id=admission.identity;
+        require(equal(id.board,manifest_.board)&&equal(admission.nonce,manifest_.nonce)&&id.version>0&&
+            id.version<manifest_.version&&nonzero(id.running_digest)&&id.recovery_available&&
+            id.inactive_capacity>=manifest_.image_bytes,"Firmware package does not match authenticated connector");
+        const auto canonical=wire::signing_bytes(manifest_);
+        std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
+        EVP_PKEY_CTX* k=nullptr;
+        require(ctx&&EVP_DigestVerifyInit(ctx.get(),&k,EVP_sha256(),nullptr,&publisher)==1&&k&&
+            EVP_PKEY_CTX_set_rsa_padding(k,RSA_PKCS1_PADDING)==1&&
+            EVP_DigestVerify(ctx.get(),signature_.data(),signature_.size(),canonical.data(),canonical.size())==1,
+            "Invalid firmware publisher signature");
+    }
+    Identity install(AuthenticatedUsb& usb,EVP_PKEY& publisher,const std::function<bool()>& confirm,
+        const std::function<void(std::uint32_t,std::uint32_t)>& progress={})const{
+        return update(usb,publisher,image_,manifest_,signature_,confirm,progress);
+    }
+};
+
 }
