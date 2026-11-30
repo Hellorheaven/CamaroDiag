@@ -373,6 +373,35 @@ int main(int argc,char** argv){
         std::ofstream out(argv[3],std::ios::binary);out<<capture;out.close();return out?0:2;
     }
     if(argc!=1)return 2;
+    // Local failures contain an approved plan and a negative terminal
+    // declaration, not fabricated measurements or verified capture claims.
+    for(const bool legacy:{false,true})for(const bool raw:{false,true}){
+        using namespace cd::network::history;
+        HistoricalLive failure{};failure.vin=vin;failure.pair={0x7e0,0x7e8};failure.raw_only=raw;
+        failure.cycles=2;failure.interval=100;failure.budget=1000;failure.pids={5,12};
+        if(legacy){failure.protocol=cd::legacy::Protocol::vpw;failure.source=0x10;}
+        for(const auto stop:{"TRANSPORT_UNAVAILABLE","CANCELLED","ADAPTER_CONFIGURATION_FAILED"}){
+            failure.stop=stop;
+            const auto report=historical_live_startup_failure(failure,legacy?"/dev/ttyUSB0":"can0");
+            assert(!report.at("completed").boolean()&&report.at("stop_reason").string()==stop);
+            assert(report.at("observations").array().empty()&&report.at("admission").array().empty());
+            assert(!report.at("native_capture_replayed").boolean()&&report.at("source_capture_sha256").null());
+            assert(report.at("source_report_sha256").null()&&report.at("summary").array().size()==2);
+            assert(report.at("summary").array()[0].at("attempted").unsigned_integer()==0);
+            assert(report.at("summary").array()[0].at("mean").null());
+            assert(report.at("cancelled").boolean()==(std::string_view(stop)=="CANCELLED"));
+            const auto proof=inspect_historical_live(report,std::string(vin));
+            assert(!proof.completed&&!proof.final_identity);
+            if(legacy)assert(!proof.channel.at("link_checksum_verified").boolean());
+            const auto csv=historical_live_csv(report,std::string(vin));
+            assert(std::count(csv.begin(),csv.end(),'\n')==1&&csv.ends_with("\r\n"));
+            auto fields=report.object();
+            fields["native_capture_replayed"]=Value{true};
+            rejects_value(Value{fields});
+            fields=report.object();fields["source_capture_sha256"]=Value{std::string(64,'a')};
+            rejects_value(Value{fields});
+        }
+    }
     catalogue_projection();
     historical_catalogue_exact_projection();
     const auto trim=channel_report(true),trim_missing=channel_report(true,false),coolant=channel_report(false);
