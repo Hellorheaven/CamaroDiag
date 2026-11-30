@@ -1771,8 +1771,10 @@ struct LegacyLiveOptions{
     cd::legacy::LivePlan plan;
     const char* port{},*capture{},*output{},*csv{};
     bool protocol_set{},source_set{},baud_set{},budget_set{},approved{},cycles_set{},interval_set{},quiet{};
+    bool compatibility{},dedicated{},functional{};
 };
 static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
+    o.compatibility=std::string_view(argv[1])=="record-legacy-live";
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
         if(flag=="--quiet"){
@@ -1783,7 +1785,13 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
             if(o.plan.raw_only)return false;
             o.plan.raw_only=true;continue;
         }
+        if(o.compatibility&&(flag=="--confirm-dedicated-adapter"||flag=="--confirm-functional-scope")){
+            auto& seen=flag=="--confirm-dedicated-adapter"?o.dedicated:o.functional;
+            if(seen)return false;
+            seen=true;continue;
+        }
         if(flag=="--confirm-physical-channel"){
+            if(o.compatibility)return false;
             if(o.approved)return false;
             o.approved=true;continue;
         }
@@ -1799,7 +1807,7 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
             if(o.source_set||strlen(value)!=2||!hex_uint32(value,&n)||!cd::legacy::valid_source(n))return false;
             o.source=n;o.source_set=true;
         }else if(flag=="--baud"){
-            if(o.baud_set||!decimal_uint32(value,&o.baud))return false;
+            if(o.baud_set||!decimal_uint32(value,&o.baud)||!cd::liveoptions::serial_baud(o.baud))return false;
             o.baud_set=true;
         }else if(flag=="--budget-ms"||flag=="--budget"){
             uint32_t n=0;
@@ -1828,13 +1836,20 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
             *slot=value;
         }
     }
-    return o.approved&&o.protocol_set&&o.source_set&&o.port&&o.capture&&o.output&&
-        strcmp(o.capture,o.output)&&(!o.csv||(strcmp(o.csv,o.capture)&&strcmp(o.csv,o.output)))&&
+    return (o.compatibility?(o.dedicated&&o.functional):o.approved)&&o.protocol_set&&o.source_set&&o.port&&
+        (o.capture||o.compatibility)&&o.output&&
+        (!o.capture||strcmp(o.capture,o.output))&&
+        (!o.csv||(strcmp(o.csv,o.output)&&(!o.capture||strcmp(o.csv,o.capture))))&&
         cd::legacy::valid_protocol(o.protocol)&&o.plan.valid();
 }
 static int legacy_live_cli(int argc,char** argv){
     LegacyLiveOptions o;
     if(!parse_legacy_live(argc,argv,o))return error("Explicit selected legacy ECU, VIN, PIDs, capture and report required");
+    std::string automatic_capture;
+    if(!o.capture){automatic_capture=std::string(o.output)+".llr";o.capture=automatic_capture.c_str();}
+    const auto journal_path=std::string(o.capture)+".lj";
+    if(journal_path==o.output||(o.csv&&(std::string_view(o.csv)==o.capture||journal_path==o.csv)))
+        return error("Legacy capture, journal and export destinations must differ");
     if(!isatty(STDIN_FILENO))return error("Interactive confirmation required");
     fputs("Legacy live: functional reads only, selected checksum-verified response source, stationary vehicle. Type yes: ",stderr);
     char answer[16]{};
@@ -1862,7 +1877,6 @@ static int legacy_live_cli(int argc,char** argv){
     try{
         if(!signals.term)return error("Cancellation handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
-        const auto journal_path=std::string(o.capture)+".lj";
         cd::legacy::CaptureJournal journal(journal_path.c_str(),cd::legacy::LiveCapture{o.protocol,o.source,o.plan,{}});
         cd::legacy::LiveResult result;
         {
@@ -3456,6 +3470,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
+        "  camarodiag-native record-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval 1 --budget 180 --output live.json --confirm-physical-channel [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
+        "  camarodiag-native record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --pid 0C --output live.json --confirm-dedicated-adapter --confirm-functional-scope [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
+        "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified. Interactive approval remains required.\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
         "    SocketCAN exports require --journal. Raw evidence is never overwritten.\n"
@@ -4681,6 +4698,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--export-j1979-catalogue-csv"))return catalogue_projection_cli(argc,argv,false,true);
     if (argc>=3 && !strcmp(argv[1],"--verify-j1979-catalogue-csv"))return catalogue_projection_cli(argc,argv,true,true);
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-live"))return legacy_live_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"record-legacy-live"))return legacy_live_cli(argc,argv);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-live"))return legacy_live_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-live"))return legacy_live_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-freeze"))return legacy_freeze_cli(argc,argv);
@@ -4741,6 +4759,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-discover"))return network_cli(argc,argv,NetworkMode::discover);
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-network"))return network_cli(argc,argv,NetworkMode::scan);
     if (argc>=3 && !strcmp(argv[1],"--j1979-network"))return network_cli(argc,argv,NetworkMode::common);
+    if(argc>=2&&!strcmp(argv[1],"record-live"))return j1979_can_cli(argc,argv);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-can") ||
                       !strcmp(argv[1], "--j1979-live")))
         return j1979_can_cli(argc, argv);
