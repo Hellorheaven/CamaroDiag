@@ -83,6 +83,21 @@ struct Context {
 
 std::optional<unsigned> dependency(unsigned pid);
 bool trim_pid(unsigned pid);
+// A partial inventory is sufficient for a selected recording only after
+// every requested PID is advertised and its configuration page is known.
+// The predicate must describe this ECU alone, never the union of responders.
+template<class Advertised>
+bool selected_inventory_ready(Bytes pids,bool raw_only,unsigned last_base,Advertised advertised){
+    if(pids.empty()||last_base>224||last_base%32)return false;
+    for(unsigned pid:pids){
+        if(!advertised(pid))return false;
+        if(!raw_only){
+            if(const auto dep=dependency(pid))
+                if(last_base<(*dep/32u)*32u)return false;
+        }
+    }
+    return true;
+}
 std::optional<Bytes> payload(const Observation& observation);
 Context derive_context(std::span<const Observation> observations);
 std::optional<ScalingRecord> scale(const Observation& observation, const ScalingContext& context);
