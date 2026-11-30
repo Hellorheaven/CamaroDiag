@@ -75,24 +75,29 @@ object ConnectorFirmwareUpdateTest {
         fun parse(data:ByteArray)=ConnectorFirmwarePackage.read(data.inputStream())
         val publisher=pair.public as RSAPublicKey
         val admission=Link().admission()
+        val publisherPin=MessageDigest.getInstance("SHA-256").digest(publisher.encoded)
         val transactionLink=Link()
         val transaction=ConnectorFirmwareTransaction(transactionLink){true}
         check(transaction.challenge().nonceHex.startsWith("02")&&transactionLink.commands==0)
-        check(transaction.install(parse(packageBytes),publisher,{true},{true}).version==2)
+        check(transaction.install(parse(packageBytes),publisher,publisherPin,{true},{true}).version==2)
         check(transaction.status()==ConnectorFirmwareTransaction.State.COMPLETE&&transactionLink.closed)
+        val wrongPin=Link()
+        val wrongPinTx=ConnectorFirmwareTransaction(wrongPin){true}
+        rejected{wrongPinTx.install(parse(packageBytes),publisher,ByteArray(32),{error("Unexpected approval")},{true})}
+        check(wrongPin.closed&&wrongPin.commands==0)
         val declined=Link()
         val declineTx=ConnectorFirmwareTransaction(declined){true}
-        rejected{declineTx.install(parse(packageBytes),publisher,{false},{error("No activation expected")})}
+        rejected{declineTx.install(parse(packageBytes),publisher,publisherPin,{false},{error("No activation expected")})}
         check(declined.commands==0&&declined.closed&&declineTx.status()==ConnectorFirmwareTransaction.State.CLOSED)
         val revoked=Link()
         var allowed=true
         val revokeTx=ConnectorFirmwareTransaction(revoked){allowed}
-        rejected{revokeTx.install(parse(packageBytes),publisher,{allowed=false;true},{true})}
+        rejected{revokeTx.install(parse(packageBytes),publisher,publisherPin,{allowed=false;true},{true})}
         check(revoked.commands==0&&revoked.closed)
         val during=Link()
         allowed=true
         val duringTx=ConnectorFirmwareTransaction(during){allowed}
-        rejected{duringTx.install(parse(packageBytes),publisher,{true},{true},{_,_->allowed=false})}
+        rejected{duringTx.install(parse(packageBytes),publisher,publisherPin,{true},{true},{_,_->allowed=false})}
         check(during.commands==2&&!during.activated&&during.closed)
         val details=parse(packageBytes).details()
         check(details.version==2&&details.size==image.size&&details.boardHex.startsWith("08")&&details.imageSha256.length==64)
