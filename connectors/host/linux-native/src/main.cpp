@@ -4388,7 +4388,7 @@ static int verify_legacy_compat_cli(int argc,char** argv,bool freeze=false,bool 
             cd::network::history::inspect_historical_can_freeze(root,vin),original.digest):
             freeze?cd::legacy::history::historical_freeze_report(
             cd::legacy::history::inspect_historical_freeze(root,vin),original.digest):
-            cd::legacy::history::historical_scan_report(cd::legacy::history::inspect_historical_scan(root,vin),original.digest);
+            cd::legacy::history::archived_scan_report(cd::legacy::history::inspect_historical_scan(root,vin),original.digest);
         if(!load_regular(path,maximum,&again)||!same_input(&original,&again))return error("Legacy report changed");
         // A consistent incomplete freeze campaign is useful negative evidence,
         // not a successful Mode 02 result. Preserve the Python CLI contract.
