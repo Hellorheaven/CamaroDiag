@@ -1514,4 +1514,8 @@
     <string name="can_capture_no_matching_frames">Aucune trame ne correspond aux filtres.</string>
     <string name="cal_map_invalid_cells">Cellules invalides : %1$d. Corrigez les valeurs avant d’appliquer les modifications.</string>
     <string name="cal_map_first_invalid">Corriger la première cellule invalide</string>
+    <string name="debug_install_preparing">Préparation de l’installation…</string>
+    <string name="debug_install_verifying_bytes">Vérification de l’archive : %1$d Kio lus</string>
+    <string name="debug_install_extracting_bytes">Extraction de l’APK : %1$d Kio écrits</string>
+    <string name="debug_install_cancel">Annuler la préparation</string>
 </resources>
