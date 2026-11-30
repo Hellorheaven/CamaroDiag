@@ -53,20 +53,20 @@ class AuthenticatedSession {
     }
 public:
     AuthenticatedSession(std::unique_ptr<esp32_rom_probe::UsbRomLink> link,const auth::Key& key,
-        const fw::Board& board,std::function<bool()> current):link_(std::move(link)),current_(std::move(current)){
+        const fw::Board& board,std::function<bool()> current,unsigned timeout=10000):link_(std::move(link)),current_(std::move(current)){
         auth::Key session{};
         try{
             check();
             auth::HostHandshake handshake(crypto_,key,board);
             auth::Hello hello{};auth::Challenge challenge{};auth::Proof proof{},ready{};
             require(handshake.hello(hello),"Cannot create firmware USB challenge");
-            const auto end=deadline(10000);link_->write(hello,remaining(end));
+            const auto end=deadline(timeout);link_->write(hello,remaining(end));
             read(challenge,end);require(handshake.proof(challenge,proof),"Connector authentication failed");
             link_->write(proof,remaining(end));read(ready,end);
             require(handshake.accept(ready)&&handshake.export_session(session,observed_.identity,observed_.nonce),
                 "Connector authentication confirmation failed");
             channel_=std::make_unique<auth::Channel>(crypto_,session,auth::Direction::host);
-            auth::clear(session);check();
+            auth::clear(session);(void)remaining(end);
         }catch(...){auth::clear(session);close();throw;}
     }
     AuthenticatedSession(const AuthenticatedSession&)=delete;
@@ -109,8 +109,8 @@ class AuthenticatedSerial final:public fw::host::AuthenticatedUsb {
     std::function<std::string(unsigned)> reconnect_;
     std::unique_ptr<AuthenticatedSession> session_;
     bool closed_{},reboot_attempted_{};
-    std::unique_ptr<AuthenticatedSession> connect(const std::string& path){
-        return std::make_unique<AuthenticatedSession>(std::make_unique<Serial>(path,current_),key_,board_,current_);
+    std::unique_ptr<AuthenticatedSession> connect(const std::string& path,unsigned timeout=10000){
+        return std::make_unique<AuthenticatedSession>(std::make_unique<Serial>(path,current_),key_,board_,current_,timeout);
     }
 public:
     AuthenticatedSerial(const std::string& path,const auth::Key& key,const fw::Board& board,
@@ -138,7 +138,9 @@ public:
         try{
             const auto path=reconnect_(timeout);
             require(current_()&&std::chrono::steady_clock::now()<end,"Firmware reconnection deadline");
-            session_=connect(path);
+            const auto remaining=std::chrono::duration_cast<std::chrono::milliseconds>(end-std::chrono::steady_clock::now()).count();
+            require(remaining>0,"Firmware reconnection deadline");
+            session_=connect(path,static_cast<unsigned>(std::min<std::int64_t>(remaining,10000)));
             const auto after=session_->admission();
             require(std::chrono::steady_clock::now()<end&&!fw::equal(before.nonce,after.nonce),
                 "Fresh authenticated USB session not proved");
