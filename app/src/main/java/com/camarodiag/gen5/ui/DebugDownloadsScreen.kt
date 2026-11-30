@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -82,12 +85,19 @@ internal fun DebugDownloadsScreen() {
     var installError by remember { mutableStateOf<String?>(null) }
     var listing by remember { mutableStateOf(DebugBuildListing()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var installJob by remember { mutableStateOf<Job?>(null) }
+    val installProgress = remember { MutableStateFlow<DebugArchiveVerifier.Progress?>(null) }
+    val progress by installProgress.collectAsState()
+    var installing by remember { mutableStateOf(false) }
 
     // Do not retain a previous account's catalogue or pending download.
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { updated ->
             val next = session.withAccount(updated.currentUser?.uid)
             if (next != session) {
+                installJob?.cancel()
+                installProgress.value = null
+                installing = false
                 session = next
                 listing = DebugBuildListing()
                 error = null
@@ -98,7 +108,7 @@ internal fun DebugDownloadsScreen() {
             }
         }
         auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
+        onDispose { installJob?.cancel(); auth.removeAuthStateListener(listener) }
     }
 
     fun stillCurrent(captured: DebugOwnerSession, verifiedUid: String?): Boolean =
@@ -167,7 +177,9 @@ internal fun DebugDownloadsScreen() {
         if (uri != null && request != null) {
             val (captured, artifact) = request
             opening = true
-            scope.launch {
+            installing = true
+            installProgress.value = null
+            installJob = scope.launch {
                 var staged: java.io.File? = null
                 var launched = false
                 try {
@@ -175,7 +187,7 @@ internal fun DebugDownloadsScreen() {
                         runCatching { java.time.Instant.parse(artifact.expiresAt).isAfter(java.time.Instant.now()) }
                             .getOrDefault(false)
                     check(stillCurrent(captured, currentDebugOwnerUid()) && validArtifact())
-                    val apk = DebugApkInstaller.stage(context, uri, artifact)
+                    val apk = DebugApkInstaller.stage(context, uri, artifact) { installProgress.value = it }
                     staged = apk
                     check(stillCurrent(captured, currentDebugOwnerUid()) && validArtifact())
                     DebugApkInstaller.launch(context, apk) {
@@ -188,7 +200,12 @@ internal fun DebugDownloadsScreen() {
                     if (session == captured) installError = context.getString(R.string.debug_builds_install_failed)
                 } finally {
                     if (!launched) staged?.delete()
-                    if (session == captured) opening = false
+                    if (session == captured) {
+                        opening = false
+                        installing = false
+                        installProgress.value = null
+                        installJob = null
+                    }
                 }
             }
         }
@@ -232,6 +249,17 @@ internal fun DebugDownloadsScreen() {
             Text(stringResource(R.string.debug_builds_refresh))
         }
         if (loading) CircularProgressIndicator()
+        if (installing) {
+            CircularProgressIndicator()
+            val current = progress
+            Text(if (current == null) stringResource(R.string.debug_install_preparing)
+                else stringResource(if (current.phase == DebugArchiveVerifier.Phase.ARCHIVE)
+                    R.string.debug_install_verifying_bytes else R.string.debug_install_extracting_bytes,
+                    current.bytes / 1024L), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = { installJob?.cancel() }, enabled = installJob?.isActive == true) {
+                Text(stringResource(R.string.debug_install_cancel))
+            }
+        }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         installError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!loading && error == null) {
