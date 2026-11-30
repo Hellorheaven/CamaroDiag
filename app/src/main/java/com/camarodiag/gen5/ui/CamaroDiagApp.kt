@@ -865,7 +865,10 @@ fun CamaroDiagApp(
                     if (ownerTestsAllowed) item { FirmwarePackageInspectionCard() }
                     if (ownerTestsAllowed) item {
                         FirmwareRomInspectionCard(
-                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy,
+                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                !calibrationWorkspace.isJ2534BridgeConnected,
+                            accountUid = accountUid,
+                            connectionGeneration = connectionGeneration,
                             onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
                         )
                     }
