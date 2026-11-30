@@ -31,19 +31,17 @@ internal object DebugApkInstaller {
         val archive = context.packageManager.getPackageArchiveInfo(
             apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES
         ) ?: error("Invalid APK")
-        check(archive.packageName == DEBUG_PACKAGE) { "Wrong Debug application ID" }
-        check(archive.longVersionCode > 0) { "Invalid Debug version" }
-        check(archive.applicationInfo?.flags?.and(ApplicationInfo.FLAG_DEBUGGABLE) != null &&
-            archive.applicationInfo?.flags?.and(ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            "APK is not debuggable"
-        }
-        val signers = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet()
-        check(!signers.isNullOrEmpty()) { "No APK signer" }
-        installedDebug(context)?.let { installed ->
-            val previous = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet()
-            check(!previous.isNullOrEmpty() && previous == signers) { "Incompatible Debug signature" }
-            check(archive.longVersionCode >= installed.longVersionCode) { "Debug downgrade refused" }
-        }
+        val signers = archive.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        val installed = installedDebug(context)
+        val previous = installed?.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        check(DebugInstallPolicy.accepts(
+            packageName = archive.packageName,
+            debuggable = (archive.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            version = archive.longVersionCode,
+            signers = signers,
+            installedVersion = installed?.longVersionCode,
+            installedSigners = previous
+        )) { "Incompatible Debug APK, version or signer" }
     }
 
     suspend fun stage(context: Context, uri: Uri, artifact: DebugBuildArtifact): File =
@@ -82,4 +80,16 @@ internal object DebugApkInstaller {
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+/** Pure policy: a first install trusts the previously verified official archive;
+ * an update additionally requires the exact existing signing certificate set. */
+internal object DebugInstallPolicy {
+    fun accepts(packageName: String?, debuggable: Boolean, version: Long, signers: Set<String>,
+                installedVersion: Long?, installedSigners: Set<String>): Boolean =
+        packageName == DebugApkInstaller.DEBUG_PACKAGE && debuggable && version > 0 &&
+            signers.isNotEmpty() &&
+            (if (installedVersion == null) installedSigners.isEmpty()
+             else installedVersion > 0 && version >= installedVersion &&
+                 installedSigners.isNotEmpty() && signers == installedSigners)
 }
