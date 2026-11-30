@@ -29,7 +29,7 @@ internal static class Esp32FirstInstallRom
         }
         output.Add(0xc0);return output.ToArray();
     }
-    private sealed class Protocol(IQualifiedRomLink link,Action check){
+    private sealed class Protocol(Esp32S3RomProbe.IUsbRomLink link,Action check){
         private readonly Esp32S3RomProbe.Decoder decoder=new();
         internal byte[] Command(byte op,byte[] data,int expected,int timeoutMs,uint checksum=0,bool skipSync=false){
             check();link.Write(Encode(op,data,checksum),1000);
@@ -96,6 +96,38 @@ internal static class Esp32FirstInstallRom
         }
         Gap(size);
         return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+    internal sealed record IntegrityImage(Esp32FirstInstallPolicy.Segment Segment,byte[] ExpectedSha256);
+    // Keyless ROM install: source checksum, hardware readback, no automatic boot.
+    internal static void InstallIntegrity(Esp32S3RomProbe.IUsbRomLink link,int measuredCapacity,
+        IReadOnlyList<IntegrityImage> images,Func<bool> current,Func<bool> confirm,Action<int,int>? progress=null){
+        using(link){
+            Require(current()&&images.Count==4,"Owner admission or image set unavailable");
+            var segments=images.Select(image=>{
+                Require(image.Segment.Data.Length>0&&image.Segment.Data.Length<=Esp32FirstInstallPolicy.MaxFlash,"Invalid image size");
+                var data=image.Segment.Data.ToArray();
+                Require(CryptographicOperations.FixedTimeEquals(SHA256.HashData(data),image.ExpectedSha256),
+                    "Downloaded firmware SHA-256 mismatch");
+                return new Esp32FirstInstallPolicy.Segment(image.Segment.Address,data);
+            }).ToArray();
+            Esp32FirstInstallPolicy.ImageLayout(measuredCapacity,segments);
+            void Check()=>Require(current(),"Owner or exclusive USB admission lost");
+            var protocol=new Protocol(link,Check);var info=protocol.Identify();
+            Require(info.Flags==0&&info.FlashCryptCount==0,"Unsupported ROM security profile");
+            protocol.Attach(measuredCapacity);
+            Require(protocol.Md5(0,measuredCapacity)==Blank(measuredCapacity),"Flash is not blank");
+            Require(confirm(),"First install cancelled");Check();
+            int total=segments.Sum(s=>s.Data.Length),done=0;
+            foreach(int index in new[]{1,2,3,0}){
+                Check();var segment=segments[index];
+                protocol.Segment(segment,n=>{done+=n;progress?.Invoke(done,total);});
+                Require(protocol.Md5(segment.Address,segment.Data.Length)==Md5(segment.Data),
+                    "ROM flash readback mismatch; do not boot");
+            }
+            Require(protocol.Md5(0,measuredCapacity)==ExpectedFlashMd5(measuredCapacity,segments),
+                "Unexpected bytes in flash; recovery required");
+            protocol.Finish();Check();
+        }
     }
     internal static ConnectorFirmwareUpdate.Identity Install(IQualifiedRomLink link,Esp32FirstInstallPolicy.Permit permit,
         byte[] signature,RSA publisher,Func<long> now,Func<bool> owner,Func<byte[],bool> consumeNonce,
