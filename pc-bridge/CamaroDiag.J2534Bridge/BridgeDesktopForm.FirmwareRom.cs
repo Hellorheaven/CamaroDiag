@@ -13,9 +13,10 @@ internal sealed partial class BridgeDesktopForm
         var refresh=Button(DebugText("RomRefresh"));
         var isolated=new CheckBox{Text=DebugText("RomIsolated"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
         var probeRom=Button(DebugText("RomProbe"));
+        var package=Button(DebugText("PackageInspect"));
         var status=new Label{AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
-        panel.Controls.AddRange([heading,instructions,port,refresh,isolated,probeRom,status]);
-        WideRow(fields,panel,285);
+        panel.Controls.AddRange([heading,instructions,port,refresh,isolated,probeRom,package,status]);
+        WideRow(fields,panel,325);
         bool running=false,wasAllowed=false;
         CancellationTokenSource? cancellation=null;
         bool Idle()=>!busy&&bridgeTask is not { IsCompleted:false }&&!bridgeListening&&consoleDevice is null&&functionalCancellation is null;
@@ -30,6 +31,7 @@ internal sealed partial class BridgeDesktopForm
             wasAllowed=allowed;
             panel.Visible=allowed;
             refresh.Enabled=port.Enabled=isolated.Enabled=allowed&&!running&&Idle();
+            package.Enabled=allowed&&!running&&Idle();
             probeRom.Enabled=allowed&&!running&&Idle()&&isolated.Checked&&port.SelectedItem is string;
         }
         refresh.Click+=(_,_)=>{
@@ -41,6 +43,20 @@ internal sealed partial class BridgeDesktopForm
         };
         port.SelectedIndexChanged+=(_,_)=>{isolated.Checked=false;status.Text="";Update();};
         isolated.CheckedChanged+=(_,_)=>Update();
+        package.Click+=async(_,_)=>{
+            if(!Idle()||running||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
+            using var dialog=new OpenFileDialog{Title=DebugText("PackageInspect"),Filter="Firmware (*.cdu;*.cdfi)|*.cdu;*.cdfi|All files (*.*)|*.*",CheckFileExists=true};
+            if(dialog.ShowDialog(this)!=DialogResult.OK||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
+            running=true;Update();
+            try{
+                var details=await Task.Run(()=>ConnectorFirmwarePackageCli.Inspect(dialog.FileName));
+                if(IsDisposed||Disposing||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
+                var json=System.Text.Json.JsonSerializer.Serialize(details,new System.Text.Json.JsonSerializerOptions{WriteIndented=true});
+                MessageBox.Show(this,json,DebugText("PackageInspect"),MessageBoxButtons.OK,MessageBoxIcon.Information);
+                status.Text=DebugText("PackageReviewed");
+            }catch(Exception){if(!IsDisposed&&!Disposing)status.Text=DebugText("PackageInvalid");}
+            finally{running=false;Update();}
+        };
         probeRom.Click+=async(_,_)=>{
             if(!Idle()||!isolated.Checked||port.SelectedItem is not string selected||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
             running=true;
