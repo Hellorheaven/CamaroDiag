@@ -48,6 +48,13 @@ public:
         require(CRYPTO_memcmp(canonical.data(),c.data(),canonical.size())==0,"Noncanonical package");
         return Package(std::move(p),std::move(sig));
     }
+    struct Details{Board board;std::uint32_t version,revision,flash_bytes;std::uint64_t issued,expires;
+        std::array<std::size_t,4> component_bytes;};
+    Details details()const{
+        Details d{permit_.board,permit_.version,permit_.revision,permit_.flash_bytes,permit_.issued,permit_.expires,{}};
+        for(std::size_t i=0;i<4;++i)d.component_bytes[i]=permit_.segments[i].data.size();
+        return d;
+    }
     std::unique_ptr<Verified> verify(EVP_PKEY& key,const Device& d,std::uint64_t now,const std::function<bool()>& owner)const{
         return Verified::verify(permit_,signature_,key,d,now,owner);
     }
