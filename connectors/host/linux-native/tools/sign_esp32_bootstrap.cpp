@@ -80,12 +80,52 @@ std::vector<std::uint8_t> package_bytes(const Permit& p,EVP_PKEY& key){
     std::istringstream stream(std::string(reinterpret_cast<const char*>(out.data()),out.size()),std::ios::binary);
     (void)Package::read(stream);return out;
 }
+std::vector<std::uint8_t> update_package(const cd::firmware_update::Manifest& m,
+    const std::vector<std::uint8_t>& image,EVP_PKEY& key){
+    namespace fw=cd::firmware_update;
+    const auto canonical=fw::wire::signing_bytes(m);
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
+    EVP_PKEY_CTX* k=nullptr;std::size_t n=0;
+    require(ctx&&EVP_DigestSignInit(ctx.get(),&k,EVP_sha256(),nullptr,&key)==1&&k&&
+        EVP_PKEY_CTX_set_rsa_padding(k,RSA_PKCS1_PADDING)==1&&
+        EVP_DigestSign(ctx.get(),nullptr,&n,canonical.data(),canonical.size())==1&&n>=256&&n<=512,
+        "Update signing failed");
+    std::vector<std::uint8_t> sig(n);
+    require(EVP_DigestSign(ctx.get(),sig.data(),&n,canonical.data(),canonical.size())==1&&n==sig.size(),
+        "Update signing failed");
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> verify(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
+    require(verify&&EVP_DigestVerifyInit(verify.get(),&k,EVP_sha256(),nullptr,&key)==1&&k&&
+        EVP_PKEY_CTX_set_rsa_padding(k,RSA_PKCS1_PADDING)==1&&
+        EVP_DigestVerify(verify.get(),sig.data(),sig.size(),canonical.data(),canonical.size())==1,
+        "Update signature self-check failed");
+    std::vector<std::uint8_t> out(canonical.begin(),canonical.end());
+    out.push_back(static_cast<std::uint8_t>(n));out.push_back(static_cast<std::uint8_t>(n>>8));
+    out.insert(out.end(),sig.begin(),sig.end());out.insert(out.end(),image.begin(),image.end());
+    std::istringstream stream(std::string(reinterpret_cast<const char*>(out.data()),out.size()),std::ios::binary);
+    (void)fw::host::UpdatePackage::read(stream);return out;
+}
+int sign_update(char** argv){
+    namespace fw=cd::firmware_update;
+    fw::Manifest m{};m.board=hex<16>(argv[4]);m.nonce=hex<32>(argv[5]);m.version=number(argv[6]);
+    require(m.version>0&&m.version<=0x7fffffffu,"Unsupported update version");
+    const auto image=snapshot(argv[2],fw::max_image_bytes);
+    require(image.size()>=24&&image[0]==0xe9&&image[12]==9&&image[13]==0,"Image is not an ESP32-S3 application");
+    m.image_bytes=static_cast<std::uint32_t>(image.size());unsigned size{};
+    require(EVP_Digest(image.data(),image.size(),m.digest.data(),&size,EVP_sha256(),nullptr)==1&&size==m.digest.size(),
+        "Image digest failed");
+    auto key=private_key(argv[3]);const auto bytes=update_package(m,image,*key);
+    require(cd::evidenceio::create_new(argv[7],bytes),"Output unavailable; existing or partial output preserved");
+    std::cout<<"Signed CDU update package created locally for one authenticated USB nonce.\n";
+    return 0;
+}
 }
 int main(int argc,char** argv){
     try{
+        if(argc==8&&std::string_view(argv[1])=="--sign-update")return sign_update(argv);
         if(argc!=10||std::string_view(argv[1])!="--sign-first-install"){
             std::cerr<<"Publisher station only:\n"
                 <<"  sign_esp32_bootstrap --sign-first-install COMPONENT_DIR PRIVATE_PEM BOARD_HEX NONCE_HEX REVISION FLASH_BYTES VERSION OUTPUT.cdfi\n"
+                <<"  sign_esp32_bootstrap --sign-update APPLICATION_BIN PRIVATE_PEM BOARD_HEX NONCE_HEX VERSION OUTPUT.cdu\n"
                 <<"Use an independently verified owner and qualified device challenge. The permit expires in 300 seconds.\n"
                 <<"No authorization is inferred from GitHub, ROM descriptors or the act of signing. No USB or network access.\n";
             return 2;
