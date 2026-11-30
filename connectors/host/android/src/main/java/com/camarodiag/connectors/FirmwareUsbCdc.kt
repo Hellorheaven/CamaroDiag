@@ -129,6 +129,11 @@ data class AndroidFirmwareUsbSelection(val device:UsbDevice,val controlId:Int,va
 
 /** Keyless native USB firmware maintenance; no connection to vehicle protocols. */
 object AndroidFirmwareIntegrityUsb {
+    fun firstInstall(manager:UsbManager,selection:AndroidFirmwareUsbSelection,bundle:Esp32FirstInstallFiles.Bundle,
+        current:()->Boolean,confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}){
+        Esp32FirstInstallRom.installIntegrity(FirmwareUsbCdc.open(manager,selection.device,selection.controlId,
+            selection.dataId,current),bundle.capacity,bundle.images,current,confirm,progress)
+    }
     fun update(manager:UsbManager,selection:AndroidFirmwareUsbSelection,image:ByteArray,sha256:ByteArray,
         current:()->Boolean,confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}){
         Esp32FirmwareIntegrity.update(FirmwareUsbCdc.open(manager,selection.device,selection.controlId,
