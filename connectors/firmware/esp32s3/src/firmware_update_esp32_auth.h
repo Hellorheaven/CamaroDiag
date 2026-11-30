@@ -1,6 +1,6 @@
 #pragma once
 #include "firmware_update_auth.h"
-#include <esp_system.h>
+#include <esp_random.h>
 #include <mbedtls/md.h>
 
 namespace cd::firmware_update::auth {
