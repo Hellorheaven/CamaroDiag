@@ -3,5 +3,7 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-source-baseline: 6c25c1624c033823a897cf398c7c532d9baee018
+source-baseline: 030470561b39489d06b379f6603f1408790c7619
 reason: Owner-authorized V48 intermediate release; validate Android unit tests, lint and Debug APK with keyless firmware update, first-install owner gate, functional screens and distribution fixes. Physical qualification deferred; no merge.
+
+trigger: exact same-repository PR synchronization or push
