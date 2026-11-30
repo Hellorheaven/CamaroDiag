@@ -44,7 +44,9 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
     bool terminal=false;
     bool physical_started=false;
     unsigned replayed=0,header_only=0,partial=0,unattempted=0;
-    std::uint64_t total_elapsed=0,previous_budget=0,previous_elapsed=0;
+    const auto discovery_elapsed=checked.budget_includes_discovery?
+        std::uint64_t(checked.admission.discovery.duration_ms):0u;
+    std::uint64_t total_elapsed=discovery_elapsed,previous_budget=0,previous_elapsed=0;
     Array rows;
     for(std::size_t i=0;i<checked.rows.size();++i){
         const auto& row=checked.rows[i];
@@ -68,6 +70,10 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
             const auto journal=socketcampaign::decode(bytes,true);
             require(journal.plan.operation==socketcampaign::Operation::scan&&journal.plan.tx==row.pair.tx&&journal.plan.rx==row.pair.rx&&
                 journal.plan.vin==vin&&journal.plan.interface==interface,"Network journal physical scope differs");
+            if(!physical_started&&checked.budget_ms)
+                require(discovery_elapsed<=*checked.budget_ms&&
+                    journal.plan.budget_ms<=*checked.budget_ms-discovery_elapsed,
+                    "First ECU journal exceeds declared network budget");
             // The next selected ECU cannot be allocated more than the
             // preceding journal's budget less that campaign's known
             // elapsed time. Outer scheduling/IO may consume additional
@@ -125,6 +131,10 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
         {"vin",text(vin)},{"interface",text(interface)},{"network_completed",flag(checked.completed)},
         {"all_reported_campaigns_bound",flag(all_bound)},{"completed",flag(complete)},
         {"network_elapsed_consistent",flag(timing_consistent&&checked.stop!="CLOCK_INVALID")},
+        {"declared_network_budget_ms",checked.budget_ms?num(*checked.budget_ms):Value{}},
+        {"declared_budget_scope",checked.budget_ms?
+            text(checked.budget_includes_discovery?"TOTAL_DISCOVERY_AND_PHYSICAL":"PHYSICAL_ONLY"):Value{}},
+        {"minimum_observed_elapsed_ms",num(total_elapsed)},
         {"terminal_journals",num(replayed)},{"header_only_journals",num(header_only)},{"partial_journals",num(partial)},
         {"unattempted_rows",num(unattempted)},{"ecu_reports",arr(std::move(rows))},
         {"stop_reason",checked.stop.empty()?Value{}:text(checked.stop)},

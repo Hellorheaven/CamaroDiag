@@ -113,6 +113,26 @@ int main(){
     assert(proof.at("completed").boolean()&&proof.at("terminal_journals").unsigned_integer()==2);
     assert(!proof.at("physical_vehicle_verified").boolean()&&!proof.at("permits_automatic_retry").boolean());
     assert(proof.at("ecu_reports").array()[0].at("binding").string()=="TERMINAL_CALLBACK_REPLAY_MATCHED");
+    assert(proof.at("declared_network_budget_ms").null());
+    assert(proof.at("minimum_observed_elapsed_ms").unsigned_integer()==110);
+
+    auto budgeted=scan;
+    budgeted.budget_ms=90010;budgeted.budget_includes_discovery=true;
+    auto budget_proof=check(cd::json::parse_report(report(budgeted)),inputs);
+    assert(budget_proof.at("completed").boolean());
+    assert(budget_proof.at("declared_network_budget_ms").unsigned_integer()==90010);
+    assert(budget_proof.at("minimum_observed_elapsed_ms").unsigned_integer()==120);
+    assert(budget_proof.at("declared_budget_scope").string()=="TOTAL_DISCOVERY_AND_PHYSICAL");
+    budgeted.budget_ms=90009;
+    rejects([&]{(void)check(cd::json::parse_report(report(budgeted)),inputs);});
+    budgeted.budget_ms=90000;budgeted.budget_includes_discovery=false;
+    budget_proof=check(cd::json::parse_report(report(budgeted)),inputs);
+    assert(budget_proof.at("completed").boolean()&&
+        budget_proof.at("minimum_observed_elapsed_ms").unsigned_integer()==110);
+    budgeted.duration_ms=119;budgeted.budget_ms=90010;budgeted.budget_includes_discovery=true;
+    rejects([&]{(void)check(cd::json::parse_report(report(budgeted)),inputs);});
+    budgeted.duration_ms=120;
+    assert(check(cd::json::parse_report(report(budgeted)),inputs).at("completed").boolean());
     auto wrong=inputs;wrong.journals.erase(first.rx);rejects([&]{(void)check(source,wrong);});
     wrong=inputs;wrong.journals[second.rx]=a.bytes;rejects([&]{(void)check(source,wrong);});
     wrong=inputs;wrong.journals.emplace(0x7ea,a.bytes);rejects([&]{(void)check(source,wrong);});
