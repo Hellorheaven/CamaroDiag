@@ -63,7 +63,7 @@ Protocol variant(std::string_view s){
 const Value& admission(const Value& root,HistoricalScan& out){
     require(schema(root),"Unsupported historical legacy scan schema");no_claims(root);
     const auto* driver=root.find("result");
-    const auto* android=root.find("legacyRead");
+    const auto* android=property(root,"legacy_read");
     require(!driver||!android,"Ambiguous legacy archive wrapper");
     const auto& body=driver?*driver:android?*android:root;no_claims(body);
     out.driver=driver!=nullptr;
@@ -92,7 +92,9 @@ const Value& admission(const Value& root,HistoricalScan& out){
         }
         const auto& raw=optional(body,"raw_protocol_response");
         if(!raw.null()&&out.probe_observed){
-            require(fixed_protocol(raw.string())==out.protocol,"Fixed legacy protocol transcript differs");
+            auto probe=raw.string();require(probe.size()<=4096,"Legacy protocol probe limit");
+            for(char& c:probe)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+            require(fixed_protocol(probe)==out.protocol,"Fixed legacy protocol transcript differs");
             out.probe_replayed=true;
         }
     }
@@ -212,7 +214,7 @@ HistoricalScan inspect_historical_scan(const Value& root,std::optional<std::stri
     }
     out.completed=field(body,"completed").boolean();
     const auto& stop=optional(body,"stop_reason");
-    if(!stop.null())out.stop=stop.string();
+    if(!stop.null()){out.stop=stop.string();require(!out.stop.empty(),"Empty legacy stop reason");}
     require(out.completed==out.stop.empty()&&out.stop.size()<=256,"Legacy completion and stop disagree");
     out.duration=bounded(field(body,"duration_ms"),610000);
     std::set<Data> seen;
@@ -223,7 +225,9 @@ HistoricalScan inspect_historical_scan(const Value& root,std::optional<std::stri
     std::size_t raw_total=0;
     for(const auto& v:array(field(body,"steps"),4096)){
         HistoricalStep step{};
-        step.request=bytes(field(v,"request_hex"),7);
+        const auto& encoded=field(v,"request_hex");
+        step.request=bytes(encoded,7);
+        require(hex(step.request)==encoded.string(),"Noncanonical legacy read command");
         const auto& q=step.request;
         require(read_allowed(q)&&seen.insert(q).second,"Duplicate, mutating or invalid historical request");
         const unsigned mode=q[0],pid=q.size()>1?q[1]:0,sensor=mode==5?q[2]:0;
@@ -304,7 +308,12 @@ HistoricalScan inspect_historical_scan(const Value& root,std::optional<std::stri
             }
         }
     }
-    for(auto& [k,c]:chains){(void)k;out.inventories.push_back(std::move(c.inventory));}
+    // Preserve first-observed inventory ordering for archived proof exports.
+    std::set<Key> emitted;
+    for(const auto& step:out.steps)if(page(step.request)){
+        const Key key{step.request[0],step.request[0]==5?step.request[2]:0};
+        if(emitted.insert(key).second)out.inventories.push_back(std::move(chains.at(key).inventory));
+    }
     if(!out.driver){
         std::set<unsigned> actual;
         if(const auto* p=property(body,"other_response_sources"))for(const auto& v:array(*p,254))
