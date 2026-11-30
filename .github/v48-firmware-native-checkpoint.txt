@@ -1,1 +1,1 @@
-V48 native checkpoint: C++20/Qt desktop, Windows C#, Kotlin and ESP32-S3 keyless integrity paths. Source baseline 2e2f0cc35a5459445f4f7d3627c58d2c54d44869
+V48 validation: Qt GCC15 command preview fix; Android direct GitHub firmware variant and checksum transfer. Source baseline a105490ea820680f9f386927708f8917b5078d10
