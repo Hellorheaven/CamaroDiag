@@ -34,6 +34,24 @@ int main(){
     assert(r.inventories[3].ids==std::vector<unsigned>{1});
     assert(r.basic_summary_checked&&r.measurements.size()==1&&r.measurements[0].number==60);
     assert(r.dtcs[0].codes&&r.dtcs[0].codes->empty());
+    const auto metadata=[&](std::string_view fields){
+        auto result=wrap(steps);result.pop_back();result+=fields;return result+"}";
+    };
+    const auto verified_metadata=inspect_plan(cd::json::parse_report(metadata(
+        R"(,"vin_match":"MATCH","cancelled":false,"advertised_control_tests":[1],"not_executed":["MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL"],"duration_ms":50)")),
+        PlanOrder::historical,std::string(vin));
+    assert(verified_metadata.historical_metadata_fields_checked==5);
+    assert(cd::json::parse_report(plan_report(verified_metadata)).at("historical_metadata_fields_checked").unsigned_integer()==5);
+    for(const auto* bad:{
+        R"(,"vin_match":"MISMATCH")",R"(,"cancelled":true)",
+        R"(,"advertised_control_tests":[2])",R"(,"advertised_control_tests":[1,1])",
+        R"(,"not_executed":["MODE_04_CLEAR","MODE_08_CONTROL"])",
+        R"(,"duration_ms":1)",R"(,"duration_ms":3600001)",R"(,"duration_ms":-1)",
+        R"(,"vin_match":"MATCH","vinMatch":"MATCH")"})
+        rejects(metadata(bad));
+    auto fake_timeout=steps;
+    fake_timeout[1]=row("03","4300","TIMEOUT");
+    rejects(wrap(fake_timeout));
     auto scalar_row=temp;
     scalar_row.pop_back();
     scalar_row+=",\"measurement\":{\"mode\":1,\"pid\":5,\"name\":\"coolant-temperature\",\"unit\":\"degC\",\"number\":60.0}}";

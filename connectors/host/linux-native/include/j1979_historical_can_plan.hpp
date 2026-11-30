@@ -43,6 +43,7 @@ struct PlanInspection {
     unsigned application_evidence_checked{};
     std::string derived_summary;
     unsigned derived_groups_checked{};
+    unsigned historical_metadata_fields_checked{};
 };
 // Verifies read-only request order and the historical application envelope.
 // Derived report projections are intentionally not certified by this API.

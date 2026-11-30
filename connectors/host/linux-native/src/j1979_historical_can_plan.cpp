@@ -139,6 +139,8 @@ Step read_step(const Value& v){
         require(s.status==status(sh),"Physical application envelope differs from status");
     if(s.status=="NOT_TESTED"&&s.detail.starts_with("NRC_"))
         require(sh==Shape::negative&&s.detail=="NRC_"+hex(std::span(*s.response).subspan(2)),"Negative response detail differs");
+    if(s.status=="TIMEOUT"||(s.status=="NOT_TESTED"&&s.detail=="TIMEOUT"))
+        require(!s.response,"Timed out historical exchange contains response bytes");
     // The report may contain derived JSON fields. Do not treat those
     // as verified measurements; this module certifies only the sequence.
     return s;
@@ -210,6 +212,54 @@ public:
         require(!out_.completed||out_.sequence_exhausted,"Incomplete physical plan claimed complete");
     }
 };
+// Historical reports use completion to describe traversal, not universal
+// service success. Recheck their own metadata without imposing the newer
+// native completion policy or pretending old values were identity verified.
+void verify_historical_metadata(const Value& body,PlanInspection& p){
+    if(p.order!=PlanOrder::historical)return;
+    const auto checked=[&](std::string_view key,auto verify){
+        if(const auto* value=get(body,key)){
+            verify(*value);
+            ++p.historical_metadata_fields_checked;
+        }
+    };
+    checked("vin_match",[&](const Value& value){
+        const auto expected=!p.declared_vin?"NOT_REQUESTED":!p.initial_vin?"UNVERIFIED":
+            p.declared_vin==p.initial_vin?"MATCH":"MISMATCH";
+        require(value.string()==expected,"Historical VIN comparison differs");
+    });
+    checked("cancelled",[&](const Value& value){
+        const auto cancelled=value.boolean();
+        require((!cancelled||!p.completed)&&(p.stop_reason!="CANCELLED"||cancelled),
+            "Historical cancellation contradicts campaign outcome");
+    });
+    checked("advertised_control_tests",[&](const Value& value){
+        const auto& ids=value.array();
+        const auto& expected=p.inventories[3].ids;
+        require(ids.size()==expected.size(),"Historical control test inventory differs");
+        for(std::size_t i=0;i<ids.size();++i)
+            require(ids[i].unsigned_integer()==expected[i],"Historical advertised control test differs");
+    });
+    checked("not_executed",[&](const Value& value){
+        const auto& rows=value.array();
+        constexpr std::array<std::string_view,3> expected{
+            "MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL"};
+        require(rows.size()==expected.size(),"Historical exclusion list differs");
+        for(std::size_t i=0;i<rows.size();++i)
+            require(rows[i].string()==expected[i],"Historical service exclusion differs");
+    });
+    checked("duration_ms",[&](const Value& value){
+        const auto duration=value.unsigned_integer();
+        require(duration<=3600000,"Historical campaign duration exceeds bound");
+        std::uint64_t total=0;
+        for(const auto& step:p.steps)total+=step.duration_ms;
+        // Python rounded the whole run and each exchange independently.
+        // Allow at most one millisecond of quantization per recorded row,
+        // never a materially shorter outer campaign than its observations.
+        require(total<=duration+p.steps.size()+1,
+            "Historical campaign duration shorter than recorded exchanges");
+    });
+}
 const char* tf(bool b){return b?"true":"false";}
 }
 PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin){
@@ -235,6 +285,7 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     if(const auto* final=get(body,"final_vin");final)require(vin_field(body,"final_vin")==out.final_vin,"Final reported VIN differs");
     verify_basic_summary(body,out);
     verify_derived_summary(body,out);
+    verify_historical_metadata(body,out);
     return out;
 }
 std::string plan_report(const PlanInspection& r,std::string_view digest){
@@ -255,7 +306,9 @@ std::string plan_report(const PlanInspection& r,std::string_view digest){
         out<<"{\"mode\":"<<inv.mode<<",\"state\":"<<json::quote(inv.state)<<",\"verified_pages\":"<<inv.pages<<",\"advertised_ids\":[";
         for(std::size_t j=0;j<inv.ids.size();++j){if(j)out<<',';out<<inv.ids[j];}out<<"]}";
     }
-    out<<"],\"basic_summary\":"<<basic_summary_json(r)<<",\"derived_summary\":"<<r.derived_summary<<",\"derived_groups_checked\":"<<r.derived_groups_checked<<",\"steps\":[";
+    out<<"],\"basic_summary\":"<<basic_summary_json(r)<<",\"derived_summary\":"<<r.derived_summary
+        <<",\"derived_groups_checked\":"<<r.derived_groups_checked
+        <<",\"historical_metadata_fields_checked\":"<<r.historical_metadata_fields_checked<<",\"steps\":[";
     for(std::size_t i=0;i<r.steps.size();++i){
         if(i)out<<',';
         const auto& s=r.steps[i];
