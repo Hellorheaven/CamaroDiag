@@ -1,1 +1,1 @@
-V48 keyless USB-C firmware integration: SHA-256 readback and ROM MD5, Android/Windows/Linux clients. No production keys or hardware test. Baseline dac84379eefe295d0b4ef2903d003fc2e4f52379
+Native keyless firmware gate after Android integration; baseline 3b01d001aa19af347ea4aeb2ffb64eaafd6092f6
