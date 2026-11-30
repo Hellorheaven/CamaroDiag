@@ -71,6 +71,19 @@ object ConnectorFirmwareUpdateTest {
         val bytes=ConnectorFirmwareUpdate.signingBytes(board,2,image.size,digest,nonce)
         check(bytes.size==96&&bytes[8]==8.toByte()&&bytes[24]==2.toByte()&&bytes[28]==1.toByte()&&bytes[29]==4.toByte())
         val signed=Signature.getInstance("SHA256withRSA").apply {initSign(pair.private);update(bytes)}.sign()
+        val packageBytes=bytes+byteArrayOf(signed.size.toByte(),(signed.size ushr 8).toByte())+signed+image
+        fun parse(data:ByteArray)=ConnectorFirmwarePackage.read(data.inputStream())
+        val publisher=pair.public as RSAPublicKey
+        val admission=Link().admission()
+        parse(packageBytes).verify(publisher,admission)
+        Link().also{check(parse(packageBytes).install(it,publisher,{true}).version==2&&it.commands==5)}
+        for(n in listOf(0,95,96,97,packageBytes.size-1))rejected{parse(packageBytes.copyOf(n))}
+        rejected{parse(packageBytes+byteArrayOf(1))}
+        rejected{parse(packageBytes.copyOf().apply{this[lastIndex]=(this[lastIndex].toInt() xor 1).toByte()})}
+        rejected{parse(packageBytes.copyOf().apply{this[98]=(this[98].toInt() xor 1).toByte()}).verify(publisher,admission)}
+        rejected{parse(packageBytes).verify(publisher,Link(wrongNonce=true).admission())}
+        rejected{parse(packageBytes).verify(publisher,admission.copy(identity=admission.identity.copy(version=2)))}
+        rejected{parse(packageBytes).verify(publisher,admission.copy(capacity=1024))}
         fun run(link:Link,allow:Boolean=true,signature:ByteArray=signed)=ConnectorFirmwareUpdate.update(
             link,pair.public as RSAPublicKey,image,board,2,nonce,signature,{allow})
         Link().also{check(run(it).version==2&&it.closed&&it.commands==5&&it.activated)}
