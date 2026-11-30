@@ -218,11 +218,14 @@ class ConnectorFirmwareTransaction(
         }catch(failure:Throwable){close();throw failure}
     }
     @Synchronized fun install(packageFile:ConnectorFirmwarePackage.Package,publisher:RSAPublicKey,
-        confirmTransfer:()->Boolean,confirmActivation:()->Boolean,
+        publisherPin:ByteArray,confirmTransfer:()->Boolean,confirmActivation:()->Boolean,
         progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity {
         check(state==State.WAITING_PACKAGE)
         try{
             challenge()
+            val encoded=publisher.encoded ?: throw IOException("Publisher public key encoding unavailable")
+            if(publisherPin.size!=32||!MessageDigest.isEqual(publisherPin,
+                MessageDigest.getInstance("SHA-256").digest(encoded)))throw IOException("Untrusted publisher key")
             packageFile.verify(publisher,initial)
             checkCurrent()
             if(!confirmTransfer())throw IOException("Firmware transfer cancelled before writing")
