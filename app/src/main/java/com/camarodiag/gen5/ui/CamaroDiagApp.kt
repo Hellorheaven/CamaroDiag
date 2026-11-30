@@ -872,7 +872,6 @@ fun CamaroDiagApp(
                             viewModel = viewModel
                         )
                     }
-                    if (ownerTestsAllowed) item { FirmwarePackageInspectionCard(accountUid) }
                     if (ownerTestsAllowed) item {
                         FirmwareRomInspectionCard(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
