@@ -40,6 +40,26 @@ internal static class Esp32FirstInstallSelfTests
         BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(8),0x140000);
         var p=new Esp32FirstInstallPolicy.Permit(board,nonce,3,8388608,1,100,300,
             [new(0,Image()),new(0x8000,table),new(0xe000,new byte[32]),new(0x10000,Image())]);
+        byte[] Entry(byte type,byte subtype,int address,int size){
+            var b=new byte[32];b[0]=0xaa;b[1]=0x50;b[2]=type;b[3]=subtype;
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4),address);
+            BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(8),size);
+            return b;
+        }
+        Esp32FirstInstallPolicy.Permit WithTable(byte[] b)=>p with{
+            Segments=p.Segments.Select((s,i)=>i==1?s with{Data=b}:s).ToArray()};
+        byte[] valid=[..Entry(1,2,0x9000,0x5000),..Entry(1,0,0xe000,0x2000),..table];
+        byte[] checksum=[0xeb,0xeb,..Enumerable.Repeat((byte)0xff,14),..MD5.HashData(valid)];
+        Check(Esp32FirstInstallPolicy.SigningBytes(WithTable([..valid,..checksum,..Enumerable.Repeat((byte)0xff,32)])).Length==252);
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,..Entry(1,2,0x20000,0x1000)])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,..Entry(1,2,0xe000,0x2000)])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,..Entry(1,2,0x9001,0x1000)])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,..Entry(0,0x11,0x151000,0x1000)])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,..new byte[32]])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..table,1])));
+        var invalidChecksum=checksum.ToArray();invalidChecksum[31]^=1;
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..valid,..invalidChecksum])));
+        Reject(()=>Esp32FirstInstallPolicy.SigningBytes(WithTable([..valid,..checksum,..new byte[32]])));
         var d=new Esp32FirstInstallPolicy.Device(board,nonce,3,8388608,true,true);
         using var key=RSA.Create(2048);
         var canonical=Esp32FirstInstallPolicy.SigningBytes(p);
