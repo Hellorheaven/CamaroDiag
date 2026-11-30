@@ -117,3 +117,47 @@ internal static class ConnectorFirmwareUpdate
         }
     }
 }
+
+
+// Signed CDU1-MAN container, bound to one authenticated device session.
+// No USB access or implicit trust in a key shipped inside the package.
+internal static class ConnectorFirmwarePackage
+{
+    private static void Require(bool ok,string why){if(!ok)throw new IOException(why);}
+    private static byte[] Exact(Stream input,int size){
+        Require(size is >0 and <=ConnectorFirmwareUpdate.MaxImage,"Firmware package bounds");
+        var bytes=new byte[size];input.ReadExactly(bytes);return bytes;
+    }
+    internal sealed class Package(byte[] board,int version,byte[] nonce,byte[] image,byte[] signature,byte[] canonical){
+        internal void Verify(RSA publisher,ConnectorFirmwareUpdate.Admission admission){
+            Require(publisher.KeySize is >=2048 and <=4096&&signature.Length==(publisher.KeySize+7)/8,"Invalid publisher key");
+            Require(admission.Identity.Board.AsSpan().SequenceEqual(board)&&admission.Nonce.AsSpan().SequenceEqual(nonce)&&
+                admission.Identity.Version>0&&admission.Identity.Version<version&&admission.Capacity>=image.Length&&
+                admission.Identity.Digest.Length==32&&admission.Identity.Digest.Any(x=>x!=0),
+                "Firmware package does not match current authenticated connector");
+            Require(publisher.VerifyData(canonical,signature,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1),
+                "Invalid firmware publisher signature");
+        }
+        internal ConnectorFirmwareUpdate.Identity Install(ConnectorFirmwareUpdate.IAuthenticatedUsb link,RSA publisher,
+            Func<bool> confirm,Action<int,int>? progress=null)=>
+            ConnectorFirmwareUpdate.Update(link,publisher,image,board,version,nonce,signature,confirm,progress);
+    }
+    internal static Package Read(Stream input){
+        var canonical=Exact(input,96);
+        Require(canonical.AsSpan(0,8).SequenceEqual("CDU1-MAN"u8),"Not a connector update package");
+        var board=canonical.AsSpan(8,16).ToArray();
+        int version=BinaryPrimitives.ReadInt32LittleEndian(canonical.AsSpan(24));
+        int size=BinaryPrimitives.ReadInt32LittleEndian(canonical.AsSpan(28));
+        var digest=canonical.AsSpan(32,32).ToArray();var nonce=canonical.AsSpan(64,32).ToArray();
+        Require(version>0&&size is >0 and <=ConnectorFirmwareUpdate.MaxImage&&
+            board.Any(x=>x!=0)&&digest.Any(x=>x!=0)&&nonce.Any(x=>x!=0),"Invalid firmware manifest");
+        int sigSize=BinaryPrimitives.ReadUInt16LittleEndian(Exact(input,2));
+        Require(sigSize is >=256 and <=512,"Invalid publisher signature length");
+        var signature=Exact(input,sigSize);var image=Exact(input,size);
+        Require(input.ReadByte()==-1,"Trailing firmware package bytes");
+        Require(CryptographicOperations.FixedTimeEquals(digest,SHA256.HashData(image)),"Firmware image digest mismatch");
+        Require(CryptographicOperations.FixedTimeEquals(canonical,
+            ConnectorFirmwareUpdate.SigningBytes(board,version,size,digest,nonce)),"Noncanonical firmware package");
+        return new(board,version,nonce,image,signature,canonical);
+    }
+}
