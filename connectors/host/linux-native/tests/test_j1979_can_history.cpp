@@ -2,6 +2,7 @@
 #include <cassert>
 #include <algorithm>
 #include <sstream>
+#include <fstream>
 namespace {
 using namespace cd::canhistory;
 constexpr std::string_view vin="1G1FA1RXXR0123456";
@@ -86,6 +87,28 @@ void clear(){
         bad=raw;replace(bad,"410C0000","410C0001");rejects([&]{inspect(bad,base,vin);});
         auto badbase=base;replace(badbase,"43010123","43010124");rejects([&]{inspect(raw,badbase,vin);});
         rejects([&]{inspect(raw,document(true,!ext),vin);});
+        const auto missing=cd::json::parse(report(no,"",""));
+        assert(missing.at("baseline_required_missing").boolean());
+        assert(!missing.at("permits_automatic_retry").boolean());
+        auto partial=raw;
+        replace(partial,"\"outcome\":\"ACKNOWLEDGED_READBACK\"","\"outcome\":\"ACKNOWLEDGED_PARTIAL\"");
+        replace(partial,"\"after_dtcs\":{\"03\":[],\"07\":[],","\"after_dtcs\":{\"03\":[],\"07\":null,");
+        replace(partial,row("AFTER","07","4700"),row("AFTER","07",""));
+        const auto readback=inspect(partial,base,vin);
+        assert(readback.acknowledged&&!readback.after[1]&&readback.outcome=="ACKNOWLEDGED_PARTIAL");
+        auto forged=raw;
+        replace(forged,"\"tx_can_id\":\""+std::string(ext?"18DA10F1":"7E0")+"\"","\"tx_can_id\":\"7DF\"");
+        rejects([&]{inspect(forged,base,vin);});
+        forged=raw;replace(forged,"\"error\":null","\"error\":\"\"");
+        rejects([&]{inspect(forged,base,vin);});
+        forged=raw;replace(forged,",\"response_hex\":\"43010123\"","");
+        rejects([&]{inspect(forged,base,vin);});
+        forged=raw;replace(forged,"\"after_dtcs\":{\"03\":[],\"07\":[],\"0A\":[\"P0123\"]}","\"after_dtcs\":{\"03\":[],\"07\":[],\"0A\":[]}");
+        rejects([&]{inspect(forged,base,vin);});
+        rejects([&]{inspect(raw,base,"1G1FA1RXXR0123457");});
+        auto retry=raw;replace(retry,row("AFTER","0101","410100000000"),row("AFTER","0101","410100000000")+","+row("RESET","04","44"));
+        rejects([&]{inspect(retry,base,vin);});
+
     }
 }
 void wrappers(){
@@ -97,6 +120,14 @@ void wrappers(){
         ",\"requestCanId\":\"7E0\",\"responseCanId\":\"7E8\",\"result\":"+body(false)+",\"baseline\":"+body(true)+"}";
     auto w=inspect(windows,{},vin);
     assert(w.platform=="J2534"&&w.baseline_consistent);
+    auto false_claim=android;
+    replace(false_claim,"\"clearBaseline\":{","\"clearBaseline\":{\"physicalVehicleVerified\":true,");
+    rejects([&]{inspect(false_claim,{},vin);});
+    auto snake=android;replace(snake,"\"clearBaseline\"","\"clear_baseline\"");
+    assert(inspect(snake,{},vin).baseline_consistent);
+    auto ambiguous=android;replace(ambiguous,"\"clearBaseline\":","\"clear_baseline\":null,\"clearBaseline\":");
+    rejects([&]{inspect(ambiguous,{},vin);});
+
 }
 void evap_cases(){
     for(auto ack:{"4801","7F0822",""}){
@@ -107,4 +138,12 @@ void evap_cases(){
     rejects([&]{inspect(bad,{},vin);});
 }
 }
-int main(){clear();wrappers();evap_cases();}
+int main(int argc,char** argv){
+    if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures"){
+        std::ofstream final(argv[2],std::ios::binary),base(argv[3],std::ios::binary);
+        final<<document(false);base<<document(true);
+        final.close();base.close();return final&&base?0:2;
+    }
+    if(argc!=1)return 2;
+    clear();wrappers();evap_cases();
+}
