@@ -413,3 +413,35 @@ test -L "$tmp/legacy-maintenance-link.json"
 cmp "$tmp/legacy-maintenance.json" "$tmp/legacy-maintenance-original.json"
 cmp "$tmp/legacy-maintenance-baseline.json" "$tmp/legacy-maintenance-baseline-original.json"
 echo "Native historical legacy maintenance CLI regression checks passed"
+
+# Reuse the historical freeze fixture writer for a 29-bit Android CAN report.
+"$freeze_fixture_writer" --write-can-cli-fixture "$tmp/can-freeze-history.json"
+cp "$tmp/can-freeze-history.json" "$tmp/can-freeze-history-original.json"
+"$binary" verify-freeze --report "$tmp/can-freeze-history.json" --vin 1G1FA1RXXR0123456 --output "$tmp/can-freeze-history-proof.json" > "$tmp/can-freeze-history-stdout.json"
+cmp "$tmp/can-freeze-history-proof.json" "$tmp/can-freeze-history-stdout.json"
+grep -q '"all_frames_stable":true' "$tmp/can-freeze-history-proof.json"
+grep -q '"adapter_transcript_replayed":true' "$tmp/can-freeze-history-proof.json"
+grep -q '"rx_can_id":"18DAF110"' "$tmp/can-freeze-history-proof.json"
+grep -q '"source_sha256":"[0-9a-f]\{64\}"' "$tmp/can-freeze-history-proof.json"
+sed 's/"transport_problem":null/"transport_problem":"TRANSPORT_ERROR"/;s/"execution_completed":true/"execution_completed":false/' "$tmp/can-freeze-history.json" > "$tmp/can-freeze-history-interrupted.json"
+rc=0
+"$binary" verify-freeze --report "$tmp/can-freeze-history-interrupted.json" --output "$tmp/can-freeze-history-interrupted-proof.json" > "$tmp/can-freeze-history-interrupted-stdout.json" || rc=$?
+test "$rc" -eq 2
+cmp "$tmp/can-freeze-history-interrupted-proof.json" "$tmp/can-freeze-history-interrupted-stdout.json"
+grep -q '"all_frames_stable":false' "$tmp/can-freeze-history-interrupted-proof.json"
+can_freeze_history_reject(){
+    if "$binary" verify-freeze "$@" > "$tmp/can-freeze-history-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful historical CAN freeze verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/can-freeze-history-rejected-stdout"
+}
+can_freeze_history_reject --report "$tmp/can-freeze-history.json" --output "$tmp/can-freeze-history-proof.json"
+cmp "$tmp/can-freeze-history-proof.json" "$tmp/can-freeze-history-stdout.json"
+can_freeze_history_reject --report "$tmp/can-freeze-history.json" --output "$tmp/can-freeze-history.json"
+can_freeze_history_reject --report "$tmp/can-freeze-history.json" --vin 2G1FA1E30D7654321 --output "$tmp/can-freeze-history-wrong-vin.json"
+test ! -e "$tmp/can-freeze-history-wrong-vin.json"
+ln "$tmp/can-freeze-history.json" "$tmp/can-freeze-history-alias.json"
+can_freeze_history_reject --report "$tmp/can-freeze-history.json" --output "$tmp/can-freeze-history-alias.json"
+cmp "$tmp/can-freeze-history.json" "$tmp/can-freeze-history-original.json"
+echo "Historical CAN freeze CLI regression checks passed"
