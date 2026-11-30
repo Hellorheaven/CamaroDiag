@@ -700,20 +700,34 @@ class Obd2FeatureEngine(
         if (negotiated != null && negotiated in 1..5) {
             // Legacy headers are not CAN ISO-TP framing. Let ELM validate
             // link-layer checksums and expose anonymous application records.
-            return withHeaderlessRecords {
-                val legacyEngine = Obd2FeatureEngine(channel)
-                val report = legacyEngine.collectReadOnlyScan(adapter, emptyList(),
-                    negotiatedProtocol = negotiated, readDtcRecords = {
-                        PhysicalObdDtcSnapshot(
-                            ObdLegacyRecords.dtcs("03", legacyEngine.ask("03", 2500L), "confirmed"),
-                            ObdLegacyRecords.dtcs("07", legacyEngine.ask("07", 2500L), "pending"),
-                            ObdLegacyRecords.dtcs("0A", legacyEngine.ask("0A", 2500L), "permanent"))
-                    })
-                if (expectedLegacyProtocol != null) check(report.firstUnresolvedPid != 1) {
-                    "No verified initial legacy PID support response."
+            val legacyEngine = Obd2FeatureEngine(channel)
+            var merged = false
+            val report = try {
+                withHeaderlessRecords {
+                    try {
+                        val result = legacyEngine.collectReadOnlyScan(adapter, emptyList(),
+                            negotiatedProtocol = negotiated, readDtcRecords = {
+                                PhysicalObdDtcSnapshot(
+                                    ObdLegacyRecords.dtcs("03", legacyEngine.ask("03", 2500L), "confirmed"),
+                                    ObdLegacyRecords.dtcs("07", legacyEngine.ask("07", 2500L), "pending"),
+                                    ObdLegacyRecords.dtcs("0A", legacyEngine.ask("0A", 2500L), "permanent"))
+                            })
+                        if (expectedLegacyProtocol != null) check(result.firstUnresolvedPid != 1) {
+                            "No verified initial legacy PID support response."
+                        }
+                        result
+                    } finally {
+                        // Preserve the nested engine's actual evidence even on failure,
+                        // before withHeaderlessRecords restores the physical headers.
+                        log.addAll(legacyEngine.rawExchangeLog())
+                        merged = true
+                    }
                 }
-                report.copy(rawLog = log.toList() + report.rawLog)
+            } finally {
+                if (!merged) log.addAll(legacyEngine.rawExchangeLog())
             }
+            // Include successful restoration commands, not only the scan prefix.
+            return report.copy(rawLog = log.toList())
         }
         return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = {
             val modes = readDtcModeEvidence()
