@@ -84,6 +84,7 @@ Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
         require(!probe,"Driver trace contains ELM command");
         const auto& tx=optional(v,"tx_hex");
         if(!tx.null())require(bytes(tx,8)==legacy::history::driver_request_frame(protocol,q),"Legacy live transmitted header mismatch");
+        require(saved.empty()||!tx.null(),"Legacy live driver response without transmitted header");
         for(const auto& item:saved){
             auto frame=legacy::history::inspect_driver_frame(item,protocol,out.source);
             bound(total,frame.raw.size()*2);e.selected.push_back(std::move(frame.payload));
@@ -173,7 +174,8 @@ void legacy_trace(const Value& root,HistoricalLive& out,std::span<const Historic
         if(r.request==Bytes{9,2})identity(g,r,out.legacy_driver);
         else{
             require(g.size()==1&&g[0].command==legacy::hex(r.request),"Legacy live measurement command differs");
-            if(correlated(r.status))require(trace_correlated(g[0].status)&&g[0].selected==std::vector<Bytes>{r.response},
+            if(correlated(r.status))require((r.status=="NEGATIVE"?trace_correlated(g[0].status):trace_positive(g[0].status))&&
+                g[0].selected==std::vector<Bytes>{r.response},
                 "Legacy live measurement differs from selected source");
         }
     }
