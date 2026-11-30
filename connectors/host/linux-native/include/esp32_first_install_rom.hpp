@@ -116,6 +116,33 @@ inline std::string blank_digest(std::uint32_t size){
     constexpr char hex[]="0123456789abcdef";std::string result;
     for(auto v:b){result.push_back(hex[v>>4]);result.push_back(hex[v&15]);}return result;
 }
+inline std::string expected_flash_md5(std::uint32_t size,const std::vector<Segment>& segments){
+    std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
+    require(ctx&&EVP_DigestInit_ex(ctx.get(),EVP_md5(),nullptr)==1,"ROM readback MD5 unavailable");
+    std::array<std::uint8_t,4096> blank{};blank.fill(0xff);
+    std::vector<const Segment*> ordered;ordered.reserve(segments.size());
+    for(const auto& s:segments)ordered.push_back(&s);
+    std::sort(ordered.begin(),ordered.end(),[](const auto* a,const auto* b){return a->address<b->address;});
+    std::uint32_t at=0;
+    const auto gap=[&](std::uint32_t end){
+        require(end>=at&&end<=size,"Invalid flash verification region");
+        while(at<end){
+            const auto n=std::min<std::uint32_t>(end-at,blank.size());
+            require(EVP_DigestUpdate(ctx.get(),blank.data(),n)==1,"Expected gap digest failed");at+=n;
+        }
+    };
+    for(const auto* s:ordered){
+        gap(s->address);
+        require(!s->data.empty()&&s->data.size()<=size-at,"Invalid flash verification segment");
+        require(EVP_DigestUpdate(ctx.get(),s->data.data(),s->data.size())==1,"Expected segment digest failed");
+        at+=static_cast<std::uint32_t>(s->data.size());
+    }
+    gap(size);
+    std::array<std::uint8_t,16> b{};unsigned n{};
+    require(EVP_DigestFinal_ex(ctx.get(),b.data(),&n)==1&&n==16,"Expected flash digest failed");
+    constexpr char hex[]="0123456789abcdef";std::string result;
+    for(auto v:b){result.push_back(hex[v>>4]);result.push_back(hex[v&15]);}return result;
+}
 }
 // A complete first-install transaction for an already qualified USB link.
 // No public raw write, arbitrary offsets, stub loading, or eFuse commands.
@@ -151,6 +178,8 @@ inline Identity install(QualifiedRomLink& link,const Permit& permit,std::span<co
         protocol.segment(s,[&](std::uint32_t bytes){done+=bytes;if(progress)progress(done,total);});
         require(protocol.md5(s.address,static_cast<std::uint32_t>(s.data.size()))==detail::md5_digest(s.data),"ROM flash readback mismatch");
     }
+    require(protocol.md5(0,d.flash_bytes)==detail::expected_flash_md5(d.flash_bytes,segments),
+        "Unexpected bytes outside signed firmware regions; recovery required");
     protocol.finish();check();
     const auto fresh=link.reboot_and_verify(60000);
     require(firmware_update::equal(fresh.board,d.board)&&fresh.version==permit.version&&
