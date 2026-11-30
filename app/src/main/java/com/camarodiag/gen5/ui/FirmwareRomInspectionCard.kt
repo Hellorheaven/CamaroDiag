@@ -166,198 +166,108 @@ internal fun FirmwareRomInspectionCard(
     }
 }
 
-/** Real update operation, separate from the read-only ROM/package inspectors.
- * Only an independently provisioned owner can open a physical CDA session. */
+/** Public connector maintenance. USB permission and explicit vehicle isolation,
+ * no owner key, challenge or signing service. */
 @Composable
-internal fun FirmwareUsbUpdateCard(available:Boolean,accountUid:String?,viewModel:MainViewModel){
+internal fun FirmwareUsbUpdateCard(available:Boolean,viewModel:MainViewModel){
     val context=LocalContext.current
     val manager=remember(context){context.getSystemService(UsbManager::class.java)}?:return
     val scope=rememberCoroutineScope()
-    val owner by rememberUpdatedState(accountUid)
-    val auth=remember{com.google.firebase.auth.FirebaseAuth.getInstance()}
     val action=context.packageName+".FIRMWARE_UPDATE_USB_PERMISSION"
-    var boards by remember{mutableStateOf<List<String>>(emptyList())}
-    var board by remember{mutableStateOf<String?>(null)}
     var devices by remember{mutableStateOf(romUsbDevices(manager))}
     var selected by remember{mutableStateOf<RomUsbSelection?>(null)}
     var isolated by remember{mutableStateOf(false)}
+    var image by remember{mutableStateOf<android.net.Uri?>(null)}
+    var checksum by remember{mutableStateOf<android.net.Uri?>(null)}
     var job by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
-    var challenge by remember{mutableStateOf<com.camarodiag.connectors.ConnectorFirmwareTransaction.Challenge?>(null)}
-    var fileWait by remember{mutableStateOf<kotlinx.coroutines.CompletableDeferred<android.net.Uri?>?>(null)}
-    var pickerRequest by remember{mutableStateOf<kotlinx.coroutines.CompletableDeferred<android.net.Uri?>?>(null)}
-    var approval by remember{mutableStateOf<kotlinx.coroutines.CompletableDeferred<Boolean>?>(null)}
-    var activation by remember{mutableStateOf(false)}
-    var reconnect by remember{mutableStateOf<kotlinx.coroutines.CompletableDeferred<com.camarodiag.connectors.AndroidFirmwareUsbSelection?>?>(null)}
-    var original by remember{mutableStateOf<UsbDevice?>(null)}
-    var detached by remember{mutableStateOf(false)}
     var revision by remember{mutableStateOf(0)}
     var done by remember{mutableStateOf(0)}
     var total by remember{mutableStateOf(0)}
-    var installed by remember{mutableStateOf<Int?>(null)}
+    var success by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     val running=job!=null
-    fun refreshDevices(){
+    fun refresh(){
         devices=romUsbDevices(manager)
-        if(selected !in devices)selected=null
+        if(selected !in devices){selected=null;isolated=false}
         revision++
     }
-    fun cancel(){
-        fileWait?.cancel();approval?.cancel();reconnect?.cancel();job?.cancel()
-    }
-    DisposableEffect(manager,action,auth){
-        val listener=com.google.firebase.auth.FirebaseAuth.AuthStateListener{
-            if(it.currentUser?.uid!=owner)cancel()
-        }
+    DisposableEffect(manager,action){
         val receiver=object:BroadcastReceiver(){
-            @Suppress("DEPRECATION")
             override fun onReceive(ctx:Context,intent:Intent){
                 if(intent.action==UsbManager.ACTION_USB_DEVICE_DETACHED){
-                    val device=intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE)
-                    if(device!=null&&device==original)detached=true
+                    job?.cancel();selected=null;isolated=false
                 }
-                refreshDevices()
+                refresh()
             }
         }
-        auth.addAuthStateListener(listener)
         ContextCompat.registerReceiver(context,receiver,IntentFilter().apply{
             addAction(action);addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         },ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose{cancel();auth.removeAuthStateListener(listener);context.unregisterReceiver(receiver)}
+        onDispose{job?.cancel();context.unregisterReceiver(receiver)}
     }
-    LaunchedEffect(accountUid){
-        cancel();boards=emptyList();board=null;selected=null;isolated=false;installed=null;failed=false
-        val uid=accountUid
-        if(uid!=null&&currentDebugOwnerUid()==uid){
-            val list=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
-                AndroidFirmwareTrustStore.forOwner(context,uid).boards()
-            }
-            if(owner==uid)boards=list
-        }
-        refreshDevices()
+    val imagePicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
+        image=it;success=false;failed=false
     }
-    val picker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){uri->
-        val request=pickerRequest;pickerRequest=null
-        if(request!=null&&request===fileWait)request.complete(uri)
+    val checksumPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
+        checksum=it;success=false;failed=false
     }
     val target=selected
     val granted=remember(target,revision){target?.device?.let(manager::hasPermission)==true}
-    val canSelect=(!running&&available)||reconnect!=null
     Card(modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(stringResource(R.string.firmware_update_usb_title),style=MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.firmware_update_usb_intro))
-            if(boards.isEmpty())Text(stringResource(R.string.firmware_update_usb_no_trust),color=MaterialTheme.colorScheme.error)
-            if(!running){
-                for(id in boards)OutlinedButton(onClick={board=id;installed=null;failed=false},
-                    enabled=available,modifier=Modifier.fillMaxWidth()){
-                    Text((if(board==id)"✓ " else "")+id)
-                }
+            Text(stringResource(R.string.firmware_integrity_intro))
+            OutlinedButton(onClick={refresh()},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                Text(stringResource(R.string.firmware_rom_refresh))
             }
-            if(!running||reconnect!=null){
-                OutlinedButton(onClick={refreshDevices()},enabled=canSelect,modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(R.string.firmware_rom_refresh))
-                }
-                for(device in devices)OutlinedButton(onClick={selected=device;revision++},
-                    enabled=canSelect,modifier=Modifier.fillMaxWidth()){
-                    Text((if(selected==device)"✓ " else "")+stringResource(R.string.firmware_rom_device,device.device.deviceId))
-                }
-                if(target!=null&&!granted)OutlinedButton(onClick={
+            if(devices.isEmpty())Text(stringResource(R.string.firmware_rom_none))
+            for(device in devices)OutlinedButton(onClick={selected=device;isolated=false;revision++},
+                enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                Text((if(selected==device)"✓ " else "")+stringResource(R.string.firmware_rom_device,device.device.deviceId))
+            }
+            if(target!=null&&!granted)OutlinedButton(onClick={
+                try{
+                    val intent=Intent(action).setPackage(context.packageName)
+                    val pending=PendingIntent.getBroadcast(context,5049,intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                    manager.requestPermission(target.device,pending)
+                }catch(_:Exception){failed=true}
+            },enabled=available&&!running,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_rom_permission))}
+            OutlinedButton(onClick={imagePicker.launch(arrayOf("*/*"))},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                Text((if(image!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_image))
+            }
+            OutlinedButton(onClick={checksumPicker.launch(arrayOf("*/*"))},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                Text((if(checksum!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_checksum))
+            }
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(checked=isolated,onCheckedChange={isolated=it},enabled=available&&!running)
+                Text(stringResource(R.string.firmware_rom_isolated))
+            }
+            OutlinedButton(onClick={
+                val device=selected?:return@OutlinedButton
+                val binary=image?:return@OutlinedButton
+                val sha=checksum?:return@OutlinedButton
+                if(!available||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
+                failed=false;success=false;done=0;total=0
+                job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                     try{
-                        val intent=Intent(action).setPackage(context.packageName)
-                        val pending=PendingIntent.getBroadcast(context,5049,intent,
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
-                        manager.requestPermission(target.device,pending)
-                    }catch(_:Exception){failed=true}
-                },enabled=canSelect,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_rom_permission))}
-            }
-            if(!running){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(checked=isolated,onCheckedChange={isolated=it},enabled=available)
-                    Text(stringResource(R.string.firmware_rom_isolated))
+                        viewModel.updateConnectorFirmware(
+                            com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),
+                            binary,sha){accepted,size->done=accepted;total=size}
+                        success=true
+                    }catch(cancelled:CancellationException){failed=true;throw cancelled}
+                    catch(_:Exception){failed=true}
+                    finally{job=null;isolated=false}
                 }
-                OutlinedButton(onClick={
-                    val id=board?:return@OutlinedButton
-                    val device=selected?:return@OutlinedButton
-                    val uid=owner?:return@OutlinedButton
-                    if(!available||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
-                    failed=false;installed=null;done=0;total=0;original=device.device;detached=false
-                    job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
-                        try{
-                            val result=viewModel.updateConnectorFirmware(
-                                com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),id,
-                                awaitPackage={value->
-                                    challenge=value
-                                    val pending=kotlinx.coroutines.CompletableDeferred<android.net.Uri?>()
-                                    fileWait=pending
-                                    try{pending.await()}finally{fileWait=null;challenge=null}
-                                },
-                                confirmTransfer={
-                                    activation=false
-                                    val pending=kotlinx.coroutines.CompletableDeferred<Boolean>()
-                                    approval=pending
-                                    try{kotlinx.coroutines.withTimeout(120_000L){pending.await()}}finally{approval=null}
-                                },
-                                confirmActivation={
-                                    activation=true
-                                    val pending=kotlinx.coroutines.CompletableDeferred<Boolean>()
-                                    approval=pending
-                                    try{kotlinx.coroutines.withTimeout(120_000L){pending.await()}}finally{approval=null}
-                                },
-                                awaitReconnected={
-                                    val pending=kotlinx.coroutines.CompletableDeferred<com.camarodiag.connectors.AndroidFirmwareUsbSelection?>()
-                                    reconnect=pending;selected=null;refreshDevices()
-                                    try{pending.await()}finally{reconnect=null}
-                                },
-                                progress={accepted,size->done=accepted;total=size}
-                            )
-                            if(owner==uid)installed=result.version
-                        }catch(cancelled:CancellationException){throw cancelled}
-                        catch(_:Exception){if(owner==uid)failed=true}
-                        finally{job=null;original=null;challenge=null;fileWait=null;approval=null;reconnect=null;isolated=false}
-                    }
-                    job?.start()
-                },enabled=available&&owner!=null&&board!=null&&target!=null&&granted&&isolated&&pickerRequest==null,
-                    modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
-            }
-            challenge?.let{value->
-                Text(stringResource(R.string.firmware_update_usb_challenge,value.boardHex,value.installedVersion,value.capacity))
-                Text(value.nonceHex,style=MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick={
-                    val clipboard=context.getSystemService(android.content.ClipboardManager::class.java)
-                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("CDA challenge",
-                        "board="+value.boardHex+"\nnonce="+value.nonceHex+"\nversion="+value.installedVersion+"\ncapacity="+value.capacity))
-                },modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_copy))}
-                OutlinedButton(onClick={
-                    val request=fileWait?:return@OutlinedButton
-                    pickerRequest=request
-                    try{picker.launch(arrayOf("application/octet-stream","application/*"))}
-                    catch(_:Exception){pickerRequest=null;request.complete(null)}
-                },enabled=pickerRequest==null,modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(R.string.firmware_update_usb_package))
-                }
-            }
+                job?.start()
+            },enabled=available&&!running&&target!=null&&granted&&isolated&&image!=null&&checksum!=null,
+                modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
             if(total>0)Text(stringResource(R.string.firmware_update_usb_progress,done,total))
-            if(approval!=null){
-                Text(stringResource(if(activation)R.string.firmware_update_usb_activate else R.string.firmware_update_usb_transfer))
-                OutlinedButton(onClick={approval?.complete(true)},modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(if(activation)R.string.firmware_update_usb_activate_yes else R.string.firmware_update_usb_transfer_yes))
-                }
-            }
-            if(reconnect!=null){
-                Text(stringResource(R.string.firmware_update_usb_reconnect))
-                OutlinedButton(onClick={
-                    val choice=selected?:return@OutlinedButton
-                    if(detached&&manager.hasPermission(choice.device))
-                        reconnect?.complete(com.camarodiag.connectors.AndroidFirmwareUsbSelection(choice.device,choice.control,choice.data))
-                },enabled=detached&&target!=null&&granted,modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(R.string.firmware_update_usb_verify))
-                }
-            }
-            if(running)OutlinedButton(onClick={cancel()},modifier=Modifier.fillMaxWidth()){
+            if(running)OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.debug_install_cancel))
             }
-            installed?.let{Text(stringResource(R.string.firmware_update_usb_success,it))}
-            if(failed)Text(stringResource(R.string.firmware_update_usb_failed),color=MaterialTheme.colorScheme.error)
+            if(success)Text(stringResource(R.string.firmware_integrity_success))
+            if(failed)Text(stringResource(R.string.firmware_integrity_failed),color=MaterialTheme.colorScheme.error)
         }
     }
 }
