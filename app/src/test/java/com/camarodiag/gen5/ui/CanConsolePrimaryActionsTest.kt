@@ -29,6 +29,15 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("selectedObservedCanId != null,"))
     }
 
+    @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
+        assertTrue(source.contains("can_capture_frame_summary"))
+        assertTrue(source.contains("captureListState.scrollToItem(3)"))
+        assertTrue(source.contains("captureListState.scrollToItem(0)"))
+        assertTrue(source.contains("if (showDecodedObservations) {"))
+        assertTrue(source.indexOf("items(visibleFrames") < source.indexOf("if (showDecodedObservations) {"))
+        assertTrue(source.contains("inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput"))
+    }
+
     @Test fun transmitGateAndPerFrameConsentRemain() {
         assertTrue(source.contains("CanConsoleCapabilityPolicy.canSubmit("))
         assertTrue(source.contains("EcuWriteConsentFlow.Step.WARNING"))
