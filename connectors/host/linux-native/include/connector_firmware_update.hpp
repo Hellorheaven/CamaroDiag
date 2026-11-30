@@ -2,6 +2,7 @@
 #include "../../../firmware/esp32s3/src/firmware_update_wire.h"
 #include <openssl/evp.h>
 #include <openssl/rsa.h>
+#include <openssl/x509.h>
 #include <functional>
 #include <istream>
 #include <memory>
@@ -187,11 +188,21 @@ public:
             return {old.board,initial_.nonce,old.version,old.inactive_capacity};
         }catch(...){close();throw;}
     }
-    Identity install(const UpdatePackage& package,EVP_PKEY& publisher,const std::function<bool()>& confirm_transfer,
+    Identity install(const UpdatePackage& package,EVP_PKEY& publisher,const Digest& publisher_pin,
+        const std::function<bool()>& confirm_transfer,
         const std::function<bool()>& confirm_activation,const std::function<void(std::uint32_t,std::uint32_t)>& progress={}){
         require(state_==State::waiting_package,"Firmware transaction is not awaiting a package");
         try{
-            (void)challenge();package.verify(publisher,initial_);current();
+            (void)challenge();
+            const int length=i2d_PUBKEY(&publisher,nullptr);
+            require(length>0&&length<=8192,"Publisher public key encoding unavailable");
+            std::vector<std::uint8_t> encoded(static_cast<std::size_t>(length));
+            auto* write=encoded.data();
+            require(i2d_PUBKEY(&publisher,&write)==length,"Publisher public key encoding failed");
+            Digest digest{};unsigned n{};
+            require(EVP_Digest(encoded.data(),encoded.size(),digest.data(),&n,EVP_sha256(),nullptr)==1&&
+                n==digest.size()&&equal(publisher_pin,digest),"Untrusted publisher key");
+            package.verify(publisher,initial_);current();
             require(confirm_transfer&&confirm_transfer(),"Firmware transfer cancelled before writing");
             (void)challenge();state_=State::transferring;
             Guarded guarded(*this);
