@@ -542,6 +542,15 @@ engineering projections. Its outer and nested declarations are JSON null.
 Journaled network campaigns and their journal verifier still require a
 declared VIN.
 
+Les alias historiques du CLI Python sont acceptés par le même parseur
+natif : `--addressing 11bit|29bit`, `--source RX` (répétable),
+`--discovery-timeout SECONDS`, `--budget SECONDS` et
+`--confirm-functional-pid00`. Il faut toujours choisir la commande
+de découverte seule ou de campagne sélectionnée, déclarer un VIN ou
+activer explicitement `--discover-vin` pour cette dernière, et répondre
+à la confirmation interactive. Deux formes équivalentes d'une option
+ne peuvent pas être combinées.
+
 ```sh
 camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN17 --window-ms 1500 --budget-ms 180000 --output network.json --journal-directory NEW_DIR --confirm-functional-scope
 camarodiag-native verify-network-journals --report network.json --journal-directory NEW_DIR --interface can0 --vin VIN17 --output network-proof.json

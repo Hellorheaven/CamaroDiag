@@ -59,3 +59,40 @@ rejected "$@"                                     # no reference VIN
 rejected --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456
 
 echo "J1979 CLI VIN discovery option checks passed (no ECU access)"
+
+# Network aliases use the same validated parser as the native options.
+network_accepted() {
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful network command: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Interactive local consent required"*) ;;
+        *) echo "Network parser refused valid options: $*; $message" >&2; exit 1 ;;
+    esac
+}
+network_rejected() {
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful network command: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Explicit CAN interface, addressing, scope, output and selected responders required"*) ;;
+        *) echo "Network parser accepted invalid options: $*; $message" >&2; exit 1 ;;
+    esac
+}
+set -- --j1979-can-network --interface can0 --output network.json --confirm-functional-pid00 --discover-vin
+network_accepted "$@" --addressing 11bit --source 7E8 --source 7E9 --discovery-timeout 1.5 --budget 180
+network_accepted "$@" --addressing 29bit --source 18DAF110
+network_accepted "$@" --extended --rx 18DAF110
+network_rejected "$@" --addressing 11bit --extended --source 7E8
+network_rejected "$@" --extended --addressing 29bit --source 18DAF110
+network_rejected "$@" --addressing 29bit --source 7E8
+network_rejected "$@" --source 7E8 --rx 7E8
+network_rejected "$@" --source 7E8 --discovery-timeout 1.5 --window-ms 1500
+network_rejected "$@" --source 7E8 --budget 180 --budget-ms 180000
+network_rejected "$@" --source 7E8 --budget 1 --discovery-timeout 1.5
+network_rejected "$@" --source 7E8 --confirm-functional-scope
+network_rejected "$@" --source 7E8 --journal-directory journals
+network_accepted --j1979-can-discover --interface can0 --addressing 11bit --discovery-timeout 1.5 --output responders.json --confirm-functional-pid00
+network_rejected --j1979-can-discover --interface can0 --source 7E8 --output responders.json --confirm-functional-pid00
+network_rejected --j1979-can-discover --interface can0 --addressing 29bit --discovery-timeout 30.001 --output responders.json --confirm-functional-pid00
+echo "J1979 network CLI compatibility checks passed (no ECU access)"

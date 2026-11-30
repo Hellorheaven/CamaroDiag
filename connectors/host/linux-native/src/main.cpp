@@ -2127,7 +2127,7 @@ static int legacy_maintenance_cli(int argc,char** argv){
 struct NetworkOptions{
     const char* interface{},*output{},*vin{},*journal_directory{};
     unsigned window_ms{1500},budget_ms{180000};
-    bool extended{},confirmed{},window_set{},budget_set{},discover_vin{};
+    bool extended{},addressing_set{},confirmed{},window_set{},budget_set{},discover_vin{};
     std::vector<std::uint32_t> ids;
 };
 static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
@@ -2137,10 +2137,13 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
             if(!scan||o.discover_vin||o.vin)return false;
             o.discover_vin=true;continue;
         }
-        if(flag=="--extended"||flag=="--confirm-functional-scope"){
-            auto& seen=flag=="--extended"?o.extended:o.confirmed;
-            if(seen)return false;
-            seen=true;continue;
+        if(flag=="--extended"){
+            if(o.addressing_set)return false;
+            o.addressing_set=true;o.extended=true;continue;
+        }
+        if(flag=="--confirm-functional-scope"||flag=="--confirm-functional-pid00"){
+            if(o.confirmed)return false;
+            o.confirmed=true;continue;
         }
         if(i+1>=argc||argv[i+1][0]=='-'||!*argv[i+1])return false;
         const char* value=argv[++i];
@@ -2148,13 +2151,21 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
         else if(flag=="--output"){if(o.output)return false;o.output=value;}
         else if(flag=="--journal-directory"&&scan){if(o.journal_directory)return false;o.journal_directory=value;}
         else if(flag=="--vin"&&scan){if(o.vin||o.discover_vin||!cf1_valid_vin(value))return false;o.vin=value;}
-        else if(flag=="--window-ms"){
-            uint32_t n=0;if(o.window_set||!decimal_uint32(value,&n)||n<1||n>30000)return false;
+        else if(flag=="--addressing"){
+            const std::string_view kind(value);
+            if(o.addressing_set||(kind!="11bit"&&kind!="29bit"))return false;
+            o.addressing_set=true;o.extended=kind=="29bit";
+        }else if(flag=="--window-ms"||flag=="--discovery-timeout"){
+            unsigned n=0;
+            if(o.window_set||(flag=="--discovery-timeout"?
+                !cd::liveoptions::seconds_ms(value,n):!decimal_uint32(value,&n))||n<1||n>30000)return false;
             o.window_set=true;o.window_ms=n;
-        }else if(flag=="--budget-ms"&&scan){
-            uint32_t n=0;if(o.budget_set||!decimal_uint32(value,&n)||n<1||n>600000)return false;
+        }else if((flag=="--budget-ms"||flag=="--budget")&&scan){
+            unsigned n=0;
+            if(o.budget_set||(flag=="--budget"?
+                !cd::liveoptions::seconds_ms(value,n):!decimal_uint32(value,&n))||n<1||n>600000)return false;
             o.budget_set=true;o.budget_ms=n;
-        }else if(flag=="--rx"&&scan){
+        }else if((flag=="--rx"||flag=="--source")&&scan){
             uint32_t n=0;
             if(o.ids.size()>=cd::network::max_targets||!hex_uint32(value,&n)||
                std::find(o.ids.begin(),o.ids.end(),n)!=o.ids.end())return false;
@@ -3297,6 +3308,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN --output network.json --confirm-functional-scope [--extended] [--journal-directory NEW_DIR] [--window-ms 1500] [--budget-ms 180000]\n"
         "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --confirm-functional-scope [--extended]\n"
         "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window. Raw VIN discovery is read-only without journals; each ECU identity is observed separately.\n"
+        "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
