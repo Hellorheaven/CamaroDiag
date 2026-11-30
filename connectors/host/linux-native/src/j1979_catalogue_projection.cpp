@@ -33,7 +33,7 @@ void add(Projection& p,ProjectionRow row,const Catalogue& catalogue,bool stable,
     require(p.rows.size()<max_rows,"Projection row bound");
     const auto* def=catalogue.find(row.pid,p.transport,row.frame);
     const bool accepted=row.source_status=="RAW"||(freeze&&row.source_status=="PASSED");
-    if(!p.identity_rechecked)row.status="IDENTITY_NOT_RECHECKED";
+    if(!p.identity_rechecked&&!p.historical_v1)row.status="IDENTITY_NOT_RECHECKED";
     else if(freeze&&!stable)row.status="TRIGGER_NOT_STABLE";
     else if(!accepted)row.status="NO_CORRELATED_RAW_PAYLOAD";
     else if(!def)row.status="NO_DOCUMENTED_DEFINITION";
@@ -199,7 +199,8 @@ Projection project_can_recording(Bytes bytes,std::string_view vin,std::uint32_t 
     return p;
 }
 Projection project_historical_report(Bytes bytes,std::string_view vin,std::uint32_t tx,std::uint32_t rx,
-    unsigned protocol,unsigned source,const Catalogue& c,std::string_view source_sha,std::string_view catalogue_sha){
+    unsigned protocol,unsigned source,const Catalogue& c,std::string_view source_sha,std::string_view catalogue_sha,
+    bool historical_v1){
     namespace history=cd::network::history;
     auto p=begin(Mode::live,vin,c,source_sha,catalogue_sha);
     constexpr auto bound=64u*1024u*1024u;
@@ -230,6 +231,13 @@ Projection project_historical_report(Bytes bytes,std::string_view vin,std::uint3
         if(const auto* completed=envelope->find("completed"))host_completed=completed->boolean();
     }
     require(verified.raw_only,"Historical catalogue requires an original raw-only report");
+    p.historical_v1=historical_v1;
+    p.legacy_link_checksum_verified=verified.protocol.has_value()&&!verified.legacy_driver;
+    if(historical_v1){
+        require(!tx&&!rx&&!protocol&&!source,"Archived v1 scope is declared by original report");
+        if(verified.protocol){protocol=static_cast<unsigned>(*verified.protocol);source=verified.source;}
+        else{tx=verified.pair.tx;rx=verified.pair.rx;}
+    }
     if(protocol){
         require(!tx&&!rx&&protocol>=1&&protocol<=5&&cd::legacy::valid_source(source)&&
             verified.protocol&&static_cast<unsigned>(*verified.protocol)==protocol&&verified.source==source,
