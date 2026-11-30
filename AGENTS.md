@@ -6,6 +6,13 @@
 - Firebase Auth sert uniquement à identifier les utilisateurs et à vérifier leurs droits existants dans les applications. Préserver la gestion existante des comptes, des rôles et des licences ; ne jamais y stocker les binaires, firmwares, catalogues de téléchargement, données de diagnostic, cartographies ou sauvegardes. Les fichiers restent sur GitHub ou en stockage local selon leur usage. Afficher et autoriser la consultation/le téléchargement Debug dans À propos uniquement aux propriétaires (`owner_functional_tests === true`). Les téléchargements restent des artefacts GitHub, avec leurs propres conditions d'accès. Ne pas modifier le canal Release public.
 - Cette clarification ne modifie pas les exigences distinctes de sécurité du premier flash ESP32-S3 déjà consignées ci-dessous.
 
+## V48 — clarification propriétaire du 30/11/2026 : recette matérielle différée
+
+- La recette physique ESP32-S3 n'est pas un critère de publication V48. Le propriétaire réalisera les essais matériels ultérieurement ; aucun essai réel n'est demandé maintenant.
+- Terminer le raccordement logiciel USB-C Android/Windows/Linux et les écrans, vérifier par tests logiciels les chemins et refus pertinents, puis publier la V48 signée selon la dérogation existante. Ne pas confondre absence de recette physique et absence d'implémentation logicielle.
+- Les protections restent obligatoires : refus par défaut sans identité, confiance, autorisation et admission requises ; aucune clé fictive de production, aucun eFuse irréversible, aucune déclaration de recette réussie. Indiquer les limites et conditions d'utilisation sur les écrans. Cette clarification prévaut sur toute mention antérieure faisant de la recette physique une condition de publication.
+- La PR #117 reste ouverte ; Firebase Auth et droits existants seulement, distribution GitHub.
+
 ## Refonte ergonomique obligatoire avant V48 — confirmation propriétaire du 30/11/2026 (prioritaire)
 
 - Terminer les écrans de tests : parcours simple, Tout lancer pour les tests compatibles non mutateurs, lancement individuel visible, paramètres experts uniquement si nécessaires, résultats lisibles et export des preuves. Conserver les contrôles de compatibilité et les confirmations individuelles d'écriture.
