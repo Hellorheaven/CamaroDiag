@@ -384,11 +384,7 @@ fun FirmwareUpdateCard(
             }
             benchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
-            Text(stringResource(R.string.firmware_update_unavailable),
-                style = MaterialTheme.typography.bodyMedium)
-            Button(modifier = Modifier.fillMaxWidth(), onClick = {}, enabled = false) {
-                Text(stringResource(R.string.firmware_update_install))
-            }
+            // The actual USB update and first-install actions are in FirmwareUsbUpdateCard.
         }
     }
 }
