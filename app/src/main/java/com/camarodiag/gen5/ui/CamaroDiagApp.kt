@@ -1973,6 +1973,9 @@ fun CanSnifferScreen(
     var showCaptureDetails by remember { mutableStateOf(false) }
     var showConsoleHistory by remember { mutableStateOf(false) }
     var showAdvancedFilters by remember { mutableStateOf(false) }
+    var showDecodedObservations by remember { mutableStateOf(false) }
+    val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val captureScope = androidx.compose.runtime.rememberCoroutineScope()
     var monitorCan29Bit by remember { mutableStateOf(false) }
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
     // var bitrateMenuExpanded by remember { mutableStateOf(false) }
@@ -1990,6 +1993,9 @@ fun CanSnifferScreen(
     LaunchedEffect(state.consoleContextGeneration) {
         pendingRawFrameInput = null
         writeConsentStep = EcuWriteConsentFlow.Step.WARNING
+        requestInput = ""
+        selectedObservedCanId = null
+        expandedFrameLine = null
     }
     // The menu describes CAN IDs seen in this session, not assumed ECU identities.
     val observedCanIds = remember(state.observedCanIds, report) {
@@ -2070,7 +2076,7 @@ fun CanSnifferScreen(
             .filter { CanConsoleDisplayFilter.visibleTrace(it, selectedObservedCanId) }
             .asReversed()
     } else emptyList()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(state = captureListState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2118,6 +2124,12 @@ fun CanSnifferScreen(
                                 })
                             }
                         }
+                    }
+                    Text(stringResource(R.string.can_capture_frame_summary, report?.frames?.size ?: 0),
+                        color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = { captureScope.launch { captureListState.scrollToItem(3) } },
+                        enabled = report?.frames?.isNotEmpty() == true, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_capture_open_frames))
                     }
                     if (state.bitrate == 33_333)
                         Text(stringResource(R.string.can_console_swcan_receive_only), color = CamaroAmber, fontSize = 11.sp)
@@ -2200,7 +2212,7 @@ fun CanSnifferScreen(
                             monitorAvailable = isAvailable && rawProfileAvailable,
                             canTransmit = canTransmitAvailable,
                             readObdAvailable = canReadObdAvailable,
-                            inputPresent = requestInput.isNotBlank(),
+                            inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput,
                             busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
                         ),
                         modifier = Modifier.fillMaxWidth()
@@ -2366,6 +2378,9 @@ fun CanSnifferScreen(
         } else {
             item {
                 Text(stringResource(R.string.can_sniffer_frame_count, report.frames.size), color = CamaroAmber, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } }) {
+                    Text(stringResource(R.string.can_capture_back_controls))
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = directionFilter == "ALL",
@@ -2479,6 +2494,12 @@ fun CanSnifferScreen(
                     }
                 }
             }
+            item {
+                OutlinedButton(onClick = { showDecodedObservations = !showDecodedObservations }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (showDecodedObservations) R.string.can_capture_hide_decoded else R.string.can_capture_show_decoded))
+                }
+            }
+            if (showDecodedObservations) {
             if (report.incompleteIsoTpMessages > 0) {
                 item {
                     Text(
@@ -2646,6 +2667,7 @@ fun CanSnifferScreen(
                         )
                     }
                 }
+            }
             }
         }
     }
