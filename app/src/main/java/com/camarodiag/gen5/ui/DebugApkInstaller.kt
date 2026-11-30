@@ -98,12 +98,15 @@ internal object DebugApkInstaller {
             }
         }
 
-    /** Android's system installer still asks the user and enforces signature compatibility. */
-    fun launch(context: Context, apk: File) {
+    /** Recheck package compatibility on IO, then reauthorize the owner on Main
+     * immediately before handing the verified private file to Android. */
+    suspend fun launch(context: Context, apk: File, authorize: suspend () -> Boolean) {
         check(context.packageManager.canRequestPackageInstalls()) { "Install permission not granted" }
         val directory = File(context.cacheDir, "camarodiag-install-apks").canonicalFile
         check(apk.isFile && apk.canonicalFile.parentFile == directory)
-        verifyApk(context, apk)
+        withContext(Dispatchers.IO) { verifyApk(context, apk) }
+        check(authorize()) { "Debug owner authorization lost" }
+        check(context.packageManager.canRequestPackageInstalls() && apk.isFile) { "Installer unavailable" }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
         context.startActivity(Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
