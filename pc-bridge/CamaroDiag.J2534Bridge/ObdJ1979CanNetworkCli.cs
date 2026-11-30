@@ -67,7 +67,8 @@ internal static class ObdJ1979CanNetworkCli
                 TimeSpan.FromMilliseconds(options.DiscoveryMs),token,Guard);
             if(!options.DiscoverOnly){
                 var remaining=TimeSpan.FromSeconds(options.BudgetSeconds)-watch.Elapsed;
-                if(remaining<=TimeSpan.Zero)error="BUDGET_EXHAUSTED";
+                if(remaining<=TimeSpan.Zero)
+                    network=ObdJ1979CanNetwork.NotStarted(discovery,options.Sources,options.Vin);
                 else network=ObdJ1979CanNetwork.ScanVendor(adapter,options.Profile,discovery,options.Sources,
                     options.Vin,remaining,Guard);
             }

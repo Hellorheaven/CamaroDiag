@@ -221,6 +221,26 @@ internal static class ObdJ1979CanNetwork
             timeout,token,requireActive);
     }
 
+    // A total campaign budget may already be exhausted by functional
+    // discovery and adapter setup. Preserve every explicitly selected row
+    // without opening a physical channel or fabricating an ECU report.
+    internal static NetworkResult NotStarted(Discovery discovery,IEnumerable<uint> selected,string? expectedVin)
+    {
+        if(expectedVin is not null&&!System.Text.RegularExpressions.Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z"))
+            throw new ArgumentException("Invalid expected VIN.");
+        var targets=ValidateTargets(selected,discovery.Extended);
+        if(targets.Length==0||!ConsistentDiscovery(discovery))
+            throw new ArgumentException("Explicit response IDs and consistent raw discovery required.");
+        var eligible=discovery.EligibleResponseIds.ToHashSet(StringComparer.Ordinal);
+        string reason=targets.All(x=>eligible.Contains(Hex(x)))?
+            "BUDGET_EXHAUSTED":"SELECTED_RESPONDER_UNVERIFIED";
+        var rows=targets.Select(rx=>{
+            var pair=AddressPair(rx,discovery.Extended)!;
+            return new EcuResult(Hex((uint)pair.RequestId),Hex(rx),"NOT_TESTED",null,reason);
+        }).ToArray();
+        return new(discovery,targets.Select(Hex).ToArray(),expectedVin,rows,false,reason,0);
+    }
+
     internal static NetworkResult Scan(Discovery discovery,IEnumerable<uint> selected,
         Func<Pair,IPhysicalSession> open,string? expectedVin,TimeSpan budget,Action requireActive)
     {

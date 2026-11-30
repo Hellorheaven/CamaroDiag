@@ -90,6 +90,16 @@ internal static class ObdJ1979CanNetworkSelfTests
             network.EcuReports[1].Report!.DtcModes[0].Codes!.SequenceEqual(new[]{"P0456"}),"DTC separation");
         Check(!network.WholeVehicleCoverageVerified&&!network.PhysicalVehicleVerified,"no vehicle claim");
         Check(sessions.All(x=>!x.Sent.Contains("04")&&!x.Sent.Contains("0801")),"no mutations");
+        var expired=ObdJ1979CanNetwork.NotStarted(both,[0x7E9,0x7E8],Vin);
+        Check(!expired.Completed&&expired.StopReason=="BUDGET_EXHAUSTED"&&expired.DurationMs==0,
+            "discovery exhausted total campaign budget");
+        Check(expired.SelectedResponseIds.SequenceEqual(new[]{"7E9","7E8"})&&
+            expired.EcuReports.Select(x=>x.TxCanId).SequenceEqual(new[]{"7E1","7E0"})&&
+            expired.EcuReports.All(x=>x.Status=="NOT_TESTED"&&x.Report is null&&x.Error==expired.StopReason),
+            "expired network preserves ordered unattempted targets");
+        var ineligible=ObdJ1979CanNetwork.NotStarted(both,[0x7E8,0x7EF],null);
+        Check(ineligible.StopReason=="SELECTED_RESPONDER_UNVERIFIED"&&
+            ineligible.EcuReports.All(x=>x.Report is null),"ineligible discovery never admitted at expiry");
         var absent=ObdJ1979CanNetwork.Scan(both,[0x7E8,0x7EF],_=>throw new Exception("unexpected open"),
             null,TimeSpan.FromSeconds(20),()=>{});
         Check(absent.StopReason=="SELECTED_RESPONDER_UNVERIFIED"&&absent.EcuReports.All(x=>x.Report is null),"all selected targets verified before open");
