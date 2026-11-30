@@ -5004,7 +5004,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
 
     /** Server reads the existing owner claim and revocation status live.
-     * This is eligibility only; the signed USB transaction remains separate. */
+     * This is eligibility only; the USB installer checks the board and image locally. */
     private suspend fun checkFirmwareOwnerEligibility(expectedUid:String):Boolean {
         if(currentDebugOwnerUid()!=expectedUid)return false
         return kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
