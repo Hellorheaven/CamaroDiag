@@ -318,6 +318,12 @@ object FunctionalTestPlanner {
         return (complete && (emptyInventory || hasResults)) to (complete && hasResults)
     }
 
+    /** Merge the generic read evidence with the scan's original trace exactly once.
+     * The scan report also retains its full trace separately for export. */
+    fun combinedJ1979Results(state: FunctionalTestState, report: com.camarodiag.gen5.data.obd.ObdScanReport,
+        priorEvidence: List<String>): FunctionalTestState =
+        appendRawObdExchanges(j1979Results(state, report).copy(rawObdExchanges = priorEvidence), report.rawLog)
+
     fun j1979Results(state: FunctionalTestState, report: com.camarodiag.gen5.data.obd.ObdScanReport): FunctionalTestState {
         var rows = state.checks
         fun mark(key: String, ok: Boolean) {
@@ -402,9 +408,8 @@ object FunctionalTestPlanner {
             else FunctionalTestOutcome.NOT_TESTED,
             "Observed sources only; no automatic engine selection.",
             "Sources observées uniquement ; aucune sélection automatique du moteur.")
-        return state.copy(legacyDiscovery=discovery,checks=rows+discoveryCheck+observations,
-            rawObdExchanges=state.rawObdExchanges+listOf("> 0100 -> ${discovery.rawResponse}",
-                "> ATDPN -> ${discovery.rawProtocolResponse}"))
+        return appendRawObdExchanges(state.copy(legacyDiscovery=discovery,checks=rows+discoveryCheck+observations),
+            listOf("> 0100 -> ${discovery.rawResponse}", "> ATDPN -> ${discovery.rawProtocolResponse}"))
     }
 
     /** Bound owner-only diagnostic evidence, without creating synthetic replies. */
