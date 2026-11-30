@@ -247,6 +247,18 @@ class FirmwareRomAbout final:public QWidget{
 public:
     void set_diagnostic_busy(bool busy){diagnostic_busy_=busy;controls();}
     void on_busy(std::function<void(bool)> callback){on_busy_=std::move(callback);}
+    // Offscreen UI fixture: exercise the real enable/disable rules without
+    // accessing USB or launching a child process.
+    bool self_test_gate(){
+        ports_->addItem(QStringLiteral("/dev/ttyACM-test"));
+        ports_->setCurrentIndex(ports_->count()-1);isolated_->setChecked(true);
+        const bool ready=probe_->isEnabled()&&first_->isEnabled()&&update_->isEnabled()&&!cancel_->isEnabled();
+        set_diagnostic_busy(true);
+        const bool blocked=!probe_->isEnabled()&&!first_->isEnabled()&&!update_->isEnabled()&&!cancel_->isEnabled();
+        set_diagnostic_busy(false);
+        const bool restored=probe_->isEnabled()&&first_->isEnabled()&&update_->isEnabled();
+        refresh();return ready&&blocked&&restored;
+    }
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
@@ -340,6 +352,7 @@ class ReleaseAbout final:public QWidget{
 public:
     void set_diagnostic_busy(bool busy){firmware_->set_diagnostic_busy(busy);}
     void on_firmware_busy(std::function<void(bool)> callback){firmware_->on_busy(std::move(callback));}
+    bool self_test_firmware_gate(){return firmware_->self_test_gate();}
     explicit ReleaseAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         version_=new QLabel(tr2("Version installée : détection…","Installed version: detecting…"));
@@ -536,6 +549,7 @@ protected:
         event->ignore();
     }
 public:
+    bool self_test_ui(){return about_&&about_->self_test_firmware_gate();}
     Window(){
         setWindowTitle("CamaroDiag — SAE J1979 Linux");resize(1180,820);
         executable_=QDir(QCoreApplication::applicationDirPath()).filePath("camarodiag-native");
@@ -600,6 +614,9 @@ int main(int argc,char** argv){
         return 2;
     }
     Window window;
-    if(smoke){QTimer::singleShot(0,&app,&QApplication::quit);return app.exec();}
+    if(smoke){
+        if(!window.self_test_ui())return 2;
+        QTimer::singleShot(0,&app,&QApplication::quit);return app.exec();
+    }
     window.show();return app.exec();
 }
