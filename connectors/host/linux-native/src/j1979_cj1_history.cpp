@@ -262,7 +262,9 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
         {"report_consistent",flag(consistent)},{"differences",arr(std::move(diff.values))},{"source_schema",str(schema)},
         {"host_platform",str(linux_native?"LINUX":native?(saved.find("app_version")?"ANDROID":"WINDOWS"):
             (saved.find("host_version")&&std::holds_alternative<std::string>(saved.at("host_version").data)&&
-                saved.at("host_version").string()=="native-cxx20"?"LINUX":"PYTHON"))},
+                saved.at("host_version").string()=="native-cxx20"?"LINUX":
+                saved.find("host_version")&&std::holds_alternative<std::string>(saved.at("host_version").data)&&
+                saved.at("host_version").string()=="native-csharp"?"WINDOWS":"PYTHON"))},
         {"capture_sha256",str(capture_digest)},{"report_sha256",str(report_digest)},{"capture_bytes",num(capture.size())},
         {"capture_integrity_verified",flag(e.integrity_verified)},{"host_capture_integrity_claim",integrity},
         {"host_cancelled",flag(host_cancelled)},{"declared_vin",declared},{"expected_vin",independent?str(*independent):Value{}},

@@ -43,6 +43,23 @@ internal static class J1979UsbSelfTests
                 !replay.PhysicalVehicleVerified&&!replay.EvidenceAuthenticated);
             Require(replay.CaptureProfile==new J1979UsbCapture.Profile(0x7e0,0x7e8,false,10000)&&
                 replay.Summary==result.Summary&&replay.Records==result.Records);
+            using var json=new MemoryStream();
+            string digest=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(capture)).ToLowerInvariant();
+            J1979NativeReport.WriteOffline(json,replay,"Camaro","ECM","offline","fixture.cj",digest,"1G1FA1RXXR0123456");
+            using var doc=System.Text.Json.JsonDocument.Parse(json.ToArray());
+            var root=doc.RootElement;
+            Require(root.GetProperty("schema").GetString()=="camarodiag-functional-j1979-embedded-evidence-v1");
+            Require(root.GetProperty("source").GetString()=="OFFLINE_CAPTURE"&&root.GetProperty("capture_sha256").GetString()==digest);
+            Require(root.GetProperty("capture_integrity_verified").GetBoolean()&&
+                !root.GetProperty("device_credential_authenticated").GetBoolean()&&
+                !root.GetProperty("hardware_provenance_verified").GetBoolean()&&
+                !root.GetProperty("permits_programming").GetBoolean());
+            Require(root.GetProperty("vin_match").GetString()=="UNVERIFIED"&&
+                root.GetProperty("summary").GetProperty("counts").GetProperty("PASSED").GetInt32()==0);
+            bool refused=false;
+            try{J1979NativeReport.WriteOffline(Stream.Null,result,"Camaro","ECM","USB","fixture.cj",digest,null);}
+            catch(ArgumentException){refused=true;}
+            Require(refused);
         }
         foreach(var damaged in new[]{capture[..^1],capture.Concat(new byte[]{0}).ToArray()}){
             using var offline=new MemoryStream(damaged);
