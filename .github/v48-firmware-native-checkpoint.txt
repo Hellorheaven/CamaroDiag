@@ -1,2 +1,2 @@
-V48: targeted validation of ESP32-S3 native USB target, recovery slot admission and Linux first-install USB adapter; compile and simulated regressions only, no production publication or physical flash.
-Source checkpoint: b8c476d2260797d95d2a02a03bd8522274821166
+V48: targeted native firmware/USB validation, including Linux qualified first-install transport and Windows physical transport compilation; no physical flash, no release publication. Android application compilation is requested separately.
+Code baseline: 264e8adeaed541f8c8c91501fee2edd7093f9a91
