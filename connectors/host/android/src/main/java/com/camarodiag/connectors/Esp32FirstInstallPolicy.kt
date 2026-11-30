@@ -48,15 +48,41 @@ object Esp32FirstInstallPolicy {
         // or sector erase rounding from reaching the adjacent partition.
         var appSize=0
         var index=0
+        val regions=mutableListOf<Pair<Long,Long>>()
+        requireValid(table.size % 32 == 0,"Truncated partition entry")
         while(index+32<=table.size) {
-            if(table[index]!=0xaa.toByte() || table[index+1]!=0x50.toByte())break
+            val magic=(table[index].toInt() and 255) or ((table[index+1].toInt() and 255) shl 8)
+            if(magic==0xffff) {
+                requireValid(table.copyOfRange(index,table.size).all { it==0xff.toByte() },
+                    "Invalid partition padding")
+                break
+            }
+            if(magic==0xebeb) {
+                requireValid(table.copyOfRange(index+2,index+16).all { it==0xff.toByte() } &&
+                    MessageDigest.isEqual(MessageDigest.getInstance("MD5").digest(table.copyOfRange(0,index)),
+                        table.copyOfRange(index+16,index+32)) &&
+                    table.copyOfRange(index+32,table.size).all { it==0xff.toByte() },
+                    "Invalid partition table checksum or padding")
+                break
+            }
+            requireValid(magic==0x50aa,"Unknown partition entry")
             val b=ByteBuffer.wrap(table).order(ByteOrder.LITTLE_ENDIAN)
             val address=b.getInt(index+4)
             val size=b.getInt(index+8)
-            requireValid(address>=0x9000 && size>0 && address.toLong()+size<=p.flashBytes,
-                "Partition outside flash")
-            if(table[index+2]==0.toByte() && (table[index+3]==0.toByte() || table[index+3]==0x10.toByte()) &&
-                address==0x10000) {
+            val end=address.toLong()+size
+            val type=table[index+2].toInt() and 255
+            val subtype=table[index+3].toInt() and 255
+            requireValid(address>=0x9000 && size>0 && end<=p.flashBytes &&
+                address%4096==0 && size%4096==0 && (type!=0 || address%65536==0),
+                "Partition outside flash or unaligned")
+            requireValid(regions.none { (a,z)->address.toLong()<z && a<end },
+                "Overlapping partition regions")
+            regions.add(address.toLong() to end)
+            if(address<0x10000 && end>0xe000) {
+                requireValid(type==1 && subtype==0 && address==0xe000 && end==0x10000L,
+                    "Bootstrap OTA data would overlap another partition")
+            }
+            if(type==0 && (subtype==0 || subtype==0x10) && address==0x10000) {
                 requireValid(appSize==0,"Duplicate initial application partition")
                 appSize=size
             }
