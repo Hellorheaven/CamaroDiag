@@ -1,2 +1,2 @@
-V48: Android compile and targeted UI regression validation after native USB update operation composition; independent checkpoint protected against unrelated commits. No physical flash or APK release publication.
-Code baseline: 729669186c489deb2c164001dd92fbc716d3678e
+V48: targeted Android update operator screen, exclusive ViewModel session, private owner trust and regression test. No physical flash or release publication.
+Code baseline: 9aefbbb821b643083cc94c90d126107d6b2611a9
