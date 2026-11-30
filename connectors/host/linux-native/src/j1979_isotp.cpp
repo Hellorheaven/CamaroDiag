@@ -46,7 +46,9 @@ static uint64_t monotonic_ms(void) {
 }
 bool j1979_isotp_valid_interface(const char *name) {
     if (!name) return false;
-    size_t length = strlen(name);
+    /* An external interface name may not be NUL-terminated. Never read
+     * beyond the kernel's fixed IF_NAMESIZE boundary during validation. */
+    size_t length = strnlen(name, IF_NAMESIZE);
     if (length == 0 || length >= IF_NAMESIZE) return false;
     for (size_t i = 0; i < length; ++i) {
         const char c = name[i];

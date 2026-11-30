@@ -109,6 +109,12 @@ static j1979_can_plan plan(stub *s) {
     return p;
 }
 int main(void) {
+    assert(j1979_can_valid_vin(vin));
+    char unterminatedVin[18];
+    memcpy(unterminatedVin, vin, 17);
+    unterminatedVin[17]='X';
+    assert(!j1979_can_valid_vin(unterminatedVin));
+    assert(!j1979_can_valid_vin("1G1FA1RXXR0123456X"));
     assert(j1979_can_physical_pair(0x7e0,0x7e8));
     assert(j1979_can_physical_pair(0x18da10f1,0x18daf110));
     assert(!j1979_can_physical_pair(0x7df,0x7e8));

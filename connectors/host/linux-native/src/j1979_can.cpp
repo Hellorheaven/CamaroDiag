@@ -29,7 +29,9 @@ bool j1979_can_physical_pair(uint32_t tx, uint32_t rx) {
     return cd_j1979_native_physical_pair(tx,rx,tx>0x7ffu);
 }
 bool j1979_can_valid_vin(const char *vin) {
-    return vin && cd_j1979_native_vin(vin,strlen(vin));
+    /* Exactly 17 VIN bytes plus terminator are accepted; reject a
+     * non-terminated/oversized external buffer without scanning past 18. */
+    return vin && cd_j1979_native_vin(vin,strnlen(vin,18u));
 }
 bool j1979_can_allowed_read(const uint8_t *request,size_t count) {
     return cd_j1979_native_read_only(request,count);
