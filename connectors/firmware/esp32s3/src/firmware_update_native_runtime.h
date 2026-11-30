@@ -8,6 +8,8 @@
 #include <driver/usb_serial_jtag.h>
 #include <nvs.h>
 #include <memory>
+#include <new>
+#include <sdkconfig.h>
 
 namespace cd::firmware_update {
 class NativeUpdateUsb final:public PhysicalUpdateUsb {
@@ -104,8 +106,36 @@ public:
         NativeUpdateProvision provision{};
         Identity running{};
         if(!provision.load()||!load_running_slot_identity(provision.board,running))return false;
+        // The publisher pin and cryptography must be operational before a
+        // newly booted maintenance image is accepted. Do not mark a pending
+        // image valid if the independently wired USB interlock is absent.
+        Esp32PublisherSignature publisher(provision.publisher_der.data(),provision.der_size,
+            provision.publisher_pin);
+        auth::EspCrypto crypto;
+        Nonce challenge{};auth::Tag tag{};
+        if(!publisher.ready()||!crypto.random(challenge)||
+           !crypto.mac(provision.credential,challenge.data(),challenge.size(),tag)||
+           !nonzero(tag)||!usb_.begin())return false;
+        auth::clear(tag);
+        const auto* partition=esp_ota_get_running_partition();
+        esp_ota_img_states_t status{};
+        if(!partition||esp_ota_get_state_partition(partition,&status)!=ESP_OK){usb_.close();return false;}
+        if(status==ESP_OTA_IMG_PENDING_VERIFY){
+#if defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) && CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE && \
+    (!defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) || !CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK)
+            // Dedicated update-only image: independently measured signed
+            // image, trusted configuration, working crypto and USB driver.
+            // Anti-rollback can burn secure-version eFuses; never invoke this
+            // API in such a build without explicit provisioning approval.
+            if(!usb_.exclusive_isolated_usb()||esp_ota_mark_app_valid_cancel_rollback()!=ESP_OK){
+                usb_.close();return false;
+            }
+#else
+            usb_.close();return false;
+#endif
+        }else if(status!=ESP_OTA_IMG_VALID){usb_.close();return false;}
         Esp32OtaMedium gate(running);
-        if(!auth::valid(gate.identity())||!usb_.begin())return false;
+        if(!auth::valid(gate.identity())||!usb_.exclusive_isolated_usb()){usb_.close();return false;}
         // Allocate the bounded session on heap, not the Arduino loop stack.
         session_.reset(new(std::nothrow) Esp32SecureUpdate(usb_,provision.credential,
             provision.publisher_der.data(),provision.der_size,provision.publisher_pin,running,now));
