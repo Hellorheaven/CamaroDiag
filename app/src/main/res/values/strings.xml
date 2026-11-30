@@ -1457,4 +1457,19 @@
     <string name="firmware_rom_error">ROM inspection failed or access was denied. Check USB permission, isolation and ROM mode.</string>
     <string name="firmware_rom_disconnect">Disconnect the vehicle interface and stop other operations first.</string>
     <string name="firmware_rom_device">ESP32 native USB — device %1$d</string>
+    <string name="firmware_package_title">ESP32-S3 firmware packages</string>
+    <string name="firmware_package_intro">Inspect a signed first-install or update package without writing to the connector.</string>
+    <string name="firmware_package_open">Open local package</string>
+    <string name="firmware_package_reading">Reading package…</string>
+    <string name="firmware_package_update">Connector update</string>
+    <string name="firmware_package_first">Connector first install</string>
+    <string name="firmware_package_board">Declared board: %1$s</string>
+    <string name="firmware_package_version">Target version: %1$d</string>
+    <string name="firmware_package_size">Data: %1$d bytes</string>
+    <string name="firmware_package_revision">Declared revision: %1$d</string>
+    <string name="firmware_package_capacity">Flash capacity: %1$d bytes</string>
+    <string name="firmware_package_expiry">Declared expiry: %1$s</string>
+    <string name="firmware_package_expired">Package expired or not yet valid.</string>
+    <string name="firmware_package_not_authorized">Structure and integrity checked. Publisher signature and USB admission not verified: no write authorized.</string>
+    <string name="firmware_package_invalid">Invalid, incomplete or incompatible package.</string>
 </resources>
