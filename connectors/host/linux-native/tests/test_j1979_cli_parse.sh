@@ -11,6 +11,7 @@ cf1_fixture_writer="${5:-./test-cf1}"
 freeze_fixture_writer="${6:-./test-j1979-historical-freeze}"
 can_history_fixture_writer="${7:-./test-j1979-can-history}"
 legacy_mutation_fixture_writer="${8:-./test-j1979-legacy-mutation-history}"
+historical_live_fixture_writer="${9:-./test-j1979-historical-live}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -445,3 +446,44 @@ ln "$tmp/can-freeze-history.json" "$tmp/can-freeze-history-alias.json"
 can_freeze_history_reject --report "$tmp/can-freeze-history.json" --output "$tmp/can-freeze-history-alias.json"
 cmp "$tmp/can-freeze-history.json" "$tmp/can-freeze-history-original.json"
 echo "Historical CAN freeze CLI regression checks passed"
+
+# Independently replay and compare two historical live captures. A whitespace
+# difference creates two distinct evidence digests, not two vehicle sessions.
+"$historical_live_fixture_writer" --write-cli-fixtures "$tmp/live-history-a.json" "$tmp/live-history-b.json"
+cp "$tmp/live-history-a.json" "$tmp/live-history-a-original.json"
+cp "$tmp/live-history-b.json" "$tmp/live-history-b-original.json"
+"$binary" verify-live --report "$tmp/live-history-a.json" --vin 1G1FA1RXXR0123456 --output "$tmp/live-history-proof.json" > "$tmp/live-history-stdout.json"
+cmp "$tmp/live-history-proof.json" "$tmp/live-history-stdout.json"
+grep -q '"verified":true' "$tmp/live-history-proof.json"
+grep -q '"completed":true' "$tmp/live-history-proof.json"
+grep -q '"source_sha256":"[0-9a-f]\{64\}"' "$tmp/live-history-proof.json"
+"$binary" compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-b.json" --vin 1G1FA1RXXR0123456 --output "$tmp/live-history-comparison.json" > "$tmp/live-history-comparison-stdout.json"
+cmp "$tmp/live-history-comparison.json" "$tmp/live-history-comparison-stdout.json"
+grep -q '"time_aligned":false' "$tmp/live-history-comparison.json"
+grep -q '"diagnostic_verdict":null' "$tmp/live-history-comparison.json"
+grep -q '"shared_pids":\[5,12\]' "$tmp/live-history-comparison.json"
+historical_live_reject(){
+    if "$binary" "$@" > "$tmp/live-history-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful historical live verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/live-history-rejected-stdout"
+}
+historical_live_reject verify-live --report "$tmp/live-history-a.json" --output "$tmp/live-history-proof.json"
+historical_live_reject verify-live --report "$tmp/live-history-a.json" --output "$tmp/live-history-a.json"
+historical_live_reject verify-live --report "$tmp/live-history-a.json" --vin 2G1FA1E30D7654321 --output "$tmp/live-history-wrong-vin.json"
+test ! -e "$tmp/live-history-wrong-vin.json"
+historical_live_reject compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-a.json" --output "$tmp/live-history-duplicate.json"
+test ! -e "$tmp/live-history-duplicate.json"
+cp "$tmp/live-history-a.json" "$tmp/live-history-copy.json"
+historical_live_reject compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-copy.json" --output "$tmp/live-history-duplicate-copy.json"
+test ! -e "$tmp/live-history-duplicate-copy.json"
+historical_live_reject compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-b.json" --output "$tmp/live-history-b.json"
+historical_live_reject compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-b.json" --output "$tmp/live-history-comparison.json"
+cmp "$tmp/live-history-comparison.json" "$tmp/live-history-comparison-stdout.json"
+sed 's/"rx_can_id":"7E8"/"rx_can_id":"7E9"/' "$tmp/live-history-b.json" > "$tmp/live-history-invalid.json"
+historical_live_reject compare-live --report "$tmp/live-history-a.json" --report "$tmp/live-history-invalid.json" --output "$tmp/live-history-invalid-proof.json"
+test ! -e "$tmp/live-history-invalid-proof.json"
+cmp "$tmp/live-history-a.json" "$tmp/live-history-a-original.json"
+cmp "$tmp/live-history-b.json" "$tmp/live-history-b-original.json"
+echo "Historical live CLI regression checks passed"
