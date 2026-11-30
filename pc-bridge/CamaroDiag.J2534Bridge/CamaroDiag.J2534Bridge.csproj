@@ -13,6 +13,8 @@
   <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <Compile Include="../../connectors/host/windows-discovery/FirmwareUsbSerial.cs" Link="Connectors/FirmwareUsbSerial.cs" />
+    <Compile Include="../../connectors/host/windows-discovery/Esp32FirmwareIntegrity.cs" Link="Connectors/Esp32FirmwareIntegrity.cs" />
+    <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallFiles.cs" Link="Connectors/Esp32FirstInstallFiles.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirmwareUsbAuth.cs" Link="Connectors/Esp32FirmwareUsbAuth.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallRom.cs" Link="Connectors/Esp32FirstInstallRom.cs" />
     <Compile Include="../../connectors/host/windows-discovery/Esp32FirstInstallNonceLedger.cs" Link="Connectors/Esp32FirstInstallNonceLedger.cs" />
