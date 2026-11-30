@@ -64,8 +64,12 @@ struct Scan{
     bool completed{};
 };
 using PhysicalScan=std::function<EcuReport(Pair,unsigned)>;
+// An optional start on the same monotonic clock includes earlier
+// functional discovery and durable preparation in the campaign budget.
+// With no start, the budget covers only this selected physical phase.
 Scan scan_selected(const Discovery&,std::span<const std::uint32_t>,std::string_view vin,unsigned budget_ms,
-    std::function<std::uint64_t()> clock,std::function<bool()> current,PhysicalScan);
+    std::function<std::uint64_t()> clock,std::function<bool()> current,PhysicalScan,
+    std::optional<std::uint64_t> campaign_start=std::nullopt);
 EcuReport scan_socket(Pair,unsigned,const char* interface,const char* vin,const volatile sig_atomic_t* cancel);
 std::string report(const Scan&);
 }

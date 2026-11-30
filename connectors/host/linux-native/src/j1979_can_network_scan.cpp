@@ -9,7 +9,8 @@
 #include <stdexcept>
 namespace cd::network {
 Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids,std::string_view vin,
-                   unsigned budget,std::function<std::uint64_t()> clock,std::function<bool()> current,PhysicalScan physical){
+                   unsigned budget,std::function<std::uint64_t()> clock,std::function<bool()> current,
+                   PhysicalScan physical,std::optional<std::uint64_t> campaign_start){
     const std::string expected(vin);
     if(expected.size()!=17||!j1979_can_valid_vin(expected.c_str())||budget<1||budget>600000||
         !clock||!current||!physical||ids.empty()||ids.size()>max_targets)
@@ -25,8 +26,8 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
     // The final valid clock reading belongs to the report. An unavailable
     // or regressing clock stops the campaign without losing completed ECU
     // observations or claiming that a time budget was actually verified.
-    std::uint64_t start=0,previous=0;
-    bool clock_started=false;
+    std::uint64_t start=campaign_start.value_or(0),previous=start;
+    bool clock_started=campaign_start.has_value();
     const auto sample_time=[&]() noexcept {
         try{
             const auto n=clock();
@@ -36,8 +37,10 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
             return true;
         }catch(...){return false;}
     };
-    if(!valid_targets(result.discovery,ids))result.stop="SELECTED_RESPONDER_UNVERIFIED";
-    else if(!sample_time())result.stop="CLOCK_INVALID";
+    if(!valid_targets(result.discovery,ids)){
+        result.stop="SELECTED_RESPONDER_UNVERIFIED";
+        if(campaign_start)(void)sample_time();
+    }else if(!sample_time())result.stop="CLOCK_INVALID";
     for(auto& row:result.ecus){
         if(!result.stop.empty()){row.error=result.stop;continue;}
         if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}

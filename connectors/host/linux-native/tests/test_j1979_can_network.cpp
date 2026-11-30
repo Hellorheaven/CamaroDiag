@@ -137,6 +137,27 @@ void multi_ecu(){
     assert(clock_regression.ecus[0].status=="NOT_TESTED"&&!clock_regression.ecus[0].json.empty());
     assert(clock_regression.ecus[1].error=="CLOCK_INVALID"&&clock_regression.ecus[1].json.empty());
 
+    // The caller can carry its earlier discovery and persistence time
+    // into the same clock budget, rather than renew it for physical reads.
+    opened=0;tick=1500;
+    auto whole=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned remaining){
+        assert(remaining==9500-opened*100);
+        ++opened;tick+=100;
+        return EcuReport{pair,"PASSED","","{}"};
+    },1000);
+    assert(whole.completed&&opened==2&&whole.duration_ms==700);
+    opened=0;tick=11000;
+    auto expired=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
+    assert(!expired.completed&&opened==0&&expired.duration_ms==10000);
+    assert(expired.stop=="BUDGET_EXHAUSTED");
+    tick=999;
+    auto future_start=scan_selected(d,ids,vin,10000,clock,current,scan,1000);
+    assert(!future_start.completed&&opened==0&&future_start.stop=="CLOCK_INVALID");
+    tick=1500;
+    auto unverified=scan_selected(d,bad,vin,10000,clock,current,scan,1000);
+    assert(!unverified.completed&&opened==0&&unverified.duration_ms==500);
+    assert(unverified.stop=="SELECTED_RESPONDER_UNVERIFIED");
+
     // Context revalidation is not free time. No ECU opens if admission
     // consumes the budget, and a slow final check cannot promote a row.
     opened=0;tick=1000;
