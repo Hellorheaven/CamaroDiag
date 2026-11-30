@@ -479,6 +479,14 @@ HistoricalLive inspect_historical_live(const json::Value& source,std::optional<s
     no_claims(source);
     const auto& root=unwrap(source);no_claims(root);
     const auto* inner=property(root,"result");const auto& body=inner?*inner:root;no_claims(body);
+    if(const auto* kind=property(root,"source_kind");kind&&kind->string()=="LOCAL_STARTUP_FAILURE"){
+        require(!boolean(root,"native_capture_replayed")&&optional(root,"source_capture_sha256").null()&&
+            optional(root,"source_report_sha256").null()&&!field(body,"completed").boolean()&&
+            field(body,"admission").array().empty()&&field(body,"observations").array().empty()&&
+            field(body,"completed_cycles").unsigned_integer()==0&&field(body,"duration_ms").unsigned_integer()==0,
+            "Local startup failure cannot claim acquisition evidence");
+    }
+
     HistoricalLive out{};
     out.vin=field(body,"declared_vin").string();
     require(cd_j1979_native_vin(out.vin.data(),out.vin.size())&&(!expected||*expected==out.vin),"Historical live VIN differs from target");
@@ -500,8 +508,12 @@ HistoricalLive inspect_historical_live(const json::Value& source,std::optional<s
         out.source=address(field(root,"selected_response_source"));
         require(legacy::valid_source(out.source),"Invalid legacy selected source");
         out.legacy_driver=!optional(root,"legacy_variant").null();
+        const auto& exchanges=field(root,"transport_exchanges").array();
+        const bool observed_frame=std::any_of(exchanges.begin(),exchanges.end(),[](const auto& e){
+            const auto* frames=property(e,"frames");return frames&&!frames->array().empty();
+        });
         out.channel=obj({{"kind",str("legacy")},{"protocol",num(static_cast<unsigned>(*out.protocol))},
-            {"source",num(out.source)},{"link_checksum_verified",flag(!out.legacy_driver)}});
+            {"source",num(out.source)},{"link_checksum_verified",flag(!out.legacy_driver&&observed_frame)}});
     }else{
         out.pair={address(field(root,"tx_can_id")),address(field(root,"rx_can_id"))};
         require(cd_j1979_native_physical_pair(out.pair.tx,out.pair.rx,out.pair.tx>0x7ff),"Invalid historical live CAN pair");
