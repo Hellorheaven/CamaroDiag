@@ -1475,4 +1475,22 @@
     <string name="firmware_package_expired">Paquet expiré ou pas encore valide.</string>
     <string name="firmware_package_not_authorized">Structure et intégrité contrôlées. Signature éditeur et admission USB non vérifiées : aucune écriture autorisée.</string>
     <string name="firmware_package_invalid">Paquet invalide, incomplet ou incompatible.</string>
+    <string name="functional_results_open">Voir les résultats</string>
+    <string name="functional_results_heading">Résultats des tests</string>
+    <string name="functional_results_all">Tous</string>
+    <string name="functional_results_failed_count">Échecs (%1$d)</string>
+    <string name="functional_results_passed_count">Réussis (%1$d)</string>
+    <string name="functional_results_skipped_count">Non testés (%1$d)</string>
+    <string name="functional_results_empty">Aucun résultat dans cette catégorie.</string>
+    <string name="functional_results_back">Revenir aux commandes de test</string>
+    <string name="cal_workflow_title">Modifier une cartographie</string>
+    <string name="cal_workflow_local_only">Édition de fichier local uniquement, sans écriture dans le calculateur.</string>
+    <string name="cal_workflow_open_binary">1. Ouvrir un fichier binaire</string>
+    <string name="cal_workflow_not_binary">Ce format peut être inspecté, mais pas modifié dans l’éditeur de tables.</string>
+    <string name="cal_workflow_edit_maps">3. Sélectionner et modifier une table</string>
+    <string name="can_capture_frame_summary">Trames physiques reçues ou envoyées : %1$d</string>
+    <string name="can_capture_open_frames">Voir les trames CAN</string>
+    <string name="can_capture_back_controls">Revenir aux commandes CAN</string>
+    <string name="can_capture_hide_decoded">Masquer les observations décodées</string>
+    <string name="can_capture_show_decoded">Afficher les observations décodées</string>
 </resources>
