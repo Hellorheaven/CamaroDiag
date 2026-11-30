@@ -34,6 +34,16 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(source.contains("if (showPhysicalDetails) {"))
     }
 
+    @Test fun resultsHaveDirectNavigationAndFailureFirstFiltering() {
+        assertTrue(source.contains("functional_results_open"))
+        assertTrue(source.contains("listState.scrollToItem(1)"))
+        assertTrue(source.contains("item(key = \"functional-results\")"))
+        assertTrue(source.contains("items(visibleChecks, key = { it.key })"))
+        assertTrue(source.contains("FunctionalTestOutcome.FAILED -> 0"))
+        assertTrue(source.contains("FunctionalTestOutcome.NOT_TESTED -> 1"))
+        assertTrue(source.contains("LaunchedEffect(state.startedAtMillis)"))
+    }
+
     @Test fun allVehicleMutationsKeepTheirIndividualConsentFlows() {
         assertTrue(source.contains("EcuWriteConsentFlow.approvalForContext"))
         assertTrue(source.contains("onRunClear(it, epoch, profile)"))
