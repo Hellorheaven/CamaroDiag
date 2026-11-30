@@ -55,5 +55,5 @@ Result publish_recorded(int capture_fd,const char* capture_path,
 // SocketCAN journal and original durable native report. No second I/O.
 Result publish_historical_socket(int capture_fd,const char* capture_path,
     int report_fd,const char* report_path,std::string_view expected_report,
-    cd::network::Pair pair,std::string_view vin,Destination& historical);
+    cd::network::Pair pair,std::string_view vin,Destination& historical,Destination* historical_csv=nullptr);
 }
