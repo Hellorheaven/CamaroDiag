@@ -1,1 +1,1 @@
-V48 grouped corrections: C++20 ISO-TP time initialization and JSON formatting; Android single public update entry and precise USB selection/first install status. Baseline 81884c0f729eba9378d3da2522b2a20cb008e0c7
+V48 native checkpoint: Qt process lifetime fix after successful build and failed offscreen teardown; Windows first-install verification message. Source baseline b80a2a5a864b1db7c42e40700b2e5f042a4e3097
