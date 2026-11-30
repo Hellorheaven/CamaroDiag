@@ -1498,4 +1498,6 @@
     <string name="cal_map_close_cell">Fermer la saisie</string>
     <string name="about_debug_owner_channel">Les mises à jour Debug proviennent exclusivement des artefacts GitHub Actions, accessibles au propriétaire dans À propos.</string>
     <string name="functional_connect_compatible">Connectez un adaptateur compatible OBD-II pour lancer les tests individuels.</string>
+    <string name="functional_results_observed_vin">VIN lu sur le véhicule : %1$s</string>
+    <string name="functional_results_previous_context">Résultats d’un véhicule ou d’une connexion antérieure.</string>
 </resources>
