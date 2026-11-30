@@ -99,6 +99,15 @@ object ConnectorFirmwareUpdateTest {
         val duringTx=ConnectorFirmwareTransaction(during){allowed}
         rejected{duringTx.install(parse(packageBytes),publisher,publisherPin,{true},{true},{_,_->allowed=false})}
         check(during.commands==2&&!during.activated&&during.closed)
+        val aborted=Link()
+        val abortTx=ConnectorFirmwareTransaction(aborted){true}
+        rejected{abortTx.install(parse(packageBytes),publisher,publisherPin,{true},{true},{_,_->abortTx.cancel()})}
+        check(aborted.commands==2&&!aborted.activated&&aborted.closed&&abortTx.status()==ConnectorFirmwareTransaction.State.CLOSED)
+        val preCancelled=Link()
+        val preCancelledTx=ConnectorFirmwareTransaction(preCancelled){true}
+        preCancelledTx.cancel()
+        rejected{preCancelledTx.install(parse(packageBytes),publisher,publisherPin,{error("Unexpected approval")},{true})}
+        check(preCancelled.closed&&preCancelled.commands==0)
         val details=parse(packageBytes).details()
         check(details.version==2&&details.size==image.size&&details.boardHex.startsWith("08")&&details.imageSha256.length==64)
         parse(packageBytes).verify(publisher,admission)
