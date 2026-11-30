@@ -139,9 +139,9 @@ object AndroidFirmwareAuthenticatedUsb {
         awaitReconnected:(Int)->AndroidFirmwareUsbSelection):ConnectorFirmwareUpdate.AuthenticatedUsb {
         val key=credential.copyOf()
         val board=expectedBoard.copyOf()
-        fun connect(target:AndroidFirmwareUsbSelection):Esp32FirmwareUsbAuth.Session =
+        fun connect(target:AndroidFirmwareUsbSelection,timeoutMs:Int=10000):Esp32FirmwareUsbAuth.Session =
             Esp32FirmwareUsbAuth.authenticate(FirmwareUsbCdc.open(manager,target.device,
-                target.controlId,target.dataId,admitted),key,board,admitted)
+                target.controlId,target.dataId,admitted),key,board,admitted,timeoutMs=timeoutMs)
         val initial=try{connect(selection)}catch(failure:Throwable){key.fill(0);throw failure}
         return object:ConnectorFirmwareUpdate.AuthenticatedUsb {
             private var session:Esp32FirmwareUsbAuth.Session?=initial
@@ -162,7 +162,9 @@ object AndroidFirmwareAuthenticatedUsb {
                     val selected=awaitReconnected(timeoutMs)
                     if(!admitted()||SystemClock.elapsedRealtime()>=end)
                         throw IOException("Firmware reconnection deadline")
-                    val fresh=connect(selected)
+                    val remaining=end-SystemClock.elapsedRealtime()
+                    if(remaining<=0)throw IOException("Firmware reconnection deadline")
+                    val fresh=connect(selected,minOf(remaining,10000).toInt())
                     session=fresh
                     val observed=fresh.admission()
                     if(SystemClock.elapsedRealtime()>=end||
