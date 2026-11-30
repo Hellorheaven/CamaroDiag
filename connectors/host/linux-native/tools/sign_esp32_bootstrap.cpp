@@ -49,7 +49,8 @@ Key private_key(const char* path){
     }
     FILE* raw=fdopen(fd,"rb");
     if(!raw){(void)close(fd);throw std::runtime_error("Publisher key cannot be opened");}
-    std::unique_ptr<FILE,decltype(&fclose)> f(raw,&fclose);
+    struct FileCloser { void operator()(FILE* file) const noexcept { if(file)(void)fclose(file); } };
+    std::unique_ptr<FILE,FileCloser> f(raw);
     // OpenSSL may ask for the encrypted PEM passphrase interactively. Never
     // accept a passphrase as a command-line argument or emit key material.
     Key key(PEM_read_PrivateKey(f.get(),nullptr,nullptr,nullptr),&EVP_PKEY_free);

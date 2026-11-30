@@ -33,6 +33,28 @@ jobs:
           result=$?
           set -e
           test "$result" = 2
+          # Only an ephemeral CI fixture key; never use or publish a production signing key.
+          umask 077
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          mkdir "$fixture/components"
+          printf '\351\000\000\000\000\000\000\000\000\000\000\000\011\000\000\000\000\000\000\000\000\000\000\000' > "$fixture/components/bootloader.bin"
+          cp "$fixture/components/bootloader.bin" "$fixture/components/firmware.bin"
+          printf '\252\120\000\020\000\000\001\000\000\000\024\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' > "$fixture/components/partitions.bin"
+          dd if=/dev/zero of="$fixture/components/boot_app0.bin" bs=32 count=1 status=none
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$fixture/key.pem" 2>/dev/null
+          chmod 600 "$fixture/key.pem"
+          board=08000000000000000000000000000000
+          nonce=0200000000000000000000000000000000000000000000000000000000000000
+          /tmp/cd-sign-bootstrap --sign-first-install "$fixture/components" "$fixture/key.pem" "$board" "$nonce" 3 8388608 1 "$fixture/first.cdfi"
+          test -s "$fixture/first.cdfi"
+          test "$(stat -c %a "$fixture/first.cdfi")" = 600
+          before="$(sha256sum "$fixture/first.cdfi")"
+          if /tmp/cd-sign-bootstrap --sign-first-install "$fixture/components" "$fixture/key.pem" "$board" "$nonce" 3 8388608 1 "$fixture/first.cdfi"; then exit 1; fi
+          test "$before" = "$(sha256sum "$fixture/first.cdfi")"
+          chmod 644 "$fixture/key.pem"
+          if /tmp/cd-sign-bootstrap --sign-first-install "$fixture/components" "$fixture/key.pem" "$board" "$nonce" 3 8388608 1 "$fixture/rejected.cdfi"; then exit 1; fi
+          test ! -e "$fixture/rejected.cdfi"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
