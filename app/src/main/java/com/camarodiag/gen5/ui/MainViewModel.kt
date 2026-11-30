@@ -5085,11 +5085,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }finally{endBusyOperation()}
     }
 
-    /** USB-only maintenance: no firmware key, account or publisher challenge.
-     * Keep the diagnostic connection disconnected throughout the transfer. */
+    /** USB-only maintenance: no firmware key, account or publisher challenge. */
     internal suspend fun updateConnectorFirmware(
         selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,
         imageUri:Uri,checksumUri:Uri,progress:(Int,Int)->Unit
+    )=updateConnectorFirmwarePayload(selection,progress){app,admitted->
+        fun read(uri:Uri,maximum:Int):ByteArray{
+            check(uri.scheme=="content"&&admitted())
+            val stream=app.contentResolver.openInputStream(uri)?:throw java.io.IOException("File unavailable")
+            return com.camarodiag.connectors.Esp32FirmwareIntegrity.readBounded(stream,maximum)
+        }
+        val filename=app.contentResolver.query(imageUri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+            null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0)else null}
+            ?:throw java.io.IOException("Firmware filename unavailable")
+        check(filename.endsWith(".bin",ignoreCase=true))
+        val image=read(imageUri,com.camarodiag.connectors.Esp32FirmwareIntegrity.MAX_IMAGE_BYTES)
+        val expected=com.camarodiag.connectors.Esp32FirmwareIntegrity.checksum(
+            read(checksumUri,4096).toString(Charsets.US_ASCII),filename)
+        image to expected
+    }
+
+    /** The same USB path for the exact GitHub release chosen by the operator.
+     * The GitHub asset digest replaces a manually selected sidecar file. */
+    internal suspend fun updateConnectorFirmwareFromGitHub(
+        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,
+        release:CamaroDiagBenchFirmwareImage,progress:(Int,Int)->Unit
+    )=updateConnectorFirmwarePayload(selection,progress){app,admitted->
+        check(admitted())
+        val cached=CamaroDiagFirmwareBenchDownloads.stageBenchImage(app,release)
+        check(admitted())
+        val image=com.camarodiag.connectors.Esp32FirmwareIntegrity.readBounded(cached.inputStream(),
+            com.camarodiag.connectors.Esp32FirmwareIntegrity.MAX_IMAGE_BYTES)
+        check(image.size.toLong()==release.expectedSize)
+        image to com.camarodiag.connectors.Esp32FirmwareIntegrity.parseSha256(release.sha256)
+    }
+
+    private suspend fun updateConnectorFirmwarePayload(
+        selection:com.camarodiag.connectors.AndroidFirmwareUsbSelection,
+        progress:(Int,Int)->Unit,
+        payload:suspend (Application,()->Boolean)->Pair<ByteArray,ByteArray>
     ){
         check(_adapter.value.tier==AdapterTier.DISCONNECTED&&!_isBusy.value&&!_isObdScanning.value&&
             !_calibrationWorkspace.value.isJ2534BridgeConnected&&
@@ -5107,18 +5141,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO){
                 val operation=currentCoroutineContext()
                 fun admitted()=operation.isActive&&current()
-                fun read(uri:Uri,maximum:Int):ByteArray{
-                    check(uri.scheme=="content"&&admitted())
-                    val stream=app.contentResolver.openInputStream(uri)?:throw java.io.IOException("File unavailable")
-                    return com.camarodiag.connectors.Esp32FirmwareIntegrity.readBounded(stream,maximum)
-                }
-                val filename=app.contentResolver.query(imageUri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-                    null,null,null)?.use{cursor->if(cursor.moveToFirst())cursor.getString(0)else null}
-                    ?:throw java.io.IOException("Firmware filename unavailable")
-                check(filename.endsWith(".bin",ignoreCase=true))
-                val image=read(imageUri,com.camarodiag.connectors.Esp32FirmwareIntegrity.MAX_IMAGE_BYTES)
-                val expected=com.camarodiag.connectors.Esp32FirmwareIntegrity.checksum(
-                    read(checksumUri,4096).toString(Charsets.US_ASCII),filename)
+                val (image,expected)=payload(app,::admitted)
+                check(admitted())
                 com.camarodiag.connectors.AndroidFirmwareIntegrityUsb.update(manager,selection,image,expected,
                     ::admitted,{admitted()},progress={done,total->
                         kotlinx.coroutines.runBlocking(operation+Dispatchers.Main.immediate){
