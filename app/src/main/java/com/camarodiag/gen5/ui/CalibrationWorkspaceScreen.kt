@@ -2382,6 +2382,18 @@ fun CalibrationWorkspaceScreen(
                     it.id.contains(mapSearch.trim(), ignoreCase = true)
             }
             val selectedMap = state.mapDefinitions.firstOrNull { it.id == state.selectedMapId }
+            val invalidCells = remember(selectedMap, state.mapValues) {
+                selectedMap?.let { definition ->
+                    buildSet {
+                        state.mapValues.forEachIndexed { row, cells ->
+                            cells.forEachIndexed { col, value ->
+                                if (!com.camarodiag.gen5.data.obd.CalibrationTableCodec.acceptsCellValue(definition, value))
+                                    add(row to col)
+                            }
+                        }
+                    }
+                }.orEmpty()
+            }
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Text(stringResource(R.string.cal_table_editor),
@@ -2464,10 +2476,18 @@ fun CalibrationWorkspaceScreen(
                             val mapColumns = state.mapValues.maxOfOrNull { it.size } ?: 0
                             val mapTableWidth = (72 + mapColumns * 88).dp
                             Text(stringResource(R.string.cal_map_select_cell), color = TextMuted, fontSize = 12.sp)
+                            if (invalidCells.isNotEmpty()) {
+                                Text(stringResource(R.string.cal_map_invalid_cells, invalidCells.size),
+                                    color = WarnRed, fontSize = 12.sp)
+                                TextButton(onClick = { selectedCell = invalidCells.first() }) {
+                                    Text(stringResource(R.string.cal_map_first_invalid))
+                                }
+                            }
                             selectedCell?.let { (row, col) ->
                                 state.mapValues.getOrNull(row)?.getOrNull(col)?.let { currentValue ->
                                     OutlinedTextField(value = currentValue,
-                                        onValueChange = { onCellChange(row, col, it) },
+                                        onValueChange = { onCellChange(row, col, it.take(64)) },
+                                        isError = (row to col) in invalidCells,
                                         label = { Text(stringResource(R.string.cal_map_cell_editor,
                                             state.mapYAxisValues.getOrNull(row) ?: (row + 1).toString(),
                                             state.mapXAxisValues.getOrNull(col) ?: (col + 1).toString())) },
@@ -2531,13 +2551,14 @@ fun CalibrationWorkspaceScreen(
                                                 Box(
                                                     modifier = Modifier.width(80.dp).height(48.dp)
                                                         .border(if (active) 2.dp else 1.dp,
-                                                            if (active) CamaroAmber else TextMuted.copy(alpha = .4f))
+                                                            if ((rowIndex to columnIndex) in invalidCells) WarnRed
+                                                            else if (active) CamaroAmber else TextMuted.copy(alpha = .4f))
                                                         .clickable { selectedCell = rowIndex to columnIndex }
                                                         .padding(4.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(value, fontFamily = FontFamily.Monospace,
-                                                        color = if (active) CamaroAmber else TextPrimary,
+                                                        color = if ((rowIndex to columnIndex) in invalidCells) WarnRed else if (active) CamaroAmber else TextPrimary,
                                                         fontSize = 13.sp, maxLines = 1)
                                                 }
                                             }
@@ -2553,7 +2574,7 @@ fun CalibrationWorkspaceScreen(
                                 ) { Text(stringResource(R.string.cal_discard_changes)) }
                                 Button(
                                     onClick = onApplyMap,
-                                    enabled = state.mapDirty,
+                                    enabled = state.mapDirty && selectedMap != null && invalidCells.isEmpty(),
                                     modifier = Modifier.weight(1f)
                                 ) { Text(stringResource(R.string.cal_apply_to_file)) }
                             }
