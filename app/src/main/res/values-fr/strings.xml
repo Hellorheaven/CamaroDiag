@@ -1518,4 +1518,20 @@
     <string name="debug_install_verifying_bytes">Vérification de l’archive : %1$d Kio lus</string>
     <string name="debug_install_extracting_bytes">Extraction de l’APK : %1$d Kio écrits</string>
     <string name="debug_install_cancel">Annuler la préparation</string>
+    <string name="firmware_update_usb_title">Mise à jour du firmware ESP32-S3 par USB-C</string>
+    <string name="firmware_update_usb_intro">Utilisez uniquement un connecteur isolé et déjà provisionné. Obtenez un paquet signé pour le défi USB courant ; le transfert et l’activation exigent deux confirmations distinctes. La recette physique reste à réaliser.</string>
+    <string name="firmware_update_usb_no_trust">La confiance éditeur indépendante et les identifiants de carte ne sont pas provisionnés. Écriture indisponible.</string>
+    <string name="firmware_update_usb_start">Ouvrir une session USB authentifiée</string>
+    <string name="firmware_update_usb_challenge">Carte %1$s · version installée %2$d · capacité %3$d octets</string>
+    <string name="firmware_update_usb_copy">Copier le défi pour signature hors ligne</string>
+    <string name="firmware_update_usb_package">Sélectionner le paquet de mise à jour signé</string>
+    <string name="firmware_update_usb_progress">Transfert : %1$d / %2$d octets</string>
+    <string name="firmware_update_usb_transfer">La signature du paquet et l’identité du connecteur courant sont contrôlées. Confirmez le transfert vers la partition inactive.</string>
+    <string name="firmware_update_usb_transfer_yes">Confirmer le transfert du firmware</string>
+    <string name="firmware_update_usb_activate">L’image est préparée. Confirmez l’activation, puis redémarrez le connecteur isolé.</string>
+    <string name="firmware_update_usb_activate_yes">Confirmer l’activation</string>
+    <string name="firmware_update_usb_reconnect">Débranchez et rebranchez physiquement le connecteur isolé, sélectionnez son périphérique USB et accordez la permission. Vérifiez la nouvelle identité authentifiée dans les 60 secondes.</string>
+    <string name="firmware_update_usb_verify">Vérifier le connecteur redémarré</string>
+    <string name="firmware_update_usb_success">Version du firmware %1$d authentifiée après redémarrage.</string>
+    <string name="firmware_update_usb_failed">Échec de la mise à jour ou perte d’autorisation. Ne réutilisez pas un ancien paquet ; inspectez le connecteur avant toute nouvelle session.</string>
 </resources>
