@@ -148,19 +148,9 @@ static bool identity(const j1979_live_plan *p,j1979_live_result *r,
     return true;
 }
 bool j1979_live_selected_inventory_ready(const j1979_live_plan *p,const j1979_live_result *r,unsigned last_base) {
-    if(!p||!r||!p->selected_inventory_only||!p->pid_count||p->pid_count>J1979_LIVE_MAX_PIDS||
-       last_base>224||last_base%32)return false;
-    for(unsigned i=0;i<p->pid_count;++i){
-        const unsigned pid=p->pids[i];
-        if(!r->advertised[pid])return false;
-        // A selected PID is not sufficient if its scaling configuration
-        // belongs to a later page. The bitmap must prove presence or absence.
-        if(!p->raw_recording_only){
-            if(const auto dep=cd::j1979::dependency(pid))
-                if(last_base<(*dep/32u)*32u)return false;
-        }
-    }
-    return true;
+    return p&&r&&p->selected_inventory_only&&p->pid_count<=J1979_LIVE_MAX_PIDS&&
+        cd::j1979::selected_inventory_ready({p->pids,p->pid_count},p->raw_recording_only,last_base,
+            [r](unsigned pid){return r->advertised[pid];});
 }
 static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start) {
     for (unsigned base=0;base<=224;++base) {
