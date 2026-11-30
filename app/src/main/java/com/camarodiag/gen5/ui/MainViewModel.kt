@@ -4112,6 +4112,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun importCalibrationFile(uri: Uri) {
         if (!requirePremiumLicense()) return
+        if (_calibrationWorkspace.value.mapDirty) return
         val owner = authenticatedAccountUid ?: return
         val accountGeneration = accountSessionGeneration
         val profile = _vehicle.value
@@ -4157,6 +4158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Main) {
                     if (!current()) return@withContext
                     val previousState = _calibrationWorkspace.value
+                    if (previousState.mapDirty) return@withContext
                 previousState.importedFilePath?.let { previousPath ->
                     if (previousPath != storedFile.absolutePath) runCatching { File(previousPath).delete() }
                 }
@@ -4743,6 +4745,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun exportCalibrationFile(fileName: String) {
         if (!requirePremiumLicense()) return
+        if (_calibrationWorkspace.value.mapDirty) return
         val owner = authenticatedAccountUid ?: return
         val exportGeneration = accountSessionGeneration
         val profile = _vehicle.value
