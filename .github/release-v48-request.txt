@@ -1,0 +1,6 @@
+release: v2.0.48
+versionCode: 65
+scope: android-apk-only
+protocol-closure: pending
+validated-sha: 094809a7231bff374fd2164e8f99922b1d03f81f
+android-preflight-run: 46374560395
