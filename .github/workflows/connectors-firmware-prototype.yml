@@ -76,10 +76,10 @@ jobs:
             test -s "$source/firmware.elf"
             cp "$source/firmware.bin" "dist/CamaroDiagConnectors-$variant-0.1.0-firmware.bin"
           done
-          (cd dist && sha256sum ./*.bin > SHA256SUMS.txt)
+          (cd dist && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum ./*.bin > SHA256SUMS.txt)
           cp connectors/docs/user/flasher-prototype-esp32s3.md dist/FLASHING-INSTRUCTIONS.md
           printf 'SOURCE_SHA=%s\nFIRMWARE_VERSION=0.1.0\nBOARD=esp32-s3-devkitc-1\nVALIDATION=HOST_TESTS_AND_PLATFORMIO_BUILD_ONLY\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" > dist/BUILD-INFO.txt
-          (cd dist && zip -q CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip *bin SHA256SUMS.txt FLASHING-INSTRUCTIONS.md BUILD-INFO.txt)
+          (cd dist && zip -q CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip *bin *.sha256 SHA256SUMS.txt FLASHING-INSTRUCTIONS.md BUILD-INFO.txt)
           (cd dist && sha256sum CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip > BUNDLE-SHA256.txt)
           (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt)
       - name: Assemble complete unsigned first-install bench bundles
@@ -99,22 +99,22 @@ jobs:
             cp "$source/firmware.bin" "$target/firmware.bin"
             for bin in "$target"/*.bin; do test -s "$bin"; done
             printf '%s\n' '0x00000000 bootloader.bin' '0x00008000 partitions.bin' '0x0000e000 boot_app0.bin' '0x00010000 firmware.bin' > "$target/FLASH-LAYOUT.txt"
-            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_AUTHORIZED=false\nSIGNATURE=ABSENT\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
-            (cd "$target" && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+            printf 'SOURCE_SHA=%s\nTARGET=esp32-s3-devkitc-1\nVARIANT=%s\nFIRST_INSTALL_OWNER_REQUIRED=true\nINTEGRITY=SHA256_AND_ROM_MD5\nVEHICLE_USE=PROHIBITED\n' "$GITHUB_SHA" "$variant" > "$target/BUILD-INFO.txt"
+            (cd "$target" && for bin in *.bin; do sha256sum "$bin" > "$bin.sha256"; done && sha256sum bootloader.bin partitions.bin boot_app0.bin firmware.bin FLASH-LAYOUT.txt BUILD-INFO.txt > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
           done
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/validate_esp32_bootstrap.cpp -lcrypto -o /tmp/cd-validate-bootstrap
           for variant in esp32s3 esp32s3-binary-discovery; do
             /tmp/cd-validate-bootstrap "bootstrap/$variant" 8388608
             (cd bootstrap && zip -q -r "CamaroDiagConnectors-$variant-first-install-unsigned.zip" "$variant")
           done
-          (cd bootstrap && sha256sum ./*.zip > BUNDLE-SHA256.txt && sha256sum -c BUNDLE-SHA256.txt)
+          (cd bootstrap && sha256sum ./*.zip > FIRST-INSTALL-SHA256.txt && sha256sum -c FIRST-INSTALL-SHA256.txt)
       - name: Retain complete first-install bench packages on GitHub
         uses: actions/upload-artifact@v4
         with:
           name: CamaroDiagConnectors-first-install-unsigned-${{ github.sha }}
           path: |
             bootstrap/*.zip
-            bootstrap/BUNDLE-SHA256.txt
+            bootstrap/FIRST-INSTALL-SHA256.txt
           retention-days: 30
           if-no-files-found: error
       - name: Retain downloadable build artifacts
@@ -137,8 +137,14 @@ jobs:
         with:
           name: CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: CamaroDiagConnectors-first-install-unsigned-${{ github.sha }}
+          path: bootstrap
       - name: Verify retained artifact checksums before publication
-        run: cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt && sha256sum -c BUNDLE-SHA256.txt && for hash in *.bin.sha256; do sha256sum -c "$hash"; done)
+          (cd bootstrap && sha256sum -c FIRST-INSTALL-SHA256.txt)
       - name: Publish clearly labeled prototype pre-release
         if: github.event_name == 'push' && github.ref == 'refs/heads/chore/unified-ci'
         shell: bash
@@ -158,8 +164,11 @@ jobs:
 
           Two mutually exclusive images: ASCII discovery and binary discovery.
           See FLASHING-INSTRUCTIONS.md for the exact source revision and
-          safe PlatformIO USB flashing procedure. Do not use this as an OTA image:
-          the Android firmware updater cannot flash this version yet.
+          USB flashing procedure. Both normal discovery variants contain the
+          keyless USB-only CDI maintenance endpoint selected by the first request
+          after power-on; restart the isolated board before an update. Software
+          integration is not a physical qualification. The first-install ZIPs
+          contain four standard binaries and their individual SHA-256 files.
           NOTES
-          gh release create "$tag"             --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA"             --title "CamaroDiagConnectors ESP32-S3 0.1.0 bench prototype (${GITHUB_SHA:0:10})"             --notes-file /tmp/cd-prototype-notes.md             --prerelease             dist/CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip             dist/CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin             dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin             dist/SHA256SUMS.txt dist/BUNDLE-SHA256.txt dist/BUILD-INFO.txt dist/FLASHING-INSTRUCTIONS.md
+          gh release create "$tag"             --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA"             --title "CamaroDiagConnectors ESP32-S3 0.1.0 bench prototype (${GITHUB_SHA:0:10})"             --notes-file /tmp/cd-prototype-notes.md             --prerelease             dist/CamaroDiagConnectors-esp32s3-prototype-0.1.0-bench.zip             dist/CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin             dist/CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin             dist/*.bin.sha256 dist/SHA256SUMS.txt dist/BUNDLE-SHA256.txt dist/BUILD-INFO.txt dist/FLASHING-INSTRUCTIONS.md bootstrap/*.zip bootstrap/FIRST-INSTALL-SHA256.txt
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
