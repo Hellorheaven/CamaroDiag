@@ -137,4 +137,69 @@ public:
     }
 };
 
+
+// Single-threaded operator transaction owns one authenticated USB session.
+class UpdateTransaction {
+public:
+    enum class State { waiting_package,transferring,complete,closed };
+    struct Challenge{Board board;Nonce nonce;std::uint32_t version,capacity;};
+private:
+    AuthenticatedUsb& usb_;
+    std::function<bool()> admitted_;
+    HostAdmission initial_{};
+    State state_{State::waiting_package};
+    bool released_{};
+    void current()const{require(admitted_&&admitted_(),"Firmware USB authorization lost");}
+    void release()noexcept{if(!released_){released_=true;usb_.close();}}
+    class Guarded final:public AuthenticatedUsb{
+        UpdateTransaction& owner_;
+    public:
+        explicit Guarded(UpdateTransaction& owner):owner_(owner){}
+        HostAdmission admission()override{owner_.current();return owner_.usb_.admission();}
+        std::vector<std::uint8_t> exchange(std::span<const std::uint8_t> frame,unsigned timeout)override{
+            owner_.current();auto response=owner_.usb_.exchange(frame,timeout);owner_.current();return response;
+        }
+        Identity reboot_and_read_authenticated_identity(unsigned timeout)override{
+            owner_.current();auto result=owner_.usb_.reboot_and_read_authenticated_identity(timeout);owner_.current();return result;
+        }
+        void close()noexcept override{owner_.release();}
+    };
+public:
+    UpdateTransaction(AuthenticatedUsb& usb,std::function<bool()> admitted):usb_(usb),admitted_(std::move(admitted)){
+        try{
+            current();initial_=usb_.admission();const auto& id=initial_.identity;
+            require(nonzero(id.board)&&nonzero(id.running_digest)&&id.version>0&&id.recovery_available&&
+                nonzero(initial_.nonce)&&id.inactive_capacity>0&&id.inactive_capacity<=max_image_bytes,
+                "Invalid authenticated admission");
+        }catch(...){release();throw;}
+    }
+    UpdateTransaction(const UpdateTransaction&)=delete;
+    UpdateTransaction& operator=(const UpdateTransaction&)=delete;
+    ~UpdateTransaction(){close();}
+    State status()const noexcept{return state_;}
+    Challenge challenge(){
+        require(state_==State::waiting_package,"Firmware transaction is not awaiting a package");
+        try{
+            current();const auto a=usb_.admission();const auto& id=a.identity;const auto& old=initial_.identity;
+            require(equal(id.board,old.board)&&id.version==old.version&&equal(id.running_digest,old.running_digest)&&
+                equal(a.nonce,initial_.nonce)&&id.inactive_capacity==old.inactive_capacity&&id.recovery_available,
+                "USB session changed");
+            return {old.board,initial_.nonce,old.version,old.inactive_capacity};
+        }catch(...){close();throw;}
+    }
+    Identity install(const UpdatePackage& package,EVP_PKEY& publisher,const std::function<bool()>& confirm_transfer,
+        const std::function<bool()>& confirm_activation,const std::function<void(std::uint32_t,std::uint32_t)>& progress={}){
+        require(state_==State::waiting_package,"Firmware transaction is not awaiting a package");
+        try{
+            (void)challenge();package.verify(publisher,initial_);current();
+            require(confirm_transfer&&confirm_transfer(),"Firmware transfer cancelled before writing");
+            (void)challenge();state_=State::transferring;
+            Guarded guarded(*this);
+            auto result=package.install(guarded,publisher,[&]{current();return confirm_activation&&confirm_activation();},progress);
+            state_=State::complete;release();return result;
+        }catch(...){close();throw;}
+    }
+    void close()noexcept{if(state_!=State::complete)state_=State::closed;release();}
+};
+
 }
