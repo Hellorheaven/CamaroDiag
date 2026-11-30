@@ -3484,6 +3484,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
+        "  camarodiag-native export-live-csv --report ARCHIVED.json [--vin VIN] --output SAMPLES.csv\n"
         "  camarodiag-native record-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval 1 --budget 180 --output live.json --confirm-physical-channel [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "  camarodiag-native record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --pid 0C --output live.json --confirm-dedicated-adapter --confirm-functional-scope [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified.\n"
@@ -4397,6 +4398,30 @@ static int compare_live_compat_cli(int argc,char** argv){
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int historical_live_csv_cli(int argc,char** argv){
+    const char* report=nullptr;const char* output=nullptr;std::optional<std::string> vin;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))
+            return error("Missing archived live CSV option value");
+        const char* value=argv[i++];
+        if(key=="--report"&&!report)report=value;
+        else if(key=="--output"&&!output)output=value;
+        else if(key=="--vin"&&!vin)vin=value;
+        else return error("Unknown or duplicate archived live CSV option");
+    }
+    if(!report||!output)return error("Archived live CSV requires --report and --output");
+    try{
+        constexpr std::size_t limit=64u*1024u*1024u;
+        input original{},again{};
+        if(!load_regular(report,limit,&original))return error("Bounded original historical live report required");
+        const auto root=cd::json::parse_report({reinterpret_cast<const char*>(original.bytes.get()),original.length},limit);
+        const auto table=cd::network::history::historical_live_csv(root,vin);
+        if(!load_regular(report,limit,&again)||!same_input(&original,&again))return error("Historical live report changed");
+        if(!atomic_create(output,table.data(),table.size()))return error("Historical live CSV destination unavailable");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int verify_legacy_compat_cli(int argc,char** argv,bool freeze=false,bool can_freeze=false,bool live=false){
     const char* path=nullptr;const char* output=nullptr;std::optional<std::string> vin;
     for(int i=2;i<argc;){
@@ -4774,6 +4799,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-discover"))return network_cli(argc,argv,NetworkMode::discover);
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-network"))return network_cli(argc,argv,NetworkMode::scan);
     if (argc>=3 && !strcmp(argv[1],"--j1979-network"))return network_cli(argc,argv,NetworkMode::common);
+    if(argc>=2&&!strcmp(argv[1],"export-live-csv"))return historical_live_csv_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"record-live"))return j1979_can_cli(argc,argv);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-can") ||
                       !strcmp(argv[1], "--j1979-live")))
