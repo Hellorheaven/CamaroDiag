@@ -859,6 +859,7 @@ fun CamaroDiagApp(
                             onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
                         )
                     }
+                    if (ownerTestsAllowed) item { FirmwarePackageInspectionCard() }
                     if (ownerTestsAllowed) item {
                         FirmwareRomInspectionCard(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy,
