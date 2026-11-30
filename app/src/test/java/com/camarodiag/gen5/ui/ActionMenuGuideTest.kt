@@ -57,6 +57,21 @@ class ActionMenuGuideTest {
         assertTrue(ui.contains("if (ownerTestsAllowed) item { DebugDownloadsScreen() }"))
     }
 
+    @Test fun guideSearchCannotBypassOwnerTaskSelection() {
+        val guide = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+            .substringAfter("fun HardwareGuideScreen(").substringBefore("@Suppress")
+        assertTrue(guide.contains("val features = guideTasks(ownerTestsAllowed)"))
+        assertTrue(guide.contains("val visibleFeatures = features.filter"))
+        assertTrue(guide.contains("items(visibleFeatures"))
+        assertTrue(guide.contains("guide_no_matching_task"))
+        for (locale in listOf("values", "values-fr")) {
+            val labels = File("src/main/res/$locale/strings.xml").readText()
+            for (key in listOf("guide_adapter_stn_body", "guide_adapter_j2534_body",
+                "guide_adapter_doip_body", "guide_adapter_native_body", "guide_search_tasks"))
+                assertTrue(labels.contains("name=\"$key\""))
+        }
+    }
+
     @Test fun guideHasLocalizedTaskAndSafetyCopy() {
         val required = listOf("guide_title", "guide_intro", "guide_vehicle_step_title",
             "guide_scan_step_body", "guide_can_body", "guide_maps_body",
