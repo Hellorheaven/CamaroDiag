@@ -196,6 +196,9 @@ const Value& unwrap(const Value& v){
     no_claims(*nested);return *nested;
 }
 }
+namespace {
+bool equal_value(const Value& a,const Value& b);
+}
 static Inspection inspect_admission(const Value& root,bool campaign){
     no_claims(root);
     // A discovery-only inspection is deliberately not a physical campaign
@@ -264,11 +267,17 @@ static Inspection inspect_admission(const Value& root,bool campaign){
     if(native){
         auto reason=out.stop;
         if(reason=="NO_VERIFIED_RESPONDER")reason.clear();
-        const auto replay=replay_discovery(extended,out.sent,out.frames,reason,out.duration_ms);
-        require(replay.completed==out.completed&&replay.stop==out.stop&&replay.ignored==out.ignored,
-            "Native discovery stop or ignored-frame count differs");
-        out.responders=replay.responders;
-    }else out.responders=group(out.frames,extended,android);
+        auto replay=replay_discovery(extended,out.sent,out.frames,reason,out.duration_ms);
+        // The native schema is produced by our own serializer. Unlike
+        // historical imports, it has one canonical representation. Compare
+        // every field, including request, cancellation, scope, frame order,
+        // non-executed services, and eligible responder IDs.
+        const auto canonical=json::parse_report(cd::network::report(replay),4u*1024u*1024u);
+        require(equal_value(*d,canonical),"Native discovery differs from canonical raw replay");
+        out=std::move(replay);
+        return result;
+    }
+    out.responders=group(out.frames,extended,android);
     const auto& rows=array(required(*d,"responders"),max_frames);
     require(rows.size()==out.responders.size(),"Missing or additional responder");
     std::set<std::uint32_t> seen;

@@ -50,6 +50,32 @@ int main(){
     rejects("{\"physical_vehicle_verified\":true,\"network\":"+data+"}");
     auto only=history::inspect_network(cd::json::parse_report(discovery()),{});
     assert(only.discovery_only&&only.completed&&only.rows.empty());
+    const auto native=discovery();
+    const auto reject_native=[](const std::string& candidate){
+        bool rejected=false;
+        try{(void)history::inspect_discovery(cd::json::parse_report(candidate));}
+        catch(const std::exception&){rejected=true;}
+        assert(rejected);
+    };
+    reject_native(replace(native,"\"cancelled\":false","\"cancelled\":true"));
+    reject_native(replace(native,"\"scope\":\"FUNCTIONAL_PID00_DISCOVERY\"","\"scope\":\"OTHER\""));
+    reject_native(replace(native,"\"protocol\":\"SAE-J1979\"","\"protocol\":\"OTHER\""));
+    reject_native(replace(native,"\"not_executed\":[\"MODE_04_CLEAR\",\"MODE_08_CONTROL\"]","\"not_executed\":[]"));
+    reject_native(replace(native,"\"request\":{","\"ignored_request\":{"));
+    reject_native(replace(native,"\"eligible_response_ids\":[\"7E8\",\"7E9\"]","\"eligible_response_ids\":null"));
+    reject_native(replace(native,"\"duration_ms\":20","\"elapsed_ms\":20"));
+    reject_native(replace(native,"\"ignored_frame_count\":0","\"ignored_frames\":0"));
+    reject_native(replace(native,"\"can_id\":\"7DF\"","\"can_id\":\"7E0\""));
+    reject_native(replace(native,"\"cancelled\":false","\"cancelled\":false,\"unexpected_claim\":true"));
+    // The native replay still supports completed, cancelled and
+    // no-responder observations without acquiring physical evidence.
+    const auto empty=report(replay_discovery(false,true,{},"",20));
+    auto empty_checked=history::inspect_discovery(cd::json::parse_report(empty));
+    assert(!empty_checked.discovery.completed&&empty_checked.discovery.stop=="NO_VERIFIED_RESPONDER");
+    const auto cancelled=report(replay_discovery(false,false,{},"CANCELLED",0));
+    auto cancelled_checked=history::inspect_discovery(cd::json::parse_report(cancelled));
+    assert(!cancelled_checked.discovery.completed&&cancelled_checked.discovery.stop=="CANCELLED");
+    rejects(replace(data,"\"cancelled\":false","\"cancelled\":true"));
     rejects(replace(data,"\"report\":{\"completed\":true","\"report\":{\"tx_can_id\":\"7E1\",\"completed\":true"));
     assert(r.completed&&r.rows.size()==2&&r.rows[1].plan->measurements[0].number==60);
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E9\",\"7E8\"]"));
