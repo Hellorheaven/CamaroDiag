@@ -868,6 +868,7 @@ fun CamaroDiagApp(
                         FirmwareUsbUpdateCard(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
                                 !calibrationWorkspace.isJ2534BridgeConnected,
+                            ownerTestsAllowed = ownerTestsAllowed,
                             viewModel = viewModel
                         )
                     }
