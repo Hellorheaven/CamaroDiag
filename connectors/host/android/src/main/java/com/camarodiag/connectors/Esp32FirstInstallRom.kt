@@ -92,6 +92,24 @@ object Esp32FirstInstallRom {
         while(left>0){val n=minOf(left,bytes.size);hash.update(bytes,0,n);left-=n}
         return hex(hash.digest())
     }
+    // Expected entire flash after programming a previously blank board.
+    // Include all unwritten gaps, erase padding and remaining sectors.
+    internal fun expectedFlashMd5(size:Int,segments:List<Esp32FirstInstallPolicy.Segment>):String{
+        val hash=MessageDigest.getInstance("MD5")
+        val blank=ByteArray(4096){0xff.toByte()}
+        var at=0
+        fun gap(until:Int){
+            requireIo(until in at..size,"Invalid flash verification region")
+            while(at<until){val n=minOf(until-at,blank.size);hash.update(blank,0,n);at+=n}
+        }
+        for(s in segments.sortedBy{it.address}){
+            gap(s.address)
+            requireIo(s.data.size in 1..(size-at),"Invalid flash verification segment")
+            hash.update(s.data);at+=s.data.size
+        }
+        gap(size)
+        return hex(hash.digest())
+    }
     fun install(link:QualifiedRomLink,permit:Esp32FirstInstallPolicy.Permit,signature:ByteArray,
         publisher:RSAPublicKey,now:()->Long,owner:()->Boolean,consumeNonce:(ByteArray)->Boolean,
         confirm:()->Boolean,progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity=link.use{
@@ -115,6 +133,9 @@ object Esp32FirstInstallRom {
             protocol.segment(segment){n->done+=n;progress(done,total)}
             requireIo(protocol.md5(segment.address,segment.data.size)==md5(segment.data),"ROM readback mismatch")
         }
+        // Recheck all flash, not just the four payloads, before allowing boot.
+        requireIo(protocol.md5(0,d.flashBytes)==expectedFlashMd5(d.flashBytes,segments),
+            "Unexpected bytes outside signed firmware regions; recovery required")
         protocol.finish();check()
         val fresh=link.rebootAndVerify(60000)
         requireIo(fresh.board.contentEquals(d.board)&&fresh.version==permit.version&&MessageDigest.isEqual(fresh.digest,digest),
