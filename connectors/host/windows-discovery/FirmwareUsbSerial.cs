@@ -161,3 +161,90 @@ internal sealed class WindowsFirmwareAuthenticatedUsb:ConnectorFirmwareUpdate.IA
         try{session?.Dispose();}finally{session=null;}
     }
 }
+
+/// <summary>First-install ROM transaction over a selected native ESP32 USB COM port.
+/// Independent factory admission must bind the physical selection, identity and
+/// challenge; a package or PnP descriptor alone cannot provide that admission.</summary>
+[SupportedOSPlatform("windows")]
+internal sealed class WindowsFirmwareFirstInstallUsb:Esp32FirstInstallRom.IQualifiedRomLink
+{
+    private readonly Func<Esp32FirstInstallPolicy.Device> independentInspection;
+    private readonly Func<bool> admitted;
+    private readonly Func<int,string> awaitReconnected;
+    private readonly Esp32FirstInstallPolicy.Device bound;
+    private readonly byte[] key;
+    private FirmwareUsbSerial? serial;
+    private bool closed,restarting;
+
+    private static Esp32FirstInstallPolicy.Device Snapshot(Esp32FirstInstallPolicy.Device d)=>
+        d with{Board=d.Board.ToArray(),Nonce=d.Nonce.ToArray()};
+    private static bool Valid(Esp32FirstInstallPolicy.Device d)=>d.QualifiedUsb&&d.BlankVerified&&
+        d.Board.Length==16&&d.Board.Any(b=>b!=0)&&d.Nonce.Length==32&&d.Nonce.Any(b=>b!=0)&&
+        d.Revision>=0&&(d.FlashBytes is 4194304 or 8388608 or Esp32FirstInstallPolicy.MaxFlash);
+    private static bool Same(byte[] a,byte[] b)=>
+        System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(a,b);
+    internal WindowsFirmwareFirstInstallUsb(string port,byte[] credential,
+        Func<Esp32FirstInstallPolicy.Device> independentInspection,Func<bool> admitted,
+        Func<int,string> awaitReconnected){
+        this.independentInspection=independentInspection;this.admitted=admitted;
+        this.awaitReconnected=awaitReconnected;
+        if(!Retained()||credential.Length!=32||!credential.Any(b=>b!=0))
+            throw new IOException("Independent owner admission and provisioned credential required");
+        bound=Snapshot(independentInspection());
+        if(!Valid(bound)||!Current())throw new IOException("Independent blank board admission required");
+        key=credential.ToArray();
+        try{serial=new FirmwareUsbSerial(port,Current);}
+        catch{System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);throw;}
+    }
+    private bool Retained(){
+        try{return !closed&&admitted();}
+        catch(Exception){return false;}
+    }
+    public bool Current(){
+        if(restarting||!Retained())return false;
+        try{
+            var d=independentInspection();
+            return Valid(d)&&d.Revision==bound.Revision&&d.FlashBytes==bound.FlashBytes&&
+                Same(d.Board,bound.Board)&&Same(d.Nonce,bound.Nonce);
+        }catch(Exception){return false;}
+    }
+    public Esp32FirstInstallPolicy.Device Inspection(){
+        if(!Current())throw new IOException("Qualified ROM board admission lost");
+        return Snapshot(bound);
+    }
+    public void Write(byte[] bytes,int timeoutMs){
+        if(!Current())throw new IOException("Qualified ROM admission lost");
+        (serial??throw new IOException("ROM link closed")).Write(bytes,timeoutMs);
+    }
+    public int ReadByte(int timeoutMs){
+        if(!Current())throw new IOException("Qualified ROM admission lost");
+        return (serial??throw new IOException("ROM link closed")).ReadByte(timeoutMs);
+    }
+    public ConnectorFirmwareUpdate.Identity RebootAndVerify(int timeoutMs){
+        if(!Current()||serial==null||timeoutMs is <1 or >60000)
+            throw new IOException("ROM restart not admitted");
+        restarting=true;
+        long end=Environment.TickCount64+timeoutMs;
+        try{
+            serial.Dispose();serial=null;
+            string port=awaitReconnected(timeoutMs);
+            long left=end-Environment.TickCount64;
+            if(!Retained()||left<=0)throw new IOException("First-install reconnection expired");
+            ConnectorFirmwareUpdate.Identity identity;
+            using(var fresh=Esp32FirmwareUsbAuth.Authenticate(new FirmwareUsbSerial(port,Retained),
+                key,bound.Board,Retained,(int)Math.Min(left,10000))){
+                var observed=fresh.ReadAdmission();
+                if(!Retained()||Environment.TickCount64>=end||!Same(observed.Identity.Board,bound.Board)||
+                    Same(observed.Nonce,bound.Nonce))
+                    throw new IOException("Fresh authenticated board identity not proved");
+                identity=observed.Identity;
+            }
+            Dispose();return identity;
+        }catch{Dispose();throw;}
+    }
+    public void Dispose(){
+        if(closed)return;
+        closed=true;System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+        try{serial?.Dispose();}finally{serial=null;}
+    }
+}
