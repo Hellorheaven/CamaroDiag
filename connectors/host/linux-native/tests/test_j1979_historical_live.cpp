@@ -419,6 +419,33 @@ int main(int argc,char** argv){
         bool failed=false;try{(void)inspect_historical_live(v);}catch(const std::exception&){failed=true;}assert(failed);
     };
     rejects_value(cd::json::parse_report("{\"live\":"+source+",\"liveReport\":"+source+"}"));
+    rejected(source,"\"number\":60","\"number\":0");
+    rejected(source,"\"rx_can_id\":\"7E8\"","\"rx_can_id\":\"7E9\"");
+    // A channel cannot be moved to another observation or reordered even
+    // when the overall aggregate would otherwise appear unchanged.
+    auto altered_channels=cd::json::parse_report(coolant).object();
+    auto channel_rows=altered_channels.at("observations").array();
+    auto channel_first=channel_rows.front().object();
+    auto reversed=channel_first.at("multi_signals").array();
+    std::reverse(reversed.begin(),reversed.end());
+    channel_first["multi_signals"]=Value{std::move(reversed)};
+    channel_rows.front()=Value{channel_first};
+    altered_channels["observations"]=Value{channel_rows};rejects_value(Value{altered_channels});
+    altered_channels=cd::json::parse_report(coolant).object();
+    channel_rows=altered_channels.at("observations").array();
+    auto channel_second=channel_rows.back().object();
+    auto extra=channel_second.at("multi_signals").array();
+    extra.push_back(channel_rows.front().at("multi_signals").array().back());
+    channel_second["multi_signals"]=Value{std::move(extra)};
+    channel_rows.back()=Value{channel_second};altered_channels["observations"]=Value{channel_rows};
+    rejects_value(Value{altered_channels});
+    auto altered_trim=cd::json::parse_report(trim).object();
+    auto trim_admission=altered_trim.at("admission").array();
+    assert(trim_admission.size()==4);
+    trim_admission.erase(trim_admission.begin()+2);
+    altered_trim["admission"]=Value{std::move(trim_admission)};rejects_value(Value{altered_trim});
+    rejected(trim,"\"missing\":1","\"missing\":0");
+
     rejected(source,"\"raw_only\":false","\"raw_only\":false,\"rawOnly\":false");
     rejected(source,"\"response_hex\":\"410564\"","\"response_hex\":\"410564\",\"responseHex\":\"410564\"");
     rejected(source,"\"completed\":true","\"completed\":true,\"physical_vehicle_verified\":true");
@@ -456,6 +483,17 @@ int main(int argc,char** argv){
         root=cd::json::parse_report(legacy).object();exchanges=root.at("transport_exchanges").array();
         const auto sample=std::find_if(exchanges.begin(),exchanges.end(),[](const Value& v){return v.at("request_hex").string()=="0105";});
         assert(sample!=exchanges.end());item=sample->object();
+        const auto original_item=item;
+        for(auto raw_payload:{"410563","410564"}){
+            Data wire{0x48,0x6b,static_cast<std::uint8_t>(std::string_view(raw_payload)=="410564"?0x11:0x10)};
+            const auto payload=cd::legacy::unhex(raw_payload);wire.insert(wire.end(),payload.begin(),payload.end());
+            wire.push_back(cd::legacy::checksum(cd::legacy::Protocol::vpw,wire));
+            item["raw_response"]=Value{hex(wire)};*sample=Value{item};
+            root["transport_exchanges"]=Value{exchanges};rejects_value(Value{root});
+        }
+        item=original_item;item["status"]=Value{std::string("NEGATIVE")};*sample=Value{item};
+        root["transport_exchanges"]=Value{exchanges};rejects_value(Value{root});
+        item=original_item;
         for(const Value& bad:{Value{},Value{std::string("NO DATA")},Value{std::string(32769,'A')}}){
             item["raw_response"]=bad;*sample=Value{item};
             root["transport_exchanges"]=Value{exchanges};rejects_value(Value{root});
