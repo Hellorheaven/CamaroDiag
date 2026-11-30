@@ -46,6 +46,8 @@ jobs:
           /tmp/discovery_session_test
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -o /tmp/cd_firmware_update_session_test
           /tmp/cd_firmware_update_session_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd_firmware_integrity_test
+          /tmp/cd_firmware_integrity_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_record_test.cpp -o /tmp/journal_record_test
           /tmp/journal_record_test
           g++ -std=c++11 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/journal_writer_gate_test.cpp -o /tmp/journal_writer_gate_test
@@ -219,8 +221,12 @@ jobs:
         run: |
           mkdir -p /tmp/android-protocol
           command -v kotlinc
-          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/android-cu-auth.jar $(find connectors/host/android/src/main/java/com/camarodiag/connectors -name '*.kt' ! -name 'UsbJ1979.kt' ! -name 'UsbDiscovery.kt' | sort)
-          kotlinc -Werror -jvm-target 17 -cp /tmp/android-cu-auth.jar -d /tmp/android-protocol connectors/host/android/src/test/java/com/camarodiag/connectors/*.kt
+          # Android framework adapters are compiled separately against android.jar.
+          # Compile portable tests with sources in the same Kotlin module so
+          # internal protocol helpers remain accessible without friend hacks.
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/android-cu-auth.jar $(find connectors/host/android/src/main/java/com/camarodiag/connectors -name '*.kt' ! -name 'UsbJ1979.kt' ! -name 'UsbDiscovery.kt' ! -name 'FirmwareUsbCdc.kt' | sort) connectors/host/android/src/test/java/com/camarodiag/connectors/*.kt
+          java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirstInstallTest
+          java -ea -cp /tmp/android-cu-auth.jar com.camarodiag.connectors.Esp32FirmwareIntegrityTest
           java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.BinaryDiscoveryTest
           java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979UsbTest
           java -ea -cp /tmp/android-protocol:/tmp/android-cu-auth.jar com.camarodiag.connectors.J1979FreezeUsbTest
@@ -235,7 +241,7 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
       - name: Compile native USB Host adapter
         run: |
-          kotlinc -Werror -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/android-protocol:/tmp/android-cu-auth.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/UsbJ1979.kt connectors/host/android/src/main/java/com/camarodiag/connectors/UsbDiscovery.kt
+          kotlinc -Werror -jvm-target 17 -cp "$ANDROID_HOME/platforms/android-35/android.jar:/tmp/android-protocol:/tmp/android-cu-auth.jar" -d /tmp/android-protocol connectors/host/android/src/main/java/com/camarodiag/connectors/UsbJ1979.kt connectors/host/android/src/main/java/com/camarodiag/connectors/UsbDiscovery.kt connectors/host/android/src/main/java/com/camarodiag/connectors/FirmwareUsbCdc.kt
   python-host-tests:
     runs-on: ubuntu-latest
     strategy:
