@@ -43,6 +43,12 @@ void classification(){
     assert(d.responders[4].classification.state==State::invalid);
     assert(report(d).find("\"physical_vehicle_verified\":false")!=std::string::npos);
     assert(report(d).find("CONFLICTING_RESPONSES")!=std::string::npos);
+    assert(summary(d)=="7E8 [PASSED] \n7E9 [FAILED] CONFLICTING_RESPONSES\n"
+        "7EA [NOT_TESTED] NRC_11\n7EB [NOT_TESTED] PENDING_WITHOUT_FINAL_RESPONSE\n"
+        "7EC [FAILED] INVALID_PID00_FRAME\n");
+    auto small_nrc=negative(0x7e8,1);
+    assert(summary(replay_discovery(false,true,std::array{small_nrc},"",1))=="7E8 [NOT_TESTED] NRC_01\n");
+    assert(summary(replay_discovery(true,true,std::array{ext},"",1))=="18DAF110 [PASSED] \n");
     auto forged=d;forged.eligible.push_back(0x7e9);
     const std::array<std::uint32_t,1> bad{0x7e9},good{0x7e8};
     assert(!valid_targets(forged,bad)&&!valid_targets(forged,good)&&valid_targets(d,good));
@@ -113,6 +119,8 @@ void multi_ecu(){
         ++opened;return EcuReport{pair,"NOT_TESTED","VIN_MISMATCH",""};
     });
     assert(!fault.completed&&opened==1&&fault.ecus[1].error=="VIN_MISMATCH");
+    assert(summary(fault)=="7E8 [PASSED] \n7E9 [PASSED] \n"
+        "7E8 [NOT_TESTED] VIN_MISMATCH\n7E9 [NOT_TESTED] VIN_MISMATCH\n");
     opened=0;
     auto timeout=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){
         ++opened;tick+=10000;return EcuReport{pair,"PASSED","","{}"};

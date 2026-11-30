@@ -2221,9 +2221,9 @@ static int network_cli(int argc,char** argv,NetworkMode mode){
         "Confirm stationary authorized vehicle and a single functional PID00 read on selected classic CAN interface. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
-    struct File{int fd;~File(){if(fd>=0)close(fd);}} output{
-        open(o.output,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(output.fd<0)return error("Network evidence destination unavailable");
+    std::unique_ptr<cd::evidenceio::ReservedOutput> output;
+    try{output=std::make_unique<cd::evidenceio::ReservedOutput>(o.output);}
+    catch(const std::exception&){return error("Network evidence destination unavailable");}
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -2237,7 +2237,7 @@ static int network_cli(int argc,char** argv,NetworkMode mode){
     } signals;
     try{
         if(!signals.term)return error("Cancellation handlers unavailable");
-        const auto current=[](){return legacy_cancelled==0;};
+        const auto current=[&](){return legacy_cancelled==0&&output->empty();};
         // Match the historical network CLI: discovery and its durable
         // preparation consume the very same budget as physical reads.
         const auto campaign_start=scan?std::optional<std::uint64_t>{cd::legacy::monotonic_ms()}:std::nullopt;
@@ -2245,16 +2245,21 @@ static int network_cli(int argc,char** argv,NetworkMode mode){
         if(o.journal_directory)journals=std::make_unique<cd::network::JournalDirectory>(o.journal_directory);
         const auto discovery=cd::network::discover_socket(o.interface,o.extended,o.window_ms,current);
         if(journals)journals->save_discovery(discovery);
-        std::string json;bool completed=false;
+        std::string json,summary;bool completed=false;
         if(scan){
             const auto result=cd::network::scan_selected(discovery,o.ids,o.vin?o.vin:"",o.budget_ms,cd::legacy::monotonic_ms,
                 current,[&](cd::network::Pair pair,unsigned budget){
                     if(journals)return journals->scan(pair,budget,o.interface,o.vin,&legacy_cancelled);
                     return cd::network::scan_socket(pair,budget,o.interface,o.vin,&legacy_cancelled);
                 },campaign_start);
-            json=cd::network::report(result);completed=result.completed;
-        }else{json=cd::network::report(discovery);completed=discovery.completed;}
-        if(!write_owned_file(output.fd,json.data(),json.size()))return error("Network evidence persistence failed");
+            json=cd::network::report(result);summary=cd::network::summary(result);completed=result.completed;
+        }else{
+            json=cd::network::report(discovery);summary=cd::network::summary(discovery);completed=discovery.completed;
+        }
+        const std::span<const unsigned char> bytes{reinterpret_cast<const unsigned char*>(json.data()),json.size()};
+        if(!output->persist(bytes)||!output->finish())return error("Network evidence persistence failed");
+        // Preserve the historical console contract after durable output.
+        if(fputs(summary.c_str(),stdout)==EOF||fflush(stdout)==EOF)return error("Network summary output failed");
         return completed?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }

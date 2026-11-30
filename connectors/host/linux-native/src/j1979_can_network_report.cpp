@@ -6,6 +6,19 @@ namespace cd::network {
 namespace {
 const char* tf(bool b){return b?"true":"false";}
 std::string hex(std::uint32_t n){std::ostringstream o;o.imbue(std::locale::classic());o<<std::uppercase<<std::hex<<n;return o.str();}
+const char* status(State s){
+    return s==State::positive?"PASSED":s==State::negative||s==State::pending?"NOT_TESTED":"FAILED";
+}
+std::string detail(const Classification& c){
+    switch(c.state){
+    case State::positive:return {};
+    case State::negative:return std::string("NRC_")+(c.nrc<16?"0":"")+hex(c.nrc);
+    case State::pending:return "PENDING_WITHOUT_FINAL_RESPONSE";
+    case State::invalid:return "INVALID_PID00_FRAME";
+    case State::conflicting:return "CONFLICTING_RESPONSES";
+    }
+    return "UNKNOWN";
+}
 void bytes(std::ostream& o,std::span<const std::uint8_t> b){
     constexpr char digits[]="0123456789ABCDEF";
     o<<'"';for(auto x:b)o<<digits[x>>4]<<digits[x&15];o<<'"';
@@ -38,15 +51,9 @@ std::string report(const Discovery& d){
     array(o,d.responders,[&](const Responder& r){
         const auto& c=r.classification;
         o<<"{\"tx_can_id\":\""<<hex(c.pair.tx)<<"\",\"rx_can_id\":\""<<hex(c.pair.rx)
-          <<"\",\"status\":\""<<(c.state==State::positive?"PASSED":
-              c.state==State::negative||c.state==State::pending?"NOT_TESTED":"FAILED")<<"\",\"detail\":";
-        switch(c.state){
-        case State::positive:o<<"null";break;
-        case State::negative:o<<"\"NRC_"<<(c.nrc<16?"0":"")<<hex(c.nrc)<<'"';break;
-        case State::pending:o<<"\"PENDING_WITHOUT_FINAL_RESPONSE\"";break;
-        case State::invalid:o<<"\"INVALID_PID00_FRAME\"";break;
-        case State::conflicting:o<<"\"CONFLICTING_RESPONSES\"";break;
-        }
+          <<"\",\"status\":\""<<status(c.state)<<"\",\"detail\":";
+        const auto description=detail(c);
+        if(description.empty())o<<"null";else o<<'"'<<description<<'"';
         o<<",\"supported_pids\":";
         if(c.state==State::positive){
             std::vector<unsigned> ids;
@@ -92,5 +99,19 @@ std::string report(const Scan& s){
         o<<'}';
     });
     o<<"}\n";return o.str();
+}
+std::string summary(const Discovery& d){
+    std::ostringstream o;o.imbue(std::locale::classic());
+    for(const auto& row:d.responders){
+        const auto& c=row.classification;
+        o<<hex(c.pair.rx)<<" ["<<status(c.state)<<"] "<<detail(c)<<'\n';
+    }
+    return o.str();
+}
+std::string summary(const Scan& s){
+    std::ostringstream o;o.imbue(std::locale::classic());
+    o<<summary(s.discovery);
+    for(const auto& row:s.ecus)o<<hex(row.pair.rx)<<" ["<<row.status<<"] "<<row.error<<'\n';
+    return o.str();
 }
 }

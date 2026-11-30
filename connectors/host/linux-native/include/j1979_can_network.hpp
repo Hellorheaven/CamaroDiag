@@ -77,4 +77,8 @@ Scan scan_selected(const Discovery&,std::span<const std::uint32_t>,std::string_v
     std::optional<std::uint64_t> campaign_start=std::nullopt);
 EcuReport scan_socket(Pair,unsigned,const char* interface,const char* vin,const volatile sig_atomic_t* cancel);
 std::string report(const Scan&);
+// Human-readable summaries of the same classified evidence used in JSON.
+// No transport access or reclassification is performed here.
+std::string summary(const Discovery&);
+std::string summary(const Scan&);
 }
