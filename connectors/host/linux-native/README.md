@@ -137,6 +137,24 @@ aucune fonction Mode 08 de commande ou de programmation n'est envoyé.
   --output evidence.json --confirm-physical-channel
 ```
 
+Si le VIN n'est pas encore connu, le scan CAN **en lecture seule**, sans
+journal SCJ ni surveillance live, dispose d'un mode de découverte explicite :
+
+```sh
+./camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 \
+  --discover-vin --budget-ms 180000 \
+  --output discovery.json --confirm-physical-channel
+```
+
+Cette voie exige une paire CAN physique choisie et la même confirmation locale.
+Un VIN initial invalide interrompt immédiatement les échanges ; un VIN final
+différent empêche la réussite du scan. L'export marque `declared_vin: null`,
+`vin_match: NOT_REQUESTED` et `physical_vehicle_verified: false` : ce n'est ni
+une attribution physique de l'ECU, ni une recette réelle, ni une autorisation
+d'écriture. Les projections nécessitant un VIN déclaré restent non vérifiées.
+`--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
+les campagnes avec `--journal` continuent d'exiger `--vin`.
+
 Une confirmation interactive locale supplémentaire est nécessaire. Le
 rapport privé JSON (mode `0600`) conserve l'ordre, les requêtes et réponses
 hexadécimales brutes, les durées, le VIN observé, les inventaires indépendants

@@ -35,7 +35,7 @@ typedef struct {
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
-    bool live, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only;
+    bool live, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin;
 } options;
 static bool parse_hex(const char *s, uint32_t *out) {
     if (!s || !*s || *s == '-' || *s == '+') return false;
@@ -77,6 +77,13 @@ static bool parse(int argc, char **argv, options *o) {
             o->confirmed=true;
             continue;
         }
+        /* Only the standalone read-only scan may discover an identity. Live
+         * sampling and signed journal replay retain their declared VIN. */
+        if (!strcmp(flag,"--discover-vin") && !o->live) {
+            if (o->discover_vin || o->vin) return false;
+            o->discover_vin=true;
+            continue;
+        }
         if (i+1>=argc) return false;
         const char *value=argv[++i];
         if (!value || !*value) return false;
@@ -102,7 +109,7 @@ static bool parse(int argc, char **argv, options *o) {
             if(o->csv)return false;
             o->csv=value;
         } else if (!strcmp(flag,"--vin")) {
-            if (o->vin||!j1979_can_valid_vin(value)) return false;
+            if (o->vin||o->discover_vin||!j1979_can_valid_vin(value)) return false;
             o->vin=value;
         } else if (!strcmp(flag,"--budget-ms")||(!strcmp(flag,"--budget")&&o->live)) {
             if (has_budget||(!strcmp(flag,"--budget")?
@@ -133,7 +140,8 @@ static bool parse(int argc, char **argv, options *o) {
     for(std::size_t i=0;i<outputs.size();++i)for(std::size_t j=i+1;j<outputs.size();++j)
         if(outputs[i]&&outputs[j]&&!strcmp(outputs[i],outputs[j]))return false;
     return (!o->journal || o->budget_ms>=1000) && o->confirmed && o->tx_set && o->rx_set && o->output &&
-        o->vin && (!o->live || (o->pid_count &&
+        (o->vin || (o->discover_vin && !o->live && !o->journal)) &&
+        (!o->live || (o->pid_count &&
         o->pid_count * o->cycles <= J1979_LIVE_MAX_SAMPLES)) &&
         j1979_isotp_valid_interface(o->interface_name) &&
         j1979_can_physical_pair(o->tx,o->rx);
@@ -167,9 +175,10 @@ cd::socketcampaign::Plan journal_plan(const options& o){
 int j1979_can_cli(int argc, char **argv) {
     options o{};
     if (!parse(argc,argv,&o)) {
-        fprintf(stderr,"Native J1979: explicit --interface, --tx, --rx, "
-            "--vin, --output and --confirm-physical-channel required; "
-            "live additionally requires --pid\n");
+        fprintf(stderr,"Native J1979: --interface, --tx, --rx, --output "
+            "and --confirm-physical-channel required; use --vin VIN "
+            "or --discover-vin for read-only scan without journal. "
+            "Live and journal require --vin; live additionally requires --pid\n");
         return 2;
     }
     if (!isatty(STDIN_FILENO)) {
