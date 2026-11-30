@@ -1283,6 +1283,9 @@ static int verify_historical_cj1_cli(int argc,char** argv){
             !load_regular(report,cd::cj1::max_report,&stored_again)||!same_input(&stored,&stored_again))
             return error("CJ/1 input changed during historical verification");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Historical CJ/1 proof destination unavailable");
+        // Preserve the retired Python offline CLI's machine-readable stdout.
+        // Publish only after the independently recomputed proof is persisted.
+        if(fputs(proof.c_str(),stdout)==EOF||fflush(stdout)==EOF)return error("CJ/1 proof console output failed");
         return checked.verified?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }

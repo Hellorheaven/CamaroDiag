@@ -1,6 +1,7 @@
 #include "j1979_cj1.hpp"
 #include "j1979_cj1_history.hpp"
 #include "j1979_native_report_detail.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
@@ -155,6 +156,94 @@ void native_report_checks(){
     legacy["capture_sha256"]=Value{b};
     assert(!cd::cj1::verify_historical(raw,Value{legacy},a,b,vin).consistent);
 }
+void historical_tampering_checks(){
+    using cd::json::Value;
+    using Object=Value::Object;
+    using Array=Value::Array;
+    const auto raw=complete();
+    const auto evidence=cd::cj1::inspect(raw);
+    const std::string capture_digest(64,'a'),report_digest(64,'b');
+    const auto verify=[&](const Data& bytes,const Value& saved,std::optional<std::string> target=std::nullopt){
+        return cd::cj1::verify_historical(bytes,saved,capture_digest,report_digest,target);
+    };
+    const auto rejected=[&](const Value& saved){
+        const auto result=verify(raw,saved);
+        assert(!result.consistent&&!result.verified&&!result.proof.at("differences").array().empty());
+    };
+    for(bool live:{false,true}){
+        auto saved=historic_report(evidence,live);
+        auto root=saved.object();
+        if(live){
+            auto& summary=std::get<Object>(root.at("summary").data);
+            summary.erase("counts"); // Older native Windows exports.
+        }
+        const auto checked=verify(raw,Value{root},vin);
+        assert(checked.verified&&checked.consistent);
+        assert(checked.proof.at("capture_sha256").string()==capture_digest);
+        assert(checked.proof.at("report_sha256").string()==report_digest);
+        assert(!checked.proof.at("write_authorized").boolean());
+        for(const auto& [key,value]:Object{
+            {"request_can_id",Value{std::string("7E1")}},
+            {"extended",Value{cd::json::Integer{"0"}}},
+            {"evidence_authenticated",Value{true}},
+            {"vin_match",Value{std::string("MISMATCH")}},
+            {"extended_vehicle_info",cd::json::parse_report(R"([{"info_type":13,"values":["FORGED"]}])")}
+        }){
+            auto forged=root;forged[key]=value;rejected(Value{forged});
+        }
+        for(const auto& [key,value]:Object{
+            {"status",Value{std::string("RAW")}},
+            {"duration_ms",Value{cd::json::Integer{"22"}}},
+            {"sequence",Value{true}},
+            {"dtc_codes",cd::json::parse_report(R"(["P0123"])")}
+        }){
+            auto forged=root;
+            auto& step=std::get<Object>(std::get<Array>(forged.at("steps").data).front().data);
+            step[key]=value;rejected(Value{forged});
+        }
+        auto forged=root;
+        auto& step=std::get<Object>(std::get<Array>(forged.at("steps").data).front().data);
+        std::get<Object>(step.at("supported_page").data)["supported_ids"]=cd::json::parse_report("[5]");
+        rejected(Value{forged});
+        forged=root;
+        auto& rows=std::get<Array>(forged.at("steps").data);
+        std::swap(rows.front(),rows.back());rejected(Value{forged});
+        forged=root;
+        std::get<Object>(forged.at("summary").data)["pid_inventory_complete"]=Value{false};
+        rejected(Value{forged});
+        forged=root;
+        std::get<Object>(std::get<Array>(forged.at("service_observations").data).front().data)["passed"]=
+            Value{cd::json::Integer{"999"}};
+        rejected(Value{forged});
+        if(live){
+            auto android=root;
+            android["app_version"]=Value{std::string("1.0")};
+            android["declared_vin"]=Value{};
+            android["vin_match"]=Value{std::string("NOT_REQUESTED")};
+            auto result=verify(raw,Value{android},vin);
+            assert(result.verified&&result.proof.at("host_platform").string()=="ANDROID");
+            assert(result.proof.at("vin_match").string()=="MATCH");
+            android["records"]=Value{cd::json::Integer{"10"}};
+            rejected(Value{android});
+            auto refused=root;
+            refused["device_credential_authenticated"]=Value{false};
+            rejected(Value{refused});
+            auto cancelled=root;
+            cancelled["capture_integrity_verified"]=Value{false};
+            cancelled["cancelled"]=Value{true};
+            cancelled["error"]=Value{std::string("Cancelled")};
+            cancelled["vin_match"]=Value{std::string("UNVERIFIED")};
+            result=verify(raw,Value{cancelled});
+            assert(result.consistent&&!result.verified&&result.proof.at("capture_integrity_verified").boolean());
+        }
+    }
+    auto truncated=raw;truncated.resize(truncated.size()-5);
+    const auto honest=cd::cj1::export_historical(truncated,capture_digest,vin,"Camaro","ECM","USB","2026-11-30T14:00:00Z");
+    const auto prefix=verify(truncated,honest.report,vin);
+    assert(prefix.consistent&&!prefix.verified&&!prefix.proof.at("capture_integrity_verified").boolean());
+    assert(prefix.proof.at("verified_prefix_steps").unsigned_integer()==9);
+    assert(!verify(truncated,historic_report(evidence),vin).consistent);
+}
 void historical_checks(){
     using cd::json::Value;
     auto raw=complete();const auto e=cd::cj1::inspect(raw);
@@ -204,7 +293,7 @@ int main(int argc,char** argv){
         return out?0:2;
     }
     assert(argc==1);
-    historical_checks();historical_export_checks();native_report_checks();
+    historical_checks();historical_export_checks();native_report_checks();historical_tampering_checks();
     assert(cd::cj1::inspect(status_campaign()).integrity_verified);
     for(unsigned variant=1;variant<=3;++variant)
         assert(!cd::cj1::inspect(status_campaign(variant)).integrity_verified);

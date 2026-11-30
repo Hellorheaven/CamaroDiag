@@ -180,6 +180,22 @@ fi
 cmp "$tmp/original.json" "$tmp/report.json"
 "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --vin 1G1FC3DD0C9000001 --output "$tmp/proof.json"
 grep -q '"verified":true' "$tmp/proof.json"
+# The verifier must preserve original bytes, refuse an existing destination,
+# and retain negative consistency evidence rather than promote it to success.
+cp "$tmp/proof.json" "$tmp/original-proof.json"
+if "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --output "$tmp/proof.json" >/dev/null 2>&1; then exit 1; fi
+cmp "$tmp/proof.json" "$tmp/original-proof.json"
+if "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --output "$tmp/source.cj" >/dev/null 2>&1; then exit 1; fi
+if "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --output "$tmp/report.json" >/dev/null 2>&1; then exit 1; fi
+cmp "$tmp/report.json" "$tmp/original.json"
+if "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --vin 1G1FA1RXXR0123456 --output "$tmp/refused-proof.json" >/dev/null 2>&1; then exit 1; fi
+grep -q '"verified":false' "$tmp/refused-proof.json"
+grep -q '"vin_match":"MISMATCH"' "$tmp/refused-proof.json"
+for malformed in '{"schema":1,"schema":2}' '{"value":NaN}' '[]'; do
+    printf '%s\n' "$malformed" > "$tmp/malformed.json"
+    if "$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/malformed.json" --output "$tmp/malformed-proof.json" >/dev/null 2>&1; then exit 1; fi
+    test ! -e "$tmp/malformed-proof.json"
+done
 "$binary" export-j1979-capture "$@" --output "$tmp/no-vin.json" >/dev/null
 grep -q '"vin_match":"NOT_REQUESTED"' "$tmp/no-vin.json"
 if "$binary" --j1979-capture "$@" --vin INVALID --output "$tmp/invalid.json" >/dev/null 2>&1; then exit 1; fi
