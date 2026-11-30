@@ -33,7 +33,7 @@ const checkConnectorFirstInstallOwner = onCall(
     return {
       ownerEligibilityVerified: true,
       firstInstallFlashAuthorized: false,
-      reason: "SIGNED_USB_FLASH_PROTOCOL_NOT_IMPLEMENTED"
+      reason: "LOCAL_USB_AND_IMAGE_CHECKS_REQUIRED"
     };
   }
 );
