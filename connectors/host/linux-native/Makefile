@@ -89,8 +89,8 @@ test: test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availab
 	./test-j1979-live
 	./test-j1979-cl1
 
-test-j1979-cli-parse: $(TARGET) test-j1979-cj1
-	sh tests/test_j1979_cli_parse.sh ./$(TARGET) ./test-j1979-cj1
+test-j1979-cli-parse: $(TARGET) test-j1979-cj1 test-j1979-historical-can-network
+	sh tests/test_j1979_cli_parse.sh ./$(TARGET) ./test-j1979-cj1 ./test-j1979-historical-can-network
 
 test-native-evidence-io: build/test_native_evidence_io.o build/native_evidence_io.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@

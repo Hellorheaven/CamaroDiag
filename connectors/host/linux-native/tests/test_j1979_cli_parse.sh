@@ -5,6 +5,7 @@
 set -eu
 binary="${1:-./camarodiag-native}"
 fixture_writer="${2:-./test-j1979-cj1}"
+network_fixture_writer="${3:-./test-j1979-historical-can-network}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -189,3 +190,33 @@ if "$binary" --j1979-capture "$@" --output "$tmp/source.cj" >/dev/null 2>&1; the
 "$fixture_writer" --write-cli-fixture "$tmp/original.cj"
 cmp "$tmp/source.cj" "$tmp/original.cj"
 echo "Native CJ/1 historical capture CLI regression checks passed"
+
+# Port of Python offline verify-network entry point: use one historical
+# synthetic report, without invoking a network interface or Python.
+"$network_fixture_writer" --write-cli-fixture "$tmp/old-network.json"
+"$binary" verify-network --report "$tmp/old-network.json" --vin 1G1FF3D36C9104199 --output "$tmp/network-proof.json"
+grep -q '"consistent":true' "$tmp/network-proof.json"
+grep -q '"completed":true' "$tmp/network-proof.json"
+grep -q '"physical_vehicle_verified":false' "$tmp/network-proof.json"
+grep -q '"source_sha256":"[0-9a-f]\{64\}"' "$tmp/network-proof.json"
+cp "$tmp/network-proof.json" "$tmp/old-proof.json"
+if "$binary" verify-network --report "$tmp/old-network.json" --vin 1G1FF3D36C9104199 --output "$tmp/network-proof.json"; then
+    echo "Existing network proof overwritten" >&2; exit 1
+fi
+cmp "$tmp/network-proof.json" "$tmp/old-proof.json"
+"$binary" verify-network --report "$tmp/old-network.json" --output "$tmp/optional-vin-proof.json"
+if "$binary" verify-network --report "$tmp/old-network.json" --vin 1G1FA1RXXR0123456 --output "$tmp/wrong-vin.json"; then
+    echo "Wrong independent network VIN accepted" >&2; exit 1
+fi
+test ! -e "$tmp/wrong-vin.json"
+sed 's/"number":60/"number":0/' "$tmp/old-network.json" > "$tmp/modified-network.json"
+if "$binary" verify-network --report "$tmp/modified-network.json" --output "$tmp/modified-proof.json"; then
+    echo "Modified network measurements accepted" >&2; exit 1
+fi
+test ! -e "$tmp/modified-proof.json"
+cp "$tmp/old-network.json" "$tmp/unchanged-network.json"
+if "$binary" verify-network --report "$tmp/old-network.json" --output "$tmp/old-network.json"; then
+    echo "Network report overwritten with proof" >&2; exit 1
+fi
+cmp "$tmp/old-network.json" "$tmp/unchanged-network.json"
+echo "Native historical network CLI regression checks passed"

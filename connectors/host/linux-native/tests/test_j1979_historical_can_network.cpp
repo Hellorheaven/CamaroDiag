@@ -1,5 +1,6 @@
 #include "j1979_network_history.hpp"
 #include <cassert>
+#include <fstream>
 #include <stdexcept>
 using namespace cd::network;
 namespace {
@@ -40,8 +41,15 @@ void rejects(const std::string& s){
     assert(failed);
 }
 }
-int main(){
+int main(int argc,char** argv){
     auto data=root();
+    // The historical proof command uses this same fixture in its filesystem
+    // tests. Keep one fixture definition for application replay and CLI.
+    if(argc==3&&std::string_view(argv[1])=="--write-cli-fixture"){
+        std::ofstream out(argv[2],std::ios::binary|std::ios::trunc);
+        out<<data<<'\n';out.close();return out?0:2;
+    }
+    assert(argc==1);
     auto r=history::inspect_network(cd::json::parse_report(data),std::string(vin));
     auto lower=history::inspect_network(cd::json::parse_report(replace(data,"\"addressing\":\"11BIT\"","\"addressing\":\"11bit\"")),std::string(vin));
     assert(lower.completed);
@@ -86,8 +94,8 @@ int main(){
     auto& outer=std::get<cd::json::Value::Object>(removed.data);
     auto& rows=std::get<cd::json::Value::Array>(outer.at("ecu_reports").data);
     auto& ecu=std::get<cd::json::Value::Object>(rows.front().data);
-    auto& physical=std::get<cd::json::Value::Object>(ecu.at("report").data);
-    std::get<cd::json::Value::Array>(physical.at("steps").data).pop_back();
+    auto& physical_body=std::get<cd::json::Value::Object>(ecu.at("report").data);
+    std::get<cd::json::Value::Array>(physical_body.at("steps").data).pop_back();
     rejects(cd::json::serialize(removed));
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E9\",\"7E8\"]"));
     rejects(replace(data,"\"selected_response_ids\":[\"7E8\",\"7E9\"]","\"selected_response_ids\":[\"7E8\",\"7E8\"]"));
