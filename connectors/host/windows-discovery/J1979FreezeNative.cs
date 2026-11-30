@@ -167,7 +167,7 @@ internal static class J1979FreezeNative
     /// still be checked, but no operational or physical verdict is issued.</summary>
     internal static Dictionary<string,object?> InspectPrefix(byte[] raw,string expectedVin)
     {
-        if(raw.Length is <1 or >MaximumCapture ||
+        if(raw.LongLength<1||raw.LongLength>MaximumCapture||
             !System.Text.RegularExpressions.Regex.IsMatch(expectedVin??"",
                 @"\A[A-HJ-NPR-Z0-9]{17}\z"))
             throw new InvalidDataException("Invalid interrupted CF/1 scope or input");

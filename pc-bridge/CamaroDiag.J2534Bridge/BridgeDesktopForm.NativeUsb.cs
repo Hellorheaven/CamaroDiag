@@ -142,9 +142,9 @@ internal sealed partial class BridgeDesktopForm
                         text.AppendLine("  "+ObdJ1979ExtendedVehicleInfo.Format(extendedInfo));
                     if(step.Identification is { } info&&info.InfoType!=2)
                     {
-                        string label=J1979RecipeText(info.InfoType switch {
+                        string identificationLabel=J1979RecipeText(info.InfoType switch {
                             4=>"NativeUsbCalibration",6=>"NativeUsbCvn",_=>"NativeUsbEcuName"});
-                        text.AppendLine("  "+label+": "+string.Join(", ",info.Values));
+                        text.AppendLine("  "+identificationLabel+": "+string.Join(", ",info.Values));
                     }
                     if(step.MonitorRecords is { } monitors)
                         foreach(var monitor in monitors)

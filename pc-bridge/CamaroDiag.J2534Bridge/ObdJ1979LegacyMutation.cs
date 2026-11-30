@@ -119,7 +119,7 @@ internal static class ObdJ1979LegacyMutation
                     rows.Length != 5 || rows.Where((r,i) => r.Length != 7 || r[0] != 0x49 || r[1] != 2 || r[2] != i+1).Any())
                     return Finish("NOT_TESTED","VIN_SEQUENCE_UNVERIFIED");
                 var data = rows.SelectMany(r => r.Skip(3)).ToArray();
-                if (!data.AsSpan(0,3).SequenceEqual(new byte[3]) ||
+                if (expectedVin is null || !data.AsSpan(0,3).SequenceEqual(new byte[3]) ||
                     !data.AsSpan(3).SequenceEqual(System.Text.Encoding.ASCII.GetBytes(expectedVin)))
                     return Finish("NOT_TESTED","VIN_MISMATCH");
                 if (s == engineSource) vin = expectedVin;

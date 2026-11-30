@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CamaroDiag.J2534Bridge;
 
 /// <summary>

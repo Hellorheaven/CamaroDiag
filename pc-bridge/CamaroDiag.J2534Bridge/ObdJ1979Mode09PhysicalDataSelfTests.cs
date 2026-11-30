@@ -146,7 +146,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             TimeSpan.FromSeconds(2),CancellationToken.None).GetAwaiter().GetResult();
         Check(link.Requests.SequenceEqual(["0900","0906"]) &&
             capture.Data.Values.SequenceEqual(["01234567"]) &&
-            capture.Availability.SupportedInfoTypes.SequenceEqual([6]),
+            capture.Availability.SupportedInfoTypes.SequenceEqual(new byte[]{6}),
             "availability is proven before a single physical CVN read.");
         using(var document=JsonDocument.Parse(ObdJ1979Mode09PhysicalData.Encode(
             capture,settings,500000,"SIMULATED_J2534")))

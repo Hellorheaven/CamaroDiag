@@ -61,7 +61,7 @@ internal static class ObdJ1979LegacyScanSelfTests
             const string vin = "1G1FA1RXXR0123456";
             byte[] vinBytes = [0,0,0,..System.Text.Encoding.ASCII.GetBytes(vin)];
             byte[][] vinRows = vinBytes.Chunk(4).Select((chunk,i) =>
-                new byte[] {0x49, 2, (byte)(i+1), ..chunk}).ToArray();
+                (byte[])[0x49, 2, (byte)(i+1), ..chunk]).ToArray();
             var sent = new List<string>();
             var replies = new Dictionary<string, byte[][]>
             {
@@ -85,7 +85,7 @@ internal static class ObdJ1979LegacyScanSelfTests
                 if (hex == failAt) throw new IOException("driver lost");
                 return new(Convert.ToHexString(ObdLegacyJ2534Transport.FrameRead(vpw, request)),
                     replies[hex].Select((data,i) => new ObdLegacyJ2534Transport.Packet(packetSource,
-                        Convert.ToHexString(new byte[] {0x48,0x6B,packetSource,..data}), data, (uint)i)).ToArray());
+                        Convert.ToHexString((byte[])[0x48,0x6B,packetSource,..data]), data, (uint)i)).ToArray());
             }
             ObdJ1979LegacyScan.Result Run() => ObdJ1979LegacyScan.Run(source, Exchange,
                 () => { if (cancel) throw new OperationCanceledException(); }, TimeSpan.FromSeconds(10));
@@ -125,13 +125,13 @@ internal static class ObdJ1979LegacyScanSelfTests
             replies["0907"]=[[0x49,7,9]];
             byte[] dieselBytes=Enumerable.Range(0,18).SelectMany(n=>new byte[]{0,(byte)n}).ToArray();
             replies["090B"]=dieselBytes.Chunk(4).Select((chunk,i)=>
-                new byte[]{0x49,11,(byte)(i+1),..chunk}).ToArray();
+                (byte[])[0x49,11,(byte)(i+1),..chunk]).ToArray();
             sent.Clear();
             var diesel=Run().IdentificationRecords.Single(x=>x.InfoType==11).Extended;
             Check(diesel is {CounterCount:18,GeneralDenominator:0,IgnitionCycles:1} &&
                 diesel.Monitors!.Last().Name=="fuel-system","Legacy diesel data reconstructed using 07 count");
             var malformedDiesel=replies["090B"];
-            replies["090B"]=malformedDiesel.Reverse().ToArray();
+            replies["090B"]=malformedDiesel.AsEnumerable().Reverse().ToArray();
             var invalidDiesel=Run();
             Check(invalidDiesel.IdentificationRecords.All(x=>x.InfoType!=11)&&
                 invalidDiesel.Steps.Single(x=>x.RequestHex=="090B").Status=="FAILED",
@@ -145,7 +145,7 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(complete.Steps.Single(x => x.RequestHex == "0A").Status == "NOT_TESTED", "silence not zero");
             Check(complete.Steps.Single(x => x.RequestHex == "0902").Responses.All(x => x.Source == "10"), "VIN evidence attributed");
             sent.Clear();
-            replies["0902"] = vinRows.Reverse().ToArray();
+            replies["0902"] = vinRows.AsEnumerable().Reverse().ToArray();
             var badVin = Run();
             Check(badVin.ObservedVin is null && badVin.Steps.Single(x => x.RequestHex == "0902").Status == "FAILED", "unordered VIN rejected");
             replies["0902"] = vinRows;

@@ -12,14 +12,14 @@ internal static class ObdJ1979LegacyMutationSelfTests
         }
         const string vin="1G1FA1RXXR0123456";
         byte[] vinData=[0,0,0,..System.Text.Encoding.ASCII.GetBytes(vin)];
-        var fragments=vinData.Chunk(4).Select((data,i)=>new byte[]{0x49,2,(byte)(i+1),..data}).ToArray();
+        var fragments=vinData.Chunk(4).Select((data,i)=>(byte[])[0x49,2,(byte)(i+1),..data]).ToArray();
         int sends=0;
         bool saved=false,reset=false,failSave=false,moving=false,extra=false,missingAck=false,failAfter=false,wrongVin=false;
         bool secondEvapSource=false, missingPending=false, residualPending=false;
         var seen=new List<string>();
         ObdLegacyJ2534Transport.Exchange Response(string request,params (byte Source,byte[] Data)[] rows) =>
             new(request,rows.Select((x,i)=>new ObdLegacyJ2534Transport.Packet(x.Source,
-                Convert.ToHexString(new byte[]{0x48,0x6B,x.Source,..x.Data}),x.Data,(uint)i)).ToArray());
+                Convert.ToHexString((byte[])[0x48,0x6B,x.Source,..x.Data]),x.Data,(uint)i)).ToArray());
         ObdLegacyJ2534Transport.Exchange Read(byte[] request,int timeout)
         {
             var hex=Convert.ToHexString(request);seen.Add(hex);

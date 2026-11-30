@@ -229,27 +229,27 @@ internal static class ObdJ1979CatalogueSelfTests
         var changedTrigger=ObdJ1979CatalogueProjection.Build(freezeCat,pin,AlterFreeze(freeze,true),freezeVin);
         using(var changedDoc=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(changedTrigger)))
         {
-            var root=changedDoc.RootElement;
-            var rows=root.GetProperty("rows");
-            Check(root.GetProperty("final_identity_verified").GetBoolean()&&
-                root.GetProperty("source_completed").GetBoolean(),"changed trigger retains independent VIN");
-            Check(root.GetProperty("frames")[0].GetProperty("source_status").GetString()=="CHANGED",
+            var changedRoot=changedDoc.RootElement;
+            var changedRows=changedRoot.GetProperty("rows");
+            Check(changedRoot.GetProperty("final_identity_verified").GetBoolean()&&
+                changedRoot.GetProperty("source_completed").GetBoolean(),"changed trigger retains independent VIN");
+            Check(changedRoot.GetProperty("frames")[0].GetProperty("source_status").GetString()=="CHANGED",
                 "CF/1 trigger change is diagnosed with valid framing CRC");
-            Check(rows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==0).All(row=>
+            Check(changedRows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==0).All(row=>
                 row.GetProperty("projection_status").GetString()=="TRIGGER_NOT_STABLE"&&
                 row.GetProperty("signals").GetArrayLength()==0),"changed trigger blocks frame-zero values");
-            Check(rows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==1).Any(row=>
+            Check(changedRows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==1).Any(row=>
                 row.GetProperty("projection_status").GetString()=="PROJECTED"),
                 "independent stable frame may still be projected");
         }
         var changedVin=ObdJ1979CatalogueProjection.Build(freezeCat,pin,AlterFreeze(freeze,false),freezeVin);
         using(var changedDoc=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(changedVin)))
         {
-            var root=changedDoc.RootElement;
-            Check(!root.GetProperty("source_completed").GetBoolean()&&
-                !root.GetProperty("final_identity_verified").GetBoolean(),
+            var changedRoot=changedDoc.RootElement;
+            Check(!changedRoot.GetProperty("source_completed").GetBoolean()&&
+                !changedRoot.GetProperty("final_identity_verified").GetBoolean(),
                 "mismatched final VIN prevents completed capture claim");
-            Check(root.GetProperty("rows").EnumerateArray().All(row=>
+            Check(changedRoot.GetProperty("rows").EnumerateArray().All(row=>
                 row.GetProperty("projection_status").GetString()=="IDENTITY_NOT_RECHECKED"&&
                 row.GetProperty("signals").GetArrayLength()==0),
                 "mismatched VIN suppresses every frame's documented values");

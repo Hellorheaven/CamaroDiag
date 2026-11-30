@@ -1,0 +1,1 @@
+Recheck native UI compilation after run 46327290216: correct existing C# collection expressions, scope names, nullable VIN, size and C++ byte conversion/indentation. No release.

@@ -3107,7 +3107,7 @@ static int elm_journal_cli(int argc,char** argv,bool recover){
         if(!recheck_input(argv[6],cd::elmcan::journal_max_bytes,raw))return error("EJR/1 changed during replay");
         if(recover){
             const auto canonical=cd::elmcan::encode_trace(e.trace);
-            if(!atomic_create(argv[7],canonical.data(),canonical.size()))
+            if(!atomic_create(argv[7],reinterpret_cast<const char*>(canonical.data()),canonical.size()))
                 return error("ECR/1 destination unavailable");
             return 0;
         }
@@ -3232,7 +3232,8 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
             // necessarily a separately supplied VIN; never attest provenance.
             if(!vin){
                 const auto* v=root.find("expected_vin");if(!v)v=root.find("expectedVin");
-                if(!v)v=root.find("selected_vin");if(!v)v=root.find("selectedVin");
+                if(!v)v=root.find("selected_vin");
+                if(!v)v=root.find("selectedVin");
                 if(!v)return error("Historical CAN report lacks declared VIN");
                 vin=v->string();
             }
