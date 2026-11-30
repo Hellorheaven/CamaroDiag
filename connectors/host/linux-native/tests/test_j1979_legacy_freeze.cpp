@@ -1,4 +1,5 @@
 #include "j1979_legacy_freeze_wire.hpp"
+#include "j1979_legacy_freeze_history.hpp"
 #include <algorithm>
 #include <cassert>
 #include <deque>
@@ -89,6 +90,32 @@ void all_variants(){
         const auto decoded=decode_freeze_capture(capture);
         assert(decoded.plan==plan()&&decoded.trace==t&&decoded.protocol==p&&decoded.source==0x10);
         const auto verified=inspect_freeze_capture(capture,p,0x10,VIN);
+        const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+            "2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
+        const auto historical=cd::legacy::history::historical_legacy_freeze(capture,p,0x10,VIN,38400,host);
+        const auto checked=cd::legacy::history::inspect_historical_freeze(historical,std::string(VIN));
+        assert(checked.execution_completed&&checked.all_frames_stable&&checked.protocol_verified);
+        assert(historical.at("transport_exchanges").array().size()==t.size());
+        assert(historical.at("result").at("steps").array().size()==result.steps.size());
+        assert(historical.at("other_response_sources").array().front().string()=="20");
+        assert(historical.at("observed_protocol").unsigned_integer()==n);
+        for(bool cancelled:{false,true}){
+            auto failure_host=host;failure_host.transport_problem=cancelled?"CANCELLED":"TRANSPORT_ERROR";
+            const auto startup=cd::legacy::history::historical_legacy_freeze_startup_failure(plan(),p,0x10,38400,failure_host,cancelled);
+            assert(!startup.at("execution_completed").boolean());
+            assert(startup.at("observed_protocol").null()&&startup.at("transport_exchanges").array().empty());
+            const auto& row=startup.at("result").at("steps").array().front();
+            assert(!row.at("transmission_attempted").boolean()&&row.at("response_hex").null());
+        }
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(capture,p,0x20,VIN,38400,host);});
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(capture,p,0x10,DIFFERENT,38400,host);});
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(capture,p,0x10,VIN,12345,host);});
+        auto forged=historical.object();
+        auto exchanges=forged.at("transport_exchanges").array();
+        auto first=exchanges.front().object();first["selected_records_hex"]=cd::json::Value{cd::json::Value::Array{}};
+        exchanges.front()=cd::json::Value{std::move(first)};forged["transport_exchanges"]=cd::json::Value{std::move(exchanges)};
+        rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(cd::json::Value{forged},std::string(VIN));});
+
         assert(freeze_report(result)==freeze_report(verified));
         assert(freeze_report(result).find("\"number\":2000")!=std::string::npos);
         assert(freeze_report(result).find("\"physical_vehicle_verified\":false")!=std::string::npos);
