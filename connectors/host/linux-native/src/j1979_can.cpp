@@ -225,7 +225,11 @@ static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
         snprintf(step->detail, sizeof(step->detail), "CONTEXT_CHANGED");
         stop(r, "CONTEXT_CHANGED"); return step;
     }
-    if (end < begin || (rc == 0 && end - begin > timeout)) {
+    // Match the live acquisition contract: a successful reply must
+    // arrive strictly before its deadline. A timeout at the boundary is
+    // valid; a callback returning after its allowance is a transport error.
+    if (end < begin || end - begin > timeout ||
+        (rc == 0 && end - begin == timeout)) {
         snprintf(step->status, sizeof(step->status), "FAILED");
         snprintf(step->detail, sizeof(step->detail), "EXCHANGE_DEADLINE_EXCEEDED");
         stop(r, "TRANSPORT_ERROR"); return step;

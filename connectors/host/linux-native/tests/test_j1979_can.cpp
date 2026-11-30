@@ -13,6 +13,7 @@ typedef struct {
     size_t emitted_size[24];
     bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
+    bool boundary_reply, late_timeout, exact_timeout;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
@@ -27,6 +28,11 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
     }
     ++s->count;
     if (s->force_transport && s->count == 2) return -1;
+    if ((s->late_timeout || s->exact_timeout) && s->count == 2) {
+        s->now += timeout + (s->late_timeout ? 1u : 0u);
+        return 1;
+    }
+    if (s->boundary_reply && s->count == 1) s->now += timeout;
     if (s->force_partial_mode06 && n == 2 && req[0] == 6 && req[1] == 0)
         return 1;
     if (s->force_late) s->now += timeout + 1;
@@ -432,6 +438,29 @@ int main(void) {
     assert(!r.completed && !strcmp(r.stop_reason,"TRANSPORT_ERROR"));
     assert(s.count==1 && !strcmp(r.steps[0].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
     assert(!r.vin_valid && r.steps[0].response_size==20);
+    j1979_can_result_free(&r);
+    s = stub{};s.current=true;s.boundary_reply=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !r.vin_valid && s.count==1);
+    assert(!strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(!strcmp(r.steps[0].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    assert(r.steps[0].response_size==20);
+    j1979_can_result_free(&r);
+
+    s = stub{};s.current=true;s.late_timeout=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && s.count==2);
+    assert(!strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(!strcmp(r.steps[1].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    assert(!r.steps[1].response && !r.steps[1].response_size);
+    j1979_can_result_free(&r);
+
+    s = stub{};s.current=true;s.exact_timeout=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && r.final_vin_valid && s.count==11);
+    assert(!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(!strcmp(r.steps[1].detail,"TIMEOUT"));
+    assert(r.timeout_responses==1);
     j1979_can_result_free(&r);
     puts("Native C++20 J1979 physical CAN scan policy: synthetic checks passed");
     return 0;
