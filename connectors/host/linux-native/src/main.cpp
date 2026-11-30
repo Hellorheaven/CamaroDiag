@@ -3259,8 +3259,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
-        "  camarodiag-native --update-connector-firmware /dev/ttyACM0 BOARD_HEX --isolated\n"
-        "    Owner sign-in; requires private provisioned board trust and interactive signed package/activation confirmations.\n"
+        "  camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated\n"
+        "    Download image and SHA-256 from GitHub; native USB only, no key or account required for update.\n"
         "  camarodiag-native --inspect-connector-package FILE.cdu|FILE.cdfi\n"
         "    Local structural review; no signature trust, USB connection or write authorization.\n"
         "  camarodiag-native --probe-connector-rom /dev/ttyACM0 --isolated\n"
