@@ -18,7 +18,7 @@ typedef struct {
     unsigned clock_reads{}, stall_at_read{}, stall_ms{};
     uint8_t pressure_range{};
     bool scaling_fixture{};
-    bool boundary_sample{},stalled_wait{};
+    bool boundary_sample{},stalled_wait{},continuation{},higher_page_timeout{};
     uint8_t emitted[64][2];
 } fake;
 static uint64_t clock_fake(void *ctx) {
@@ -74,8 +74,14 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
         const uint8_t bitmap[6]={0x41,0x00,0x00,0x18,0x00,0x00};
         memcpy(reply,bitmap,sizeof(bitmap));
         if (f->suppress_advertisement) reply[3]=0;
+        if(f->continuation)reply[5]=1;
         *length=6;
         return 0;
+    }
+    if(f->continuation&&request[1]==0x20){
+        if(f->higher_page_timeout)return 1;
+        const uint8_t second[]{0x41,0x20,0,0,0,0};
+        memcpy(reply,second,sizeof(second));*length=sizeof(second);return 0;
     }
     if (f->timeout_sample && request[1]==0x0d) return 1;
     if (f->negative_sample && request[1]==0x0d) {
@@ -144,6 +150,32 @@ void check_replay(const j1979_live_plan& p,const j1979_live_result& r){
 }
 }
 int main(void) {
+    // Selected inventory is an explicit acquisition policy, not a claim
+    // that every optional PID page was inspected.
+    for(bool selected:{false,true})for(bool timeout:{false,true}){
+        fake fixture{};fixture.clock=1000;fixture.continuation=true;fixture.higher_page_timeout=timeout;
+        auto scope=plan(&fixture);scope.selected_inventory_only=selected;
+        j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0);
+        assert(result.completed==(selected||!timeout));
+        assert(result.inventory_complete==(!selected&&!timeout));
+        assert(fixture.emitted[2][1]==(selected?0x0c:0x20));
+        check_replay(scope,result);
+        if(selected){
+            const auto report=json_report(scope,result);
+            rejects(change(report,",\"selected_inventory_only\":true",""));
+            rejects(change(report,"\"inventory_complete\":false","\"inventory_complete\":true"));
+        }
+        j1979_live_free(&result);
+    }
+    // A scaling dependency on page 40 must still be examined even
+    // though its selected data PID has already appeared on page 00.
+    {
+        fake fixture{};fixture.clock=1000;fixture.scaling_fixture=true;fixture.pressure_range=50;
+        auto scope=plan(&fixture);scope.selected_inventory_only=true;scope.pid_count=1;scope.pids[0]=0x0b;
+        j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0&&result.completed);
+        assert(fixture.emitted[2][1]==0x20&&fixture.emitted[3][1]==0x40&&fixture.emitted[4][1]==0x4f);
+        check_replay(scope,result);j1979_live_free(&result);
+    }
     fake f{}; f.clock=1000;
     j1979_live_plan p=plan(&f);
     assert(j1979_live_plan_valid(&p));
