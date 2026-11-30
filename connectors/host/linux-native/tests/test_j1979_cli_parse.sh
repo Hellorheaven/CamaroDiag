@@ -31,6 +31,15 @@ rejected() {
 set -- --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel
 accepted "$@" --discover-vin
 accepted "$@" --vin 1G1FA1RXXR0123456
+accepted "$@" --discover-vin --budget 2.125
+accepted "$@" --vin 1G1FA1RXXR0123456 --budget 180
+accepted "$@" --discover-vin --budget-ms 1
+rejected "$@" --discover-vin --budget 0
+rejected "$@" --discover-vin --budget 600.001
+rejected "$@" --discover-vin --budget 0.0001
+rejected "$@" --discover-vin --budget NaN
+rejected "$@" --discover-vin --budget 1 --budget-ms 1000
+rejected "$@" --discover-vin --budget-ms 1000 --budget 1
 rejected "$@"                                     # neither VIN nor discovery
 rejected "$@" --discover-vin --discover-vin       # duplicate discovery
 rejected "$@" --discover-vin --vin 1G1FA1RXXR0123456

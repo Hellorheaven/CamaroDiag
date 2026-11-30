@@ -111,7 +111,7 @@ static bool parse(int argc, char **argv, options *o) {
         } else if (!strcmp(flag,"--vin")) {
             if (o->vin||o->discover_vin||!j1979_can_valid_vin(value)) return false;
             o->vin=value;
-        } else if (!strcmp(flag,"--budget-ms")||(!strcmp(flag,"--budget")&&o->live)) {
+        } else if (!strcmp(flag,"--budget-ms")||!strcmp(flag,"--budget")) {
             if (has_budget||(!strcmp(flag,"--budget")?
                 !cd::liveoptions::seconds_ms(value,o->budget_ms):!parse_milliseconds(value,&o->budget_ms))) return false;
             has_budget=true;

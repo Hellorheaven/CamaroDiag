@@ -159,6 +159,10 @@ sans VIN de référence confirmé. La présence d'une réponse Mode 09 ne prouve
 ni l'identité physique ni la conformité réglementaire.
 `--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
 les campagnes avec `--journal` continuent d'exiger `--vin`.
+Le paramètre historique Python `--budget` en secondes est également
+accepté pour le scan physique, par exemple `--budget 180.5` (180 500 ms).
+Il ne peut pas être combiné avec `--budget-ms` ; la conversion est exacte
+à la milliseconde et n'accepte ni NaN ni valeurs hors limites.
 
 Le rapport de découverte peut être inspecté hors ligne sans véhicule :
 
