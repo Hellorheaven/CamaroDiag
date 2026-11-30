@@ -1,4 +1,6 @@
-"""Independent replay of Android ELM/STN classical ISO-TP freeze transcripts.
+"""Shared Android ELM/STN classical ISO-TP transcript decoder.
+
+Retained only for the Python live-data inspector until its native migration.
 
 The transcript is unauthenticated. It establishes whether normalized
 application bytes match the reported physical responder, not actual bus
@@ -86,42 +88,3 @@ def decode(raw, responder, extended):
         complete = expected > 0 and len(output) == expected
     _require(complete, "No complete ISO-TP response from selected ECU")
     return bytes(output)
-
-
-def verify(report, result, rx):
-    observed = report["observed_protocol"]
-    _require(observed is None or type(observed) is int and observed in (6,7,8,9),
-             "Invalid declared ELM protocol")
-    _require(fixed_protocol(report["raw_protocol_response"]) == observed,
-             "ELM protocol evidence disagrees with declaration")
-    trace = report["adapter_exchanges"]
-    steps = result["steps"]
-    _require(isinstance(trace,list) and len(trace) == len(steps),
-             "Missing Android adapter exchanges")
-    total = 0
-    attempted = any(step["transmission_attempted"] for step in steps)
-    if attempted:
-        _require(observed == report["profile"], "Unverified ELM profile before physical requests")
-    for index,(saved,step) in enumerate(zip(trace,steps)):
-        _require(isinstance(saved,dict) and set(saved) == {"step","request_hex","raw_response"} and
-                 type(saved["step"]) is int and saved["step"] == index and
-                 saved["request_hex"] == step["request_hex"],
-                 "Unexpected Android adapter exchange order")
-        raw = saved["raw_response"]
-        if raw is not None:
-            _require(isinstance(raw,str) and len(raw) <= MAX_RAW,
-                     "Invalid Android adapter response")
-            total += len(raw)
-            _require(total <= MAX_COMBINED_RAW, "Android adapter evidence exceeds bound")
-            _require(step["transmission_attempted"], "Adapter transcript without exchange attempt")
-        outcome = step["transport_outcome"]
-        if outcome in ("RECEIVED","LATE_RESPONSE"):
-            _require(raw is not None, "Missing Android physical response transcript")
-            normalized = decode(raw,rx,report["profile"] in (7,9))
-            _require(normalized.hex().upper() == step["response_hex"],
-                     "Android normalized response differs from selected responder frames")
-        elif outcome == "TIMEOUT" and raw is not None:
-            _require(is_no_data(raw), "Android timeout contradicts returned adapter transcript")
-        # A transport fault may have a malformed or incomplete transcript.
-        # It remains negative evidence and is never upgraded to a response.
-    return observed == report["profile"]
