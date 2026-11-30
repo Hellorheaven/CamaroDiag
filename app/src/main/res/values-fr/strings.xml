@@ -1460,4 +1460,19 @@
     <string name="firmware_rom_error">Inspection ROM échouée ou accès refusé. Vérifiez l’autorisation USB, l’isolement et le mode ROM.</string>
     <string name="firmware_rom_disconnect">Déconnectez l’interface véhicule et arrêtez les autres opérations au préalable.</string>
     <string name="firmware_rom_device">USB natif ESP32 — périphérique %1$d</string>
+    <string name="firmware_package_title">Paquets firmware ESP32-S3</string>
+    <string name="firmware_package_intro">Inspecter un paquet signé de premier flash ou de mise à jour, sans écrire sur le connecteur.</string>
+    <string name="firmware_package_open">Ouvrir un paquet local</string>
+    <string name="firmware_package_reading">Lecture du paquet…</string>
+    <string name="firmware_package_update">Mise à jour du connecteur</string>
+    <string name="firmware_package_first">Premier flash du connecteur</string>
+    <string name="firmware_package_board">Carte déclarée : %1$s</string>
+    <string name="firmware_package_version">Version cible : %1$d</string>
+    <string name="firmware_package_size">Données : %1$d octets</string>
+    <string name="firmware_package_revision">Révision déclarée : %1$d</string>
+    <string name="firmware_package_capacity">Capacité flash : %1$d octets</string>
+    <string name="firmware_package_expiry">Expiration déclarée : %1$s</string>
+    <string name="firmware_package_expired">Paquet expiré ou pas encore valide.</string>
+    <string name="firmware_package_not_authorized">Structure et intégrité contrôlées. Signature éditeur et admission USB non vérifiées : aucune écriture autorisée.</string>
+    <string name="firmware_package_invalid">Paquet invalide, incomplet ou incompatible.</string>
 </resources>
