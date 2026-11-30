@@ -63,6 +63,20 @@ internal static class ConnectorFirmwareUpdateSelfTests
         var canonical=ConnectorFirmwareUpdate.SigningBytes(Board,2,Image.Length,Digest,Nonce);
         Check(canonical.Length==96&&canonical[8]==8&&canonical[24]==2&&canonical[28]==1&&canonical[29]==4);
         var sig=key.SignData(canonical,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
+        byte[] packageBytes=[..canonical,(byte)sig.Length,(byte)(sig.Length>>8),..sig,..Image];
+        ConnectorFirmwarePackage.Package Parse(byte[] bytes){
+            using var stream=new MemoryStream(bytes,false);return ConnectorFirmwarePackage.Read(stream);
+        }
+        var admission=new Link().ReadAdmission();
+        Parse(packageBytes).Verify(key,admission);
+        var packageLink=new Link();Check(Parse(packageBytes).Install(packageLink,key,()=>true).Version==2&&packageLink.Commands==5);
+        foreach(int n in new[]{0,95,96,97,packageBytes.Length-1})Reject(()=>Parse(packageBytes[..n]));
+        Reject(()=>Parse([..packageBytes,1]));
+        var changed=packageBytes.ToArray();changed[^1]^=1;Reject(()=>Parse(changed));
+        changed=packageBytes.ToArray();changed[98]^=1;Reject(()=>Parse(changed).Verify(key,admission));
+        Reject(()=>Parse(packageBytes).Verify(key,new Link(wrongNonce:true).ReadAdmission()));
+        Reject(()=>Parse(packageBytes).Verify(key,admission with{Identity=admission.Identity with{Version=2}}));
+        Reject(()=>Parse(packageBytes).Verify(key,admission with{Capacity=1024}));
         ConnectorFirmwareUpdate.Identity Run(Link link,bool allowed=true,byte[]? proof=null)=>
             ConnectorFirmwareUpdate.Update(link,key,Image,Board,2,Nonce,proof??sig,()=>allowed);
         var good=new Link();Check(Run(good).Version==2&&good.Closed&&good.Commands==5&&good.Activated);
