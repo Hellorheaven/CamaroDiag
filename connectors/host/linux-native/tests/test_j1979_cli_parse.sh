@@ -8,6 +8,7 @@ fixture_writer="${2:-./test-j1979-cj1}"
 network_fixture_writer="${3:-./test-j1979-historical-can-network}"
 legacy_fixture_writer="${4:-./test-j1979-legacy-scan-history}"
 cf1_fixture_writer="${5:-./test-cf1}"
+freeze_fixture_writer="${6:-./test-j1979-historical-freeze}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -297,3 +298,40 @@ test ! -e "$tmp/cf1-forged-proof.json"
 cmp "$tmp/source.cf" "$tmp/cf1-source-original.cf"
 cmp "$tmp/cf1-host.json" "$tmp/cf1-host-original.json"
 echo "Native historical CF/1 verifier CLI regression checks passed"
+
+# Native historical Mode 02 selected-source legacy verifier. Never open an ECU.
+"$freeze_fixture_writer" --write-cli-fixture "$tmp/legacy-freeze.json"
+cp "$tmp/legacy-freeze.json" "$tmp/legacy-freeze-original.json"
+"$binary" verify-legacy-freeze --report "$tmp/legacy-freeze.json" --vin 1G1FA1RXXR0123456 --output "$tmp/legacy-freeze-proof.json" > "$tmp/legacy-freeze-stdout.json"
+cmp "$tmp/legacy-freeze-proof.json" "$tmp/legacy-freeze-stdout.json"
+grep -q '"all_frames_stable":true' "$tmp/legacy-freeze-proof.json"
+grep -q '"physically_addressed":false' "$tmp/legacy-freeze-proof.json"
+grep -q '"source_sha256":"[0-9a-f]\{64\}"' "$tmp/legacy-freeze-proof.json"
+# An interrupted but internally consistent report is retained with status 2.
+sed 's/"transport_problem":null/"transport_problem":"CANCELLED"/;s/"execution_completed":true/"execution_completed":false/' "$tmp/legacy-freeze.json" > "$tmp/legacy-freeze-interrupted.json"
+rc=0
+"$binary" verify-legacy-freeze --report "$tmp/legacy-freeze-interrupted.json" --output "$tmp/legacy-freeze-interrupted-proof.json" > "$tmp/legacy-freeze-interrupted-stdout.json" || rc=$?
+test "$rc" -eq 2
+cmp "$tmp/legacy-freeze-interrupted-proof.json" "$tmp/legacy-freeze-interrupted-stdout.json"
+grep -q '"all_frames_stable":false' "$tmp/legacy-freeze-interrupted-proof.json"
+# A falsified input, incorrect VIN or occupied output must not publish a proof.
+legacy_freeze_reject(){
+    if "$binary" verify-legacy-freeze "$@" > "$tmp/legacy-freeze-rejected-stdout" 2>/dev/null; then
+        echo "Unexpected successful legacy Mode 02 verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/legacy-freeze-rejected-stdout"
+}
+legacy_freeze_reject --report "$tmp/legacy-freeze.json" --output "$tmp/legacy-freeze-proof.json"
+cmp "$tmp/legacy-freeze-proof.json" "$tmp/legacy-freeze-stdout.json"
+legacy_freeze_reject --report "$tmp/legacy-freeze.json" --output "$tmp/legacy-freeze.json"
+legacy_freeze_reject --report "$tmp/legacy-freeze.json" --vin 2G1FA1E30D7654321 --output "$tmp/legacy-freeze-wrong-vin.json"
+test ! -e "$tmp/legacy-freeze-wrong-vin.json"
+sed 's/"physically_addressed":false/"physically_addressed":true/' "$tmp/legacy-freeze.json" > "$tmp/legacy-freeze-forged.json"
+legacy_freeze_reject --report "$tmp/legacy-freeze-forged.json" --output "$tmp/legacy-freeze-forged-proof.json"
+test ! -e "$tmp/legacy-freeze-forged-proof.json"
+ln -s "$tmp/legacy-freeze.json" "$tmp/legacy-freeze-link.json"
+legacy_freeze_reject --report "$tmp/legacy-freeze.json" --output "$tmp/legacy-freeze-link.json"
+test -L "$tmp/legacy-freeze-link.json"
+cmp "$tmp/legacy-freeze.json" "$tmp/legacy-freeze-original.json"
+echo "Native historical legacy freeze CLI regression checks passed"
