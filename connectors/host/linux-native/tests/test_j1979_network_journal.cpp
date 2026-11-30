@@ -142,6 +142,21 @@ int main(){
     partial=check(cd::json::parse_report(report(incomplete)),prefix);
     assert(!partial.at("completed").boolean()&&partial.at("terminal_journals").unsigned_integer()==1);
 
+    // The inner campaign may be complete even if the outer clock fails.
+    // Retain its binding without claiming successful timing or completion.
+    incomplete=scan;incomplete.completed=false;incomplete.stop="CLOCK_INVALID";
+    incomplete.duration_ms=0;
+    incomplete.ecus={a.row,{second,"NOT_TESTED","CLOCK_INVALID",{}}};
+    incomplete.ecus[0].status="NOT_TESTED";incomplete.ecus[0].error="CLOCK_INVALID";
+    prefix={report(discovery),{{first.rx,a.bytes}}};
+    partial=check(cd::json::parse_report(report(incomplete)),prefix);
+    assert(!partial.at("completed").boolean()&&!partial.at("network_elapsed_consistent").boolean());
+    assert(partial.at("terminal_journals").unsigned_integer()==1);
+    incomplete.ecus={{first,"NOT_TESTED","CLOCK_INVALID",{}},{second,"NOT_TESTED","CLOCK_INVALID",{}}};
+    prefix={report(discovery),{}};
+    partial=check(cd::json::parse_report(report(incomplete)),prefix);
+    assert(!partial.at("completed").boolean()&&partial.at("unattempted_rows").unsigned_integer()==2);
+
     Directory directory;
     directory.write("discovery.json",inputs.discovery);
     directory.write(journal_name(first.rx),inputs.journals.at(first.rx));

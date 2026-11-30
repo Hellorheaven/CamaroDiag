@@ -119,6 +119,38 @@ void multi_ecu(){
     opened=0;
     auto cancelled=scan_selected(d,ids,vin,10000,clock,[]{return false;},scan);
     assert(!cancelled.completed&&opened==0&&cancelled.stop=="CANCELLED");
+
+    // A clock exception before any request and a regression after a
+    // completed ECU both produce a bounded incomplete report.
+    opened=0;
+    auto clock_failure=scan_selected(d,ids,vin,10000,[]()->std::uint64_t{
+        throw std::runtime_error("no clock");
+    },current,scan);
+    assert(!clock_failure.completed&&opened==0&&clock_failure.stop=="CLOCK_INVALID");
+    assert(clock_failure.ecus[0].error=="CLOCK_INVALID"&&clock_failure.ecus[1].error=="CLOCK_INVALID");
+    tick=1000;
+    auto clock_regression=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){
+        ++opened;--tick;
+        return EcuReport{pair,"PASSED","","{\"completed\":true}"};
+    });
+    assert(!clock_regression.completed&&opened==1&&clock_regression.stop=="CLOCK_INVALID");
+    assert(clock_regression.ecus[0].status=="NOT_TESTED"&&!clock_regression.ecus[0].json.empty());
+    assert(clock_regression.ecus[1].error=="CLOCK_INVALID"&&clock_regression.ecus[1].json.empty());
+
+    for(const auto& response:std::array{
+        EcuReport{{0x7e0,0x7e8},"PASSED","",""},
+        EcuReport{{0x7e0,0x7e8},"PASSED","TRANSPORT_ERROR","{}"},
+        EcuReport{{0x7e0,0x7e8},"UNKNOWN","","{}"},
+        EcuReport{{0x7e0,0x7e8},"NOT_TESTED","","{}"},
+        EcuReport{{0x7e1,0x7e9},"PASSED","","{}"}}){
+        opened=0;tick=1000;
+        const auto invalid=scan_selected(d,ids,vin,10000,clock,current,[&](Pair,unsigned){
+            ++opened;return response;
+        });
+        assert(!invalid.completed&&opened==1&&invalid.stop=="PHYSICAL_SCAN_FAILED");
+        assert(invalid.ecus[0].status=="FAILED"&&invalid.ecus[0].json.empty());
+        assert(invalid.ecus[1].status=="NOT_TESTED"&&invalid.ecus[1].error==invalid.stop);
+    }
 }
 }
 int main(){address_families();classification();multi_ecu();}

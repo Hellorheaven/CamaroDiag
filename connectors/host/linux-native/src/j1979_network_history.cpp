@@ -402,7 +402,7 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                 require(row.native_plan->transport=="LINUX_SOCKETCAN_ISOTP","Native network physical transport differs");
                 require(row.status!="PASSED"||row.native_plan->completed,"Successful native ECU has incomplete campaign");
                 if(row.status=="PASSED")require(row.error.empty(),"Successful native ECU has error");
-                else require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||
+                else require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
                     (!row.native_plan->completed&&row.error==row.native_plan->stop_reason),
                     "Native ECU row error differs from replay");
             }else{
@@ -421,7 +421,7 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     "Native report did not preserve terminal untested row");
             }else if(row.status!="PASSED"){
                 require(!row.error.empty(),"Incomplete native ECU lacks reason");
-                if(!row.native_plan)require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||
+                if(!row.native_plan)require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
                     row.error=="TRANSPORT_UNAVAILABLE"||row.error=="CAMPAIGN_FAILED"||row.error=="PHYSICAL_SCAN_FAILED",
                     "Unknown native untested outcome");
                 native_stop=row.error;terminal=true;

@@ -81,7 +81,8 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
                 require(detail::compare(evidence,rebuilt),"Network ECU embedded report differs from callback replay");
                 require(row.native_plan.has_value()&&row.native_plan->completed==replay.completed,"ECU report completion differs");
                 require(row.status!="PASSED"||replay.completed,"Successful ECU has incomplete journal replay");
-                if(row.status!="PASSED")require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error==replay.stop,
+                if(row.status!="PASSED")require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||
+                    row.error=="CLOCK_INVALID"||row.error==replay.stop,
                     "Network terminal status differs from ECU journal");
                 const auto duration=rebuilt.at("duration_ms").unsigned_integer();
                 require(duration<=3600000,"Native ECU elapsed duration limit");
@@ -92,7 +93,7 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
             }else{
                 require(evidence.null()&&row.status!="PASSED","Incomplete journal cannot support an embedded report");
                 require(row.error=="TRANSPORT_UNAVAILABLE"||row.error=="PHYSICAL_SCAN_FAILED"||
-                    row.error=="CAMPAIGN_FAILED"||row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED",
+                    row.error=="CAMPAIGN_FAILED"||row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID",
                     "Incomplete journal does not explain ECU outcome");
                 if(journal.events.empty()&&!journal.torn){++header_only;item.emplace("binding",text("HEADER_ONLY"));}
                 else{++partial;item.emplace("binding",text("INCOMPLETE_CALLBACK_PREFIX"));}
@@ -103,13 +104,18 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
         rows.push_back(obj(std::move(item)));
     }
     const auto duration=source.at("duration_ms").unsigned_integer();
-    require(duration<=3600000&&total_budget<=duration,"Network duration shorter than its completed physical campaigns");
-    const bool complete=checked.completed&&all_bound&&replayed==checked.selected.size();
+    require(duration<=3600000,"Network duration exceeds limit");
+    // A failed outer clock cannot bound an otherwise replayable inner
+    // journal. Preserve its raw evidence but never certify completion.
+    const bool timing_consistent=total_budget<=duration;
+    require(timing_consistent||checked.stop=="CLOCK_INVALID","Network duration shorter than its completed physical campaigns");
+    const bool complete=checked.completed&&all_bound&&timing_consistent&&replayed==checked.selected.size();
     require(!checked.completed||complete,"Completed network lacks complete bound journals");
     return obj({{"schema",text("camarodiag-j1979-network-journal-inspection-v1")},
         {"network_report_sha256",text(report_digest)},{"discovery_sha256",text(socketcampaign::sha256(std::string_view(inputs.discovery)))},
         {"vin",text(vin)},{"interface",text(interface)},{"network_completed",flag(checked.completed)},
         {"all_reported_campaigns_bound",flag(all_bound)},{"completed",flag(complete)},
+        {"network_elapsed_consistent",flag(timing_consistent&&checked.stop!="CLOCK_INVALID")},
         {"terminal_journals",num(replayed)},{"header_only_journals",num(header_only)},{"partial_journals",num(partial)},
         {"unattempted_rows",num(unattempted)},{"ecu_reports",arr(std::move(rows))},
         {"stop_reason",checked.stop.empty()?Value{}:text(checked.stop)},

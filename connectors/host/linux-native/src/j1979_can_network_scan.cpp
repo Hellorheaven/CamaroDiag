@@ -22,31 +22,47 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
         if(!pair)throw std::invalid_argument("Selected responder outside classic CAN family");
         EcuReport row{};row.pair=*pair;result.ecus.push_back(std::move(row));
     }
-    const auto start=clock();auto previous=start;
-    auto elapsed=[&](){
-        const auto n=clock();
-        if(n<previous||n-start>3600000)throw std::runtime_error("CLOCK_INVALID");
-        previous=n;return static_cast<unsigned>(n-start);
+    // The final valid clock reading belongs to the report. An unavailable
+    // or regressing clock stops the campaign without losing completed ECU
+    // observations or claiming that a time budget was actually verified.
+    std::uint64_t start=0,previous=0;
+    bool clock_started=false;
+    const auto sample_time=[&]() noexcept {
+        try{
+            const auto n=clock();
+            if(!clock_started){start=previous=n;clock_started=true;return true;}
+            if(n<previous||n-start>3600000)return false;
+            previous=n;result.duration_ms=static_cast<unsigned>(n-start);
+            return true;
+        }catch(...){return false;}
     };
-    if(!valid_targets(discovery,ids))result.stop="SELECTED_RESPONDER_UNVERIFIED";
+    if(!valid_targets(result.discovery,ids))result.stop="SELECTED_RESPONDER_UNVERIFIED";
+    else if(!sample_time())result.stop="CLOCK_INVALID";
     for(auto& row:result.ecus){
         if(!result.stop.empty()){row.error=result.stop;continue;}
+        if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}
+        const auto time=result.duration_ms;
         try{
-            const auto time=elapsed();
             if(!current()){result.stop=row.error="CANCELLED";continue;}
             if(time>=budget){result.stop=row.error="BUDGET_EXHAUSTED";continue;}
             const auto pair=row.pair;
             auto scanned=physical(pair,budget-time);
-            if(scanned.pair!=pair)throw std::runtime_error("PHYSICAL_SCOPE_CHANGED");
+            if(scanned.pair!=pair ||
+                (scanned.status!="PASSED"&&scanned.status!="NOT_TESTED"&&scanned.status!="FAILED") ||
+                (scanned.status=="PASSED"&&(!scanned.error.empty()||scanned.json.empty())) ||
+                (scanned.status!="PASSED"&&scanned.error.empty()))
+                throw std::runtime_error("INVALID_PHYSICAL_OUTCOME");
             row=std::move(scanned);
-            if(!current()){row.status="NOT_TESTED";result.stop=row.error="CANCELLED";}
-            else if(elapsed()>=budget){row.status="NOT_TESTED";result.stop=row.error="BUDGET_EXHAUSTED";}
-            else if(row.status!="PASSED"){
-                result.stop=row.error.empty()?"PHYSICAL_SCAN_INCOMPLETE":row.error;
-            }
-        }catch(const std::exception&){row.status="FAILED";result.stop=row.error="PHYSICAL_SCAN_FAILED";}
+            if(!sample_time()){row.status="NOT_TESTED";result.stop=row.error="CLOCK_INVALID";}
+            else if(!current()){row.status="NOT_TESTED";result.stop=row.error="CANCELLED";}
+            else if(result.duration_ms>=budget){row.status="NOT_TESTED";result.stop=row.error="BUDGET_EXHAUSTED";}
+            else if(row.status!="PASSED")result.stop=row.error;
+        }catch(const std::exception&){
+            // Do not publish a malformed or foreign callback result.
+            row.status="FAILED";row.json.clear();result.stop=row.error="PHYSICAL_SCAN_FAILED";
+            (void)sample_time();
+        }
     }
-    result.duration_ms=elapsed();
     result.completed=result.stop.empty()&&std::all_of(result.ecus.begin(),result.ecus.end(),[](const auto& r){return r.status=="PASSED";});
     return result;
 }
