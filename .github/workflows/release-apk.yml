@@ -6,7 +6,7 @@ on:
       - main
       - chore/unified-ci
     paths:
-      - '.github/release-v47-request.txt'
+      - '.github/release-v48-request.txt'
       - 'app/**'
       - 'communication/**'
       - 'core/**'
@@ -82,7 +82,7 @@ jobs:
       github.ref == 'refs/heads/main' ||
       (github.ref == 'refs/heads/chore/unified-ci' &&
       (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.0.47')))
+      (github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.0.48')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -136,10 +136,10 @@ jobs:
               throw Error('Release request must be the exact current PR 117 head');
             }
             const {data: marker} = await github.rest.repos.getContent({
-              owner, repo, ref: context.sha, path: '.github/release-v47-request.txt'
+              owner, repo, ref: context.sha, path: '.github/release-v48-request.txt'
             });
             const lines = Buffer.from(marker.content, 'base64').toString('utf8').trim().split(/\r?\n/);
-            if (lines[0] !== 'release: v2.0.47' || !lines.includes('versionCode: 64') ||
+            if (lines[0] !== 'release: v2.0.48' || !lines.includes('versionCode: 65') ||
                 !lines.includes('scope: android-apk-only') ||
                 !lines.includes('protocol-closure: pending')) {
               throw Error('Missing explicit release request');
@@ -147,8 +147,26 @@ jobs:
             const {data: comparison} = await github.rest.repos.compareCommits({
               owner, repo, base: context.payload.before, head: context.sha
             });
-            if (!comparison.files?.some(f => f.filename === '.github/release-v47-request.txt')) {
-              throw Error('A fresh release marker is required');
+            if (comparison.files?.length !== 1 || comparison.files[0].filename !== '.github/release-v48-request.txt') {
+              throw Error('The release request must change only the V48 marker after validation');
+            }
+            const validated = lines.find(l => /^validated-sha: [0-9a-f]{40}$/.test(l))?.split(': ')[1];
+            const runId = lines.find(l => /^android-preflight-run: [1-9][0-9]*$/.test(l))?.split(': ')[1];
+            if (!validated || validated !== context.payload.before || !runId) throw Error('Missing exact validated predecessor');
+            const {data: commit} = await github.rest.repos.getCommit({owner, repo, ref: context.sha});
+            if (commit.parents.length !== 1 || commit.parents[0].sha !== validated) throw Error('Release marker must directly follow validated source');
+            const {data: run} = await github.rest.actions.getWorkflowRun({owner, repo, run_id: Number(runId)});
+            if (run.path !== '.github/workflows/android-release-preflight.yml' ||
+                run.head_sha !== validated || run.head_branch !== pr.head.ref ||
+                run.status !== 'completed' || run.conclusion !== 'success') throw Error('Successful exact Android preflight required');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner, repo, run_id: Number(runId), per_page: 100, filter: 'latest'
+            });
+            const job = jobs.find(j => j.name === 'android-preflight');
+            if (!job || job.conclusion !== 'success' ||
+                !job.steps?.some(step => step.name === 'Validate Android unit tests, lint and Debug APK' && step.conclusion === 'success') ||
+                !job.steps?.some(step => step.name === 'Retain validated Android Debug APK for the active PR' && step.conclusion === 'success')) {
+              throw Error('Preflight must actually compile and retain Debug APK');
             }
             core.notice('Explicit owner-requested APK snapshot; no protocol closure or hardware qualification claimed.');
       - name: Accept main release source
@@ -246,8 +264,8 @@ jobs:
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.0.47 || "$VERSION_CODE" != 64 ) ]]; then
-            echo "::error::PR 117 is authorized for v2.0.47 (64) only."
+          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.0.48 || "$VERSION_CODE" != 65 ) ]]; then
+            echo "::error::PR 117 is authorized for v2.0.48 (65) only."
             exit 1
           fi
 
@@ -341,6 +359,7 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           badging="$("$tools/aapt" dump badging "$apk")"
           package="$(printf '%s\n' "$badging" | sed -n '/^package: /p')"
+          [[ "$package" == *"name=\'com.camarodiag.gen5\'"* ]]
           [[ "$package" == *"versionCode='$EXPECTED_CODE'"* ]]
           [[ "$package" == *"versionName='$EXPECTED_VERSION'"* ]]
           "$tools/apksigner" verify --Werr --verbose --print-certs "$apk" > "$apk.signature.txt"
@@ -348,7 +367,7 @@ jobs:
           printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
           (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
 
-      - name: Verify signing continuity with published v2.0.46
+      - name: Verify signing continuity with published v2.0.47
         if: github.ref != 'refs/heads/main'
         shell: bash
         env:
@@ -357,7 +376,7 @@ jobs:
           set -euo pipefail
           previous="$(mktemp -d)"
           trap 'rm -rf "$previous"' EXIT
-          gh release download v2.0.46 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
+          gh release download v2.0.47 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
           apk=app/build/outputs/apk/release/CamaroDiag-release.apk
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$signer" verify --Werr --verbose --print-certs "$previous/CamaroDiag-release.apk" > "$previous/signature.txt"
@@ -368,7 +387,7 @@ jobs:
             awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/new-signers"
           test -s "$previous/old-signers"
           cmp "$previous/old-signers" "$previous/new-signers"
-          echo "v2.0.47 uses the same signing certificate(s) as v2.0.46."
+          echo "v2.0.48 uses the same signing certificate(s) as v2.0.47."
 
       - name: Attest APK build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
@@ -427,8 +446,8 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
           body: |
-            Signed Android APK — version 2.0.47 (versionCode 64).
-            Android versionCode: 64
+            Signed Android APK — version 2.0.48 (versionCode 65).
+            Android versionCode: 65
             Owner-requested release snapshot of PR #117.
             Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
             SAE J1979 development continues; no claim of full protocol closure or hardware qualification.
@@ -452,7 +471,7 @@ jobs:
             const {owner, repo} = context.repo;
             const tag = process.env.RELEASE_TAG;
             const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
-            if (tag !== 'v2.0.47' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
+            if (tag !== 'v2.0.48' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
               throw Error('Incorrect release revision');
             }
             const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
@@ -460,7 +479,7 @@ jobs:
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) throw Error('Expected one release draft');
-            if (!/Android versionCode\s*:\s*64\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
+            if (!/Android versionCode\s*:\s*65\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
@@ -471,7 +490,14 @@ jobs:
               }
             }
             await github.rest.repos.updateRelease({owner, repo, release_id: matches[0].id, draft: false});
-            core.notice('Published signed v2.0.47 from ' + context.sha);
+            const {data: latest} = await github.rest.repos.getLatestRelease({owner, repo});
+            if (latest.id !== matches[0].id || latest.tag_name !== tag || latest.draft || latest.prerelease ||
+                !/Android versionCode\s*:\s*65\b/i.test(latest.body || '') ||
+                !latest.assets.some(a => a.name === 'CamaroDiag-release.apk' && a.state === 'uploaded' && a.size > 0 &&
+                  a.browser_download_url === 'https://github.com/' + owner + '/' + repo + '/releases/download/' + tag + '/CamaroDiag-release.apk')) {
+              throw Error('Published V48 is not visible to the public updater');
+            }
+            core.notice('Published signed v2.0.48 from ' + context.sha);
 
   bridge-installers:
     needs: release
@@ -570,7 +596,7 @@ jobs:
             }
             if (context.ref !== 'refs/heads/main') {
               const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
-              if (tag !== 'v2.0.47' || pr.state !== 'open' ||
+              if (tag !== 'v2.0.48' || pr.state !== 'open' ||
                   pr.head.repo?.full_name !== owner + '/' + repo ||
                   pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
                 throw Error('PR authorization no longer matches the staged release');
