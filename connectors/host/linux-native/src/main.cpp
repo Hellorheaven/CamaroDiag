@@ -1769,7 +1769,7 @@ struct LegacyLiveOptions{
     unsigned source{};
     uint32_t baud{38400};
     cd::legacy::LivePlan plan;
-    const char* port{},*capture{},*output{},*csv{};
+    const char* port{},*capture{},*output{},*csv{},*historical{};
     bool protocol_set{},source_set{},baud_set{},budget_set{},approved{},cycles_set{},interval_set{},quiet{};
     bool compatibility{},dedicated{},functional{};
 };
@@ -1832,6 +1832,7 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
             else if(flag=="--capture")slot=&o.capture;
             else if(flag=="--output")slot=&o.output;
             else if(flag=="--csv")slot=&o.csv;
+            else if(flag=="--historical-output")slot=&o.historical;
             if(!slot||*slot)return false;
             *slot=value;
         }
@@ -1845,20 +1846,24 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
 static int legacy_live_cli(int argc,char** argv){
     LegacyLiveOptions o;
     if(!parse_legacy_live(argc,argv,o))return error("Explicit selected legacy ECU, VIN, PIDs, capture and report required");
-    std::string automatic_capture;
+    std::string automatic_capture,automatic_historical;
     if(!o.capture){automatic_capture=std::string(o.output)+".llr";o.capture=automatic_capture.c_str();}
     const auto journal_path=std::string(o.capture)+".lj";
-    if(journal_path==o.output||(o.csv&&(std::string_view(o.csv)==o.capture||journal_path==o.csv)))
-        return error("Legacy capture, journal and export destinations must differ");
+    if(o.compatibility&&!o.historical){automatic_historical=std::string(o.output)+".historical.json";o.historical=automatic_historical.c_str();}
+    const std::array<const char*,5> paths{o.capture,o.output,o.csv,o.historical,journal_path.c_str()};
+    for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
+        if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j]))
+            return error("Legacy capture, journal and export destinations must differ");
     if(!isatty(STDIN_FILENO))return error("Interactive confirmation required");
     fputs("Legacy live: functional reads only, selected checksum-verified response source, stationary vehicle. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
-    std::unique_ptr<cd::liveexport::Destination> capture,output,csv;
+    std::unique_ptr<cd::liveexport::Destination> capture,output,csv,historical;
     try{
         capture=std::make_unique<cd::liveexport::Destination>(o.capture);
         output=std::make_unique<cd::liveexport::Destination>(o.output);
         csv=std::make_unique<cd::liveexport::Destination>(o.csv);
+        historical=std::make_unique<cd::liveexport::Destination>(o.historical);
     }catch(const std::exception& e){return error(e.what());}
     legacy_cancelled=0;
     struct Signals{
@@ -1915,7 +1920,24 @@ static int legacy_live_cli(int argc,char** argv){
             if(!load_regular(o.capture,cd::legacy::live_max_capture,&after)||!same_input(&original,&after))
                 return error("Legacy capture changed after CSV export");
         }
-        const bool completed=replay.completed&&replay.identity_rechecked;
+        bool historical_written=false,historical_complete=false;
+        if(historical->requested()){
+            try{
+                if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))
+                    throw std::invalid_argument("Legacy journal changed before historical export");
+                output->check_preserved(report);capture->check_preserved(raw_view);
+                const auto application=cd::network::history::historical_legacy_live(raw,o.protocol,o.source,o.plan.vin);
+                const auto text=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
+                historical->persist(text);
+                output->check_preserved(report);capture->check_preserved(raw_view);
+                if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))
+                    throw std::invalid_argument("Legacy journal changed after historical export");
+                historical_written=true;historical_complete=application.at("completed").boolean();
+            }catch(const std::exception& e){
+                fprintf(stderr,"Legacy original capture retained; historical export unavailable: %s\n",e.what());
+            }
+        }
+        const bool completed=replay.completed&&replay.identity_rechecked&&(!historical->requested()||historical_complete);
         if(o.compatibility){
             using V=cd::json::Value;
             const auto num=[](std::size_t n){return V{cd::json::Integer{std::to_string(n)}};};
@@ -1924,7 +1946,9 @@ static int legacy_live_cli(int argc,char** argv){
                 {"observations",num(replay.samples.size())},
                 {"stop_reason",replay.error.empty()?V{}:V{replay.error}},
                 {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.capture)}},
-                {"journal",V{journal_path}},{"csv",o.csv?V{std::string(o.csv)}:V{}}
+                {"journal",V{journal_path}},{"csv",o.csv?V{std::string(o.csv)}:V{}},
+                {"historical_report",historical_written?V{std::string(o.historical)}:V{}},
+                {"historical_completed",V{historical_complete}}
             }})+"\n";
             if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)
                 return error("Legacy live report persisted but summary stdout failed");
@@ -3495,6 +3519,7 @@ static void usage(FILE *stream) {
         "    record-live numeric mode also writes .values.json unless --projection-output is set.\n"
         "    record-live writes .historical.json from the sealed journal; override using --historical-output FILE.\n"
         "    --j1979-live supports --historical-output FILE with an explicit --journal.\n"
+        "    record-legacy-live writes .historical.json from the original LLR/1 and supports --historical-output FILE.\n"
         "    Unconfirmed final VIN prevents attributed historical numeric export. Original capture is retained. Interactive approval remains required.\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
