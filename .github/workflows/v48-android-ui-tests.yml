@@ -1,11 +1,9 @@
 name: V48 targeted Android screen regressions
 # V48 owner-authorized targeted correction validation; not the Release gate.
 on:
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/workflows/v48-android-ui-tests.yml'
-      - '.github/v48-android-ui-checkpoint.txt'
+  pull_request:
+    types: [synchronize]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,13 +11,40 @@ concurrency:
   group: v48-android-ui-tests
   cancel-in-progress: true
 jobs:
+  checkpoint:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq '.github/v48-android-ui-checkpoint.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
   android-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.checkpoint.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -36,8 +61,10 @@ jobs:
           cmdline-tools-version: 14742923
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - name: Verify checkout and artifact distribution boundary
+        env:
+          EXPECTED_SHA: ${{ needs.checkpoint.outputs.sha }}
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           node --test tools/admin/github-distribution-boundary.test.cjs
           gradle wrapper --gradle-version 8.11.1
       - name: Compile affected Android screens and execute targeted regressions
@@ -49,6 +76,7 @@ jobs:
             --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' \
             --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' \
             --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' \
+            --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' \
             --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' \
             --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' \
             --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' \
@@ -59,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: v48-android-ui-tests-${{ github.sha }}
+          name: v48-android-ui-tests-${{ needs.checkpoint.outputs.sha }}
           path: |
             app/build/reports/tests/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
