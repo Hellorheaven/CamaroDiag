@@ -15,17 +15,39 @@ public:
     virtual bool write_all(const std::uint8_t*,std::size_t)=0;
     virtual void close()=0;
 };
+// Recheck the physical interlock immediately before each medium operation,
+// including after potentially expensive signature verification and nonce commit.
+class IsolatedUpdateMedium final:public Medium{
+    PhysicalUpdateUsb& usb_;Medium& medium_;
+public:
+    IsolatedUpdateMedium(PhysicalUpdateUsb& usb,Medium& medium):usb_(usb),medium_(medium){}
+    Identity identity()override{
+        if(!usb_.exclusive_isolated_usb())return {};
+        const auto id=medium_.identity();return usb_.exclusive_isolated_usb()?id:Identity{};
+    }
+    bool begin(std::uint32_t n)override{return usb_.exclusive_isolated_usb()&&medium_.begin(n)&&usb_.exclusive_isolated_usb();}
+    bool append(std::uint32_t off,const std::uint8_t* b,std::size_t n)override{
+        return usb_.exclusive_isolated_usb()&&medium_.append(off,b,n)&&usb_.exclusive_isolated_usb();
+    }
+    bool verify(std::uint32_t n,const Digest& digest)override{
+        return usb_.exclusive_isolated_usb()&&medium_.verify(n,digest)&&usb_.exclusive_isolated_usb();
+    }
+    // Activation changes boot selection. If the interlock is lost after that
+    // operation, retain the fact of activation; the ACK path detects the loss.
+    bool activate(const Manifest& m)override{return usb_.exclusive_isolated_usb()&&medium_.activate(m);}
+    void abort()override{medium_.abort();}
+};
 // Bounded authenticated USB state machine. No update Session exists before
 // mutual authentication; a bad frame or lost physical admission closes it.
 class SecureUsbUpdateSession{
 public:
-    enum class State{hello,proof,transfer,activation_acknowledged,closed};
+    enum class State{hello,proof,transfer,activation_acknowledged,activation_unconfirmed,closed};
 private:
     PhysicalUpdateUsb& usb_;
     auth::Crypto& crypto_;
     PublisherSignature& publisher_;
     NonceLedger& ledger_;
-    Medium& medium_;
+    IsolatedUpdateMedium medium_;
     auth::DeviceHandshake handshake_;
     std::optional<auth::Channel> channel_;
     std::optional<BoundManifestVerifier> verifier_;
@@ -70,7 +92,14 @@ private:
             const auto n=endpoint_->dispatch({Route::usb,true,true,true},frame,ack_.data(),ack_.size());
             if(!n)return false;
             const auto m=channel_->seal(ack_.data(),n,output_.data(),output_.size());
-            if(!m||!emit(output_.data(),m))return false;
+            if(!m||!emit(output_.data(),m)){
+                if(session_->phase()==Phase::awaiting_reboot){
+                    // Boot selection changed but host has no authenticated ACK.
+                    // Never retry or automatically reboot an uncertain activation.
+                    close_link();state_=State::activation_unconfirmed;used_=0;return true;
+                }
+                return false;
+            }
             if(endpoint_->closed()){close_link();state_=State::closed;}
             else if(session_->phase()==Phase::awaiting_reboot)state_=State::activation_acknowledged;
             expected_=auth::mac_header;
@@ -80,14 +109,14 @@ private:
 public:
     SecureUsbUpdateSession(PhysicalUpdateUsb& usb,auth::Crypto& crypto,const auth::Key& credential,
         PublisherSignature& publisher,NonceLedger& ledger,Medium& medium,std::uint32_t now):
-        usb_(usb),crypto_(crypto),publisher_(publisher),ledger_(ledger),medium_(medium),
-        handshake_(crypto,credential,medium.identity()),activity_(now){}
+        usb_(usb),crypto_(crypto),publisher_(publisher),ledger_(ledger),medium_(usb,medium),
+        handshake_(crypto,credential,medium_.identity()),activity_(now){}
     ~SecureUsbUpdateSession(){if(endpoint_)endpoint_->close();close_link();}
     SecureUsbUpdateSession(const SecureUsbUpdateSession&)=delete;
     SecureUsbUpdateSession& operator=(const SecureUsbUpdateSession&)=delete;
     State state()const{return state_;}
     State poll(std::uint32_t now){
-        if(state_==State::closed||state_==State::activation_acknowledged)return state_;
+        if(state_==State::closed||state_==State::activation_acknowledged||state_==State::activation_unconfirmed)return state_;
         const auto idle=state_==State::transfer?120000u:10000u;
         if(!usb_.exclusive_isolated_usb()||std::uint32_t(now-activity_)>=idle||
            (used_&&std::uint32_t(now-packet_started_)>=2000u))return fail();
@@ -112,13 +141,13 @@ public:
             if(used_==expected_){
                 if(!process())return fail();
                 activity_=now;
-                if(state_==State::closed||state_==State::activation_acknowledged)return state_;
+                if(state_==State::closed||state_==State::activation_acknowledged||state_==State::activation_unconfirmed)return state_;
             }
         }
         return state_;
     }
     // The lifecycle must deliver the authenticated ACK and orchestrate the
     // reboot/re-identification. This class never resets a board or enables CAN.
-    void disconnect(){if(state_!=State::closed&&state_!=State::activation_acknowledged)(void)fail();else close_link();}
+    void disconnect(){if(state_!=State::closed&&state_!=State::activation_acknowledged&&state_!=State::activation_unconfirmed)(void)fail();else close_link();}
 };
 }
