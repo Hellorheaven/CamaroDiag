@@ -86,8 +86,9 @@ jobs:
           command -v kotlinc
           kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/cdu-kotlin.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/test/java/com/camarodiag/connectors/ConnectorFirmwareUpdateTest.kt
           java -ea -cp /tmp/cdu-kotlin.jar com.camarodiag.connectors.ConnectorFirmwareUpdateTest
-          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/first-install.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/main/java/com/camarodiag/connectors/Esp32*.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirstInstallTest.kt
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/first-install.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/main/java/com/camarodiag/connectors/Esp32*.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirstInstallTest.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirmwareIntegrityTest.kt
           java -ea -cp /tmp/first-install.jar com.camarodiag.connectors.Esp32FirstInstallTest
+          java -ea -cp /tmp/first-install.jar com.camarodiag.connectors.Esp32FirmwareIntegrityTest
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -102,6 +103,7 @@ jobs:
           cat > /tmp/cdu-csharp/Program.cs <<'EOF'
           CamaroDiagConnectors.Windows.ConnectorFirmwareUpdateSelfTests.Run();
           CamaroDiagConnectors.Windows.Esp32FirstInstallSelfTests.Run();
+          CamaroDiagConnectors.Windows.Esp32FirmwareIntegritySelfTests.Run();
           CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
           EOF
           dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true
