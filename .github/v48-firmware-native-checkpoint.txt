@@ -1,1 +1,1 @@
-V48: test local persistent nonce reservations, repeated admission and refusal of pre-existing marker files; run targeted native package and first-install tests.
+V48: targeted firmware regression — authenticated update cancellation, independent publisher pin at first-install entry, denial before ROM I/O, native package import.
