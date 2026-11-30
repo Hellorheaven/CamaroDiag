@@ -180,6 +180,25 @@ int main(){
     std::vector<std::uint8_t> table(32);table[0]=0xaa;table[1]=0x50;table[3]=0x10;
     w::put32(table.data()+4,0x10000);w::put32(table.data()+8,0x140000);
     p.segments={{0,img(128)},{0x8000,table},{0xe000,std::vector<std::uint8_t>(32)},{0x10000,img(1025)}};
+    std::vector<IntegrityImage> images;
+    for(const auto& segment:p.segments){
+        Digest digest{};unsigned length{};
+        assert(EVP_Digest(segment.data.data(),segment.data.size(),digest.data(),&length,EVP_sha256(),nullptr)==1&&length==32);
+        images.push_back({segment,digest});
+    }
+    const auto keyless=[&](Link& link,const std::vector<IntegrityImage>& set,bool owner=true,bool confirm=true){
+        install_integrity(link,p.flash_bytes,set,[&]{return owner&&link.current_flag;},[&]{return confirm;});
+    };
+    Link plain(p);keyless(plain,images);
+    assert(plain.closed&&!plain.rebooted&&plain.offsets.size()==4);
+    auto tampered=images;tampered[0].segment.data.back()^=1;
+    Link bad_file(p);reject([&]{keyless(bad_file,tampered);});assert(bad_file.closed&&!bad_file.writes);
+    Link no_right(p);reject([&]{keyless(no_right,images,false);});assert(no_right.closed&&!no_right.writes);
+    Link stopped(p);reject([&]{keyless(stopped,images,true,false);});assert(stopped.closed&&!stopped.writes);
+    Link bad_read(p);bad_read.corrupt=true;reject([&]{keyless(bad_read,images);});
+    assert(bad_read.closed&&!bad_read.rebooted&&bad_read.offsets.size()==1);
+    Link bad_gap(p);bad_gap.unexpected_gap=true;reject([&]{keyless(bad_gap,images);});
+    assert(bad_gap.closed&&!bad_gap.rebooted&&bad_gap.offsets.size()==4);
     std::unique_ptr<EVP_PKEY_CTX,decltype(&EVP_PKEY_CTX_free)> gen(EVP_PKEY_CTX_new_id(EVP_PKEY_RSA,nullptr),&EVP_PKEY_CTX_free);
     EVP_PKEY* ptr=nullptr;
     assert(gen&&EVP_PKEY_keygen_init(gen.get())==1&&EVP_PKEY_CTX_set_rsa_keygen_bits(gen.get(),2048)==1&&EVP_PKEY_keygen(gen.get(),&ptr)==1);
