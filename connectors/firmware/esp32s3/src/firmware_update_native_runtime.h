@@ -1,7 +1,7 @@
 #pragma once
 // The native update image is a separate boot mode. No discovery, CAN,
 // Bluetooth, Wi-Fi or ECU service is started in this mode.
-#if defined(CD_SECURE_USB_UPDATE)
+#if defined(CD_SECURE_USB_UPDATE) || defined(CD_INTEGRITY_USB_UPDATE)
 #include "firmware_update_secure_esp32.h"
 #include <Arduino.h>
 #include <driver/gpio.h>
