@@ -72,6 +72,24 @@ int main(){
     const auto parse=[](const std::string& data){std::istringstream in(data,std::ios::binary);return h::UpdatePackage::read(in);};
     const auto denied=[](auto fn){bool failed=false;try{fn();}catch(const std::runtime_error&){failed=true;}assert(failed);};
     Link package_link(m);const auto admission=package_link.admission();
+    Link tx_link(m);
+    h::UpdateTransaction tx(tx_link,[]{return true;});
+    assert(equal(tx.challenge().nonce,m.nonce)&&tx_link.commands==0);
+    assert(tx.install(parse(package),*key,[]{return true;},[]{return true;}).version==2);
+    assert(tx.status()==h::UpdateTransaction::State::complete&&tx_link.closed);
+    Link declined(m);
+    h::UpdateTransaction decline_tx(declined,[]{return true;});
+    denied([&]{(void)decline_tx.install(parse(package),*key,[]{return false;},[]{assert(false);return false;});});
+    assert(decline_tx.status()==h::UpdateTransaction::State::closed&&declined.closed&&declined.commands==0);
+    Link revoked(m);bool allowed_now=true;
+    h::UpdateTransaction revoke_tx(revoked,[&]{return allowed_now;});
+    denied([&]{(void)revoke_tx.install(parse(package),*key,[&]{allowed_now=false;return true;},[]{return true;});});
+    assert(revoked.closed&&revoked.commands==0);
+    Link during(m);allowed_now=true;
+    h::UpdateTransaction during_tx(during,[&]{return allowed_now;});
+    denied([&]{(void)during_tx.install(parse(package),*key,[]{return true;},[]{return true;},
+        [&](std::uint32_t,std::uint32_t){allowed_now=false;});});
+    assert(during.closed&&during.commands==2&&during.mem.activated==0);
     const auto details=parse(package).details();
     assert(details.version==2&&details.image_bytes==image.size()&&equal(details.digest,m.digest));
     parse(package).verify(*key,admission);
