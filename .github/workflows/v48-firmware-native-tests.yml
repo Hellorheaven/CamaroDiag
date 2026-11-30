@@ -52,9 +52,20 @@ jobs:
           before="$(sha256sum "$fixture/first.cdfi")"
           if /tmp/cd-sign-bootstrap --sign-first-install "$fixture/components" "$fixture/key.pem" "$board" "$nonce" 3 8388608 1 "$fixture/first.cdfi"; then exit 1; fi
           test "$before" = "$(sha256sum "$fixture/first.cdfi")"
+          /tmp/cd-sign-bootstrap --sign-update "$fixture/components/firmware.bin" "$fixture/key.pem" "$board" "$nonce" 2 "$fixture/update.cdu"
+          test -s "$fixture/update.cdu"
+          test "$(stat -c %a "$fixture/update.cdu")" = 600
+          test "$(head -c 8 "$fixture/update.cdu")" = CDU1-MAN
+          update_before="$(sha256sum "$fixture/update.cdu")"
+          if /tmp/cd-sign-bootstrap --sign-update "$fixture/components/firmware.bin" "$fixture/key.pem" "$board" "$nonce" 2 "$fixture/update.cdu"; then exit 1; fi
+          test "$update_before" = "$(sha256sum "$fixture/update.cdu")"
+          if /tmp/cd-sign-bootstrap --sign-update "$fixture/components/partitions.bin" "$fixture/key.pem" "$board" "$nonce" 2 "$fixture/wrong.cdu"; then exit 1; fi
+          test ! -e "$fixture/wrong.cdu"
           chmod 644 "$fixture/key.pem"
           if /tmp/cd-sign-bootstrap --sign-first-install "$fixture/components" "$fixture/key.pem" "$board" "$nonce" 3 8388608 1 "$fixture/rejected.cdfi"; then exit 1; fi
           test ! -e "$fixture/rejected.cdfi"
+          if /tmp/cd-sign-bootstrap --sign-update "$fixture/components/firmware.bin" "$fixture/key.pem" "$board" "$nonce" 2 "$fixture/rejected.cdu"; then exit 1; fi
+          test ! -e "$fixture/rejected.cdu"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
