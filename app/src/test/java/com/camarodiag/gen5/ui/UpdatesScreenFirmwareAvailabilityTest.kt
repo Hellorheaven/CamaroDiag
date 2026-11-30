@@ -52,14 +52,18 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertFalse(update.contains("FirmwareTrustStore"))
     }
 
-    @Test fun benchArtifactActionsRequireFreshOwnerAuthorization() {
+    @Test fun ordinaryFirmwareDownloadHasOnePublicEntryPoint() {
         val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
             .substringBefore("fun AboutUpdateCard(")
-        assertTrue(firmware.contains("if (ownerTestsAllowed)"))
-        assertTrue(firmware.contains("currentDebugOwnerUid() == owner"))
-        assertTrue(firmware.contains("liveAccountUid == owner"))
-        assertTrue(firmware.contains("check(authorizeBench(owner))"))
-        assertTrue(firmware.contains("benchJob?.cancel()"))
+        assertFalse(firmware.contains("authorizeBench"))
+        assertFalse(firmware.contains("stageBenchImage"))
+        val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
+        val card = rom.substringAfter("internal fun FirmwareUsbUpdateCard")
+        val publicUpdate = card.substringBefore("if(ownerTestsAllowed){")
+        assertTrue(publicUpdate.contains("CamaroDiagFirmwareBenchDownloads.latestBenchImage(asset)"))
+        assertTrue(publicUpdate.contains("viewModel.updateConnectorFirmwareFromGitHub("))
+        assertTrue(publicUpdate.contains("viewModel.updateConnectorFirmware("))
+        assertFalse(publicUpdate.contains("currentDebugOwnerUid"))
     }
 
     @Test fun oldDiscoveryCardDoesNotShowContradictoryDisabledFlashAction() {
