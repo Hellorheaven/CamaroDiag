@@ -297,6 +297,23 @@ int main(void) {
     assert(strstr(text,"\"vehicle_info\":{\"info_type\":13"));
     assert(strstr(text,"ECU-CAMARO-ENG1"));
     fclose(output);j1979_can_result_free(&r);
+    // Mode 09 counters remain raw and exact, but their calculated ratio is
+    // not attributed to an ECU when the reference VIN is unknown.
+    s = stub{}; s.current=true; s.force_info=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.inventory_state[9]==1);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"vehicle_info\":{\"info_type\":8"));
+    assert(strstr(text,"\"general_denominator\":10"));
+    assert(strstr(text,"\"ignition_cycles\":20"));
+    assert(strstr(text,"\"ratio\":null"));
+    assert(!strstr(text,"\"ratio\":0.5"));
+    fclose(output);j1979_can_result_free(&r);
+
     // Discovery without a reference VIN is raw evidence. Even a complete
     // scan must not attribute an interpreted RPM value or an ECU context.
     s = stub{}; s.current=true; s.force_measurement=true;

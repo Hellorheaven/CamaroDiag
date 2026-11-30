@@ -154,7 +154,9 @@ une attribution physique de l'ECU, ni une recette réelle, ni une autorisation
 d'écriture. Les mesures numériques interprétées et les échelles physiques des
 moniteurs Mode 06 restent `null` lorsqu'aucun VIN déclaré n'a été recontrôlé.
 Les octets CAN, les compteurs et les valeurs encodées restent disponibles en
-preuve brute, sans attribution certifiée à un ECU.
+preuve brute ; les ratios interprétés Mode 09 restent également `null`
+sans VIN de référence confirmé. La présence d'une réponse Mode 09 ne prouve
+ni l'identité physique ni la conformité réglementaire.
 `--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
 les campagnes avec `--journal` continuent d'exiger `--vin`.
 

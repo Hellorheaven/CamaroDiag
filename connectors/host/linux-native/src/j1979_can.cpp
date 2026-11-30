@@ -586,7 +586,10 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                         fprintf(f,",\"numerator\":%u,\"denominator\":%u,"
                                   "\"ratio\":",m->numerator,m->denominator)<0)
                         return false;
-                    if (m->ratio_valid) {
+                    /* Ratios are interpreted observations, not raw counts.
+                     * Never attribute them without a declared VIN that
+                     * remained stable throughout the scan. */
+                    if (m->ratio_valid && identity) {
                         if (fprintf(f,"%.12g",m->ratio)<0) return false;
                     } else if (fputs("null",f)==EOF) return false;
                     if (fputc('}',f)==EOF) return false;
