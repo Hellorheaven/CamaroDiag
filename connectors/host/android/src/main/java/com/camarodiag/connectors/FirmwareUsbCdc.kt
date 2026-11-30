@@ -182,3 +182,82 @@ object AndroidFirmwareAuthenticatedUsb {
         }
     }
 }
+
+/** Physical first-install transport. The independent inspection MUST bind the
+ * selected USB board to the factory identity and permit challenge, not derive
+ * either from the downloaded permit or USB descriptors. No raw flash UI API.
+ * The ROM engine repeats the blank-flash check before its first write.
+ */
+object AndroidFirmwareFirstInstallUsb {
+    fun open(manager:UsbManager,selection:AndroidFirmwareUsbSelection,credential:ByteArray,
+        independentInspection:()->Esp32FirstInstallPolicy.Device,admitted:()->Boolean,
+        awaitReconnected:(Int)->AndroidFirmwareUsbSelection):Esp32FirstInstallRom.QualifiedRomLink {
+        fun snapshot(d:Esp32FirstInstallPolicy.Device)=d.copy(board=d.board.copyOf(),nonce=d.nonce.copyOf())
+        fun valid(d:Esp32FirstInstallPolicy.Device)=d.qualifiedUsb&&d.blankVerified&&
+            d.board.size==16&&d.board.any{it!=0.toByte()}&&d.nonce.size==32&&d.nonce.any{it!=0.toByte()}&&
+            d.revision>=0&&d.flashBytes in setOf(4194304,8388608,Esp32FirstInstallPolicy.MAX_FLASH)
+        if(!admitted()||credential.size!=32||credential.none{it!=0.toByte()})
+            throw IOException("Independent owner admission and provisioned credential required")
+        val bound=snapshot(independentInspection())
+        if(!valid(bound))throw IOException("Independent blank board admission required")
+        val key=credential.copyOf()
+        var closed=false
+        var restarting=false
+        fun retained()=try{!closed&&admitted()}catch(_:Exception){false}
+        fun romCurrent():Boolean {
+            if(restarting||!retained())return false
+            return try{
+                val d=independentInspection()
+                valid(d)&&d.revision==bound.revision&&d.flashBytes==bound.flashBytes&&
+                    java.security.MessageDigest.isEqual(d.board,bound.board)&&
+                    java.security.MessageDigest.isEqual(d.nonce,bound.nonce)
+            }catch(_:Exception){false}
+        }
+        var serial:FirmwareUsbCdc?=try{
+            FirmwareUsbCdc.open(manager,selection.device,selection.controlId,selection.dataId,::romCurrent)
+        }catch(failure:Throwable){key.fill(0);throw failure}
+        return object:Esp32FirstInstallRom.QualifiedRomLink {
+            override fun current()=romCurrent()
+            override fun inspection():Esp32FirstInstallPolicy.Device{
+                if(!current())throw IOException("Qualified ROM board admission lost")
+                return snapshot(bound)
+            }
+            override fun write(bytes:ByteArray,timeoutMs:Int){
+                if(!current())throw IOException("Qualified ROM admission lost")
+                (serial?:throw IOException("ROM link closed")).write(bytes,timeoutMs)
+            }
+            override fun readByte(timeoutMs:Int):Int{
+                if(!current())throw IOException("Qualified ROM admission lost")
+                return (serial?:throw IOException("ROM link closed")).readByte(timeoutMs)
+            }
+            override fun rebootAndVerify(timeoutMs:Int):ConnectorFirmwareUpdate.Identity{
+                if(!current()||serial==null||timeoutMs !in 1..60000)throw IOException("ROM restart not admitted")
+                restarting=true
+                val end=SystemClock.elapsedRealtime()+timeoutMs
+                try{
+                    serial?.close();serial=null
+                    val selected=awaitReconnected(timeoutMs)
+                    val left=end-SystemClock.elapsedRealtime()
+                    if(!retained()||left<=0)throw IOException("First-install reconnection expired")
+                    val fresh=Esp32FirmwareUsbAuth.authenticate(FirmwareUsbCdc.open(manager,selected.device,
+                        selected.controlId,selected.dataId,::retained),key,bound.board,::retained,
+                        timeoutMs=minOf(left,10000).toInt())
+                    val identity=fresh.use{
+                        val observed=it.admission()
+                        if(!retained()||SystemClock.elapsedRealtime()>=end||
+                            !java.security.MessageDigest.isEqual(observed.identity.board,bound.board)||
+                            java.security.MessageDigest.isEqual(observed.nonce,bound.nonce))
+                            throw IOException("Fresh authenticated board identity not proved")
+                        observed.identity
+                    }
+                    close();return identity
+                }catch(failure:Throwable){close();throw failure}
+            }
+            override fun close(){
+                if(closed)return
+                closed=true;key.fill(0)
+                try{serial?.close()}finally{serial=null}
+            }
+        }
+    }
+}
