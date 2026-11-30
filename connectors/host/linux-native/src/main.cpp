@@ -1697,18 +1697,41 @@ static bool write_owned_file(int& fd,const void* bytes,std::size_t size){
     const bool closed=close(fd)==0;
     fd=-1;return synced&&closed;
 }
+static std::string network_utc_label();
 static int legacy_freeze_cli(int argc,char** argv){
     LegacyFreezeOptions o;
     if(!parse_legacy_freeze(argc,argv,o))return error("Explicit selected legacy ECU, VIN, frames, capture and report required");
+    std::string automatic_capture,automatic_native;
+    if(o.compatibility){
+        if(!o.capture){automatic_capture=std::string(o.output)+".lfr";o.capture=automatic_capture.c_str();}
+        if(!o.historical){o.historical=o.output;automatic_native=std::string(o.output)+".native.json";o.output=automatic_native.c_str();}
+    }
+    const auto journal_path=std::string(o.capture)+".lj";
+    const std::array<const char*,4> paths{o.capture,o.output,o.historical,journal_path.c_str()};
+    for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
+        if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j]))return error("Freeze capture and report destinations must differ");
     if(!isatty(STDIN_FILENO))return error("Interactive confirmation required");
     fputs("Legacy freeze: functional reads only, selected checksum-verified response source, stationary vehicle. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
-    struct File{int fd;~File(){if(fd>=0)close(fd);}};
-    File capture{open(o.capture,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(capture.fd<0)return error("Capture destination unavailable");
-    File output{open(o.output,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(output.fd<0)return error("Report destination unavailable");
+    std::unique_ptr<cd::liveexport::Destination> capture,output,historical;
+    try{
+        capture=std::make_unique<cd::liveexport::Destination>(o.capture);
+        output=std::make_unique<cd::liveexport::Destination>(o.output);
+        historical=std::make_unique<cd::liveexport::Destination>(o.historical);
+    }catch(const std::exception& e){return error(e.what());}
+    cd::network::history::FreezeHostMetadata host{o.port,"native-cxx20",network_utc_label(),{},{}};
+    if(historical->requested()&&host.started_at_utc.empty())return error("UTC clock unavailable");
+    const auto publish_summary=[&](const cd::json::Value& application){
+        if(!o.compatibility)return true;
+        using V=cd::json::Value;
+        const auto& body=application.at("result");
+        const auto summary=cd::json::serialize(V{V::Object{
+            {"execution_completed",application.at("execution_completed")},
+            {"frames",body.at("frames")},{"stop_reason",body.at("stop_reason")}
+        }})+"\n";
+        return fwrite(summary.data(),1,summary.size(),stdout)==summary.size()&&fflush(stdout)==0;
+    };
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -1720,22 +1743,26 @@ static int legacy_freeze_cli(int argc,char** argv){
         }
         ~Signals(){if(term)sigaction(SIGTERM,&oldterm,nullptr);if(intr)sigaction(SIGINT,&oldint,nullptr);}
     } signals;
+    bool journal_created=false,acquisition_entered=false;
     try{
         if(!signals.term)return error("Cancellation handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
-        const auto journal_path=std::string(o.capture)+".lj";
         cd::legacy::CaptureJournal journal(journal_path.c_str(),cd::legacy::FreezeCapture{o.protocol,o.source,o.plan,{}});
+        journal_created=true;
         cd::legacy::FreezeResult result;
         {
             auto link=cd::legacy::serial_link(o.port,o.baud,current);
             cd::legacy::Elm elm(*link,o.protocol,true,current);
             elm.configure();
+            acquisition_entered=true;
             result=cd::legacy::acquire_freeze(elm,o.source,o.plan,cd::legacy::monotonic_ms,current,[&](const auto& row){journal.append(row);});
         }
+        host.finished_at_utc=network_utc_label();
         journal.finish();
         const auto raw=cd::legacy::encode_freeze_capture({o.protocol,o.source,o.plan,result.trace});
         if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy journal differs from capture");
-        if(!write_owned_file(capture.fd,raw.data(),raw.size()))return error("Freeze capture persistence failed");
+        const auto raw_view=std::string_view(reinterpret_cast<const char*>(raw.data()),raw.size());
+        capture->persist(raw_view);
         input original{},again{};
         if(!load_regular(o.capture,cd::legacy::freeze_max_capture,&original)||original.length!=raw.size()||
            memcmp(original.bytes.get(),raw.data(),raw.size())||
@@ -1743,10 +1770,33 @@ static int legacy_freeze_cli(int argc,char** argv){
             return error("Persisted legacy freeze capture changed");
         const auto replay=cd::legacy::inspect_freeze_capture({original.bytes.get(),original.length},o.protocol,o.source,o.plan.vin);
         const auto report=cd::legacy::freeze_report(replay);
-        if(report!=cd::legacy::freeze_report(result))return error("Live result differs from independent raw replay");
-        if(!write_owned_file(output.fd,report.data(),report.size()))return error("Freeze report persistence failed");
-        return replay.completed&&replay.all_frames_stable?0:2;
-    }catch(const std::exception& e){return error(e.what());}
+        if(report!=cd::legacy::freeze_report(result))return error("Freeze result differs from independent raw replay");
+        output->persist(report);capture->check_preserved(raw_view);
+        if(historical->requested()){
+            if(legacy_cancelled)host.transport_problem="CANCELLED";
+            const auto application=cd::legacy::history::historical_legacy_freeze(raw,o.protocol,o.source,o.plan.vin,o.baud,host);
+            const auto json=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
+            if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy freeze journal changed");
+            capture->check_preserved(raw_view);output->check_preserved(report);
+            historical->persist(json);
+            capture->check_preserved(raw_view);output->check_preserved(report);
+            if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy freeze journal changed");
+            if(!publish_summary(application))return error("Freeze report persisted but summary stdout failed");
+        }
+        return replay.completed&&replay.all_frames_stable&&!legacy_cancelled?0:2;
+    }catch(const std::exception& e){
+        if(historical->requested()&&journal_created&&!acquisition_entered){
+            try{
+                host.finished_at_utc=network_utc_label();
+                host.transport_problem=legacy_cancelled?"CANCELLED":"TRANSPORT_ERROR";
+                const auto application=cd::legacy::history::historical_legacy_freeze_startup_failure(
+                    o.plan,o.protocol,o.source,o.baud,host,legacy_cancelled!=0);
+                historical->persist(cd::json::serialize(application,64u*1024u*1024u-1)+"\n");
+                if(!publish_summary(application))return error("Freeze startup summary stdout failed");
+            }catch(const std::exception& failed){return error(failed.what());}
+        }
+        return error(e.what());
+    }
 }
 static int legacy_freeze_replay(const char* protocol,const char* source,const char* vin,
     const char* capture_path,const char* report_path,const char* proof_path){
