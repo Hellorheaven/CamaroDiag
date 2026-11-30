@@ -132,9 +132,13 @@ object ConnectorFirmwarePackage {
         }
         return result
     }
+    data class Details(val boardHex:String,val version:Int,val size:Int,val imageSha256:String)
+    private fun hex(bytes:ByteArray)=bytes.joinToString(""){"%02x".format(java.util.Locale.ROOT,it.toInt() and 255)}
     class Package internal constructor(private val board:ByteArray,private val version:Int,
         private val nonce:ByteArray,private val image:ByteArray,private val signature:ByteArray,
         private val canonical:ByteArray){
+        /** Structural inspection only, no signature or current USB admission implied. */
+        fun details():Details=Details(hex(board),version,image.size,hex(canonical.copyOfRange(32,64)))
         fun verify(publisher:RSAPublicKey,admission:ConnectorFirmwareUpdate.Admission){
             requireIo(publisher.modulus.bitLength() in 2048..4096&&
                 signature.size==(publisher.modulus.bitLength()+7)/8,"Invalid publisher key")
