@@ -354,4 +354,45 @@ std::string historical_scan_report(const HistoricalScan& s,std::string_view dige
           "\"current_authorization_verified\":false,\"permits_programming\":false}\n";
     return o.str();
 }
+
+std::string archived_scan_report(const HistoricalScan& s,std::string_view digest){
+    using V=json::Value;
+    const auto text=[](std::string_view v){return V{std::string(v)};};
+    const auto num=[](unsigned n){return V{json::Integer{std::to_string(n)}};};
+    constexpr std::string_view names[]{"","SAE J1850 PWM","SAE J1850 VPW","ISO 9141-2",
+        "ISO 14230-4 slow init","ISO 14230-4 fast init"};
+    const auto protocol=static_cast<unsigned>(s.protocol);
+    require(protocol>=1&&protocol<=5,"Invalid archive protocol");
+    auto root=s.derived.object();
+    const auto optional_text=[&](const std::optional<std::string>& v){return v?text(*v):V{};};
+    root["schema"]=text("camarodiag-j1979-legacy-inspection-v1");
+    root["verified"]=V{true};root["completed"]=V{s.completed};
+    root["stop_reason"]=s.stop.empty()?V{}:text(s.stop);
+    root["protocol"]=num(protocol);root["protocol_name"]=text(names[protocol]);
+    root["selected_response_source"]=text(address(s.source));
+    root["link_checksum_verified"]=V{!s.driver&&s.verified_responses>0};
+    root["verified_response_count"]=num(s.verified_responses);
+    root["declared_vin"]=optional_text(s.declared_vin);root["observed_vin"]=optional_text(s.observed_vin);
+    root["vin_match"]=text(!s.declared_vin?"NOT_REQUESTED":!s.observed_vin?"UNVERIFIED":
+        s.declared_vin==s.observed_vin?"MATCH":"MISMATCH");
+    for(auto key:{"physically_addressed","evidence_authenticated","physical_vehicle_verified","whole_vehicle_coverage_verified"})
+        root[key]=V{false};
+    V::Array steps,other,checked;
+    for(const auto& step:s.steps){
+        V::Array records;for(const auto& r:step.accepted)records.push_back(text(hex(r)));
+        steps.emplace_back(V::Object{{"request_hex",text(hex(step.request))},{"status",text(step.status)},
+            {"accepted_records",V{std::move(records)}},{"duration_ms",num(step.duration)},
+            {"response_hex",step.accepted.size()==1?text(hex(step.accepted.front())):V{}}});
+    }
+    for(auto id:s.other_sources)other.push_back(text(address(id)));
+    // Keep the historical ordering of the independently checked summaries.
+    constexpr std::string_view order[]{"dtc_modes","inventory","measurements","multi_signal_records","status_records",
+        "readiness","advertised_control_tests","freeze_trigger","freeze_frame_trigger","freeze_triggers",
+        "legacy_monitor_results","operating_context","contextual_measurements","identification","monitor_records"};
+    for(auto k:order)if(std::find(s.checked_summary_fields.begin(),s.checked_summary_fields.end(),k)!=s.checked_summary_fields.end())
+        checked.push_back(text(k));
+    root["steps"]=V{std::move(steps)};root["other_response_sources"]=V{std::move(other)};
+    root["checked_summary_fields"]=V{std::move(checked)};root["source_sha256"]=text(digest);
+    return json::serialize(V{std::move(root)})+"\n";
+}
 }
