@@ -1508,4 +1508,5 @@
     <string name="guide_adapter_doip_body">Use the DoIP panel with the appropriate vehicle, logical addresses and network. Read operations and commands requiring confirmation are separate. Follow the ECU TLS requirements.</string>
     <string name="guide_adapter_native_title">CamaroDiagConnectors ESP32-S3</string>
     <string name="guide_adapter_native_body">Identify the connector and its version in Updates. First installation and firmware updates use USB-C only. Bench packages and package inspection do not constitute an authorized installation.</string>
+    <string name="can_capture_no_matching_frames">No frames match the filters.</string>
 </resources>
