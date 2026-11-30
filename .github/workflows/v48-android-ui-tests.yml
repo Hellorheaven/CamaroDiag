@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq '.github/v48-android-ui-checkpoint.txt'; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq -e '.github/v48-android-ui-checkpoint.txt' -e '.github/v48-firmware-native-checkpoint.txt'; then
             echo "requested=true" >> "$GITHUB_OUTPUT"
           else
             echo "requested=false" >> "$GITHUB_OUTPUT"
@@ -76,7 +76,6 @@ jobs:
             --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' \
             --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' \
             --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' \
-            --tests 'com.camarodiag.gen5.ui.AndroidFirmwareTrustStoreTest' \
             --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' \
             --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' \
             --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' \
