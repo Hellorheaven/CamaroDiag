@@ -4,6 +4,7 @@
 # before any file, adapter, CAN socket or vehicle can be accessed.
 set -eu
 binary="${1:-./camarodiag-native}"
+fixture_writer="${2:-./test-j1979-cj1}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -117,7 +118,6 @@ echo "Shared J1979 network CLI vocabulary checks passed (no ECU access)"
 
 # Port of Python test_cli_new_file_and_declared_labels. The original C++
 # fixture generator supplies the same bytes to unit and CLI tests.
-fixture_writer="${2:-./test-j1979-cj1}"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 "$fixture_writer" --write-cli-fixture "$tmp/source.cj"

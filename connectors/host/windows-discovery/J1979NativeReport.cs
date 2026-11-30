@@ -96,6 +96,7 @@ internal static class J1979NativeReport
         writer.WriteStartObject();
         foreach(var property in JsonSerializer.SerializeToElement(body).EnumerateObject())property.WriteTo(writer);
         writer.WriteString("capture_sha256",digest);
+        writer.WriteString("inspected_at_utc",DateTimeOffset.UtcNow);
         writer.WriteBoolean("permits_programming",false);
         writer.WriteEndObject();writer.Flush();
     }

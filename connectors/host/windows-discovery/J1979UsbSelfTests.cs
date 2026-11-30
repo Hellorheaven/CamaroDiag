@@ -13,6 +13,30 @@ internal static class J1979UsbSelfTests
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(data.Length-4),BinaryDiscovery.Crc32(data.AsSpan(0,data.Length-4)));
         return data;
     }
+    private static byte[] Complete(byte[] profile,string vin)
+    {
+        using var data=new MemoryStream();
+        data.Write(Frame(1,0,profile));
+        ushort sequence=1;
+        void Observe(byte[] request,byte[] response){
+            byte[] body=new byte[8+request.Length+response.Length];
+            body[0]=1;body[1]=(byte)request.Length;
+            BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(2),21);
+            BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(6),(ushort)response.Length);
+            request.CopyTo(body,8);response.CopyTo(body,8+request.Length);
+            data.Write(Frame(2,sequence++,body));
+        }
+        Observe([1,0],[0x41,0,0,0,0,0]);
+        Observe([9,2],[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(vin)]);
+        Observe([3],[0x43,0]);Observe([7],[0x47,0]);Observe([10],[0x4a,0]);
+        Observe([2,2,0],[0x42,2,0,0,0]);
+        Observe([6,0],[0x46,0,0,0,0,0]);Observe([8,0],[0x48,0,0,0,0,0]);Observe([9,0],[0x49,0,0,0,0,0]);
+        byte[] summary=new byte[22];summary[0]=1;summary[1]=231;
+        BinaryPrimitives.WriteUInt32LittleEndian(summary.AsSpan(2),9);
+        BinaryPrimitives.WriteUInt32LittleEndian(summary.AsSpan(6),9);
+        data.Write(Frame(3,sequence,summary));
+        return data.ToArray();
+    }
     private sealed class Sim(byte[] input):J1979UsbCapture.ILink {
         private int pos;
         internal int Writes;
@@ -135,23 +159,29 @@ internal static class J1979UsbSelfTests
         Require(odo.PidMeasurement is {Number:123456.7,Unit:"km"});
         Require(new J1979CampaignSemantics.Step(19,1,1,[1,0xA6],Convert.FromHexString("41A6FFFFFFFF")).PidMeasurement?.Number==429496729.5);
         Require(new J1979CampaignSemantics.Step(20,2,1,[1,0xA6],Convert.FromHexString("41A60012D687")).PidMeasurement is null);
-        // Exercise the standalone file CLI with the existing synthetic
-        // capture; a LINK_FAULT is valid evidence, but not a complete scan.
+        // Port the successful Python CLI fixture as well as a partial
+        // campaign: both must have the proper file and exit-code semantics.
+        const string documentedVin="1G1FA1RXXR0123456";
+        byte[] complete=Complete(hello[4..17],documentedVin);
         string folder=Path.Combine(Path.GetTempPath(),"cd-cj1-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try{
             string source=Path.Combine(folder,"source.cj"),target=Path.Combine(folder,"report.json");
-            File.WriteAllBytes(source,capture);
+            File.WriteAllBytes(source,complete);
             string[] args=[J1979UsbCli.ExportAlias,"--input",source,"--output",target,
                 "--vehicle","Camaro 2012","--ecu","ECM","--connector","bench","--vin"," 1g1fa1rxxr0123456 "];
-            Require(J1979UsbCli.Export(args)==2&&File.Exists(target));
+            Require(J1979UsbCli.Export(args)==0&&File.Exists(target));
             byte[] saved=File.ReadAllBytes(target);
             using(var doc=System.Text.Json.JsonDocument.Parse(saved)){
                 var root=doc.RootElement;
                 Require(root.GetProperty("declared_vehicle").GetString()=="Camaro 2012"&&
-                    root.GetProperty("declared_vin").GetString()=="1G1FA1RXXR0123456"&&
+                    root.GetProperty("declared_vin").GetString()==documentedVin&&
                     root.GetProperty("source").GetString()=="OFFLINE_CAPTURE"&&
-                    root.GetProperty("capture_integrity_verified").GetBoolean());
+                    root.GetProperty("capture_integrity_verified").GetBoolean()&&
+                    root.GetProperty("observed_vin").GetString()==documentedVin&&
+                    root.GetProperty("vin_match").GetString()=="MATCH"&&
+                    root.GetProperty("steps").GetArrayLength()==9&&
+                    root.GetProperty("summary").GetProperty("end").GetString()=="COMPLETE");
             }
             Require(J1979UsbCli.Export(args)==2&&File.ReadAllBytes(target).SequenceEqual(saved));
             string refused=Path.Combine(folder,"refused.json");
@@ -160,7 +190,16 @@ internal static class J1979UsbSelfTests
             var invalid=mixed.ToArray();invalid[^1]="INVALID";
             Require(J1979UsbCli.Export(invalid)==2&&!File.Exists(refused));
             var same=args.ToArray();same[4]=source;
-            Require(J1979UsbCli.Export(same)==2&&File.ReadAllBytes(source).SequenceEqual(capture));
+            Require(J1979UsbCli.Export(same)==2&&File.ReadAllBytes(source).SequenceEqual(complete));
+            var mismatch=mixed.ToArray();mismatch[^1]="1FA6P8TH0L5100000";
+            Require(J1979UsbCli.Export(mismatch)==2&&File.Exists(refused));
+            using(var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(refused)))
+                Require(doc.RootElement.GetProperty("vin_match").GetString()=="MISMATCH");
+            File.Delete(refused);
+            File.WriteAllBytes(source,capture);
+            Require(J1979UsbCli.Export(mixed)==2&&File.Exists(refused));
+            using(var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(refused)))
+                Require(doc.RootElement.GetProperty("summary").GetProperty("end").GetString()=="LINK_FAULT");
         }finally{Directory.Delete(folder,true);}
         var partial=new Sim([.. challenge,.. capture[..^1]]);using var partialRaw=new MemoryStream();
         result=new J1979UsbCapture(partial).RunRequest(hello,10000,key,partialRaw);
