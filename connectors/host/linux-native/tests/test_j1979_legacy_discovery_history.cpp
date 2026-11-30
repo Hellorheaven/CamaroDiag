@@ -38,6 +38,8 @@ int main(){
     rejects(replace(elm,"\"completed\":true","\"completed\":false"));
     rejects(replace(elm,"\"request_hex\":\"0100\"","\"request_hex\":\"010C\""));
     rejects(replace(elm,"\"payload_hex\":\"410080000001\"","\"payload_hex\":\"410080000000\""));
+    rejects(replace(elm,"\"source\":\"10\",\"status\"","\"source\":\"12\",\"status\""));
+    rejects(replace(elm,"\"stop_reason\":null","\"stop_reason\":null,\"whole_vehicle_coverage_verified\":true"));
     const std::string driver=R"({"schema":"camarodiag-functional-j1979-legacy-discovery-v1","variant":"Iso9141","selected_response_source":null,"baud":10400,"error":null,"discovery":{"request_hex":"0100","tx_hex":"686AF10100","has_verified_source":true,"sources":[{"response_source":"10","status":"PASSED","detail":"80000001","records":[{"source":"10","raw_hex":"486B10410080000001","payload_hex":"410080000001","timestamp":0,"in_frame_response_hex":null}]}]}})";
     auto d=history::inspect(cd::json::parse(driver));
     assert(d.completed&&!d.checksum_verified&&!d.probe_verified&&d.eligible.size()==1);
@@ -76,6 +78,31 @@ int main(){
         const auto inspected=history::inspect(cd::json::parse(variant));
         assert(inspected.protocol==p&&inspected.eligible==std::vector<unsigned>{16});
     }
+    // Failure records are retained, but must never become eligible.
+    using V=cd::json::Value;
+    auto wrong_protocol=cd::json::parse(elm).object();
+    wrong_protocol["observed_protocol"]=V{};
+    wrong_protocol["completed"]=V{false};
+    wrong_protocol["stop_reason"]=V{std::string("PROTOCOL_MISMATCH")};
+    wrong_protocol["responders"]=V{V::Array{}};
+    const auto mismatch=history::inspect(V{wrong_protocol});
+    assert(!mismatch.completed&&mismatch.eligible.empty()&&!mismatch.checksum_verified);
+    wrong_protocol["responders"]=cd::json::parse(elm).at("responders");
+    rejects(cd::json::serialize(V{wrong_protocol}));
+    auto corrupt=wire;corrupt.back()=corrupt.back()=='0'?'1':'0';
+    auto malformed=cd::json::parse(elm).object();
+    malformed["observed_protocol"]=V{};
+    malformed["completed"]=V{false};
+    malformed["stop_reason"]=V{std::string("INVALID_RESPONSE_OR_PROTOCOL")};
+    malformed["responders"]=V{V::Array{}};
+    auto& malformed_step=std::get<V::Object>(std::get<V::Array>(malformed.at("steps").data).front().data);
+    malformed_step["raw_response"]=V{corrupt+">"};
+    malformed_step["frames"]=V{V::Array{}};
+    const auto invalid=history::inspect(V{malformed});
+    assert(!invalid.completed&&invalid.eligible.empty()&&!invalid.checksum_verified);
+    malformed["completed"]=V{true};
+    malformed["stop_reason"]=V{};
+    rejects(cd::json::serialize(V{malformed}));
     auto proof=cd::json::parse(history::report(d,"test-digest"));
     assert(!proof.at("physical_vehicle_verified").boolean()&&!proof.at("automatic_selection_permitted").boolean());
     assert(proof.at("source_sha256").string()=="test-digest");
