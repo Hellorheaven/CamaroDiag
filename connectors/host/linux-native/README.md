@@ -160,6 +160,20 @@ ni l'identité physique ni la conformité réglementaire.
 `--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
 les campagnes avec `--journal` continuent d'exiger `--vin`.
 
+Le rapport de découverte peut être inspecté hors ligne sans véhicule :
+
+```sh
+camarodiag-native --inspect-j1979-native-can-discovery 7E0 7E8 discovery.json proof.json
+```
+
+Cette commande contrôle l'ordre des requêtes, les réponses, la continuité du
+VIN observé et les champs dérivés, puis lie le rapport source par SHA-256.
+Elle n'accepte que les rapports SocketCAN sans VIN déclaré et ne transforme
+jamais une découverte en preuve d'identité physique. Pour un rapport avec VIN
+déclaré, utiliser la commande distincte `--inspect-j1979-native-can-plan`
+avec le VIN connu indépendamment. Aucun fichier source n'est modifié, et le
+fichier de preuve doit être nouveau.
+
 Une confirmation interactive locale supplémentaire est nécessaire. Le
 rapport privé JSON (mode `0600`) conserve l'ordre, les requêtes et réponses
 hexadécimales brutes, les durées, le VIN observé, les inventaires indépendants
