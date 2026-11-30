@@ -169,7 +169,7 @@ internal fun FirmwareRomInspectionCard(
 /** Public connector maintenance. USB permission and explicit vehicle isolation,
  * no owner key, challenge or signing service. */
 @Composable
-internal fun FirmwareUsbUpdateCard(available:Boolean,viewModel:MainViewModel){
+internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,viewModel:MainViewModel){
     val context=LocalContext.current
     val manager=remember(context){context.getSystemService(UsbManager::class.java)}?:return
     val scope=rememberCoroutineScope()
@@ -179,6 +179,8 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,viewModel:MainViewModel){
     var isolated by remember{mutableStateOf(false)}
     var image by remember{mutableStateOf<android.net.Uri?>(null)}
     var checksum by remember{mutableStateOf<android.net.Uri?>(null)}
+    var directory by remember{mutableStateOf<android.net.Uri?>(null)}
+    var firstInstall by remember{mutableStateOf(false)}
     var job by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var revision by remember{mutableStateOf(0)}
     var done by remember{mutableStateOf(0)}
@@ -210,6 +212,12 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,viewModel:MainViewModel){
     }
     val checksumPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
         checksum=it;success=false;failed=false
+    }
+    LaunchedEffect(ownerTestsAllowed){
+        if(!ownerTestsAllowed&&firstInstall){job?.cancel();directory=null}
+    }
+    val directoryPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()){
+        directory=it;success=false;failed=false
     }
     val target=selected
     val granted=remember(target,revision){target?.device?.let(manager::hasPermission)==true}
@@ -262,6 +270,31 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,viewModel:MainViewModel){
                 job?.start()
             },enabled=available&&!running&&target!=null&&granted&&isolated&&image!=null&&checksum!=null,
                 modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
+            if(ownerTestsAllowed){
+                Text(stringResource(R.string.firmware_first_install_title),style=MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.firmware_first_install_intro))
+                OutlinedButton(onClick={directoryPicker.launch(null)},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                    Text((if(directory!=null)"✓ " else "")+stringResource(R.string.firmware_first_install_directory))
+                }
+                OutlinedButton(onClick={
+                    val device=selected?:return@OutlinedButton
+                    val folder=directory?:return@OutlinedButton
+                    if(!available||!isolated||!manager.hasPermission(device.device)||job!=null||!ownerTestsAllowed)return@OutlinedButton
+                    failed=false;success=false;done=0;total=0;firstInstall=true
+                    job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
+                        try{
+                            viewModel.firstInstallConnectorFirmware(
+                                com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),
+                                folder){accepted,size->done=accepted;total=size}
+                            success=true
+                        }catch(cancelled:CancellationException){failed=true;throw cancelled}
+                        catch(_:Exception){failed=true}
+                        finally{job=null;isolated=false;firstInstall=false}
+                    }
+                    job?.start()
+                },enabled=available&&!running&&target!=null&&granted&&isolated&&directory!=null,
+                    modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_first_install_start))}
+            }
             if(total>0)Text(stringResource(R.string.firmware_update_usb_progress,done,total))
             if(running)OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.debug_install_cancel))
