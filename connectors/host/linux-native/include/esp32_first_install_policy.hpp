@@ -13,18 +13,16 @@ inline bool matches(const Permit& p,const Device& d){
     return d.qualified_usb&&d.blank_verified&&firmware_update::equal(p.board,d.board)&&
         firmware_update::equal(p.nonce,d.nonce)&&p.revision==d.revision&&p.flash_bytes==d.flash_bytes;
 }
-inline void layout(const Permit& p){
-    require(firmware_update::nonzero(p.board)&&firmware_update::nonzero(p.nonce)&&
-        (p.flash_bytes==4194304||p.flash_bytes==8388608||p.flash_bytes==max_flash)&&
-        p.version>0&&p.issued>0&&p.expires>p.issued&&p.expires-p.issued<=300&&p.segments.size()==4,"Invalid first-install permit");
-    const std::array<std::uint32_t,4> offsets{0,0x8000,0xe000,0x10000},limits{0x8000,0x1000,0x2000,p.flash_bytes-0x10000};
-    for(std::size_t i=0;i<4;++i)require(p.segments[i].address==offsets[i]&&!p.segments[i].data.empty()&&
-        p.segments[i].data.size()<=limits[i],"Unexpected image region");
+inline void image_layout(std::uint32_t flash_bytes,const std::vector<Segment>& segments){
+    require((flash_bytes==4194304||flash_bytes==8388608||flash_bytes==max_flash)&&segments.size()==4,"Invalid first-install image profile");
+    const std::array<std::uint32_t,4> offsets{0,0x8000,0xe000,0x10000},limits{0x8000,0x1000,0x2000,flash_bytes-0x10000};
+    for(std::size_t i=0;i<4;++i)require(segments[i].address==offsets[i]&&!segments[i].data.empty()&&
+        segments[i].data.size()<=limits[i],"Unexpected image region");
     for(auto i:{0,3}){
-        const auto& b=p.segments[i].data;
+        const auto& b=segments[i].data;
         require(b.size()>=24&&b[0]==0xe9&&b[12]==chip_id&&b[13]==0,"Wrong image chip");
     }
-    const auto& t=p.segments[1].data;
+    const auto& t=segments[1].data;
     require(t.size()>=32&&t[0]==0xaa&&t[1]==0x50,"Invalid partition table");
     std::uint32_t app_size=0;
     std::vector<std::pair<std::uint64_t,std::uint64_t>> regions;
@@ -48,7 +46,7 @@ inline void layout(const Permit& p){
         const auto a=w::read32(t.data()+i+4),n=w::read32(t.data()+i+8);
         const auto end=std::uint64_t(a)+n;
         const auto type=t[i+2],subtype=t[i+3];
-        require(a>=0x9000&&n>0&&end<=p.flash_bytes&&a%4096==0&&n%4096==0&&
+        require(a>=0x9000&&n>0&&end<=flash_bytes&&a%4096==0&&n%4096==0&&
             (type!=0||a%65536==0),"Partition outside flash or unaligned");
         require(std::none_of(regions.begin(),regions.end(),[&](const auto& region){return a<region.second&&region.first<end;}),
             "Overlapping partition regions");
@@ -59,7 +57,12 @@ inline void layout(const Permit& p){
             require(!app_size,"Duplicate initial app partition");app_size=n;
         }
     }
-    require(app_size&&((p.segments[3].data.size()+4095)/4096)*4096<=app_size,"Application exceeds partition");
+    require(app_size&&((segments[3].data.size()+4095)/4096)*4096<=app_size,"Application exceeds partition");
+}
+inline void layout(const Permit& p){
+    require(firmware_update::nonzero(p.board)&&firmware_update::nonzero(p.nonce)&&
+        p.version>0&&p.issued>0&&p.expires>p.issued&&p.expires-p.issued<=300,"Invalid first-install permit");
+    image_layout(p.flash_bytes,p.segments);
 }
 inline void put64(std::uint8_t* p,std::uint64_t n){for(unsigned i=0;i<8;++i)p[i]=static_cast<std::uint8_t>(n>>(8*i));}
 inline std::array<std::uint8_t,252> signing_bytes(const Permit& p){
