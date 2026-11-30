@@ -8,7 +8,7 @@ struct LivePlan {
     std::string vin;
     std::vector<std::uint8_t> pids;
     unsigned cycles{30},interval_ms{1000},budget_ms{180000};
-    bool raw_only{};
+    bool raw_only{},selected_inventory_only{};
     bool valid()const;
     bool allows(Bytes)const;
     bool operator==(const LivePlan&)const=default;
