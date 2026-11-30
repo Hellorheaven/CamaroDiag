@@ -117,7 +117,7 @@ internal static class Esp32FirstInstallSelfTests
         internal bool Closed,BadMac,Replay,BadChallenge;
         private static byte[] Prefix(byte kind)=>[0x43,0x44,0x41,kind];
         private static byte[] Tag(byte[] key,byte domain,byte[] t)=>
-            HMACSHA256.HashData(key,[.."CDA1MAC"u8.ToArray(),domain,..t]);
+            HMACSHA256.HashData(key,(byte[])[.."CDA1MAC"u8.ToArray(),domain,..t]);
         private void Enqueue(byte[] b){foreach(byte value in b)rx.Enqueue(value);}
         private static uint Crc(ReadOnlySpan<byte> b){
             uint crc=0xffffffff;
