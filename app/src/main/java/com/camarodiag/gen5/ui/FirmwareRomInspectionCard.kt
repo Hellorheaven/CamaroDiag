@@ -189,6 +189,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
     var done by remember{mutableStateOf(0)}
     var total by remember{mutableStateOf(0)}
     var success by remember{mutableStateOf(false)}
+    var firstInstallSuccess by remember{mutableStateOf(false)}
     var failed by remember{mutableStateOf(false)}
     val running=job!=null
     fun refresh(){
@@ -200,7 +201,10 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
         val receiver=object:BroadcastReceiver(){
             override fun onReceive(ctx:Context,intent:Intent){
                 if(intent.action==UsbManager.ACTION_USB_DEVICE_DETACHED){
-                    job?.cancel();selected=null;isolated=false
+                    val detached=androidx.core.content.IntentCompat.getParcelableExtra(intent,UsbManager.EXTRA_DEVICE,UsbDevice::class.java)
+                    if(detached==null||detached.deviceName==selected?.device?.deviceName){
+                        job?.cancel();selected=null;isolated=false
+                    }
                 }
                 refresh()
             }
@@ -217,7 +221,10 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
         checksum=it;official=null;success=false;failed=false
     }
     LaunchedEffect(ownerTestsAllowed){
-        if(!ownerTestsAllowed&&firstInstall){job?.cancel();directory=null}
+        if(!ownerTestsAllowed){
+            if(firstInstall)job?.cancel()
+            directory=null
+        }
     }
     val directoryPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()){
         directory=it;success=false;failed=false
@@ -282,8 +289,8 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                 val binary=image
                 val sha=checksum
                 if(release==null&&(binary==null||sha==null))return@OutlinedButton
-                if(!available||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
-                failed=false;success=false;done=0;total=0
+                if(!available||checking||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
+                failed=false;success=false;firstInstallSuccess=false;done=0;total=0
                 job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                     try{
                         val selection=com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data)
@@ -308,27 +315,27 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                 OutlinedButton(onClick={
                     val device=selected?:return@OutlinedButton
                     val folder=directory?:return@OutlinedButton
-                    if(!available||!isolated||!manager.hasPermission(device.device)||job!=null||!ownerTestsAllowed)return@OutlinedButton
-                    failed=false;success=false;done=0;total=0;firstInstall=true
+                    if(!available||checking||!isolated||!manager.hasPermission(device.device)||job!=null||!ownerTestsAllowed)return@OutlinedButton
+                    failed=false;success=false;firstInstallSuccess=false;done=0;total=0;firstInstall=true
                     job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                         try{
                             viewModel.firstInstallConnectorFirmware(
                                 com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),
                                 folder){accepted,size->done=accepted;total=size}
-                            success=true
+                            firstInstallSuccess=true;success=true
                         }catch(cancelled:CancellationException){failed=true;throw cancelled}
                         catch(_:Exception){failed=true}
                         finally{job=null;isolated=false;firstInstall=false}
                     }
                     job?.start()
-                },enabled=available&&!running&&target!=null&&granted&&isolated&&directory!=null,
+                },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated&&directory!=null,
                     modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_first_install_start))}
             }
             if(total>0)Text(stringResource(R.string.firmware_update_usb_progress,done,total))
             if(running)OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.debug_install_cancel))
             }
-            if(success)Text(stringResource(R.string.firmware_integrity_success))
+            if(success)Text(stringResource(if(firstInstallSuccess)R.string.firmware_first_install_success else R.string.firmware_integrity_success))
             if(failed)Text(stringResource(R.string.firmware_integrity_failed),color=MaterialTheme.colorScheme.error)
         }
     }
