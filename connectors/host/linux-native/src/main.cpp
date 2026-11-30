@@ -448,8 +448,8 @@ static int verify(const char *capture_path, const char *report_path,
 }
 typedef struct {
     cf1_plan plan;
-    const char *port, *credential, *capture, *report;
-    bool approved;
+    const char *port, *credential, *capture, *report, *historical;
+    bool approved, compatibility;
 } capture_options;
 static bool hex_uint32(const char *value, uint32_t *out) {
     if (!value || !*value || *value == '-' || *value == '+') return false;
@@ -479,6 +479,7 @@ static bool decimal_uint32(const char *value, uint32_t *out) {
 static bool parse_capture_options(int argc, char **argv, capture_options *o,bool socketcan=false,bool elm=false) {
     memset(o, 0, sizeof(*o));
     o->plan.budget_ms = 180000;
+    o->compatibility=socketcan&&!elm&&std::string_view(argv[1])=="record-freeze";
     bool tx = false, rx = false, budget = false, vin = false, extended = false;
     for (int i = 2; i < argc; ++i) {
         const char *name = argv[i];
@@ -502,6 +503,9 @@ static bool parse_capture_options(int argc, char **argv, capture_options *o,bool
         } else if (!strcmp(name, "--capture")) {
             if (o->capture) return false;
             o->capture = value;
+        } else if (socketcan&&!elm&&!strcmp(name,"--historical-output")) {
+            if(o->historical)return false;
+            o->historical=value;
         } else if (!strcmp(name, "--output")) {
             if (o->report) return false;
             o->report = value;
@@ -531,9 +535,11 @@ static bool parse_capture_options(int argc, char **argv, capture_options *o,bool
             }
         } else return false;
     }
+    if(o->compatibility&&!extended)o->plan.extended=o->plan.tx>0x7ff;
     return o->approved && tx && rx && vin &&
-           o->port && (elm||(socketcan?j1979_isotp_valid_interface(o->port):o->credential!=nullptr)) && o->capture && o->report &&
-           strcmp(o->capture, o->report) &&
+           o->port && (elm||(socketcan?j1979_isotp_valid_interface(o->port):o->credential!=nullptr)) && (o->capture||o->compatibility) && o->report && *o->report &&
+           (!o->capture||(*o->capture&&strcmp(o->capture, o->report))) &&
+           (!o->historical||(*o->historical&&strcmp(o->historical,o->report)&&(!o->capture||strcmp(o->historical,o->capture)))) &&
            (socketcan||(strcmp(o->credential, o->report) && strcmp(o->credential, o->capture))) &&
            cf1_valid_plan(&o->plan);
 }
@@ -4942,6 +4948,7 @@ int main(int argc, char **argv) {
                       !strcmp(argv[1], "--j1979-live")))
         return j1979_can_cli(argc, argv);
     if (argc >= 3 && !strcmp(argv[1], "--j1979-freeze-can"))return socket_freeze_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"record-freeze"))return socket_freeze_cli(argc,argv);
     if (argc >= 3 && !strcmp(argv[1], "--j1979-freeze-native"))
         return capture_native(argc, argv);
     if (argc == 5 && !strcmp(argv[1], "--inspect-j1979-live-native-prefix"))
