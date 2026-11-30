@@ -68,25 +68,31 @@ internal static class ConnectorFirmwareUpdateSelfTests
             using var stream=new MemoryStream(bytes,false);return ConnectorFirmwarePackage.Read(stream);
         }
         var admission=new Link().ReadAdmission();
+        var publisherPin=SHA256.HashData(key.ExportSubjectPublicKeyInfo());
         var txLink=new Link();
         using(var tx=new ConnectorFirmwareTransaction(txLink,()=>true)){
             Check(tx.ReadChallenge().NonceHex.StartsWith("02")&&txLink.Commands==0);
-            Check(tx.Install(Parse(packageBytes),key,()=>true,()=>true).Version==2);
+            Check(tx.Install(Parse(packageBytes),key,publisherPin,()=>true,()=>true).Version==2);
             Check(tx.Status==ConnectorFirmwareTransaction.Phase.Complete&&txLink.Closed);
+        }
+        var wrongPin=new Link();
+        using(var tx=new ConnectorFirmwareTransaction(wrongPin,()=>true)){
+            Reject(()=>tx.Install(Parse(packageBytes),key,new byte[32],()=>throw new Exception("Unexpected approval"),()=>true));
+            Check(wrongPin.Closed&&wrongPin.Commands==0);
         }
         var declined=new Link();
         using(var tx=new ConnectorFirmwareTransaction(declined,()=>true)){
-            Reject(()=>tx.Install(Parse(packageBytes),key,()=>false,()=>throw new Exception("Unexpected activation")));
+            Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>false,()=>throw new Exception("Unexpected activation")));
             Check(tx.Status==ConnectorFirmwareTransaction.Phase.Closed&&declined.Closed&&declined.Commands==0);
         }
         var revoked=new Link();bool allowedNow=true;
         using(var tx=new ConnectorFirmwareTransaction(revoked,()=>allowedNow)){
-            Reject(()=>tx.Install(Parse(packageBytes),key,()=>{allowedNow=false;return true;},()=>true));
+            Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>{allowedNow=false;return true;},()=>true));
             Check(revoked.Closed&&revoked.Commands==0);
         }
         var during=new Link();allowedNow=true;
         using(var tx=new ConnectorFirmwareTransaction(during,()=>allowedNow)){
-            Reject(()=>tx.Install(Parse(packageBytes),key,()=>true,()=>true,(_,_)=>allowedNow=false));
+            Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>true,()=>true,(_,_)=>allowedNow=false));
             Check(during.Closed&&!during.Activated&&during.Commands==2);
         }
         Parse(packageBytes).Verify(key,admission);
