@@ -29,7 +29,7 @@ internal data class CamaroDiagBenchFirmwareImage(
 internal object CamaroDiagFirmwareBenchPolicy {
     const val ASCII_IMAGE = "CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin"
     const val BINARY_IMAGE = "CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin"
-    const val MAX_IMAGE_BYTES = 2L * 1024 * 1024
+    const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     private const val downloadPrefix =
         "https://github.com/Hellorheaven/CamaroDiag/releases/download/"
     private val tagPattern = Regex("""connector-prototype-v0\.1\.0-[0-9a-f]{10}""")
@@ -92,7 +92,9 @@ internal object CamaroDiagFirmwareBenchDownloads {
     private const val METADATA_MAX = 1024L * 1024L
 
     /** GitHub /releases/latest excludes prereleases: query and filter prereleases explicitly. */
-    suspend fun latestBenchImage(): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
+    suspend fun latestBenchImage(assetName: String? = null): CamaroDiagBenchFirmwareImage? = withContext(Dispatchers.IO) {
+        require(assetName == null || assetName in setOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
+            CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE))
         val conn = URL(RELEASES_API).openConnection() as HttpURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 15_000
@@ -113,6 +115,7 @@ internal object CamaroDiagFirmwareBenchDownloads {
                 val assets = release.optJSONArray("assets") ?: continue
                 for (name in listOf(CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE,
                                     CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE)) {
+                    if (assetName != null && assetName != name) continue
                     for (j in 0 until assets.length()) {
                         val asset = assets.optJSONObject(j) ?: continue
                         if (asset.optString("name") != name) continue
@@ -135,8 +138,8 @@ internal object CamaroDiagFirmwareBenchDownloads {
 
     /**
      * Verified SHA-256 and exact-size download to app-private cache ONLY.
-     * A cryptographic signed manifest and a real authenticated update protocol
-     * are still required before any application-to-board flash is permitted.
+     * The USB maintenance path rechecks this SHA-256 on its immutable image
+     * snapshot, then verifies the bytes written to the ESP32-S3 OTA partition.
      */
     suspend fun stageBenchImage(context: Context, image: CamaroDiagBenchFirmwareImage): File =
         withContext(Dispatchers.IO) {
@@ -164,10 +167,8 @@ internal object CamaroDiagFirmwareBenchDownloads {
                     }
                 }
                 // Never replace the last good file until the new one has been verified.
-                if (destination.exists() && !destination.delete())
-                    throw IOException("Cannot replace cached firmware")
-                if (!partial.renameTo(destination))
-                    throw IOException("Cannot finalize firmware cache")
+                java.nio.file.Files.move(partial.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 destination
             } finally {
                 partial.delete()
