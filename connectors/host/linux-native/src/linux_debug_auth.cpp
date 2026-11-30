@@ -28,7 +28,7 @@ std::size_t append(char* p,std::size_t s,std::size_t n,void* ctx)noexcept{
     if(!s||n>cap/s||s*n>cap-out.size())return 0;
     try{out.append(p,s*n);return s*n;}catch(...){return 0;}
 }
-std::string request(const std::string& url,const std::string* post=nullptr,const char* type=nullptr){
+std::string request(const std::string& url,const std::string* post=nullptr,const char* type=nullptr,const std::string* bearer=nullptr){
     Global global;Curl c;std::string out;
     auto set=[&](auto k,auto v){if(curl_easy_setopt(c.p,k,v)!=CURLE_OK)throw std::runtime_error("HTTPS configuration failed");};
     set(CURLOPT_URL,url.c_str());set(CURLOPT_PROTOCOLS_STR,"https");set(CURLOPT_FOLLOWLOCATION,0L);
@@ -38,6 +38,10 @@ std::string request(const std::string& url,const std::string* post=nullptr,const
     std::unique_ptr<curl_slist,decltype(&curl_slist_free_all)> headers(nullptr,&curl_slist_free_all);
     if(post){
         headers.reset(curl_slist_append(nullptr,type));if(!headers)throw std::runtime_error("HTTPS headers unavailable");
+        if(bearer){
+            const auto value="Authorization: Bearer "+*bearer;
+            if(!curl_slist_append(headers.get(),value.c_str()))throw std::runtime_error("HTTPS authorization headers unavailable");
+        }
         set(CURLOPT_HTTPHEADER,headers.get());set(CURLOPT_POSTFIELDS,post->c_str());set(CURLOPT_POSTFIELDSIZE_LARGE,static_cast<curl_off_t>(post->size()));
     }
     if(curl_easy_perform(c.p)!=CURLE_OK)throw std::runtime_error("HTTPS request failed");
@@ -70,7 +74,7 @@ std::vector<unsigned char> decode(std::string_view s){
 }
 std::string random_token(){std::array<unsigned char,32> bytes{};if(RAND_bytes(bytes.data(),bytes.size())!=1)throw std::runtime_error("OAuth randomness unavailable");return b64(bytes.data(),bytes.size());}
 std::string config(const char* name){const auto* p=std::getenv(name);if(!p||!*p)throw std::runtime_error("Existing Google Desktop/Firebase configuration required");return p;}
-void verify(std::string_view token,std::string_view project){
+json::Value verify(std::string_view token,std::string_view project){
     const auto a=token.find('.'),b=token.find('.',a==std::string_view::npos?a:a+1);
     if(a==std::string_view::npos||b==std::string_view::npos||token.find('.',b+1)!=std::string_view::npos)throw std::runtime_error("Invalid Firebase token");
     const auto h=decode(token.substr(0,a)),p=decode(token.substr(a+1,b-a-1)),sig=decode(token.substr(b+1));
@@ -87,6 +91,7 @@ void verify(std::string_view token,std::string_view project){
     std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(),&EVP_MD_CTX_free);
     if(!key||!ctx||EVP_PKEY_base_id(key.get())!=EVP_PKEY_RSA||EVP_DigestVerifyInit(ctx.get(),nullptr,EVP_sha256(),nullptr,key.get())!=1||
        EVP_DigestVerify(ctx.get(),sig.data(),sig.size(),reinterpret_cast<const unsigned char*>(token.data()),b)!=1)throw std::runtime_error("Firebase signature rejected");
+    return claims;
 }
 std::string callback(int listener,const std::string& state){
     pollfd p{listener,POLLIN,0};if(poll(&p,1,180000)!=1)throw std::runtime_error("Google sign-in cancelled or timed out");
@@ -112,7 +117,7 @@ void open_browser(const std::string& url){
     posix_spawn_file_actions_destroy(&actions);if(result!=0)throw std::runtime_error("Unable to open system browser");
     (void)waitpid(pid,nullptr,WNOHANG);
 }
-void verify_owner_interactively(){
+static FirmwareOwnerSession sign_in_owner(){
     const auto client=config("CAMARODIAG_GOOGLE_DESKTOP_CLIENT_ID"),key=config("CAMARODIAG_FIREBASE_WEB_API_KEY"),project=config("CAMARODIAG_FIREBASE_PROJECT_ID");
     const auto verifier=random_token(),state=random_token();std::array<unsigned char,32> hash{};unsigned n=0;
     if(EVP_Digest(verifier.data(),verifier.size(),hash.data(),&n,EVP_sha256(),nullptr)!=1||n!=hash.size())throw std::runtime_error("OAuth PKCE unavailable");
@@ -127,6 +132,27 @@ void verify_owner_interactively(){
     const auto google=json::parse(request("https://oauth2.googleapis.com/token",&form,"Content-Type: application/x-www-form-urlencoded"));
     const auto post="{\"requestUri\":"+json::quote(redirect)+",\"postBody\":"+json::quote("id_token="+escape(google.at("id_token").string())+"&providerId=google.com")+",\"returnSecureToken\":true,\"returnIdpCredential\":false}";
     const auto firebase=json::parse(request("https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key="+escape(key),&post,"Content-Type: application/json"));
-    verify(firebase.at("idToken").string(),project);
+    const auto token=firebase.at("idToken").string();
+    const auto claims=verify(token,project);
+    const auto now=static_cast<std::uint64_t>(std::time(nullptr));
+    const auto deadline=std::min(claims.at("exp").unsigned_integer(),claims.at("auth_time").unsigned_integer()+300);
+    if(deadline<=now)throw std::runtime_error("Owner session expired");
+    const auto expiry=std::chrono::steady_clock::now()+std::chrono::seconds(deadline-now);
+    const auto check=[token,project,expiry]{
+        if(std::chrono::steady_clock::now()>=expiry)return false;
+        try{
+            const std::string post="{\"data\":{}}";
+            const auto url="https://europe-west1-"+project+".cloudfunctions.net/checkConnectorFirstInstallOwner";
+            const auto result=json::parse(request(url,&post,"Content-Type: application/json",&token));
+            return std::chrono::steady_clock::now()<expiry&&result.at("result").at("ownerEligibilityVerified").boolean();
+        }catch(const std::exception&){return false;}
+    };
+    return {claims.at("sub").string(),expiry,check};
+}
+void verify_owner_interactively(){(void)sign_in_owner();}
+FirmwareOwnerSession firmware_owner_interactively(){
+    auto session=sign_in_owner();
+    if(!session.check())throw std::runtime_error("Live firmware owner eligibility denied");
+    return session;
 }
 }
