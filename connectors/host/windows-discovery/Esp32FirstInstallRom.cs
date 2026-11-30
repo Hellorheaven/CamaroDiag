@@ -17,7 +17,7 @@ internal static class Esp32FirstInstallRom
         return data;
     }
     private static byte[] Encode(byte op,byte[] data,uint checksum){
-        Require(op is 8 or 0x14 or 0x0d or 0x0b or 0x13 or 2 or 3 or 4 &&data.Length<=16+Block,"Invalid ROM command");
+        Require(op is 8 or 0x14 or 0x0d or 0x0b or 0x13 or 9 or 10 or 2 or 3 or 4 &&data.Length<=16+Block,"Invalid ROM command");
         var raw=new byte[8+data.Length];raw[1]=op;
         BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(2),(ushort)data.Length);
         BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(4),checksum);data.CopyTo(raw,8);
@@ -31,6 +31,7 @@ internal static class Esp32FirstInstallRom
     }
     private sealed class Protocol(Esp32S3RomProbe.IUsbRomLink link,Action check){
         private readonly Esp32S3RomProbe.Decoder decoder=new();
+        private uint responseValue;
         internal byte[] Command(byte op,byte[] data,int expected,int timeoutMs,uint checksum=0,bool skipSync=false){
             check();link.Write(Encode(op,data,checksum),1000);
             long deadline=Environment.TickCount64+timeoutMs;
@@ -42,7 +43,7 @@ internal static class Esp32FirstInstallRom
                     raw=decoder.Feed(link.ReadByte((int)remaining));
                 }
                 if(skipSync&&raw.Length>1&&raw[1]==8)Esp32S3RomProbe.Response(raw,8,0);
-                else {var b=Esp32S3RomProbe.Response(raw,op,expected);check();return b;}
+                else {var b=Esp32S3RomProbe.Response(raw,op,expected);responseValue=BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(4));check();return b;}
             }
             throw new IOException("ROM command response missing");
         }
@@ -53,6 +54,24 @@ internal static class Esp32FirstInstallRom
             var info=new Esp32S3RomProbe.SecurityInfo(BinaryPrimitives.ReadUInt32LittleEndian(b),b[4],b.AsSpan(5,7).ToArray(),
                 BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(12)),BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(16)));
             Require(info.ChipId==9,"Unexpected ROM chip");return info;
+        }
+        // ESP32-S3 JEDEC RDID via the SPI1 controller, no flash write.
+        internal int FlashCapacity(){
+            Command(0x0d,Words(0,0),0,3000);
+            const int spi=0x60002000,usr=spi+0x18,usr2=spi+0x20,miso=spi+0x28,w0=spi+0x58,trigger=1<<18;
+            uint Read(int address){Command(10,Words(address),0,3000);return responseValue;}
+            void Write(int address,uint value)=>Command(9,Words(address,unchecked((int)value),-1,0),0,3000);
+            uint oldUsr=Read(usr),oldUsr2=Read(usr2),oldMiso=Read(miso),oldW0=Read(w0);
+            Write(miso,23);Write(usr,0x90000000);Write(usr2,0x7000009f);Write(w0,0);Write(spi,trigger);
+            bool done=false;
+            for(int i=0;i<10;i++){if((Read(spi)&trigger)==0){done=true;break;}}
+            Require(done,"SPI flash identification timeout");
+            uint id=Read(w0);
+            Write(usr,oldUsr);Write(usr2,oldUsr2);Write(miso,oldMiso);Write(w0,oldW0);
+            uint manufacturer=id&255,kind=(id>>8)&255,capacity=(id>>16)&255;
+            Require(manufacturer is >0 and <255&&kind is >0 and <255&&capacity is >=22 and <=24,
+                "Unsupported JEDEC flash capacity");
+            return 1<<(int)capacity;
         }
         internal void Attach(int capacity){
             Command(0x0d,Words(0,0),0,3000);Command(0x0b,Words(0,capacity,65536,4096,256,0xffff),0,3000);
@@ -114,6 +133,7 @@ internal static class Esp32FirstInstallRom
             void Check()=>Require(current(),"Owner or exclusive USB admission lost");
             var protocol=new Protocol(link,Check);var info=protocol.Identify();
             Require(info.Flags==0&&info.FlashCryptCount==0,"Unsupported ROM security profile");
+            Require(protocol.FlashCapacity()==measuredCapacity,"Detected flash capacity does not match image profile");
             protocol.Attach(measuredCapacity);
             Require(protocol.Md5(0,measuredCapacity)==Blank(measuredCapacity),"Flash is not blank");
             Require(confirm(),"First install cancelled");Check();
