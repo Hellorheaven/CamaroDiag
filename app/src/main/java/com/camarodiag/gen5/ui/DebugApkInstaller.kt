@@ -44,13 +44,42 @@ internal object DebugApkInstaller {
         )) { "Incompatible Debug APK, version or signer" }
     }
 
-    suspend fun stage(context: Context, uri: Uri, artifact: DebugBuildArtifact): File =
+    // Only our own transient files may be removed. Release installer files
+    // and newly handed-off APKs must survive system installer activity.
+    private const val STALE_MILLIS = 24L * 60 * 60 * 1000
+    private fun cleanup(directory: File, now: Long) {
+        directory.listFiles()?.forEach { file ->
+            if (file.isFile && file.canonicalFile.parentFile == directory.canonicalFile &&
+                DebugInstallPolicy.isStaleTemporary(file.name, file.lastModified(), now, STALE_MILLIS)) {
+                file.delete()
+            }
+        }
+    }
+
+    suspend fun stage(context: Context, uri: Uri, artifact: DebugBuildArtifact): File { 
+        // The outer finally also covers cancellation at the dispatcher handoff:
+        // withContext can discard a completed result before returning to Main.
+        val pending = java.util.concurrent.atomic.AtomicReference<File?>()
+        try {
+            val result = stageOnIo(context, uri, artifact, pending)
+            pending.set(null)
+            return result
+        } finally {
+            pending.getAndSet(null)?.delete()
+        }
+    }
+
+    private suspend fun stageOnIo(context: Context, uri: Uri, artifact: DebugBuildArtifact,
+                                  pending: java.util.concurrent.atomic.AtomicReference<File?>): File =
         withContext(Dispatchers.IO) {
             val digest = requireNotNull(artifact.archiveSha256) { "No official artifact digest" }
             require(uri.scheme == "content")
             val directory = File(context.cacheDir, "camarodiag-install-apks")
             check(directory.isDirectory || directory.mkdirs()) { "No private installer cache" }
+            cleanup(directory, System.currentTimeMillis())
+            cleanup(context.cacheDir, System.currentTimeMillis())
             val apk = File.createTempFile("debug-", ".apk", directory)
+            pending.set(apk)
             try {
                 val scratch = File.createTempFile("debug-", ".zip", context.cacheDir)
                 try {
@@ -85,6 +114,11 @@ internal object DebugApkInstaller {
 /** Pure policy: a first install trusts the previously verified official archive;
  * an update additionally requires the exact existing signing certificate set. */
 internal object DebugInstallPolicy {
+    fun isStaleTemporary(name: String, modified: Long, now: Long, retention: Long): Boolean =
+        name.matches(Regex("debug-[0-9]+\\.(apk|zip)")) &&
+            modified > 0 && now >= modified && retention > 0 && now - modified >= retention
+
+
     fun accepts(packageName: String?, debuggable: Boolean, version: Long, signers: Set<String>,
                 installedVersion: Long?, installedSigners: Set<String>): Boolean =
         packageName == DebugApkInstaller.DEBUG_PACKAGE && debuggable && version > 0 &&
