@@ -40,7 +40,7 @@ private:
  * address, automatic discovery, 04/08 actuator operation or session retry.
  */
 static uint64_t monotonic_ms(void) {
-    struct timespec ts = {0};
+    struct timespec ts{};
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
     return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
 }
