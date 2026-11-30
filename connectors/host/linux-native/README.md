@@ -984,3 +984,12 @@ camarodiag-native compare-legacy-discovery-scan --discovery discovery.json --sca
 ```
 
 Both commands read original evidence only and reserve an exclusive output. They replay the five historical transports, including ELM/Android framing and J2534 records without a link checksum. They report the selected source's bitmap change without treating a prior discovery as current authorization. The JSON proof is also printed on stdout after durable publication. Native LSR/1 capture binding remains available separately with explicit scope.
+
+
+### Inventaire live limité aux PID sélectionnés / Selected live inventory
+
+Les commandes historiques `record-live` et `record-legacy-live` arrêtent la lecture des pages d'inventaire dès que chaque PID demandé est explicitement annoncé par la source sélectionnée et que les pages de configuration nécessaires à son interprétation ont été vérifiées. `--j1979-live` et `--j1979-legacy-live` gardent l'inventaire exhaustif par défaut ; ajouter `--selected-inventory-only` pour activer la même politique. Ce choix n'établit pas l'inventaire complet : `inventory_complete` reste faux lorsque des pages optionnelles n'ont pas été lues. Il n'autorise aucun PID non annoncé ni aucune écriture.
+
+SCJ/1 conserve le champ optionnel canonique `selected_inventory_only:true` dans le plan ; LLR/1 réserve le bit 1 de l'octet de flags (bit 0 reste raw-only). LJ/1 conserve ce même plan. Les fichiers antérieurs sans ce champ/bit gardent leur recette exhaustive et leur représentation d'origine. Les lecteurs antérieurs peuvent refuser les nouveaux fichiers utilisant cette extension. Le rejeu vérifie la séquence exacte correspondant à la politique enregistrée, et non simplement un indicateur du rapport.
+
+In numeric mode, a successful raw capture with no interpreted channels is exported as an incomplete historical report (`NO_VERIFIED_MEASUREMENT`); the original observations and capture remain available. No vehicle authentication or whole-vehicle coverage is asserted.
