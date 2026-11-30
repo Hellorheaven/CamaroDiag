@@ -42,7 +42,7 @@ Data encode_live_capture(const LiveCapture& v){
     Data out(header_size,0);
     std::copy(magic.begin(),magic.end(),out.begin());
     out[4]=static_cast<std::uint8_t>(v.protocol);out[5]=static_cast<std::uint8_t>(v.source);
-    out[6]=v.plan.raw_only?1:0;out[7]=static_cast<std::uint8_t>(v.plan.pids.size());
+    out[6]=static_cast<std::uint8_t>((v.plan.raw_only?1:0)|(v.plan.selected_inventory_only?2:0));out[7]=static_cast<std::uint8_t>(v.plan.pids.size());
     put32(out,8,v.plan.cycles);put32(out,12,v.plan.interval_ms);put32(out,16,v.plan.budget_ms);
     put32(out,20,static_cast<std::uint32_t>(v.trace.size()));
     std::copy(v.plan.vin.begin(),v.plan.vin.end(),out.begin()+24);
@@ -70,9 +70,9 @@ LiveCapture decode_live_capture(Bytes bytes){
     require(bytes.size()>=header_size&&bytes.size()<=live_max_capture&&std::equal(magic.begin(),magic.end(),bytes.begin())&&
         crc(bytes.first(76))==get32(bytes,76)&&zero(bytes.subspan(73,3)),"Invalid LLR/1 header");
     LiveCapture v{};v.protocol=static_cast<Protocol>(bytes[4]);v.source=bytes[5];
-    require(valid_protocol(v.protocol)&&valid_source(v.source)&&bytes[6]<=1&&bytes[7]>=1&&bytes[7]<=32&&
+    require(valid_protocol(v.protocol)&&valid_source(v.source)&&(bytes[6]&~3u)==0&&bytes[7]>=1&&bytes[7]<=32&&
         zero(bytes.subspan(41+bytes[7],32-bytes[7])),"Invalid LLR/1 scope");
-    v.plan.raw_only=bytes[6]!=0;v.plan.cycles=get32(bytes,8);v.plan.interval_ms=get32(bytes,12);
+    v.plan.raw_only=(bytes[6]&1u)!=0;v.plan.selected_inventory_only=(bytes[6]&2u)!=0;v.plan.cycles=get32(bytes,8);v.plan.interval_ms=get32(bytes,12);
     v.plan.budget_ms=get32(bytes,16);const auto count=get32(bytes,20);
     v.plan.vin.assign(bytes.begin()+24,bytes.begin()+41);
     v.plan.pids.assign(bytes.begin()+41,bytes.begin()+41+bytes[7]);
