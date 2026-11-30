@@ -1521,7 +1521,7 @@
     <string name="firmware_update_usb_title">Mise à jour du firmware ESP32-S3 par USB-C</string>
     <string name="firmware_update_usb_intro">Utilisez uniquement un connecteur isolé et déjà provisionné. Obtenez un paquet signé pour le défi USB courant ; le transfert et l’activation exigent deux confirmations distinctes. La recette physique reste à réaliser.</string>
     <string name="firmware_update_usb_no_trust">La confiance éditeur indépendante et les identifiants de carte ne sont pas provisionnés. Écriture indisponible.</string>
-    <string name="firmware_update_usb_start">Ouvrir une session USB authentifiée</string>
+    <string name="firmware_update_usb_start">Mettre à jour le firmware</string>
     <string name="firmware_update_usb_challenge">Carte %1$s · version installée %2$d · capacité %3$d octets</string>
     <string name="firmware_update_usb_copy">Copier le défi pour signature hors ligne</string>
     <string name="firmware_update_usb_package">Sélectionner le paquet de mise à jour signé</string>
