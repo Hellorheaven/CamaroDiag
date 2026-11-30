@@ -26,4 +26,7 @@ Expiration : {2}</value></data>
   <data name="RomInstructions" xml:space="preserve"><value>Placez la carte manuellement en mode de téléchargement ROM. Ce test n’authentifie pas la carte et ne prouve pas que la mémoire est vierge.</value></data>
   <data name="RomError" xml:space="preserve"><value>Connexion propriétaire, sélection USB native ou inspection ROM échouée.</value></data>
   <data name="RomResult" xml:space="preserve"><value>ROM ESP32-S3 : puce {0}, révision ECO {1}, indicateurs 0x{2:X}, compteur de chiffrement flash {3}. Aucun flash autorisé.</value></data>
+  <data name="PackageInspect" xml:space="preserve"><value>Inspecter un paquet firmware local</value></data>
+  <data name="PackageReviewed" xml:space="preserve"><value>Structure contrôlée ; signature non vérifiée, aucun flash autorisé.</value></data>
+  <data name="PackageInvalid" xml:space="preserve"><value>Paquet firmware invalide ou illisible.</value></data>
 </root>
