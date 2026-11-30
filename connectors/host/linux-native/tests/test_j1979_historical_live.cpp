@@ -240,6 +240,35 @@ void catalogue_projection(){
     try{(void)run(wrapped("\"false\""),0x7e0,0x7e8,0,0);}
     catch(const std::exception&){invalid_completion=true;}
     assert(invalid_completion);
+    // Archived exports use the declared scope only; do not silently relabel
+    // them as native evidence with an independently supplied CAN pair.
+    const auto archive=[&](const std::string& raw){
+        const auto data=cat::Bytes{reinterpret_cast<const std::uint8_t*>(raw.data()),raw.size()};
+        return cat::project_historical_report(data,vin,0,0,0,0,catalogue,
+            cd::socketcampaign::sha256(raw),cat_sha,true);
+    };
+    const auto archived=archive(inner);
+    const auto old=cd::json::parse(cat::historical_projection_report(catalogue,archived));
+    assert(old.at("schema").string()=="camarodiag-j1979-catalogue-projection-v1");
+    assert(old.at("source_replay_verified").boolean()&&!old.find("final_identity_verified"));
+    assert(!old.find("native_capture_replayed")&&!old.at("channel").find("extended"));
+    assert(old.at("channel").at("tx").unsigned_integer()==0x7e0);
+    assert(old.at("rows").array()[0].at("signals").array()[0].at("value").at("numerator").string()=="60");
+    const auto local=cd::json::parse(cat::historical_projection_report(catalogue,archived,true));
+    assert(local.at("schema").string()=="camarodiag-j1979-catalogue-local-projection-v1");
+    assert(!local.at("source_replay_verified").boolean()&&local.at("source_application_replay_verified").boolean());
+    assert(local.at("final_identity_verified").boolean());
+    assert(!cd::json::parse(cat::historical_projection_report(catalogue,archive(wrapped("false")))).at("source_completed").boolean());
+    bool native_rejected=false;
+    try{(void)cat::report(catalogue,archived);}catch(const std::invalid_argument&){native_rejected=true;}
+    assert(native_rejected);
+    native_rejected=false;
+    try{(void)cat::projection_csv(catalogue,archived);}catch(const std::invalid_argument&){native_rejected=true;}
+    assert(native_rejected);
+    const auto legacy_archive=archive(legacy_report());
+    const auto old_legacy=cd::json::parse(cat::historical_projection_report(catalogue,legacy_archive));
+    assert(old_legacy.at("channel").at("link_checksum_verified").boolean());
+    assert(!cd::json::parse(cat::historical_projection_report(catalogue,legacy_archive,true)).at("channel").find("link_checksum_verified"));
     const auto legacy=legacy_report();
     const auto result=run(legacy,0,0,2,0x10);
     assert(result.transport==cat::Transport::legacy&&result.historical_transcript_replayed&&result.rows.size()==4);
@@ -268,6 +297,10 @@ int main(int argc,char** argv){
         std::ofstream first(argv[2],std::ios::binary),second(argv[3],std::ios::binary);
         first<<report();second<<report()<<"\n";
         first.close();second.close();return first&&second?0:2;
+    }
+    if(argc==3&&std::string_view(argv[1])=="--write-catalogue-cli-fixture"){
+        std::ofstream out(argv[2],std::ios::binary);
+        out<<report(true,false);out.close();return out?0:2;
     }
     if(argc!=1)return 2;
     catalogue_projection();
