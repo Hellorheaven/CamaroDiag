@@ -42,7 +42,7 @@ Expiration : {2}</value></data>
   <data name="UsbUpdateSuccess" xml:space="preserve"><value>Version du firmware {0} authentifiée après redémarrage.</value></data>
   <data name="UsbUpdateFailed" xml:space="preserve"><value>Mise à jour échouée ou annulée. Inspectez le connecteur avant toute nouvelle tentative ; ne réutilisez pas un ancien paquet.</value></data>
   <data name="IntegrityTitle" xml:space="preserve"><value>Mise à jour du firmware USB-C</value></data>
-  <data name="IntegrityIntro" xml:space="preserve"><value>Téléchargez le fichier binaire et son empreinte SHA-256 depuis la release GitHub officielle. Branchez uniquement le câble USB-C, en mode maintenance.</value></data>
+  <data name="IntegrityIntro" xml:space="preserve"><value>Téléchargez le firmware et son empreinte SHA-256 depuis GitHub. Débranchez le véhicule, redémarrez le connecteur sur USB-C uniquement, puis lancez la mise à jour avant toute découverte.</value></data>
   <data name="IntegrityImage" xml:space="preserve"><value>Choisir le firmware (.bin)</value></data>
   <data name="IntegrityChecksum" xml:space="preserve"><value>Choisir le fichier SHA-256</value></data>
   <data name="IntegritySuccess" xml:space="preserve"><value>Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez et vérifiez le fonctionnement.</value></data>
