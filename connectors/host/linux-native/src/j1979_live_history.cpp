@@ -7,6 +7,8 @@
 #include "j1979_status.hpp"
 #include "j1979_context.hpp"
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <array>
 #include <iomanip>
 #include <locale>
@@ -524,4 +526,66 @@ std::string historical_live_report(const HistoricalLive& s,std::string_view dige
     fields.emplace("source_sha256",digest.empty()?Value{}:str(digest));
     return encode_historical_json(obj(std::move(fields)))+"\n";
 }
+std::string historical_live_csv(const json::Value& source,std::optional<std::string> expected){
+    const auto checked=inspect_historical_live(source,std::move(expected));
+    const auto& root=unwrap(source);
+    const auto* nested=property(root,"result");
+    const auto& body=nested?*nested:root;
+    const auto& original=array(field(body,"observations"),max_rows);
+    const auto& samples=checked.proof.at("samples").array();
+    require(original.size()==samples.size(),"Historical CSV sample count differs");
+    const bool multichannel=!checked.raw_only&&std::any_of(checked.pids.begin(),checked.pids.end(),[](auto p){
+        return cd::j1979::trim_pid(p)||cd::j1979::multi_width(p).has_value();
+    });
+    std::string csv="cycle,pid_hex,started_elapsed_ms,elapsed_ms,duration_ms,status,value,unit,request_hex,response_hex,detail";
+    if(multichannel)csv+=",signal_name,raw_encoded";
+    csv+="\r\n";
+    const auto cell=[](std::string_view value){
+        if(value.find_first_of(",\"\r\n")==std::string_view::npos)return std::string(value);
+        std::string quoted="\"";
+        for(char c:value){if(c=='"')quoted+='"';quoted+=c;}
+        quoted+='"';return quoted;
+    };
+    const auto scalar=[&](const Value& v){
+        if(v.null())return std::string{};
+        if(const auto* n=std::get_if<json::Integer>(&v.data))return n->text;
+        if(std::holds_alternative<json::Decimal>(v.data)){
+            const auto number=v.finite_number();char buffer[128]{};
+            const auto converted=std::to_chars(buffer,buffer+sizeof(buffer),number,std::chars_format::general);
+            require(converted.ec==std::errc{},"Cannot format historical CSV number");
+            std::string out(buffer,converted.ptr);
+            if(out.find_first_of(".eE")==std::string::npos)out+=".0";
+            return out;
+        }
+        return cell(v.string());
+    };
+    constexpr std::size_t limit=64u*1024u*1024u;
+    for(std::size_t i=0;i<original.size();++i){
+        const auto raw=row(original[i],true);
+        const auto& sample=samples[i];
+        require(sample.at("cycle").unsigned_integer()==raw.cycle&&
+            sample.at("pid").unsigned_integer()==raw.pid&&sample.at("elapsed_ms").unsigned_integer()==raw.end,
+            "Historical CSV chronology differs from replay");
+        const auto prefix=std::to_string(raw.cycle)+","+legacy::hex(Bytes(raw.request).subspan(1))+","+
+            std::to_string(raw.start)+","+std::to_string(raw.end)+","+std::to_string(raw.duration)+","+cell(raw.status);
+        const auto suffix=","+legacy::hex(raw.request)+","+legacy::hex(raw.response)+","+cell(raw.detail);
+        const auto emit=[&](const Value& number,const Value& unit,const Value& name,const Value& encoded){
+            csv+=prefix+","+scalar(number)+","+scalar(unit)+suffix;
+            if(multichannel)csv+=","+scalar(name)+","+scalar(encoded);
+            csv+="\r\n";require(csv.size()<=limit,"Historical CSV size limit");
+        };
+        const auto& signals=sample.at("multi_signals");
+        if(!signals.null()&&!signals.array().empty()){
+            for(const auto& signal:signals.array())emit(signal.at("number"),signal.at("unit"),signal.at("name"),signal.at("raw_encoded"));
+        }else{
+            // The archive inspector already checked every numeric field.
+            // Recover only the historical scalar name from the source.
+            const auto& measurement=optional(original[i],"measurement");
+            const auto& name=measurement.null()?measurement:optional(measurement,"name");
+            emit(sample.at("number"),sample.at("unit"),name,Value{});
+        }
+    }
+    return csv;
+}
+
 }
