@@ -1511,4 +1511,5 @@
     <string name="guide_adapter_doip_body">Utilisez le panneau DoIP avec le véhicule, les adresses logiques et le réseau appropriés. Les opérations de lecture et les commandes nécessitant une confirmation sont séparées. Respectez les exigences TLS du calculateur.</string>
     <string name="guide_adapter_native_title">CamaroDiagConnectors ESP32-S3</string>
     <string name="guide_adapter_native_body">Identifiez le connecteur et sa version dans Mises à jour. Le premier flash et les mises à jour du firmware utilisent exclusivement USB-C. Les paquets de banc et leur inspection ne constituent pas une installation autorisée.</string>
+    <string name="can_capture_no_matching_frames">Aucune trame ne correspond aux filtres.</string>
 </resources>
