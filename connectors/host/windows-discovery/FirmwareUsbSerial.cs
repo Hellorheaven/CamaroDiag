@@ -130,8 +130,8 @@ internal sealed class WindowsFirmwareAuthenticatedUsb:ConnectorFirmwareUpdate.IA
         this.admitted=admitted;this.awaitReconnected=awaitReconnected;
         try{session=Connect(port);}catch{System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);throw;}
     }
-    private Esp32FirmwareUsbAuth.Session Connect(string port)=>
-        Esp32FirmwareUsbAuth.Authenticate(new FirmwareUsbSerial(port,admitted),key,board,admitted);
+    private Esp32FirmwareUsbAuth.Session Connect(string port,int timeoutMs=10000)=>
+        Esp32FirmwareUsbAuth.Authenticate(new FirmwareUsbSerial(port,admitted),key,board,admitted,timeoutMs);
     public ConnectorFirmwareUpdate.Admission ReadAdmission()=>
         (session??throw new IOException("Firmware USB session closed")).ReadAdmission();
     public byte[] Exchange(byte[] frame,int timeoutMs)=>
@@ -145,7 +145,9 @@ internal sealed class WindowsFirmwareAuthenticatedUsb:ConnectorFirmwareUpdate.IA
         try{
             string port=awaitReconnected(timeoutMs);
             if(!admitted()||Environment.TickCount64>=end)throw new IOException("Firmware reconnection deadline");
-            var fresh=Connect(port);session=fresh;
+            long remaining=end-Environment.TickCount64;
+            if(remaining<=0)throw new IOException("Firmware reconnection deadline");
+            var fresh=Connect(port,(int)Math.Min(remaining,10000));session=fresh;
             var observed=fresh.ReadAdmission();
             if(Environment.TickCount64>=end||
                 System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(before.Nonce,observed.Nonce))
