@@ -42,6 +42,25 @@ class CamaroDiagFirmwareBenchDownloadsTest {
             tag, sourceSha, true, false, name, url, 10, "sha256:0"))
     }
 
+    @Test fun binaryVariantMustMatchExactOfficialAssetAndRelease() {
+        val binary = CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
+        val binaryUrl = "https://github.com/Hellorheaven/CamaroDiag/releases/download/$tag/$binary"
+        val selected = CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, binary, binaryUrl, bytes.size.toLong(), "sha256:$digest"
+        )
+        assertNotNull(selected)
+        assertEquals(binary, selected!!.assetName)
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, binary, url, bytes.size.toLong(), "sha256:$digest"
+        ))
+        assertNull(CamaroDiagFirmwareBenchPolicy.select(
+            tag, sourceSha, true, false, binary, binaryUrl + "?other", bytes.size.toLong(), "sha256:$digest"
+        ))
+        assertEquals(bytes.size.toLong(), CamaroDiagFirmwareBenchPolicy.verifyCopy(
+            bytes.inputStream(), ByteArrayOutputStream(), selected
+        ))
+    }
+
     @Test fun copyAcceptsOnlyExactContentSizeAndDigest() {
         val out = ByteArrayOutputStream()
         assertEquals(bytes.size.toLong(),
