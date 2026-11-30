@@ -344,6 +344,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
     // Preflight both raw-only and numeric paths before reading payloads or
     // publishing any JSON. The public ABI is not a trusted record parser.
     size_t total_raw=0;
+    unsigned last_inventory_base=256;
     for (size_t i=0;i<r->step_count;++i) {
         const auto& step=r->steps[i];
         if (step.response_size>J1979_CAN_MAX_PAYLOAD ||
@@ -353,8 +354,13 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
             !memchr(step.status,0,sizeof(step.status)) ||
             !memchr(step.detail,0,sizeof(step.detail))) return false;
         total_raw+=step.response_size;
+        if(!strcmp(step.phase,"INVENTORY")&&!strcmp(step.status,"PASSED")&&step.request[0]==1&&
+            step.request[1]%32==0&&step.response_size==6)
+            last_inventory_base=step.request[1];
     }
     if (total_raw!=r->raw_bytes) return false;
+    if(r->completed&&!r->inventory_complete&&
+        !j1979_live_selected_inventory_ready(p,r,last_inventory_base))return false;
     if (fputs("{\"schema\":\"camarodiag-j1979-live-linux-c-v1\","
       "\"protocol\":\"SAE-J1979\",\"transport\":",f)==EOF||!string(f,transport)||fputs(","
       "\"source\":\"LIVE_PHYSICAL_PAIR\",\"raw_only\":true,"
