@@ -1624,13 +1624,21 @@ struct LegacyFreezeOptions{
     unsigned source{};
     uint32_t baud{38400};
     cd::legacy::FreezePlan plan;
-    const char* port{},*capture{},*output{};
+    const char* port{},*capture{},*output{},*historical{};
     bool protocol_set{},source_set{},baud_set{},budget_set{},approved{};
+    bool compatibility{},dedicated{},functional{};
 };
 static bool parse_legacy_freeze(int argc,char** argv,LegacyFreezeOptions& o){
+    o.compatibility=std::string_view(argv[1])=="record-legacy-freeze";
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
+        if(o.compatibility&&(flag=="--confirm-dedicated-adapter"||flag=="--confirm-functional-scope")){
+            auto& seen=flag=="--confirm-dedicated-adapter"?o.dedicated:o.functional;
+            if(seen)return false;
+            seen=true;continue;
+        }
         if(flag=="--confirm-physical-channel"){
+            if(o.compatibility)return false;
             if(o.approved)return false;
             o.approved=true;continue;
         }
@@ -1646,7 +1654,7 @@ static bool parse_legacy_freeze(int argc,char** argv,LegacyFreezeOptions& o){
             if(o.source_set||strlen(value)!=2||!hex_uint32(value,&n)||!cd::legacy::valid_source(n))return false;
             o.source=n;o.source_set=true;
         }else if(flag=="--baud"){
-            if(o.baud_set||!decimal_uint32(value,&o.baud))return false;
+            if(o.baud_set||!decimal_uint32(value,&o.baud)||!cd::liveoptions::serial_baud(o.baud))return false;
             o.baud_set=true;
         }else if(flag=="--budget-ms"){
             uint32_t n=0;
@@ -1657,7 +1665,7 @@ static bool parse_legacy_freeze(int argc,char** argv,LegacyFreezeOptions& o){
             o.plan.vin=value;
         }else if(flag=="--frame"||flag=="--pid"){
             uint32_t n=0;
-            if(strlen(value)!=2||!hex_uint32(value,&n)||n>255)return false;
+            if(!cd::liveoptions::hex_digits(value,2,2)||!hex_uint32(value,&n)||n>255)return false;
             auto& list=flag=="--frame"?o.plan.frames:o.plan.pids;
             if(list.size()>=(flag=="--frame"?8u:64u))return false;
             list.push_back(static_cast<uint8_t>(n));
@@ -1666,12 +1674,16 @@ static bool parse_legacy_freeze(int argc,char** argv,LegacyFreezeOptions& o){
             if(flag=="--port")slot=&o.port;
             else if(flag=="--capture")slot=&o.capture;
             else if(flag=="--output")slot=&o.output;
+            else if(flag=="--historical-output")slot=&o.historical;
             if(!slot||*slot)return false;
             *slot=value;
         }
     }
-    return o.approved&&o.protocol_set&&o.source_set&&o.port&&o.capture&&o.output&&
-        strcmp(o.capture,o.output)&&cd::legacy::valid_protocol(o.protocol)&&o.plan.valid();
+    return (o.compatibility?(o.dedicated&&o.functional):o.approved)&&o.protocol_set&&o.source_set&&o.port&&
+        strlen(o.port)<=1024&&std::string_view(o.port).find_first_not_of(" \t\r\n")!=std::string_view::npos&&
+        (o.capture||o.compatibility)&&o.output&&(!o.capture||strcmp(o.capture,o.output))&&
+        (!o.historical||(strcmp(o.historical,o.output)&&(!o.capture||strcmp(o.historical,o.capture))))&&
+        cd::legacy::valid_protocol(o.protocol)&&o.plan.valid();
 }
 static bool write_owned_file(int& fd,const void* bytes,std::size_t size){
     const auto* data=static_cast<const unsigned char*>(bytes);
@@ -4922,6 +4934,7 @@ int main(int argc, char **argv) {
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-live"))return legacy_live_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-live"))return legacy_live_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-freeze"))return legacy_freeze_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"record-legacy-freeze"))return legacy_freeze_cli(argc,argv);
     if (argc==7 && !strcmp(argv[1],"--inspect-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],nullptr);
     if (argc==8 && !strcmp(argv[1],"--verify-j1979-legacy-freeze"))return legacy_freeze_replay(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if(argc>=2&&(!strcmp(argv[1],"--project-j1979-legacy-live-journal")||
