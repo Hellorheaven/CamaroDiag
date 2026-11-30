@@ -20,6 +20,11 @@
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
+    <!-- The Release app verifies an installed Debug sibling before offering an update. -->
+    <queries>
+        <package android:name="com.camarodiag.gen5.debug" />
+    </queries>
+
     <!-- Hebrew resource folder uses Android legacy alias "iw"; Locale canonicalizes "he" to "iw". -->
     <application
         tools:ignore="UnusedTranslation"
