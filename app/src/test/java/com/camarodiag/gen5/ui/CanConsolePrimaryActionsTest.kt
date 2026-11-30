@@ -38,6 +38,14 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput"))
     }
 
+    @Test fun frameViewKeepsStopAndExportAccessible() {
+        val frames = source.substringAfter("can_capture_back_controls").substringBefore("items(visibleFrames")
+        assertTrue(frames.contains("onClick = onStop"))
+        assertTrue(frames.contains("onClick = onExport"))
+        assertTrue(frames.contains("enabled = canExportAvailable"))
+        assertTrue(frames.contains("can_capture_no_matching_frames"))
+    }
+
     @Test fun transmitGateAndPerFrameConsentRemain() {
         assertTrue(source.contains("CanConsoleCapabilityPolicy.canSubmit("))
         assertTrue(source.contains("EcuWriteConsentFlow.Step.WARNING"))
