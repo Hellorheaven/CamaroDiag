@@ -4273,6 +4273,8 @@ static int compare_live_compat_cli(int argc,char** argv){
                 return error("Historical live recording changed during comparison");
         }
         if(!atomic_create(output,proof.data(),proof.size()))return error("Comparison proof destination unavailable");
+        if(fwrite(proof.data(),1,proof.size(),stdout)!=proof.size()||fflush(stdout)!=0)
+            return error("Historical live comparison persisted but stdout failed");
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
