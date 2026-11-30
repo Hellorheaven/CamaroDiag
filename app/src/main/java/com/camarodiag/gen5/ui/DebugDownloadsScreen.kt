@@ -41,7 +41,7 @@ import com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy
  * ID-token claim "owner_functional_tests" has been verified by CamaroAuthGate.
  * GitHub Actions requires its OWN GitHub account session to download ZIP files.
  */
-private suspend fun currentDebugOwnerUid(): String? = suspendCancellableCoroutine { continuation ->
+internal suspend fun currentDebugOwnerUid(): String? = suspendCancellableCoroutine { continuation ->
     val auth = FirebaseAuth.getInstance()
     val user = auth.currentUser
     if (user == null || !user.isEmailVerified) {
