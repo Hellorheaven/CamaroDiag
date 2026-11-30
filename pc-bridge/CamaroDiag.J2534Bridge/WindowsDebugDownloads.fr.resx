@@ -50,4 +50,5 @@ Expiration : {2}</value></data>
   <data name="FirstInstallStart" xml:space="preserve"><value>Installer le premier firmware</value></data>
   <data name="FirstInstallDirectory" xml:space="preserve"><value>Choisir le dossier des composants téléchargés depuis GitHub</value></data>
   <data name="FirstInstallConfirm" xml:space="preserve"><value>Installer sur la carte vierge isolée du véhicule, en mode ROM USB-C ?</value></data>
+  <data name="FirstInstallSuccess" xml:space="preserve"><value>Mémoire flash vérifiée. Redémarrez le connecteur et vérifiez son fonctionnement.</value></data>
 </root>
