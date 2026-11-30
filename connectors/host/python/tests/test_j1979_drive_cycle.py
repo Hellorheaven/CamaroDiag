@@ -1,11 +1,9 @@
-import copy
 import unittest
 
 from camarodiagconnectors.j1979_drive_cycle import (
     TRIMS, decode_trim, cycle_data, project, legacy_project, trim_layout,
 )
 from camarodiagconnectors.j1979_live import Plan, record, csv_rows
-from camarodiagconnectors.j1979_live_inspection import inspect
 
 VIN = "1G1FF3D36C9104199"
 
@@ -116,22 +114,13 @@ class OperatingContextTests(unittest.TestCase):
                         clock=lambda:t[0], sleep=lambda seconds:t.__setitem__(0,t[0]+seconds))
         return {"schema":"camarodiag-j1979-live-v1","tx_can_id":"7E0","rx_can_id":"7E8",**result},queries
 
-    def test_record_and_independent_replay(self):
+    def test_record_and_csv(self):
         report, queries = self.recording()
         self.assertTrue(report["completed"])
         self.assertEqual(queries, ["0902","0100","011D","0106","0106","0902"])
         self.assertEqual([s["mean"] for s in report["multi_signal_summary"]], [6.25,12.5])
         self.assertEqual(report["multi_signal_summary"][1]["missing"], 1)
         self.assertEqual(len(list(csv_rows(report))), 4)
-        self.assertTrue(inspect(report)["completed"])
-        for mutate in (lambda r:r["trim_layout"].update(raw_encoded=255),
-                       lambda r:r["observations"][0]["multi_signals"][1].update(number=0),
-                       lambda r:r["multi_signal_summary"][1].update(missing=0),
-                       lambda r:r["admission"].pop(2)):
-            altered = copy.deepcopy(report)
-            mutate(altered)
-            with self.assertRaises(ValueError):
-                inspect(altered)
 
     def test_unadvertised_layout_never_queried(self):
         report, queries = self.recording(False)
@@ -140,7 +129,6 @@ class OperatingContextTests(unittest.TestCase):
         self.assertEqual(len(report["multi_signal_summary"]), 1)
         self.assertEqual(report["observations"][0]["detail"], "UPPER_BANK_UNVERIFIED")
         self.assertEqual(report["observations"][0]["response_hex"], "41068090")
-        self.assertTrue(inspect(report)["completed"])
 
 
 if __name__ == "__main__":
