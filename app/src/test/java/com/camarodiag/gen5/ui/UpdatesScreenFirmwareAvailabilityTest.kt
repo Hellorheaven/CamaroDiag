@@ -30,18 +30,26 @@ class UpdatesScreenFirmwareAvailabilityTest {
 
     }
 
-    @Test fun packageInspectionIsOwnerOnlyAndNeverStartsAFlash() {
-        val review = File("src/main/java/com/camarodiag/gen5/ui/FirmwarePackageInspectionCard.kt").readText()
-        assertTrue(navigation.contains("if (ownerTestsAllowed) item { FirmwarePackageInspectionCard(accountUid) }"))
-        assertTrue(review.contains("currentDebugOwnerUid()==owner"))
-        assertTrue(review.contains("generation==admittedGeneration"))
-        assertTrue(review.contains("job?.cancel()"))
-        assertTrue(review.contains("operation.ensureActive()"))
-        assertTrue(review.contains("CDFI1MAN"))
-        assertTrue(review.contains("CDU1-MAN"))
-        assertTrue(review.contains("firmware_package_not_authorized"))
-        assertFalse(review.contains(".install("))
-        assertFalse(review.contains("UsbManager"))
+    @Test fun firstInstallUsesExistingOwnerRoleAndUpdateDoesNotRequireIt() {
+        val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
+        val vm = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val card = rom.substringAfter("internal fun FirmwareUsbUpdateCard")
+        assertTrue(navigation.contains("item {\n                        FirmwareUsbUpdateCard("))
+        assertTrue(card.contains("if(ownerTestsAllowed)"))
+        assertTrue(card.contains("viewModel.firstInstallConnectorFirmware("))
+        assertTrue(card.contains("viewModel.updateConnectorFirmware("))
+        assertTrue(card.contains("OpenDocumentTree()"))
+        assertFalse(navigation.contains("FirmwarePackageInspectionCard(accountUid)"))
+        val first = vm.substringAfter("internal suspend fun firstInstallConnectorFirmware(")
+            .substringBefore("internal suspend fun updateConnectorFirmware(")
+        assertTrue(first.contains("checkFirmwareOwnerEligibility(uid)"))
+        assertTrue(first.contains("AndroidFirmwareIntegrityUsb.firstInstall("))
+        val update = vm.substringAfter("internal suspend fun updateConnectorFirmware(")
+            .substringBefore("fun discoverCamaroDiagConnector(")
+        assertTrue(update.contains("Esp32FirmwareIntegrity.checksum("))
+        assertTrue(update.contains("AndroidFirmwareIntegrityUsb.update("))
+        assertFalse(update.contains("checkFirmwareOwnerEligibility"))
+        assertFalse(update.contains("FirmwareTrustStore"))
     }
 
     @Test fun benchArtifactActionsRequireFreshOwnerAuthorization() {
@@ -54,12 +62,11 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertTrue(firmware.contains("benchJob?.cancel()"))
     }
 
-    @Test fun firmwareFlashRemainsDisabledUntilDeviceProtocolSupportsIt() {
+    @Test fun oldDiscoveryCardDoesNotShowContradictoryDisabledFlashAction() {
         val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
-            .substringBefore("@Composable\nfun AboutUpdateCard()")
-        assertTrue(firmware.contains("enabled = false"))
-        assertTrue(firmware.contains("firmware_update_unavailable"))
+            .substringBefore("fun AboutUpdateCard(")
+        assertFalse(firmware.contains("firmware_update_unavailable"))
         assertTrue(firmware.contains("isConnectorUsbLabel"))
-        assertFalse(firmware.contains("onFlash"))
+        assertTrue(navigation.contains("FirmwareUsbUpdateCard("))
     }
 }
