@@ -32,13 +32,18 @@ internal data class DebugBuildArtifact(
 internal data class DebugBuildListing(
     val android: DebugBuildArtifact? = null,
     val windows: DebugBuildArtifact? = null,
-    val scanned: Int = 0
+    val scanned: Int = 0,
+    val androidHistory: List<DebugBuildArtifact> = emptyList(),
+    val scanComplete: Boolean = true
 )
 
 internal object DebugBuildCatalog {
     private const val REPO_API = "https://api.github.com/repos/Hellorheaven/CamaroDiag"
     private const val API = "$REPO_API/actions/artifacts"
     private const val MAX_METADATA_BYTES = 4 * 1024 * 1024L
+    internal const val MAX_PAGES = 10
+    internal const val PAGE_SIZE = 100
+    private const val MAX_DISPLAYED_BUILDS = 30
 
     private fun readMetadata(connection: HttpURLConnection): String {
         check(connection.contentLengthLong <= MAX_METADATA_BYTES) { "GitHub metadata exceeds limit" }
@@ -91,7 +96,15 @@ internal object DebugBuildCatalog {
         platform: DebugBuildPlatform,
         pr: DebugBuildPullRequest,
         now: Instant = Instant.now()
-    ): DebugBuildArtifact? {
+    ): DebugBuildArtifact? = compatibleHistory(candidates, platform, pr, now).firstOrNull()
+
+    /** Sort by actual UTC instant, de-duplicate artifact IDs, and keep a bounded history. */
+    fun compatibleHistory(
+        candidates: List<DebugBuildArtifact>,
+        platform: DebugBuildPlatform,
+        pr: DebugBuildPullRequest,
+        now: Instant = Instant.now()
+    ): List<DebugBuildArtifact> {
         val prefix = when (platform) {
             DebugBuildPlatform.ANDROID -> "CamaroDiag-debug"
             DebugBuildPlatform.WINDOWS -> "CamaroDiag-J2534-Bridge-debug"
@@ -106,8 +119,12 @@ internal object DebugBuildCatalog {
             val expires = runCatching { Instant.parse(item.expiresAt) }.getOrNull() ?: return@mapNotNull null
             if (created.isAfter(now) || !expires.isAfter(now) || !expires.isAfter(created)) return@mapNotNull null
             item to created
-        }.maxWithOrNull(compareBy<Pair<DebugBuildArtifact, Instant>> { it.second }
-            .thenBy { it.first.id })?.first
+        }.sortedWith(compareByDescending<Pair<DebugBuildArtifact, Instant>> { it.second }
+            .thenByDescending { it.first.id })
+            .map { it.first }
+            .distinctBy { it.id }
+            .take(MAX_DISPLAYED_BUILDS)
+            .toList()
     }
 
     suspend fun fetchLatest(platform: DebugBuildPlatform): DebugBuildListing = withContext(Dispatchers.IO) {
@@ -115,8 +132,9 @@ internal object DebugBuildCatalog {
         val artifacts = mutableListOf<DebugBuildArtifact>()
         // Do not assume the most recent CI commit has a downloadable artifact:
         // some workflow runs intentionally skip builds (or have failed).
-        for (page in 1..4) {
-            val connection = URL(API + "?per_page=100&page=" + page)
+        var scanComplete = false
+        for (page in 1..MAX_PAGES) {
+            val connection = URL(API + "?per_page=" + PAGE_SIZE + "&page=" + page)
                 .openConnection() as HttpURLConnection
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 12_000
@@ -128,7 +146,9 @@ internal object DebugBuildCatalog {
                     "GitHub Actions HTTP " + connection.responseCode
                 }
                 val response = JSONObject(readMetadata(connection))
-                val entries = response.optJSONArray("artifacts") ?: break
+                val entries = response.optJSONArray("artifacts")
+                    ?: error("GitHub artifact catalogue is malformed")
+                check(entries.length() <= PAGE_SIZE) { "GitHub artifact page exceeds limit" }
                 for (index in 0 until entries.length()) {
                     val item = entries.optJSONObject(index) ?: continue
                     val run = item.optJSONObject("workflow_run") ?: continue
@@ -144,17 +164,23 @@ internal object DebugBuildCatalog {
                         sizeBytes = item.optLong("size_in_bytes")
                     )
                 }
-                if (entries.length() < 100) break
+                if (entries.length() < PAGE_SIZE) {
+                    scanComplete = true
+                    break
+                }
                 // Scan the bounded page range before choosing; do not assume
                 // API page order or timestamp text order determines freshness.
             } finally {
                 connection.disconnect()
             }
         }
+        val history = compatibleHistory(artifacts, platform, pr)
         DebugBuildListing(
-            android = if (platform == DebugBuildPlatform.ANDROID) choose(artifacts, platform, pr) else null,
-            windows = if (platform == DebugBuildPlatform.WINDOWS) choose(artifacts, platform, pr) else null,
-            scanned = artifacts.size
+            android = if (platform == DebugBuildPlatform.ANDROID) history.firstOrNull() else null,
+            windows = if (platform == DebugBuildPlatform.WINDOWS) history.firstOrNull() else null,
+            scanned = artifacts.size,
+            androidHistory = if (platform == DebugBuildPlatform.ANDROID) history else emptyList(),
+            scanComplete = scanComplete
         )
     }
 }
