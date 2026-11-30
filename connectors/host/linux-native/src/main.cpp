@@ -1206,6 +1206,10 @@ static int verify_historical_cf1_cli(int argc,char** argv){
             !load_regular(report,max_report,&stored_again)||!same_input(&stored,&stored_again))
             return error("CF/1 input changed during historical verification");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Historical CF/1 proof destination unavailable");
+        // Preserve the historical offline CLI contract: emit the same JSON
+        // only after the exclusive evidence file has been published.
+        if(fwrite(proof.data(),1,proof.size(),stdout)!=proof.size()||fflush(stdout)!=0)
+            return error("Historical CF/1 proof persisted but stdout failed");
         return checked.verified?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
