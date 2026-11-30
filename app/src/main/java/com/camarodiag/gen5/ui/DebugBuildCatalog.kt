@@ -22,8 +22,12 @@ internal data class DebugBuildArtifact(
     val createdAt: String,
     val expiresAt: String,
     val expired: Boolean,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val digest: String? = null
 ) {
+    val archiveSha256: String? get() = digest?.takeIf {
+        it.matches(Regex("sha256:[0-9a-f]{64}"))
+    }?.removePrefix("sha256:")
     fun downloadPage(): String =
         "https://github.com/Hellorheaven/CamaroDiag/actions/runs/" +
             runId + "/artifacts/" + id
@@ -161,7 +165,8 @@ internal object DebugBuildCatalog {
                         createdAt = item.optString("created_at"),
                         expiresAt = item.optString("expires_at"),
                         expired = item.optBoolean("expired", true),
-                        sizeBytes = item.optLong("size_in_bytes")
+                        sizeBytes = item.optLong("size_in_bytes"),
+                        digest = item.optString("digest").takeIf { it.isNotBlank() }
                     )
                 }
                 if (entries.length() < PAGE_SIZE) {
