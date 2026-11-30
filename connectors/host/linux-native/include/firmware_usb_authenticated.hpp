@@ -152,4 +152,50 @@ public:
         closed_=true;auth::clear(key_);session_.reset();
     }
 };
+
+ // Owns native USB and the immutable publisher trust for a single update.
+class UpdateOperation final {
+    using PublicKey=std::unique_ptr<EVP_PKEY,decltype(&EVP_PKEY_free)>;
+    static PublicKey trusted_key(EVP_PKEY& publisher,const fw::Digest& pin){
+        const int length=i2d_PUBKEY(&publisher,nullptr);
+        require(length>0&&length<=8192&&EVP_PKEY_base_id(&publisher)==EVP_PKEY_RSA&&
+            EVP_PKEY_bits(&publisher)>=2048&&EVP_PKEY_bits(&publisher)<=4096,"Invalid publisher key");
+        std::vector<std::uint8_t> der(static_cast<std::size_t>(length));
+        auto* p=der.data();
+        require(i2d_PUBKEY(&publisher,&p)==length,"Publisher encoding failed");
+        fw::Digest digest{};unsigned n{};
+        require(EVP_Digest(der.data(),der.size(),digest.data(),&n,EVP_sha256(),nullptr)==1&&
+            n==digest.size()&&fw::equal(pin,digest),"Untrusted publisher key");
+        const unsigned char* input=der.data();
+        PublicKey key(d2i_PUBKEY(nullptr,&input,length),&EVP_PKEY_free);
+        require(key&&input==der.data()+der.size(),"Invalid publisher encoding");
+        return key;
+    }
+    static std::function<bool()> checked_admission(std::function<bool()> current){
+        require(current&&current(),"Firmware admission unavailable");return current;
+    }
+    PublicKey publisher_;
+    fw::Digest pin_;
+    std::function<bool()> admitted_;
+    AuthenticatedSerial usb_;
+    fw::host::UpdateTransaction transaction_;
+public:
+    UpdateOperation(const std::string& path,const auth::Key& credential,const fw::Board& board,
+        EVP_PKEY& publisher,const fw::Digest& pin,std::function<bool()> admitted,
+        std::function<std::string(unsigned)> reconnect):
+        publisher_(trusted_key(publisher,pin)),pin_(pin),admitted_(checked_admission(std::move(admitted))),
+        usb_(path,credential,board,admitted_,std::move(reconnect)),transaction_(usb_,admitted_){}
+    UpdateOperation(const UpdateOperation&)=delete;
+    UpdateOperation& operator=(const UpdateOperation&)=delete;
+    fw::host::UpdateTransaction::Challenge challenge(){return transaction_.challenge();}
+    fw::Identity install(std::istream& stream,const std::function<bool()>& transfer,
+        const std::function<bool()>& activate,const std::function<void(std::uint32_t,std::uint32_t)>& progress={}){
+        try{
+            const auto package=fw::host::UpdatePackage::read(stream);
+            return transaction_.install(package,*publisher_,pin_,transfer,activate,progress);
+        }catch(...){close();throw;}
+    }
+    void cancel()noexcept{transaction_.cancel();}
+    void close()noexcept{transaction_.close();}
+};
 }
