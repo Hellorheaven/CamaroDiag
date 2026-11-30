@@ -102,6 +102,9 @@ class Recipe {
             }
             for(unsigned bit=0;bit<31;++bit)if(page[2+bit/8]&(0x80u>>(bit%8)))r_.advertised.insert(base+bit+1);
             if(!(page.back()&1)){r_.inventory_complete=true;break;}
+            if(r_.plan.selected_inventory_only&&cd::j1979::selected_inventory_ready(
+                r_.plan.pids,r_.plan.raw_only,base,[&](unsigned pid){return r_.advertised.contains(pid);}))
+                return;
         }
         if(!r_.inventory_complete){stop("INVENTORY_INCOMPLETE");return;}
         for(auto pid:r_.plan.pids)if(!r_.advertised.contains(pid)){stop("SELECTED_PID_NOT_VERIFIED");return;}
