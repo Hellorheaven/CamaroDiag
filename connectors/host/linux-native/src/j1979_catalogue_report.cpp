@@ -199,6 +199,36 @@ std::string historical_projection_report(const Catalogue& c,const Projection& p,
     return json::serialize(json::Value{std::move(root)},max_projection-1)+"\n";
 }
 
+std::string historical_binary_projection_report(const Catalogue& c,const Projection& p){
+    if(!p.historical_v1||p.application_report_only||p.transport!=Transport::can||
+        !p.transport_recording_kind.empty()||!p.reconstructed_capture_sha256.empty())
+        throw std::invalid_argument("Original archived CL/1 or CF/1 projection required");
+    auto root=json::parse(render_report(c,p),max_projection).object();
+    const auto text=[](std::string_view s){return json::Value{std::string(s)};};
+    if(p.mode==Mode::live){
+        root["schema"]=text("camarodiag-j1979-native-catalogue-projection-v1");
+        auto channel=root.at("channel").object();
+        channel.erase("extended");root["channel"]=json::Value{std::move(channel)};
+    }else{
+        root["schema"]=text("camarodiag-j1979-native-freeze-catalogue-projection-v1");
+        json::Value::Array frames,unvisited;
+        for(const auto& f:p.coverage){
+            const auto number=json::Value{json::Integer{std::to_string(f.frame)}};
+            if(f.state=="UNVISITED"){unvisited.push_back(number);continue;}
+            frames.emplace_back(json::Value::Object{
+                {"frame",number},{"source_status",text(f.state)},
+                {"trigger_dtc",f.trigger_dtc?text(*f.trigger_dtc):json::Value{}},
+                {"final_trigger_dtc",f.final_trigger_dtc?text(*f.final_trigger_dtc):json::Value{}},
+                {"trigger_stable",json::Value{f.trigger_stable&&f.trigger_dtc&&f.trigger_dtc==f.final_trigger_dtc}},
+                {"inventory_complete",json::Value{f.inventory_complete}}
+            });
+        }
+        root["frames"]=json::Value{std::move(frames)};
+        root["unvisited_frames"]=json::Value{std::move(unvisited)};
+    }
+    return json::serialize(json::Value{std::move(root)},max_projection-1)+"\n";
+}
+
 namespace {
 // Some spreadsheet importers trim Unicode spaces before classifying a cell.
 bool formula_label(std::string_view value){
