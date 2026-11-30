@@ -90,3 +90,7 @@ Format binaire borné : 252 octets canoniques CDFI1MAN, longueur de signature u1
 ### Registre local de consommation des permis
 
 Les trois hôtes disposent d'un registre local de nonce avec création exclusive, écriture synchronisée et relecture. Un échec conserve la réservation, sans écrasement ni suppression automatique. Android et Linux imposent aussi la synchronisation du répertoire ; Windows utilise une écriture write-through et Flush(true). Le répertoire doit être privé, hors sauvegarde/synchronisation ; une autorité durable inter-hôtes, le provisionnement et la qualification après perte de courant ne sont pas remplacés par ce registre. Aucune donnée Firebase supplémentaire.
+
+### Poste éditeur hors ligne
+
+L'utilitaire C++20 `sign_esp32_bootstrap` produit le conteneur CDFI à partir des quatre composants du build, d'une clé RSA privée déjà détenue par l'éditeur (fichier local privé, non fourni), de l'identité et du défi de la carte qualifiée. Il contrôle la disposition, signe et vérifie les octets, puis réserve un fichier neuf avec relecture ; aucun écrasement, appel réseau ou flash. La fenêtre est de 300 secondes. L'opérateur doit vérifier indépendamment le rôle propriétaire et l'identité du matériel avant de signer. La clé de production, la station qualifiée et le parcours d'autorisation restent à provisionner ; aucun secret ou service Firebase n'est ajouté. L'outil n'est pas inclus dans les ponts distribués.

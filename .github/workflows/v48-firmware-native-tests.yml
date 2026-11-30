@@ -27,6 +27,12 @@ jobs:
           /tmp/cd-first-install-rom
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-firmware-usb
           /tmp/cd-firmware-usb
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tools/sign_esp32_bootstrap.cpp connectors/host/linux-native/src/native_evidence_io.cpp -lcrypto -o /tmp/cd-sign-bootstrap
+          set +e
+          /tmp/cd-sign-bootstrap
+          result=$?
+          set -e
+          test "$result" = 2
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
