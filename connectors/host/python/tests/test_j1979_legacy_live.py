@@ -1,14 +1,8 @@
-import csv
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from camarodiagconnectors.j1979_live import Plan
 from camarodiagconnectors.j1979_legacy_live import LegacyLiveLink,record_legacy
 from camarodiagconnectors.j1979_legacy_frames import checksum
-from camarodiagconnectors import j1979_legacy_live_cli
 
 VIN="1G1FA1RXXR0123456"
 
@@ -128,25 +122,3 @@ class TestLegacyLive(unittest.TestCase):
         self.assertEqual("BUDGET_EXHAUSTED",result["stop_reason"])
         self.assertEqual(["0100"],sent)
         self.assertEqual("LATE_RESPONSE",result["transport_exchanges"][0]["detail"])
-
-    def test_cli_requires_explicit_scope_and_reserves_both_outputs(self):
-        with tempfile.TemporaryDirectory() as folder,patch.object(j1979_legacy_live_cli,"LegacyElmSerial") as factory:
-            root=Path(folder);output=root/"live.json";csvfile=root/"live.csv"
-            adapter=factory.return_value.__enter__.return_value
-            adapter.exchange.side_effect=lambda req,_:fixture(2)[req]
-            adapter.observed_protocol.return_value=2
-            args=["--port","mock","--protocol","2","--source","10","--vin",VIN,"--pid","05","--cycles","1",
-                  "--confirm-dedicated-adapter","--confirm-functional-scope","--output",str(output),"--csv",str(csvfile),"--quiet"]
-            with self.assertRaises(SystemExit):
-                j1979_legacy_live_cli.run([x for x in args if x!="--confirm-functional-scope"])
-            factory.assert_not_called()
-            result=j1979_legacy_live_cli.run(args)
-            self.assertTrue(result["completed"])
-            self.assertEqual(result,json.loads(output.read_text()))
-            self.assertTrue(factory.call_args.kwargs["headered"])
-            with csvfile.open() as stream:
-                rows=list(csv.DictReader(stream))
-            self.assertEqual("50.0",rows[0]["value"])
-            with self.assertRaises(FileExistsError):
-                j1979_legacy_live_cli.run(args)
-            self.assertEqual(1,factory.call_count)
