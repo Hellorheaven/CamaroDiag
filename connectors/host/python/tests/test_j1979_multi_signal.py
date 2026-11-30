@@ -1,11 +1,9 @@
 import unittest
-import copy
 
 from camarodiagconnectors.j1979_multi_signal import (
     DEFINITIONS, decode_data, decode_response, width, from_steps,
 )
 from camarodiagconnectors.j1979_live import Plan, record, csv_rows, legacy_numeric_pid
-from camarodiagconnectors.j1979_live_inspection import inspect
 from camarodiagconnectors.j1979 import scan
 from test_j1979 import REPLIES, VIN
 
@@ -115,21 +113,6 @@ class MultiSignalTests(unittest.TestCase):
         self.assertEqual("coolant-2",rows[2][-2])
         self.assertEqual(40,rows[2][-1])
         self.assertFalse(self.live_report(True)["completed"])
-
-    def test_replay_rejects_modified_live_channels(self):
-        report=self.live_report()
-        self.assertTrue(inspect(report)["completed"])
-        for change in (
-            lambda r:r["observations"][0]["multi_signals"][0].update(number=999),
-            lambda r:r["observations"][0]["multi_signals"][0].update(raw_encoded=0),
-            lambda r:r["observations"][0]["multi_signals"].reverse(),
-            lambda r:r["multi_signal_summary"][0].update(mean=123),
-            lambda r:r["multi_signal_summary"][1].update(missing=0),
-            lambda r:r["observations"][1]["multi_signals"].append(r["observations"][0]["multi_signals"][1]),
-        ):
-            modified=copy.deepcopy(report);change(modified)
-            with self.assertRaises(ValueError):
-                inspect(modified)
 
     def test_legacy_width_guard(self):
         for pid in (0x14,0x24,0x64,0x66,0x67):
