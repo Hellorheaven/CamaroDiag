@@ -98,3 +98,7 @@ L'utilitaire C++20 `sign_esp32_bootstrap` produit le conteneur CDFI à partir de
 ### Authentification mutuelle CDA/1 du connecteur installé
 
 Le protocole firmware-only CDA1 utilise une clé HMAC-SHA256 par périphérique provisionnée séparément, deux nonces aléatoires, une identité authentifiée (carte/version/digest/capacité/récupération), des preuves directionnelles et une clé de session dérivée. Les enveloppes CDU sont authentifiées par HMAC et séquences strictement croissantes dans chaque direction. Une erreur détruit la session. Aucun identifiant USB ou compte Firebase seul ne peut établir la confiance ; la clé éditeur de signature reste distincte. Le backend ESP32 mbedTLS est disponible, mais la boucle physique et le provisionnement de clés ne sont pas encore raccordés. Les tests OpenSSL emploient uniquement des clés fictives.
+
+### Composition embarquée CDA + CDU + signature + flash
+
+SecureUsbUpdateSession raccorde le handshake mutuel, les enveloppes HMAC, le vérificateur du manifeste lié au nonce, le registre local, le moteur de transfert et le support mémoire. Aucun Session d'écriture avant preuve mutuelle. La composition ESP32 Esp32SecureUpdate utilise mbedTLS, NVS et Esp32OtaMedium ; elle exige une interface PhysicalUpdateUsb effectivement exclusive et isolée, une identité mesurée et des clés provisionnées. La boucle découverte n'est pas modifiée et ne bascule pas en mode update sans la qualification du matériel. L'ACK d'activation ne redémarre jamais automatiquement. Test intégration complet simulé, sans ECU.
