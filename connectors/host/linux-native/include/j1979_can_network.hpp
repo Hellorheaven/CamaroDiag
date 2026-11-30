@@ -64,6 +64,8 @@ struct Scan{
     bool completed{};
 };
 using PhysicalScan=std::function<EcuReport(Pair,unsigned)>;
+// An empty VIN selects raw, read-only VIN discovery on each selected ECU.
+// It does not authorize identity-verified engineering projections.
 // An optional start on the same monotonic clock includes earlier
 // functional discovery and durable preparation in the campaign budget.
 // With no start, the budget covers only this selected physical phase.

@@ -137,6 +137,18 @@ void multi_ecu(){
     assert(clock_regression.ecus[0].status=="NOT_TESTED"&&!clock_regression.ecus[0].json.empty());
     assert(clock_regression.ecus[1].error=="CLOCK_INVALID"&&clock_regression.ecus[1].json.empty());
 
+    // The native network API preserves the historical optional-VIN
+    // read-only path, with a null declaration rather than a fabricated VIN.
+    opened=0;tick=1000;
+    const auto raw_network=scan_selected(d,ids,{},10000,clock,current,scan);
+    assert(raw_network.completed&&opened==2&&raw_network.vin.empty());
+    assert(report(raw_network).find("\"declared_vin\":null")!=std::string::npos);
+    opened=0;
+    bool invalid_vin=false;
+    try{(void)scan_selected(d,ids,"INVALID",10000,clock,current,scan);}
+    catch(const std::invalid_argument&){invalid_vin=true;}
+    assert(invalid_vin&&opened==0);
+
     // The caller can carry its earlier discovery and persistence time
     // into the same clock budget, rather than renew it for physical reads.
     opened=0;tick=1500;

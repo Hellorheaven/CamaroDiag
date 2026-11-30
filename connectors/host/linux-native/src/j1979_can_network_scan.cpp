@@ -12,9 +12,10 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
                    unsigned budget,std::function<std::uint64_t()> clock,std::function<bool()> current,
                    PhysicalScan physical,std::optional<std::uint64_t> campaign_start){
     const std::string expected(vin);
-    if(expected.size()!=17||!j1979_can_valid_vin(expected.c_str())||budget<1||budget>600000||
+    if((!expected.empty()&&(expected.size()!=17||!j1979_can_valid_vin(expected.c_str())))||
+        budget<1||budget>600000||
         !clock||!current||!physical||ids.empty()||ids.size()>max_targets)
-        throw std::invalid_argument("Explicit VIN, selected CAN responders and bounded budget required");
+        throw std::invalid_argument("Valid declared VIN or raw discovery, selected CAN responders and bounded budget required");
     Scan result{};result.discovery=checked_discovery(discovery);result.vin=expected;result.selected.assign(ids.begin(),ids.end());
     std::set<std::uint32_t> unique;
     for(auto id:ids){
@@ -75,7 +76,7 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
 }
 EcuReport scan_socket(Pair pair,unsigned budget,const char* interface,const char* vin,const volatile sig_atomic_t* cancel){
     EcuReport row{};row.pair=pair;
-    if(!j1979_can_physical_pair(pair.tx,pair.rx)||!vin||!j1979_can_valid_vin(vin)||!budget||budget>600000)
+    if(!j1979_can_physical_pair(pair.tx,pair.rx)||(vin&&!j1979_can_valid_vin(vin))||!budget||budget>600000)
         throw std::invalid_argument("Invalid physical scan scope");
     struct Link{
         j1979_isotp_link value{};
@@ -101,7 +102,12 @@ EcuReport scan_socket(Pair pair,unsigned budget,const char* interface,const char
     std::unique_ptr<char,decltype(&std::free)> owned(buffer,&std::free);
     if(!serialized||!closed||!buffer||!size||size>32*1024*1024)throw std::runtime_error("REPORT_SERIALIZATION_FAILED");
     row.json.assign(buffer,size);
-    if(r.completed&&r.vin_valid&&r.final_vin_valid&&std::string_view(r.observed_vin)==vin&&std::string_view(r.final_vin)==vin)
+    // Completion without a declared VIN is only a raw scan result.
+    // The scanner still requires a valid initial identity and stable
+    // final identity for the same selected physical channel.
+    if(r.completed&&r.vin_valid&&r.final_vin_valid&&
+        std::string_view(r.observed_vin)==std::string_view(r.final_vin)&&
+        (!vin||std::string_view(r.observed_vin)==vin))
         row.status="PASSED";
     else row.error=r.stop_reason[0]?r.stop_reason:"IDENTITY_OR_SCAN_UNVERIFIED";
     return row;
