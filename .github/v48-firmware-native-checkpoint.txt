@@ -1,1 +1,1 @@
-V48: targeted firmware regression — authenticated update cancellation, independent publisher pin at first-install entry, denial before ROM I/O, native package import.
+V48: targeted native USB firmware tests — cancellation, publisher pin, strict package inspection, USB deadlines, isolation and terminal activation ACK handoff.
