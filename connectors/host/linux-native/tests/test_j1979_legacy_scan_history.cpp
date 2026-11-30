@@ -188,6 +188,27 @@ int main(int argc,char** argv){
         if(!driver)assert(inspected.other_sources==std::set<unsigned>{0x11});
         const auto proof=cd::json::parse_report(historical_scan_report(inspected));
         assert(proof.at("link_checksum_verified").boolean()!=driver&&!proof.at("physical_vehicle_verified").boolean());
+        const auto archived=cd::json::parse_report(archived_scan_report(inspected,std::string(64,'a')));
+        assert(archived.at("schema").string()=="camarodiag-j1979-legacy-inspection-v1");
+        assert(archived.at("verified").boolean()&&archived.at("vin_match").string()=="MATCH");
+        assert(archived.at("link_checksum_verified").boolean()!=driver);
+        assert(!archived.at("physically_addressed").boolean()&&!archived.find("derived"));
+        assert(archived.at("source_sha256").string()==std::string(64,'a'));
+        assert(archived.at("other_response_sources").array().size()==(driver?0:1));
+        assert(archived.at("inventory").array()[1].at("mode").unsigned_integer()==9);
+        assert(archived.at("steps").array()[0].at("response_hex").string()=="410088100000");
+        assert(archived.at("dtc_modes").array()[2].at("codes").null());
+        assert(archived.at("steps").array()[3].at("response_hex").null());
+        auto claims=cd::json::parse_report(raw).object();
+        auto body=driver?claims.at("result").object():claims;
+        body["contextual_measurements"]=archived.at("contextual_measurements");
+        body["operating_context"]=archived.at("operating_context");
+        if(driver)claims["result"]=cd::json::Value{body};else claims=body;
+        const auto context_checked=inspect_historical_scan(cd::json::Value{claims});
+        assert(context_checked.checked_summary_fields.size()==9);
+        body["contextual_measurements"]=cd::json::Value{cd::json::Value::Object{}};
+        if(driver)claims["result"]=cd::json::Value{body};else claims=body;
+        rejects(cd::json::serialize(cd::json::Value{claims}));
         const auto& derived=proof.at("derived");
         assert(derived.at("identification").array().at(0).at("values").array().at(0).string()==vin);
         assert(derived.at("dtc_modes").array().at(0).at("codes").array().at(0).string()=="P0123");
@@ -217,6 +238,33 @@ int main(int argc,char** argv){
     const auto mismatch=fixture(Protocol::vpw,false,true);
     const auto partial=inspect_historical_scan(cd::json::parse_report(mismatch));
     assert(!partial.completed&&partial.stop=="VIN_MISMATCH"&&partial.steps.size()==4);
+    const auto negative=cd::json::parse_report(archived_scan_report(partial,std::string(64,'b')));
+    assert(negative.at("vin_match").string()=="MISMATCH"&&!negative.at("completed").boolean());
+    assert(negative.at("measurements").array().empty());
+    assert(!negative.at("physical_vehicle_verified").boolean());
+    auto android=cd::json::parse_report(fixture(Protocol::vpw)).object();
+    android["schema"]=cd::json::Value{std::string("camarodiag-functional-j1979-legacy-source-v1")};
+    android["rawProtocolResponse"]=cd::json::Value{std::string("atdpn\r2\r>")};android.erase("raw_protocol_response");
+    auto steps=android.at("steps").array();
+    for(auto& step:steps){
+        auto fields=step.object();fields["acceptedRecords"]=fields.at("records_hex");fields.erase("records_hex");
+        step=cd::json::Value{std::move(fields)};
+    }
+    android["steps"]=cd::json::Value{std::move(steps)};
+    cd::json::Value::Object wrapper{
+        {"schema",android.at("schema")},{"selectedVin",cd::json::Value{std::string(vin)}},
+        {"legacyRead",cd::json::Value{android}}};
+    assert(inspect_historical_scan(cd::json::Value{wrapper}).completed);
+    wrapper["legacy_read"]=wrapper.at("legacyRead");
+    rejects(cd::json::serialize(cd::json::Value{wrapper}));
+    wrapper.erase("legacy_read");wrapper["selectedVin"]=cd::json::Value{std::string("1FA6P8TH0L5100000")};
+    rejects(cd::json::serialize(cd::json::Value{wrapper}));
+    android["rawProtocolResponse"]=cd::json::Value{std::string("3>")};
+    rejects(cd::json::serialize(cd::json::Value{android}));
+    rejects(change(fixture(Protocol::vpw),"\"selected_response_source\":\"10\"","\"selected_response_source\":null"));
+    rejects(change(fixture(Protocol::vpw),"\"completed\":true","\"completed\":true,\"physical_vehicle_verified\":true"));
+    rejects(change(fixture(Protocol::vpw),"\"request_hex\":\"010C\"","\"request_hex\":\"010c\""));
+    rejects(change(fixture(Protocol::vpw),"\"stop_reason\":null","\"stop_reason\":\"\""));
     rejects(mismatch,std::string(vin));
     rejects(change(mismatch,"\"stop_reason\":\"VIN_MISMATCH\"","\"stop_reason\":null"));
 }
