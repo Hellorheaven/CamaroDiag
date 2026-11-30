@@ -1,5 +1,9 @@
 # V48 — Preflight firmware sur Android (PR #117)
 
+## Décision propriétaire du 30/11/2026 — recette matérielle reportée
+
+La publication V48 ne dépend plus de la réalisation d'un flash sur une carte physique. Le propriétaire effectuera cette recette ultérieurement. Les chemins logiciels des trois hôtes et les contrôles de sécurité restent à développer et à tester. Un résultat simulé ne prouve pas une écriture réelle ; une installation sans clés, identité ou admission requises doit rester refusée. Les sections historiques ci-dessous décrivent les étapes de développement et ne réintroduisent pas une obligation de test matériel avant publication.
+
 Ce lot est une **préparation de téléchargement de banc** et non un système OTA opérationnel.
 La préversion publique du connecteur 0.1.0 ne dispose que de PING/CAPS/STATUS, sans transport de mise à jour et sans identité cryptographique de carte.
 
