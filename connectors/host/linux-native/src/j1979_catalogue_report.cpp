@@ -84,7 +84,7 @@ void validate_report_scope(const Projection& p){
         throw std::invalid_argument("Invalid application-only report provenance");
 }
 }
-std::string report(const Catalogue& c,const Projection& p){
+static std::string render_report(const Catalogue& c,const Projection& p){
     validate_report_scope(p);
     if(c.mode!=p.mode||!valid_digest(p.catalogue_sha256)||!valid_digest(p.source_sha256)||
         (!p.reconstructed_capture_sha256.empty()&&(!valid_digest(p.reconstructed_capture_sha256)||
@@ -170,6 +170,35 @@ std::string report(const Catalogue& c,const Projection& p){
     o<<"}\n";return bounded(o);
 }
 
+std::string report(const Catalogue& c,const Projection& p){
+    if(p.historical_v1)throw std::invalid_argument("Archived v1 projection requires historical formatter");
+    return render_report(c,p);
+}
+std::string historical_projection_report(const Catalogue& c,const Projection& p,bool local){
+    if(!p.historical_v1||p.mode!=Mode::live||!historical_report(p)||!p.application_report_only||
+        (local&&p.rows.empty()))
+        throw std::invalid_argument("Original archived application projection required");
+    // All row, signal and exact rational formatting is shared with native
+    // output. Only historical envelope fields differ.
+    auto root=json::parse(render_report(c,p),max_projection).object();
+    const auto text=[](std::string_view s){return json::Value{std::string(s)};};
+    root["schema"]=text(local?"camarodiag-j1979-catalogue-local-projection-v1":
+        "camarodiag-j1979-catalogue-projection-v1");
+    root["source_replay_verified"]=json::Value{!local};
+    for(auto key:{"native_capture_replayed","transport_frames_replayed","source_recording_kind",
+        "raw_report_sha256","transport_recipe_replayed","elm_profile","historical_transport_transcript_replayed"})
+        root.erase(key);
+    if(!local){
+        root.erase("source_application_replay_verified");root.erase("final_identity_verified");
+    }
+    auto channel=root.at("channel").object();
+    channel.erase("extended");
+    if(!local&&p.transport==Transport::legacy)
+        channel["link_checksum_verified"]=json::Value{p.legacy_link_checksum_verified};
+    root["channel"]=json::Value{std::move(channel)};
+    return json::serialize(json::Value{std::move(root)},max_projection-1)+"\n";
+}
+
 namespace {
 // Some spreadsheet importers trim Unicode spaces before classifying a cell.
 bool formula_label(std::string_view value){
@@ -211,6 +240,7 @@ std::string bytes_hex(Bytes b){
 }
 std::string projection_csv(const Catalogue& c,const Projection& p){
     validate_report_scope(p);
+    if(p.historical_v1)throw std::invalid_argument("Archived v1 projection is not native CSV evidence");
     if(c.mode!=p.mode||!valid_digest(p.catalogue_sha256)||!valid_digest(p.source_sha256)||
         !valid_digest(c.reference_sha256)||p.vin.size()!=17||
         !std::all_of(p.vin.begin(),p.vin.end(),[](char c){
