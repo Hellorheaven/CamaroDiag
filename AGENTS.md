@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Interopérabilité ouverte du connecteur — décision propriétaire du 30/11/2026 (prioritaire)
+
+- CamaroDiagConnectors est une interface de diagnostic ouverte à tous les hôtes compatibles et logiciels tiers (Car Scanner, Torque, GDS2, autres applications). Ne jamais imposer un compte CamaroDiag/Firebase, une licence CamaroDiag, une liste d'hôtes ou une clé HMAC propriétaire pour accéder aux interfaces et protocoles de diagnostic standard. Respecter les spécifications des interfaces réellement supportées (ELM/OBD, J2534, D-PDU, etc.) ; ne pas annoncer une compatibilité non implémentée ou non testée.
+- Séparer strictement le plan de diagnostic standard du plan de maintenance du firmware. La signature éditeur garantit l'authenticité du firmware officiel ; une éventuelle authentification de maintenance ne doit jamais conditionner l'utilisation ordinaire du connecteur. Conserver les protections nécessaires contre les écritures ECU dangereuses et les contraintes propres aux protocoles. Ne pas supprimer les preuves cryptographiques spécifiques aux campagnes de recette CamaroDiag, mais ne pas les rendre obligatoires pour les interfaces standard tierces.
+- Le premier flash officiel depuis les applications reste réservé aux propriétaires existants. Les mises à jour officielles restent exclusivement USB-C, avec signature éditeur vérifiée et isolation du véhicule. Ne pas confondre premier flash, mise à jour et diagnostic. Réexaminer la nécessité de distribuer une clé HMAC par carte à chaque hôte pour la mise à jour ; privilégier une architecture d'authentification de maintenance indépendante de l'identité du logiciel hôte. Ne pas utiliser une clé universelle partagée intégrée aux clients. Ne pas imposer le rôle propriétaire au diagnostic courant.
+- Aucun verrouillage commercial du connecteur ni restriction artificielle des logiciels tiers. La compatibilité GDS2 dépend notamment de l'implémentation et de la qualification de son interface VCI, pas seulement de la présence d'un bus CAN.
+
 ## Distribution Debug et Release — clarification propriétaire (prioritaire)
 
 - GitHub Actions et GitHub Releases restent les seuls emplacements de stockage et de distribution des APK, installateurs Windows/Linux et artefacts de build. Ne pas créer de stockage Firebase, proxy, nouveau service de téléchargement, manifestes de distribution Firebase ni règles Storage pour ce besoin.
