@@ -27,10 +27,35 @@ inline void layout(const Permit& p){
     const auto& t=p.segments[1].data;
     require(t.size()>=32&&t[0]==0xaa&&t[1]==0x50,"Invalid partition table");
     std::uint32_t app_size=0;
-    for(std::size_t i=0;i+32<=t.size()&&t[i]==0xaa&&t[i+1]==0x50;i+=32){
+    std::vector<std::pair<std::uint64_t,std::uint64_t>> regions;
+    require(t.size()%32==0,"Truncated partition entry");
+    for(std::size_t i=0;i+32<=t.size();i+=32){
+        const auto magic=w::read16(t.data()+i);
+        if(magic==0xffff){
+            require(std::all_of(t.begin()+static_cast<std::ptrdiff_t>(i),t.end(),[](auto b){return b==0xff;}),"Invalid partition padding");
+            break;
+        }
+        if(magic==0xebeb){
+            std::array<std::uint8_t,16> md5{};unsigned length{};
+            require(std::all_of(t.begin()+static_cast<std::ptrdiff_t>(i+2),t.begin()+static_cast<std::ptrdiff_t>(i+16),[](auto b){return b==0xff;})&&
+                EVP_Digest(t.data(),i,md5.data(),&length,EVP_md5(),nullptr)==1&&length==16&&
+                CRYPTO_memcmp(md5.data(),t.data()+i+16,16)==0&&
+                std::all_of(t.begin()+static_cast<std::ptrdiff_t>(i+32),t.end(),[](auto b){return b==0xff;}),
+                "Invalid partition table checksum or padding");
+            break;
+        }
+        require(magic==0x50aa,"Unknown partition entry");
         const auto a=w::read32(t.data()+i+4),n=w::read32(t.data()+i+8);
-        require(a>=0x9000&&n>0&&std::uint64_t(a)+n<=p.flash_bytes,"Partition outside flash");
-        if(t[i+2]==0&&(t[i+3]==0||t[i+3]==0x10)&&a==0x10000){
+        const auto end=std::uint64_t(a)+n;
+        const auto type=t[i+2],subtype=t[i+3];
+        require(a>=0x9000&&n>0&&end<=p.flash_bytes&&a%4096==0&&n%4096==0&&
+            (type!=0||a%65536==0),"Partition outside flash or unaligned");
+        require(std::none_of(regions.begin(),regions.end(),[&](const auto& region){return a<region.second&&region.first<end;}),
+            "Overlapping partition regions");
+        regions.emplace_back(a,end);
+        if(a<0x10000&&end>0xe000)
+            require(type==1&&subtype==0&&a==0xe000&&end==0x10000,"Bootstrap OTA data would overlap another partition");
+        if(type==0&&(subtype==0||subtype==0x10)&&a==0x10000){
             require(!app_size,"Duplicate initial app partition");app_size=n;
         }
     }
