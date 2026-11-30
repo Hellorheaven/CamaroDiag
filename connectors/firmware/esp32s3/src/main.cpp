@@ -1,6 +1,25 @@
 #include <Arduino.h>
 
-#if defined(CD_SECURE_USB_UPDATE)
+#if defined(CD_INTEGRITY_USB_UPDATE)
+#include "firmware_update_native_runtime.h"
+#include "firmware_integrity_usb_runtime.h"
+#if defined(CD_UPDATE_ISOLATION_GPIO)
+static cd::firmware_update::NativeUpdateUsb integrity_usb(
+    static_cast<gpio_num_t>(CD_UPDATE_ISOLATION_GPIO));
+static std::unique_ptr<cd::firmware_integrity::UsbRuntime> integrity_runtime;
+void setup(){
+    if(integrity_usb.begin())integrity_runtime.reset(
+        new(std::nothrow) cd::firmware_integrity::UsbRuntime(integrity_usb,millis()));
+    if(!integrity_runtime)integrity_usb.close();
+}
+void loop(){if(integrity_runtime)integrity_runtime->poll(millis());delay(1);}
+#else
+// Generic build: no invented wiring profile or implied physical qualification.
+void setup(){}
+void loop(){delay(100);}
+#endif
+
+#elif defined(CD_SECURE_USB_UPDATE)
 #include "firmware_update_native_runtime.h"
 
 // No guessed pin assignment. The board build must provide the dedicated
