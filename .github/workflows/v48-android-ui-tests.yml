@@ -76,6 +76,7 @@ jobs:
             --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' \
             --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' \
             --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' \
+            --tests 'com.camarodiag.gen5.ui.AndroidFirmwareTrustStoreTest' \
             --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' \
             --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' \
             --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' \
