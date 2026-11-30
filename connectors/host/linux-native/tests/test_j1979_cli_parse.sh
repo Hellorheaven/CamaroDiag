@@ -12,6 +12,7 @@ freeze_fixture_writer="${6:-./test-j1979-historical-freeze}"
 can_history_fixture_writer="${7:-./test-j1979-can-history}"
 legacy_mutation_fixture_writer="${8:-./test-j1979-legacy-mutation-history}"
 historical_live_fixture_writer="${9:-./test-j1979-historical-live}"
+cl1_catalogue_fixture_writer="${10:-./test-j1979-cl1}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -557,3 +558,68 @@ catalogue_inventory_reject verify-projection --catalogue "$tmp/catalogue-live.js
 catalogue_inventory_reject project-live --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --report "$tmp/catalogue-raw-live.json" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-v1-projection.json"
 cmp "$tmp/catalogue-raw-live.json" "$tmp/catalogue-raw-live-original.json"
 echo "Historical catalogue projection CLI regression checks passed"
+
+# Archived binary catalogue projections retain original JSON contracts.
+for variant in success timeout wrong-final early-inventory unknown-width; do
+    "$cl1_catalogue_fixture_writer" --write-catalogue-cli-fixture "$variant" "$tmp/catalogue-$variant.cl"
+    "$binary" project-native-live --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cl" --vin 1G1FA1RXXR0123456 --output "$tmp/catalogue-$variant-cl.json"
+    "$binary" verify-native-projection --catalogue "$tmp/catalogue-live.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cl" --vin 1G1FA1RXXR0123456 --projection "$tmp/catalogue-$variant-cl.json" > "$tmp/catalogue-$variant-cl-proof.json"
+    grep -q '"projection_schema":"camarodiag-j1979-native-catalogue-projection-v1"' "$tmp/catalogue-$variant-cl-proof.json"
+    grep -q '"source_capture_sha256":"[0-9a-f]\{64\}"' "$tmp/catalogue-$variant-cl-proof.json"
+    grep -q '"physical_vehicle_verified":false' "$tmp/catalogue-$variant-cl.json"
+    case "$variant" in
+        success|early-inventory) grep -q '"numerator":"1726"' "$tmp/catalogue-$variant-cl.json" ;;
+        timeout) grep -q '"projection_status":"NO_CORRELATED_RAW_PAYLOAD"' "$tmp/catalogue-$variant-cl.json" ;;
+        wrong-final)
+            grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cl.json"
+            grep -q '"source_completed":false' "$tmp/catalogue-$variant-cl.json"
+            ;;
+        unknown-width) grep -q '"projection_status":"DOCUMENTED_WIDTH_MISMATCH"' "$tmp/catalogue-$variant-cl.json" ;;
+    esac
+done
+for variant in success changed-trigger wrong-final; do
+    "$cf1_fixture_writer" --write-catalogue-cli-fixture "$variant" "$tmp/catalogue-$variant.cf"
+    "$binary" project-native-freeze --catalogue "$tmp/catalogue-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cf" --vin 2G1FA1E30D7654321 --output "$tmp/catalogue-$variant-cf.json"
+    "$binary" verify-native-freeze-projection --catalogue "$tmp/catalogue-freeze.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$tmp/catalogue-$variant.cf" --vin 2G1FA1E30D7654321 --projection "$tmp/catalogue-$variant-cf.json" > "$tmp/catalogue-$variant-cf-proof.json"
+    grep -q '"projection_schema":"camarodiag-j1979-native-freeze-catalogue-projection-v1"' "$tmp/catalogue-$variant-cf-proof.json"
+    grep -q '"trigger_dtc":"P1234"' "$tmp/catalogue-$variant-cf.json"
+    grep -q '"unvisited_frames":\[\]' "$tmp/catalogue-$variant-cf.json"
+    case "$variant" in
+        success)
+            grep -q '"source_status":"PASSED"' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"numerator":"1024"' "$tmp/catalogue-$variant-cf.json"
+            ;;
+        changed-trigger)
+            grep -q '"trigger_stable":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"projection_status":"TRIGGER_NOT_STABLE"' "$tmp/catalogue-$variant-cf.json"
+            ;;
+        wrong-final)
+            grep -q '"final_identity_verified":false' "$tmp/catalogue-$variant-cf.json"
+            grep -q '"projection_status":"IDENTITY_NOT_RECHECKED"' "$tmp/catalogue-$variant-cf.json"
+            ;;
+    esac
+done
+for kind in cl cf; do
+    if test "$kind" = cl; then
+        project=project-native-live; verify=verify-native-projection; mode=live; vin=1G1FA1RXXR0123456
+        numerator=1726
+    else
+        project=project-native-freeze; verify=verify-native-freeze-projection; mode=freeze; vin=2G1FA1E30D7654321
+        numerator=1024
+    fi
+    capture="$tmp/catalogue-success.$kind"
+    projection="$tmp/catalogue-success-$kind.json"
+    cp "$capture" "$capture.original"
+    { printf '\n '; cat "$projection"; printf '\n'; } > "$projection.reformatted"
+    "$binary" "$verify" --catalogue "$tmp/catalogue-$mode.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$capture" --vin "$vin" --projection "$projection.reformatted" > "$projection.proof"
+    grep -q '"verified":true' "$projection.proof"
+    sed "s/\"numerator\":\"$numerator\"/\"numerator\":\"0\"/" "$projection" > "$projection.forged"
+    catalogue_inventory_reject "$verify" --catalogue "$tmp/catalogue-$mode.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$capture" --vin "$vin" --projection "$projection.forged"
+    catalogue_inventory_reject "$project" --catalogue "$tmp/catalogue-$mode.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$capture" --vin "$vin" --output "$projection"
+    catalogue_inventory_reject "$project" --catalogue "$tmp/catalogue-$mode.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$capture" --vin "$vin" --output "$capture"
+    head -c -1 "$capture" > "$capture.truncated"
+    catalogue_inventory_reject "$project" --catalogue "$tmp/catalogue-$mode.json" --reference "$tmp/catalogue-reference.txt" --reference-sha256 "$catalogue_pin" --capture "$capture.truncated" --vin "$vin" --output "$projection.invalid"
+    test ! -e "$projection.invalid"
+    cmp "$capture" "$capture.original"
+done
+echo "Historical binary catalogue projection CLI regression checks passed"
