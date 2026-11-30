@@ -93,7 +93,8 @@ public:
         }catch(...){close();throw;}
     }
     void close()noexcept{
-        if(closed_)return;closed_=true;channel_.reset();
+        if(closed_)return;
+        closed_=true;channel_.reset();
         if(link_)link_->close();
         link_.reset();
     }
@@ -145,7 +146,8 @@ public:
         }catch(...){close();throw;}
     }
     void close()noexcept override{
-        if(closed_)return;closed_=true;auth::clear(key_);session_.reset();
+        if(closed_)return;
+        closed_=true;auth::clear(key_);session_.reset();
     }
 };
 }
