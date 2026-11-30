@@ -14,7 +14,6 @@ from .memory import Geometry, Patch, Region, Technology, plan_patches
 from .recovery_bundle import AndroidIdentity,inspect_bundle,write_report
 from .recovery_report_inspection import verify_recovery_report
 from .recovery_history import inspect_history as inspect_recovery_history, verify_history_report
-from .j1979_legacy_inspection import inspect_file as inspect_legacy_file
 from .connector_checkpoint import inspect_file as inspect_checkpoint, inspect_history, verify_report as verify_checkpoint_report
 
 
@@ -111,10 +110,6 @@ def _parser() -> argparse.ArgumentParser:
     verify_checkpoint.add_argument("--report", type=Path, required=True)
     verify_checkpoint.add_argument("--output", type=Path, required=True)
 
-    legacy = commands.add_parser("verify-legacy", help="Replay selected-source J1979 legacy report offline")
-    legacy.add_argument("--report", type=Path, required=True)
-    legacy.add_argument("--vin")
-    legacy.add_argument("--output", type=Path, required=True)
 
 
     plan = commands.add_parser("plan", help="Dry-run changes; no device programming")
@@ -206,10 +201,6 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
     if args.action == "verify-checkpoint-report":
         return write_report(args.output, verify_checkpoint_report(args.input,args.report))
 
-    if args.action == "verify-legacy":
-        if args.output.resolve()==args.report.resolve():
-            raise ValueError("Inspection output must differ from the original report")
-        return write_report(args.output, inspect_legacy_file(args.report, expected_vin=args.vin))
 
     original = args.input.read_bytes()
     geometry = Geometry(args.target, Technology(args.technology), len(original), args.page_size,
