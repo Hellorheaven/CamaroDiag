@@ -123,16 +123,17 @@ object Esp32FirmwareUsbAuth {
             val transcript=hostNonce+identity+peerNonce
             requireIo(MessageDigest.isEqual(tagged(key,'D',transcript),challenge.copyOfRange(challenge.size-TAG,challenge.size)),
                 "Connector authentication failed")
-            sessionKey=tagged(key,'K',transcript)
-            requireIo(nonzero(sessionKey),"Invalid USB session key")
+            val derived=tagged(key,'K',transcript)
+            sessionKey=derived
+            requireIo(nonzero(derived),"Invalid USB session key")
             requireIo(current(),"USB authentication revoked")
             link.write(prefix(3)+tagged(key,'H',transcript),10000)
             val ready=readExact(link,36,end,current)
-            requireIo(checkPrefix(ready,4)&&MessageDigest.isEqual(tagged(sessionKey,'R',transcript),ready.copyOfRange(4,36)),
+            requireIo(checkPrefix(ready,4)&&MessageDigest.isEqual(tagged(derived,'R',transcript),ready.copyOfRange(4,36)),
                 "Connector authentication confirmation failed")
             val admission=ConnectorFirmwareUpdate.Admission(
                 ConnectorFirmwareUpdate.Identity(observedBoard,version,digest),peerNonce,capacity)
-            return Session(link,sessionKey,admission,current).also{sessionKey=null}
+            return Session(link,derived,admission,current).also{sessionKey=null}
         }catch(failure:Throwable){link.close();throw failure}
         finally{key.fill(0);sessionKey?.fill(0)}
     }
