@@ -37,6 +37,23 @@ internal static class J1979UsbSelfTests
         var result=new J1979UsbCapture(good).RunRequest(hello,10000,key,raw);
         Require(result.DeviceCredentialAuthenticated&&result.FrameIntegrityVerified&&result.CaptureIntegrityVerified&&!result.PhysicalVehicleVerified&&good.Closed&&good.Writes==2);
         Require(raw.ToArray().SequenceEqual(capture));
+        using(var offline=new MemoryStream(capture)){
+            var replay=J1979UsbCapture.Inspect(offline);
+            Require(replay.CaptureIntegrityVerified&&!replay.DeviceCredentialAuthenticated&&
+                !replay.PhysicalVehicleVerified&&!replay.EvidenceAuthenticated);
+            Require(replay.CaptureProfile==new J1979UsbCapture.Profile(0x7e0,0x7e8,false,10000)&&
+                replay.Summary==result.Summary&&replay.Records==result.Records);
+        }
+        foreach(var damaged in new[]{capture[..^1],capture.Concat(new byte[]{0}).ToArray()}){
+            using var offline=new MemoryStream(damaged);
+            var replay=J1979UsbCapture.Inspect(offline);
+            Require(!replay.CaptureIntegrityVerified&&replay.CaptureProfile is not null&&replay.Error is not null);
+        }
+        var invalidProfile=hello[4..17];invalidProfile[8]=2;
+        using(var offline=new MemoryStream([..Frame(1,0,invalidProfile),..Frame(3,1,summary)])){
+            var replay=J1979UsbCapture.Inspect(offline);
+            Require(!replay.CaptureIntegrityVerified&&replay.CaptureProfile is null);
+        }
         Require(J1979NativeReport.VinMatch(result,null)=="NOT_REQUESTED");
         Require(J1979NativeReport.VinMatch(result,"1G1FA1RXXR0123456")=="UNVERIFIED");
         using(var json=new MemoryStream()){
@@ -60,6 +77,11 @@ internal static class J1979UsbSelfTests
         using var incompleteRaw=new MemoryStream();
         result=new J1979UsbCapture(incomplete).RunRequest(hello,10000,key,incompleteRaw);
         Require(!result.CaptureIntegrityVerified&&result.Steps.Count==1);
+        using(var offline=new MemoryStream([..Frame(1,0,hello[4..17]),..Frame(2,1,initial),..Frame(3,2,missing)])){
+            var replay=J1979UsbCapture.Inspect(offline);
+            Require(!replay.CaptureIntegrityVerified&&replay.Steps.Count==1&&
+                replay.Steps[0].RequestHex=="0100"&&replay.Summary is null);
+        }
         var rpm=new J1979CampaignSemantics.Step(6,1,1,[1,12],[0x41,12,0x1a,0xf8]);
         Require(rpm.PidMeasurement is { Number:1726, Unit:"rpm" });
         var freeze=new J1979CampaignSemantics.Step(7,1,1,[2,5,0],[0x42,5,0,90]);
