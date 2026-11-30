@@ -29,8 +29,9 @@ bool correlated(std::string_view status){
     return status=="PASSED"||status=="RAW"||status=="NEGATIVE";
 }
 bool trace_positive(std::string_view status){
-    return status=="PASSED"||status=="CORRELATED"||status=="NEGATIVE";
+    return status=="PASSED"||status=="CORRELATED";
 }
+bool trace_correlated(std::string_view status){return trace_positive(status)||status=="NEGATIVE";}
 void bound(std::size_t& total,std::size_t n){
     require(n<=256u*1024u&&total<=16u*1024u*1024u-n,"Historical live transport evidence limit");
     total+=n;
@@ -74,7 +75,8 @@ Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
     Bytes q;
     if(!probe){
         q=legacy::unhex(e.command);
-        require(q.size()==2&&(q[0]==1||(q[0]==9&&q[1]<=2)),"Unexpected legacy live transport command");
+        require(q.size()==2&&legacy::hex(q)==e.command&&(q[0]==1||(q[0]==9&&q[1]<=2)),
+            "Unexpected or noncanonical legacy live transport command");
     }
     const auto& saved=field(v,"frames").array();
     require(saved.size()<=128,"Legacy live frame count");
@@ -89,7 +91,10 @@ Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
         return e;
     }
     const auto& raw=optional(v,"raw_response");
-    if(!raw.null())bound(total,raw.string().size());
+    if(!raw.null()){
+        require(raw.string().size()<=32768,"Historical legacy live transcript limit");
+        bound(total,raw.string().size());
+    }
     const auto& selected=optional(v,"selected_records_hex");
     if(probe){
         require(saved.empty()&&(selected.null()||selected.array().empty()),"Legacy probe contains frames");
@@ -97,18 +102,20 @@ Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
         if(e.status=="PASSED"){
             if(raw.null())require(claimed==static_cast<unsigned>(protocol),"Missing legacy protocol probe");
             else{
-                require(legacy::fixed_protocol(raw.string())==protocol,"Legacy live protocol probe mismatch");
+                auto probe_text=raw.string();
+                for(char& c:probe_text)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+                require(legacy::fixed_protocol(probe_text)==protocol,"Legacy live protocol probe mismatch");
                 require(!claimed||*claimed==static_cast<unsigned>(protocol),"Legacy live protocol declaration mismatch");
             }
         }
         return e;
     }
     std::vector<legacy::Frame> decoded;
-    if(raw.null())require(saved.empty()&&!trace_positive(e.status),"Missing legacy live frame transcript");
+    if(raw.null())require(saved.empty()&&!trace_correlated(e.status),"Missing legacy live frame transcript");
     else{
         try{decoded=legacy::frames(protocol,e.command,raw.string());}
         catch(const std::invalid_argument&){
-            require(saved.empty()&&!trace_positive(e.status),"Malformed legacy live transcript accepted");
+            require(saved.empty()&&!trace_correlated(e.status),"Malformed legacy live transcript accepted");
         }
     }
     require(decoded.size()==saved.size(),"Legacy live frame count differs");
@@ -166,7 +173,7 @@ void legacy_trace(const Value& root,HistoricalLive& out,std::span<const Historic
         if(r.request==Bytes{9,2})identity(g,r,out.legacy_driver);
         else{
             require(g.size()==1&&g[0].command==legacy::hex(r.request),"Legacy live measurement command differs");
-            if(correlated(r.status))require(trace_positive(g[0].status)&&g[0].selected==std::vector<Bytes>{r.response},
+            if(correlated(r.status))require(trace_correlated(g[0].status)&&g[0].selected==std::vector<Bytes>{r.response},
                 "Legacy live measurement differs from selected source");
         }
     }
