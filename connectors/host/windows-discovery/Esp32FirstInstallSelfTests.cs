@@ -82,6 +82,15 @@ internal static class Esp32FirstInstallSelfTests
             using var stream=new MemoryStream(bytes,false);return Esp32FirstInstallPackage.Read(stream);
         }
         Check(Parse(package).Verify(key,d,150,()=>true).Consume(150,()=>true,()=>d,_=>true)[3].Data.AsSpan().SequenceEqual(p.Segments[3].Data));
+        var publisherPin=SHA256.HashData(key.ExportSubjectPublicKeyInfo());
+        Check(Parse(package).VerifyPinned(key,publisherPin,d,150,()=>true).Consume(150,()=>true,()=>d,_=>true).Count==4);
+        Reject(()=>Parse(package).VerifyPinned(key,new byte[32],d,150,()=>true));
+        var badPinLink=new PreflightLink(d,true);
+        Reject(()=>Parse(package).Install(badPinLink,key,new byte[32],()=>150,()=>true,_=>throw new Exception("No nonce consumption"),()=>throw new Exception("No confirmation")));
+        Check(badPinLink.Closed);
+        var disconnected=new PreflightLink(d,false);
+        Reject(()=>Parse(package).Install(disconnected,key,publisherPin,()=>150,()=>true,_=>false,()=>false));
+        Check(disconnected.Closed);
         foreach(int size in new[]{0,251,package.Length-1})Reject(()=>Parse(package[..size]));
         Reject(()=>Parse([..package,1]));
         var damaged=package.ToArray();damaged[^1]^=1;Reject(()=>Parse(damaged));
@@ -170,6 +179,16 @@ internal static class Esp32FirstInstallSelfTests
         var revoked=new AuthPeer(key,board);
         using var stale=Esp32FirmwareUsbAuth.Authenticate(revoked,key,board,()=>current);
         current=false;Reject(()=>stale.Exchange(request,1000));Check(revoked.Closed);
+    }
+
+    private sealed class PreflightLink(Esp32FirstInstallPolicy.Device device,bool retained):Esp32FirstInstallRom.IQualifiedRomLink{
+        internal bool Closed;
+        public bool Current()=>retained;
+        public Esp32FirstInstallPolicy.Device Inspection()=>device;
+        public void Write(byte[] bytes,int timeoutMs)=>throw new Exception("No ROM write allowed");
+        public int ReadByte(int timeoutMs)=>throw new Exception("No ROM read allowed");
+        public ConnectorFirmwareUpdate.Identity RebootAndVerify(int timeoutMs)=>throw new Exception("No reboot allowed");
+        public void Dispose()=>Closed=true;
     }
 
 }
