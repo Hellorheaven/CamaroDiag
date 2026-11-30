@@ -98,6 +98,14 @@ int main(){
     denied([&]{(void)during_tx.install(parse(package),*key,publisher_pin,[]{return true;},[]{return true;},
         [&](std::uint32_t,std::uint32_t){allowed_now=false;});});
     assert(during.closed&&during.commands==2&&during.mem.activated==0);
+    Link aborted(m);h::UpdateTransaction abort_tx(aborted,[]{return true;});
+    denied([&]{(void)abort_tx.install(parse(package),*key,publisher_pin,[]{return true;},[]{return true;},
+        [&](std::uint32_t,std::uint32_t){abort_tx.cancel();});});
+    assert(aborted.commands==2&&aborted.closed&&aborted.mem.activated==0&&abort_tx.status()==h::UpdateTransaction::State::closed);
+    Link pre_cancelled(m);h::UpdateTransaction pre_tx(pre_cancelled,[]{return true;});
+    pre_tx.cancel();
+    denied([&]{(void)pre_tx.install(parse(package),*key,publisher_pin,[]{assert(false);return false;},[]{return true;});});
+    assert(pre_cancelled.closed&&pre_cancelled.commands==0);
     const auto details=parse(package).details();
     assert(details.version==2&&details.image_bytes==image.size()&&equal(details.digest,m.digest));
     parse(package).verify(*key,admission);
