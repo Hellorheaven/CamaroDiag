@@ -1,4 +1,6 @@
 #include "j1979_legacy_live_wire.hpp"
+#include "j1979_live_history.hpp"
+#include "j1979_socket_campaign.hpp"
 #include "j1979_legacy_live_journal.hpp"
 #include <filesystem>
 #include <fstream>
@@ -307,4 +309,84 @@ void failures(){
     assert(!plan().allows(Data{4})&&!plan().allows(Data{1,13}));
 }
 }
-int main(){variants();failures();}
+int main(int argc,char** argv){
+    using cd::network::history::historical_legacy_live;
+    using cd::network::history::historical_live_csv;
+    if(argc==5&&std::string_view(argv[1])=="--write-historical-live-fixture"){
+        const std::string_view profile(argv[2]),kind(argv[3]);
+        if(profile.size()!=1||profile[0]<'1'||profile[0]>'5')return 2;
+        const auto protocol=static_cast<Protocol>(profile[0]-'0');
+        auto scope=plan(kind=="raw");
+        auto trace=fixture(protocol);
+        if(kind=="timeout")trace[7].exchange.raw=wire(protocol,0x20,{0x41,12,0x1f,0x40});
+        else if(kind=="wrong-vin")trace.back().exchange.raw=vin_rows(protocol,OTHER);
+        else if(kind!="numeric"&&kind!="raw"&&kind!="journal"&&kind!="prefix")return 2;
+        if(kind=="journal"||kind=="prefix"){
+            CaptureJournal journal(argv[4],LiveCapture{protocol,0x10,scope,{}});
+            for(const auto& row:trace)journal.append(row);
+            if(kind=="journal")journal.finish();
+            return 0;
+        }
+        const auto capture=encode_live_capture({protocol,0x10,scope,trace});
+        std::ofstream out(argv[4],std::ios::binary);
+        out.write(reinterpret_cast<const char*>(capture.data()),static_cast<std::streamsize>(capture.size()));
+        out.close();return out?0:2;
+    }
+    if(argc!=1)return 2;
+    for(const auto protocol:{Protocol::pwm,Protocol::vpw,Protocol::iso9141,Protocol::kwp_slow,Protocol::kwp_fast}){
+        for(const bool raw:{false,true}){
+            const auto scope=plan(raw);
+            const auto trace=fixture(protocol);
+            const auto capture=encode_live_capture({protocol,0x10,scope,trace});
+            const auto original=cd::legacy::inspect_live_capture(capture,protocol,0x10,VIN);
+            const auto report=historical_legacy_live(capture,protocol,0x10,VIN);
+            assert(report.at("schema").string()=="camarodiag-j1979-legacy-live-v1");
+            assert(report.at("completed").boolean()&&report.at("raw_only").boolean()==raw);
+            assert(report.at("transport_exchanges").array().size()==13);
+            assert(report.at("admission").array().size()==3&&report.at("observations").array().size()==2);
+            assert(report.at("source_capture_sha256").string()==cd::socketcampaign::sha256(capture));
+            assert(report.at("source_report_sha256").string()==cd::socketcampaign::sha256(live_report(original)));
+            assert(!report.at("physically_addressed").boolean()&&!report.at("physical_vehicle_verified").boolean());
+            assert(report.at("other_response_sources").array().at(0).string()=="20");
+            const auto& summary=report.at("summary").array().front();
+            if(raw)assert(summary.at("mean").null());
+            else assert(summary.at("mean").finite_number()==2050);
+            const auto csv=historical_live_csv(report,std::string(VIN));
+            assert(csv.find(raw?"RAW,,,010C,410C1F40,RAW_UNINTERPRETED":"PASSED,2000.0,rpm,010C,410C1F40,")!=std::string::npos);
+            TemporaryJournal file;
+            const auto path=file.path.string();
+            {
+                CaptureJournal journal(path.c_str(),LiveCapture{protocol,0x10,scope,{}});
+                for(const auto& row:trace)journal.append(row);
+                rejects([&]{(void)historical_legacy_live(file.bytes(),protocol,0x10,VIN);});
+                journal.finish();
+            }
+            const auto journal=file.bytes();
+            const auto from_journal=historical_legacy_live(journal,protocol,0x10,VIN);
+            assert(from_journal.at("source_kind").string()=="LJ/1");
+            assert(from_journal.at("source_capture_sha256").string()==cd::socketcampaign::sha256(journal));
+            assert(from_journal.at("original_capture_sha256").string()==cd::socketcampaign::sha256(capture));
+            assert(historical_live_csv(from_journal)==csv);
+            rejects([&]{(void)historical_legacy_live(capture,protocol,0x20,VIN);});
+            rejects([&]{(void)historical_legacy_live(capture,protocol,0x10,OTHER);});
+            auto truncated=capture;truncated.pop_back();
+            rejects([&]{(void)historical_legacy_live(truncated,protocol,0x10,VIN);});
+        }
+        auto partial=fixture(protocol);partial[7].exchange.raw=wire(protocol,0x20,{0x41,12,0x1f,0x40});
+        const auto capture=encode_live_capture({protocol,0x10,plan(),partial});
+        const auto report=historical_legacy_live(capture,protocol,0x10,VIN);
+        assert(report.at("completed").boolean());
+        const auto& summary=report.at("summary").array().front();
+        assert(summary.at("status_counts").at("TIMEOUT").unsigned_integer()==1);
+        assert(summary.at("mean").finite_number()==2100);
+        auto wrong=fixture(protocol);wrong.back().exchange.raw=vin_rows(protocol,OTHER);
+        const auto wrong_numeric=encode_live_capture({protocol,0x10,plan(),wrong});
+        rejects([&]{(void)historical_legacy_live(wrong_numeric,protocol,0x10,VIN);});
+        const auto wrong_raw=encode_live_capture({protocol,0x10,plan(true),wrong});
+        const auto unverified=historical_legacy_live(wrong_raw,protocol,0x10,VIN);
+        assert(!unverified.at("completed").boolean());
+        assert(unverified.at("stop_reason").string()=="FINAL_VIN_MISMATCH");
+        assert(unverified.at("summary").array().front().at("mean").null());
+    }
+    variants();failures();
+}
