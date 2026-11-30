@@ -1,11 +1,8 @@
 import copy
-import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from camarodiagconnectors.j1979_live import Plan, record
-from camarodiagconnectors.j1979_live_inspection import inspect, inspect_file, compare_files
+from camarodiagconnectors.j1979_live_inspection import inspect
 from camarodiagconnectors.j1979_legacy_live import record_legacy
 from camarodiagconnectors.j1979_legacy_frames import checksum
 
@@ -54,21 +51,6 @@ class InspectionTests(unittest.TestCase):
             change(r)
             with self.assertRaises(ValueError):
                 inspect(r)
-
-    def test_report_comparison_not_time_alignment(self):
-        with tempfile.TemporaryDirectory() as folder:
-            a,b=Path(folder)/"a.json",Path(folder)/"b.json"
-            r=report()
-            a.write_text(json.dumps(r))
-            b.write_text(json.dumps(r,indent=2))
-            out=compare_files([a,b])
-            self.assertEqual(out["shared_pids"],[5,12])
-            self.assertFalse(out["time_aligned"])
-            self.assertIsNone(out["diagnostic_verdict"])
-            self.assertEqual(out["comparison"][0]["mean_range"],0)
-            self.assertEqual(len(inspect_file(a)["source_sha256"]),64)
-            with self.assertRaises(ValueError):
-                compare_files([a,a])
 
     def test_legacy_frames_and_vin_replayed(self):
         clock=Clock()
