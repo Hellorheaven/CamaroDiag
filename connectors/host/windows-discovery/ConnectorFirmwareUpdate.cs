@@ -164,3 +164,68 @@ internal static class ConnectorFirmwarePackage
         return new(board,version,nonce,image,signature,canonical);
     }
 }
+
+
+// Owns exactly one authenticated, isolated USB session while the publisher
+// signs its challenge. No flash command before explicit transfer approval.
+internal sealed class ConnectorFirmwareTransaction:IDisposable
+{
+    internal enum Phase{WaitingPackage,Transferring,Complete,Closed}
+    internal sealed record Challenge(string BoardHex,string NonceHex,int InstalledVersion,int Capacity);
+    private readonly ConnectorFirmwareUpdate.IAuthenticatedUsb usb;
+    private readonly Func<bool> admitted;
+    private readonly ConnectorFirmwareUpdate.Admission initial;
+    private Phase phase=Phase.WaitingPackage;
+    private bool released;
+    private static void Require(bool ok,string message){if(!ok)throw new IOException(message);}
+    private void Current()=>Require(admitted(),"Firmware USB authorization lost");
+    internal ConnectorFirmwareTransaction(ConnectorFirmwareUpdate.IAuthenticatedUsb usb,Func<bool> admitted){
+        this.usb=usb;this.admitted=admitted;
+        try{
+            Current();
+            var a=usb.ReadAdmission();
+            Require(a.Identity.Board.Length==16&&a.Identity.Board.Any(x=>x!=0)&&a.Identity.Version>0&&
+                a.Identity.Digest.Length==32&&a.Identity.Digest.Any(x=>x!=0)&&
+                a.Nonce.Length==32&&a.Nonce.Any(x=>x!=0)&&a.Capacity is >0 and <=ConnectorFirmwareUpdate.MaxImage,
+                "Invalid authenticated admission");
+            initial=new(a.Identity with{Board=a.Identity.Board.ToArray(),Digest=a.Identity.Digest.ToArray()},a.Nonce.ToArray(),a.Capacity);
+        }catch{usb.Dispose();throw;}
+    }
+    internal Phase Status=>phase;
+    internal Challenge ReadChallenge(){
+        Require(phase==Phase.WaitingPackage,"Firmware transaction is not awaiting a package");
+        try{
+            Current();
+            var a=usb.ReadAdmission();
+            Require(a.Identity.Board.AsSpan().SequenceEqual(initial.Identity.Board)&&a.Identity.Version==initial.Identity.Version&&
+                a.Identity.Digest.AsSpan().SequenceEqual(initial.Identity.Digest)&&a.Nonce.AsSpan().SequenceEqual(initial.Nonce)&&
+                a.Capacity==initial.Capacity,"USB session changed");
+            return new(Convert.ToHexString(initial.Identity.Board).ToLowerInvariant(),
+                Convert.ToHexString(initial.Nonce).ToLowerInvariant(),initial.Identity.Version,initial.Capacity);
+        }catch{Dispose();throw;}
+    }
+    private sealed class Guarded(ConnectorFirmwareTransaction owner):ConnectorFirmwareUpdate.IAuthenticatedUsb{
+        public ConnectorFirmwareUpdate.Admission ReadAdmission(){owner.Current();return owner.usb.ReadAdmission();}
+        public byte[] Exchange(byte[] frame,int timeoutMs){
+            owner.Current();var result=owner.usb.Exchange(frame,timeoutMs);owner.Current();return result;
+        }
+        public ConnectorFirmwareUpdate.Identity RebootAndReadAuthenticatedIdentity(int timeoutMs){
+            owner.Current();var result=owner.usb.RebootAndReadAuthenticatedIdentity(timeoutMs);owner.Current();return result;
+        }
+        public void Dispose()=>owner.Release();
+    }
+    internal ConnectorFirmwareUpdate.Identity Install(ConnectorFirmwarePackage.Package package,RSA publisher,
+        Func<bool> confirmTransfer,Func<bool> confirmActivation,Action<int,int>? progress=null){
+        Require(phase==Phase.WaitingPackage,"Firmware transaction is not awaiting a package");
+        try{
+            _=ReadChallenge();package.Verify(publisher,initial);Current();
+            Require(confirmTransfer(),"Firmware transfer cancelled before writing");
+            _=ReadChallenge();phase=Phase.Transferring;
+            var result=package.Install(new Guarded(this),publisher,()=>{Current();return confirmActivation();},progress);
+            phase=Phase.Complete;return result;
+        }catch{Dispose();throw;}
+        finally{Release();}
+    }
+    private void Release(){if(!released){released=true;usb.Dispose();}}
+    public void Dispose(){if(phase!=Phase.Complete)phase=Phase.Closed;Release();}
+}
