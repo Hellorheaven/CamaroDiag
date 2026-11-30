@@ -136,6 +136,21 @@ jobs:
           CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
           EOF
           dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true
+  windows-firmware-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile Windows bridge including firmware operator screen
+        run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj -c Release
   esp32s3-usb-target:
     needs: checkpoint
     if: needs.checkpoint.outputs.requested == 'true'
