@@ -1,1 +1,2 @@
-V48: targeted native USB firmware tests — cancellation, publisher pin, strict package inspection, USB deadlines, isolation and terminal activation ACK handoff.
+V48: targeted validation of ESP32-S3 native USB target, recovery slot admission and Linux first-install USB adapter; compile and simulated regressions only, no production publication or physical flash.
+Source checkpoint: b8c476d2260797d95d2a02a03bd8522274821166
