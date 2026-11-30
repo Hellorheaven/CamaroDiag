@@ -107,7 +107,8 @@ internal fun FirmwarePackageInspectionCard() {
                     Text(stringResource(R.string.firmware_package_revision,d.revision))
                     Text(stringResource(R.string.firmware_package_size,d.componentBytes.sum()))
                     Text(stringResource(R.string.firmware_package_capacity,d.flashBytes))
-                    Text(stringResource(R.string.firmware_package_expiry,Instant.ofEpochSecond(d.expires).toString()))
+                    val expiry=runCatching{Instant.ofEpochSecond(d.expires).toString()}.getOrElse{d.expires.toString()}
+                    Text(stringResource(R.string.firmware_package_expiry,expiry))
                     if(Instant.now().epochSecond !in d.issued until d.expires)
                         Text(stringResource(R.string.firmware_package_expired),color=MaterialTheme.colorScheme.error)
                 }
