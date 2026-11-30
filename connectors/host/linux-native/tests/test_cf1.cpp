@@ -215,7 +215,43 @@ static void historical_checks(){
         bool bad=false;try{(void)cd::cfhistory::verify(bytes,host,digest,report_digest,std::string(vin));}
         catch(const std::invalid_argument&){bad=true;}assert(bad);
     };
-    auto fields=decoded.object();fields["physical_vehicle_verified"]=Value{true};denied(Value{fields});
+    // Historical Python verifier contract: reject altered metadata and
+    // derived values even when the binary itself is intact.
+    auto fields=decoded.object();
+    fields["capture_sha256"]=Value{std::string(64,'A')};
+    const auto bound=cd::cfhistory::verify(bytes,Value{fields},digest,report_digest,std::string(vin));
+    assert(bound.verified&&bound.proof.at("host_digest_matched").boolean());
+    assert(bound.proof.at("report_sha256").string()==report_digest);
+    assert(bound.proof.at("expected_vin_independently_supplied").boolean());
+    for(const auto* claim:{"physical_vehicle_verified","hardware_provenance_verified","evidence_authenticated","permits_programming"}){
+        fields=decoded.object();fields[claim]=Value{true};denied(Value{fields});
+    }
+    fields=decoded.object();fields["device_credential_authenticated"]=Value{true};denied(Value{fields});
+    fields=decoded.object();fields["cancelled"]=Value{true};denied(Value{fields});
+    fields=decoded.object();fields["unexpected_field"]=Value{false};denied(Value{fields});
+    fields=decoded.object();fields.erase("profile");denied(Value{fields});
+    fields=decoded.object();fields["execution_completed"]=Value{false};denied(Value{fields});
+    fields=decoded.object();fields["summary"]=Value{};denied(Value{fields});
+    fields=decoded.object();fields["result"]=Value{};denied(Value{fields});
+    fields=decoded.object();
+    auto summary=fields.at("summary").object();
+    summary["all_frames_stable"]=Value{false};fields["summary"]=Value{summary};denied(Value{fields});
+    fields=decoded.object();
+    auto profile=fields.at("profile").object();
+    auto plan=profile.at("plan").object();
+    plan["frames"]=Value{Value::Array{Value{cd::json::Integer{"1"}}}};
+    profile["plan"]=Value{plan};fields["profile"]=Value{profile};denied(Value{fields});
+    fields=decoded.object();
+    auto result=fields.at("result").object();
+    auto steps=result.at("steps").array();
+    auto initial=steps.front().object();
+    initial["response_hex"]=Value{std::string("490201")};
+    steps.front()=Value{initial};result["steps"]=Value{steps};
+    fields["result"]=Value{result};denied(Value{fields});
+    bool wrong_vin=false;
+    try{(void)cd::cfhistory::verify(bytes,decoded,digest,report_digest,std::string("1G1FA1E30D7654321"));}
+    catch(const std::invalid_argument&){wrong_vin=true;}
+    assert(wrong_vin);
     fields=decoded.object();fields["capture_sha256"]=Value{std::string(64,'c')};denied(Value{fields});
     fields=decoded.object();fields["source"]=Value{std::string("LIVE_USB_CU2")};
     fields["device_credential_authenticated"]=Value{true};fields["client_proof_sent"]=Value{true};fields["cancelled"]=Value{false};
