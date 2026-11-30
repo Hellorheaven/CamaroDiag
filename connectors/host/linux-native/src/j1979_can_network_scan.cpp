@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <set>
 #include <stdexcept>
 namespace cd::network {
 Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids,std::string_view vin,
@@ -13,8 +14,10 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
     if(expected.size()!=17||!j1979_can_valid_vin(expected.c_str())||budget<1||budget>600000||
         !clock||!current||!physical||ids.empty()||ids.size()>max_targets)
         throw std::invalid_argument("Explicit VIN, selected CAN responders and bounded budget required");
-    Scan result{};result.discovery=discovery;result.vin=expected;result.selected.assign(ids.begin(),ids.end());
+    Scan result{};result.discovery=checked_discovery(discovery);result.vin=expected;result.selected.assign(ids.begin(),ids.end());
+    std::set<std::uint32_t> unique;
     for(auto id:ids){
+        if(!unique.insert(id).second)throw std::invalid_argument("Duplicate selected responder");
         const auto pair=response_pair(id,discovery.extended);
         if(!pair)throw std::invalid_argument("Selected responder outside classic CAN family");
         EcuReport row{};row.pair=*pair;result.ecus.push_back(std::move(row));

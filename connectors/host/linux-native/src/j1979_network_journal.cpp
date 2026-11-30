@@ -89,11 +89,8 @@ void JournalDirectory::save_discovery(const Discovery& d){
     require(!discovery_saved_,"Network discovery already persisted");
     // Rebuild the persisted discovery from raw frames rather than
     // granting physical admission from a mutable caller-supplied list.
-    const auto rebuilt=replay_discovery(d.extended,d.sent,d.frames,
-        d.stop=="NO_VERIFIED_RESPONDER"?std::string_view{}:std::string_view(d.stop),
-        d.duration_ms);
+    const auto rebuilt=checked_discovery(d);
     const auto content=report(rebuilt);
-    require(content==report(d),"Network discovery differs from raw transcript");
     std::set<std::uint32_t> eligible(rebuilt.eligible.begin(),rebuilt.eligible.end());
     File f{openat(fd_,"discovery.json",O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
     if(f.fd<0)throw std::runtime_error("Network discovery journal destination unavailable");

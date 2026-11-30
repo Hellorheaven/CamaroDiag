@@ -65,11 +65,18 @@ Discovery replay_discovery(bool extended,bool sent,std::span<const Frame> frames
     d.completed=d.stop.empty()&&sent;
     return d;
 }
+Discovery checked_discovery(const Discovery& d){
+    const auto replay=replay_discovery(d.extended,d.sent,d.frames,
+        d.stop=="NO_VERIFIED_RESPONDER"?std::string_view{}:std::string_view(d.stop),
+        d.duration_ms);
+    if(replay!=d)throw std::invalid_argument("Discovery metadata differs from raw frames");
+    return replay;
+}
 bool valid_targets(const Discovery& d,std::span<const std::uint32_t> ids){
     if(ids.empty()||ids.size()>max_targets||!d.completed||!d.sent||!d.stop.empty())return false;
     // Never admit a caller-supplied eligible list without rebuilding it from raw frames.
     Discovery replay{};
-    try{replay=replay_discovery(d.extended,d.sent,d.frames,"",d.duration_ms);}
+    try{replay=checked_discovery(d);}
     catch(const std::invalid_argument&){return false;}
     if(!replay.completed)return false;
     std::set<std::uint32_t> seen;

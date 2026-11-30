@@ -45,7 +45,21 @@ void classification(){
     assert(report(d).find("CONFLICTING_RESPONSES")!=std::string::npos);
     auto forged=d;forged.eligible.push_back(0x7e9);
     const std::array<std::uint32_t,1> bad{0x7e9},good{0x7e8};
-    assert(!valid_targets(forged,bad)&&valid_targets(d,good));
+    assert(!valid_targets(forged,bad)&&!valid_targets(forged,good)&&valid_targets(d,good));
+    assert(checked_discovery(d)==d);
+    const auto rejects_discovery=[&](const Discovery& candidate){
+        bool rejected=false;
+        try{(void)checked_discovery(candidate);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    };
+    rejects_discovery(forged);
+    auto wrong_count=d;++wrong_count.ignored;rejects_discovery(wrong_count);
+    auto wrong_state=d;wrong_state.responders.front().classification.state=State::negative;rejects_discovery(wrong_state);
+    auto wrong_frames=d;wrong_frames.responders.front().frames.clear();rejects_discovery(wrong_frames);
+    auto no_answer=replay_discovery(false,true,{},"",20);
+    assert(!no_answer.completed&&checked_discovery(no_answer)==no_answer);
+    auto stopped=replay_discovery(false,true,frames,"CANCELLED",20);
+    assert(checked_discovery(stopped)==stopped);
     const std::array<std::uint32_t,2> duplicate{0x7e8,0x7e8};
     assert(!valid_targets(d,duplicate));
     auto cancelled=replay_discovery(false,true,frames,"CANCELLED",10);
@@ -81,6 +95,16 @@ void multi_ecu(){
     assert(report(result).find("EXPLICIT_PHYSICAL_RESPONDER_SET")!=std::string::npos);
     const std::array<std::uint32_t,2> bad{0x7e8,0x7ea};
     opened=0;
+    const std::array<std::uint32_t,2> duplicate{0x7e8,0x7e8};
+    bool duplicate_denied=false;
+    try{(void)scan_selected(d,duplicate,vin,10000,clock,current,scan);}
+    catch(const std::invalid_argument&){duplicate_denied=true;}
+    assert(duplicate_denied&&opened==0);
+    auto forged=d;forged.eligible.push_back(0x7ea);
+    bool forged_denied=false;
+    try{(void)scan_selected(forged,ids,vin,10000,clock,current,scan);}
+    catch(const std::invalid_argument&){forged_denied=true;}
+    assert(forged_denied&&opened==0);
     auto refused=scan_selected(d,bad,vin,10000,clock,current,scan);
     assert(!refused.completed&&opened==0&&refused.stop=="SELECTED_RESPONDER_UNVERIFIED");
     auto fault=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){

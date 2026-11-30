@@ -31,6 +31,7 @@ struct Classification{
 struct Responder{
     Classification classification;
     std::vector<Frame> frames;
+    bool operator==(const Responder&)const=default;
 };
 struct Discovery{
     bool extended{},sent{},completed{};
@@ -39,11 +40,14 @@ struct Discovery{
     std::vector<Frame> frames;
     std::vector<Responder> responders;
     std::vector<std::uint32_t> eligible;
+    bool operator==(const Discovery&)const=default;
 };
 Frame functional_request(bool extended);
 std::optional<Pair> response_pair(std::uint32_t,bool extended);
 std::optional<Classification> classify(const Frame&,bool extended);
 Discovery replay_discovery(bool extended,bool sent,std::span<const Frame>,std::string_view stop,unsigned duration);
+// Reconstruct from raw frames; reject any inconsistent caller metadata.
+Discovery checked_discovery(const Discovery&);
 bool valid_targets(const Discovery&,std::span<const std::uint32_t>);
 Discovery discover_socket(const char* interface,bool extended,unsigned window_ms,std::function<bool()> current);
 std::string report(const Discovery&);
