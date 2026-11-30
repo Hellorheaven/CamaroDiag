@@ -7,6 +7,7 @@ binary="${1:-./camarodiag-native}"
 fixture_writer="${2:-./test-j1979-cj1}"
 network_fixture_writer="${3:-./test-j1979-historical-can-network}"
 legacy_fixture_writer="${4:-./test-j1979-legacy-scan-history}"
+cf1_fixture_writer="${5:-./test-cf1}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -257,3 +258,42 @@ ln "$tmp/legacy-discovery.json" "$tmp/legacy-alias.json"
 if "$binary" compare-legacy-discovery-scan --discovery "$tmp/legacy-discovery.json" --scan "$tmp/legacy-alias.json" --output "$tmp/legacy-invalid-proof.json" >/dev/null 2>&1; then exit 1; fi
 test ! -e "$tmp/legacy-invalid-proof.json"
 echo "Native historical legacy discovery CLI regression checks passed"
+
+# Historical CF/1 Python verifier CLI parity, using the existing C++ fixture.
+"$cf1_fixture_writer" --write-cli-fixtures "$tmp/source.cf" "$tmp/cf1-host.json"
+cp "$tmp/source.cf" "$tmp/cf1-source-original.cf"
+cp "$tmp/cf1-host.json" "$tmp/cf1-host-original.json"
+"$binary" verify-native-freeze --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --vin 2G1FA1E30D7654321 --output "$tmp/cf1-proof.json" > "$tmp/cf1-stdout.json"
+cmp "$tmp/cf1-proof.json" "$tmp/cf1-stdout.json"
+grep -q '"verified":true' "$tmp/cf1-proof.json"
+grep -q '"credential_independently_verified":false' "$tmp/cf1-proof.json"
+grep -q '"physical_vehicle_verified":false' "$tmp/cf1-proof.json"
+grep -q '"capture_sha256":"[0-9a-f]\{64\}"' "$tmp/cf1-proof.json"
+grep -q '"report_sha256":"[0-9a-f]\{64\}"' "$tmp/cf1-proof.json"
+
+# A refused proof must not overwrite originals or any prior proof.
+cf1_reject() {
+    if "$binary" verify-native-freeze "$@" > "$tmp/cf1-refused-stdout" 2>/dev/null; then
+        echo "Unexpected successful CF/1 verification: $*" >&2
+        exit 1
+    fi
+    test ! -s "$tmp/cf1-refused-stdout"
+}
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --output "$tmp/cf1-proof.json"
+cmp "$tmp/cf1-proof.json" "$tmp/cf1-stdout.json"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --output "$tmp/source.cf"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --output "$tmp/cf1-host.json"
+ln "$tmp/source.cf" "$tmp/cf1-alias.cf"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-alias.cf" --output "$tmp/cf1-alias-proof.json"
+test ! -e "$tmp/cf1-alias-proof.json"
+ln -s "$tmp/cf1-host.json" "$tmp/cf1-output-link.json"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --output "$tmp/cf1-output-link.json"
+test -L "$tmp/cf1-output-link.json"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-host.json" --vin 1G1FA1E30D7654321 --output "$tmp/cf1-wrong-vin.json"
+test ! -e "$tmp/cf1-wrong-vin.json"
+sed 's/"physical_vehicle_verified":false/"physical_vehicle_verified":true/g' "$tmp/cf1-host.json" > "$tmp/cf1-forged.json"
+cf1_reject --capture "$tmp/source.cf" --report "$tmp/cf1-forged.json" --output "$tmp/cf1-forged-proof.json"
+test ! -e "$tmp/cf1-forged-proof.json"
+cmp "$tmp/source.cf" "$tmp/cf1-source-original.cf"
+cmp "$tmp/cf1-host.json" "$tmp/cf1-host-original.json"
+echo "Native historical CF/1 verifier CLI regression checks passed"
