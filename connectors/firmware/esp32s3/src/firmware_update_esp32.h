@@ -4,6 +4,10 @@
 #include <esp_partition.h>
 
 namespace cd::firmware_update {
+// Slot metadata is written only after full signature/digest verification,
+ // and read back against the actual running partition on the next boot.
+bool load_running_slot_identity(const Board& board,Identity& out);
+bool persist_verified_slot_identity(const esp_partition_t* target,const Manifest& manifest);
 // This adapter stages only an inactive application slot. No raw flash,
 // bootloader, partition-table, NVS or eFuse programming is exposed.
 // A trusted board identity source and authenticated recovery configuration
