@@ -1,1 +1,1 @@
-Native keyless firmware gate after Android integration; baseline 3b01d001aa19af347ea4aeb2ffb64eaafd6092f6
+V48 software validation: keyless first install and update, JEDEC capacity, ROM MD5/OTA SHA-256, Android/Windows/Linux GUI/CLI, GitHub binary sidecars. No hardware flash or APK publication. Baseline 08bda8f40d52af275467d323c432c01a72c34b87
