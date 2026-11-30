@@ -260,16 +260,16 @@ Pour le parcours abstrait NativeUsb, le résumé terminal CJ/1 est émis seuleme
 Sur une interface Linux SocketCAN déjà configurée pour le réseau documenté (CAN classique), découverte seule :
 
 ```sh
-camarodiagconnectors-j1979-network --interface can0 --addressing 11bit --discover-only --confirm-functional-pid00 --output sources.json
+camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --confirm-functional-pid00 --output sources.json
 ```
 
 Puis sélectionner les sources documentées à contrôler lors d'une nouvelle recette (exemples uniquement) :
 
 ```sh
-camarodiagconnectors-j1979-network --interface can0 --addressing 11bit --source 7E8 --source 7E9 --confirm-functional-pid00 --confirm-physical-channels --output network.json
+camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --source 7E9 --discover-vin --confirm-functional-pid00 --confirm-physical-channels --output network.json
 ```
 
-`--addressing 29bit` accepte les sources de réponse normalisées 18DAF1xx (xx inférieur à F0). `--vin` facultatif exige le même VIN sur chaque source sélectionnée et interrompt la campagne si absent ou discordant. Aucune source non demandée ne reçoit de scan physique ; la seule requête fonctionnelle est PID 00, les réponses contradictoires sont exclues. Budget global, JSON privé exclusif, aucun Mode 04/08 mutateur, aucune preuve de couverture véhicule.
+`--addressing 29bit` accepte les sources de réponse normalisées 18DAF1xx (xx inférieur à F0). `--vin VIN_DOCUMENTE` remplace `--discover-vin` et exige le même VIN sur chaque source sélectionnée ; sans VIN déclaré, choisir explicitement `--discover-vin` (sans journal). Un VIN initial non vérifié ou modifié en fin de lecture interrompt la campagne. La confirmation interactive locale est conservée. Le CLI natif produit son schéma Linux, lisible par `verify-network` comme les rapports Python historiques. Aucune source non demandée ne reçoit de scan physique ; la seule requête fonctionnelle est PID 00, les réponses contradictoires sont exclues. Budget global, JSON privé exclusif, aucun Mode 04/08 mutateur, aucune preuve de couverture véhicule.
 
 On an already configured classic SocketCAN interface, use discovery-only or select documented response IDs explicitly. Optional VIN comparison is fail-closed per selected responder; silent or conflicting responders are not silently substituted. No automatic interface setup, CAN FD or write operation.
 

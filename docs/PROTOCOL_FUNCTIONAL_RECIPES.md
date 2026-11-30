@@ -218,7 +218,7 @@ Les CLI Windows et Python acceptent `--vin` suivi d'un VIN attendu (17 caractèr
 
 ### Linux — J1979 CAN discovery and selected responder set
 
-La recette `camarodiagconnectors-j1979-network` ajoute une découverte PID 00 sur une seule famille 11/29 bits documentée, puis des campagnes ISO-TP physiques distinctes pour les seules sources sélectionnées. Le rapport conserve toutes les réponses éligibles, contradictoires, négatives, les adresses, budgets et preuves individuelles. Aucun essai physique n'est revendiqué ; voir les commandes dans connectors/README.md. / One bounded functional PID00 discovery, then explicitly selected separate physical scans. No fallback, mutation or coverage claim.
+La recette native `camarodiag-native --j1979-network` (remplaçant le CLI Python) ajoute une découverte PID 00 sur une seule famille 11/29 bits documentée, puis des campagnes ISO-TP physiques distinctes pour les seules sources sélectionnées. Le rapport conserve toutes les réponses éligibles, contradictoires, négatives, les adresses, budgets et preuves individuelles. Aucun essai physique n'est revendiqué ; voir les commandes dans connectors/README.md. / One bounded functional PID00 discovery, then explicitly selected separate physical scans. No fallback, mutation or coverage claim.
 
 ### Windows — CAN network / réseau multicalculateurs
 

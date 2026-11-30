@@ -1,13 +1,8 @@
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 from contextlib import contextmanager
 
 from camarodiagconnectors.j1979_can_network import (
     CanFrame, decode_frame, discover, functional_request, response_pair, scan_network, validate_targets)
-from camarodiagconnectors import j1979_can_network_cli
 
 VIN="1G1FA1RXXR0123456"
 
@@ -115,29 +110,7 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual("VIN_MISMATCH",result["stop_reason"])
         self.assertEqual("NOT_TESTED",result["ecu_reports"][1]["status"])
 
-    def test_cli_reserves_output_and_discovery_only_never_opens_physical(self):
-        with tempfile.TemporaryDirectory() as folder, \
-                patch.object(j1979_can_network_cli,"LinuxFunctionalCan") as raw, \
-                patch.object(j1979_can_network_cli,"LinuxIsoTp") as physical:
-            path=Path(folder)/"report.json"
-            raw.return_value.__enter__.return_value=Link([positive(0x18DAF110,True)])
-            args=["--interface","can0","--addressing","29bit","--discover-only",
-                  "--confirm-functional-pid00","--output",str(path)]
-            result=j1979_can_network_cli.run(args)
-            self.assertEqual(result,json.loads(path.read_text()))
-            self.assertEqual(["18DAF110"],result["eligible_response_ids"])
-            physical.assert_not_called()
-            with self.assertRaises(FileExistsError):
-                j1979_can_network_cli.run(args)
-            self.assertEqual(1,raw.call_count)
-
     def test_duplicate_and_invalid_selections_rejected_before_open(self):
         for ids in ([0x7E8,0x7E8],[0x7DF],[0x18DAF110]):
             with self.assertRaises(ValueError):
                 validate_targets(ids,False)
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/"no.json"
-            with self.assertRaises(SystemExit):
-                j1979_can_network_cli.run(["--interface","can0","--addressing","11bit",
-                    "--source","7E8","--confirm-functional-pid00","--output",str(path)])
-            self.assertFalse(path.exists())
