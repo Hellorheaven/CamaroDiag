@@ -163,6 +163,7 @@ class Replay{
             set(s->status,"PASSED");verify_status(s);
             if(!(b[3]&1)){result_.inventory_complete=true;break;}
             if(base==224){halt("INVALID_SUPPORT_CHAIN");return false;}
+            if(j1979_live_selected_inventory_ready(&plan_,&result_,base))return true;
         }
         if(!result_.inventory_complete){halt("INVENTORY_INCOMPLETE");return false;}
         for(unsigned i=0;i<plan_.pid_count;++i)
@@ -269,6 +270,9 @@ LiveInspection inspect_native_live(const Value& root,Pair pair,std::string_view 
     j1979_live_plan plan{};
     if(const auto* raw=root.find("raw_recording_only")){
         require(raw->boolean(),"Noncanonical raw-only recording flag");plan.raw_recording_only=true;
+    }
+    if(const auto* selected=root.find("selected_inventory_only")){
+        require(selected->boolean(),"Noncanonical selected-inventory recording flag");plan.selected_inventory_only=true;
     }
     plan.channel.exchange=unavailable_exchange;plan.channel.current=unavailable_context;
     plan.channel.tx=pair.tx;plan.channel.rx=pair.rx;plan.channel.expected_vin=vin.c_str();
