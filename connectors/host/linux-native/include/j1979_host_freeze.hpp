@@ -8,7 +8,7 @@ namespace cd::hostfreeze {
 int exchange(j1979_isotp_link&,const J1979FreezeScope&,const uint8_t*,size_t,uint8_t*,size_t*,unsigned);
 struct Result {
     J1979FreezeCampaign::Summary summary{};
-    bool capture_started{},terminal_written{},local_socket_closed{};
+    bool capture_started{},terminal_written{},local_socket_closed{},transport_opened{};
 };
 struct ElmResult {
     Result capture;
