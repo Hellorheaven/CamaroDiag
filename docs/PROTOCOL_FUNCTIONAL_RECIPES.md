@@ -195,7 +195,7 @@ Connectors : campagne CAN embarquée de lecture sur une liaison qualifiée, avec
 
 ### J1979 embarqué — export de preuve hors ligne
 
-Le flux CJ/1 contient les étapes de lecture de la campagne embarquée et son résumé. Le convertisseur `camarodiagconnectors-j1979-capture` produit un JSON individuel avec identifiants CAN, durée, réponses, VIN si valide, états RAW/PASSED/NEGATIVE/TIMEOUT/FAILED, inventaires et erreurs. L'intégrité du format ne certifie pas le matériel. Le gestionnaire NativeUsb protège l'exclusivité, l'autorisation et l'arrêt du canal, mais la recette USB physique reste indisponible jusqu'à l'intégration du propriétaire matériel qualifié et du point d'entrée authentifié. Le parcours de découverte public ne change pas.
+Le flux CJ/1 contient les étapes de lecture de la campagne embarquée et son résumé. Le convertisseur natif `export-j1979-capture` (Linux C++20 ou Windows C#, alias `--j1979-capture`) produit un JSON individuel avec identifiants CAN, durée, réponses, VIN si valide, états RAW/PASSED/NEGATIVE/TIMEOUT/FAILED, inventaires et erreurs. L'intégrité du format ne certifie pas le matériel. Le gestionnaire NativeUsb protège l'exclusivité, l'autorisation et l'arrêt du canal, mais la recette USB physique reste indisponible jusqu'à l'intégration du propriétaire matériel qualifié et du point d'entrée authentifié. Le parcours de découverte public ne change pas.
 
 ### Android — SAE J1979 legacy, opérations distinctes
 

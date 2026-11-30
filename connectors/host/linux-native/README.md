@@ -319,6 +319,7 @@ Les commandes ci-dessous sont raccord√©es au code C++20 et au Makefile, sans ex√
 ```sh
 ./camarodiag-native --j1979-usb --port /dev/ttyACM0 --key-file key.bin --capture session.cj --output session.json --tx 7E0 --rx 7E8 --vin VIN --confirm-physical-channel
 ./camarodiag-native --inspect-j1979-campaign session.cj VIN offline.json
+./camarodiag-native export-j1979-capture --input session.cj --vehicle "Camaro 2012" --ecu ECM --connector bench --output historical.json
 ./camarodiag-native --verify-j1979-campaign session.cj offline.json proof.json VIN
 ./camarodiag-native --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --baud 38400 --output sources.json --confirm-physical-channel
 ./camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --output scan.json --confirm-physical-channel

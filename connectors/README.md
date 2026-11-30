@@ -239,12 +239,16 @@ L'adaptateur `firmware/esp32s3/src/j1979_twai_read_link.*` est prévu pour un ca
 
 ### Capture de preuves J1979 embarquées CJ/1
 
-Le format de preuves CJ/1 est **distinct du protocole de découverte CD/1**. Le collecteur `j1979_campaign_evidence.h` transmet enregistrements de début, observations (requête/réponse, statut, durée), puis résumé et indicateurs d'inventaire. CRC-32 et séquence vérifient corruption et ordre, pas l'authenticité. Le format n'accepte aucune commande véhicule. Le lecteur Python vérifie aussi les longueurs et formes applicatives, la distinction RAW/PASSED, les comptes du résumé et la présence de la première réponse PID00. Il préserve le préfixe lisible en cas de capture partielle, sans déclarer l'intégrité complète.
+Le format de preuves CJ/1 est **distinct du protocole de découverte CD/1**. Le collecteur `j1979_campaign_evidence.h` transmet enregistrements de début, observations (requête/réponse, statut, durée), puis résumé et indicateurs d'inventaire. CRC-32 et séquence vérifient corruption et ordre, pas l'authenticité. Le format n'accepte aucune commande véhicule. Les lecteurs natifs C++20 Linux et C# Windows vérifient aussi les longueurs et formes applicatives, la distinction RAW/PASSED, les comptes du résumé et la présence de la première réponse PID00. Il préserve le préfixe lisible en cas de capture partielle, sans déclarer l'intégrité complète.
 
-Conversion d'une capture existante, Windows/Linux :
+Conversion hors ligne d'une capture existante (aucun pilote, aucun interpréteur Python) :
 ```shell
-camarodiagconnectors-j1979-capture --input campaign.cj --output campaign.json --vehicle "Camaro 2012" --ecu "ECM" --connector "bench"
+# Linux
+camarodiag-native export-j1979-capture --input campaign.cj --output campaign.json --vehicle "Camaro 2012" --ecu "ECM" --connector "bench"
+# Windows
+CamaroDiag.J2534Bridge.exe export-j1979-capture --input campaign.cj --output campaign.json --vehicle "Camaro 2012" --ecu "ECM" --connector "bench"
 ```
+Les deux commandes acceptent également `--j1979-capture` et un `--vin` indépendant facultatif. Un fichier existant n'est jamais écrasé ; une capture partielle est exportée avec son erreur et un code de sortie non nul.
 L'export est exclusif, et distingue les labels déclarés des informations observées. Il ne prouve ni provenance matérielle ni validation physique.
 
 `esp32s3/src/j1979_usb_campaign.h` relie la campagne, le flux de preuves et le gestionnaire d'exclusivité NativeUsb à un propriétaire matériel abstrait. Celui-ci doit fournir les preuves locales fraîches de qualification, profil, autorisation et stabilité, ainsi que l'arrêt vérifié du canal. Déconnexion ou révocation interrompent la session ; un arrêt non vérifié verrouille l'admission. Aucun de ces éléments ne crée un profil de carte, une authentification ou un point d'entrée USB réel. **Le firmware de découverte reste inchangé.**

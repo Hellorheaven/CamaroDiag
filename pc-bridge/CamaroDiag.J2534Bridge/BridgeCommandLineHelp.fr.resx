@@ -24,6 +24,7 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --discover-only --confirm-functional-pid00 --output can-sources.json
   CamaroDiag.J2534Bridge.exe --j1979-legacy-freeze --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --frame 00 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-freeze.json
   CamaroDiag.J2534Bridge.exe --j1979-freeze-native --port COM5 --key-file host.key --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --frame 00 --confirm-physical-channel --capture freeze.cf --output freeze.json
+  CamaroDiag.J2534Bridge.exe export-j1979-capture --input campaign.cj --vehicle "Camaro 2012" --ecu ECM --connector bench --output campaign.json
   CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native freeze.cf inspected.json
   CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native-prefix interrupted.cf DOCUMENTED_VIN partial.json
   CamaroDiag.J2534Bridge.exe --verify-j1979-freeze-native-prefix interrupted.cf partial.json verified.json DOCUMENTED_VIN
