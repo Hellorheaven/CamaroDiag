@@ -15,6 +15,7 @@ historical_live_fixture_writer="${9:-./test-j1979-historical-live}"
 cl1_catalogue_fixture_writer="${10:-./test-j1979-cl1}"
 socket_live_fixture_writer="${11:-./test-j1979-socket-campaign}"
 legacy_live_fixture_writer="${12:-./test-j1979-legacy-live}"
+legacy_freeze_fixture_writer="${13:-./test-j1979-legacy-freeze}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -909,3 +910,68 @@ catalogue_inventory_reject verify-legacy-live-report --capture "$original" --pro
 grep -q '"consistent":false' "$report.forged.proof"
 cmp "$original" "$original.original"
 echo "Historical legacy live report reconstruction and independent scope regressions passed"
+
+# Functional freeze export is offline and retains the original binary.
+freeze_can_args(){
+    "$binary" "$@" --tx 7E0 --rx 7E8 --vin 2G1FA1E30D7654321 --interface vcan0 \
+        --version native-test --started-at 2026-11-30T12:00:00Z --finished-at 2026-11-30T12:00:01Z
+}
+"$cf1_fixture_writer" --write-catalogue-cli-fixture success "$tmp/functional-freeze.cf"
+cp "$tmp/functional-freeze.cf" "$tmp/functional-freeze.original"
+freeze_can_args export-freeze-report --capture "$tmp/functional-freeze.cf" --output "$tmp/functional-freeze.json"
+grep -q '"execution_completed":true' "$tmp/functional-freeze.json"
+grep -q '"all_frames_stable":true' "$tmp/functional-freeze.json"
+freeze_can_args verify-freeze-report --capture "$tmp/functional-freeze.cf" --report "$tmp/functional-freeze.json" --output "$tmp/functional-freeze-proof.json"
+grep -q '"consistent":true' "$tmp/functional-freeze-proof.json"
+grep -q '"host_metadata_independently_verified":false' "$tmp/functional-freeze-proof.json"
+sed 's/"execution_completed":true/"execution_completed":false/' "$tmp/functional-freeze.json" > "$tmp/functional-freeze-forged.json"
+if freeze_can_args verify-freeze-report --capture "$tmp/functional-freeze.cf" --report "$tmp/functional-freeze-forged.json" --output "$tmp/functional-freeze-forged-proof.json"; then exit 1; fi
+grep -q '"consistent":false' "$tmp/functional-freeze-forged-proof.json"
+if freeze_can_args export-freeze-report --capture "$tmp/functional-freeze.cf" --output "$tmp/functional-freeze.cf"; then exit 1; fi
+cmp "$tmp/functional-freeze.cf" "$tmp/functional-freeze.original"
+for protocol in 1 2 3 4 5; do
+    for kind in complete changed wrong-vin timeout journal prefix; do
+        original="$tmp/functional-legacy-$protocol-$kind.bin"
+        report="$tmp/functional-legacy-$protocol-$kind.json"
+        "$legacy_freeze_fixture_writer" --write-historical-freeze-fixture "$protocol" "$kind" "$original"
+        cp "$original" "$original.original"
+        set -- --capture "$original" --protocol "$protocol" --source 10 --vin 1G1FA1E30D1234567 \
+            --port /dev/ttyTEST --baud 38400 --version native-test \
+            --started-at 2026-11-30T12:00:00Z --finished-at 2026-11-30T12:00:01Z
+        if test "$kind" = prefix; then
+            catalogue_inventory_reject export-legacy-freeze-report "$@" --output "$report"
+            test ! -e "$report"
+        else
+            "$binary" export-legacy-freeze-report "$@" --output "$report"
+            "$binary" verify-legacy-freeze-report "$@" --report "$report" --output "$report.proof"
+            grep -q '"consistent":true' "$report.proof"
+            case "$kind" in
+                complete|journal) grep -q '"all_frames_stable":true' "$report.proof" ;;
+                changed|timeout) grep -q '"execution_completed":true' "$report.proof"; grep -q '"all_frames_stable":false' "$report.proof" ;;
+                wrong-vin) grep -q '"execution_completed":false' "$report.proof" ;;
+            esac
+            catalogue_inventory_reject export-legacy-freeze-report "$@" --output "$report"
+        fi
+        cmp "$original" "$original.original"
+    done
+    cmp "$tmp/functional-legacy-$protocol-complete.json" "$tmp/functional-legacy-$protocol-journal.json"
+done
+# Parse acquisition options without opening a device (stdin is noninteractive).
+freeze_parse(){
+    expected="$1"; shift
+    if message=$("$binary" "$@" </dev/null 2>&1); then exit 1; fi
+    case "$message" in *"$expected"*) ;; *) echo "Unexpected freeze parser result: $message" >&2; exit 1;; esac
+}
+set -- record-freeze --interface can0 --tx 7E0 --rx 7E8 --vin 2G1FA1E30D7654321 --frame 00 --pid 0C --output compat-freeze.json --confirm-physical-channel
+freeze_parse "Interactive local consent required" "$@"
+freeze_parse "Freeze capture and report destinations must differ" "$@" --capture compat-freeze.json.native.json
+freeze_parse "Explicit physical SocketCAN" "$@" --frame 00
+freeze_parse "Explicit physical SocketCAN" "$@" --pid 20
+freeze_parse "Interactive local consent required" record-freeze --interface can0 --tx 18DA10F1 --rx 18DAF110 --vin 2G1FA1E30D7654321 --frame 00 --output extended-freeze.json --confirm-physical-channel
+set -- record-legacy-freeze --port /dev/ttyUSB0 --protocol 2 --source 10 --vin 1G1FA1E30D1234567 --frame 00 --pid 0C --output compat-legacy-freeze.json --confirm-dedicated-adapter --confirm-functional-scope
+freeze_parse "Interactive confirmation required" "$@"
+freeze_parse "Freeze capture and report destinations must differ" "$@" --historical-output compat-legacy-freeze.json.lfr.lj
+freeze_parse "Explicit selected legacy ECU" "$@" --baud 12345
+freeze_parse "Explicit selected legacy ECU" "$@" --confirm-functional-scope
+freeze_parse "Explicit selected legacy ECU" "$@" --frame 0
+echo "Historical freeze acquisition option and sealed capture export checks passed"
