@@ -70,8 +70,9 @@ private object CamaroDiagUpdateChecker {
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
         val installedCode = info.longVersionCode
-        val channel = if (BuildConfig.DEBUG) "debug" else "release"
-        val wanted = if (channel == "debug") "CamaroDiag-debug.apk" else "CamaroDiag-release.apk"
+        check(!BuildConfig.DEBUG) { "Debug downloads require the owner catalogue." }
+        val channel = "release"
+        val wanted = "CamaroDiag-release.apk"
         val connection = URL(API).openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
@@ -355,6 +356,17 @@ fun FirmwareUpdateCard(
 
 @Composable
 fun AboutUpdateCard() {
+    // The Debug application has its own owner-only GitHub Actions catalogue.
+    // Never discover or install a Debug APK via the public Release endpoint.
+    if (BuildConfig.DEBUG) {
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.about_debug_owner_channel), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
