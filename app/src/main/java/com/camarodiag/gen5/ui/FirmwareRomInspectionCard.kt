@@ -280,7 +280,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,accountUid:String?,viewMode
                     val uid=owner?:return@OutlinedButton
                     if(!available||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
                     failed=false;installed=null;done=0;total=0;original=device.device;detached=false
-                    job=scope.launch{
+                    job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                         try{
                             val result=viewModel.updateConnectorFirmware(
                                 com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),id,
@@ -294,13 +294,13 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,accountUid:String?,viewMode
                                     activation=false
                                     val pending=kotlinx.coroutines.CompletableDeferred<Boolean>()
                                     approval=pending
-                                    try{pending.await()}finally{approval=null}
+                                    try{kotlinx.coroutines.withTimeout(120_000L){pending.await()}}finally{approval=null}
                                 },
                                 confirmActivation={
                                     activation=true
                                     val pending=kotlinx.coroutines.CompletableDeferred<Boolean>()
                                     approval=pending
-                                    try{pending.await()}finally{approval=null}
+                                    try{kotlinx.coroutines.withTimeout(120_000L){pending.await()}}finally{approval=null}
                                 },
                                 awaitReconnected={
                                     val pending=kotlinx.coroutines.CompletableDeferred<com.camarodiag.connectors.AndroidFirmwareUsbSelection?>()
@@ -314,6 +314,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,accountUid:String?,viewMode
                         catch(_:Exception){if(owner==uid)failed=true}
                         finally{job=null;original=null;challenge=null;fileWait=null;approval=null;reconnect=null;isolated=false}
                     }
+                    job?.start()
                 },enabled=available&&owner!=null&&board!=null&&target!=null&&granted&&isolated&&pickerRequest==null,
                     modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
             }
