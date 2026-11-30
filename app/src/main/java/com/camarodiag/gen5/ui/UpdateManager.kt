@@ -422,9 +422,11 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
     var status by remember { mutableStateOf<String?>(null) }
     var showStorageDetails by remember { mutableStateOf(false) }
     var installRequested by remember { mutableStateOf(false) }
+    var verifyingInstall by remember { mutableStateOf(false) }
 
     val latestInstallRequested = rememberUpdatedState(installRequested)
     val latestDownloadedApk = rememberUpdatedState(downloadedApk)
+    val latestDownloadId = rememberUpdatedState(downloadId)
     var awaitingFolder by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         awaitingFolder = false
@@ -468,7 +470,21 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
         recoveringDownload = false
     }
 
-    fun launchInstaller(file: File) {
+    suspend fun launchInstaller(file: File, id: Long) {
+        if (verifyingInstall) return
+        verifyingInstall = true
+        try {
+            val valid = withContext(Dispatchers.IO) {
+                val target = CamaroDiagUpdateCleanup.targetVersion(context, id)
+                id > 0 && target != null && file.isFile &&
+                    file.canonicalFile == CamaroDiagUpdateCleanup.verifiedInstallFile(context, id).canonicalFile &&
+                    CamaroDiagUpdateChecker.signatureMatches(context, file, target)
+            }
+            if (!valid || downloadId != id || downloadedApk != file) {
+                installRequested = false
+                status = context.getString(R.string.update_download_invalid_signature)
+                return
+            }
         if (!context.packageManager.canRequestPackageInstalls()) {
             installRequested = true
             context.startActivity(
@@ -487,6 +503,9 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+        } finally {
+            verifyingInstall = false
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -496,7 +515,13 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
                 latestDownloadedApk.value?.isFile == true &&
                 context.packageManager.canRequestPackageInstalls()
             ) {
-                latestDownloadedApk.value?.let { launchInstaller(it) }
+                val staged = latestDownloadedApk.value
+                val id = latestDownloadId.value
+                if (staged != null) scope.launch {
+                    try { launchInstaller(staged, id) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { status = context.getString(R.string.update_download_failed) }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -551,7 +576,9 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
         status = context.getString(if (launch) R.string.update_download_complete else R.string.update_ready_to_install)
         if (launch) {
             try {
-                launchInstaller(staged)
+                launchInstaller(staged, id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 status = context.getString(R.string.update_download_failed)
             }
@@ -681,7 +708,7 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
                 if (staged != null && staged.isFile) {
                     Button(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !checking && !downloading,
+                        enabled = !checking && !downloading && !verifyingInstall,
                         onClick = {
                             scope.launch {
                                 if (CamaroDiagExportStorage.availableTree(context) == null) {
@@ -693,7 +720,9 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
                                     return@launch
                                 }
                                 try {
-                                    launchInstaller(staged)
+                                    launchInstaller(staged, downloadId)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (_: Exception) {
                                     status = context.getString(R.string.update_download_failed)
                                 }
