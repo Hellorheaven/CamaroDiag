@@ -3285,7 +3285,7 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
                 color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
             )
         }
-        items(quickStart, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
+        items(quickStart, key = { "quick-" + it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
         item {
             Text(
                 stringResource(R.string.guide_choose_task),
@@ -3296,7 +3296,7 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
             Text(stringResource(R.string.guide_no_matching_task), color = TextMuted)
             TextButton(onClick = { search = "" }) { Text(stringResource(R.string.guide_reset_search)) }
         }
-        items(visibleFeatures, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
+        items(visibleFeatures, key = { "feature-" + it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
         item {
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
