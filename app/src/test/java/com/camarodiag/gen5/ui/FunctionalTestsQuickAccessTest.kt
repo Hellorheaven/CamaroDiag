@@ -30,6 +30,9 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(direct >= 0 && direct < expert)
         assertTrue(source.contains("it.implemented && it.isJ1979Recipe"))
         assertTrue(source.contains("protocol.expectedLegacyElmProtocol == liveProtocol"))
+        assertTrue(source.contains("val compatible = standardReadAvailable &&"))
+        assertTrue(source.contains("functional_connect_compatible"))
+        assertTrue(source.contains("enabled = !state.running && compatible"))
         assertTrue(source.contains("if (showOfflineEvidence) {"))
         assertTrue(source.contains("if (showPhysicalDetails) {"))
     }
