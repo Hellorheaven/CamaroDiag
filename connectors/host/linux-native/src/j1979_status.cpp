@@ -54,7 +54,7 @@ struct Reader {
         return false;
     }
 };
-void quoted(std::ostream& out,std::string_view s) {
+void write_json_string(std::ostream& out,std::string_view s) {
     out<<'"';for(char c:s){if(c=='"'||c=='\\')out<<'\\';out<<c;}out<<'"';
 }
 }
@@ -150,8 +150,8 @@ void write_status_json(std::ostream& out,std::span<const Observation> rows) {
         for(const auto& value:decoded->states){
             if(!first_state)out<<',';
             first_state=false;
-            out<<"{\"pid\":"<<decoded->pid<<",\"name\":";quoted(out,value.name);
-            out<<",\"raw_encoded\":"<<value.raw<<",\"state\":";quoted(out,value.state);out<<'}';
+            out<<"{\"pid\":"<<decoded->pid<<",\"name\":";write_json_string(out,value.name);
+            out<<",\"raw_encoded\":"<<value.raw<<",\"state\":";write_json_string(out,value.state);out<<'}';
         }
         out<<"]}";
     }
