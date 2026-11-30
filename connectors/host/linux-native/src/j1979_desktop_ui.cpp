@@ -36,6 +36,7 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <stdexcept>
 #include <unistd.h>
@@ -185,13 +186,15 @@ class FirmwareRomAbout final:public QWidget{
     QByteArray output_,input_;
     enum class Operation{probe,first,update};
     Operation operation_{Operation::probe};
+    bool diagnostic_busy_{},maintenance_busy_{};
+    std::function<void(bool)> on_busy_;
     QString tr2(const char* fr,const char* en)const{return QString::fromUtf8(QLocale().language()==QLocale::French?fr:en);}
     void controls(){
-        const bool idle=process_->state()==QProcess::NotRunning;
+        const bool idle=!diagnostic_busy_&&!maintenance_busy_&&process_->state()==QProcess::NotRunning;
         ports_->setEnabled(idle);isolated_->setEnabled(idle);refresh_->setEnabled(idle);
         const bool ready=idle&&isolated_->isChecked()&&ports_->currentIndex()>=0;
         probe_->setEnabled(ready);first_->setEnabled(ready);update_->setEnabled(ready);
-        cancel_->setEnabled(!idle);
+        cancel_->setEnabled(maintenance_busy_);
     }
     void refresh(){
         ports_->clear();isolated_->setChecked(false);status_->clear();
@@ -202,7 +205,9 @@ class FirmwareRomAbout final:public QWidget{
         ports_->setCurrentIndex(-1);controls();
     }
     void start(Operation operation,QStringList args,QByteArray input={}){
-        if(process_->state()!=QProcess::NotRunning||!isolated_->isChecked()||ports_->currentIndex()<0)return;
+        if(diagnostic_busy_||maintenance_busy_||process_->state()!=QProcess::NotRunning||!isolated_->isChecked()||ports_->currentIndex()<0)return;
+        maintenance_busy_=true;
+        if(on_busy_)on_busy_(true);
         operation_=operation;output_.clear();input_=std::move(input);
         status_->setText(operation==Operation::update?tr2("Mise à jour USB-C…","USB-C update…"):
             tr2("Connexion propriétaire dans le navigateur…","Owner sign-in in browser…"));
@@ -236,9 +241,12 @@ class FirmwareRomAbout final:public QWidget{
                 "Flash verified. Restart and check connector operation."));
         }else status_->setText(tr2("Flash interrompu ou refusé. Vérifiez avant de redémarrer.",
             "Flash interrupted or refused. Check before restarting."));
-        input_.clear();isolated_->setChecked(false);controls();
+        input_.clear();isolated_->setChecked(false);maintenance_busy_=false;controls();
+        if(on_busy_)on_busy_(false);
     }
 public:
+    void set_diagnostic_busy(bool busy){diagnostic_busy_=busy;controls();}
+    void on_busy(std::function<void(bool)> callback){on_busy_=std::move(callback);}
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
@@ -289,6 +297,7 @@ public:
     }
 };
 class ReleaseAbout final:public QWidget{
+    FirmwareRomAbout* firmware_{};
     QProcess* query_{};
     QProcess* command_{};
     QLabel* status_{};
@@ -329,6 +338,8 @@ class ReleaseAbout final:public QWidget{
         command_->start(executable_,args);
     }
 public:
+    void set_diagnostic_busy(bool busy){firmware_->set_diagnostic_busy(busy);}
+    void on_firmware_busy(std::function<void(bool)> callback){firmware_->on_busy(std::move(callback));}
     explicit ReleaseAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         version_=new QLabel(tr2("Version installée : détection…","Installed version: detecting…"));
@@ -338,7 +349,8 @@ public:
         check_->setEnabled(false);download_->setEnabled(false);
         layout->addWidget(version_);layout->addWidget(check_);layout->addWidget(download_);layout->addWidget(status_);
         layout->addWidget(new DebugAbout(executable_));
-        layout->addWidget(new FirmwareRomAbout(executable_));
+        firmware_=new FirmwareRomAbout(executable_);
+        layout->addWidget(firmware_);
         layout->addStretch();
         command_=new QProcess(this);query_=new QProcess(this);
         connect(command_,&QProcess::readyReadStandardOutput,this,[this]{
@@ -377,6 +389,8 @@ class Window final:public QMainWindow{
     QTimer* timer_{};
     QTabWidget* tabs_{};
     ReportView* report_{};
+    ReleaseAbout* about_{};
+    bool firmware_busy_{};
     std::map<std::string,QWidget*,std::less<>> widgets_;
     cd::desktop::Process process_;
     QString output_;
@@ -396,8 +410,8 @@ class Window final:public QMainWindow{
         if(process_.running())return;
         try{
             auto inv=cd::desktop::prepare(selected(),values());
-            preview_->setPlainText(q(cd::desktop::preview(inv)));start_->setEnabled(true);
-            status_->setText(inv.physical?"Paramètres valides. Autorisation interactive requise.":"Paramètres valides. Analyse hors ligne.");
+            preview_->setPlainText(q(cd::desktop::preview(inv)));start_->setEnabled(!firmware_busy_);
+            status_->setText(firmware_busy_?"Maintenance du connecteur en cours.":inv.physical?"Paramètres valides. Autorisation interactive requise.":"Paramètres valides. Analyse hors ligne.");
         }catch(const std::exception& e){
             preview_->clear();start_->setEnabled(false);status_->setText(q(e.what()));
         }
@@ -453,9 +467,11 @@ class Window final:public QMainWindow{
     }
     void set_running(bool running){
         operation_->setEnabled(!running);form_->setEnabled(!running);
-        start_->setEnabled(!running);cancel_->setEnabled(running);confirm_->setEnabled(false);
+        start_->setEnabled(!running&&!firmware_busy_);cancel_->setEnabled(running);confirm_->setEnabled(false);
+        if(about_)about_->set_diagnostic_busy(running);
     }
     void launch(){
+        if(firmware_busy_||process_.running())return;
         try{
             const auto current=values();const auto inv=cd::desktop::prepare(selected(),current);
             output_=q(current.at("output"));physical_=inv.physical;
@@ -480,6 +496,9 @@ class Window final:public QMainWindow{
             confirm_->setText(cd::desktop::mutating(consent_)?"Confirmer la maintenance":
                 consent_==cd::desktop::Consent::archive?"Confirmer la récupération":"Confirmer la lecture");
             console_->clear();append_console(q(cd::desktop::preview(inv))+"\n");
+            // Modal consent dialogs can run a nested event loop. Recheck the
+            // shared local operation gate just before starting a child.
+            if(firmware_busy_||process_.running())return;
             process_.start(u(executable_),inv);
             set_running(true);tabs_->setCurrentIndex(0);timer_->start(40);
             status_->setText(physical_?"En attente du moteur et de son consentement.":"Analyse hors ligne en cours.");
@@ -505,6 +524,10 @@ class Window final:public QMainWindow{
     }
 protected:
     void closeEvent(QCloseEvent* event)override{
+        if(firmware_busy_){
+            QMessageBox::information(this,"Maintenance USB-C","Terminez ou annulez le flash dans À propos avant de fermer.");
+            event->ignore();return;
+        }
         if(!process_.running()){event->accept();return;}
         if(QMessageBox::question(this,"Campagne active","Demander l’arrêt local puis fermer après la sortie du moteur ?",
             QMessageBox::Yes|QMessageBox::No,QMessageBox::No)==QMessageBox::Yes){
@@ -541,7 +564,9 @@ public:
         tabs_=new QTabWidget;console_=new QPlainTextEdit;console_->setReadOnly(true);
         console_->setMaximumBlockCount(3000);report_=new ReportView;
         tabs_->addTab(console_,"Exécution locale");tabs_->addTab(report_,"Rapport");
-        tabs_->addTab(new ReleaseAbout(executable_),QLocale().language()==QLocale::French?"À propos":"About");
+        about_=new ReleaseAbout(executable_);
+        about_->on_firmware_busy([this](bool busy){firmware_busy_=busy;show_preview();});
+        tabs_->addTab(about_,QLocale().language()==QLocale::French?"À propos":"About");
         evidence->addWidget(tabs_,1);
         open_=new QPushButton("Ouvrir un rapport existant…");evidence->addWidget(open_);
         splitter->addWidget(right);splitter->setSizes({510,650});
