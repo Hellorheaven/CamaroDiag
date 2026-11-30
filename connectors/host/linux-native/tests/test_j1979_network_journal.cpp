@@ -164,10 +164,22 @@ int main(){
     rejects([&]{JournalDirectory existing(directory.path.c_str());});
     const auto new_path=directory.path+"/new";
     {
-        JournalDirectory acquired(new_path.c_str());acquired.save_discovery(discovery);
+        JournalDirectory acquired(new_path.c_str());
+        rejects([&]{(void)acquired.scan(first,999,iface,vin,nullptr);});
+        auto forged=discovery;forged.eligible.push_back(0x7ea);
+        rejects([&]{acquired.save_discovery(forged);});
+        assert(access((new_path+"/discovery.json").c_str(),F_OK)!=0);
+        acquired.save_discovery(discovery);
         rejects([&]{acquired.save_discovery(discovery);});
+        // Rejection before opening any journal or transport, even through
+        // a direct call outside scan_selected.
+        rejects([&]{(void)acquired.scan({0x7e2,0x7ea},999,iface,vin,nullptr);});
+        rejects([&]{(void)acquired.scan({0x7e1,0x7e8},999,iface,vin,nullptr);});
+        rejects([&]{(void)acquired.scan({0x18da10f1,0x18daf110},999,iface,vin,nullptr);});
+        assert(access((new_path+"/ecu-7EA.scj").c_str(),F_OK)!=0);
         const auto no_exchange=acquired.scan(first,999,iface,vin,nullptr);
         assert(no_exchange.error=="BUDGET_EXHAUSTED"&&no_exchange.json.empty());
+        rejects([&]{(void)acquired.scan(first,999,iface,vin,nullptr);});
     }
     assert(!unlink((new_path+"/discovery.json").c_str()));
     assert(!rmdir(new_path.c_str()));

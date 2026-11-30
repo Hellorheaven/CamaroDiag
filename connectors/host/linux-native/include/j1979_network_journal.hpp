@@ -11,7 +11,8 @@ class JournalDirectory {
     int fd_{-1};
     std::string path_;
     bool discovery_saved_{};
-    std::set<std::uint32_t> attempted_;
+    bool extended_{};
+    std::set<std::uint32_t> eligible_,attempted_;
     void verify_directory()const;
 public:
     explicit JournalDirectory(const char* path);

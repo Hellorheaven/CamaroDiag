@@ -87,17 +87,29 @@ void JournalDirectory::verify_directory()const{
 void JournalDirectory::save_discovery(const Discovery& d){
     verify_directory();
     require(!discovery_saved_,"Network discovery already persisted");
-    const auto content=report(d);
+    // Rebuild the persisted discovery from raw frames rather than
+    // granting physical admission from a mutable caller-supplied list.
+    const auto rebuilt=replay_discovery(d.extended,d.sent,d.frames,
+        d.stop=="NO_VERIFIED_RESPONDER"?std::string_view{}:std::string_view(d.stop),
+        d.duration_ms);
+    const auto content=report(rebuilt);
+    require(content==report(d),"Network discovery differs from raw transcript");
+    std::set<std::uint32_t> eligible(rebuilt.eligible.begin(),rebuilt.eligible.end());
     File f{openat(fd_,"discovery.json",O_RDWR|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
     if(f.fd<0)throw std::runtime_error("Network discovery journal destination unavailable");
     save(f.fd,content);
     if(fsync(fd_))throw std::runtime_error("Network discovery directory sync failed");
-    verify_directory();discovery_saved_=true;
+    verify_directory();
+    extended_=rebuilt.extended;
+    eligible_=std::move(eligible);
+    discovery_saved_=true;
 }
 EcuReport JournalDirectory::scan(Pair pair,unsigned budget,const char* interface,const char* vin,const volatile sig_atomic_t* cancel){
     EcuReport row{};row.pair=pair;
     verify_directory();
     require(discovery_saved_,"Persist functional discovery before physical acquisition");
+    require(response_pair(pair.rx,extended_)==pair && eligible_.contains(pair.rx),
+        "Network journal target was not admitted by persisted discovery");
     require(attempted_.insert(pair.rx).second,"Network journal target already attempted");
     if(budget<1000){row.error="BUDGET_EXHAUSTED";return row;}
     socketcampaign::Plan plan{};
