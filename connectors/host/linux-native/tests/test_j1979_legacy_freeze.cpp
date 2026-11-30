@@ -1,5 +1,7 @@
 #include "j1979_legacy_freeze_wire.hpp"
 #include "j1979_legacy_freeze_history.hpp"
+#include "j1979_legacy_journal.hpp"
+#include <cstdio>
 #include <algorithm>
 #include <cassert>
 #include <deque>
@@ -201,4 +203,28 @@ void plan_admission(){
     invalid=valid;invalid.vin[0]='I';assert(!invalid.valid());
 }
 }
-int main(){plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();}
+int main(int argc,char** argv){
+    if(argc==5&&std::string_view(argv[1])=="--write-historical-freeze-fixture"){
+        const std::string_view profile(argv[2]),kind(argv[3]);
+        if(profile.size()!=1||profile[0]<'1'||profile[0]>'5')return 2;
+        const auto p=static_cast<Protocol>(profile[0]-'0');
+        auto trace=fixture(p);
+        if(kind=="changed")trace[9].raw=wire(p,0x10,{0x42,2,0,1,0x34});
+        else if(kind=="wrong-vin"){trace[4].raw=vin_rows(p,DIFFERENT);trace.resize(5);}
+        else if(kind=="timeout")trace[8]={"020C00","",FreezeOutcome::timeout,10,true};
+        else if(kind!="complete"&&kind!="journal"&&kind!="prefix")return 2;
+        if(kind=="journal"||kind=="prefix"){
+            CaptureJournal journal(argv[4],FreezeCapture{p,0x10,plan(),{}});
+            for(const auto& row:trace)journal.append(row);
+            if(kind=="journal")journal.finish();
+            return 0;
+        }
+        const auto raw=encode_freeze_capture({p,0x10,plan(),trace});
+        auto* file=fopen(argv[4],"wbx");if(!file)return 2;
+        const bool ok=fwrite(raw.data(),1,raw.size(),file)==raw.size();
+        const bool closed=fclose(file)==0;
+        return ok&&closed?0:2;
+    }
+    if(argc!=1)return 2;
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();
+}
