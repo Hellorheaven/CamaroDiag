@@ -24,11 +24,32 @@ internal static class Esp32FirstInstallPolicy
         var table=p.Segments[1].Data;
         Require(table.Length>=32&&table[0]==0xaa&&table[1]==0x50,"Invalid partition table");
         int appSize=0;
-        for(int i=0;i+32<=table.Length&&table[i]==0xaa&&table[i+1]==0x50;i+=32){
+        var regions=new List<(long Start,long End)>();
+        Require(table.Length%32==0,"Truncated partition entry");
+        for(int i=0;i+32<=table.Length;i+=32){
+            int magic=BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(i));
+            if(magic==0xffff){
+                Require(table.AsSpan(i).ToArray().All(x=>x==0xff),"Invalid partition padding");
+                break;
+            }
+            if(magic==0xebeb){
+                Require(table.AsSpan(i+2,14).ToArray().All(x=>x==0xff)&&
+                    CryptographicOperations.FixedTimeEquals(MD5.HashData(table.AsSpan(0,i)),table.AsSpan(i+16,16))&&
+                    table.AsSpan(i+32).ToArray().All(x=>x==0xff),"Invalid partition table checksum or padding");
+                break;
+            }
+            Require(magic==0x50aa,"Unknown partition entry");
             int address=BinaryPrimitives.ReadInt32LittleEndian(table.AsSpan(i+4));
             int size=BinaryPrimitives.ReadInt32LittleEndian(table.AsSpan(i+8));
-            Require(address>=0x9000&&size>0&&(long)address+size<=p.FlashBytes,"Partition outside flash");
-            if(table[i+2]==0&&table[i+3] is 0 or 0x10&&address==0x10000){
+            long end=(long)address+size;
+            int type=table[i+2],subtype=table[i+3];
+            Require(address>=0x9000&&size>0&&end<=p.FlashBytes&&address%4096==0&&size%4096==0&&
+                (type!=0||address%65536==0),"Partition outside flash or unaligned");
+            Require(!regions.Any(x=>address<x.End&&x.Start<end),"Overlapping partition regions");
+            regions.Add((address,end));
+            if(address<0x10000&&end>0xe000)
+                Require(type==1&&subtype==0&&address==0xe000&&end==0x10000,"Bootstrap OTA data would overlap another partition");
+            if(type==0&&(subtype==0||subtype==0x10)&&address==0x10000){
                 Require(appSize==0,"Duplicate initial app partition");appSize=size;
             }
         }
