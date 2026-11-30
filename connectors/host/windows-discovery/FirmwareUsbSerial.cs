@@ -111,3 +111,51 @@ internal sealed class FirmwareUsbSerial : Esp32S3RomProbe.IUsbRomLink
     internal static Esp32S3RomProbe.SecurityInfo Probe(string portName,Func<bool> ownerCurrent)=>
         Esp32S3RomProbe.Probe(new FirmwareUsbSerial(portName,ownerCurrent));
 }
+
+
+/// <summary>Native ESP32 USB firmware session, with explicit restart and fresh peer authentication.
+/// A caller must provide a trusted per-board credential and a physically observed reconnection.</summary>
+[SupportedOSPlatform("windows")]
+internal sealed class WindowsFirmwareAuthenticatedUsb:ConnectorFirmwareUpdate.IAuthenticatedUsb
+{
+    private readonly byte[] key,board;
+    private readonly Func<bool> admitted;
+    private readonly Func<int,string> awaitReconnected;
+    private Esp32FirmwareUsbAuth.Session? session;
+    private bool closed,rebootAttempted;
+
+    internal WindowsFirmwareAuthenticatedUsb(string port,byte[] credential,byte[] expectedBoard,
+        Func<bool> admitted,Func<int,string> awaitReconnected){
+        key=credential.ToArray();board=expectedBoard.ToArray();
+        this.admitted=admitted;this.awaitReconnected=awaitReconnected;
+        try{session=Connect(port);}catch{System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);throw;}
+    }
+    private Esp32FirmwareUsbAuth.Session Connect(string port)=>
+        Esp32FirmwareUsbAuth.Authenticate(new FirmwareUsbSerial(port,admitted),key,board,admitted);
+    public ConnectorFirmwareUpdate.Admission ReadAdmission()=>
+        (session??throw new IOException("Firmware USB session closed")).ReadAdmission();
+    public byte[] Exchange(byte[] frame,int timeoutMs)=>
+        (session??throw new IOException("Firmware USB session closed")).Exchange(frame,timeoutMs);
+    public ConnectorFirmwareUpdate.Identity RebootAndReadAuthenticatedIdentity(int timeoutMs){
+        if(closed||rebootAttempted||!admitted()||timeoutMs is <1 or >60000)
+            throw new IOException("Firmware restart not admitted");
+        rebootAttempted=true;long end=Environment.TickCount64+timeoutMs;
+        var before=ReadAdmission();
+        session?.Dispose();session=null;
+        try{
+            string port=awaitReconnected(timeoutMs);
+            if(!admitted()||Environment.TickCount64>=end)throw new IOException("Firmware reconnection deadline");
+            var fresh=Connect(port);session=fresh;
+            var observed=fresh.ReadAdmission();
+            if(Environment.TickCount64>=end||
+                System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(before.Nonce,observed.Nonce))
+                throw new IOException("Fresh authenticated USB session not proved");
+            return observed.Identity;
+        }catch{Dispose();throw;}
+    }
+    public void Dispose(){
+        if(closed)return;closed=true;
+        System.Security.Cryptography.CryptographicOperations.ZeroMemory(key);
+        try{session?.Dispose();}finally{session=null;}
+    }
+}
