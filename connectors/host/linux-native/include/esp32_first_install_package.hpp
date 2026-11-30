@@ -58,9 +58,28 @@ public:
     std::unique_ptr<Verified> verify(EVP_PKEY& key,const Device& d,std::uint64_t now,const std::function<bool()>& owner)const{
         return Verified::verify(permit_,signature_,key,d,now,owner);
     }
-    Identity install(QualifiedRomLink& link,EVP_PKEY& key,const std::function<std::uint64_t()>& now,
-        const std::function<bool()>& owner,const std::function<bool(const Nonce&)>& consume,
+    std::unique_ptr<Verified> verify_pinned(EVP_PKEY& key,const Digest& publisher_pin,const Device& d,
+        std::uint64_t now,const std::function<bool()>& owner)const{
+        const int length=i2d_PUBKEY(&key,nullptr);
+        require(length>0&&length<=8192,"Publisher public key encoding unavailable");
+        std::vector<std::uint8_t> encoded(static_cast<std::size_t>(length));auto* cursor=encoded.data();
+        require(i2d_PUBKEY(&key,&cursor)==length,"Publisher public key encoding failed");
+        Digest digest{};unsigned n{};
+        require(EVP_Digest(encoded.data(),encoded.size(),digest.data(),&n,EVP_sha256(),nullptr)==1&&
+            n==digest.size()&&firmware_update::equal(publisher_pin,digest),"Untrusted first-install publisher");
+        return verify(key,d,now,owner);
+    }
+    // Trust pin is independent of the signed package and qualified ROM transport.
+    Identity install(QualifiedRomLink& link,EVP_PKEY& key,const Digest& publisher_pin,
+        const std::function<std::uint64_t()>& now,const std::function<bool()>& owner,
+        const std::function<bool(const Nonce&)>& consume,
         const std::function<bool()>& confirm,const std::function<void(std::uint32_t,std::uint32_t)>& progress={})const{
+        try{
+            require(owner&&owner()&&link.current(),"Owner or qualified USB admission lost");
+            require(bool(now),"Trusted clock unavailable");
+            (void)verify_pinned(key,publisher_pin,link.inspection(),now(),owner);
+            require(owner()&&link.current(),"Owner or qualified USB admission lost");
+        }catch(...){link.close();throw;}
         return cd::esp32_first_install::install(link,permit_,signature_,key,now,owner,consume,confirm,progress);
     }
 };
