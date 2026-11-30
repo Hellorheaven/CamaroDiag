@@ -1472,4 +1472,22 @@
     <string name="firmware_package_expired">Package expired or not yet valid.</string>
     <string name="firmware_package_not_authorized">Structure and integrity checked. Publisher signature and USB admission not verified: no write authorized.</string>
     <string name="firmware_package_invalid">Invalid, incomplete or incompatible package.</string>
+    <string name="functional_results_open">View results</string>
+    <string name="functional_results_heading">Test results</string>
+    <string name="functional_results_all">All</string>
+    <string name="functional_results_failed_count">Failed (%1$d)</string>
+    <string name="functional_results_passed_count">Passed (%1$d)</string>
+    <string name="functional_results_skipped_count">Not tested (%1$d)</string>
+    <string name="functional_results_empty">No results in this category.</string>
+    <string name="functional_results_back">Return to test controls</string>
+    <string name="cal_workflow_title">Edit calibration maps</string>
+    <string name="cal_workflow_local_only">Local file editing only; no writes to the ECU.</string>
+    <string name="cal_workflow_open_binary">1. Open a binary file</string>
+    <string name="cal_workflow_not_binary">This format can be inspected but cannot be edited in the table editor.</string>
+    <string name="cal_workflow_edit_maps">3. Select and edit a table</string>
+    <string name="can_capture_frame_summary">Physical received or transmitted frames: %1$d</string>
+    <string name="can_capture_open_frames">View CAN frames</string>
+    <string name="can_capture_back_controls">Return to CAN controls</string>
+    <string name="can_capture_hide_decoded">Hide decoded observations</string>
+    <string name="can_capture_show_decoded">Show decoded observations</string>
 </resources>
