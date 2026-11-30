@@ -61,6 +61,7 @@ Trace fixture(Protocol p,unsigned interval=100){
 template<class F>void rejects(F f){bool caught=false;try{f();}catch(const std::invalid_argument&){caught=true;}assert(caught);}
 struct Sim:Link{
     Trace trace;std::size_t index{};unsigned configured{};Protocol protocol;
+    std::uint64_t* advance_clock{};
     Sim(Protocol p,Trace t):trace(std::move(t)),protocol(p){}
     std::string command(std::string_view request,unsigned timeout)override{
         assert(timeout>=1&&timeout<=4000);
@@ -72,6 +73,7 @@ struct Sim:Link{
         }
         while(index<trace.size()&&trace[index].exchange.command=="WAIT")++index;
         assert(index<trace.size()&&trace[index].exchange.command==request);
+        if(advance_clock)*advance_clock+=timeout;
         return trace[index++].exchange.raw;
     }
 };
@@ -322,6 +324,28 @@ void failures(){
         auto candidate=plan();candidate.pids={static_cast<uint8_t>(pid)};
         assert(candidate.valid()==(pid==0x14||pid==0x24||pid==0x64||pid==0x66||pid==0x67));
         candidate.raw_only=true;assert(candidate.valid());
+    }
+    {
+        Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+        std::uint64_t clock=100;unsigned waits=0;
+        const auto stalled=acquire_live(elm,0x10,plan(),[&]{return clock;},[]{return true;},
+            [&](unsigned){++waits;});
+        assert(waits==32&&!stalled.completed&&stalled.completed_cycles==1&&stalled.samples.size()==1);
+        assert(stalled.trace.back().exchange.command=="WAIT"&&
+            stalled.trace.back().exchange.outcome==FreezeOutcome::cancelled);
+        assert(sim.index==8);
+        assert(replay_live(p,0x10,plan(),stalled.trace).error==stalled.error);
+    }
+    {
+        Sim sim(p,t);Elm elm(sim,p,true,[]{return true;});elm.configure();
+        std::uint64_t clock=100;sim.advance_clock=&clock;
+        auto limited=plan();limited.budget_ms=3000;
+        const auto expired=acquire_live(elm,0x10,limited,[&]{return clock;},[]{return true;},
+            [&](unsigned ms){clock+=ms;});
+        assert(!expired.completed&&expired.samples.empty()&&sim.index==1);
+        assert(expired.error=="BUDGET_EXHAUSTED"&&expired.trace.size()==1);
+        assert(expired.trace.front().exchange.outcome==FreezeOutcome::late);
+        assert(replay_live(p,0x10,limited,expired.trace).error==expired.error);
     }
     auto invalid=plan();invalid.pids={12,12};assert(!invalid.valid());
     invalid=plan();invalid.pids={0};assert(!invalid.valid());
