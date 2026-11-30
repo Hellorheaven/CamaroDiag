@@ -204,6 +204,12 @@ private fun firmwareAuthenticationTest(){
         try{action()}catch(_:IOException){denied=true}
         check(denied&&peer.closed)
     }
+    val noBudget=Peer()
+    reject(noBudget){Esp32FirmwareUsbAuth.authenticate(noBudget,credential,board,{true},timeoutMs=0)}
+    check(noBudget.stage==0)
+    val tooLong=Peer()
+    reject(tooLong){Esp32FirmwareUsbAuth.authenticate(tooLong,credential,board,{true},timeoutMs=120001)}
+    check(tooLong.stage==0)
     val peer=Peer()
     var current=true
     val session=Esp32FirmwareUsbAuth.authenticate(peer,credential,board,{current})
