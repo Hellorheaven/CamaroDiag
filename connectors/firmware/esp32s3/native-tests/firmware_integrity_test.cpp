@@ -1,6 +1,8 @@
 #include "../src/firmware_integrity_wire.h"
 #include <cassert>
 #include <vector>
+#include <deque>
+#include "../../../host/linux-native/include/firmware_integrity_host.hpp"
 #include <openssl/evp.h>
 
 namespace fi=cd::firmware_integrity;
@@ -25,7 +27,38 @@ struct Fake final:fi::Medium{
     bool activate()override{activated=true;opened=false;return true;}
     void abort()override{opened=false;aborted=true;}
 };
+// The real Linux host speaks the same CDI wire protocol as this endpoint.
+class Loopback final:public cd::esp32_rom_probe::UsbRomLink{
+    fi::Session session_;
+    wire::Endpoint endpoint_;
+    std::deque<std::uint8_t> rx_;
+public:
+    bool closed=false;
+    explicit Loopback(Fake& medium):session_(medium),endpoint_(session_){}
+    void write(std::span<const std::uint8_t> bytes,unsigned)override{
+        wire::Frame frame{};assert(!closed&&wire::decode(bytes.data(),bytes.size(),frame));
+        std::array<std::uint8_t,wire::max_frame> reply{};
+        const auto n=endpoint_.dispatch(frame,reply.data(),reply.size());assert(n);
+        rx_.insert(rx_.end(),reply.begin(),reply.begin()+static_cast<std::ptrdiff_t>(n));
+    }
+    int read_byte(unsigned)override{if(rx_.empty())return -1;const auto b=rx_.front();rx_.pop_front();return b;}
+    void close()noexcept override{closed=true;endpoint_.close();}
+};
+void host_roundtrip(){
+    std::vector<std::uint8_t> image(1025,0x42);image[0]=0xe9;image[12]=9;image[13]=0;
+    fw::Digest digest{};unsigned n{};
+    assert(EVP_Digest(image.data(),image.size(),digest.data(),&n,EVP_sha256(),nullptr)==1&&n==32);
+    Fake good;Loopback link(good);fi::host::update(link,image,digest,[]{return true;});
+    assert(link.closed&&good.activated&&good.bytes==image);
+    Fake bad;bad.corrupt=true;Loopback corrupt(bad);bool denied=false;
+    try{fi::host::update(corrupt,image,digest,[]{return true;});}catch(const std::runtime_error&){denied=true;}
+    assert(denied&&corrupt.closed&&bad.aborted&&!bad.activated);
+    Fake invalid;Loopback wrong(invalid);digest[0]^=1;denied=false;
+    try{fi::host::update(wrong,image,digest,[]{return true;});}catch(const std::runtime_error&){denied=true;}
+    assert(denied&&wrong.closed&&invalid.bytes.empty()&&!invalid.activated);
+}
 int main(){
+    host_roundtrip();
     std::vector<std::uint8_t> source(1025,0x42);fw::Digest digest{};unsigned size{};
     assert(EVP_Digest(source.data(),source.size(),digest.data(),&size,EVP_sha256(),nullptr)==1&&size==32);
     auto transfer=[&](fi::Session& session){
