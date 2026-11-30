@@ -95,6 +95,17 @@ internal static class ConnectorFirmwareUpdateSelfTests
             Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>true,()=>true,(_,_)=>allowedNow=false));
             Check(during.Closed&&!during.Activated&&during.Commands==2);
         }
+        var aborted=new Link();
+        using(var tx=new ConnectorFirmwareTransaction(aborted,()=>true)){
+            Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>true,()=>true,(_,_)=>tx.Cancel()));
+            Check(aborted.Commands==2&&!aborted.Activated&&aborted.Closed&&tx.Status==ConnectorFirmwareTransaction.Phase.Closed);
+        }
+        var preCancelled=new Link();
+        using(var tx=new ConnectorFirmwareTransaction(preCancelled,()=>true)){
+            tx.Cancel();
+            Reject(()=>tx.Install(Parse(packageBytes),key,publisherPin,()=>throw new Exception("Unexpected approval"),()=>true));
+            Check(preCancelled.Closed&&preCancelled.Commands==0);
+        }
         Parse(packageBytes).Verify(key,admission);
         var packageLink=new Link();Check(Parse(packageBytes).Install(packageLink,key,()=>true).Version==2&&packageLink.Commands==5);
         foreach(int n in new[]{0,95,96,97,packageBytes.Length-1})Reject(()=>Parse(packageBytes[..n]));
