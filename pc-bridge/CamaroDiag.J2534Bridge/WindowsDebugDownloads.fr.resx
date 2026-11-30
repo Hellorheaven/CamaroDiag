@@ -29,4 +29,16 @@ Expiration : {2}</value></data>
   <data name="PackageInspect" xml:space="preserve"><value>Inspecter un paquet firmware local</value></data>
   <data name="PackageReviewed" xml:space="preserve"><value>Structure contrôlée ; signature non vérifiée, aucun flash autorisé.</value></data>
   <data name="PackageInvalid" xml:space="preserve"><value>Paquet firmware invalide ou illisible.</value></data>
+  <data name="UsbUpdateStart" xml:space="preserve"><value>Mettre à jour ESP32-S3 par USB-C</value></data>
+  <data name="UsbUpdateCancel" xml:space="preserve"><value>Annuler l’opération firmware</value></data>
+  <data name="UsbUpdateNoTrust" xml:space="preserve"><value>Aucun identifiant de carte ni confiance éditeur provisionnés indépendamment.</value></data>
+  <data name="UsbUpdateBoard" xml:space="preserve"><value>Sélectionner l’identité de carte provisionnée</value></data>
+  <data name="UsbUpdateChallenge" xml:space="preserve"><value>Défi USB courant pour signature hors ligne</value></data>
+  <data name="UsbUpdateCopy" xml:space="preserve"><value>Copier le défi</value></data>
+  <data name="UsbUpdatePackage" xml:space="preserve"><value>Choisir le paquet signé</value></data>
+  <data name="UsbUpdateTransfer" xml:space="preserve"><value>Confirmer le transfert du firmware signé et vérifié vers la partition inactive ?</value></data>
+  <data name="UsbUpdateActivate" xml:space="preserve"><value>Confirmer l’activation du firmware préparé, puis débrancher et rebrancher le connecteur isolé ?</value></data>
+  <data name="UsbUpdateReconnect" xml:space="preserve"><value>Sélectionner le port USB natif reconnecté pour authentification</value></data>
+  <data name="UsbUpdateSuccess" xml:space="preserve"><value>Version du firmware {0} authentifiée après redémarrage.</value></data>
+  <data name="UsbUpdateFailed" xml:space="preserve"><value>Mise à jour échouée ou annulée. Inspectez le connecteur avant toute nouvelle tentative ; ne réutilisez pas un ancien paquet.</value></data>
 </root>
