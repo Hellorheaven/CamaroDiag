@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cstdint>
 #include <initializer_list>
+#include <fstream>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -191,7 +193,17 @@ void historical_checks(){
 }
 
 }
-int main(){
+int main(int argc,char** argv){
+    // Share the existing synthetic capture with the CLI integration test
+    // instead of copying a second binary fixture into the repository.
+    if(argc==3&&std::string_view(argv[1])=="--write-cli-fixture"){
+        const auto bytes=complete();
+        std::ofstream out(argv[2],std::ios::binary|std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()),static_cast<std::streamsize>(bytes.size()));
+        out.close();
+        return out?0:2;
+    }
+    assert(argc==1);
     historical_checks();historical_export_checks();native_report_checks();
     assert(cd::cj1::inspect(status_campaign()).integrity_verified);
     for(unsigned variant=1;variant<=3;++variant)

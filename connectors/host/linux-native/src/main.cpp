@@ -1221,7 +1221,18 @@ static int export_historical_cj1_cli(int argc,char** argv){
         else if(key=="--vehicle"&&!vehicle)vehicle=value;
         else if(key=="--ecu"&&!ecu)ecu=value;
         else if(key=="--connector"&&!connector)connector=value;
-        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--vin"&&!vin){
+            // Preserve the historical capture CLI's case and surrounding
+            // ASCII whitespace normalization, without accepting an invalid VIN.
+            std::string_view normalized(value);
+            constexpr std::string_view whitespace=" \t\r\n\v\f";
+            const auto first=normalized.find_first_not_of(whitespace);
+            if(first==std::string_view::npos)return error("Expected a valid VIN");
+            normalized=normalized.substr(first,normalized.find_last_not_of(whitespace)-first+1);
+            vin=std::string(normalized);
+            for(char& c:*vin)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+            if(!cf1_valid_vin(vin->c_str()))return error("Expected a valid VIN");
+        }
         else return error("Unexpected or duplicate CJ/1 export option");
     }
     if(!source||!output||!vehicle||!ecu||!connector)return error("CJ/1 input, output and declared labels required");
@@ -1236,6 +1247,14 @@ static int export_historical_cj1_cli(int argc,char** argv){
         if(json.size()>cd::cj1::max_report)return error("Historical CJ/1 report exceeds byte limit");
         if(!load_regular(source,cd::cj1::max_capture,&again)||!same_input(&raw,&again))return error("CJ/1 source changed");
         if(!atomic_create(output,json.data(),json.size()))return error("New CJ/1 report destination unavailable");
+        // Preserve the small machine-readable stdout summary of the old
+        // standalone capture CLI. The full report remains in the new file.
+        const auto& report=exported.report;
+        const auto& issue=report.at("error");
+        printf("{\"capture_integrity_verified\":%s,\"steps\":%zu,\"error\":%s}\n",
+            report.at("capture_integrity_verified").boolean()?"true":"false",
+            report.at("steps").array().size(),
+            issue.null()?"null":cd::json::quote(issue.string()).c_str());
         return exported.complete?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
@@ -3463,6 +3482,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native compare-live --report A.json --report B.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-native-freeze --capture CAPTURE.cf --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native export-j1979-capture --input CAPTURE.cj --vehicle VEHICLE --ecu ECU --connector CONNECTOR [--vin VIN] --output REPORT.json\n"
+        "    --j1979-capture is an equivalent alias; offline, no adapter or interpreter.\n"
         "  camarodiag-native verify-j1979-capture --capture CAPTURE.cj1 --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-can-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-legacy-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
@@ -4549,7 +4569,8 @@ int main(int argc, char **argv) {
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-native-freeze"))return verify_historical_cf1_cli(argc,argv);
-    if(argc>=2&&!strcmp(argv[1],"export-j1979-capture"))return export_historical_cj1_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"export-j1979-capture")||!strcmp(argv[1],"--j1979-capture")))
+        return export_historical_cj1_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-j1979-capture"))return verify_historical_cj1_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--verify-j1979-campaign"))return verify_cj1_cli(argv[2],argv[3],argv[4],argv[5]);
     if (argc==5 && !strcmp(argv[1],"--inspect-j1979-campaign"))

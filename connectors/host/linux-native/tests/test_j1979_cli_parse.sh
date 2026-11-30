@@ -114,3 +114,36 @@ network_rejected "$@" --discover-only --discovery-ms 1500 --window-ms 1500
 network_rejected "$@" --discover-only --budget-seconds 1 --discovery-ms 1500
 network_rejected "$@" --source 7E8 --discover-vin --confirm-physical-channels --confirm-physical-channels
 echo "Shared J1979 network CLI vocabulary checks passed (no ECU access)"
+
+# Port of Python test_cli_new_file_and_declared_labels. The original C++
+# fixture generator supplies the same bytes to unit and CLI tests.
+fixture_writer="${2:-./test-j1979-cj1}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+"$fixture_writer" --write-cli-fixture "$tmp/source.cj"
+set -- --input "$tmp/source.cj" --vehicle "Camaro 2012" --ecu ECM --connector bench
+summary=$("$binary" --j1979-capture "$@" --vin " 1g1fc3dd0c9000001 " --output "$tmp/report.json")
+case "$summary" in
+    *'"capture_integrity_verified":true'*'"steps":9'*'"error":null'*) ;;
+    *) echo "Unexpected CJ/1 stdout summary: $summary" >&2; exit 1 ;;
+esac
+grep -q '"declared_vehicle":"Camaro 2012"' "$tmp/report.json"
+grep -q '"vin_match":"MATCH"' "$tmp/report.json"
+grep -q '"hardware_provenance_verified":false' "$tmp/report.json"
+cp "$tmp/report.json" "$tmp/original.json"
+if "$binary" --j1979-capture "$@" --output "$tmp/report.json" >/dev/null 2>&1; then
+    echo "Existing CJ/1 report overwritten" >&2; exit 1
+fi
+cmp "$tmp/original.json" "$tmp/report.json"
+"$binary" verify-j1979-capture --capture "$tmp/source.cj" --report "$tmp/report.json" --vin 1G1FC3DD0C9000001 --output "$tmp/proof.json"
+grep -q '"verified":true' "$tmp/proof.json"
+"$binary" export-j1979-capture "$@" --output "$tmp/no-vin.json" >/dev/null
+grep -q '"vin_match":"NOT_REQUESTED"' "$tmp/no-vin.json"
+if "$binary" --j1979-capture "$@" --vin INVALID --output "$tmp/invalid.json" >/dev/null 2>&1; then exit 1; fi
+test ! -e "$tmp/invalid.json"
+if "$binary" --j1979-capture "$@" --vin 1G1FA1RXXR0123456 --output "$tmp/mismatch.json" >/dev/null 2>&1; then exit 1; fi
+grep -q '"vin_match":"MISMATCH"' "$tmp/mismatch.json"
+if "$binary" --j1979-capture "$@" --output "$tmp/source.cj" >/dev/null 2>&1; then exit 1; fi
+"$fixture_writer" --write-cli-fixture "$tmp/original.cj"
+cmp "$tmp/source.cj" "$tmp/original.cj"
+echo "Native CJ/1 historical capture CLI regression checks passed"

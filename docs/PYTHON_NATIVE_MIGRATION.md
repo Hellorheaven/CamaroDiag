@@ -6,7 +6,7 @@ Directive utilisateur : **supprimer tout Python du projet livré**, sans réécr
 
 Le propriétaire précise que **la totalité du Python SAE J1979 doit disparaître avant la clôture du protocole**, y compris ses tests et commandes. Le portage est une exigence de livraison J1979 et non une tâche reportée à la migration générale. Les anciens formats de rapports et captures restent lisibles. Aucun nouveau wrapper Python n'est autorisé. Les modules indépendants des autres protocoles restent hors de ce lot.
 
-Inventaire initial du HEAD `997416cab1f5de672c48120759c3865889c6b603` : 56 modules `j1979*.py` sous `connectors/host/python/camarodiagconnectors`, 35 fichiers de tests `test_j1979*.py` sous `connectors/host/python/tests` et 16 points d'entrée J1979 sous `pyproject.toml`. Les fichiers génériques, références CI et scripts restent à recenser. Ces fichiers restent des références temporaires de portage, pas des livrables à conserver à la clôture. Les équivalences fonctionnelles ne sont pas encore validées.
+Inventaire initial du HEAD `997416cab1f5de672c48120759c3865889c6b603` : 56 modules `j1979*.py` sous `connectors/host/python/camarodiagconnectors`, 37 fichiers de tests `test_j1979*.py` sous `connectors/host/python/tests` et 16 points d'entrée J1979 sous `pyproject.toml`. Les fichiers génériques, références CI et scripts restent à recenser. Ces fichiers restent des références temporaires de portage, pas des livrables à conserver à la clôture. Les équivalences fonctionnelles ne sont pas encore validées.
 
 ## Séquencement prioritaire (28/11/2026)
 
