@@ -27,6 +27,11 @@ int main(){
     assert(equal(host_key,device_key)&&equal(hn,dn)&&equal(received.board,id.board)&&received.version==2);
     assert(!equal(host_key,key));
     a::Channel hc(crypto,host_key,a::Direction::host),dc(crypto,device_key,a::Direction::device);
+    device.retire();
+    a::Key retired{};Nonce retired_nonce{};
+    assert(!device.export_session(retired,retired_nonce));
+    assert(!device.challenge(hello,challenge));
+    assert(!nonzero(retired));
     std::array<std::uint8_t,w::max_frame> raw{};std::array<std::uint8_t,a::max_packet> packet{};
     auto n=w::encode(3,1,nullptr,0,raw.data(),raw.size());assert(n);
     auto size=hc.seal(raw.data(),n,packet.data(),packet.size());assert(size);
