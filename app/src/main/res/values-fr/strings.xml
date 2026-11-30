@@ -1534,4 +1534,9 @@
     <string name="firmware_update_usb_verify">Vérifier le connecteur redémarré</string>
     <string name="firmware_update_usb_success">Version du firmware %1$d authentifiée après redémarrage.</string>
     <string name="firmware_update_usb_failed">Échec de la mise à jour ou perte d’autorisation. Ne réutilisez pas un ancien paquet ; inspectez le connecteur avant toute nouvelle session.</string>
+    <string name="firmware_integrity_intro">Téléchargez le firmware et son fichier SHA-256 depuis la release GitHub officielle. Branchez uniquement le câble USB-C, en mode maintenance.</string>
+    <string name="firmware_integrity_image">Choisir le firmware (.bin)</string>
+    <string name="firmware_integrity_checksum">Choisir le fichier SHA-256</string>
+    <string name="firmware_integrity_success">Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez le connecteur et vérifiez son fonctionnement.</string>
+    <string name="firmware_integrity_failed">Mise à jour interrompue ou refusée. Ne redémarrez pas avant d’avoir vérifié la situation.</string>
 </resources>
