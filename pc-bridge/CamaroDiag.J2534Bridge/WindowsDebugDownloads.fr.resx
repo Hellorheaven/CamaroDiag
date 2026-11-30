@@ -47,4 +47,7 @@ Expiration : {2}</value></data>
   <data name="IntegrityChecksum" xml:space="preserve"><value>Choisir le fichier SHA-256</value></data>
   <data name="IntegritySuccess" xml:space="preserve"><value>Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez et vérifiez le fonctionnement.</value></data>
   <data name="IntegrityFailed" xml:space="preserve"><value>Mise à jour interrompue ou refusée. Vérifiez la situation avant de redémarrer.</value></data>
+  <data name="FirstInstallStart" xml:space="preserve"><value>Installer le premier firmware</value></data>
+  <data name="FirstInstallDirectory" xml:space="preserve"><value>Choisir le dossier des composants téléchargés depuis GitHub</value></data>
+  <data name="FirstInstallConfirm" xml:space="preserve"><value>Installer sur la carte vierge isolée du véhicule, en mode ROM USB-C ?</value></data>
 </root>
