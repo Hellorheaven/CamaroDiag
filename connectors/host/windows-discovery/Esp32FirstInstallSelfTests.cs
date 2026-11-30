@@ -161,6 +161,10 @@ internal static class Esp32FirstInstallSelfTests
     private static void AuthHostTest(){
         var key=Enumerable.Repeat((byte)0x42,32).ToArray();var board=Enumerable.Repeat((byte)0x19,16).ToArray();
         bool current=true;
+        var noBudget=new AuthPeer(key,board);
+        Reject(()=>Esp32FirmwareUsbAuth.Authenticate(noBudget,key,board,()=>true,0));Check(noBudget.Closed);
+        var tooLong=new AuthPeer(key,board);
+        Reject(()=>Esp32FirmwareUsbAuth.Authenticate(tooLong,key,board,()=>true,120001));Check(tooLong.Closed);
         var peer=new AuthPeer(key,board);
         using var channel=Esp32FirmwareUsbAuth.Authenticate(peer,key,board,()=>current);
         Check(channel.ReadAdmission().Identity.Board.AsSpan().SequenceEqual(board));
