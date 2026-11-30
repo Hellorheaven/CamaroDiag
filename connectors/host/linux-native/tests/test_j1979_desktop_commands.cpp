@@ -56,6 +56,28 @@ int main(){
     numeric["csv-output"]=numeric["journal"];rejects([&]{(void)prepare(find("can-live"),numeric);});
     auto manipulated=find("can-live");manipulated.command="--j1979-maintenance-can";
     assert(prepare(manipulated,values).args.front()=="--j1979-live");
+    Values scan{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
+        {"journal",directory+"/scan.scj"},{"output",directory+"/scan.json"}};
+    auto scan_ready=prepare(find("can-scan"),scan);
+    assert(scan_ready.physical&&scan_ready.args.front()=="--j1979-can");
+    assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--vin")==1);
+    assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--journal")==1);
+    auto discovering=scan;
+    discovering["discover-vin"]="true";
+    rejects([&]{(void)prepare(find("can-scan"),discovering);});
+    discovering.erase("vin");
+    rejects([&]{(void)prepare(find("can-scan"),discovering);});
+    discovering.erase("journal");
+    auto discovery_ready=prepare(find("can-scan"),discovering);
+    assert(discovery_ready.physical&&discovery_ready.args.back()=="--confirm-physical-channel");
+    assert(std::count(discovery_ready.args.begin(),discovery_ready.args.end(),"--discover-vin")==1);
+    assert(std::find(discovery_ready.args.begin(),discovery_ready.args.end(),"--vin")==discovery_ready.args.end());
+    assert(std::find(discovery_ready.args.begin(),discovery_ready.args.end(),"--journal")==discovery_ready.args.end());
+    discovering["discover-vin"]="false";
+    rejects([&]{(void)prepare(find("can-scan"),discovering);});
+    auto no_journal=scan;no_journal.erase("journal");
+    rejects([&]{(void)prepare(find("can-scan"),no_journal);});
+
     Values network{{"interface","can0"},{"targets","7E8 7E9"},{"vin",values["vin"]},
         {"directory",directory+"/journals"},{"output",directory+"/network.json"}};
     ready=prepare(find("can-network"),network);
@@ -110,6 +132,17 @@ int main(){
         invalid=can_plan;invalid.erase("vin");rejects([&]{(void)prepare(find(id),invalid);});
         invalid=can_plan;invalid["output"]=report;rejects([&]{(void)prepare(find(id),invalid);});
     }
+    Values raw_can_discovery{{"tx","7E0"},{"rx","7E8"},{"report",report},{"output",proof}};
+    const auto raw_inspection=prepare(find("inspect-can-vin-discovery"),raw_can_discovery);
+    assert(!raw_inspection.physical&&raw_inspection.confirmation.empty());
+    assert((raw_inspection.args==std::vector<std::string>{
+        "--inspect-j1979-native-can-discovery","7E0","7E8",report,proof}));
+    auto invalid_discovery=raw_can_discovery;invalid_discovery["rx"]="7E9";
+    rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
+    invalid_discovery=raw_can_discovery;invalid_discovery["vin"]=values["vin"];
+    rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
+    invalid_discovery=raw_can_discovery;invalid_discovery["output"]=report;
+    rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
     Values historical_network{{"vin",values["vin"]},{"report",report},{"output",proof}};
     assert((prepare(find("inspect-historical-network"),historical_network).args==
         std::vector<std::string>{"--inspect-j1979-historical-can-network",values["vin"],report,proof}));

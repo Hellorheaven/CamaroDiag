@@ -53,6 +53,12 @@ Field pids(){return f("pids","PID hex séparés par espaces","--pid",K::pids,"0C
 Field frames(){return f("frames","Frames hex séparées par espaces","--frame",K::frames,"00");}
 Field key(){return f("key","Fichier de clé local","--key-file",K::input_file,"");}
 Field journal(bool physical){return f("journal",physical?"Nouveau journal SCJ":"Journal SCJ","--journal",physical?K::output_file:K::input_file,"");}
+Field scan_journal(){
+    auto field=journal(true);field.required=false;
+    field.label="Journal SCJ (obligatoire avec VIN déclaré)";
+    return field;
+}
+Field discover_vin(){return f("discover-vin","Découvrir le VIN (lecture seule, sans journal)","--discover-vin",K::check,"",false);}
 Field directory(bool physical){return f("directory",physical?"Nouveau répertoire de journaux":"Répertoire des journaux","--journal-directory",physical?K::new_directory:K::existing_directory,"");}
 Field extended(){return f("extended","Adressage CAN 29 bits","--extended",K::check,"",false);}
 Field quiet(){return f("quiet","Masquer la progression des échantillons","--quiet",K::check,"",false);}
@@ -183,7 +189,7 @@ void reserve_path(std::set<fs::path>& paths,std::vector<fs::path>& inputs,
 const std::vector<Operation>& operations(){
     static const std::vector<Operation> ops{
         op("can-discover","CAN — Découverte","Une requête fonctionnelle PID 00 ; ne sélectionne aucun ECU automatiquement.","--j1979-can-discover",{interface(),extended(),window(),output()},functional),
-        op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Journal SCJ obligatoire dans l’interface.","--j1979-can",{interface(),tx(),rx(),vin(),budget(),journal(true),output()},physical),
+        op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Fournir un VIN et un journal SCJ, ou choisir explicitement la découverte sans journal.","--j1979-can",{interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),scan_journal(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis campagne ordonnée des ECU explicitement choisis.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),vin(),window(),budget(),directory(true),output()},functional),
         op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
@@ -263,6 +269,7 @@ const std::vector<Operation>& operations(){
         op("verify-legacy-discovery","Hors ligne — Découverte legacy","Vérifie les données de découverte sauvegardées.","verify-legacy-discovery",{report(),output()}),
         op("compare-legacy-discovery","Hors ligne — Rapprocher découverte et scan","Compare la découverte et le rapport de lecture.","compare-legacy-discovery-scan",{discovery_report(),scan_report(),output()}),
         op("inspect-can-plan","Hors ligne — Plan CAN natif","Reconstitue la séquence de lecture CAN à partir du rapport brut ; paire et VIN indépendants.","--inspect-j1979-native-can-plan",{positional(tx()),positional(rx()),positional(vin()),positional(report()),positional(output())}),
+        op("inspect-can-vin-discovery","Hors ligne — Découverte VIN CAN","Rejoue un rapport SocketCAN sans VIN déclaré ; ne valide pas l’identité physique du véhicule.","--inspect-j1979-native-can-discovery",{positional(tx()),positional(rx()),positional(report()),positional(output())}),
         op("inspect-can-live-report","Hors ligne — Plan live CAN natif","Reconstitue les cycles et les échanges bruts ; ne certifie pas une acquisition physique.","--inspect-j1979-native-live",{positional(tx()),positional(rx()),positional(vin()),positional(report()),positional(output())}),
         op("inspect-historical-network","Hors ligne — Réseau CAN historique","Vérifie la campagne historique avec le VIN attendu.","--inspect-j1979-historical-can-network",{positional(vin()),positional(report()),positional(output())}),
         op("inspect-historical-can-plan","Hors ligne — Plan CAN historique","Contrôle la séquence selon l'ordre du producteur historique ou Android.","--inspect-j1979-historical-can-plan",{positional(f("order","Ordre des requêtes (historical ou android)","",K::text,"historical")),positional(vin()),positional(report()),positional(output())}),
@@ -485,6 +492,16 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }
         if(!field.flag.empty())invocation.args.push_back(field.flag);
         invocation.args.push_back(value);
+    }
+    if(op.id=="can-scan"){
+        const auto given=[&](std::string_view key){
+            const auto it=values.find(key);
+            return it!=values.end()&&!it->second.empty();
+        };
+        const auto discovery=values.find("discover-vin");
+        const bool discovering=discovery!=values.end()&&discovery->second=="true";
+        require(discovering?(!given("vin")&&!given("journal")):(given("vin")&&given("journal")),
+            "Fournir VIN et journal SCJ, ou activer la découverte VIN sans ces deux champs");
     }
     if(op.id=="can-pid-inventory"||op.id=="elm-pid-inventory"){
         const auto frame=values.find("freeze-frame");
