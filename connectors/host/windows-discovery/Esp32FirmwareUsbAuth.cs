@@ -12,6 +12,11 @@ internal static class Esp32FirmwareUsbAuth
     private static bool HasPrefix(ReadOnlySpan<byte> b,byte kind)=>b.Length>=4&&b[..4].SequenceEqual(Prefix(kind));
     private static byte[] Mac(byte[] key,byte[] data)=>HMACSHA256.HashData(key,data);
     private static byte[] Tagged(byte[] key,byte domain,byte[] transcript)=>Mac(key,[.."CDA1MAC"u8.ToArray(),domain,..transcript]);
+    private static int Remaining(long end,Func<bool> current){
+        long left=end-Environment.TickCount64;
+        Require(current()&&left>0,"USB authentication deadline or authorization lost");
+        return (int)Math.Min(left,120000);
+    }
     private static long Deadline(int timeoutMs){
         Require(timeoutMs is >=1 and <=120000,"USB authentication timeout bounds");
         return Environment.TickCount64+timeoutMs;
@@ -59,7 +64,7 @@ internal static class Esp32FirmwareUsbAuth
                 BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(6),sent+1);
                 BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(10),(ushort)frame.Length);
                 byte[] authenticated=[..header,..frame];
-                link.Write([..authenticated,..Mac(key,authenticated)],timeoutMs);sent++;
+                link.Write([..authenticated,..Mac(key,authenticated)],Remaining(end,current));sent++;
                 var incoming=Read(link,Header,end,current);
                 int length=BinaryPrimitives.ReadUInt16LittleEndian(incoming.AsSpan(10));
                 Require(HasPrefix(incoming,5)&&incoming[4]==2&&incoming[5]==0&&
@@ -76,7 +81,7 @@ internal static class Esp32FirmwareUsbAuth
             if(closed)return;closed=true;CryptographicOperations.ZeroMemory(key);link.Dispose();
         }
     }
-    internal static Session Authenticate(Esp32S3RomProbe.IUsbRomLink link,byte[] credential,byte[] expectedBoard,Func<bool> current){
+    internal static Session Authenticate(Esp32S3RomProbe.IUsbRomLink link,byte[] credential,byte[] expectedBoard,Func<bool> current,int timeoutMs=10000){
         var key=credential.ToArray();byte[]? session=null;
         try{
             var board=expectedBoard.ToArray();
@@ -84,7 +89,7 @@ internal static class Esp32FirmwareUsbAuth
                 "Independent USB credential and expected board required");
             var host=RandomNumberGenerator.GetBytes(32);
             Require(Nonzero(host),"Invalid host challenge");
-            long end=Deadline(10000);link.Write([..Prefix(1),..host],10000);
+            long end=Deadline(timeoutMs);link.Write([..Prefix(1),..host],Remaining(end,current));
             var challenge=Read(link,4+IdentitySize+64,end,current);
             Require(HasPrefix(challenge,2),"Invalid device challenge");
             var identity=challenge.AsSpan(4,IdentitySize);
@@ -100,10 +105,11 @@ internal static class Esp32FirmwareUsbAuth
                 "Connector authentication failed");
             var derived=Tagged(key,(byte)'K',transcript);session=derived;
             Require(Nonzero(derived)&&current(),"Invalid USB session key or authorization");
-            link.Write([..Prefix(3),..Tagged(key,(byte)'H',transcript)],10000);
+            link.Write([..Prefix(3),..Tagged(key,(byte)'H',transcript)],Remaining(end,current));
             var ready=Read(link,36,end,current);
             Require(HasPrefix(ready,4)&&CryptographicOperations.FixedTimeEquals(Tagged(derived,(byte)'R',transcript),ready.AsSpan(4)),
                 "Connector authentication confirmation failed");
+            _=Remaining(end,current);
             var result=new Session(link,derived,new(new(actual,version,digest),nonce,capacity),current);
             session=null;return result;
         }catch{link.Dispose();throw;}
