@@ -2212,6 +2212,13 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,NetworkMode mod
             return cd::network::response_pair(id,o.extended).has_value();
         });
 }
+static std::string network_utc_label(){
+    const auto now=time(nullptr);
+    struct tm utc{};char stamp[32]{};
+    if(now==static_cast<time_t>(-1)||!gmtime_r(&now,&utc)||
+        !strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",&utc))return {};
+    return stamp;
+}
 static int network_cli(int argc,char** argv,NetworkMode mode){
     NetworkOptions o;
     if(!parse_network(argc,argv,o,mode))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin (no journal)");
@@ -2241,6 +2248,7 @@ static int network_cli(int argc,char** argv,NetworkMode mode){
         // Match the historical network CLI: discovery and its durable
         // preparation consume the very same budget as physical reads.
         const auto campaign_start=scan?std::optional<std::uint64_t>{cd::legacy::monotonic_ms()}:std::nullopt;
+        cd::network::CaptureMetadata metadata{o.interface,network_utc_label(),{},o.window_ms,o.budget_ms};
         std::unique_ptr<cd::network::JournalDirectory> journals;
         if(o.journal_directory)journals=std::make_unique<cd::network::JournalDirectory>(o.journal_directory);
         const auto discovery=cd::network::discover_socket(o.interface,o.extended,o.window_ms,current);
@@ -2252,9 +2260,11 @@ static int network_cli(int argc,char** argv,NetworkMode mode){
                     if(journals)return journals->scan(pair,budget,o.interface,o.vin,&legacy_cancelled);
                     return cd::network::scan_socket(pair,budget,o.interface,o.vin,&legacy_cancelled);
                 },campaign_start);
-            json=cd::network::report(result);summary=cd::network::summary(result);completed=result.completed;
+            metadata.finished_at_utc=network_utc_label();
+            json=cd::network::report(result,&metadata);summary=cd::network::summary(result);completed=result.completed;
         }else{
-            json=cd::network::report(discovery);summary=cd::network::summary(discovery);completed=discovery.completed;
+            metadata.finished_at_utc=network_utc_label();
+            json=cd::network::report(discovery,&metadata);summary=cd::network::summary(discovery);completed=discovery.completed;
         }
         const std::span<const unsigned char> bytes{reinterpret_cast<const unsigned char*>(json.data()),json.size()};
         if(!output->persist(bytes)||!output->finish())return error("Network evidence persistence failed");

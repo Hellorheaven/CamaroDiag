@@ -116,6 +116,48 @@ network_rejected "$@" --discover-only --budget-seconds 1 --discovery-ms 1500
 network_rejected "$@" --source 7E8 --discover-vin --confirm-physical-channels --confirm-physical-channels
 echo "Shared J1979 network CLI vocabulary checks passed (no ECU access)"
 
+# Port the historical Python exclusive-output regression. A deliberately
+# absent interface plus a pre-existing destination prevent vehicle access
+# even if the CLI regresses. script(1) supplies the required local TTY.
+if command -v script >/dev/null 2>&1; then
+    (
+        sandbox=$(mktemp -d)
+        trap 'rm -rf "$sandbox"' EXIT HUP INT TERM
+        case "$binary" in
+            /*) native="$binary" ;;
+            *) native="$(pwd)/$binary" ;;
+        esac
+        cd "$sandbox"
+        printf 'existing evidence\n' > reserved.json
+        cp reserved.json original.json
+        absent=cdnoif0000
+        test ! -e "/sys/class/net/$absent"
+        # Quote the executable through an exported shell variable, not
+        # through string interpolation in the child command.
+        export native absent
+        if message=$(printf 'yes\n' | script -q -e -c '"$native" --j1979-network --interface "$absent" --addressing 11bit --discover-only --confirm-functional-pid00 --output reserved.json' /dev/null 2>&1); then
+            echo "Existing network output unexpectedly accepted" >&2; exit 1
+        fi
+        case "$message" in
+            *"Network evidence destination unavailable"*) ;;
+            *) echo "Network reservation did not fail before transport: $message" >&2; exit 1 ;;
+        esac
+        cmp original.json reserved.json
+        ln -s original.json linked.json
+        if message=$(printf 'yes\n' | script -q -e -c '"$native" --j1979-network --interface "$absent" --addressing 11bit --discover-only --confirm-functional-pid00 --output linked.json' /dev/null 2>&1); then
+            echo "Network output symlink unexpectedly accepted" >&2; exit 1
+        fi
+        case "$message" in
+            *"Network evidence destination unavailable"*) ;;
+            *) echo "Network symlink reservation did not fail before transport: $message" >&2; exit 1 ;;
+        esac
+        cmp original.json reserved.json
+        test -L linked.json
+    )
+else
+    echo "Network TTY reservation test skipped: script(1) unavailable" >&2
+fi
+
 # Port of Python test_cli_new_file_and_declared_labels. The original C++
 # fixture generator supplies the same bytes to unit and CLI tests.
 tmp=$(mktemp -d)

@@ -525,6 +525,15 @@ No ECU scan starts after expiry. Network reports produced by this CLI include
 the discovery phase in their elapsed duration; older reports may measure
 only the selected physical phase.
 
+Native CLI reports also retain the declared interface, discovery window,
+total budget, transport and UTC start/end labels in an optional
+`acquisition` object. The monotonic campaign duration remains independent
+of these wall-clock labels. Replay checks field shape and physical-report
+interface consistency without asserting physical provenance. Older native
+reports without this object remain readable. The CLI prints the same
+per-responder status lines as the retired Python interface after the
+exclusive evidence file has been persisted and read back.
+
 If a reference VIN is unavailable, the native CLI also ports the historical
 optional-VIN network workflow as an explicit raw scan:
 
