@@ -59,14 +59,17 @@ private:
     std::uint32_t activity_,packet_started_{};
     State state_{State::hello};
     bool closed_{};
-    void close_link(){
+    void retire_protocol(){
+        if(endpoint_)endpoint_->close();
+        endpoint_.reset();session_.reset();verifier_.reset();
         handshake_.retire();channel_.reset();
         input_.fill(0);output_.fill(0);ack_.fill(0);used_=0;
+    }
+    void close_link(){
+        retire_protocol();
         if(!closed_){closed_=true;usb_.close();}
     }
     State fail(){
-        if(endpoint_)endpoint_->close();
-        endpoint_.reset();session_.reset();verifier_.reset();channel_.reset();
         close_link();state_=State::closed;return state_;
     }
     bool emit(const std::uint8_t* p,std::size_t n){
@@ -105,7 +108,13 @@ private:
                 return false;
             }
             if(endpoint_->closed()){close_link();state_=State::closed;}
-            else if(session_->phase()==Phase::awaiting_reboot)state_=State::activation_acknowledged;
+            else if(session_->phase()==Phase::awaiting_reboot){
+                // The ACK has been accepted by the physical transport. Keep the
+                // link open briefly for delivery, but retain no session keys or
+                // command buffers and accept no additional host commands.
+                state_=State::activation_acknowledged;
+                retire_protocol();
+            }
             expected_=auth::mac_header;
         }else return false;
         used_=0;return true;
@@ -115,12 +124,16 @@ public:
         PublisherSignature& publisher,NonceLedger& ledger,Medium& medium,std::uint32_t now):
         usb_(usb),crypto_(crypto),publisher_(publisher),ledger_(ledger),medium_(usb,medium),
         handshake_(crypto,credential,medium_.identity()),activity_(now){}
-    ~SecureUsbUpdateSession(){if(endpoint_)endpoint_->close();close_link();}
+    ~SecureUsbUpdateSession(){close_link();}
     SecureUsbUpdateSession(const SecureUsbUpdateSession&)=delete;
     SecureUsbUpdateSession& operator=(const SecureUsbUpdateSession&)=delete;
     State state()const{return state_;}
     State poll(std::uint32_t now){
-        if(state_==State::closed||state_==State::activation_acknowledged||state_==State::activation_unconfirmed)return state_;
+        if(state_==State::activation_acknowledged){
+            if(!closed_&&(!usb_.exclusive_isolated_usb()||std::uint32_t(now-activity_)>=60000u))close_link();
+            return state_;
+        }
+        if(state_==State::closed||state_==State::activation_unconfirmed)return state_;
         const auto idle=state_==State::transfer?120000u:10000u;
         if(!usb_.exclusive_isolated_usb()||std::uint32_t(now-activity_)>=idle||
            (used_&&std::uint32_t(now-packet_started_)>=2000u))return fail();
