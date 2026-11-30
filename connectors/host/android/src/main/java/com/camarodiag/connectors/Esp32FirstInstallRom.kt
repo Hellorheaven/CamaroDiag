@@ -31,7 +31,7 @@ object Esp32FirstInstallRom {
         }
         out.add(0xc0.toByte());return out.toByteArray()
     }
-    private class Protocol(val link:QualifiedRomLink,val check:()->Unit){
+    private class Protocol(val link:Esp32S3RomProbe.UsbRomLink,val check:()->Unit){
         private val decoder=Esp32S3RomProbe.Decoder()
         fun command(op:Int,data:ByteArray,expected:Int,timeoutMs:Int,checksum:Int=0,skipSync:Boolean=false):ByteArray{
             check();link.write(encode(op,data,checksum),1000)
@@ -109,6 +109,40 @@ object Esp32FirstInstallRom {
         }
         gap(size)
         return hex(hash.digest())
+    }
+    data class IntegrityImage(val segment:Esp32FirstInstallPolicy.Segment,val expectedSha256:ByteArray)
+    /** Keyless ROM install; expected digests come from the official release.
+     * Caller must retain live owner admission and independently measure capacity. */
+    fun installIntegrity(link:Esp32S3RomProbe.UsbRomLink,measuredCapacity:Int,
+        images:List<IntegrityImage>,current:()->Boolean,confirm:()->Boolean,
+        progress:(Int,Int)->Unit={_,_->})=link.use{
+        requireIo(current()&&images.size==4,"Owner admission or image set unavailable")
+        val segments=images.map{image->
+            requireIo(image.segment.data.size in 1..Esp32FirstInstallPolicy.MAX_FLASH,"Invalid image size")
+            val data=image.segment.data.copyOf()
+            requireIo(MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(data),
+                image.expectedSha256),"Downloaded firmware SHA-256 mismatch")
+            Esp32FirstInstallPolicy.Segment(image.segment.address,data)
+        }
+        Esp32FirstInstallPolicy.imageLayout(measuredCapacity,segments)
+        val check={requireIo(current(),"Owner or exclusive USB admission lost")}
+        val protocol=Protocol(link,check)
+        val info=protocol.identify()
+        requireIo(info.flags==0L&&info.flashCryptCount==0,"Unsupported ROM security profile")
+        protocol.attach(measuredCapacity)
+        requireIo(protocol.md5(0,measuredCapacity)==blank(measuredCapacity),"Flash is not blank")
+        requireIo(confirm(),"First install cancelled");check()
+        val total=segments.sumOf{it.data.size};var done=0
+        for(index in listOf(1,2,3,0)){
+            check();val segment=segments[index]
+            protocol.segment(segment){n->done+=n;progress(done,total)}
+            requireIo(protocol.md5(segment.address,segment.data.size)==md5(segment.data),
+                "ROM flash readback mismatch; do not boot")
+        }
+        requireIo(protocol.md5(0,measuredCapacity)==expectedFlashMd5(measuredCapacity,segments),
+            "Unexpected bytes in flash; recovery required")
+        protocol.finish();check()
+        // Verified readback only. The operator may reboot manually.
     }
     fun install(link:QualifiedRomLink,permit:Esp32FirstInstallPolicy.Permit,signature:ByteArray,
         publisher:RSAPublicKey,now:()->Long,owner:()->Boolean,consumeNonce:(ByteArray)->Boolean,
