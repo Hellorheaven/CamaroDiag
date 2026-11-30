@@ -1,4 +1,5 @@
 #include "j1979_legacy_freeze_history.hpp"
+#include "j1979_legacy_freeze_wire.hpp"
 #include "j1979_legacy_scan_history.hpp"
 #include "j1979_legacy_identity.hpp"
 #include "j1979_native_report_detail.hpp"
@@ -240,6 +241,144 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
     require(root.at("execution_completed").boolean()==out.execution_completed,"Legacy freeze completion differs");
     out.all_frames_stable=out.execution_completed&&out.result.all_frames_stable;
     return out;
+}
+namespace {
+using Object=Value::Object;
+using Array=Value::Array;
+Value str(std::string_view s){return Value{std::string(s)};}
+Value num(unsigned n){return Value{json::Integer{std::to_string(n)}};}
+Value flag(bool b){return Value{b};}
+Value nullable(std::string_view s){return s.empty()?Value{}:str(s);}
+Value envelope(const cd::network::history::HistoricalFreeze& result,Protocol protocol,unsigned selected,
+    unsigned baud,const cd::network::history::FreezeHostMetadata& host,Array trace,
+    const std::set<unsigned>& others,bool probe){
+    Array sources;for(auto n:others)sources.push_back(str(address(n)));
+    const auto doc=Value{Object{
+        {"schema",str("camarodiag-functional-j1979-legacy-freeze-v1")},{"protocol",str("SAE-J1979")},
+        {"transport",str("ELM_SERIAL_LEGACY_HEADERED")},{"version",str(host.version)},
+        {"port",str(host.label)},{"baud",num(baud)},
+        {"scope",str("FUNCTIONAL_SELECTED_RESPONSE_FREEZE")},{"physically_addressed",flag(false)},
+        {"functional_scope_confirmed_by_operator",flag(true)},{"dedicated_adapter_confirmed_by_operator",flag(true)},
+        {"expected_protocol",num(static_cast<unsigned>(protocol))},
+        {"observed_protocol",probe?num(static_cast<unsigned>(protocol)):Value{}},
+        {"selected_response_source",str(address(selected))},{"other_response_sources",Value{std::move(sources)}},
+        {"response_attribution",str("CHECKSUM_VERIFIED_LEGACY_HEADER")},
+        {"response_hex_representation",str("NORMALIZED_APPLICATION_PAYLOAD")},
+        {"started_at_utc",str(host.started_at_utc)},{"finished_at_utc",str(host.finished_at_utc)},
+        {"transport_problem",nullable(host.transport_problem)},
+        {"execution_completed",flag(result.completed&&host.transport_problem.empty()&&probe)},
+        {"transport_exchanges",Value{std::move(trace)}},{"result",result.replayed}
+    }};
+    (void)inspect_historical_freeze(doc,result.plan.vin);
+    return doc;
+}
+}
+json::Value historical_legacy_freeze_startup_failure(const FreezePlan& p,Protocol protocol,unsigned selected,
+    unsigned baud,const cd::network::history::FreezeHostMetadata& host,bool cancelled){
+    require(host.transport_problem==(cancelled?"CANCELLED":"TRANSPORT_ERROR"),"Missing local startup failure metadata");
+    const auto result=cd::network::history::historical_freeze_startup_failure(p,cancelled);
+    return envelope(result,protocol,selected,baud,host,{}, {},false);
+}
+json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned selected,std::string_view vin,
+    unsigned baud,const cd::network::history::FreezeHostMetadata& host){
+    const auto replay=inspect_freeze_capture(original,protocol,selected,vin);
+    Array observations,trace;
+    std::set<unsigned> others;
+    bool probe=false;
+    unsigned consumed=0,duration=0;
+    for(unsigned index=0;index<replay.steps.size();++index){
+        const auto& step=replay.steps[index];
+        require(step.first_exchange==consumed&&step.exchange_count&&
+            step.exchange_count<=replay.trace.size()-consumed,"Freeze logical exchange range differs");
+        const auto end=consumed+step.exchange_count;
+        const bool vin_query=step.request==Data{9,2};
+        std::vector<Exchange> group;
+        bool attempted=false;
+        unsigned elapsed=0;
+        bool fault=false;
+        Array group_trace;
+        for(;consumed<end;++consumed){
+            const auto& x=replay.trace[consumed];
+            attempted=attempted||x.attempted;elapsed+=x.duration_ms;
+            // A late legacy transport can contain only part of a VIN or
+            // another fragment. It is not necessarily a logical response.
+            // Retain the native LFR rather than relabel the partial bytes.
+            require(x.outcome!=FreezeOutcome::late,"Late legacy freeze requires native evidence format");
+            Exchange parsed{x.command,"NOT_TESTED",{}};
+            Array frames_json,selected_json;
+            std::string detail;
+            const bool is_probe=x.command=="ATDPN";
+            if(x.outcome==FreezeOutcome::received){
+                if(is_probe){
+                    if(fixed_protocol(x.raw)==protocol){parsed.status="PASSED";probe=true;}
+                    else{parsed.status="FAILED";detail="PROTOCOL_MISMATCH";fault=true;}
+                }else{
+                    const auto q=unhex(x.command);
+                    try{
+                        for(const auto& frame:freeze_frames(protocol,replay.plan,q,x.raw)){
+                            frames_json.push_back(Value{Object{{"source",str(address(frame.source))},
+                                {"raw_hex",str(hex(frame.raw))},{"payload_hex",str(hex(frame.payload))}}});
+                            if(frame.source==selected){
+                                parsed.selected.push_back(frame.payload);selected_json.push_back(str(hex(frame.payload)));
+                            }else others.insert(frame.source);
+                        }
+                    }catch(const std::invalid_argument&){
+                        parsed.status="FAILED";detail="MALFORMED_LEGACY_RESPONSE";fault=true;
+                    }
+                    if(!fault){
+                        const auto& rows=parsed.selected;
+                        if(rows.empty()){parsed.status="TIMEOUT";detail="NO_SELECTED_RESPONSE";}
+                        else if(!vin_query){
+                            if(rows.size()==1)parsed.status="CORRELATED";
+                            else{parsed.status="FAILED";detail="AMBIGUOUS_SELECTED_SOURCE";fault=true;}
+                        }else if(x.command=="0100"){
+                            parsed.status=rows.size()==1&&rows[0].size()==6&&rows[0][0]==0x41&&rows[0][1]==0?"PASSED":"FAILED";
+                        }else if(negative(rows,9))parsed.status="NEGATIVE";
+                        else if(x.command=="0900")parsed.status=rows.size()==1&&vin_support_page(rows[0])?"PASSED":"FAILED";
+                        else if(x.command=="0901")parsed.status=rows.size()==1&&vin_fragment_count(rows[0])?"PASSED":"FAILED";
+                        else if(x.command=="0902")parsed.status=normalized_vin(rows)?"PASSED":"FAILED";
+                        if(parsed.status=="FAILED"){fault=true;if(detail.empty())detail="INVALID_LEGACY_IDENTITY_OR_SOURCE";}
+                    }
+                }
+            }else if(x.outcome==FreezeOutcome::timeout){parsed.status="TIMEOUT";detail="TIMEOUT";}
+            else if(x.outcome==FreezeOutcome::transport){parsed.status="FAILED";detail="TRANSPORT_ERROR";fault=true;}
+            else if(x.outcome==FreezeOutcome::budget)detail="BUDGET";
+            else detail="CONTEXT_CHANGED";
+            Object fields{{"logical_query",num(index)},{"request_hex",str(x.command)},
+                {"raw_response",x.outcome==FreezeOutcome::received?str(x.raw):Value{}},
+                {"frames",Value{std::move(frames_json)}},{"selected_records_hex",Value{std::move(selected_json)}},
+                {"status",str(parsed.status)},{"detail",nullable(detail)}};
+            if(is_probe)fields.emplace("observed_protocol",parsed.status=="PASSED"?num(static_cast<unsigned>(protocol)):Value{});
+            group_trace.push_back(Value{std::move(fields)});group.push_back(std::move(parsed));
+        }
+        // Unattempted logical requests have no transport trace in the old
+        // schema. A partially attempted VIN, however, retains its subqueries.
+        if(attempted)for(auto& x:group_trace)trace.push_back(std::move(x));
+        std::optional<Data> payload;
+        if(vin_query)payload=identity(group,false);
+        else if(group.size()==1&&group.front().status=="CORRELATED"&&group.front().selected.size()==1)
+            payload=group.front().selected.front();
+        std::string outcome;
+        if(step.outcome==FreezeOutcome::budget){
+            require(!attempted,"Partially attempted budget-exhausted VIN requires native format");outcome="BUDGET";
+        }else if(step.outcome==FreezeOutcome::cancelled)outcome="CONTEXT_CHANGED";
+        else if(fault||step.outcome==FreezeOutcome::transport)outcome="TRANSPORT_ERROR";
+        else if(payload)outcome="RECEIVED";
+        else outcome="TIMEOUT";
+        if(outcome=="RECEIVED")require(step.response.empty()||*payload==step.response,"Freeze normalized payload differs from LFR replay");
+        else payload.reset();
+        duration+=elapsed;
+        observations.push_back(Value{Object{{"request_hex",str(hex(step.request))},
+            {"response_hex",payload?str(hex(*payload)):Value{}},{"transport_outcome",str(outcome)},
+            {"duration_ms",num(elapsed)},{"transmission_attempted",flag(attempted)}}});
+    }
+    require(consumed==replay.trace.size()&&others==replay.other_sources,"Freeze transport coverage differs from LFR replay");
+    const auto result=cd::network::history::rebuild_historical_freeze(
+        cd::network::history::historical_freeze_plan(replay.plan),observations,duration);
+    require(result.completed==replay.completed&&result.all_frames_stable==replay.all_frames_stable&&
+        result.replayed.at("frames").array().size()==replay.frames.size(),
+        "Legacy freeze result not representable in historical application schema");
+    return envelope(result,protocol,selected,baud,host,std::move(trace),others,probe);
 }
 std::string historical_freeze_report(const HistoricalFreezeInspection& s,std::string_view digest){
     std::ostringstream o;
