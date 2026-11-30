@@ -1022,6 +1022,10 @@
     <string name="debug_builds_intro">Browse Android Debug archives from the active pull request. Sign in to GitHub with an authorized account to download the ZIP files.</string>
     <string name="debug_builds_scan_incomplete">Partial search: older archives may still exist on GitHub.</string>
     <string name="debug_builds_commit">Commit: %1$s</string>
+    <string name="debug_builds_install_archive">Install from downloaded ZIP</string>
+    <string name="debug_builds_digest_missing">GitHub digest is missing: verified installation is unavailable for this archive.</string>
+    <string name="debug_builds_install_failed">Installation refused: check the account, downloaded archive, Debug version and signature.</string>
+    <string name="debug_builds_install_permission">Allow app installation from CamaroDiag, then repeat this action.</string>
     <string name="debug_builds_android_archive">ZIP containing the Android Debug APK.</string>
     <string name="debug_builds_windows_archive">ZIP containing the Windows x64 and x86 installers.</string>
     <string name="debug_builds_caution">Artifacts expire after 30 days. Availability does not prove a successful build or vehicle tests. Debug APK signatures may differ from public releases.</string>
