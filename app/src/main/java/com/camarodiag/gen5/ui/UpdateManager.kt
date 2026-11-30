@@ -249,8 +249,6 @@ fun FirmwareUpdateCard(
     firmwareVersion: String?,
     connectionStatus: String?,
     isBusy: Boolean,
-    ownerTestsAllowed: Boolean,
-    accountUid: String?,
     onRefreshDevices: () -> Unit,
     onInspectDevice: (String) -> Unit
 ) {
@@ -259,24 +257,6 @@ fun FirmwareUpdateCard(
             !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isLegacyKklUsbLabel(it)
     }
     var chosen by remember(compatible) { mutableStateOf(compatible.firstOrNull()) }
-    var benchChecking by remember { mutableStateOf(false) }
-    var benchDownloading by remember { mutableStateOf(false) }
-    var benchImage by remember(ownerTestsAllowed) { mutableStateOf<CamaroDiagBenchFirmwareImage?>(null) }
-    var benchMessage by remember(ownerTestsAllowed) { mutableStateOf<String?>(null) }
-    val benchScope = rememberCoroutineScope()
-    val benchContext = LocalContext.current
-    val liveOwnerAllowed by rememberUpdatedState(ownerTestsAllowed)
-    val liveAccountUid by rememberUpdatedState(accountUid)
-    var benchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    LaunchedEffect(accountUid, ownerTestsAllowed) {
-        benchJob?.cancel()
-        benchJob = null
-        benchImage = null
-        benchMessage = null
-    }
-    suspend fun authorizeBench(owner: String?): Boolean = owner != null && liveOwnerAllowed &&
-        currentDebugOwnerUid() == owner && liveAccountUid == owner && liveOwnerAllowed
-
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.firmware_update_title), style = MaterialTheme.typography.titleLarge)
@@ -316,73 +296,6 @@ fun FirmwareUpdateCard(
             }
             connectionStatus?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall)
-            }
-            // Prototype bench artifacts belong to the owner test workflow, not Release.
-            if (ownerTestsAllowed) {
-            // A read-only bench download never changes connector or vehicle state.
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !benchChecking && !benchDownloading && !isBusy,
-                onClick = {
-                    val owner = accountUid
-                    benchJob = benchScope.launch {
-                        benchChecking = true
-                        benchImage = null
-                        benchMessage = null
-                        try {
-                            check(authorizeBench(owner))
-                            val candidate = CamaroDiagFirmwareBenchDownloads.latestBenchImage()
-                            check(authorizeBench(owner))
-                            benchImage = candidate
-                            benchMessage = if (benchImage == null)
-                                benchContext.getString(R.string.firmware_update_bench_missing)
-                            else benchContext.getString(
-                                R.string.firmware_update_bench_found, benchImage!!.assetName
-                            )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            if (liveAccountUid == owner && liveOwnerAllowed)
-                                benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
-                        } finally {
-                            benchChecking = false
-                        }
-                    }
-                }
-            ) {
-                Text(stringResource(R.string.firmware_update_bench_check))
-            }
-            benchImage?.let { image ->
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !benchChecking && !benchDownloading && !isBusy,
-                    onClick = {
-                        val owner = accountUid
-                        benchJob = benchScope.launch {
-                            benchDownloading = true
-                            try {
-                                check(authorizeBench(owner))
-                                val file = CamaroDiagFirmwareBenchDownloads.stageBenchImage(benchContext, image)
-                                if (!authorizeBench(owner)) {
-                                    file.delete()
-                                    error("Bench access revoked")
-                                }
-                                benchMessage = benchContext.getString(R.string.firmware_update_bench_verified)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                if (liveAccountUid == owner && liveOwnerAllowed)
-                                benchMessage = benchContext.getString(R.string.firmware_update_bench_error)
-                            } finally {
-                                benchDownloading = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.firmware_update_bench_download))
-                }
-            }
-            benchMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
             // The actual USB update and first-install actions are in FirmwareUsbUpdateCard.
         }
