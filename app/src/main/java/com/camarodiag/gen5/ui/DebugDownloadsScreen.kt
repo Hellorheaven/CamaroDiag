@@ -119,13 +119,13 @@ internal fun DebugDownloadsScreen() {
     }
 
     fun openDownload(artifact: DebugBuildArtifact) {
-        if (loading || opening || listing.android != artifact) return
+        if (loading || opening || artifact !in listing.androidHistory) return
         val captured = session
         opening = true
         scope.launch {
             try {
                 val owner = currentDebugOwnerUid()
-                if (!stillCurrent(captured, owner) || listing.android != artifact ||
+                if (!stillCurrent(captured, owner) || artifact !in listing.androidHistory ||
                     !runCatching { java.time.Instant.parse(artifact.expiresAt).isAfter(java.time.Instant.now()) }.getOrDefault(false)) {
                     if (session == captured) {
                         listing = DebugBuildListing()
@@ -159,13 +159,31 @@ internal fun DebugDownloadsScreen() {
         }
         if (loading) CircularProgressIndicator()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        DebugArtifactCard(
-            title = stringResource(R.string.tab_debug_builds),
-            description = stringResource(R.string.debug_builds_android_archive),
-            artifact = listing.android,
-            enabled = !loading && !opening,
-            onOpen = { openDownload(it) }
-        )
+        if (!loading && error == null) {
+            if (!listing.scanComplete) {
+                Text(stringResource(R.string.debug_builds_scan_incomplete),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            if (listing.androidHistory.isEmpty()) {
+                if (listing.scanComplete) {
+                    Text(stringResource(R.string.debug_builds_unavailable))
+                }
+            } else {
+                Text(stringResource(R.string.debug_builds_intro),
+                    style = MaterialTheme.typography.bodySmall)
+                listing.androidHistory.forEach { artifact ->
+                    androidx.compose.runtime.key(artifact.id) {
+                        DebugArtifactCard(
+                            title = stringResource(R.string.tab_debug_builds),
+                            description = stringResource(R.string.debug_builds_android_archive),
+                            artifact = artifact,
+                            enabled = !opening,
+                            onOpen = { openDownload(it) }
+                        )
+                    }
+                }
+            }
+        }
         Text(stringResource(R.string.debug_builds_caution), style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -174,7 +192,7 @@ internal fun DebugDownloadsScreen() {
 private fun DebugArtifactCard(
     title: String,
     description: String,
-    artifact: DebugBuildArtifact?,
+    artifact: DebugBuildArtifact,
     enabled: Boolean,
     onOpen: (DebugBuildArtifact) -> Unit
 ) {
@@ -185,26 +203,20 @@ private fun DebugArtifactCard(
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodySmall)
-            if (artifact == null) {
-                Text(
-                    stringResource(R.string.debug_builds_unavailable),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else {
-                Text(
-                    "Commit: " + artifact.headSha.take(12) +
-                        " · " + stringResource(R.string.debug_builds_created) + ": " + artifact.createdAt,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    stringResource(R.string.debug_builds_expires) + ": " + artifact.expiresAt,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(onClick = { onOpen(artifact) }, enabled = enabled) {
-                    Text(
-                        stringResource(R.string.debug_builds_download)
-                    )
-                }
+            Text(
+                stringResource(R.string.debug_builds_commit, artifact.headSha.take(12)),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                stringResource(R.string.debug_builds_created) + ": " + artifact.createdAt,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                stringResource(R.string.debug_builds_expires) + ": " + artifact.expiresAt,
+                style = MaterialTheme.typography.bodySmall
+            )
+            Button(onClick = { onOpen(artifact) }, enabled = enabled) {
+                Text(stringResource(R.string.debug_builds_download))
             }
         }
     }
