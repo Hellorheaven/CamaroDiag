@@ -32,4 +32,7 @@ std::string historical_live_csv(const json::Value&,std::optional<std::string> ex
 // replayed native SocketCAN journal. Never promote unconfirmed engineering
 // values, an unsealed prefix, or a negative terminal to completed evidence.
 json::Value historical_socket_live(std::span<const std::uint8_t> capture,Pair,std::string_view expected_vin);
+// Original LLR/1 capture (or sealed LJ/1 journal), with independently
+// selected legacy protocol, source and VIN. WAIT records remain in source.
+json::Value historical_legacy_live(std::span<const std::uint8_t> capture,legacy::Protocol,unsigned source,std::string_view expected_vin);
 }
