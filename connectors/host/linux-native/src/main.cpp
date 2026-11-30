@@ -1846,10 +1846,12 @@ static bool parse_legacy_live(int argc,char** argv,LegacyLiveOptions& o){
 static int legacy_live_cli(int argc,char** argv){
     LegacyLiveOptions o;
     if(!parse_legacy_live(argc,argv,o))return error("Explicit selected legacy ECU, VIN, PIDs, capture and report required");
-    std::string automatic_capture,automatic_historical;
+    std::string automatic_capture,automatic_native;
     if(!o.capture){automatic_capture=std::string(o.output)+".llr";o.capture=automatic_capture.c_str();}
     const auto journal_path=std::string(o.capture)+".lj";
-    if(o.compatibility&&!o.historical){automatic_historical=std::string(o.output)+".historical.json";o.historical=automatic_historical.c_str();}
+    if(o.compatibility&&!o.historical){
+        o.historical=o.output;automatic_native=std::string(o.output)+".native.json";o.output=automatic_native.c_str();
+    }
     const std::array<const char*,5> paths{o.capture,o.output,o.csv,o.historical,journal_path.c_str()};
     for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
         if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j]))
@@ -1909,7 +1911,7 @@ static int legacy_live_cli(int argc,char** argv){
         const auto report=cd::legacy::live_report(replay);
         if(report!=cd::legacy::live_report(result))return error("Live result differs from independent raw replay");
         output->persist(report);
-        if(csv->requested()){
+        if(csv->requested()&&!o.compatibility){
             const auto table=replay.plan.raw_only?cd::legacy::raw_live_csv(replay):cd::legacy::live_csv(replay);
             input before{},after{};
             if(!load_regular(o.capture,cd::legacy::live_max_capture,&before)||!same_input(&original,&before))
@@ -1928,7 +1930,10 @@ static int legacy_live_cli(int argc,char** argv){
                 output->check_preserved(report);capture->check_preserved(raw_view);
                 const auto application=cd::network::history::historical_legacy_live(raw,o.protocol,o.source,o.plan.vin);
                 const auto text=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
+                const auto table=o.compatibility&&csv->requested()?cd::network::history::historical_live_csv(application,o.plan.vin):std::string{};
+                historical->check_empty();if(o.compatibility)csv->check_empty();
                 historical->persist(text);
+                if(o.compatibility)csv->persist(table);
                 output->check_preserved(report);capture->check_preserved(raw_view);
                 if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))
                     throw std::invalid_argument("Legacy journal changed after historical export");
@@ -1944,9 +1949,9 @@ static int legacy_live_cli(int argc,char** argv){
             const auto summary=cd::json::serialize(V{V::Object{
                 {"completed",V{completed}},{"cycles",num(replay.completed_cycles)},
                 {"observations",num(replay.samples.size())},
-                {"stop_reason",replay.error.empty()?V{}:V{replay.error}},
+                {"stop_reason",replay.error.empty()?(completed?V{}:V{std::string("HISTORICAL_EXPORT_INCOMPLETE")}):V{replay.error}},
                 {"native_report",V{std::string(o.output)}},{"capture",V{std::string(o.capture)}},
-                {"journal",V{journal_path}},{"csv",o.csv?V{std::string(o.csv)}:V{}},
+                {"journal",V{journal_path}},{"csv",o.csv&&historical_written?V{std::string(o.csv)}:V{}},
                 {"historical_report",historical_written?V{std::string(o.historical)}:V{}},
                 {"historical_completed",V{historical_complete}}
             }})+"\n";
@@ -3517,9 +3522,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --pid 0C --output live.json --confirm-dedicated-adapter --confirm-functional-scope [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified.\n"
         "    record-live numeric mode also writes .values.json unless --projection-output is set.\n"
-        "    record-live writes .historical.json from the sealed journal; override using --historical-output FILE.\n"
+        "    record-live and record-legacy-live write historical JSON to --output and raw native evidence to OUTPUT.native.json.\n"
+        "    Explicit --historical-output FILE instead leaves --output as native JSON. Compatibility --csv keeps historical columns.\n"
         "    --j1979-live supports --historical-output FILE with an explicit --journal.\n"
-        "    record-legacy-live writes .historical.json from the original LLR/1 and supports --historical-output FILE.\n"
         "    Unconfirmed final VIN prevents attributed historical numeric export. Original capture is retained. Interactive approval remains required.\n"
         "  camarodiag-native --j1979-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --output live.json --confirm-physical-channel [--journal capture.scj] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Live SocketCAN, ELM CAN and legacy: --interval SECONDS and --budget SECONDS are exact aliases; do not combine with their millisecond variants. --quiet suppresses provisional sample progress.\n"
