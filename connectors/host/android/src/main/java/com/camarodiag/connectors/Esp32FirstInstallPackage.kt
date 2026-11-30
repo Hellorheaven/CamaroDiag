@@ -34,10 +34,27 @@ object Esp32FirstInstallPackage {
         /** The independently provisioned publisher key and current owner are mandatory. */
         fun verify(key:RSAPublicKey,device:Esp32FirstInstallPolicy.Device,now:Long,owner:()->Boolean)=
             Esp32FirstInstallPolicy.verify(permit,proof,key,device,now,owner)
-        fun install(link:Esp32FirstInstallRom.QualifiedRomLink,key:RSAPublicKey,now:()->Long,
-                    owner:()->Boolean,consumeNonce:(ByteArray)->Boolean,confirm:()->Boolean,
-                    progress:(Int,Int)->Unit={_,_->})=
-            Esp32FirstInstallRom.install(link,permit,proof,key,now,owner,consumeNonce,confirm,progress)
+        fun verifyPinned(key:RSAPublicKey,publisherPin:ByteArray,device:Esp32FirstInstallPolicy.Device,
+                         now:Long,owner:()->Boolean):Esp32FirstInstallPolicy.Verified {
+            val encoded=key.encoded ?: throw IOException("Publisher public key encoding unavailable")
+            check(publisherPin.size==32&&MessageDigest.isEqual(publisherPin,
+                MessageDigest.getInstance("SHA-256").digest(encoded)),"Untrusted first-install publisher")
+            return verify(key,device,now,owner)
+        }
+
+        /** Production-facing entry: trusted pin is independent of the package.
+         * QualifiedRomLink must retain the physical admission, including isolation.
+         * The ROM engine rechecks the permit, blank flash and owner before writes. */
+        fun install(link:Esp32FirstInstallRom.QualifiedRomLink,key:RSAPublicKey,publisherPin:ByteArray,
+                    now:()->Long,owner:()->Boolean,consumeNonce:(ByteArray)->Boolean,confirm:()->Boolean,
+                    progress:(Int,Int)->Unit={_,_->}):ConnectorFirmwareUpdate.Identity {
+            try{
+                check(owner()&&link.current(),"Owner or qualified USB admission lost")
+                verifyPinned(key,publisherPin,link.inspection(),now(),owner)
+                check(owner()&&link.current(),"Owner or qualified USB admission lost")
+            }catch(failure:Throwable){link.close();throw failure}
+            return Esp32FirstInstallRom.install(link,permit,proof,key,now,owner,consumeNonce,confirm,progress)
+        }
     }
     fun read(input:InputStream):Package {
         val canonical=input.exact(HEADER)
