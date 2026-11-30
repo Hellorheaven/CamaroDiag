@@ -59,7 +59,11 @@ private:
     std::uint32_t activity_,packet_started_{};
     State state_{State::hello};
     bool closed_{};
-    void close_link(){if(!closed_){closed_=true;usb_.close();}}
+    void close_link(){
+        handshake_.retire();channel_.reset();
+        input_.fill(0);output_.fill(0);ack_.fill(0);used_=0;
+        if(!closed_){closed_=true;usb_.close();}
+    }
     State fail(){
         if(endpoint_)endpoint_->close();
         endpoint_.reset();session_.reset();verifier_.reset();channel_.reset();
@@ -80,7 +84,7 @@ private:
             if(!handshake_.accept(proof,ready))return false;
             auth::Key key{};Nonce nonce{};
             if(!handshake_.export_session(key,nonce))return false;
-            channel_.emplace(crypto_,key,auth::Direction::device);auth::clear(key);
+            channel_.emplace(crypto_,key,auth::Direction::device);auth::clear(key);handshake_.retire();
             verifier_.emplace(publisher_,ledger_,nonce);
             session_.emplace(*verifier_,medium_);
             endpoint_.emplace(*session_);
