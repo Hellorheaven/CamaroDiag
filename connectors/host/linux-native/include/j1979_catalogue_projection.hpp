@@ -11,6 +11,7 @@ struct ProjectionRow{
 struct FrameCoverage{
     unsigned frame{};
     std::string state{"UNVISITED"};
+    std::optional<std::string> trigger_dtc,final_trigger_dtc;
     bool inventory_complete{},trigger_stable{};
     std::set<unsigned> documented,advertised,requested,responded,projected;
 };
@@ -27,8 +28,8 @@ struct Projection{
     std::vector<ProjectionRow> rows;
     std::vector<FrameCoverage> coverage;
 };
-Projection project_cl1(Bytes,std::string_view vin,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha);
-Projection project_cf1(Bytes,std::string_view vin,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha);
+Projection project_cl1(Bytes,std::string_view vin,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha,bool historical_v1=false);
+Projection project_cf1(Bytes,std::string_view vin,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha,bool historical_v1=false);
 Projection project_llr1(Bytes,std::string_view vin,unsigned protocol,unsigned source,const Catalogue&,std::string_view source_sha,std::string_view catalogue_sha);
 Projection project_lj1(Bytes,std::string_view vin,unsigned protocol,unsigned source,const Catalogue&,std::string_view journal_sha,std::string_view catalogue_sha);
 // Transport recipe is independently replayed, and the catalogue is
@@ -44,6 +45,8 @@ Projection project_historical_report(Bytes,std::string_view vin,std::uint32_t tx
 // Reproduce the archived v1 application projection format without claiming
 // independently observed transport scope or upgrading partial evidence.
 std::string historical_projection_report(const Catalogue&,const Projection&,bool local=false);
+// Historical binary projections retain their original JSON schema and frame metadata.
+std::string historical_binary_projection_report(const Catalogue&,const Projection&);
 std::string report(const Catalogue&,const Projection&);
 // Exact rational values, no conversion to floating point. One row per
 // signal, or one empty signal row for an uninterpreted source observation.
