@@ -26,6 +26,11 @@ jobs:
           grep -Fx 'scope: android-apk-only' .github/android-release-preflight-request.txt
           grep -Ex 'release: v2\.0\.(47|48)' .github/android-release-preflight-request.txt
           grep -Fx 'protocol-closure: pending' .github/android-release-preflight-request.txt
+          marker=.github/android-release-preflight-request.txt
+          patch="$(sed -nE 's/^release: v2\.0\.(47|48)$/\1/p' "$marker")"
+          case "$patch" in 47) expected=64;; 48) expected=65;; *) exit 1;; esac
+          grep -Fx "versionCode: $expected" "$marker"
+          echo "RELEASE_PATCH=$patch" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -52,11 +57,11 @@ jobs:
           node --check functions/entitlement-policy.js
           node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
       - name: Run targeted Debug catalogue and owner menu regressions
-        run: ./gradlew :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' --stacktrace --warning-mode=fail
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' --stacktrace --warning-mode=fail
       - name: Recheck DoIP mutual TLS regression
-        run: ./gradlew :communication:testDebugUnitTest --tests 'com.camarodiag.gen5.data.obd.DoIpClientTlsTest' --stacktrace --warning-mode=fail
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" :communication:testDebugUnitTest --tests 'com.camarodiag.gen5.data.obd.DoIpClientTlsTest' --stacktrace --warning-mode=fail
       - name: Validate Android unit tests, lint and Debug APK
-        run: ./gradlew testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
       - name: Retain validated Android Debug APK for the active PR
         uses: actions/upload-artifact@v7
         with:
