@@ -355,10 +355,11 @@ fun FirmwareUpdateCard(
 }
 
 @Composable
-fun AboutUpdateCard() {
+fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
     // The Debug application has its own owner-only GitHub Actions catalogue.
     // Never discover or install a Debug APK via the public Release endpoint.
     if (BuildConfig.DEBUG) {
+        if (!ownerTestsAllowed) return
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleMedium)
