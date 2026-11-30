@@ -4,6 +4,7 @@
 #include <openssl/rsa.h>
 #include <openssl/x509.h>
 #include <functional>
+#include <atomic>
 #include <istream>
 #include <memory>
 #include <span>
@@ -150,7 +151,8 @@ private:
     HostAdmission initial_{};
     State state_{State::waiting_package};
     bool released_{};
-    void current()const{require(admitted_&&admitted_(),"Firmware USB authorization lost");}
+    std::atomic_bool cancelled_{false};
+    void current()const{require(!cancelled_.load()&&admitted_&&admitted_(),"Firmware USB authorization lost");}
     void release()noexcept{if(!released_){released_=true;usb_.close();}}
     class Guarded final:public AuthenticatedUsb{
         UpdateTransaction& owner_;
@@ -210,7 +212,9 @@ public:
             state_=State::complete;release();return result;
         }catch(...){close();throw;}
     }
-    void close()noexcept{if(state_!=State::complete)state_=State::closed;release();}
+    // May be called from another thread; all other operations remain on the owning worker.
+    void cancel()noexcept{cancelled_.store(true);}
+    void close()noexcept{cancel();if(state_!=State::complete)state_=State::closed;release();}
 };
 
 }
