@@ -1,5 +1,6 @@
 #include "connector_firmware_update.hpp"
 #include <cassert>
+#include <sstream>
 using namespace cd::firmware_update;
 namespace h=cd::firmware_update::host;
 namespace w=cd::firmware_update::wire;
@@ -64,6 +65,23 @@ int main(){
     std::vector<std::uint8_t> sig(size);
     assert(EVP_DigestSign(ctx.get(),sig.data(),&size,canonical.data(),canonical.size())==1);
     sig.resize(size);
+    std::string package(reinterpret_cast<const char*>(canonical.data()),canonical.size());
+    package.push_back(static_cast<char>(sig.size()&255));package.push_back(static_cast<char>(sig.size()>>8));
+    package.append(reinterpret_cast<const char*>(sig.data()),sig.size());
+    package.append(reinterpret_cast<const char*>(image.data()),image.size());
+    const auto parse=[](const std::string& data){std::istringstream in(data,std::ios::binary);return h::UpdatePackage::read(in);};
+    const auto denied=[](auto fn){bool failed=false;try{fn();}catch(const std::runtime_error&){failed=true;}assert(failed);};
+    Link package_link(m);const auto admission=package_link.admission();
+    parse(package).verify(*key,admission);
+    assert(parse(package).install(package_link,*key,[]{return true;}).version==2&&package_link.commands==5);
+    for(auto n:{std::size_t(0),std::size_t(95),std::size_t(96),std::size_t(97),package.size()-1})
+        denied([&]{(void)parse(package.substr(0,n));});
+    denied([&]{(void)parse(package+"x");});
+    auto damaged=package;damaged.back()^=1;denied([&]{(void)parse(damaged);});
+    damaged=package;damaged[98]^=1;denied([&]{parse(damaged).verify(*key,admission);});
+    auto wrong=admission;wrong.nonce[0]^=1;denied([&]{parse(package).verify(*key,wrong);});
+    wrong=admission;wrong.identity.version=2;denied([&]{parse(package).verify(*key,wrong);});
+    wrong=admission;wrong.identity.inactive_capacity=1024;denied([&]{parse(package).verify(*key,wrong);});
     auto run=[&](Link& link,bool allowed){return h::update(link,*key,image,m,sig,[&]{return allowed;});};
     Link good(m);assert(run(good,true).version==2&&good.closed&&good.commands==5&&good.mem.activated==1);
     auto reject=[&](Link& link,bool allowed){bool denied=false;try{(void)run(link,allowed);}catch(const std::runtime_error&){denied=true;}assert(denied&&link.closed);};
