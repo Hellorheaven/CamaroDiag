@@ -2,6 +2,9 @@ package com.camarodiag.gen5.ui
 
 import android.content.Intent
 import android.content.ActivityNotFoundException
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.net.toUri
 import com.camarodiag.gen5.R
 import androidx.compose.ui.res.stringResource
@@ -74,6 +77,9 @@ internal fun DebugDownloadsScreen() {
     var refreshRequest by remember { mutableStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var opening by remember { mutableStateOf(false) }
+    var importRequest by remember { mutableStateOf<Pair<DebugOwnerSession, DebugBuildArtifact>?>(null) }
+    var pickingArchive by remember { mutableStateOf(false) }
+    var installError by remember { mutableStateOf<String?>(null) }
     var listing by remember { mutableStateOf(DebugBuildListing()) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -86,6 +92,8 @@ internal fun DebugDownloadsScreen() {
                 listing = DebugBuildListing()
                 error = null
                 opening = false
+                importRequest = null
+                installError = null
                 loading = true
             }
         }
@@ -152,13 +160,78 @@ internal fun DebugDownloadsScreen() {
         }
     }
 
+    val archivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request = importRequest
+        importRequest = null
+        pickingArchive = false
+        if (uri != null && request != null) {
+            val (captured, artifact) = request
+            opening = true
+            scope.launch {
+                var staged: java.io.File? = null
+                var launched = false
+                try {
+                    fun validArtifact(): Boolean = artifact in listing.androidHistory &&
+                        runCatching { java.time.Instant.parse(artifact.expiresAt).isAfter(java.time.Instant.now()) }
+                            .getOrDefault(false)
+                    check(stillCurrent(captured, currentDebugOwnerUid()) && validArtifact())
+                    val apk = DebugApkInstaller.stage(context, uri, artifact)
+                    staged = apk
+                    check(stillCurrent(captured, currentDebugOwnerUid()) && validArtifact())
+                    DebugApkInstaller.launch(context, apk)
+                    launched = true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (session == captured) installError = context.getString(R.string.debug_builds_install_failed)
+                } finally {
+                    if (!launched) staged?.delete()
+                    if (session == captured) opening = false
+                }
+            }
+        }
+    }
+
+    fun importArchive(artifact: DebugBuildArtifact) {
+        if (loading || opening || pickingArchive || artifact !in listing.androidHistory ||
+            artifact.archiveSha256 == null) return
+        val captured = session
+        opening = true
+        installError = null
+        scope.launch {
+            try {
+                check(stillCurrent(captured, currentDebugOwnerUid()) &&
+                    artifact in listing.androidHistory &&
+                    java.time.Instant.parse(artifact.expiresAt).isAfter(java.time.Instant.now()))
+                if (!context.packageManager.canRequestPackageInstalls()) {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        "package:${context.packageName}".toUri()))
+                    installError = context.getString(R.string.debug_builds_install_permission)
+                } else {
+                    importRequest = captured to artifact
+                    pickingArchive = true
+                    archivePicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                importRequest = null
+                pickingArchive = false
+                if (session == captured) installError = context.getString(R.string.debug_builds_install_failed)
+            } finally {
+                if (session == captured) opening = false
+            }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleLarge)
-        OutlinedButton(onClick = { refreshRequest++ }, enabled = !loading && !opening) {
+        OutlinedButton(onClick = { refreshRequest++ }, enabled = !loading && !opening && !pickingArchive) {
             Text(stringResource(R.string.debug_builds_refresh))
         }
         if (loading) CircularProgressIndicator()
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        installError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!loading && error == null) {
             if (!listing.scanComplete) {
                 Text(stringResource(R.string.debug_builds_scan_incomplete),
@@ -177,8 +250,9 @@ internal fun DebugDownloadsScreen() {
                             title = stringResource(R.string.tab_debug_builds),
                             description = stringResource(R.string.debug_builds_android_archive),
                             artifact = artifact,
-                            enabled = !opening,
-                            onOpen = { openDownload(it) }
+                            enabled = !opening && !pickingArchive,
+                            onOpen = { openDownload(it) },
+                            onInstall = { importArchive(it) }
                         )
                     }
                 }
@@ -194,7 +268,8 @@ private fun DebugArtifactCard(
     description: String,
     artifact: DebugBuildArtifact,
     enabled: Boolean,
-    onOpen: (DebugBuildArtifact) -> Unit
+    onOpen: (DebugBuildArtifact) -> Unit,
+    onInstall: (DebugBuildArtifact) -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -217,6 +292,14 @@ private fun DebugArtifactCard(
             )
             Button(onClick = { onOpen(artifact) }, enabled = enabled) {
                 Text(stringResource(R.string.debug_builds_download))
+            }
+            if (artifact.archiveSha256 != null) {
+                OutlinedButton(onClick = { onInstall(artifact) }, enabled = enabled) {
+                    Text(stringResource(R.string.debug_builds_install_archive))
+                }
+            } else {
+                Text(stringResource(R.string.debug_builds_digest_missing),
+                    style = MaterialTheme.typography.bodySmall)
             }
         }
     }
