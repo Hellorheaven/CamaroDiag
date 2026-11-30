@@ -60,3 +60,9 @@ SHA code : `d4b042da2f48991c48a2846b55d5899483420b1d`. Le scan legacy LSR/1, la 
 ## Reprise 28/11/2026 — ELM CAN et inspection maintenance
 
 SHA code `c0ece3575a372c0ab12d83f499b78b1ed47fc033`. Journal EJR/1 progressif, capture et rejeu ECP/1 scan/live, inspection native des rapports de maintenance legacy (baseline et intent), portage des schémas historiques CAN Mode 04/08 SocketCAN/Android/J2534 et tests écrits. Les autres exports historiques, les appels produits, les outils Python hors J1979 et les sources C MPC5566 restent à migrer/valider. Ne pas déclarer de parité globale ni de clôture de protocole. Aucun test/build/release exécuté.
+
+## Retrait progressif J1979 — capture CJ/1 (30/11/2026)
+
+- `j1979_campaign_capture_cli.py` et son point d'entrée de distribution retirés : remplacement par `export-j1979-capture` / `--j1979-capture` dans les exécutables Linux C++20 et Windows C#, avec les mêmes arguments déclaratifs, VIN normalisé, export JSON exclusif et code de sortie distinct pour capture incomplète ou VIN différent.
+- Les tests CLI de création exclusive, labels, VIN et provenance sont portés vers `test_j1979_cli_parse.sh` (fixture C++20 existante) et `J1979UsbSelfTests.cs`. Le moteur C# de décodage CJ/1 est partagé entre lecture USB et fichiers hors ligne. Les tests de décodage Python restent temporairement présents pour la comparaison avec le moteur natif; seule la commande autonome de conversion est retirée ici.
+- Après ce retrait, 55 modules Python J1979, 37 fichiers de tests et 15 points d'entrée spécifiques restent dans le périmètre initial. La suppression est un portage statique documenté, pas une validation exécutée ; le gate de clôture devra vérifier les deux hôtes. Aucun test ou build déclenché dans ce lot.

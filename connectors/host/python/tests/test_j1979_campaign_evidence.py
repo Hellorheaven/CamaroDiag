@@ -1,13 +1,9 @@
 import io
-import json
-from pathlib import Path
 import struct
-import tempfile
 import unittest
 import zlib
 
 from camarodiagconnectors.j1979_campaign_evidence import decode, vin_match
-from camarodiagconnectors.j1979_campaign_capture_cli import run
 
 
 def record(kind, seq, body):
@@ -254,18 +250,3 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual("UNVERIFIED", vin_match(report, VIN.decode()))
         with self.assertRaises(ValueError):
             vin_match(report, "invalid")
-
-    def test_cli_new_file_and_declared_labels(self):
-        with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / "capture.cj"
-            target = Path(folder) / "report.json"
-            source.write_bytes(CAPTURE)
-            args = ["--input", str(source), "--output", str(target), "--vehicle", "Camaro 2012",
-                    "--ecu", "ECM", "--connector", "bench", "--vin", VIN.decode()]
-            result = run(args)
-            self.assertEqual(result, json.loads(target.read_text()))
-            self.assertEqual("Camaro 2012", result["declared_vehicle"])
-            self.assertEqual("MATCH", result["vin_match"])
-            self.assertFalse(result["hardware_provenance_verified"])
-            with self.assertRaises(FileExistsError):
-                run(args)
