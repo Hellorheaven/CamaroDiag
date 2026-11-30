@@ -17,7 +17,6 @@ from .recovery_history import inspect_history as inspect_recovery_history, verif
 from .j1979_live_inspection import inspect_file, compare_files
 from .j1979_legacy_inspection import inspect_file as inspect_legacy_file
 from .j1979_mutation_inspection import inspect_files as inspect_legacy_mutation
-from .j1979_can_mutation_inspection import inspect_files as inspect_can_mutation
 from .j1979_freeze_inspection import inspect_file as inspect_freeze
 from .connector_checkpoint import inspect_file as inspect_checkpoint, inspect_history, verify_report as verify_checkpoint_report
 
@@ -128,12 +127,6 @@ def _parser() -> argparse.ArgumentParser:
     legacy.add_argument("--report", type=Path, required=True)
     legacy.add_argument("--vin")
     legacy.add_argument("--output", type=Path, required=True)
-
-    can_mutation = commands.add_parser("verify-can-mutation", help="Replay physical CAN clear/EVAP reports without hardware")
-    can_mutation.add_argument("--report", type=Path, required=True)
-    can_mutation.add_argument("--baseline", type=Path)
-    can_mutation.add_argument("--vin")
-    can_mutation.add_argument("--output", type=Path, required=True)
 
     mutation = commands.add_parser("verify-legacy-mutation", help="Replay recorded legacy clear/EVAP evidence; never transmit")
     mutation.add_argument("--report", type=Path, required=True)
@@ -246,14 +239,13 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
             raise ValueError("Inspection output must differ from the original report")
         return write_report(args.output, inspect_legacy_file(args.report, expected_vin=args.vin))
 
-    if args.action in ("verify-legacy-mutation","verify-can-mutation"):
+    if args.action == "verify-legacy-mutation":
         inputs = {args.report.resolve()}
         if args.baseline is not None:
             inputs.add(args.baseline.resolve())
         if args.output.resolve() in inputs:
             raise ValueError("Inspection output must differ from original evidence")
-        inspector = inspect_can_mutation if args.action == "verify-can-mutation" else inspect_legacy_mutation
-        return write_report(args.output, inspector(args.report, args.baseline, expected_vin=args.vin))
+        return write_report(args.output, inspect_legacy_mutation(args.report, args.baseline, expected_vin=args.vin))
 
     if args.action == "verify-freeze":
         if args.output.resolve() == args.report.resolve():
@@ -292,8 +284,7 @@ def main() -> None:
     except (OSError, ValueError) as exc:
         parser.exit(status=2, message=f"OFFLINE ERROR: {exc}\n")
     print(json.dumps(result, indent=2, sort_keys=True))
-    if result.get("schema") in ("camarodiag-j1979-legacy-mutation-inspection-v1",
-                                "camarodiag-j1979-can-mutation-inspection-v1") and result["baseline_required_missing"]:
+    if result.get("schema") == "camarodiag-j1979-legacy-mutation-inspection-v1" and result["baseline_required_missing"]:
         raise SystemExit(7)
     if result.get("schema") == "camarodiag-j1979-freeze-inspection-v1" and not result["all_frames_stable"]:
         raise SystemExit(2)
