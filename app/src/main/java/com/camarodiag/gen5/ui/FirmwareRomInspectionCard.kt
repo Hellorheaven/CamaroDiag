@@ -180,6 +180,9 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
     var image by remember{mutableStateOf<android.net.Uri?>(null)}
     var checksum by remember{mutableStateOf<android.net.Uri?>(null)}
     var directory by remember{mutableStateOf<android.net.Uri?>(null)}
+    var official by remember{mutableStateOf<CamaroDiagBenchFirmwareImage?>(null)}
+    var checking by remember{mutableStateOf(false)}
+    var lookupJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var firstInstall by remember{mutableStateOf(false)}
     var job by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var revision by remember{mutableStateOf(0)}
@@ -205,13 +208,13 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
         ContextCompat.registerReceiver(context,receiver,IntentFilter().apply{
             addAction(action);addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         },ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose{job?.cancel();context.unregisterReceiver(receiver)}
+        onDispose{job?.cancel();lookupJob?.cancel();context.unregisterReceiver(receiver)}
     }
     val imagePicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
-        image=it;success=false;failed=false
+        image=it;official=null;success=false;failed=false
     }
     val checksumPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
-        checksum=it;success=false;failed=false
+        checksum=it;official=null;success=false;failed=false
     }
     LaunchedEffect(ownerTestsAllowed){
         if(!ownerTestsAllowed&&firstInstall){job?.cancel();directory=null}
@@ -225,12 +228,12 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(stringResource(R.string.firmware_update_usb_title),style=MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.firmware_integrity_intro))
-            OutlinedButton(onClick={refresh()},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+            OutlinedButton(onClick={refresh()},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.firmware_rom_refresh))
             }
             if(devices.isEmpty())Text(stringResource(R.string.firmware_rom_none))
             for(device in devices)OutlinedButton(onClick={selected=device;isolated=false;revision++},
-                enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text((if(selected==device)"✓ " else "")+stringResource(R.string.firmware_rom_device,device.device.deviceId))
             }
             if(target!=null&&!granted)OutlinedButton(onClick={
@@ -240,11 +243,33 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                     manager.requestPermission(target.device,pending)
                 }catch(_:Exception){failed=true}
-            },enabled=available&&!running,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_rom_permission))}
-            OutlinedButton(onClick={imagePicker.launch(arrayOf("*/*"))},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+            },enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_rom_permission))}
+            for((asset,label) in listOf(
+                CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE to R.string.firmware_integrity_github_ascii,
+                CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE to R.string.firmware_integrity_github_binary)){
+                OutlinedButton(onClick={
+                    if(checking||running)return@OutlinedButton
+                    checking=true;official=null;image=null;checksum=null;success=false;failed=false
+                    lookupJob=scope.launch{
+                        try{
+                            official=CamaroDiagFirmwareBenchDownloads.latestBenchImage(asset)
+                            failed=official==null
+                        }catch(cancelled:CancellationException){throw cancelled}
+                        catch(_:Exception){failed=true}
+                        finally{checking=false;lookupJob=null}
+                    }
+                },enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(label))
+                }
+            }
+            if(checking)Text(stringResource(R.string.firmware_integrity_github_checking))
+            official?.let{
+                Text(stringResource(R.string.firmware_integrity_github_selected,it.assetName,it.sourceSha.take(10)))
+            }
+            OutlinedButton(onClick={imagePicker.launch(arrayOf("*/*"))},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text((if(image!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_image))
             }
-            OutlinedButton(onClick={checksumPicker.launch(arrayOf("*/*"))},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+            OutlinedButton(onClick={checksumPicker.launch(arrayOf("*/*"))},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text((if(checksum!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_checksum))
             }
             Row(verticalAlignment=Alignment.CenterVertically){
@@ -253,27 +278,31 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
             }
             OutlinedButton(onClick={
                 val device=selected?:return@OutlinedButton
-                val binary=image?:return@OutlinedButton
-                val sha=checksum?:return@OutlinedButton
+                val release=official
+                val binary=image
+                val sha=checksum
+                if(release==null&&(binary==null||sha==null))return@OutlinedButton
                 if(!available||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
                 failed=false;success=false;done=0;total=0
                 job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                     try{
-                        viewModel.updateConnectorFirmware(
-                            com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data),
-                            binary,sha){accepted,size->done=accepted;total=size}
+                        val selection=com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data)
+                        if(release!=null)viewModel.updateConnectorFirmwareFromGitHub(selection,release){accepted,size->done=accepted;total=size}
+                        else viewModel.updateConnectorFirmware(selection,requireNotNull(binary),requireNotNull(sha)){
+                            accepted,size->done=accepted;total=size
+                        }
                         success=true
                     }catch(cancelled:CancellationException){failed=true;throw cancelled}
                     catch(_:Exception){failed=true}
                     finally{job=null;isolated=false}
                 }
                 job?.start()
-            },enabled=available&&!running&&target!=null&&granted&&isolated&&image!=null&&checksum!=null,
+            },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated&&(official!=null||(image!=null&&checksum!=null)),
                 modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
             if(ownerTestsAllowed){
                 Text(stringResource(R.string.firmware_first_install_title),style=MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.firmware_first_install_intro))
-                OutlinedButton(onClick={directoryPicker.launch(null)},enabled=available&&!running,modifier=Modifier.fillMaxWidth()){
+                OutlinedButton(onClick={directoryPicker.launch(null)},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                     Text((if(directory!=null)"✓ " else "")+stringResource(R.string.firmware_first_install_directory))
                 }
                 OutlinedButton(onClick={
