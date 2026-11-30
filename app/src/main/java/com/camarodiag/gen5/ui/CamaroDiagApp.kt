@@ -864,6 +864,14 @@ fun CamaroDiagApp(
                             onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
                         )
                     }
+                    if (ownerTestsAllowed) item {
+                        FirmwareUsbUpdateCard(
+                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                !calibrationWorkspace.isJ2534BridgeConnected,
+                            accountUid = accountUid,
+                            viewModel = viewModel
+                        )
+                    }
                     if (ownerTestsAllowed) item { FirmwarePackageInspectionCard(accountUid) }
                     if (ownerTestsAllowed) item {
                         FirmwareRomInspectionCard(
