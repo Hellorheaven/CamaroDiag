@@ -1,20 +1,10 @@
 #pragma once
+#include "firmware_usb_transport.h"
 #include "firmware_update_auth.h"
 #include "firmware_update_trust.h"
 #include <optional>
 
 namespace cd::firmware_update {
-class PhysicalUpdateUsb{
-public:
-    enum class Read{empty,byte,disconnected,fault};
-    virtual ~PhysicalUpdateUsb()=default;
-    // These properties must come from the device lifecycle, not a remote
-    // command: exclusive native USB, vehicle power/transceivers isolated.
-    virtual bool exclusive_isolated_usb()const=0;
-    virtual Read read(std::uint8_t&)=0;
-    virtual bool write_all(const std::uint8_t*,std::size_t)=0;
-    virtual void close()=0;
-};
 // Recheck the physical interlock immediately before each medium operation,
 // including after potentially expensive signature verification and nonce commit.
 class IsolatedUpdateMedium final:public Medium{
