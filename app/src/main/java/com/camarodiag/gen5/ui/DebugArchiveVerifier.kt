@@ -35,9 +35,8 @@ internal object DebugArchiveVerifier {
             val expected = expectedSha256.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             check(MessageDigest.isEqual(expected, digest.digest())) { "Debug archive digest mismatch" }
             ZipFile(scratchZip).use { zip ->
-                val entries = zip.entries().asSequence().toList()
-                check(entries.size == 1) { "Expected exactly one Debug APK" }
-                val apk = entries.single()
+                check(zip.size() == 1) { "Expected exactly one Debug APK" }
+                val apk = zip.entries().nextElement()
                 check(!apk.isDirectory && apk.name == APK_NAME && apk.size in 1..maxBytes) {
                     "Unexpected Debug archive entry"
                 }
