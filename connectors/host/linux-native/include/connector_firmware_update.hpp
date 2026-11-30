@@ -113,6 +113,8 @@ public:
         require(CRYPTO_memcmp(canonical.data(),expected.data(),expected.size())==0,"Noncanonical firmware package");
         return UpdatePackage(m,std::move(image),std::move(signature));
     }
+    // The manifest is a value snapshot, not an authorization or live identity.
+    Manifest details()const{return manifest_;}
     void verify(EVP_PKEY& publisher,const HostAdmission& admission)const{
         const auto bits=EVP_PKEY_bits(&publisher);
         require(EVP_PKEY_base_id(&publisher)==EVP_PKEY_RSA&&bits>=2048&&bits<=4096&&
