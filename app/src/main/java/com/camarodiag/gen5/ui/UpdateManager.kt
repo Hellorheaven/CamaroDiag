@@ -74,11 +74,13 @@ private object CamaroDiagUpdateChecker {
         val channel = "release"
         val wanted = "CamaroDiag-release.apk"
         val connection = URL(API).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("User-Agent", "CamaroDiag-Updater")
         try {
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) { "GitHub release HTTP ${connection.responseCode}" }
             val jsonBytes = connection.inputStream.use { input ->
                 java.io.ByteArrayOutputStream().use { output ->
                     // A GitHub release manifest is small; never parse an unlimited
@@ -97,16 +99,15 @@ private object CamaroDiagUpdateChecker {
             if (versionCode <= installedCode) return@withContext CamaroDiagUpdateCheck(null, false)
 
             val assets = json.optJSONArray("assets") ?: return@withContext CamaroDiagUpdateCheck(null, true)
-            var downloadUrl: String? = null
+            val matchingUrls = mutableListOf<String>()
             for (index in 0 until assets.length()) {
                 val asset = assets.optJSONObject(index) ?: continue
                 if (asset.optString("name") == wanted) {
-                    downloadUrl = asset.optString("browser_download_url")
-                    break
+                    matchingUrls += asset.optString("browser_download_url")
                 }
             }
             val releaseTag = json.optString("tag_name")
-            val safeUrl = downloadUrl?.takeIf {
+            val safeUrl = matchingUrls.singleOrNull()?.takeIf {
                 CamaroDiagReleaseAssetPolicy.accepts(it, wanted, releaseTag)
             }
                 ?: return@withContext CamaroDiagUpdateCheck(null, true)
@@ -167,7 +168,13 @@ private object CamaroDiagUpdateChecker {
             ?.map { it.toCharsString() }?.toSet()
         val installedSigners = installed.signingInfo?.apkContentsSigners
             ?.map { it.toCharsString() }?.toSet()
-        return !downloadedSigners.isNullOrEmpty() && downloadedSigners == installedSigners
+        return CamaroDiagReleaseAssetPolicy.acceptsReplacement(
+            packageName = downloaded.packageName, installedPackage = context.packageName,
+            debuggable = (downloaded.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            downloadedCode = downloaded.longVersionCode, expectedCode = expectedVersionCode,
+            installedCode = installed.longVersionCode, downloadedSigners = downloadedSigners.orEmpty(),
+            installedSigners = installedSigners.orEmpty()
+        )
     }
 
     /** Return the DownloadManager state without requiring direct public-file access. */
@@ -614,6 +621,8 @@ fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
                                         else -> R.string.about_up_to_date
                                     }
                                 )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (_: Exception) {
                                 status = context.getString(R.string.about_check_failed)
                             } finally {
