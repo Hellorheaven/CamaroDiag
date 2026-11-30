@@ -3232,12 +3232,20 @@ internal fun guideTasks(ownerTestsAllowed: Boolean): List<GuideTask> = buildList
 @Composable
 fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) -> Unit = {}) {
     var showAdapterDetails by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
     val quickStart = listOf(
         GuideTask(R.string.guide_vehicle_step_title, R.string.guide_vehicle_step_body, DiagTab.SETUP),
         GuideTask(R.string.guide_connect_step_title, R.string.guide_connect_step_body, DiagTab.ADAPTER),
         GuideTask(R.string.guide_scan_step_title, R.string.guide_scan_step_body, DiagTab.OBD_SCAN)
     )
     val features = guideTasks(ownerTestsAllowed)
+    // Resolve localized strings in composition before filtering, not inside a lazy builder.
+    val visibleFeatures = features.filter { task ->
+        val heading = stringResource(task.title)
+        val body = stringResource(task.body)
+        val tab = stringResource(task.destination.labelResourceId)
+        search.isBlank() || listOf(heading, body, tab).any { it.contains(search.trim(), ignoreCase = true) }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -3246,6 +3254,9 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle(stringResource(R.string.guide_title))
                 Text(stringResource(R.string.guide_intro), color = TextPrimary, fontSize = 14.sp)
+                OutlinedTextField(value = search, onValueChange = { search = it.take(80) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.guide_search_tasks)) })
             }
         }
         item {
@@ -3261,7 +3272,11 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
                 color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
             )
         }
-        items(features, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
+        if (visibleFeatures.isEmpty()) item {
+            Text(stringResource(R.string.guide_no_matching_task), color = TextMuted)
+            TextButton(onClick = { search = "" }) { Text(stringResource(R.string.guide_reset_search)) }
+        }
+        items(visibleFeatures, key = { it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
         item {
             OutlinedButton(
                 modifier = Modifier.fillMaxWidth(),
@@ -3272,6 +3287,10 @@ fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) ->
         }
         if (showAdapterDetails) {
             item { GuideTopicCard(R.string.guide_adapter_basic_title, R.string.guide_adapter_basic_body) }
+            item { GuideTopicCard(R.string.guide_adapter_stn_title, R.string.guide_adapter_stn_body, DiagTab.ADAPTER, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_j2534_title, R.string.guide_adapter_j2534_body, DiagTab.ADAPTER, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_doip_title, R.string.guide_adapter_doip_body, DiagTab.CALIBRATION, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_native_title, R.string.guide_adapter_native_body, DiagTab.UPDATES, onOpen) }
             item { GuideTopicCard(R.string.guide_adapter_advanced_title, R.string.guide_adapter_advanced_body) }
         }
         item { GuideTopicCard(R.string.guide_safety_title, R.string.guide_safety_body) }
