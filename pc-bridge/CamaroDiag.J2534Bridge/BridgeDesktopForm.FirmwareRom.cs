@@ -104,7 +104,7 @@ internal sealed partial class BridgeDesktopForm
                                     }));
                                 });
                         },token);
-                        if(!IsDisposed&&!Disposing)status.Text=DebugText("IntegritySuccess");
+                        if(!IsDisposed&&!Disposing)status.Text=DebugText("FirstInstallSuccess");
                     }catch(Exception){
                         if(!IsDisposed&&!Disposing)status.Text=DebugText("IntegrityFailed");
                         throw;
