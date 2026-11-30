@@ -3,8 +3,59 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <net/if.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <initializer_list>
+#include <vector>
 
 /* Never opens a real CAN interface, even when vcan is installed. */
+
+/* Real UNIX datagram sockets, no CAN interface or vehicle access: exercise
+ * the production ISO-TP exchange loop with a peer process. The live lo
+ * interface is used only for the existing link-current index check. */
+static int simulated_exchange(std::vector<uint8_t> request,
+    std::initializer_list<std::vector<uint8_t>> replies,
+    uint8_t *response, size_t *size) {
+    const unsigned loopback = if_nametoindex("lo");
+    assert(loopback != 0);
+    int pair[2]{-1, -1};
+    assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, pair) == 0);
+    const pid_t child = fork();
+    assert(child >= 0);
+    if (child == 0) {
+        close(pair[0]);
+        uint8_t received[8]{};
+        const auto count = recv(pair[1], received, sizeof(received), 0);
+        if (count != static_cast<ssize_t>(request.size()) ||
+            memcmp(received, request.data(), request.size()) != 0)
+            _exit(2);
+        for (const auto& payload : replies) {
+            if (send(pair[1], payload.data(), payload.size(), 0) !=
+                static_cast<ssize_t>(payload.size()))
+                _exit(3);
+        }
+        close(pair[1]);
+        _exit(0);
+    }
+    close(pair[1]);
+    j1979_isotp_link link{};
+    link.socket_fd = pair[0];
+    link.interface_index = loopback;
+    link.tx_can_id = 0x7e0;
+    link.rx_can_id = 0x7e8;
+    memcpy(link.interface_name, "lo", 3);
+    assert(j1979_isotp_current(&link));
+    const int result = j1979_isotp_exchange(
+        &link, request.data(), request.size(), response, size, 2000);
+    j1979_isotp_close(&link);
+    int status = 0;
+    assert(waitpid(child, &status, 0) == child);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    return result;
+}
+
 int main(void) {
     assert(j1979_isotp_valid_interface("can0"));
     assert(j1979_isotp_valid_interface("vcan2"));
@@ -23,6 +74,45 @@ int main(void) {
     size_t n=sizeof(response);
     assert(j1979_isotp_exchange(&link,request,1,response,&n,200)<0);
     j1979_isotp_close(&link);
-    puts("Native Linux ISO-TP interface and physical scope policy checks passed");
+
+    /* A matching answer and a matching negative response reach the decoder. */
+    uint8_t output[32]{};
+    size_t length=sizeof(output);
+    assert(simulated_exchange({1,0x0c},{{0x41,0x0c,0x1a,0xf8}},
+                              output,&length)==0);
+    assert(length==4 && output[0]==0x41 && output[1]==0x0c);
+    length=sizeof(output);
+    assert(simulated_exchange({1,0x0c},{{0x7f,1,0x11}},
+                              output,&length)==0);
+    assert(length==3 && output[2]==0x11);
+    /* 0x78 is a non-terminal response pending; its deadline is not renewed. */
+    length=sizeof(output);
+    assert(simulated_exchange({1,0x0c},
+                              {{0x7f,1,0x78},{0x41,0x0c,0x1a,0xf8}},
+                              output,&length)==0);
+    assert(length==4 && output[0]==0x41);
+    /* A socket bound to the right ECU must still reject a foreign service,
+     * PID, freeze selector and malformed or uncorrelated negative answer. */
+    for (const auto& wrong : std::vector<std::vector<uint8_t>>{
+            {0x42,0x0c,0x1a,0xf8},
+            {0x41,0x0d,0x1a,0xf8},
+            {0x7f,3,0x11},
+            {0x7f,1},
+            {0x7f,1,0x00},
+            {0x7f,1,0x78,0x00}}) {
+        length=sizeof(output);
+        assert(simulated_exchange({1,0x0c},{wrong},
+                                  output,&length)<0);
+        assert(length==0);
+    }
+    length=sizeof(output);
+    assert(simulated_exchange({2,2,0},{{0x42,2,1,0x00,0x00}},
+                              output,&length)<0);
+    assert(length==0);
+    length=sizeof(output);
+    assert(simulated_exchange({2,2,0},{{0x42,2,0,0x00,0x00}},
+                              output,&length)==0);
+    assert(length==5 && output[2]==0);
+    puts("Native Linux ISO-TP interface, physical scope and response attribution checks passed");
     return 0;
 }

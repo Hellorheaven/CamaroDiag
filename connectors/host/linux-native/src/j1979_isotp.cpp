@@ -162,10 +162,21 @@ static int exchange_scoped(void *context, const uint8_t *request,
             return -1;
         if (!j1979_isotp_current(link) || monotonic_ms() >= deadline)
             return -1;
-        if (received == 3 && response[0] == 0x7f &&
-            response[1] == request[0] && response[2] == 0x78) {
-            if (++pending > 8) return -1;
-            continue;
+        /* A physically pinned ISO-TP socket still cannot attribute a
+         * delayed or unsolicited payload to this particular request.
+         * Validate the service, PID and (for Mode 02) the frame selector
+         * before passing any answer to a caller or an evidence exporter. */
+        if (response[0] == 0x7f) {
+            if (received != 3 || response[1] != request[0] ||
+                response[2] == 0) return -1;
+            if (response[2] == 0x78) {
+                if (++pending > 8) return -1;
+                continue;
+            }
+        } else if (response[0] != static_cast<uint8_t>(request[0] + 0x40u) ||
+                   (size_t)received < n ||
+                   (n > 1 && memcmp(response + 1, request + 1, n - 1) != 0)) {
+            return -1;
         }
         *response_size = (size_t)received;
         return 0;
