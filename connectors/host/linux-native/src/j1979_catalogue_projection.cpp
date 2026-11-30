@@ -205,8 +205,30 @@ Projection project_historical_report(Bytes bytes,std::string_view vin,std::uint3
     constexpr auto bound=64u*1024u*1024u;
     require(!bytes.empty()&&bytes.size()<=bound&&cd::socketcampaign::sha256(bytes)==source_sha,
         "Historical original report digest or byte limit differs");
-    const auto verified=history::inspect_historical_live(json::parse_report(
-        {reinterpret_cast<const char*>(bytes.data()),bytes.size()},bound),p.vin);
+    const auto document=json::parse_report({reinterpret_cast<const char*>(bytes.data()),bytes.size()},bound);
+    const auto verified=history::inspect_historical_live(document,p.vin);
+    // Historical Windows UI exports can record cancellation after the
+    // acquisition result was sealed. Preserve the outer negative state.
+    const auto is_live=[](const json::Value& v){
+        const auto* schema=v.find("schema");
+        return schema&&std::holds_alternative<std::string>(schema->data)&&
+            (schema->string()=="camarodiag-j1979-live-v1"||schema->string()=="camarodiag-j1979-legacy-live-v1");
+    };
+    const json::Value* envelope=&document;
+    if(!is_live(document)){
+        envelope=nullptr;
+        for(auto name:{"j1979Live","j1979_live","liveReport","live"}){
+            const auto* candidate=document.find(name);
+            if(candidate&&std::holds_alternative<json::Value::Object>(candidate->data)&&is_live(*candidate)){
+                require(!envelope,"Ambiguous historical catalogue envelope");envelope=candidate;
+            }
+        }
+        require(envelope,"Missing historical catalogue envelope");
+    }
+    bool host_completed=true;
+    if(envelope->find("result")){
+        if(const auto* completed=envelope->find("completed"))host_completed=completed->boolean();
+    }
     require(verified.raw_only,"Historical catalogue requires an original raw-only report");
     if(protocol){
         require(!tx&&!rx&&protocol>=1&&protocol<=5&&cd::legacy::valid_source(source)&&
@@ -221,7 +243,7 @@ Projection project_historical_report(Bytes bytes,std::string_view vin,std::uint3
     p.application_report_only=true;p.historical_transcript_replayed=verified.protocol.has_value()||verified.adapter_replayed;
     p.transport_recording_kind=protocol?"HISTORICAL_LEGACY_REPORT":"HISTORICAL_CAN_REPORT";
     p.raw_report_sha256=std::string(source_sha);
-    p.completed=verified.completed;p.identity_rechecked=verified.final_identity;
+    p.completed=verified.completed&&host_completed;p.identity_rechecked=verified.final_identity;
     std::size_t signals=0;
     for(const auto& sample:verified.proof.at("samples").array()){
         ProjectionRow row{};
