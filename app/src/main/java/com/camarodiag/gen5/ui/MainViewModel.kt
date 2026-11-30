@@ -6221,9 +6221,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         else withRecordedObd { it.fullReadOnlyScan(null) }
                         if (current()) {
                             _functionalTestState.update { state ->
-                                FunctionalTestPlanner.j1979Results(state, report).copy(
-                                    rawObdExchanges = beforeRecipe + report.rawLog
-                                )
+                                FunctionalTestPlanner.combinedJ1979Results(state, report, beforeRecipe)
                             }
                             val legacy = report.negotiatedElmProtocol
                             if (legacy != null && legacy in 1..5 &&
