@@ -1,5 +1,6 @@
 #include "cf1.h"
 #include "j1979_cf1_history.hpp"
+#include "j1979_can_freeze_history.hpp"
 #include <stdexcept>
 #include <string>
 
@@ -350,6 +351,46 @@ static int write_catalogue_fixture(std::string_view variant,const char* path){
     const bool closed=fclose(file)==0;
     return ok&&closed?0:2;
 }
+static void historical_socket_checks(){
+    using namespace cd::network::history;
+    const FreezeHostMetadata host{"vcan0","synthetic-native-test","2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
+    for(bool changed:{false,true})for(bool wrong:{false,true}){
+        make_capture(changed,wrong);
+        const auto prefix=position;
+        uint8_t terminal[20]{};
+        terminal[0]=wrong?7:0;terminal[1]=1;terminal[2]=wrong?0:changed?3:7;
+        put32(terminal+4,6);put32(terminal+8,100);terminal[12]=changed?4:2;
+        append(3,terminal,sizeof(terminal));
+        const auto bytes=std::span<const uint8_t>(data,position);
+        const auto report=historical_socket_freeze(bytes,{0x7e0,0x7e8},vin,host);
+        const auto check=inspect_historical_can_freeze(report,std::string(vin));
+        assert(check.execution_completed==!wrong);
+        assert(check.all_frames_stable==(!changed&&!wrong));
+        assert(report.at("result").at("steps").array().size()==6);
+        assert(report.at("started_at_utc").string()==host.started_at_utc);
+        assert(!report.at("result").at("physical_vehicle_verified").boolean());
+        for(unsigned variant=0;variant<3;++variant){
+            bool rejected=false;
+            try{
+                (void)historical_socket_freeze(variant==0?bytes.first(prefix):bytes,
+                    variant==1?Pair{0x7e1,0x7e9}:Pair{0x7e0,0x7e8},
+                    variant==2?"1G1FA1E30D7654321":vin,host);
+            }catch(const std::invalid_argument&){rejected=true;}
+            assert(rejected);
+        }
+    }
+    const cd::legacy::FreezePlan selected{vin,{0},{12},60000};
+    for(bool cancelled:{false,true}){
+        auto metadata=host;metadata.transport_problem=cancelled?"CANCELLED":"TRANSPORT_ERROR";
+        const auto startup=historical_freeze_startup_failure(selected,cancelled);
+        const auto report=historical_socket_freeze_report(startup,{0x7e0,0x7e8},metadata);
+        assert(!report.at("execution_completed").boolean());
+        const auto& row=report.at("result").at("steps").array().front();
+        assert(!row.at("transmission_attempted").boolean()&&row.at("response_hex").null());
+        assert(report.at("result").at("frames").array().empty());
+        assert(report.at("result").at("unvisited_frames").array().size()==1);
+    }
+}
 int main(int argc,char** argv) {
     if(argc==4&&std::string_view(argv[1])=="--write-catalogue-cli-fixture")
         return write_catalogue_fixture(argv[2],argv[3]);
@@ -357,6 +398,7 @@ int main(int argc,char** argv) {
         return write_cli_fixture(argv[2],argv[3]);
     if(argc!=1)return 2;
     historical_checks();
+    historical_socket_checks();
     checks();
     puts("CF/1 native C++ fixture assertions passed (offline simulation only)");
     return 0;
