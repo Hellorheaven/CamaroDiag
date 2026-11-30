@@ -143,7 +143,7 @@ std::vector<std::string> words(std::string_view v){
     }
     return out;
 }
-std::string quoted(std::string_view v){
+std::string shell_display_quote(std::string_view v){
     std::string result="'";
     for(char c:v){if(c=='\'')result+="'\\''";else result+=c;}
     result+="'";return result;
@@ -600,7 +600,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
 }
 std::string preview(const Invocation& invocation){
     std::string result="camarodiag-native";
-    for(const auto& a:invocation.args){result+=' ';result+=quoted(a);}
+    for(const auto& a:invocation.args){result+=' ';result+=shell_display_quote(a);}
     return result;
 }
 }
