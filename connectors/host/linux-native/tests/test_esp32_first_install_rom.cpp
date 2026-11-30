@@ -132,6 +132,12 @@ void auth_host_test(){
         std::array<std::uint8_t,16> bytes{};
         assert(fw::wire::encode(3,id,nullptr,0,bytes.data(),bytes.size())==bytes.size());return bytes;
     };
+    for(const unsigned timeout:{0u,120001u}){
+        auto invalid=std::make_shared<PeerState>();
+        reject([&]{(void)std::make_unique<cd::firmware_usb::AuthenticatedSession>(
+            std::make_unique<AuthPeer>(key,id,invalid),key,id.board,[&]{return current;},timeout);});
+        assert(invalid->closed);
+    }
     auto state=std::make_shared<PeerState>();auto link=open(state,id.board);
     assert(link->admission().identity.version==1);
     auto response=link->exchange(frame(1),1000);fw::wire::Frame parsed{};fw::Reply reply{};
