@@ -321,7 +321,7 @@ La suite est fournie dans l'ordre par l'opérateur. Un état terminal ne prouve 
 
 ### Relecture des campagnes CAN réseau / CAN network evidence replay
 
-`camarodiag-offline verify-network --report network.json --output inspected.json` relit hors ligne la découverte, les sélections de calculateurs et les recettes physiques des trois hôtes. `--vin` vérifie la contrainte déclarée. Une campagne interrompue peut être cohérente sans être complète. Les trames, mesures et listes de défauts sont revalidées ; aucune preuve de couverture complète ou de provenance matérielle. / Replay only, not a hardware qualification or an ECU authorization.
+`camarodiag-native verify-network --report network.json --output inspected.json` relit hors ligne la découverte, les sélections de calculateurs et les recettes physiques des trois hôtes. `--vin` vérifie la contrainte déclarée. Une campagne interrompue peut être cohérente sans être complète. Les trames, mesures et listes de défauts sont revalidées ; aucune preuve de couverture complète ou de provenance matérielle. L'inspecteur C++20 Linux accepte les fichiers produits sous Android, Windows/J2534 et par les anciens outils Python. Son nouveau schéma de preuve sépare l'admission, les plans par ECU et les calculs historiques. La commande de rejeu réseau directement dans le pont Windows reste à harmoniser. / Replay only, not a hardware qualification or an ECU authorization.
 
 
 ### Mode 09 SAE J1979 natif C++20 — lecture et rejeu (Linux)

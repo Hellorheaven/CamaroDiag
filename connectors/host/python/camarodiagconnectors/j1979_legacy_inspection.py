@@ -7,6 +7,7 @@ Anonymous ELM reports are not eligible for selected-source verification.
 """
 from __future__ import annotations
 
+import math
 import re
 
 from .j1979_legacy import allowed_read, PROTOCOLS
@@ -20,7 +21,6 @@ from .j1979_vehicle_info import legacy_info
 from .j1979_legacy_monitor import project as monitor_projection
 from .j1979_drive_cycle import project as operating_context, cycle_data
 from .j1979_live_inspection import load, _get, _require, _hex, _array, _dict
-from .j1979_network_inspection import _normalize, _equal
 from .j1979_multi_signal import historical_projection
 import base64
 
@@ -31,6 +31,28 @@ VIN = re.compile(r"[A-HJ-NPR-Z0-9]{17}")
 VARIANTS = {"Pwm":1,"Vpw":2,"Iso9141":3,"KwpSlow":4,"KwpFast":5}
 SCHEMAS = {"camarodiag-functional-j1979-legacy-v1",
            "camarodiag-functional-j1979-legacy-source-v1"}
+
+
+# Relocated unchanged from the retired CAN network inspector. These
+# two comparison helpers remain solely for the legacy inspection port.
+def _normalize(value):
+    if isinstance(value,dict):
+        def snake(key):
+            return re.sub(r"(?<=[a-z0-9])(?=[A-Z])","_",key).lower()
+        return {snake(k):_normalize(v) for k,v in value.items()}
+    if isinstance(value,list):
+        return [_normalize(x) for x in value]
+    return value
+
+
+def _equal(actual, expected):
+    if type(expected) is float:
+        return type(actual) in (float,int) and math.isfinite(actual) and math.isclose(actual,expected,rel_tol=1e-9,abs_tol=1e-9)
+    if isinstance(expected,list):
+        return isinstance(actual,list) and len(actual)==len(expected) and all(_equal(a,b) for a,b in zip(actual,expected))
+    if isinstance(expected,dict):
+        return isinstance(actual,dict) and set(actual)==set(expected) and all(_equal(actual[k],v) for k,v in expected.items())
+    return type(actual) is type(expected) and actual==expected
 
 
 def _flag_false(obj, name):
