@@ -34,7 +34,7 @@ inline std::vector<std::uint8_t> encode(std::uint8_t op,std::span<const std::uin
     out.push_back(0xc0);return out;
 }
 class Protocol {
-    QualifiedRomLink& link_;
+    rom::UsbRomLink& link_;
     const std::function<void()>& check_;
     rom::Decoder decoder_;
     using Clock=std::chrono::steady_clock;
@@ -48,7 +48,7 @@ class Protocol {
         }
     }
 public:
-    Protocol(QualifiedRomLink& l,const std::function<void()>& c):link_(l),check_(c){}
+    Protocol(rom::UsbRomLink& l,const std::function<void()>& c):link_(l),check_(c){}
     std::vector<std::uint8_t> command(std::uint8_t op,std::span<const std::uint8_t> data,
         std::size_t expected,unsigned timeout_ms,std::uint32_t checksum=0,bool skip_sync=false){
         check_();const auto frame=encode(op,data,checksum);link_.write(frame,1000);
@@ -144,6 +144,51 @@ inline std::string expected_flash_md5(std::uint32_t size,const std::vector<Segme
     for(auto v:b){result.push_back(hex[v>>4]);result.push_back(hex[v&15]);}return result;
 }
 }
+// Keyless first-install transaction. The caller supplies an independently
+// measured flash capacity and the SHA-256 values from the official GitHub
+// release, not a credential or a signed permit. No reboot is performed here.
+struct IntegrityImage {
+    Segment segment;
+    Digest expected_sha256;
+};
+inline void install_integrity(rom::UsbRomLink& link,std::uint32_t measured_capacity,
+    const std::vector<IntegrityImage>& images,const std::function<bool()>& current,
+    const std::function<bool()>& confirm,const std::function<void(std::uint32_t,std::uint32_t)>& progress={}){
+    struct Guard{rom::UsbRomLink& link;~Guard(){link.close();}} guard{link};
+    require(current&&confirm&&current(),"Owner or exclusive USB admission missing");
+    require(images.size()==4,"Four firmware components required");
+    std::vector<Segment> segments;segments.reserve(4);
+    for(const auto& image:images){
+        require(image.segment.data.size()<=max_flash,"Image too large");
+        auto& segment=segments.emplace_back(image.segment);
+        Digest actual{};unsigned n{};
+        require(EVP_Digest(segment.data.data(),segment.data.size(),actual.data(),&n,EVP_sha256(),nullptr)==1&&
+            n==actual.size()&&firmware_update::equal(actual,image.expected_sha256),"Downloaded firmware SHA-256 mismatch");
+    }
+    image_layout(measured_capacity,segments);
+    const std::function<void()> check=[&]{require(current(),"Owner or exclusive USB admission lost");};
+    detail::Protocol protocol(link,check);
+    const auto info=protocol.identify();
+    require(info.flags==0&&info.flash_crypt_count==0,"Unsupported ROM security profile");
+    protocol.attach(measured_capacity);
+    require(protocol.md5(0,measured_capacity)==detail::blank_digest(measured_capacity),"Flash is not blank");
+    require(confirm(),"First install cancelled");
+    check();
+    std::uint32_t total=0,done=0;
+    for(const auto& segment:segments)total+=static_cast<std::uint32_t>(segment.data.size());
+    for(auto index:{1,2,3,0}){
+        check();const auto& segment=segments[index];
+        protocol.segment(segment,[&](std::uint32_t count){done+=count;if(progress)progress(done,total);});
+        require(protocol.md5(segment.address,static_cast<std::uint32_t>(segment.data.size()))==
+            detail::md5_digest(segment.data),"ROM flash readback mismatch; do not boot");
+    }
+    require(protocol.md5(0,measured_capacity)==detail::expected_flash_md5(measured_capacity,segments),
+        "Unexpected bytes in flash; recovery required");
+    protocol.finish();check();
+    // Successful readback permits a manual reboot, not an assertion that a
+    // diagnostic interface is already operational.
+}
+
 // A complete first-install transaction for an already qualified USB link.
 // No public raw write, arbitrary offsets, stub loading, or eFuse commands.
 // A timeout after write means recovery required, not automatic retry or boot.
