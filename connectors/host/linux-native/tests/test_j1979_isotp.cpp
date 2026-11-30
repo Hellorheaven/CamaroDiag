@@ -6,6 +6,7 @@
 #include <net/if.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <initializer_list>
 #include <vector>
@@ -22,6 +23,11 @@ static int simulated_exchange(std::vector<uint8_t> request,
     assert(loopback != 0);
     int pair[2]{-1, -1};
     assert(socketpair(AF_UNIX, SOCK_DGRAM, 0, pair) == 0);
+    // A regression that rejects the request before TX must fail the test
+    // rather than leave the peer blocked forever in recv() or send().
+    const timeval io_limit{3, 0};
+    assert(setsockopt(pair[1], SOL_SOCKET, SO_RCVTIMEO, &io_limit, sizeof(io_limit)) == 0);
+    assert(setsockopt(pair[1], SOL_SOCKET, SO_SNDTIMEO, &io_limit, sizeof(io_limit)) == 0);
     const pid_t child = fork();
     assert(child >= 0);
     if (child == 0) {
@@ -47,6 +53,19 @@ static int simulated_exchange(std::vector<uint8_t> request,
     link.rx_can_id = 0x7e8;
     memcpy(link.interface_name, "lo", 3);
     assert(j1979_isotp_current(&link));
+    auto invalid = link;
+    memset(invalid.interface_name, 'x', sizeof(invalid.interface_name));
+    assert(!j1979_isotp_current(&invalid));
+    invalid = link;
+    invalid.tx_can_id = 0x7df;
+    assert(!j1979_isotp_current(&invalid));
+    invalid = link;
+    invalid.rx_can_id = 0x7e9;
+    assert(!j1979_isotp_current(&invalid));
+    invalid = link;
+    volatile sig_atomic_t cancelled = 1;
+    invalid.cancel_flag = &cancelled;
+    assert(!j1979_isotp_current(&invalid));
     const int result = j1979_isotp_exchange(
         &link, request.data(), request.size(), response, size, 2000);
     j1979_isotp_close(&link);

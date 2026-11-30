@@ -97,6 +97,8 @@ bool j1979_isotp_current(void *context) {
     const auto *link = static_cast<const j1979_isotp_link *>(context);
     return link && link->socket_fd >= 0 && link->interface_index &&
         (!link->cancel_flag || !*link->cancel_flag) &&
+        j1979_isotp_valid_interface(link->interface_name) &&
+        j1979_can_physical_pair(link->tx_can_id, link->rx_can_id) &&
         if_nametoindex(link->interface_name) == link->interface_index;
 }
 static int ready(const j1979_isotp_link *link, short events,
@@ -150,6 +152,10 @@ static int exchange_scoped(void *context, const uint8_t *request,
     }
     if (!queue_empty || ready(link, POLLOUT, deadline) != 0 || !j1979_isotp_current(link))
         return -1;
+    // poll can wake after its requested timeout (scheduler latency).
+    // Recheck immediately before the first and only transmission.
+    const auto before_send = monotonic_ms();
+    if (!before_send || before_send >= deadline) return -1;
     ssize_t sent = send(link->socket_fd, request, n, MSG_DONTWAIT);
     if (sent < 0 || (size_t)sent != n) return -1; /* No retry after uncertain TX */
     unsigned pending = 0;
