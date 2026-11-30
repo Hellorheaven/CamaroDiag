@@ -1,5 +1,4 @@
-"""Regression cases for explicit freeze-frame acquisition and offline replay."""
-import copy
+"""Regression cases for retained Python freeze-frame acquisition."""
 import json
 from pathlib import Path
 import tempfile
@@ -9,7 +8,6 @@ from unittest.mock import patch
 from camarodiagconnectors.j1979_freeze import (
     FreezePlan, Read, allowed_request, classify, execute_plan, scan_freeze,
 )
-from camarodiagconnectors.j1979_freeze_inspection import inspect, inspect_file, replay_result
 from camarodiagconnectors.j1979_freeze_cli import run
 
 VIN = "1G1FA1E30D1234567"
@@ -222,40 +220,7 @@ class FreezeTests(unittest.TestCase):
             Read([], None, 0, False).validate()
 
 
-class ReplayTests(unittest.TestCase):
-    def test_replay_and_expected_identity(self):
-        original = envelope(campaign())
-        verification = inspect(original, expected_vin=VIN)
-        self.assertTrue(verification["consistent"])
-        self.assertTrue(verification["all_frames_stable"])
-        self.assertFalse(verification["physical_vehicle_verified"])
-        self.assertFalse(verification["timing_independently_verified"])
-        with self.assertRaises(ValueError):
-            inspect(original, expected_vin="1G1FA1E30D7654321")
-
-    def test_changed_summary_response_order_and_flags_rejected(self):
-        result = campaign()
-        edits = [
-            lambda r: r["frames"][0].update(trigger_dtc="P0001"),
-            lambda r: r["steps"][3].update(response_hex="42000000000000"),
-            lambda r: r["steps"].reverse(),
-            lambda r: r["steps"].append(copy.deepcopy(r["steps"][-1])),
-            lambda r: r.update(permits_programming=True),
-            lambda r: r.update(duration_ms=-1),
-        ]
-        for edit in edits:
-            candidate = copy.deepcopy(result)
-            edit(candidate)
-            with self.assertRaises(ValueError):
-                replay_result(candidate)
-
-    def test_close_error_invalidates_execution_not_raw_capture(self):
-        original = envelope(campaign())
-        original.update(transport_problem="TRANSPORT_ERROR", execution_completed=False)
-        verification = inspect(original)
-        self.assertFalse(verification["execution_completed"])
-        self.assertTrue(verification["replayed"]["completed"])
-
+class AcquisitionCliTests(unittest.TestCase):
     def test_file_and_cli_exclusive_output(self):
         class FakeLink:
             def __init__(self, *args):
@@ -276,8 +241,6 @@ class ReplayTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     run(args)
             self.assertEqual(json.loads(output.read_text()), report)
-            self.assertTrue(inspect_file(output)["consistent"])
-            self.assertEqual(len(inspect_file(output)["source_sha256"]), 64)
 
 
 if __name__ == "__main__":
