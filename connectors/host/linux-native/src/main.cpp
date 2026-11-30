@@ -2988,16 +2988,24 @@ static int elm_can_cli(int argc,char** argv,bool live){
 static int socket_freeze_cli(int argc,char** argv){
     capture_options o{};
     if(!parse_capture_options(argc,argv,&o,true))return error("Explicit physical SocketCAN, VIN, frame list and output required");
+    std::string automatic_capture,automatic_native;
+    if(o.compatibility){
+        if(!o.capture){automatic_capture=std::string(o.report)+".cf";o.capture=automatic_capture.c_str();}
+        if(!o.historical){o.historical=o.report;automatic_native=std::string(o.report)+".native.json";o.report=automatic_native.c_str();}
+    }
+    const std::array<const char*,3> paths{o.capture,o.report,o.historical};
+    for(std::size_t i=0;i<paths.size();++i)for(std::size_t j=i+1;j<paths.size();++j)
+        if(paths[i]&&paths[j]&&!strcmp(paths[i],paths[j]))return error("Freeze capture and report destinations must differ");
     if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
     fputs("Confirm dedicated SocketCAN interface and documented stationary vehicle. Read-only Mode 02. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
-    struct File{int fd;~File(){if(fd>=0)close(fd);}};
-    File capture{open(o.capture,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(capture.fd<0)return error("Capture destination unavailable");
-    File report{open(o.report,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(report.fd<0)return error("Report destination unavailable");
-    if(!sync_parent(o.capture)||!sync_parent(o.report))return error("Output reservation not durable");
+    std::unique_ptr<cd::liveexport::Destination> capture,report,historical;
+    try{
+        capture=std::make_unique<cd::liveexport::Destination>(o.capture);
+        report=std::make_unique<cd::liveexport::Destination>(o.report);
+        historical=std::make_unique<cd::liveexport::Destination>(o.historical);
+    }catch(const std::exception& e){return error(e.what());}
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -3011,10 +3019,11 @@ static int socket_freeze_cli(int argc,char** argv){
     } signals;
     try{
         if(!signals.term)return error("Signal handlers unavailable");
-        const auto result=cd::hostfreeze::run_socket(o.plan,o.port,capture.fd,&legacy_cancelled);
-        const bool synced=fsync(capture.fd)==0;
-        const bool closed=close(capture.fd)==0;capture.fd=-1;
-        if(!synced||!closed||!result.capture_started)return error("CF/1 capture incomplete or unavailable");
+        cd::network::history::FreezeHostMetadata host{o.port,"native-cxx20",network_utc_label(),{},{}};
+        if(historical->requested()&&host.started_at_utc.empty())return error("UTC clock unavailable");
+        const auto result=cd::hostfreeze::run_socket(o.plan,o.port,capture->descriptor(),&legacy_cancelled);
+        host.finished_at_utc=network_utc_label();
+        if(fsync(capture->descriptor())||!result.capture_started)return error("CF/1 capture incomplete or unavailable");
         input raw{},again{};
         if(!load_regular(o.capture,CF1_MAX_BYTES,&raw))return error("No persisted CF/1 evidence");
         struct Evidence{cf1_evidence value{};~Evidence(){cf1_evidence_free(&value);}} e;
@@ -3037,9 +3046,41 @@ static int socket_freeze_cli(int argc,char** argv){
         // local SocketCAN recording. Existing verification command applies.
         if(result.terminal_written)write_complete(&writer,&e.value,raw.digest,false,false,false);
         else write_prefix(&writer,&e.value,raw.digest);
-        if(writer.failed||!write_owned_file(report.fd,writer.bytes.get(),writer.used)||!sync_parent(o.report))
-            return error("CF/1 report not persisted");
-        return result.terminal_written&&e.value.execution_completed&&result.summary.allFramesStable&&!legacy_cancelled?0:2;
+        if(writer.failed)return error("CF/1 report serialization failed");
+        const auto source=std::string_view(reinterpret_cast<const char*>(raw.bytes.get()),raw.length);
+        const auto native=std::string_view(writer.bytes.get(),writer.used);
+        capture->check_preserved(source);report->persist(native);capture->check_preserved(source);
+        const bool complete=result.terminal_written&&e.value.execution_completed&&result.summary.allFramesStable&&!legacy_cancelled;
+        if(historical->requested()){
+            using V=cd::json::Value;
+            V application;
+            if(legacy_cancelled)host.transport_problem="CANCELLED";
+            if(result.terminal_written)
+                application=cd::network::history::historical_socket_freeze({raw.bytes.get(),raw.length},{p.tx,p.rx},p.vin,host);
+            else if(!result.transport_opened&&!e.value.observation_count){
+                if(host.transport_problem.empty())host.transport_problem="TRANSPORT_ERROR";
+                const cd::legacy::FreezePlan selected{p.vin,{p.frames,p.frames+p.frame_count},
+                    {p.pids,p.pids+p.pid_count},p.budget_ms};
+                const auto failure=cd::network::history::historical_freeze_startup_failure(selected,legacy_cancelled!=0);
+                application=cd::network::history::historical_socket_freeze_report(failure,{p.tx,p.rx},host);
+            }else return error("Unsealed CF/1 retained; historical report cannot be reconstructed");
+            const auto payload=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
+            capture->check_preserved(source);report->check_preserved(native);
+            historical->persist(payload);
+            capture->check_preserved(source);report->check_preserved(native);
+            if(o.compatibility){
+                const auto& body=application.at("result");
+                const auto summary=cd::json::serialize(V{V::Object{
+                    {"completed",application.at("execution_completed")},
+                    {"all_frames_stable",body.at("all_frames_stable")},
+                    {"frames",V{cd::json::Integer{std::to_string(body.at("frames").array().size())}}},
+                    {"stop_reason",body.at("stop_reason")},{"transport_problem",application.at("transport_problem")}
+                }})+"\n";
+                if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)
+                    return error("Freeze report persisted but summary stdout failed");
+            }
+        }
+        return complete?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 
