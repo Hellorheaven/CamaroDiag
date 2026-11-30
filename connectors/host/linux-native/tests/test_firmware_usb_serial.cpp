@@ -1,6 +1,14 @@
-#include "firmware_usb_serial.hpp"
+#include "firmware_rom_cli.hpp"
 #include <cassert>
 int main(){
+    char prog[]="camarodiag-native",cmd[]="--probe-connector-rom",port[]="/dev/ttyACM0",isolated[]="--isolated",bad[]="/dev/ttyUSB0",help[]="--help";
+    char* valid[]{prog,cmd,port,isolated};
+    char* invalid[]{prog,cmd,bad,isolated};
+    char* mixed[]{prog,cmd,port,help};
+    assert(cd::firmware_usb::valid_rom_cli(4,valid));
+    assert(!cd::firmware_usb::valid_rom_cli(3,valid));
+    assert(!cd::firmware_usb::valid_rom_cli(4,invalid));
+    assert(!cd::firmware_usb::valid_rom_cli(4,mixed));
     using cd::firmware_usb::native_esp_usb;
     assert(!native_esp_usb("/dev/ttyS0"));
     assert(!native_esp_usb("/dev/ttyUSB0"));

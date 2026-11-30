@@ -1,0 +1,50 @@
+name: V48 targeted native host UI compilation
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/workflows/v48-host-ui-compile.yml'
+      - '.github/v48-host-ui-checkpoint.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-native-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native C++ and Qt dependencies
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev pkg-config
+      - name: Compile changed CLI and desktop translation units
+        run: make -C connectors/host/linux-native -j2 build/main.o build/j1979_desktop_ui.o CXXFLAGS="-O0 -g0"
+      - name: Validate strict ROM CLI arguments and USB routing
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
+          /tmp/cd-rom-cli
+  windows-native-ui:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile Windows bridge and UI
+        run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
+      - name: Reject incomplete and non-native ROM CLI invocations without signing in
+        shell: pwsh
+        run: |
+          $bridge = "pc-bridge/CamaroDiag.J2534Bridge/bin/Debug/net8.0-windows/CamaroDiag.J2534Bridge.exe"
+          & $bridge --probe-connector-rom COM5
+          if ($LASTEXITCODE -ne 2) { throw "Incomplete ROM command was not rejected" }
+          & $bridge --probe-connector-rom /dev/ttyUSB0 --isolated
+          if ($LASTEXITCODE -ne 2) { throw "Wrong port family was not rejected" }
+          & $bridge --probe-connector-rom COM5 --isolated --help
+          if ($LASTEXITCODE -ne 2) { throw "Mixed help was not rejected" }
+          & $bridge --help
+          if ($LASTEXITCODE -ne 0) { throw "Help failed" }

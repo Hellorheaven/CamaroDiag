@@ -3,5 +3,5 @@ release: v2.0.48
 versionCode: 65
 protocol-closure: pending
 pull-request: 117
-previous-debug-run: 46322987330
-reason: Validate latest V48 guide, native ROM/USB integration compile and bounded Android Debug catalogue. Debug preflight only; not release authorization.
+previous-debug-run: 46325748171
+reason: Compile V48 owner ROM inspection interface and recent Debug archive/functional test changes; targeted UI regressions; Debug only, not release authorization.
