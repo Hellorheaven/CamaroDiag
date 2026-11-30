@@ -129,6 +129,9 @@ internal static class ConnectorFirmwarePackage
         var bytes=new byte[size];input.ReadExactly(bytes);return bytes;
     }
     internal sealed class Package(byte[] board,int version,byte[] nonce,byte[] image,byte[] signature,byte[] canonical){
+        internal object Details()=>new{kind="update",board=Convert.ToHexString(board).ToLowerInvariant(),
+            version,image_bytes=image.Length,image_sha256=Convert.ToHexString(canonical.AsSpan(32,32)).ToLowerInvariant(),
+            signature_verified=false,usb_authenticated=false,write_authorized=false};
         internal void Verify(RSA publisher,ConnectorFirmwareUpdate.Admission admission){
             Require(publisher.KeySize is >=2048 and <=4096&&signature.Length==(publisher.KeySize+7)/8,"Invalid publisher key");
             Require(admission.Identity.Board.AsSpan().SequenceEqual(board)&&admission.Nonce.AsSpan().SequenceEqual(nonce)&&
