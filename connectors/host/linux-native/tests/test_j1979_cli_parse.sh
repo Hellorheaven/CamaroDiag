@@ -14,6 +14,7 @@ legacy_mutation_fixture_writer="${8:-./test-j1979-legacy-mutation-history}"
 historical_live_fixture_writer="${9:-./test-j1979-historical-live}"
 cl1_catalogue_fixture_writer="${10:-./test-j1979-cl1}"
 socket_live_fixture_writer="${11:-./test-j1979-socket-campaign}"
+legacy_live_fixture_writer="${12:-./test-j1979-legacy-live}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -149,6 +150,10 @@ for protocol in 1 2 3 4 5; do
     legacy_live_rejected "$@" --pid 0C --confirm-physical-channel
     legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr
     legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr.lj
+    legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.historical.json
+    legacy_live_rejected "$@" --pid 0C --historical-output compat-legacy.json
+    legacy_live_rejected "$@" --pid 0C --historical-output compat-legacy.json.llr
+    legacy_live_accepted "$@" --pid 0C --historical-output compat-archive.json
     legacy_live_rejected "$@" --pid 0C --capture compat-legacy.json
 done
 legacy_live_rejected record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin 1G1FA1RXXR0123456 --output compat-legacy.json --pid 0C --confirm-dedicated-adapter
@@ -851,3 +856,50 @@ catalogue_inventory_reject verify-live-report --capture "$tmp/socket-history-num
 grep -q '"consistent":false' "$tmp/socket-history-forged-proof.json"
 cmp "$tmp/socket-history-numeric.scj" "$tmp/socket-history-numeric.original"
 echo "Historical SocketCAN application report export and binding regressions passed"
+
+# Reconstruct the historical legacy report from original selected-source
+# LLR/1 and sealed LJ/1 captures, without reopening the serial adapter.
+for protocol in 1 2 3 4 5; do
+    for kind in numeric raw timeout journal prefix wrong-vin; do
+        original="$tmp/legacy-history-$protocol-$kind.capture"
+        report="$tmp/legacy-history-$protocol-$kind.json"
+        "$legacy_live_fixture_writer" --write-historical-live-fixture "$protocol" "$kind" "$original"
+        cp "$original" "$original.original"
+        if test "$kind" = prefix || test "$kind" = wrong-vin; then
+            catalogue_inventory_reject export-legacy-live-report --capture "$original" --protocol "$protocol" --source 10 --vin 1G1FA1E30D1234567 --output "$report"
+            test ! -e "$report"
+        else
+            "$binary" export-legacy-live-report --capture "$original" --protocol "$protocol" --source 10 --vin 1G1FA1E30D1234567 --output "$report"
+            "$binary" verify-legacy-live-report --capture "$original" --protocol "$protocol" --source 10 --vin 1G1FA1E30D1234567 --report "$report" --output "$report.proof"
+            grep -q '"consistent":true' "$report.proof"
+            grep -q '"schema":"camarodiag-j1979-legacy-live-v1"' "$report"
+            grep -q '"physically_addressed":false' "$report"
+            grep -q '"physical_vehicle_verified":false' "$report"
+            grep -q '"selected_response_source":"10"' "$report"
+            grep -q '"other_response_sources":\["20"\]' "$report"
+            "$binary" export-live-csv --report "$report" --vin 1G1FA1E30D1234567 --output "$report.csv"
+            case "$kind" in
+                numeric|journal) grep -q 'PASSED,2000.0,rpm,010C,410C1F40,' "$report.csv" ;;
+                raw) grep -q 'RAW,,,010C,410C1F40,RAW_UNINTERPRETED' "$report.csv" ;;
+                timeout)
+                    grep -q 'TIMEOUT,,,010C,,NO_SELECTED_RESPONSE' "$report.csv"
+                    grep -q 'PASSED,2100.0,rpm,010C,410C20D0,' "$report.csv"
+                    ;;
+            esac
+        fi
+        cmp "$original" "$original.original"
+    done
+    cmp "$tmp/legacy-history-$protocol-numeric.json.csv" "$tmp/legacy-history-$protocol-journal.json.csv"
+done
+original="$tmp/legacy-history-2-numeric.capture"
+report="$tmp/legacy-history-2-numeric.json"
+catalogue_inventory_reject export-legacy-live-report --capture "$original" --protocol 1 --source 10 --vin 1G1FA1E30D1234567 --output "$tmp/legacy-wrong-scope.json"
+catalogue_inventory_reject export-legacy-live-report --capture "$original" --protocol 2 --source 20 --vin 1G1FA1E30D1234567 --output "$tmp/legacy-wrong-scope.json"
+catalogue_inventory_reject export-legacy-live-report --capture "$original" --protocol 2 --source 10 --vin 1G1FA1E30D1234568 --output "$tmp/legacy-wrong-scope.json"
+test ! -e "$tmp/legacy-wrong-scope.json"
+catalogue_inventory_reject export-legacy-live-report --capture "$original" --protocol 2 --source 10 --vin 1G1FA1E30D1234567 --output "$original"
+sed 's/"native_capture_replayed":true/"native_capture_replayed":false/' "$report" > "$report.forged"
+catalogue_inventory_reject verify-legacy-live-report --capture "$original" --protocol 2 --source 10 --vin 1G1FA1E30D1234567 --report "$report.forged" --output "$report.forged.proof"
+grep -q '"consistent":false' "$report.forged.proof"
+cmp "$original" "$original.original"
+echo "Historical legacy live report reconstruction and independent scope regressions passed"
