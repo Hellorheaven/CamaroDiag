@@ -123,7 +123,23 @@ static fixture portable_fixture(unsigned offset=0){
     record(&f,3,seq++,terminal,sizeof(terminal));assert(seq==9);
     return f;
 }
-int main(void) {
+int main(int argc,char** argv) {
+    if(argc==4&&std::string_view(argv[1])=="--write-catalogue-cli-fixture"){
+        const std::string_view variant(argv[2]);
+        Case kind=Case::success;
+        if(variant=="timeout")kind=Case::timeout;
+        else if(variant=="wrong-final")kind=Case::wrong_final;
+        else if(variant=="early-inventory")kind=Case::early_inventory;
+        else if(variant=="unknown-width")kind=Case::unknown_width;
+        else if(variant!="success")return 2;
+        const auto f=complete(kind);
+        FILE* file=fopen(argv[3],"wbx");
+        if(!file)return 2;
+        const bool ok=fwrite(f.bytes,1,f.used,file)==f.used;
+        const bool closed=fclose(file)==0;
+        return ok&&closed?0:2;
+    }
+    if(argc!=1)return 2;
     fixture f=complete();
     cl1_result result{};char error[256]={0};
     assert(cl1_inspect_complete(f.bytes,f.used,vin,&result,error,sizeof(error))==0);
