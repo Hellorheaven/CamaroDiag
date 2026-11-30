@@ -2127,12 +2127,16 @@ static int legacy_maintenance_cli(int argc,char** argv){
 struct NetworkOptions{
     const char* interface{},*output{},*vin{},*journal_directory{};
     unsigned window_ms{1500},budget_ms{180000};
-    bool extended{},confirmed{},window_set{},budget_set{};
+    bool extended{},confirmed{},window_set{},budget_set{},discover_vin{};
     std::vector<std::uint32_t> ids;
 };
 static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
+        if(flag=="--discover-vin"){
+            if(!scan||o.discover_vin||o.vin)return false;
+            o.discover_vin=true;continue;
+        }
         if(flag=="--extended"||flag=="--confirm-functional-scope"){
             auto& seen=flag=="--extended"?o.extended:o.confirmed;
             if(seen)return false;
@@ -2143,7 +2147,7 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
         if(flag=="--interface"){if(o.interface)return false;o.interface=value;}
         else if(flag=="--output"){if(o.output)return false;o.output=value;}
         else if(flag=="--journal-directory"&&scan){if(o.journal_directory)return false;o.journal_directory=value;}
-        else if(flag=="--vin"&&scan){if(o.vin||!cf1_valid_vin(value))return false;o.vin=value;}
+        else if(flag=="--vin"&&scan){if(o.vin||o.discover_vin||!cf1_valid_vin(value))return false;o.vin=value;}
         else if(flag=="--window-ms"){
             uint32_t n=0;if(o.window_set||!decimal_uint32(value,&n)||n<1||n>30000)return false;
             o.window_set=true;o.window_ms=n;
@@ -2158,13 +2162,14 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,bool scan){
         }else return false;
     }
     return o.interface&&j1979_isotp_valid_interface(o.interface)&&o.output&&o.confirmed&&
-        (!scan||(o.budget_ms>=o.window_ms&&o.vin&&!o.ids.empty()&&std::all_of(o.ids.begin(),o.ids.end(),[&](auto id){
+        (!scan||(o.budget_ms>=o.window_ms&&(o.vin||o.discover_vin)&&
+            !(o.discover_vin&&o.journal_directory)&&!o.ids.empty()&&std::all_of(o.ids.begin(),o.ids.end(),[&](auto id){
             return cd::network::response_pair(id,o.extended).has_value();
         })));
 }
 static int network_cli(int argc,char** argv,bool scan){
     NetworkOptions o;
-    if(!parse_network(argc,argv,o,scan))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window");
+    if(!parse_network(argc,argv,o,scan))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin (no journal)");
     if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
     fputs(scan?"Confirm stationary authorized vehicle, one functional PID00 discovery and subsequent selected physical read-only scans. Type yes: ":
         "Confirm stationary authorized vehicle and a single functional PID00 read on selected classic CAN interface. Type yes: ",stderr);
@@ -2196,7 +2201,7 @@ static int network_cli(int argc,char** argv,bool scan){
         if(journals)journals->save_discovery(discovery);
         std::string json;bool completed=false;
         if(scan){
-            const auto result=cd::network::scan_selected(discovery,o.ids,o.vin,o.budget_ms,cd::legacy::monotonic_ms,
+            const auto result=cd::network::scan_selected(discovery,o.ids,o.vin?o.vin:"",o.budget_ms,cd::legacy::monotonic_ms,
                 current,[&](cd::network::Pair pair,unsigned budget){
                     if(journals)return journals->scan(pair,budget,o.interface,o.vin,&legacy_cancelled);
                     return cd::network::scan_socket(pair,budget,o.interface,o.vin,&legacy_cancelled);
@@ -3290,7 +3295,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-elm-live --profile 6 --port /dev/ttyUSB0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --output live.json --confirm-physical-channel [--adapter-capture trace.ecr] [--adapter-journal trace.ejr] [--campaign-capture capture.ecp] [--native-report-output RAW.json] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Numeric ELM exports require --native-report-output, --campaign-capture and --adapter-journal.\n"
         "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN --output network.json --confirm-functional-scope [--extended] [--journal-directory NEW_DIR] [--window-ms 1500] [--budget-ms 180000]\n"
-        "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window.\n"
+        "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --confirm-functional-scope [--extended]\n"
+        "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window. Raw VIN discovery is read-only without journals; each ECU identity is observed separately.\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"

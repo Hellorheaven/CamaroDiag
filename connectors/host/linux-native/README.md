@@ -520,6 +520,24 @@ No ECU scan starts after expiry. Network reports produced by this CLI include
 the discovery phase in their elapsed duration; older reports may measure
 only the selected physical phase.
 
+If a reference VIN is unavailable, the native CLI also ports the historical
+optional-VIN network workflow as an explicit raw scan:
+
+```sh
+camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --window-ms 1500 --budget-ms 180000 --output raw-network.json --confirm-functional-scope
+camarodiag-native verify-network --report raw-network.json --output raw-network-proof.json
+```
+
+Only the explicitly selected responders from the current functional
+discovery are scanned. Each physical read campaign requires a valid
+observed initial VIN and an unchanged final VIN. The report can contain
+different observed VINs on different ECUs; without a declared reference
+it does not assert that all ECUs belong to the same vehicle or promote
+engineering projections. Its outer and nested declarations are JSON null.
+`--discover-vin` excludes both `--vin` and `--journal-directory`.
+Journaled network campaigns and their journal verifier still require a
+declared VIN.
+
 ```sh
 camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN17 --window-ms 1500 --budget-ms 180000 --output network.json --journal-directory NEW_DIR --confirm-functional-scope
 camarodiag-native verify-network-journals --report network.json --journal-directory NEW_DIR --interface can0 --vin VIN17 --output network-proof.json
