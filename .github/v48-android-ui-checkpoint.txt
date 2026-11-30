@@ -1,2 +1,2 @@
-V48: compile Android application with qualified native USB first-install adapter and existing targeted UI regressions. No physical flash or APK release publication.
-Code baseline: 264e8adeaed541f8c8c91501fee2edd7093f9a91
+V48: Android compile and targeted UI regression validation after native USB update operation composition; independent checkpoint protected against unrelated commits. No physical flash or APK release publication.
+Code baseline: 729669186c489deb2c164001dd92fbc716d3678e
