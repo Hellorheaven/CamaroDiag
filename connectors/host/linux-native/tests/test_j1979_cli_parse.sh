@@ -67,6 +67,86 @@ rejected "$@" --discover-vin
 rejected "$@"                                     # no reference VIN
 rejected --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456
 
+# Compatibility commands route to the same native engines and never open
+# hardware during parser testing. The automatic sidecars are reserved only
+# after the existing interactive operator confirmation.
+set -- record-live --interface can0 --tx 7E0 --rx 7E8 --output compat-live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456
+accepted "$@" --pid 0C --csv compat-live.csv
+accepted "$@" --pid 0c --interval 0.125 --budget 3.5 --cycles 2 --quiet
+accepted "$@" --pid 0C --journal compat-live.scj --projection-output compat-values.json
+accepted "$@" --pid FF --raw-only
+accepted "$@" --pid FF --raw-only --csv compat-raw.csv
+rejected "$@" --pid FF
+rejected "$@" --pid C
+rejected "$@" --pid 0x0C
+rejected "$@" --pid 00
+rejected "$@" --pid 20
+rejected "$@" --pid 0C --pid 0c
+rejected "$@" --pid 0C --cycles 0
+rejected "$@" --pid 0C --cycles 1001
+rejected "$@" --pid 0C --interval 0.099
+rejected "$@" --pid 0C --interval 0.1251
+rejected "$@" --pid 0C --interval 0.1 --interval-ms 100
+rejected "$@" --pid 0C --budget 0.999
+rejected "$@" --pid 0C --budget 600.001
+rejected "$@" --pid 0C --budget 1 --budget-ms 1000
+rejected "$@" --pid 0C --csv compat-live.json
+rejected "$@" --pid 0C --raw-only --projection-output compat-values.json
+rejected record-live --interface can0 --tx 0x7E0 --rx 7E8 --output compat-live.json --confirm-physical-channel --vin 1G1FA1RXXR0123456 --pid 0C
+rejected record-live --interface can0 --tx 7E0 --rx 7E8 --output compat-live.json --vin 1G1FA1RXXR0123456 --pid 0C
+compat_sidecar_rejected(){
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful sidecar alias: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"generated journal or projection destination aliases export"*) ;;
+        *) echo "Unexpected sidecar diagnostic: $message" >&2; exit 1 ;;
+    esac
+}
+compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.scj
+compat_sidecar_rejected "$@" --pid 0C --csv compat-live.json.values.json
+compat_sidecar_rejected "$@" --pid 0C --journal compat-live.json.values.json
+
+legacy_live_accepted(){
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful legacy live command: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Interactive confirmation required"*) ;;
+        *) echo "Legacy live parser refused valid options: $message" >&2; exit 1 ;;
+    esac
+}
+legacy_live_rejected(){
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful legacy live command: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Explicit selected legacy ECU, VIN, PIDs, capture and report required"*|*"Legacy capture, journal and export destinations must differ"*) ;;
+        *) echo "Legacy live parser accepted invalid options: $message" >&2; exit 1 ;;
+    esac
+}
+for protocol in 1 2 3 4 5; do
+    set -- record-legacy-live --port /dev/ttyUSB0 --protocol "$protocol" --source 10 --vin 1G1FA1RXXR0123456 --output compat-legacy.json --confirm-dedicated-adapter --confirm-functional-scope
+    legacy_live_accepted "$@" --pid 0C --csv compat-legacy.csv
+    legacy_live_accepted "$@" --pid 67 --interval 0.125 --budget 3.5 --quiet
+    legacy_live_accepted "$@" --pid FF --raw-only
+    legacy_live_rejected "$@" --pid FF
+    legacy_live_rejected "$@" --pid 7F
+    legacy_live_rejected "$@" --pid 0C --pid 0C
+    legacy_live_rejected "$@" --pid C
+    legacy_live_rejected "$@" --pid 0C --baud 12345
+    legacy_live_rejected "$@" --pid 0C --budget 0.999
+    legacy_live_rejected "$@" --pid 0C --interval 0.1 --interval-ms 100
+    legacy_live_rejected "$@" --pid 0C --confirm-functional-scope
+    legacy_live_rejected "$@" --pid 0C --confirm-physical-channel
+    legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr
+    legacy_live_rejected "$@" --pid 0C --csv compat-legacy.json.llr.lj
+    legacy_live_rejected "$@" --pid 0C --capture compat-legacy.json
+done
+legacy_live_rejected record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin 1G1FA1RXXR0123456 --output compat-legacy.json --pid 0C --confirm-dedicated-adapter
+legacy_live_rejected record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin 1G1FA1RXXR0123456 --output compat-legacy.json --pid 0C --confirm-functional-scope
+legacy_live_accepted --j1979-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin 1G1FA1RXXR0123456 --output native-legacy.json --capture native-legacy.llr --pid 0C --confirm-physical-channel
+
 echo "J1979 CLI VIN discovery option checks passed (no ECU access)"
 
 # Network aliases use the same validated parser as the native options.
