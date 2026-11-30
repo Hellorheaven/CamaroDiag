@@ -35,6 +35,25 @@ class CalibrationWorkspaceNavigationTest {
         assertTrue(ui.contains("onClick = onImportFile, enabled = !state.mapDirty"))
     }
 
+    @Test fun cellValidationUsesTheSameEncodingAsLocalFileSave() {
+        val type = com.camarodiag.gen5.data.obd.CalibrationValueType.U8
+        val endian = com.camarodiag.gen5.data.obd.CalibrationEndian.LITTLE
+        val codec = com.camarodiag.gen5.data.obd.CalibrationTableCodec
+        val definition = com.camarodiag.gen5.data.obd.CalibrationMapDefinition(
+            "test", "Test map", 0L, 1, 1, type, endian, 0.5, 0.0, "unit", 0.0, 100.0)
+        for (text in listOf("0", "12,5", "100")) {
+            assertTrue(codec.acceptsCellValue(definition, text))
+            val value = text.replace(',', '.').toDouble()
+            assertEquals(1, codec.applyEdits(byteArrayOf(0), definition, listOf(listOf(value))).size)
+        }
+        for (text in listOf("", "-", "NaN", "Infinity", "-1", "101", "200"))
+            org.junit.Assert.assertFalse(codec.acceptsCellValue(definition, text))
+        org.junit.Assert.assertFalse(codec.acceptsCellValue(definition.copy(maximum = null), "128"))
+        val ui = java.io.File("src/main/java/com/camarodiag/gen5/ui/CalibrationWorkspaceScreen.kt").readText()
+        assertTrue(ui.contains("invalidCells.isEmpty()"))
+        assertTrue(ui.contains("selectedCell = invalidCells.first()"))
+    }
+
     @Test fun sectionOrderMatchesOptionalPanels() {
         for (doip in listOf(false, true)) for (lfx in listOf(false, true)) {
             val keys = CalibrationWorkspaceNavigation.keys(doip, lfx)
