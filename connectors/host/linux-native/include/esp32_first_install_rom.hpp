@@ -21,7 +21,7 @@ inline std::vector<std::uint8_t> words(std::initializer_list<std::uint32_t> list
 }
 inline std::vector<std::uint8_t> encode(std::uint8_t op,std::span<const std::uint8_t> data,std::uint32_t checksum=0){
     require(data.size()<=16+block_size,"Oversized ROM command");
-    require(op==8||op==0x14||op==0x0d||op==0x0b||op==0x13||op==2||op==3||op==4,"Unsupported first-install command");
+    require(op==8||op==0x14||op==0x0d||op==0x0b||op==0x13||op==9||op==10||op==2||op==3||op==4,"Unsupported first-install command");
     std::vector<std::uint8_t> raw(8+data.size());
     raw[1]=op;w::put16(raw.data()+2,static_cast<std::uint16_t>(data.size()));w::put32(raw.data()+4,checksum);
     std::copy(data.begin(),data.end(),raw.begin()+8);
@@ -37,6 +37,7 @@ class Protocol {
     rom::UsbRomLink& link_;
     const std::function<void()>& check_;
     rom::Decoder decoder_;
+    std::uint32_t response_value_{};
     using Clock=std::chrono::steady_clock;
     std::vector<std::uint8_t> receive(Clock::time_point deadline){
         for(;;){
@@ -57,6 +58,7 @@ public:
             auto raw=receive(deadline);
             if(skip_sync&&raw.size()>1&&raw[1]==8){(void)rom::response(raw,8,0);continue;}
             const auto payload=rom::response(raw,op,expected);
+            response_value_=rom::read32(raw.data()+4);
             check_();return {payload.begin(),payload.end()};
         }
         throw std::runtime_error("ROM command response missing");
@@ -68,6 +70,31 @@ public:
         rom::SecurityInfo i{};i.flags=rom::read32(data.data());i.flash_crypt_count=data[4];
         std::copy_n(data.data()+5,7,i.key_purposes.begin());i.chip_id=rom::read32(data.data()+12);i.eco_version=rom::read32(data.data()+16);
         require(i.chip_id==9,"Unexpected ROM chip");return i;
+    }
+    // ESP32-S3 SPI1 controller: JEDEC RDID (0x9f), read-only flash command.
+    // Register values follow Espressif esptool v4.8.1 ESP32S3ROM profile.
+    std::uint32_t flash_capacity(){
+        (void)command(0x0d,words({0,0}),0,3000);
+        constexpr std::uint32_t base=0x60002000,usr=base+0x18,usr2=base+0x20,
+            miso=base+0x28,w0=base+0x58,trigger=1u<<18;
+        const auto read=[&](std::uint32_t address){
+            (void)command(10,words({address}),0,3000);return response_value_;
+        };
+        const auto write=[&](std::uint32_t address,std::uint32_t value){
+            (void)command(9,words({address,value,0xffffffffu,0}),0,3000);
+        };
+        const auto old_usr=read(usr),old_usr2=read(usr2),old_miso=read(miso),old_w0=read(w0);
+        write(miso,23);write(usr,(1u<<31)|(1u<<28));write(usr2,(7u<<28)|0x9f);
+        write(w0,0);write(base,trigger);
+        bool done=false;
+        for(unsigned i=0;i<10;++i)if(!(read(base)&trigger)){done=true;break;}
+        require(done,"SPI flash identification timeout");
+        const auto id=read(w0)&0xffffffu;
+        write(usr,old_usr);write(usr2,old_usr2);write(miso,old_miso);write(w0,old_w0);
+        const auto manufacturer=id&255u,kind=(id>>8)&255u,capacity=(id>>16)&255u;
+        require(manufacturer!=0&&manufacturer!=255&&kind!=0&&kind!=255&&
+            capacity>=22&&capacity<=24,"Unsupported or missing JEDEC flash capacity");
+        return 1u<<capacity;
     }
     void attach(std::uint32_t capacity){
         (void)command(0x0d,words({0,0}),0,3000);
@@ -170,6 +197,7 @@ inline void install_integrity(rom::UsbRomLink& link,std::uint32_t measured_capac
     detail::Protocol protocol(link,check);
     const auto info=protocol.identify();
     require(info.flags==0&&info.flash_crypt_count==0,"Unsupported ROM security profile");
+    require(protocol.flash_capacity()==measured_capacity,"Detected flash capacity does not match the selected image profile");
     protocol.attach(measured_capacity);
     require(protocol.md5(0,measured_capacity)==detail::blank_digest(measured_capacity),"Flash is not blank");
     require(confirm(),"First install cancelled");
