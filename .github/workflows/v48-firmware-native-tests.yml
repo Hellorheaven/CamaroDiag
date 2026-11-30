@@ -1,20 +1,49 @@
 name: V48 native connector firmware targeted tests
 on:
-  push:
-    branches: [chore/unified-ci]
-    paths:
-      - '.github/workflows/v48-firmware-native-tests.yml'
-      - '.github/v48-firmware-native-checkpoint.txt'
+  pull_request:
+    types: [synchronize]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: v48-native-firmware-tests
+  cancel-in-progress: false
 jobs:
+  checkpoint:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq '.github/v48-firmware-native-checkpoint.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
   native-firmware-codecs:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
           persist-credentials: false
       - name: C++20 Linux host and firmware endpoint integration
         run: |
@@ -108,11 +137,14 @@ jobs:
           EOF
           dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true
   esp32s3-usb-target:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
