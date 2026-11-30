@@ -1,1 +1,1 @@
-V48 targeted Android: guide list key uniqueness, current owner and cancellation during firmware package review, prior screen and archive corrections. Physical acceptance deferred by owner; no release or protocol closure.
+V48: validate consolidated screen and APK correction lot, including owner-bound firmware package inspection and Release revalidation before system installer. Exact V48 versionCode 65. No release publication.
