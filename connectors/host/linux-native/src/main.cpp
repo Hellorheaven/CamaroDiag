@@ -3485,6 +3485,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "  camarodiag-native export-live-csv --report ARCHIVED.json [--vin VIN] --output SAMPLES.csv\n"
+        "  camarodiag-native export-live-report --capture SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --output ARCHIVED.json\n"
+        "  camarodiag-native verify-live-report --capture SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --report ARCHIVED.json --output PROOF.json\n"
         "  camarodiag-native record-live --interface can0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval 1 --budget 180 --output live.json --confirm-physical-channel [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "  camarodiag-native record-legacy-live --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --pid 0C --output live.json --confirm-dedicated-adapter --confirm-functional-scope [--raw-only] [--quiet] [--csv SAMPLES.csv]\n"
         "    Native evidence format; automatic .scj or .llr/.lj sidecar when no capture path specified.\n"
@@ -4398,6 +4400,61 @@ static int compare_live_compat_cli(int argc,char** argv){
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int historical_socket_live_cli(int argc,char** argv,bool verify){
+    const char* capture=nullptr;const char* tx=nullptr;const char* rx=nullptr;const char* vin=nullptr;
+    const char* output=nullptr;const char* saved=nullptr;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))
+            return error("Missing historical SocketCAN export option");
+        const char* value=argv[i++];
+        const char** slot=nullptr;
+        if(key=="--capture")slot=&capture;
+        else if(key=="--tx")slot=&tx;
+        else if(key=="--rx")slot=&rx;
+        else if(key=="--vin")slot=&vin;
+        else if(key=="--output")slot=&output;
+        else if(key=="--report"&&verify)slot=&saved;
+        if(!slot||*slot)return error("Unknown or duplicate historical SocketCAN option");
+        *slot=value;
+    }
+    uint32_t t=0,r=0;
+    if(!capture||!tx||!rx||!vin||!output||(verify&&!saved)||
+        !hex_uint32(tx,&t)||!hex_uint32(rx,&r)||!j1979_can_physical_pair(t,r)||!cf1_valid_vin(vin))
+        return error("Historical SocketCAN export requires capture, independent TX/RX, VIN and destination");
+    try{
+        constexpr std::size_t limit=64u*1024u*1024u;
+        input original{},again{},candidate{},candidate_again{};
+        if(!load_regular(capture,limit,&original))return error("Bounded original SCJ/1 capture required");
+        const auto report=cd::network::history::historical_socket_live({original.bytes.get(),original.length},{t,r},vin);
+        const auto canonical=cd::json::serialize(report,limit-1)+"\n";
+        if(!load_regular(capture,limit,&again)||!same_input(&original,&again))
+            return error("Original SCJ/1 changed during historical replay");
+        if(verify){
+            if(!load_regular(saved,limit,&candidate)||!separate(&candidate,&original))
+                return error("Distinct historical report required");
+            const auto view=std::string_view(reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length);
+            const auto parsed=cd::json::parse_report(view,limit);
+            const bool consistent=cd::json::serialize(parsed,limit)==cd::json::serialize(report,limit);
+            if(!load_regular(saved,limit,&candidate_again)||!same_input(&candidate,&candidate_again)||
+                !load_regular(capture,limit,&again)||!same_input(&original,&again))
+                return error("Historical report or SCJ/1 changed during verification");
+            using V=cd::json::Value;
+            const auto proof=cd::json::serialize(V{V::Object{
+                {"schema",V{std::string("camarodiag-j1979-historical-socket-live-verification-v1")}},
+                {"consistent",V{consistent}},{"source_capture_sha256",V{std::string(original.digest)}},
+                {"historical_report_sha256",V{std::string(candidate.digest)}},
+                {"source_report_sha256",report.at("source_report_sha256")},
+                {"completed",V{consistent&&report.at("completed").boolean()}},
+                {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
+            }})+"\n";
+            if(!atomic_create(output,proof.data(),proof.size()))return error("Historical verification destination unavailable");
+            return consistent?0:2;
+        }
+        if(!atomic_create(output,canonical.data(),canonical.size()))return error("Historical report destination unavailable");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int historical_live_csv_cli(int argc,char** argv){
     const char* report=nullptr;const char* output=nullptr;std::optional<std::string> vin;
     for(int i=2;i<argc;){
@@ -4799,6 +4856,8 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-discover"))return network_cli(argc,argv,NetworkMode::discover);
     if (argc>=3 && !strcmp(argv[1],"--j1979-can-network"))return network_cli(argc,argv,NetworkMode::scan);
     if (argc>=3 && !strcmp(argv[1],"--j1979-network"))return network_cli(argc,argv,NetworkMode::common);
+    if(argc>=2&&!strcmp(argv[1],"export-live-report"))return historical_socket_live_cli(argc,argv,false);
+    if(argc>=2&&!strcmp(argv[1],"verify-live-report"))return historical_socket_live_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"export-live-csv"))return historical_live_csv_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"record-live"))return j1979_can_cli(argc,argv);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-can") ||
