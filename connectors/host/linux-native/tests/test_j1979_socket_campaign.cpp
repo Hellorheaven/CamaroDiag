@@ -262,6 +262,33 @@ int main(int argc,char** argv){
         rejects([&]{(void)historical_socket_live(bytes,{0x7e1,0x7e9},vin);});
         rejects([&]{(void)historical_socket_live(bytes,{0x7e0,0x7e8},"2G1FA1RXXR0123456");});
     }
+    // On-device publication binds both the original journal and exact raw
+    // JSON bytes, and never overwrites a pre-existing destination.
+    {
+        File capture,raw;auto scope=plan(true);Writer w(capture.fd,scope);Fake transport{};
+        const auto result=record(scope,link(transport),w);
+        assert(write(raw.fd,result.report.data(),result.report.size())==static_cast<ssize_t>(result.report.size()));
+        finish(w,result);
+        const auto bytes=capture.read();
+        const auto path=raw.name+".historical.json";
+        {
+            cd::liveexport::Destination destination(path.c_str());
+            const auto publish=[&](std::string_view expected,cd::network::Pair pair){
+                return cd::liveexport::publish_historical_socket(capture.fd,capture.name.c_str(),
+                    raw.fd,raw.name.c_str(),expected,pair,vin,destination);
+            };
+            rejects([&]{(void)publish(result.report+" ",{0x7e0,0x7e8});});destination.check_empty();
+            rejects([&]{(void)publish(result.report,{0x7e1,0x7e9});});destination.check_empty();
+            const auto exported=publish(result.report,{0x7e0,0x7e8});
+            assert(exported.complete&&exported.samples==4&&exported.source_sha256==sha256(bytes));
+            const auto canonical=cd::json::serialize(historical_socket_live(bytes,{0x7e0,0x7e8},vin))+"\n";
+            destination.check_preserved(canonical);
+            rejects([&]{(void)publish(result.report,{0x7e0,0x7e8});});
+            destination.check_preserved(canonical);
+            assert(capture.read()==bytes);
+        }
+        assert(unlink(path.c_str())==0);
+    }
     // A changed final identity may retain raw evidence but cannot produce
     // attributed historical numeric measurements.
     {
