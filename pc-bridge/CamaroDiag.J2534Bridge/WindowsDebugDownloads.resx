@@ -29,4 +29,16 @@ Expires: {2}</value></data>
   <data name="PackageInspect" xml:space="preserve"><value>Inspect local firmware package</value></data>
   <data name="PackageReviewed" xml:space="preserve"><value>Structure checked; signature unverified, no flash authorized.</value></data>
   <data name="PackageInvalid" xml:space="preserve"><value>Invalid or unreadable firmware package.</value></data>
+  <data name="UsbUpdateStart" xml:space="preserve"><value>Update ESP32-S3 over USB-C</value></data>
+  <data name="UsbUpdateCancel" xml:space="preserve"><value>Cancel firmware operation</value></data>
+  <data name="UsbUpdateNoTrust" xml:space="preserve"><value>No independently provisioned board credentials and publisher trust are available.</value></data>
+  <data name="UsbUpdateBoard" xml:space="preserve"><value>Select provisioned board identity</value></data>
+  <data name="UsbUpdateChallenge" xml:space="preserve"><value>Live USB challenge for offline signing</value></data>
+  <data name="UsbUpdateCopy" xml:space="preserve"><value>Copy challenge</value></data>
+  <data name="UsbUpdatePackage" xml:space="preserve"><value>Choose signed package</value></data>
+  <data name="UsbUpdateTransfer" xml:space="preserve"><value>Confirm transfer of the verified signed firmware to the inactive partition?</value></data>
+  <data name="UsbUpdateActivate" xml:space="preserve"><value>Confirm activation of staged firmware, then physically disconnect and reconnect the isolated connector?</value></data>
+  <data name="UsbUpdateReconnect" xml:space="preserve"><value>Select the reconnected native USB port for authentication</value></data>
+  <data name="UsbUpdateSuccess" xml:space="preserve"><value>Firmware version {0} authenticated after restart.</value></data>
+  <data name="UsbUpdateFailed" xml:space="preserve"><value>Firmware update failed or was cancelled. Inspect the connector before retrying; do not reuse an old package.</value></data>
 </root>
