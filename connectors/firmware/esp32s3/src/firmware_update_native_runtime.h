@@ -120,6 +120,15 @@ public:
         const auto* partition=esp_ota_get_running_partition();
         esp_ota_img_states_t status{};
         if(!partition||esp_ota_get_state_partition(partition,&status)!=ESP_OK){usb_.close();return false;}
+        // Verify that a distinct, usable recovery/update slot exists before
+        // acknowledging a pending boot. A partition count alone is not enough.
+        const auto* alternate=esp_ota_get_next_update_partition(partition);
+        if(!alternate||alternate->type!=ESP_PARTITION_TYPE_APP||
+           alternate->subtype<ESP_PARTITION_SUBTYPE_APP_OTA_0||
+           alternate->subtype>ESP_PARTITION_SUBTYPE_APP_OTA_15||
+           alternate->address==partition->address||!alternate->size){
+            usb_.close();return false;
+        }
         if(status==ESP_OTA_IMG_PENDING_VERIFY){
 #if defined(CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE) && CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE && \
     (!defined(CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK) || !CONFIG_BOOTLOADER_APP_ANTI_ROLLBACK)
