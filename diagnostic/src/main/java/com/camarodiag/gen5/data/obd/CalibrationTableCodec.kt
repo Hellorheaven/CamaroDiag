@@ -351,13 +351,7 @@ object CalibrationTableCodec {
         val edited = binary.copyOf()
         values.forEachIndexed { row, rowValues ->
             rowValues.forEachIndexed { column, engineeringValue ->
-                require(engineeringValue.isFinite()) { "Une cellule contient une valeur non numérique." }
-                definition.minimum?.let {
-                    require(engineeringValue >= it) { "Valeur inférieure à la limite de la table." }
-                }
-                definition.maximum?.let {
-                    require(engineeringValue <= it) { "Valeur supérieure à la limite de la table." }
-                }
+                validateEngineeringValue(definition, engineeringValue)
                 val cellIndex = row * definition.columns + column
                 val byteOffset = safeByteOffset(definition.fileOffset, cellIndex, definition.valueType.byteWidth)
                 writeEngineeringValue(
@@ -372,6 +366,25 @@ object CalibrationTableCodec {
             }
         }
         return edited
+    }
+
+    private fun validateEngineeringValue(definition: CalibrationMapDefinition, value: Double) {
+        require(value.isFinite()) { "Une cellule contient une valeur non numérique." }
+        definition.minimum?.let { require(value >= it) { "Valeur inférieure à la limite de la table." } }
+        definition.maximum?.let { require(value <= it) { "Valeur supérieure à la limite de la table." } }
+    }
+
+    /** Preview the same constraints and raw encoding used by applyEdits, without touching a file. */
+    fun acceptsCellValue(definition: CalibrationMapDefinition, text: String): Boolean {
+        val value = text.replace(',', '.').toDoubleOrNull() ?: return false
+        return try {
+            validateEngineeringValue(definition, value)
+            writeEngineeringValue(ByteArray(definition.valueType.byteWidth), 0, definition.valueType,
+                definition.endian, definition.scale, definition.bias, value)
+            true
+        } catch (_: IllegalArgumentException) {
+            false
+        }
     }
 
     /** Round-trip-safe text representation: edited cells must not lose hidden precision. */
