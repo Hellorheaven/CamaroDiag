@@ -67,7 +67,9 @@ struct Sim:Link{
             return configured++==0?"ELM327":"OK";
         }
         assert(index<trace.size()&&trace[index].command==request);
-        return trace[index++].raw;
+        const auto& row=trace[index++];
+        if(row.outcome==FreezeOutcome::late)throw LateResponse(row.raw);
+        return row.raw;
     }
 };
 void all_variants(){
@@ -245,6 +247,18 @@ void late_historical_measurement(){
         t.back().outcome=FreezeOutcome::late;
         const auto native=replay_freeze(p,0x10,plan(),t);
         assert(!native.completed&&native.error=="BUDGET_EXHAUSTED");
+        Sim sim(p,t);
+        Elm elm(sim,p,true,[]{return true;});elm.configure();
+        std::uint64_t now=100;
+        Trace journal;
+        const auto acquired=acquire_freeze(elm,0x10,plan(),[&]{return now++;},[]{return true;},
+            [&](const FreezeExchange& row){journal.push_back(row);});
+        assert(!elm.ready()&&sim.index==t.size()&&!acquired.completed);
+        assert(acquired.error=="BUDGET_EXHAUSTED"&&acquired.trace==journal);
+        assert(journal.back().outcome==FreezeOutcome::late&&journal.back().raw==t.back().raw);
+        assert(journal.back().attempted&&!journal.back().raw.empty());
+        const auto replayed=replay_freeze(p,0x10,plan(),journal);
+        assert(replayed.error==acquired.error&&!replayed.completed);
         const auto capture=encode_freeze_capture({p,0x10,plan(),t});
         const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
             "2026-11-30T12:00:00Z","2026-11-30T12:00:05Z",""};
