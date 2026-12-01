@@ -1,4 +1,5 @@
 #include "connector_tls_reference.hpp"
+#include "native_tls_signal.hpp"
 #include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
@@ -53,30 +54,6 @@ std::string fingerprint(X509* peer){
     for(unsigned i=0;i<len;++i){out+=alphabet[digest[i]>>4];out+=alphabet[digest[i]&15];}
     return out;
 }
-// SSL's socket BIO can produce SIGPIPE on a peer disconnect. Contain that
-// signal to the calling thread during native TLS I/O without changing the
-// process-wide signal disposition or consuming an already pending signal.
-class PipeGuard{
-    sigset_t set_{},old_{};
-    bool was_pending_{};
-public:
-    PipeGuard(){
-        sigemptyset(&set_);sigaddset(&set_,SIGPIPE);
-        if(pthread_sigmask(SIG_BLOCK,&set_,&old_)!=0)throw std::runtime_error("Cannot bound TLS socket signals");
-        sigset_t pending{};
-        if(sigpending(&pending)!=0){(void)pthread_sigmask(SIG_SETMASK,&old_,nullptr);throw std::runtime_error("Cannot inspect TLS socket signals");}
-        was_pending_=sigismember(&pending,SIGPIPE)==1;
-    }
-    ~PipeGuard(){
-        if(!was_pending_){
-            timespec zero{};
-            while(sigtimedwait(&set_,nullptr,&zero)<0&&errno==EINTR){}
-        }
-        (void)pthread_sigmask(SIG_SETMASK,&old_,nullptr);
-    }
-    PipeGuard(const PipeGuard&)=delete;
-    PipeGuard& operator=(const PipeGuard&)=delete;
-};
 void bounded_socket(int fd){
     int type=0;socklen_t size=sizeof(type);
     require(fd>=0&&getsockopt(fd,SOL_SOCKET,SO_TYPE,&type,&size)==0&&type==SOCK_STREAM,
@@ -166,7 +143,7 @@ Session Session::establish(Context& context,int fd,unsigned timeout,std::string_
         SSL_set_connect_state(out.tls_);
     }else SSL_set_accept_state(out.tls_);
     const auto deadline=Clock::now()+std::chrono::milliseconds(timeout);
-    PipeGuard signals;
+    cd::tls_io::PipeGuard signals;
     for(;;){
         current(deadline);ERR_clear_error();
         const int result=SSL_do_handshake(out.tls_);
@@ -201,7 +178,7 @@ std::size_t Session::read(std::span<std::uint8_t> data){
     if(!tls_)throw std::logic_error("TLS discovery session closed");
     if(data.empty())return 0;
     const auto deadline=Clock::now()+std::chrono::milliseconds(timeout_ms_);
-    PipeGuard signals;
+    cd::tls_io::PipeGuard signals;
     try{
         for(;;){
             current(deadline);ERR_clear_error();
@@ -216,7 +193,7 @@ std::size_t Session::read(std::span<std::uint8_t> data){
 void Session::write(std::span<const std::uint8_t> data){
     if(!tls_)throw std::logic_error("TLS discovery session closed");
     const auto deadline=Clock::now()+std::chrono::milliseconds(timeout_ms_);
-    PipeGuard signals;
+    cd::tls_io::PipeGuard signals;
     try{
         while(!data.empty()){
             current(deadline);ERR_clear_error();
