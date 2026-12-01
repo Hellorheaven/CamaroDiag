@@ -871,21 +871,24 @@ fun CamaroDiagApp(
                         )
                     }
                     if (ownerTestsAllowed) item {
-                        FirmwareRomInspectionCard(
+                        var showRomInspection by remember { mutableStateOf(false) }
+                        Column {
+                            TextButton(onClick = { showRomInspection = !showRomInspection }) {
+                                Text(stringResource(R.string.firmware_rom_title))
+                            }
+                            if (showRomInspection) FirmwareRomInspectionCard(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
                                 !calibrationWorkspace.isJ2534BridgeConnected,
                             accountUid = accountUid,
                             connectionGeneration = connectionGeneration,
                             onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
-                        )
+                            )
+                        }
                     }
+                    if (ownerTestsAllowed) item { DebugDownloadsScreen() }
                 }
                 DiagTab.ABOUT -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item { AboutAppCard() }
-                    if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
-                        AboutUpdateCard(ownerTestsAllowed)
-                    }
-                    if (ownerTestsAllowed) item { DebugDownloadsScreen() }
                 }
                 DiagTab.OBD_SCAN -> ObdScanScreen(
                     report = obdScanReport,
@@ -1986,7 +1989,7 @@ fun CanSnifferScreen(
 ) {
     var requestInput by remember { mutableStateOf("") }
     var showCaptureDetails by remember { mutableStateOf(false) }
-    var showConsoleHistory by remember { mutableStateOf(false) }
+    var showConsoleHistory by remember { mutableStateOf(true) }
     var showAdvancedFilters by remember { mutableStateOf(false) }
     var showDecodedObservations by remember { mutableStateOf(false) }
     val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -2337,7 +2340,7 @@ fun CanSnifferScreen(
                     TextButton(onClick = { showConsoleHistory = !showConsoleHistory }) {
                         Text(stringResource(if (showConsoleHistory) R.string.can_hide_command_log else R.string.can_show_command_log))
                     }
-                    if (showConsoleHistory) {
+                    if (showConsoleHistory || state.isCapturing || state.isSendingRequest) {
                     if (state.consoleHistory.isNotEmpty()) {
                         Text(
                             stringResource(R.string.can_console_history_recent_scope),
