@@ -1463,6 +1463,15 @@ class BluetoothObdManager(context: Context) {
         can29Bit: Boolean = false,
         bitrate: Int = 500_000,
         onChunk: (String) -> Unit
+    ): String = captureCanMonitor(durationMs, can29Bit, bitrate, { _, _ -> }, onChunk)
+
+    /** Setup diagnostics are separate from physical RX frames and their archive. */
+    suspend fun captureCanMonitor(
+        durationMs: Long,
+        can29Bit: Boolean,
+        bitrate: Int,
+        onDiagnostic: (String, Boolean) -> Unit,
+        onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
         check(isObdCommandChannelAvailable && !isDemoMode && !isSimulationActive) {
@@ -1504,11 +1513,15 @@ class BluetoothObdManager(context: Context) {
                 // All steps require explicit adapter acknowledgement before streaming.
                 for (command in CanMonitorProtocolPolicy.setupCommands(can29Bit, isStnAdapter, bitrate)) {
                     val timeout = if (command.startsWith("ATSP")) 1_500L else 1_000L
+                    onDiagnostic("> $command", true)
                     val answer = boundCommand(command, timeout)
-                    check(CanConsoleAdapterRestorationPolicy.accepted(answer)) {
+                    val accepted = CanConsoleAdapterRestorationPolicy.accepted(answer)
+                    onDiagnostic("< $command: ${answer.trim().take(256)}", accepted)
+                    check(accepted) {
                         "The connected adapter rejected CAN monitor setup: $command"
                     }
                 }
+                onDiagnostic("> $monitorCommand", true)
                 val monitorResponse = boundCommand(monitorCommand, durationMs,
                     beforeTransmit = { monitorMayBeStreaming = true },
                     onPrompt = { monitorMayBeStreaming = false }) { chunk ->
