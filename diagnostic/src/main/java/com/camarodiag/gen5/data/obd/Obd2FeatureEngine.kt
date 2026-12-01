@@ -553,12 +553,16 @@ class Obd2FeatureEngine(
     /** A fresh VIN observation with normal ELM formatting and one bounded retry.
      * Never substitutes the saved or previously displayed VIN for a new response.
      */
-    suspend fun readVinForVerification(): String? = withHeaderlessRecords {
-        if (!physicalElmHeaders) {
+    suspend fun readVinForVerification(): String? {
+        // Use the same responder-isolated recovery as standard Mode 09 scans.
+        // Never allow a partial or conflicting multi-ECU identity to authorize
+        // a vehicle-scoped operation.
+        if (physicalElmHeaders) return readVin()
+        return withHeaderlessRecords {
             ask("ATH0")
             ask("ATS0")
+            readVinRecord(3500L) ?: readVinRecord(5000L)
         }
-        readVinRecord(3500L) ?: readVinRecord(5000L)
     }
 
     // Some functional Mode 09 replies interleave numbered blocks from
