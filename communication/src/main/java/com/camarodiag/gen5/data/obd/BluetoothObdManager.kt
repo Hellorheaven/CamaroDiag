@@ -1675,9 +1675,11 @@ class BluetoothObdManager(context: Context) {
                 }
                 val headersResponse = boundCommand("ATH1", 1_000L)
                 val spacesResponse = boundCommand("ATS1", 1_000L)
+                val dlcResponse = boundCommand("ATD1", 1_000L)
                 check(CanConsoleAdapterRestorationPolicy.accepted(headersResponse) &&
-                    CanConsoleAdapterRestorationPolicy.accepted(spacesResponse)) {
-                    "The adapter cannot expose received CAN identifiers and byte boundaries."
+                    CanConsoleAdapterRestorationPolicy.accepted(spacesResponse) &&
+                    CanConsoleAdapterRestorationPolicy.accepted(dlcResponse)) {
+                    "The adapter cannot expose received CAN identifiers and explicit DLC."
                 }
                 val payload = frame.data.joinToString(" ") {
                     "%02X".format(java.util.Locale.ROOT, it.toInt() and 0xFF)
@@ -1748,6 +1750,9 @@ class BluetoothObdManager(context: Context) {
                     // then close the physical session if *any* step was unconfirmed.
                     var restored = true
                     for (command in listOf(
+                        // Raw TX uses ATD1 so that RX can be parsed exactly.
+                        // Restore the ordinary OBD presentation on cleanup.
+                        "ATD0",
                         CanConsoleIsotpFlowControlPolicy.RESTORE_AUTOMATIC_MODE,
                         CanConsoleIsotpFlowControlPolicy.ENABLE_AUTOMATIC
                     ) + originalProfile.restoreCommands()) {
