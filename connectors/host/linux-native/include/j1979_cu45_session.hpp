@@ -44,6 +44,11 @@ public:
 Result capture_serial(Mode,const cm1::Scope&,std::span<const std::uint8_t,32>,
     const char* port,const char* path,bool operator_authorized,Current current);
 std::string report(const Result&,std::string_view digest);
+// Compatibility projection for the retired Python host CLI schema; the
+// canonical native report and the underlying session remain unchanged.
+std::string historical_report(const Result&,std::string_view digest,std::string_view connector,
+    std::string_view journal_name,std::string_view started_utc,std::string_view finished_utc);
+std::string historical_summary(const Result&);
 struct ArchiveReview {
     std::string proof;
     bool recovery_required{};
