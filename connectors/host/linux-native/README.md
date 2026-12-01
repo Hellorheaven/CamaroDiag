@@ -1180,8 +1180,7 @@ sur ce périmètre ; les délais décimaux sont limités à trois chiffres
 fractionnaires. Les temps de trace sont UTC à la seconde.
 
 Le lot suivant raccorde les lectures DTC, le monitoring, l'inventaire ECU
-et la sauvegarde DoIP au même moteur natif. La séquence brute confirmée
-reste à porter. Ne pas supprimer le client Python ni annoncer la parité
+et la sauvegarde DoIP au même moteur natif. La séquence brute confirmée est raccordée au moteur natif ; sa parité reste à valider. Ne pas supprimer le client Python ni annoncer la parité
 avant le rapprochement des contrats, des tests et des consommateurs. Les tests de boucle locale TCP/UDP
 et de transport simulé sont écrits, non exécutés ; la négociation TLS
 réelle et les transports IPv6/broadcast restent à qualifier. Aucune
@@ -1237,3 +1236,32 @@ le nom publié est conservé. Le ZIP n'est pas compressé et les
 horodatages sont UTC à la seconde. Les tests de simulation, de
 publication et d'admission sont ajoutés, mais non exécutés. La
 qualification TLS et matérielle demeure ouverte.
+
+
+### Compatibilité des anciens CLI DoIP et CM/1
+
+DoIP comprend désormais aussi l'action historique `sequence`, limitée
+à une liste explicite et confirmée deux fois sur un terminal local. Aucune
+confirmation redirigée depuis un pipe, aucune relance automatique.
+La passerelle est vérifiée après consentement et après fermeture de la
+session. Les événements JSONL `sequence_progress` et
+`sequence_summary` distinguent réponses partielles et fin de séquence.
+La disponibilité du code n'est pas une qualification des commandes ECU.
+
+Pour les journaux de maintenance J1979, utiliser :
+
+```sh
+camarodiag-native maintenance-journal --help
+camarodiag-native maintenance-journal inspect --journal session.cm --vin VIN --output inspection.json
+camarodiag-native maintenance-journal verify --journal session.cm --report inspection.json --vin VIN --output proof.json
+camarodiag-native maintenance-journal inspect-prefix --journal interrupted.cm --vin VIN --output prefix.json
+```
+
+Les commandes `capture` et `archive` conservent les arguments du CLI
+Python et réutilisent les moteurs natifs CU/4 et CU/5. Le budget par
+défaut est 60000 ms ; la clé doit être privée et inchangée après
+consentement. L'aide détaille les paramètres et la confirmation locale.
+Les rapports de compatibilité conservent le schéma historique, et les
+commandes natives existantes conservent leur schéma Linux. Un préfixe
+déchiré CU/5 reste récupérable avec la commande native dédiée.
+Aucun test ni qualification physique n'est déclaré réussi à ce stade.
