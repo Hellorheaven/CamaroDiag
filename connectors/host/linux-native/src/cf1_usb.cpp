@@ -88,7 +88,8 @@ static int read_deadline(int fd, uint8_t *bytes, size_t n, uint64_t deadline) {
         if (wait_ready(fd, POLLIN, deadline)) return -1;
         ssize_t count = read(fd, bytes + offset, n - offset);
         if (count < 0 && (errno == EINTR || errno == EAGAIN)) continue;
-        if (count <= 0) continue; /* VMIN=0 permits an empty read. */
+        if (count < 0) return -1;
+        if (count == 0) continue; /* VMIN=0 permits an empty read. */
         offset += (size_t)count;
     }
     /* A complete final read that arrives late still exceeds the CU/2 deadline. */
@@ -142,7 +143,8 @@ static int receive_to_capture(int serial, int output, uint8_t *destination,
         received += (size_t)n;
         result->raw_bytes_received += (size_t)n;
     }
-    return cancelled ? -1 : 0;
+    const auto finished=monotonic_ms();
+    return cancelled||received!=requested||!finished||finished>=deadline?-1:0;
 }
 static uint16_t little16(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
@@ -156,7 +158,8 @@ int record_stream(int serial,int file,const cf1_plan& plan_value,const uint8_t k
     cf1_usb_capture_result& state,char* err,size_t cap){
     auto* out=&state;
     const auto* plan=&plan_value;
-    if(serial<0||file<0||!cf1_valid_plan(plan)||!key)
+    if(serial<0||file<0||!cf1_valid_plan(plan)||!key||out->raw_bytes_received||
+        out->authenticated||out->client_proof_sent||out->terminal_received)
         return failed(err,cap,"Invalid admitted CU/2 stream");
     uint8_t nonce[32]{},hello[CF1_CU2_HELLO_SIZE]{},challenge[CF1_CU2_CHALLENGE_SIZE]{};
     uint8_t proof[CF1_CU2_PROOF_SIZE]{},profile[CF1_PLAN_SIZE]{};
