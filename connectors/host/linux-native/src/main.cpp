@@ -1147,39 +1147,77 @@ static int verify_cu5_archive(const char* journal_path,const char* report_path,
     }catch(const std::exception& e){return error(e.what());}
 }
 
+namespace {std::uint64_t offline_number(std::string_view);}
 struct Cu1Options {
     cd::cj1::Profile profile{0,0,60000,false};
-    const char *port{},*credential{},*capture{},*output{},*vin{};
-    bool approved{},tx_set{},rx_set{},budget_set{},ext_set{};
+    const char *port{},*credential{},*capture{},*output{},*vehicle{},*ecu{},*connector{};
+    std::optional<std::string> vin;
+    bool historical{},approved{},tx_set{},rx_set{},budget_set{},ext_set{};
 };
 static bool parse_cu1(int argc,char** argv,Cu1Options& o) {
+    o.historical=std::string_view(argv[1])=="record-j1979-capture";
+    const auto parse_can=[&](const char* value,std::uint32_t& result){
+        if(!o.historical)return hex_uint32(value,&result);
+        try{
+            const auto number=offline_number(value);
+            if(number>UINT32_MAX)return false;
+            result=static_cast<std::uint32_t>(number);return true;
+        }catch(const std::invalid_argument&){return false;}
+    };
     for(int i=2;i<argc;++i){
         const std::string_view flag=argv[i];
         if(flag=="--extended"){if(o.ext_set)return false;o.ext_set=true;o.profile.extended=true;continue;}
         if(flag=="--confirm-physical-channel"){if(o.approved)return false;o.approved=true;continue;}
-        if(i+1>=argc||argv[i+1][0]=='-')return false;
+        if(i+1>=argc||argv[i+1][0]=='-'||!*argv[i+1])return false;
         const char* value=argv[++i];
-        if(flag=="--tx"){if(o.tx_set||!hex_uint32(value,&o.profile.tx))return false;o.tx_set=true;}
-        else if(flag=="--rx"){if(o.rx_set||!hex_uint32(value,&o.profile.rx))return false;o.rx_set=true;}
+        if(flag=="--tx"){if(o.tx_set||!parse_can(value,o.profile.tx))return false;o.tx_set=true;}
+        else if(flag=="--rx"){if(o.rx_set||!parse_can(value,o.profile.rx))return false;o.rx_set=true;}
         else if(flag=="--budget-ms"){if(o.budget_set||!decimal_uint32(value,&o.profile.budget))return false;o.budget_set=true;}
-        else {
+        else if(flag=="--vin"){
+            if(o.vin)return false;
+            std::string_view normalized(value);
+            if(o.historical){
+                constexpr std::string_view whitespace=" \t\r\n\v\f";
+                const auto first=normalized.find_first_not_of(whitespace);
+                if(first==std::string_view::npos)return false;
+                normalized=normalized.substr(first,normalized.find_last_not_of(whitespace)-first+1);
+            }
+            o.vin=std::string(normalized);
+            if(o.historical)for(char& ch:*o.vin)if(ch>='a'&&ch<='z')ch=static_cast<char>(ch-'a'+'A');
+            if(!cf1_valid_vin(o.vin->c_str()))return false;
+        }else{
             const char** target=nullptr;
             if(flag=="--port")target=&o.port;
             else if(flag=="--key-file")target=&o.credential;
             else if(flag=="--capture")target=&o.capture;
             else if(flag=="--output")target=&o.output;
-            else if(flag=="--vin")target=&o.vin;
-            if(!target||*target||!*value)return false;
+            else if(o.historical&&flag=="--vehicle")target=&o.vehicle;
+            else if(o.historical&&flag=="--ecu")target=&o.ecu;
+            else if(o.historical&&flag=="--connector")target=&o.connector;
+            if(!target||*target)return false;
             *target=value;
         }
     }
-    return o.approved&&o.tx_set&&o.rx_set&&o.port&&o.credential&&o.capture&&o.output&&o.vin&&
-        cf1_valid_vin(o.vin)&&cd::cj1::valid_profile(o.profile)&&
-        strcmp(o.capture,o.output)&&strcmp(o.credential,o.capture)&&strcmp(o.credential,o.output);
+    const auto label=[](const char* value){
+        if(!value)return false;
+        const std::string_view s(value);
+        return cd::json::valid_text(s,256)&&s.find_first_not_of(' ')!=std::string_view::npos&&
+            std::none_of(s.begin(),s.end(),[](unsigned char ch){return ch<32||ch==127;});
+    };
+    if(o.historical&&(!label(o.vehicle)||!label(o.ecu)||!label(o.connector)))return false;
+    return (o.historical||(o.approved&&o.vin))&&o.tx_set&&o.rx_set&&o.port&&o.credential&&o.capture&&o.output&&
+        cd::cj1::valid_profile(o.profile)&&strcmp(o.capture,o.output)&&strcmp(o.credential,o.capture)&&strcmp(o.credential,o.output);
 }
 static int capture_cu1(int argc,char** argv) {
     Cu1Options options;
     if(!parse_cu1(argc,argv,options))return error("CU/1 requires explicit physical profile, independent VIN, key, port and separate output paths");
+    std::string utc_stamp;
+    if(options.historical){
+        const auto now=time(nullptr);struct tm utc{};char stamp[32]{};
+        if(now==static_cast<time_t>(-1)||!gmtime_r(&now,&utc)||!strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",&utc))
+            return error("UTC clock unavailable");
+        utc_stamp=stamp;
+    }
     if(!isatty(STDIN_FILENO))return error("Local interactive confirmation required");
     fputs("Read-only CU/1 test: confirm the selected physical ECU and stationary vehicle. Type yes: ",stderr);
     char answer[16]{};
@@ -1223,11 +1261,18 @@ static int capture_cu1(int argc,char** argv) {
         // Replayed terminal/observations are distinct from transport success.
         // Preserve them on a late local error rather than synthesizing a
         // truncated capture or pretending that an authenticated ECU exists.
-        auto fields=cd::json::parse_report(cd::cj1::report(evidence,options.vin,digest,true,
-            transport.authenticated,transport.client_proof_sent),cd::cj1::max_report).object();
+        auto fields=options.historical?
+            cd::cj1::export_historical(available?std::span<const std::uint8_t>(raw.bytes.get(),raw.length):std::span<const std::uint8_t>{},
+                digest,options.vin,options.vehicle,options.ecu,options.connector,utc_stamp).report.object():
+            cd::json::parse_report(cd::cj1::report(evidence,options.vin.value_or(""),digest,true,
+                transport.authenticated,transport.client_proof_sent),cd::cj1::max_report).object();
         using V=cd::json::Value;
         const auto text=[](std::string value){return V{std::move(value)};};
         const auto number=[](std::uint64_t value){return V{cd::json::Integer{std::to_string(value)}};};
+        fields["source"]=text("LIVE_USB_CU1");
+        fields["device_credential_authenticated"]=V{transport.authenticated};
+        fields["client_proof_sent"]=V{transport.client_proof_sent};
+        if(options.historical)fields["raw_capture_name"]=text(std::filesystem::path(options.capture).filename().string());
         fields["capture_integrity_verified"]=V{successful};
         fields["cancelled"]=V{transport.operator_cancelled};
         fields["duration_ms"]=number(transport.host_elapsed_ms);
@@ -1236,7 +1281,7 @@ static int capture_cu1(int argc,char** argv) {
         fields["raw_capture_digest_available"]=V{available};
         fields["transport_capture_digest_matches"]=V{linked};
         if(!successful){
-            fields["vin_match"]=text("UNVERIFIED");
+            fields["vin_match"]=text(options.vin?"UNVERIFIED":"NOT_REQUESTED");
             const char* cause=!terminate?"Cannot register cancellation handlers":
                 status!=0?(*failure?failure:"CU/1 capture interrupted or refused"):
                 !stable?"CJ/1 original missing or changed":!linked?"CJ/1 transport digest differs":
@@ -1244,11 +1289,18 @@ static int capture_cu1(int argc,char** argv) {
                 !evidence.integrity_verified?evidence.error.c_str():"CU/1 terminal or credential proof unavailable";
             fields["error"]=text(cause);
         }
-        const auto report=cd::network::history::encode_historical_json(V{std::move(fields)})+"\n";
+        const V result{std::move(fields)};
+        const auto report=cd::network::history::encode_historical_json(result)+"\n";
         if(report.size()>cd::cj1::max_report)return error("CJ/1 report exceeds byte limit");
         const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(report.data()),report.size()};
         if(!output.persist(bytes)||!output.preserved(bytes)||!output.finish())return error("CU/1 report persistence failed");
-        return successful&&evidence.end==1&&evidence.vin==options.vin?0:2;
+        if(options.historical){
+            const auto& issue=result.at("error");
+            printf("{\"capture_integrity_verified\":%s,\"steps\":%zu,\"error\":%s}\n",
+                successful?"true":"false",evidence.steps.size(),
+                issue.null()?"null":cd::json::quote(issue.string()).c_str());
+        }
+        return successful&&evidence.end==1&&(!options.vin||evidence.vin==*options.vin)?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 
@@ -4093,6 +4145,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-maintenance-prefix JOURNAL.cm REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --verify-j1979-maintenance-archive JOURNAL.cm ARCHIVE.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-usb --port /dev/ttyACM0 --key-file key.bin --capture session.cj --output report.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel\n"
+        "  camarodiag-native record-j1979-capture --port /dev/ttyACM0 --key-file FILE --tx 0x7E0 --rx 0x7E8 --vehicle LABEL --ecu LABEL --connector LABEL --capture RAW --output REPORT [--vin VIN] [--budget-ms N] [--extended]\n"
         "  camarodiag-native --inspect-j1979-campaign CAPTURE.cj VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-campaign CAPTURE.cj REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --baud 38400 --output responders.json --confirm-physical-channel\n"
@@ -5496,6 +5549,7 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-discover"))return legacy_discovery_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"record-j1979-capture"))return capture_cu1(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze"))return historical_cf1_inspection_cli(argc,argv,false,false);
     if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze-prefix"))return historical_cf1_inspection_cli(argc,argv,true,false);
     if(argc>=2&&!strcmp(argv[1],"verify-native-freeze-prefix"))return historical_cf1_inspection_cli(argc,argv,true,true);
