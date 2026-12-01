@@ -196,6 +196,45 @@ void interrupted_and_corrupt(){
     trace=fixture(p);trace[0].duration_ms=60000;
     rejects([&]{replay_freeze(p,0x10,plan(),trace);});
 }
+void ambiguous_selected_replies(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(const std::size_t index:{std::size_t{0},std::size_t{2},std::size_t{3},std::size_t{8}}){
+            auto trace=fixture(p);
+            // Preserve a second checksum-valid record from the selected source;
+            // it is ambiguous even if the application bytes are identical.
+            const auto payload=index==0?Data{0x41,0,0,0,0,0}:
+                index==2?Data{0x49,0,1,0xc0,0,0,0}:
+                index==3?Data{0x49,1,5}:Data{0x42,12,0,0x1f,0x40};
+            trace[index].raw+=wire(p,0x10,payload);
+            const auto extra=trace;
+            trace.resize(index+1);
+            const auto replay=replay_freeze(p,0x10,plan(),trace);
+            assert(!replay.completed&&!replay.identity_rechecked&&!replay.all_frames_stable);
+            assert(replay.error=="AMBIGUOUS_SELECTED_RESPONSE");
+            assert(replay.trace==trace&&replay.steps.back().response.empty());
+            assert(replay_freeze_prefix(p,0x10,plan(),trace).recipe_ended);
+            rejects([&]{(void)replay_freeze(p,0x10,plan(),extra);});
+            const auto original=encode_freeze_capture({p,0x10,plan(),trace});
+            assert(inspect_freeze_capture(original,p,0x10,VIN).error==replay.error);
+            const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+                "2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
+            const auto report=cd::legacy::history::historical_legacy_freeze(original,p,0x10,VIN,38400,host);
+            const auto checked=cd::legacy::history::inspect_historical_freeze(report,std::string(VIN));
+            assert(!checked.execution_completed&&!checked.all_frames_stable);
+            assert(checked.link_checksum_verified);
+            assert(report.at("transport_exchanges").array().size()==trace.size());
+            const auto& terminal=report.at("transport_exchanges").array().back();
+            assert(terminal.at("status").string()=="FAILED");
+            assert(terminal.at("selected_records_hex").array().size()==2);
+            Sim sim(p,trace);
+            Elm elm(sim,p,true,[]{return true;});elm.configure();
+            std::uint64_t now=100;
+            const auto actual=acquire_freeze(elm,0x10,plan(),[&]{return now++;},[]{return true;});
+            assert(actual.error==replay.error&&sim.index==trace.size());
+        }
+    }
+}
 void plan_admission(){
     const auto valid=plan();
     assert(valid.valid()&&valid.allows(Data{2,12,7}));
@@ -231,5 +270,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();ambiguous_selected_replies();
 }
