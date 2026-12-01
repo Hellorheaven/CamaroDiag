@@ -31,7 +31,7 @@ build/test_%.o: tests/test_%.cpp | build
 $(TARGET): $(CXX_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(TLS_LIBS) $(LDLIBS) $(UPDATE_LIBS) $(JOURNAL_LIBS) $(ZIP_LIBS) -o $@
 
-test: test-connector-tls-reference test-programming-journal test-offline-backup test-connector-checkpoint test-offline-memory test-connector-discovery test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availability test-j1979-elm-monitor-evidence test-j1979-mode06-review test-j1979-mode06-physical test-j1979-socketcan-bitrate test-j1979-mode09-data-review test-j1979-mode09-physical-data test-j1979-mode09-data test-j1979-mode09-physical test-j1979-mode09-review test-j1979-mode09-availability test-native-evidence-io test-j1979-desktop-process test-j1979-desktop-commands test-j1979-network-journal test-j1979-socket-campaign test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-historical-freeze test-j1979-legacy-scan-history test-j1979-native-can-inspection test-j1979-historical-can-network test-j1979-historical-can-plan test-native-json-report test-j1979-network-history test-j1979-legacy-discovery-history test-j1979-can-history test-j1979-elm-campaign test-j1979-elm-journal test-j1979-legacy-decoding test-j1979-legacy-journal test-j1979-host-freeze test-j1979-elm-can test-j1979-host-maintenance test-j1979-catalogue test-j1979-can-network test-j1979-legacy-mutation test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-legacy-scan test-j1979-legacy test-j1979-projection test-cu1 test-j1979-cj1 test-j1979-cm1 test-j1979-context test-j1979-measurement test-j1979-monitor test-j1979-vehicle-info test-j1979-native-c test-cf1 test-cu2 test-cu3 test-j1979-can test-j1979-isotp test-j1979-live test-j1979-cl1 test-j1979-cli-parse
+test: test-doip-archive test-connector-tls-reference test-programming-journal test-offline-backup test-connector-checkpoint test-offline-memory test-connector-discovery test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availability test-j1979-elm-monitor-evidence test-j1979-mode06-review test-j1979-mode06-physical test-j1979-socketcan-bitrate test-j1979-mode09-data-review test-j1979-mode09-physical-data test-j1979-mode09-data test-j1979-mode09-physical test-j1979-mode09-review test-j1979-mode09-availability test-native-evidence-io test-j1979-desktop-process test-j1979-desktop-commands test-j1979-network-journal test-j1979-socket-campaign test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-historical-freeze test-j1979-legacy-scan-history test-j1979-native-can-inspection test-j1979-historical-can-network test-j1979-historical-can-plan test-native-json-report test-j1979-network-history test-j1979-legacy-discovery-history test-j1979-can-history test-j1979-elm-campaign test-j1979-elm-journal test-j1979-legacy-decoding test-j1979-legacy-journal test-j1979-host-freeze test-j1979-elm-can test-j1979-host-maintenance test-j1979-catalogue test-j1979-can-network test-j1979-legacy-mutation test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-legacy-scan test-j1979-legacy test-j1979-projection test-cu1 test-j1979-cj1 test-j1979-cm1 test-j1979-context test-j1979-measurement test-j1979-monitor test-j1979-vehicle-info test-j1979-native-c test-cf1 test-cu2 test-cu3 test-j1979-can test-j1979-isotp test-j1979-live test-j1979-cl1 test-j1979-cli-parse
 	./test-linux-debug-catalog
 	./test-linux-release-catalog
 	./test-j1979-pid-availability
@@ -85,6 +85,7 @@ test: test-connector-tls-reference test-programming-journal test-offline-backup 
 	./test-j1979-vehicle-info
 	./test-j1979-native-c
 	./test-cf1
+	./test-doip-archive
 	sh tests/test_connector_tls_reference.sh ./test-connector-tls-reference
 	./test-programming-journal
 	./test-offline-backup
@@ -215,6 +216,9 @@ test-cf1: build/test_cf1.o build/cf1.o build/cf1_complete.o build/j1979_cf1_hist
 test-cu3: build/test_cu3.o build/cl1_crypto.o build/cl1.o build/cf1.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
+test-doip-archive: build/test_doip_archive.o build/doip_archive.o build/doip_archive_scope.o build/native_evidence_io.o build/native_json.o
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS) $(ZIP_LIBS)
+
 test-connector-tls-reference: build/test_connector_tls_reference.o build/connector_tls_reference.o
 	$(CXX) $(LDFLAGS) -o $@ $^ $(TLS_LIBS) $(LDLIBS)
 
@@ -267,6 +271,7 @@ test-linux-release-catalog: build/test_linux_release_catalog.o build/linux_relea
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 clean:
+	rm -f test-doip-archive
 	rm -f test-connector-tls-reference
 	rm -f test-programming-journal
 	rm -f test-offline-backup
