@@ -76,7 +76,9 @@ public:
         route.validate();
         require(port!=0&&route.tls==static_cast<bool>(ctx),"DoIP stream security mode mismatch");
         const auto addr=detail::address(route.gateway.host,port,true);
-        const auto end=Clock::now()+std::chrono::milliseconds(route.timeout_ms);
+        const auto local_end=Clock::now()+std::chrono::milliseconds(route.timeout_ms);
+        const auto end=std::min(local_end,route.activation_deadline.value_or(local_end));
+        require(Clock::now()<end,"DoIP connection deadline expired");
         fd_=socket(addr.family(),SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
         require(fd_>=0,"Cannot open DoIP stream socket");
         try{
