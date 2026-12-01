@@ -2,7 +2,7 @@
 #include <sqlite3.h>
 #include <algorithm>
 #include <array>
-#include <cerrno>
+#include <cstdint>
 #include <fcntl.h>
 #include <memory>
 #include <stdexcept>
@@ -162,7 +162,10 @@ Journal Journal::reopen(const std::filesystem::path& path){
     auto journal=open_existing(path);
     Transaction transaction(journal.db_);
     journal.validate();
-    if(critical(journal.state()))journal.append(State::recovery_required);
+    if(critical(journal.state())){
+        journal.append(State::recovery_required);
+        require(journal.state()==State::recovery_required,"Recovery state was not persisted");
+    }
     transaction.commit();return journal;
 }
 Metadata Journal::metadata()const{
@@ -186,7 +189,18 @@ std::vector<State> Journal::history()const{
     return states;
 }
 State Journal::state()const{return history().back();}
-void Journal::validate()const{(void)metadata();(void)history();}
+void Journal::validate()const{
+    // Only the two historical ordinary tables are admitted. A forged view
+    // or trigger must not intercept an apparently durable state transition.
+    Statement schema(db_,"SELECT type,name,sql FROM sqlite_schema ORDER BY name");
+    require(schema.row()&&schema.text(0)=="table"&&schema.text(1)=="events"&&
+        schema.text(2)=="CREATE TABLE events (seq INTEGER PRIMARY KEY, state TEXT NOT NULL, stamp TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)",
+        "Unsupported programming event schema");
+    require(schema.row()&&schema.text(0)=="table"&&schema.text(1)=="metadata"&&
+        schema.text(2)=="CREATE TABLE metadata (target TEXT NOT NULL, profile TEXT NOT NULL, original_sha256 TEXT NOT NULL, desired_sha256 TEXT NOT NULL)"&&
+        !schema.row(),"Unsupported programming metadata schema");
+    (void)metadata();(void)history();
+}
 void Journal::append(State state){
     Statement insert(db_,"INSERT INTO events(state) VALUES (?)");
     insert.bind(1,state_name(state));
@@ -195,13 +209,15 @@ void Journal::append(State state){
 void Journal::advance(State expected,State following){
     Transaction transaction(db_);validate();
     require(state()==expected&&forward(expected,following),"Stale or forbidden programming transition");
-    append(following);transaction.commit();
+    append(following);
+    require(state()==following,"Programming journal transition was not persisted");
+    transaction.commit();
 }
 void Journal::fault(){
     Transaction transaction(db_);validate();
     const auto current=state();
-    if(current==State::prepared)append(State::aborted);
-    else if(critical(current))append(State::recovery_required);
+    if(current==State::prepared){append(State::aborted);require(state()==State::aborted,"Abort state was not persisted");}
+    else if(critical(current)){append(State::recovery_required);require(state()==State::recovery_required,"Recovery state was not persisted");}
     // Terminal states are immutable, even after repeated failure.
     transaction.commit();
 }
