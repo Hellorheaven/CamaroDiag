@@ -1532,6 +1532,17 @@ class BluetoothObdManager(context: Context) {
                         "The connected adapter rejected CAN monitor setup: $command"
                     }
                 }
+                if (bitrate != DiagnosticRouteSelector.SW_CAN_BITRATE) {
+                    // A clone may answer OK to ATSP without switching buses.
+                    // Query the actual ELM selection before entering an
+                    // unterminated monitor where recovery is more difficult.
+                    val expected = DiagnosticRouteSelector.elmCanProtocol(can29Bit, bitrate)
+                    onDiagnostic("> ATDPN (verify CAN profile)", true)
+                    val selected = boundCommand("ATDPN", 1_500L)
+                    val matched = CanMonitorProtocolPolicy.verifiedElmProtocol(expected, selected)
+                    onDiagnostic("< ATDPN: ${selected.trim().take(256)}", matched)
+                    check(matched) { "ELM CAN monitor protocol mismatch: expected $expected" }
+                }
                 onDiagnostic("> $monitorCommand", true)
                 val monitorResponse = boundCommand(monitorCommand, durationMs,
                     beforeTransmit = { monitorMayBeStreaming = true },
@@ -1655,6 +1666,12 @@ class BluetoothObdManager(context: Context) {
                 val protocolResponse = boundCommand("ATSP$protocol", 1_500L)
                 check(CanConsoleAdapterRestorationPolicy.accepted(protocolResponse)) {
                     "The adapter rejected the selected CAN protocol."
+                }
+                // Refuse TX if ATSP was acknowledged without actual CAN
+                // protocol selection. No payload/ISO-TP activity occurs first.
+                val observedProtocol = boundCommand("ATDPN", 1_500L)
+                check(CanMonitorProtocolPolicy.verifiedElmProtocol(protocol.toInt(), observedProtocol)) {
+                    "ELM CAN TX protocol mismatch: expected $protocol"
                 }
                 val formattingResponse = boundCommand("ATCAF0", 1_500L)
                 check(CanConsoleAdapterRestorationPolicy.accepted(formattingResponse)) {
