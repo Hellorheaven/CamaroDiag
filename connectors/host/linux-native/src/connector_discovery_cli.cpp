@@ -1,5 +1,6 @@
 #include "connector_discovery.hpp"
 #include "native_cdc_serial.hpp"
+#include "native_interrupt.hpp"
 #include "native_json.hpp"
 #include <algorithm>
 #include <array>
@@ -41,32 +42,6 @@ std::optional<std::string> usb_id(std::optional<std::string> value){
     }
     return value;
 }
-volatile std::sig_atomic_t interrupted=0;
-void interrupt(int){interrupted=1;}
-class InterruptGuard {
-    struct sigaction old_int_{},old_term_{};
-    bool int_set_{},term_set_{};
-public:
-    InterruptGuard(){
-        interrupted=0;
-        struct sigaction action{};
-        action.sa_handler=interrupt;
-        sigemptyset(&action.sa_mask);
-        int_set_=sigaction(SIGINT,&action,&old_int_)==0;
-        if(!int_set_)throw std::runtime_error("Cannot install discovery interrupt handler");
-        term_set_=sigaction(SIGTERM,&action,&old_term_)==0;
-        if(!term_set_){
-            (void)sigaction(SIGINT,&old_int_,nullptr);int_set_=false;
-            throw std::runtime_error("Cannot install discovery termination handler");
-        }
-    }
-    InterruptGuard(const InterruptGuard&)=delete;
-    InterruptGuard& operator=(const InterruptGuard&)=delete;
-    ~InterruptGuard(){
-        if(term_set_)(void)sigaction(SIGTERM,&old_term_,nullptr);
-        if(int_set_)(void)sigaction(SIGINT,&old_int_,nullptr);
-    }
-};
 void line(std::string_view value){
     if(fwrite(value.data(),1,value.size(),stdout)!=value.size()||fputc('\n',stdout)==EOF||fflush(stdout)!=0)
         throw std::runtime_error("Discovery stdout failed");
@@ -153,9 +128,9 @@ int cli(int argc,char** argv){
             for(const auto& port:list_ports())line(port_json(port));
             return 0;
         }
-        InterruptGuard signals;
+        cd::interrupts::InterruptGuard signals;
         using Error=std::runtime_error;
-        cd::cdc::Serial<Error> serial(command.port.c_str(),[]{return !interrupted;});
+        cd::cdc::Serial<Error> serial(command.port.c_str(),cd::interrupts::current);
         Transport io{
             [&](std::span<const std::uint8_t> data,std::uint64_t end){serial.write(data,end);return data.size();},
             [&](std::span<std::uint8_t> data,std::uint64_t end){return serial.read(data,end);},
@@ -174,7 +149,7 @@ int cli(int argc,char** argv){
         }
         // Success is reported only after local descriptor retirement.
         serial.finish();
-        require(!interrupted,"Discovery interrupted");
+        require(cd::interrupts::current(),"Discovery interrupted");
         for(const auto& value:output)line(value);
         return 0;
     }catch(const std::exception& e){fprintf(stderr,"CONNECTOR DISCOVERY ERROR: %s\n",e.what());return 2;}
