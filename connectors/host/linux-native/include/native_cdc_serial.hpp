@@ -35,6 +35,7 @@ template<class Error> class Serial final{
     bool configured_{};
     std::function<bool()> current_;
     void check(std::uint64_t end){
+        if(fd_<0)throw Error("CDC_SESSION_RETIRED");
         if(!current_())throw Error("CONTEXT_REVOKED");
         if(now<Error>()>=end)throw Error("SERIAL_DEADLINE");
     }
@@ -47,7 +48,7 @@ template<class Error> class Serial final{
             const auto n=poll(&p,1,static_cast<int>(std::min<std::uint64_t>(end-time,100)));
             if(n<0&&errno==EINTR)continue;
             if(n<0||(n>0&&(p.revents&(POLLERR|POLLHUP|POLLNVAL))))throw Error("SERIAL_DISCONNECTED");
-            if(n>0&&(p.revents&events))return;
+            if(n>0&&(p.revents&events)){check(end);return;}
         }
     }
     bool close_port()noexcept{
@@ -92,6 +93,7 @@ public:
         check(end);
     }
     std::size_t read(std::span<std::uint8_t> bytes,std::uint64_t end){
+        if(bytes.empty())throw Error("EMPTY_CDC_READ");
         for(;;){
             ready(POLLIN,end);
             const auto n=::read(fd_,bytes.data(),bytes.size());
