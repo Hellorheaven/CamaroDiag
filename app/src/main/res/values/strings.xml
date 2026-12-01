@@ -1553,4 +1553,7 @@
     <string name="modules_export_failed">Could not export ECU inventory.</string>
     <string name="can_export_recent_diagnostics">Export recent CAN diagnostics (JSON)</string>
     <string name="can_export_recent_notice">Recent memory window only — not a complete CAN capture.</string>
+    <string name="can_monitor_no_physical_channel">CAN monitoring requires a connected physical OBD command adapter.</string>
+    <string name="can_monitor_no_header_capability">The adapter has not verified CAN header support; passive raw CAN monitoring is unavailable.</string>
+    <string name="can_monitor_profile_not_admitted">The selected CAN speed/frame format was not negotiated or accepted by this adapter.</string>
 </resources>
