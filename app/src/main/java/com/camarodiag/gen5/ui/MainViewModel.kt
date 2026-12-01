@@ -142,6 +142,9 @@ data class LiveCanMonitorState(
     val isDoIpActive: Boolean = false,
     val bitrate: Int = 500_000,
     val rawText: String = "",
+    /** Number of physically parsed frames in this capture, independent of the
+     * bounded 300-event UI window and truncated raw trace preview. */
+    val receivedFrameCount: Long = 0L,
     val report: CanTraceAnalysisReport? = null,
     val isSendingRequest: Boolean = false,
     val consoleHistory: List<CanConsoleHistoryEntry> = emptyList(),
@@ -2969,7 +2972,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
         _liveCanMonitorState.value = state.copy(bitrate = bitrate,
             consoleContextGeneration = ++canConsoleContextGeneration,
-            observedCanIds = emptySet(), report = null)
+            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L)
         appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
             localizedContext.getString(R.string.can_console_swcan_changed)
             else localizedContext.getString(R.string.can_console_bitrate_changed, bitrate / 1000))
@@ -3020,6 +3023,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             rawArchiveFailed = false,
             captureArchiveRequired = true,
             rawText = "",
+            receivedFrameCount = 0L,
             observedCanIds = emptySet(),
             report = null,
             message = null,
@@ -3082,6 +3086,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val history = (current.consoleHistory + receiveEvents).takeLast(300)
                         _liveCanMonitorState.value = current.copy(
                             rawText = raw, consoleHistory = history,
+                            receivedFrameCount = current.receivedFrameCount +
+                                receiveEvents.count { it.direction == "RX" },
                             observedCanIds = retainObservedCanIds(current.observedCanIds, receiveEvents)
                         )
                     }
@@ -3120,6 +3126,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isCapturing = false,
                         rawText = raw,
                         report = report,
+                        receivedFrameCount = current.receivedFrameCount +
+                            trailingEvents.count { it.direction == "RX" },
                         message = completeEvent.content,
                         consoleHistory = (current.consoleHistory + completeEvent).takeLast(300)
                     )
@@ -3156,6 +3164,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isCapturing = false,
                         rawText = raw,
                         report = report,
+                        receivedFrameCount = current.receivedFrameCount +
+                            trailingEvents.count { it.direction == "RX" },
                         message = stoppedEvent.content,
                         rawArchiveFailed = archiveFailed,
                         consoleHistory = (current.consoleHistory + trailingEvents + stoppedEvent).takeLast(300),
@@ -3183,6 +3193,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _liveCanMonitorState.value = current.copy(
                         isCapturing = false,
                         rawText = raw,
+                        receivedFrameCount = current.receivedFrameCount +
+                            trailingEvents.count { it.direction == "RX" },
                         message = failureMessage,
                         // Any abnormal capture termination leaves the physical stream incomplete.
                         // Keep partial RX visible for diagnostics, but never advertise
@@ -3245,6 +3257,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _liveCanMonitorState.value = current.copy(
             consoleContextGeneration = ++canConsoleContextGeneration,
             rawText = "",
+            receivedFrameCount = 0L,
             report = null,
             consoleHistory = emptyList(),
             observedCanIds = emptySet(),
