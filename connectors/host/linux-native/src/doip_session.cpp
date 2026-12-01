@@ -102,10 +102,11 @@ Session::Session(Route route,std::unique_ptr<Stream> stream):route_(std::move(ro
         }
     }catch(...){close_failure();throw;}
 }
-Bytes Session::exchange_owned(View request){
-    require(!request.empty()&&request.size()<=4091&&(request[0]==0x22||request[0]==0x24||request[0]==0x19),
+Bytes Session::exchange_owned(View request,std::optional<Deadline> overall){
+    require(!request.empty()&&request.size()<=4091&&(request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23),
         "Request outside native read-only diagnostic scope");
-    const auto end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
+    const auto local_end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
+    const auto end=std::min(local_end,overall.value_or(local_end));
     Bytes expected;logical(expected,route_.ecu);logical(expected,route_.tester);
     Bytes outgoing;logical(outgoing,route_.tester);logical(outgoing,route_.ecu);
     outgoing.insert(outgoing.end(),request.begin(),request.end());
@@ -134,16 +135,16 @@ Bytes Session::exchange_owned(View request){
         positive(request,reply);check(response_end);return {reply.begin(),reply.end()};
     }
 }
-Bytes Session::did_owned(std::uint16_t did,unsigned sid){
+Bytes Session::did_owned(std::uint16_t did,unsigned sid,std::optional<Deadline> overall){
     require(sid==0x22||sid==0x24,"Read-only DID service required");
     Bytes request{static_cast<std::uint8_t>(sid)};logical(request,did);
-    const auto reply=exchange_owned(request);require(reply.size()>=4,"Missing DID data");
+    const auto reply=exchange_owned(request,overall);require(reply.size()>=4,"Missing DID data");
     return {reply.begin()+3,reply.end()};
 }
-std::string Session::vin_owned(std::string_view expected,std::uint16_t did){
+std::string Session::vin_owned(std::string_view expected,std::uint16_t did,std::optional<Deadline> overall){
     require(valid_vin(expected)&&route_.gateway.vin&&*route_.gateway.vin==expected&&
         (did==0xf190||did==0xf802),"Expected VIN differs from observed gateway");
-    const auto data=did_owned(did);const std::string found(data.begin(),data.end());
+    const auto data=did_owned(did,0x22,overall);const std::string found(data.begin(),data.end());
     require(found==expected,"ECU VIN mismatch");return found;
 }
 unsigned Session::obd_owned(std::string_view expected){
@@ -274,6 +275,49 @@ V Session::monitor(std::string_view expected,std::optional<std::uint16_t> did,co
         Object result{{"vin",str(expected)},{"service_protocol",str(obd?"OBDonUDS":"UDS")},{"samples",V{std::move(rows)}}};
         if(did)result.emplace("did",num(*did));
         return V{std::move(result)};
+    }catch(...){close_failure();throw;}
+}
+
+Session::Capture Session::capture_region(doip_archive::Scope scope,CaptureProgress progress){
+    scope.validate();
+    require(route_.gateway.vin&&*route_.gateway.vin==scope.vin&&route_.gateway.logical_address==scope.gateway&&
+        route_.tester==scope.tester&&route_.ecu==scope.ecu,"Session differs from approved DoIP profile");
+    require((scope.length+scope.block_size-1)/scope.block_size<=8192,"Memory scope exceeds block count");
+    const auto guard=claim(lock_);
+    const auto end=Clock::now()+std::chrono::seconds(600);
+    try{
+        auto identity=[&](){
+            check(end);
+            (void)vin_owned(scope.vin,0xf190,end);
+            require(hex(did_owned(scope.identity_did,0x22,end))==scope.identity_hex,"ECU identity differs from memory profile");
+            check(end);
+        };
+        auto pass=[&](unsigned index){
+            identity();Bytes data;data.reserve(scope.length);
+            unsigned blocks=0;
+            while(data.size()<scope.length){
+                check(end);
+                const auto size=std::min<std::size_t>(scope.block_size,scope.length-data.size());
+                const auto address=std::uint64_t(scope.start)+data.size();
+                const bool wide=size>255;
+                Bytes request{0x23,static_cast<std::uint8_t>(wide?0x24:0x14)};
+                for(unsigned shift:{24u,16u,8u,0u})request.push_back(static_cast<std::uint8_t>(address>>shift));
+                if(wide)request.push_back(static_cast<std::uint8_t>(size>>8));
+                request.push_back(static_cast<std::uint8_t>(size));
+                const auto reply=exchange_owned(request,end);
+                require(reply.size()==size+1&&reply[0]==0x63,"Incomplete DoIP memory response");
+                data.insert(data.end(),reply.begin()+1,reply.end());
+                if(++blocks%32==0||data.size()==scope.length){
+                    identity();
+                    if(progress)progress(index,data.size(),scope.length);
+                    check(end);
+                }
+            }
+            return data;
+        };
+        Capture out;out.first=pass(1);out.second=pass(2);identity();
+        require(out.first==out.second,"Independent region reads differ");
+        return out;
     }catch(...){close_failure();throw;}
 }
 }
