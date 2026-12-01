@@ -20,7 +20,7 @@ void require(bool ok,const char* why){if(!ok)throw Error(why);}
     const auto code=ERR_peek_last_error();
     char detail[256]{};
     if(code)ERR_error_string_n(code,detail,sizeof(detail));
-    throw Error(std::string(message)+(code?std::string(": ")+detail:std::string{}));
+    throw TlsError(std::string(message)+(code?std::string(": ")+detail:std::string{}));
 }
 int no_password(char*,int,int,void*){return 0;}
 Context context(const StreamOptions& options){
@@ -52,13 +52,13 @@ class SocketStream final:public Stream {
     void check(Deadline end)const{
         require(fd_>=0,"DoIP stream retired");
         require(!current_||current_(),"CANCELLED");
-        require(Clock::now()<end,"DoIP stream deadline expired");
+        if(Clock::now()>=end)throw DeadlineError("DoIP stream deadline expired");
     }
     void ready(short events,Deadline end){
         for(;;){
             check(end);
             const auto left=std::chrono::ceil<std::chrono::milliseconds>(end-Clock::now()).count();
-            require(left>0,"DoIP stream deadline expired");
+            if(left<=0)throw DeadlineError("DoIP stream deadline expired");
             pollfd p{fd_,events,0};
             const auto n=poll(&p,1,static_cast<int>(std::min<std::int64_t>(left,100)));
             if(n<0&&errno==EINTR)continue;
@@ -78,7 +78,7 @@ public:
         const auto addr=detail::address(route.gateway.host,port,true);
         const auto local_end=Clock::now()+std::chrono::milliseconds(route.timeout_ms);
         const auto end=std::min(local_end,route.activation_deadline.value_or(local_end));
-        require(Clock::now()<end,"DoIP connection deadline expired");
+        if(Clock::now()>=end)throw DeadlineError("DoIP connection deadline expired");
         fd_=socket(addr.family(),SOCK_STREAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
         require(fd_>=0,"Cannot open DoIP stream socket");
         try{
@@ -106,8 +106,8 @@ public:
                     tls_ready(SSL_get_error(ssl_.get(),n),end);
                 }
                 std::unique_ptr<X509,decltype(&X509_free)> peer(SSL_get1_peer_certificate(ssl_.get()),X509_free);
-                require(peer&&SSL_get_verify_result(ssl_.get())==X509_V_OK&&SSL_version(ssl_.get())>=TLS1_2_VERSION,
-                    "DoIP TLS endpoint not verified");
+                if(!peer||SSL_get_verify_result(ssl_.get())!=X509_V_OK||SSL_version(ssl_.get())<TLS1_2_VERSION)
+                    throw TlsError("DoIP TLS endpoint not verified");
             }
             check(end);
         }catch(...){cleanup();throw;}
