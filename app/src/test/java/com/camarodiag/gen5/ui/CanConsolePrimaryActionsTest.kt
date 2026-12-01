@@ -74,6 +74,36 @@ class CanConsolePrimaryActionsTest {
         assertFalse(rx.contains("_liveCanMonitorState.value = current.copy("))
     }
 
+    @Test fun deniedCanCaptureStillExposesReadOnlyPhysicalProbeLog() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(ui.contains("onInspectConnection = { viewModel.inspectCanConsoleConnection() }"))
+        assertTrue(source.contains("onInspectConnection: () -> Unit"))
+        assertTrue(source.contains("onInspectConnection()"))
+        assertTrue(source.contains("R.string.can_console_inspect_connection"))
+        assertTrue(source.contains("showConsoleHistory = true"))
+        assertTrue(source.contains("captureListState.scrollToItem(2)"))
+
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val inspection = model.substringAfter("fun inspectCanConsoleConnection()")
+            .substringBefore("fun canReadEnhancedUds(): Boolean")
+        assertTrue(inspection.contains("adapter.rawProbeLog"))
+        assertTrue(inspection.contains("availableMonitorCanProfiles().sorted()"))
+        assertTrue(inspection.contains("appendCanConsoleSystemEvent"))
+        assertTrue(inspection.contains("R.string.can_console_connection_no_probe"))
+        assertFalse(inspection.contains("sendAtCommand"))
+        assertFalse(inspection.contains("captureCanMonitor("))
+        assertFalse(inspection.contains("sendRawCanFrame"))
+        assertFalse(inspection.contains("obdManager.disconnect()"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            for (name in listOf("can_console_inspect_connection",
+                "can_console_connection_snapshot", "can_console_connection_candidates_only",
+                "can_console_connection_no_probe")) {
+                assertTrue("$locale missing $name", strings.contains("name=\"$name\""))
+            }
+        }
+    }
+
     @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
         assertTrue(source.contains("can_capture_frame_summary"))
         assertTrue(source.contains("captureListState.scrollToItem(3)"))
