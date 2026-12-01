@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -363,6 +364,37 @@ void transfers(){
         }
     }
 }
+void historical_host_projection(){
+    const std::string digest(64,'a');
+    const Scope sc{1,false,0x7e0,0x7e8,60000,std::string(vin)};
+    for(const auto mode:{Mode::maintenance,Mode::archive}){
+        const auto f=fixture(1);
+        auto sim=simulator(mode,sc,result_wire(mode,f.joined(),4,true,false,false));
+        Session session(sim,[]{return std::uint64_t{100};},[]{return true;});
+        const auto r=session.run(mode,sc,key(),host(),[](Bytes){},true);
+        assert(r.verified());
+        const auto report=cd::json::parse(historical_report(r,digest,"/dev/ttyACM0","journal.cm",
+            "2026-12-01T10:00:00Z","2026-12-01T10:00:01Z"));
+        assert(report.at("schema").string()==(mode==Mode::maintenance?
+            "camarodiag-functional-j1979-native-maintenance-v1":"camarodiag-j1979-native-maintenance-archive-v1"));
+        assert(report.at("raw_journal_name").string()=="journal.cm");
+        assert(report.at("declared_connector").string()=="/dev/ttyACM0");
+        assert(!report.at("inspection").find("journal_sha256")&&report.at("journal_sha256").string()==digest);
+        assert(!report.at("permits_automatic_retry").boolean()&&!report.at("physical_vehicle_verified").boolean());
+        assert(!report.find("journal_file_created"));
+        const auto summary=cd::json::parse(historical_summary(r));
+        assert(summary.at(mode==Mode::maintenance?"journal_transfer_verified":"archive_transfer_verified").boolean());
+        assert(!summary.at("recovery_required").boolean()&&summary.at("error").null());
+        if(mode==Mode::maintenance)assert(report.at("version").string()=="CU/4"&&report.at("started_at_utc").string()=="2026-12-01T10:00:00Z");
+        else assert(!report.find("proof_transmission_attempted")&&!report.find("client_proof_sent"));
+    }
+    Result failed;failed.mode=Mode::maintenance;failed.scope=sc;failed.proof_attempted=true;failed.error="fixture failure";
+    const auto summary=cd::json::parse(historical_summary(failed));
+    assert(!summary.at("journal_transfer_verified").boolean()&&summary.at("recovery_required").boolean()&&
+        summary.at("command_outcome_unknown").boolean());
+    const auto report=cd::json::parse(historical_report(failed,"","/dev/ttyACM0","journal.cm","2026-12-01T10:00:00Z","2026-12-01T10:00:01Z"));
+    assert(report.at("inspection").null()&&!report.find("journal_sha256"));
+}
 void archive_review(){
     using cd::json::Value;
     const Scope sc{1,false,0x7e0,0x7e8,60000,std::string(vin)};
@@ -434,4 +466,19 @@ void torn_archive(){
 }
 }
 }
-int main(){terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();transport::pending_marker();transport::authentication();transport::transfers();transport::archive_review();transport::torn_archive();}
+int main(int argc,char** argv){
+    if(argc==4&&std::string_view(argv[1])=="--write-cli-fixtures"){
+        const auto f=fixture(1);
+        auto prefix=f.joined(3);prefix.insert(prefix.end(),f.records[3].begin(),f.records[3].begin()+17);
+        const auto save=[](const char* path,const Buffer& data){
+            std::ofstream out(path,std::ios::binary|std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(data.data()),static_cast<std::streamsize>(data.size()));
+            out.close();assert(out);
+        };
+        save(argv[2],f.joined());save(argv[3],prefix);return 0;
+    }
+    assert(argc==1);
+    terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();
+    transport::pending_marker();transport::authentication();transport::transfers();
+    transport::archive_review();transport::torn_archive();transport::historical_host_projection();
+}
