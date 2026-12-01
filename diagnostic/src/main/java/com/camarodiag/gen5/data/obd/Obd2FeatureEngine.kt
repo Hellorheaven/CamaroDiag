@@ -528,13 +528,26 @@ class Obd2FeatureEngine(
         decodeAsciiRecords(ask("0902", timeoutMs), 0x49, 0x02, 17).distinct().singleOrNull()
             ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
 
-    suspend fun readVin(): String? = withHeaderlessRecords {
-        val records = decodeAsciiRecords(ask("0902", 3500L), 0x49, 0x02, 17).distinct()
-        // An ELM can return a prompt after an incomplete numbered VIN response.
-        // Retry the entire read once, not individual fragments; never combine replies
-        // or retry away a conflict between complete VIN records.
-        if (records.isEmpty() && physicalElmHeaders) readVinRecord(5000L)
-        else records.singleOrNull()?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+    suspend fun readVin(): String? {
+        // The anonymous, headerless ELM reply remains the preferred read for
+        // adapters that assemble Mode 09 autonomously. A complete conflicting
+        // identity is terminal, not a reason to cherry-pick another responder.
+        val headerless = withHeaderlessRecords {
+            val first = decodeAsciiRecords(ask("0902", 3500L), 0x49, 0x02, 17).distinct()
+            if (first.isNotEmpty() || !physicalElmHeaders) first
+            else decodeAsciiRecords(ask("0902", 5000L), 0x49, 0x02, 17).distinct()
+        }
+        if (headerless.isNotEmpty() || !physicalElmHeaders)
+            return headerless.singleOrNull()?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+
+        // Headerless numbered frames can interleave between ECUs. Only after
+        // both reads yielded zero complete records, retry with ATH1 restored.
+        // Physical ISO-TP frames are reassembled per responder. Even one
+        // truncated responder invalidates the response; no cross-ECU splice.
+        val physical = ask("0902", 5000L)
+        if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) return null
+        return decodeAsciiRecords(physical, 0x49, 0x02, 17).distinct().singleOrNull()
+            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
     }
 
     /** A fresh VIN observation with normal ELM formatting and one bounded retry.
