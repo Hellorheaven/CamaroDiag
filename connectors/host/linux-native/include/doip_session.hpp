@@ -28,6 +28,8 @@ struct Route {
     Gateway gateway;
     std::uint16_t tester{},ecu{};
     unsigned timeout_ms{3000},p2_ms{3000},p2_star_ms{3000};
+    // Optional absolute bound shared by connect, TLS handshake and activation.
+    std::optional<Deadline> activation_deadline;
     std::uint8_t activation_type{};
     std::optional<std::array<std::uint8_t,4>> oem;
     bool tls{true};
