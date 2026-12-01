@@ -3873,6 +3873,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 check(current()) { "CAN raw archive changed before export" }
                 val outputText = buildString {
                     appendLine(localizedContext.getString(R.string.can_console_export_header))
+                    appendLine(localizedContext.getString(R.string.can_console_export_active_profile,
+                        snapshot.bitrate, if (snapshot.monitorCan29Bit) 29 else 11,
+                        snapshot.receivedFrameCount))
                     appendLine(localizedContext.getString(
                         if (journalSnapshot != null) R.string.can_console_export_events_full
                         else R.string.can_console_export_events_limited
