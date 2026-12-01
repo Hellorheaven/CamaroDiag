@@ -852,17 +852,6 @@ fun CamaroDiagApp(
                         AboutUpdateCard(ownerTestsAllowed)
                     }
                     item {
-                        FirmwareUpdateCard(
-                            usbDevices = usbDevices,
-                            adapterName = adapter.deviceName,
-                            firmwareVersion = adapter.firmwareId,
-                            connectionStatus = connError,
-                            isBusy = isBusy,
-                            onRefreshDevices = { viewModel.refreshPairedDevices() },
-                            onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
-                        )
-                    }
-                    item {
                         FirmwareUsbUpdateCard(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
                                 !calibrationWorkspace.isJ2534BridgeConnected,
@@ -876,12 +865,23 @@ fun CamaroDiagApp(
                             TextButton(onClick = { showRomInspection = !showRomInspection }) {
                                 Text(stringResource(R.string.firmware_rom_title))
                             }
+                            if (showRomInspection) {
+                                FirmwareUpdateCard(
+                                    usbDevices = usbDevices,
+                                    adapterName = adapter.deviceName,
+                                    firmwareVersion = adapter.firmwareId,
+                                    connectionStatus = connError,
+                                    isBusy = isBusy,
+                                    onRefreshDevices = { viewModel.refreshPairedDevices() },
+                                    onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
+                                )
+                            }
                             if (showRomInspection) FirmwareRomInspectionCard(
-                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
-                                !calibrationWorkspace.isJ2534BridgeConnected,
-                            accountUid = accountUid,
-                            connectionGeneration = connectionGeneration,
-                            onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
+                                available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                    !calibrationWorkspace.isJ2534BridgeConnected,
+                                accountUid = accountUid,
+                                connectionGeneration = connectionGeneration,
+                                onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
                             )
                         }
                     }
@@ -1994,6 +1994,7 @@ fun CanSnifferScreen(
     var showDecodedObservations by remember { mutableStateOf(false) }
     val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val captureScope = androidx.compose.runtime.rememberCoroutineScope()
+    val consoleScrollState = rememberScrollState()
     var monitorCan29Bit by remember { mutableStateOf(false) }
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
     // var bitrateMenuExpanded by remember { mutableStateOf(false) }
@@ -2155,7 +2156,12 @@ fun CanSnifferScreen(
                         Text(stringResource(R.string.can_console_swcan_receive_only), color = CamaroAmber, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onStart(monitorCan29Bit) },
+                            onClick = {
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
+                                onStart(monitorCan29Bit)
+                                captureScope.launch { captureListState.scrollToItem(2) }
+                            },
                             enabled = isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
                         ) {
@@ -2353,8 +2359,12 @@ fun CanSnifferScreen(
                             selectedObservedCanId
                         )
                     }
+                    LaunchedEffect(visibleConsoleHistory.lastOrNull()?.id, state.isCapturing, state.isSendingRequest, consoleScrollState.maxValue) {
+                        if (state.isCapturing || state.isSendingRequest)
+                            consoleScrollState.scrollTo(consoleScrollState.maxValue)
+                    }
                     Column(
-                        Modifier.fillMaxWidth().height(220.dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().height(320.dp).verticalScroll(consoleScrollState),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (visibleConsoleHistory.isEmpty()) {
@@ -2388,6 +2398,14 @@ fun CanSnifferScreen(
                                 )
                             }
                         }
+                    }
+                    // Raw adapter bytes are available during capture, even before a complete
+                    // CAN record has been framed or the final trace report has been built.
+                    if (state.isCapturing && state.rawText.isNotBlank()) {
+                        Text(stringResource(R.string.can_capture_live_raw), color = CamaroBlue,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(state.rawText.takeLast(1200), fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp, color = TextPrimary)
                     }
                     }
                 }
