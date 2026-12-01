@@ -113,6 +113,22 @@ int main(){
         assert(!link(linked.c_str(),alias.c_str()));
         assert(!destination.empty()&&!destination.persist(bytes(content)));
     }
+    // Cooperative cancellation must not leave a partial snapshot or digest.
+    const auto large=t.file("large");
+    const std::string blocks(3u*1024u*1024u,'x');
+    assert(create_new(large.c_str(),bytes(blocks)));
+    unsigned checks=0;
+    assert(!read_snapshot(large.c_str(),blocks.size(),other,false,[&]{return ++checks<4;}));
+    assert(checks==4&&!other.bytes&&other.length==0);
+    DigestSnapshot cancelled_digest{};
+    checks=0;
+    assert(!digest_snapshot(large.c_str(),blocks.size(),cancelled_digest,[&]{return ++checks<5;}));
+    assert(checks==5&&cancelled_digest.length==0&&cancelled_digest.digest[0]==0);
+    assert(!read_snapshot(large.c_str(),blocks.size(),other,false,[]{throw std::runtime_error("stop");return true;}));
+    assert(!other.bytes);
+    assert(read_snapshot(large.c_str(),blocks.size(),other)&&other.length==blocks.size());
+    assert(digest_snapshot(large.c_str(),blocks.size(),cancelled_digest)&&
+        std::string_view(cancelled_digest.digest)==other.digest);
     char digest[65]{};
     assert(sha256({},digest));
     assert(std::string_view(digest)=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
