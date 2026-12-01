@@ -27,6 +27,7 @@ std::string address(unsigned n){return hex(Data{static_cast<std::uint8_t>(n)});}
 struct Exchange {
     std::string command,status;
     std::vector<Data> selected;
+    bool late_correlated{};
 };
 bool negative(const std::vector<Data>& r,unsigned mode){
     return r.size()==1&&r[0].size()==3&&r[0][0]==0x7f&&r[0][1]==mode&&r[0][2]&&r[0][2]!=0x78;
@@ -73,6 +74,9 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
         out.status=="CORRELATED"||out.status=="PASSED"||out.status=="NEGATIVE","Invalid legacy freeze trace status");
     const auto& detail=v.at("detail");
     if(!detail.null())require(detail.string().size()<=1024,"Legacy freeze detail too long");
+    out.late_correlated=!detail.null()&&detail.string()=="LATE_CORRELATED_RESPONSE";
+    require(!out.late_correlated||(!report.driver&&out.status=="CORRELATED"&&out.command!="ATDPN"),
+        "Invalid correlated late freeze declaration");
     const auto& frames_json=v.at("frames").array();
     require(frames_json.size()<=128,"Legacy freeze frame limit");
     const bool probe=out.command=="ATDPN";
@@ -143,6 +147,8 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
             raw_bytes(v.at("payload_hex"),7)==f.payload,"Legacy freeze frame differs from transcript");
         if(f.source==report.source){out.selected.push_back(f.payload);checksum_verified=true;}else others.insert(f.source);
     }
+    require(!out.late_correlated||(parsed.size()==1&&out.selected.size()==1),
+        "Correlated late freeze must contain exactly one selected frame");
     require(out.selected.size()==selected.size(),"Legacy freeze selected record count differs");
     for(std::size_t i=0;i<selected.size();++i)require(raw_bytes(selected[i],7)==out.selected[i],"Legacy freeze selected payload differs");
     return out;
@@ -218,6 +224,9 @@ HistoricalFreezeInspection inspect_historical_freeze(const Value& root,std::opti
         const auto& outcome=step.at("transport_outcome").string();
         require(!rows.empty()||outcome=="CANCELLED"||outcome=="CONTEXT_CHANGED"||outcome=="TRANSPORT_ERROR"||outcome=="TIMEOUT",
             "Missing legacy freeze transport evidence");
+        const auto correlated_late=std::count_if(rows.begin(),rows.end(),[](const auto& r){return r.late_correlated;});
+        require(!correlated_late||(rows.size()==1&&command!="0902"&&outcome=="LATE_RESPONSE"),
+            "Correlated late response cannot become accepted freeze evidence");
         std::optional<Data> payload;
         if(command=="0902")payload=identity(rows,out.driver);
         else if(!rows.empty()){
@@ -362,7 +371,7 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             if(late){
                 require(!fault&&parsed.status=="CORRELATED"&&parsed.selected.size()==1,
                     "Uncorrelated late freeze requires native evidence format");
-                detail="LATE_RESPONSE";
+                detail="LATE_CORRELATED_RESPONSE";
             }
             Object fields{{"logical_query",num(index)},{"request_hex",str(x.command)},
                 {"raw_response",(x.outcome==FreezeOutcome::received||late)?str(x.raw):Value{}},
