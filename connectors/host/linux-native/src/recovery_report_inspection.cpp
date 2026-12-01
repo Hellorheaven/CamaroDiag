@@ -52,13 +52,13 @@ void verified(const V& result){
         throw std::invalid_argument("Independent recovery inspection failed: "+result.at("problem").string());
 }
 V android_report(const V& report,const fs::path& journal,const std::optional<fs::path>& original,
-    const std::optional<std::string>& vin){
+    const std::optional<std::string>& vin,const Current& current){
     require(!original,"Android recovery has no generic original BIN mapping");
     equal(report.at("verified"),flag(true),"verified");
     equal(report.at("snapshotAlgorithm"),str("SHA256_JOURNAL_AND_ENVELOPES_V1"),"snapshot algorithm");
     equal(report.at("sourceRevalidatedBeforePublication"),flag(true),"source revalidated before publication");
     const auto& identity=report.at("identity");
-    Options options;options.platform="android";
+    Options options;options.platform="android";options.current=current;
     options.android=AndroidIdentity{identity.at("family").string(),identity.at("controller").string(),
         identity.at("firmware").string(),identity.at("vin").string()};
     options.android->validate();options.expected_vin=vin;
@@ -86,7 +86,7 @@ std::string_view windows_state(std::string_view s){
     throw std::invalid_argument("Unknown Windows recovery disposition");
 }
 V windows_report(const V& report,const fs::path& journal,const std::optional<fs::path>& original,
-    const std::optional<std::string>& vin){
+    const std::optional<std::string>& vin,const Current& current){
     const auto& target=report.at("target");const auto& backup=report.at("backup");const auto& audit=report.at("journal");
     equal(target.at("verified"),flag(true),"target verified");equal(backup.at("verified"),flag(true),"backup verified");
     const auto declared_vin=target.at("vin").string();const auto osid=target.at("osId").unsigned_integer();
@@ -97,7 +97,7 @@ V windows_report(const V& report,const fs::path& journal,const std::optional<fs:
         equal(image.at("verified"),flag(true),"original BIN verified");
         require(original.has_value(),"Original BIN required to reproduce comparison");
     }else require(!original&&field(report,"originalBinName").null(),"Original BIN was not assessed in the imported report");
-    Options options;options.platform="windows";options.expected_vin=declared_vin;
+    Options options;options.platform="windows";options.current=current;options.expected_vin=declared_vin;
     options.expected_osid=static_cast<std::uint32_t>(osid);options.original_bin=original;
     options.expected_snapshot=normalize_digest(backup.at("snapshotSha256").string());
     const auto fresh=inspect_bundle(journal,options);verified(fresh);
@@ -128,22 +128,25 @@ V windows_report(const V& report,const fs::path& journal,const std::optional<fs:
     }
     return fresh;
 }
-Snapshot read(const fs::path& path){
-    Snapshot out;require(evidenceio::read_snapshot(path.c_str(),max_report,out),"Cannot read bounded recovery assessment");
+Snapshot read(const fs::path& path,const Current& current){
+    require_current(current);
+    Snapshot out;const auto ok=evidenceio::read_snapshot(path.c_str(),max_report,out,false,current);
+    require_current(current);require(ok,"Cannot read bounded recovery assessment");
     return out;
 }
 }
 json::Value verify_recovery_report(const fs::path& path,const fs::path& journal,
-    std::optional<fs::path> original_bin,std::optional<std::string> expected_vin){
-    const auto raw=read(path);
+    std::optional<fs::path> original_bin,std::optional<std::string> expected_vin,Current current){
+    const auto raw=read(path,current);
     const auto declared=json::parse({reinterpret_cast<const char*>(raw.bytes.get()),raw.length},max_report);
     flags(declared);
     const auto schema=declared.at("schema").string();
     V fresh;
-    if(schema=="camarodiag-ecu-recovery-inspection-v1")fresh=android_report(declared,journal,original_bin,expected_vin);
-    else if(schema=="camarodiag-offline-e39-recovery-assessment-v1")fresh=windows_report(declared,journal,original_bin,expected_vin);
+    if(schema=="camarodiag-ecu-recovery-inspection-v1")fresh=android_report(declared,journal,original_bin,expected_vin,current);
+    else if(schema=="camarodiag-offline-e39-recovery-assessment-v1")fresh=windows_report(declared,journal,original_bin,expected_vin,current);
     else throw std::invalid_argument("Unsupported recovery assessment schema");
-    require(evidenceio::same_snapshot(raw,read(path)),"Recovery report changed during inspection");
+    require(evidenceio::same_snapshot(raw,read(path,current)),"Recovery report changed during inspection");
+    require_current(current);
     auto result=fresh.object();
     result["schema"]=str("camarodiag-offline-recovery-report-verification-v1");
     result["source_schema"]=str(schema);result["report_sha256"]=str(raw.digest);result["report_matches"]=flag(true);
