@@ -1,6 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include "cf1.h"
 #include "native_evidence_io.hpp"
+#include "offline_backup.hpp"
+#include "offline_memory.hpp"
+#include "connector_checkpoint.hpp"
+#include "doip_archive.hpp"
+#include <map>
+#include <initializer_list>
+#include <stdexcept>
 #include "linux_release_catalog.hpp"
 #include "linux_debug_catalog.hpp"
 #include "firmware_rom_cli.hpp"
@@ -3761,7 +3768,226 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
     }catch(const std::exception& e){return error(e.what());}
 }
 
+
+namespace {
+using OfflineValue=cd::json::Value;
+using OfflineOptions=std::map<std::string,std::vector<std::string>,std::less<>>;
+constexpr std::size_t offline_max_image=64u*1024u*1024u;
+void offline_require(bool condition,const char* message){
+    if(!condition)throw std::invalid_argument(message);
+}
+OfflineOptions offline_options(int argc,char** argv,std::initializer_list<std::string_view> singles,
+                              std::initializer_list<std::string_view> repeated={}){
+    OfflineOptions options;
+    for(int i=2;i<argc;){
+        std::string flag=argv[i++];
+        const bool repeat=std::find(repeated.begin(),repeated.end(),flag)!=repeated.end();
+        offline_require(repeat||std::find(singles.begin(),singles.end(),flag)!=singles.end(),"Unknown offline option");
+        offline_require(i<argc&&*argv[i]&&!std::string_view(argv[i]).starts_with("--"),"Missing offline option value");
+        auto& values=options[flag];
+        offline_require(repeat||values.empty(),"Duplicate offline option");
+        offline_require(values.size()<4096,"Too many offline option values");
+        values.emplace_back(argv[i++]);
+    }
+    return options;
+}
+std::optional<std::string> offline_optional(const OfflineOptions& opts,std::string_view name){
+    auto i=opts.find(name);
+    if(i==opts.end())return {};
+    return i->second.front();
+}
+std::string offline_required(const OfflineOptions& opts,std::string_view name){
+    auto value=offline_optional(opts,name);
+    if(!value)throw std::invalid_argument("Missing required offline option: "+std::string(name));
+    return *value;
+}
+std::uint64_t offline_number(std::string_view value){
+    // Historical int(text,0): explicit base prefixes, no ambiguous octal.
+    if(value.starts_with("+"))value.remove_prefix(1);
+    int base=10;
+    if(value.starts_with("0x")||value.starts_with("0X")){base=16;value.remove_prefix(2);}
+    else if(value.starts_with("0b")||value.starts_with("0B")){base=2;value.remove_prefix(2);}
+    else if(value.starts_with("0o")||value.starts_with("0O")){base=8;value.remove_prefix(2);}
+    offline_require(!value.empty(),"Missing numeric value");
+    if(base==10&&value.size()>1&&value.front()=='0')
+        offline_require(value.find_first_not_of('0')==std::string_view::npos,"Ambiguous leading zero");
+    std::uint64_t result{};
+    const auto [end,ec]=std::from_chars(value.data(),value.data()+value.size(),result,base);
+    offline_require(ec==std::errc{}&&end==value.data()+value.size(),"Invalid offline integer");
+    return result;
+}
+std::size_t offline_size(std::string_view value){
+    const auto n=offline_number(value);
+    offline_require(n<=SIZE_MAX,"Integer exceeds host address range");
+    return static_cast<std::size_t>(n);
+}
+std::pair<std::string_view,std::string_view> offline_pair(std::string_view text){
+    const auto separator=text.find(':');
+    offline_require(separator!=std::string_view::npos&&separator>0&&separator+1<text.size(),"Expected START:END or OFFSET:HEXBYTES");
+    return {text.substr(0,separator),text.substr(separator+1)};
+}
+std::vector<std::uint8_t> offline_hex(std::string_view data){
+    std::vector<std::uint8_t> bytes;
+    const auto digit=[](char c)->int{
+        if(c>='0'&&c<='9')return c-'0';
+        if(c>='a'&&c<='f')return c-'a'+10;
+        if(c>='A'&&c<='F')return c-'A'+10;
+        return -1;
+    };
+    for(std::size_t i=0;i<data.size();){
+        if(std::string_view(" \t\r\n\v\f").find(data[i])!=std::string_view::npos){++i;continue;}
+        offline_require(i+1<data.size(),"Incomplete patch byte");
+        const auto hi=digit(data[i]),lo=digit(data[i+1]);
+        offline_require(hi>=0&&lo>=0,"Invalid hexadecimal patch");
+        bytes.push_back(static_cast<std::uint8_t>((hi<<4)|lo));i+=2;
+    }
+    offline_require(!bytes.empty(),"Empty patch");
+    return bytes;
+}
+OfflineValue offline_json_number(std::uint64_t value){return OfflineValue{cd::json::Integer{std::to_string(value)}};}
+std::span<const std::uint8_t> offline_bytes(const input& snapshot){return {snapshot.bytes.get(),snapshot.length};}
+input offline_image(const std::string& path){
+    input result;
+    offline_require(load_regular(path.c_str(),offline_max_image,&result),"Cannot read bounded regular offline image");
+    return result;
+}
+void offline_unchanged(const std::string& path,const input& original){
+    const auto again=offline_image(path);
+    offline_require(same_input(&original,&again),"Offline source changed");
+}
+void offline_publish(const std::string& path,std::span<const std::uint8_t> payload){
+    const auto parent=std::filesystem::path(path).parent_path();
+    if(!parent.empty())std::filesystem::create_directories(parent);
+    offline_require(cd::evidenceio::create_new(path.c_str(),payload),"Cannot publish exclusive offline output");
+}
+void offline_publish_json(const std::string& path,const OfflineValue& result){
+    const auto json=cd::json::serialize(result)+"\n";
+    offline_publish(path,{reinterpret_cast<const std::uint8_t*>(json.data()),json.size()});
+}
+OfflineValue offline_backup_result(std::string_view command,const cd::offline_backup::Manifest& manifest){
+    return OfflineValue{OfflineValue::Object{
+        {"action",OfflineValue{std::string(command)}},{"manifest",cd::offline_backup::manifest_json(manifest)},
+        {"physical_read_verified",OfflineValue{false}}}};
+}
+OfflineValue offline_backup_command(int argc,char** argv){
+    const auto opts=offline_options(argc,argv,{"--target","--capacity","--offset","--input","--second-read","--output-prefix"});
+    const auto path=offline_required(opts,"--input"),prefix=offline_required(opts,"--output-prefix");
+    const auto target=offline_required(opts,"--target");
+    const auto capacity=offline_number(offline_required(opts,"--capacity"));
+    const auto offset=offline_number(offline_optional(opts,"--offset").value_or("0"));
+    const auto original=offline_image(path);
+    const auto secondary_path=offline_optional(opts,"--second-read");
+    std::optional<input> secondary;
+    if(secondary_path)secondary.emplace(offline_image(*secondary_path));
+    const auto manifest=cd::offline_backup::backup_manifest(target,capacity,offset,offline_bytes(original),
+        secondary?std::optional{offline_bytes(*secondary)}:std::nullopt);
+    offline_unchanged(path,original);
+    if(secondary)offline_unchanged(*secondary_path,*secondary);
+    cd::offline_backup::write_bundle(prefix,offline_bytes(original),manifest);
+    offline_unchanged(path,original);
+    if(secondary)offline_unchanged(*secondary_path,*secondary);
+    return offline_backup_result("backup",manifest);
+}
+OfflineValue offline_plan_command(int argc,char** argv){
+    using namespace cd::offline_memory;
+    const auto opts=offline_options(argc,argv,{"--target","--technology","--page-size","--erase-size","--input","--proposed-output"},{"--patch","--protected"});
+    const auto path=offline_required(opts,"--input");
+    const auto original=offline_image(path);
+    Geometry geometry{offline_required(opts,"--target"),technology(offline_required(opts,"--technology")),
+        original.length,offline_size(offline_required(opts,"--page-size")),{},{}};
+    if(auto erase=offline_optional(opts,"--erase-size"))geometry.erase_size=offline_size(*erase);
+    if(auto regions=opts.find("--protected");regions!=opts.end()){
+        for(const auto& region:regions->second){
+            const auto [start,end]=offline_pair(region);
+            geometry.protected_regions.push_back({offline_size(start),offline_size(end)});
+        }
+    }
+    const auto raw=opts.find("--patch");
+    offline_require(raw!=opts.end(),"At least one patch required");
+    std::vector<Patch> patches;
+    for(const auto& spec:raw->second){
+        const auto [offset,data]=offline_pair(spec);
+        patches.push_back({offline_size(offset),offline_hex(data)});
+    }
+    const auto plan=plan_patches(geometry,offline_bytes(original),patches);
+    OfflineValue::Array operations;
+    for(const auto& o:plan.operations)
+        operations.push_back(OfflineValue{OfflineValue::Object{
+            {"start",offline_json_number(o.region.start)},{"end_exclusive",offline_json_number(o.region.end)},
+            {"method",OfflineValue{o.method}},{"changed_bytes",offline_json_number(o.changed_bytes)},
+            {"original_sha256",OfflineValue{o.original_sha256}},{"proposed_sha256",OfflineValue{o.proposed_sha256}}}});
+    offline_unchanged(path,original);
+    if(auto output=offline_optional(opts,"--proposed-output"))offline_publish(*output,plan.proposed_image);
+    offline_unchanged(path,original);
+    return OfflineValue{OfflineValue::Object{
+        {"action",OfflineValue{std::string("plan")}},{"chip",OfflineValue{plan.chip}},
+        {"changed_bytes",offline_json_number(plan.changed_bytes)},{"before_sha256",OfflineValue{plan.before_sha256}},
+        {"after_sha256",OfflineValue{plan.after_sha256}},{"write_authorized",OfflineValue{false}},
+        {"physical_read_verified",OfflineValue{false}},{"operations",OfflineValue{std::move(operations)}}}};
+}
+bool offline_command(std::string_view command){
+    return command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
+        command=="inspect-checkpoint"||command=="inspect-checkpoint-history"||command=="verify-checkpoint-report";
+}
+void offline_usage(FILE* stream){
+    fprintf(stream,
+        "  camarodiag-native backup --target CHIP --capacity N [--offset N] --input FILE [--second-read FILE] --output-prefix PREFIX\n"
+        "  camarodiag-native verify --prefix PREFIX\n"
+        "  camarodiag-native plan --target CHIP --technology i2c_eeprom|spi_eeprom|microwire_eeprom|spi_nor --page-size N [--erase-size N] --input FILE --patch OFFSET:HEX [--patch OFFSET:HEX] [--protected START:END] [--proposed-output FILE]\n"
+        "  camarodiag-native verify-doip --archive ZIP --profile JSON\n"
+        "  camarodiag-native inspect-checkpoint --input CDJ [--transaction HEX] [--manifest SHA256] --output JSON\n"
+        "  camarodiag-native inspect-checkpoint-history --input CDJ [--input CDJ] [--transaction HEX] [--manifest SHA256] --output JSON\n"
+        "  camarodiag-native verify-checkpoint-report --input CDJ --report JSON --output JSON\n"
+        "    Offline local files only; image limit 64 MiB; no ECU write or physical verification.\n");
+}
+int offline_cli(int argc,char** argv){
+    const std::string_view command=argv[1];
+    if(argc==3&&std::string_view(argv[2])=="--help"){offline_usage(stdout);return 0;}
+    try{
+        OfflineValue result;
+        int status=0;
+        if(command=="backup")result=offline_backup_command(argc,argv);
+        else if(command=="verify"){
+            const auto opts=offline_options(argc,argv,{"--prefix"});
+            result=offline_backup_result(command,cd::offline_backup::verify_bundle(offline_required(opts,"--prefix")));
+        }else if(command=="plan")result=offline_plan_command(argc,argv);
+        else if(command=="verify-doip"){
+            const auto opts=offline_options(argc,argv,{"--archive","--profile"});
+            result=cd::doip_archive::verify_archive(offline_required(opts,"--archive"),offline_required(opts,"--profile"));
+        }else{
+            const bool history=command=="inspect-checkpoint-history",verify=command=="verify-checkpoint-report";
+            const auto opts=history?offline_options(argc,argv,{"--transaction","--manifest","--output"},{"--input"}):
+                verify?offline_options(argc,argv,{"--input","--report","--output"}):
+                offline_options(argc,argv,{"--input","--transaction","--manifest","--output"});
+            const auto output=offline_required(opts,"--output");
+            const auto files=opts.find("--input");
+            offline_require(files!=opts.end(),"Missing checkpoint input");
+            const cd::checkpoint::Identity scope{offline_optional(opts,"--transaction"),offline_optional(opts,"--manifest")};
+            if(history){
+                result=cd::checkpoint::inspect_history(files->second,scope);
+                if(!result.at("consistent").boolean()||result.at("disposition").string()!="SAFE_BUT_BLOCKED")status=8;
+            }else if(verify)result=cd::checkpoint::verify_report(files->second.front(),offline_required(opts,"--report"));
+            else{
+                result=cd::checkpoint::inspect_file(files->second.front(),scope);
+                if(result.at("inspection").at("status").string()!="SAFE_BUT_BLOCKED")status=8;
+            }
+            // Even a negative inspection must not create the previously missing
+            // input, or publish a report over an input through a lexical alias.
+            const auto normalized=std::filesystem::weakly_canonical(output);
+            for(const auto& source:files->second)
+                offline_require(normalized!=std::filesystem::weakly_canonical(source),"Output aliases checkpoint input");
+            if(verify)offline_require(normalized!=std::filesystem::weakly_canonical(offline_required(opts,"--report")),"Output aliases report");
+            offline_publish_json(output,result);
+        }
+        const auto json=cd::json::serialize(result);
+        if(printf("%s\n",json.c_str())<0||fflush(stdout)!=0)throw std::runtime_error("Offline stdout failed");
+        return status;
+    }catch(const std::exception& e){fprintf(stderr,"OFFLINE ERROR: %s\n",e.what());return 2;}
+}
+} // namespace
+
 static void usage(FILE *stream) {
+    offline_usage(stream);
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
@@ -5112,6 +5338,7 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 int main(int argc, char **argv) {
+    if(argc>=2&&offline_command(argv[1]))return offline_cli(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--first-install-connector-firmware"))
         return cd::firmware_usb::first_install_cli::run(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--update-connector-firmware"))
