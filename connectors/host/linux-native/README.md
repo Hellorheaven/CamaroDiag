@@ -1046,3 +1046,34 @@ SQLite et zlib sont résolues par `dpkg-shlibdeps` lors de la construction
 du paquet ; aucune dépendance Python supplémentaire n'est introduite.
 Ces bibliothèques ne sont pas encore toutes raccordées au CLI et les anciens
 modules Python restent disponibles pour rapprochement des contrats.
+
+
+### Commandes hors ligne natives (migration de offline_cli.py)
+
+Sept sous-commandes de l'ancien CLI sont raccordées au binaire C++20 :
+`backup`, `verify`, `verify-doip`, `plan`, `inspect-checkpoint`, `inspect-checkpoint-history` et `verify-checkpoint-report`.
+Leurs moteurs partagés sont ceux des bibliothèques précédentes. Aucune
+communication avec un calculateur ni autorisation de programmation.
+
+```sh
+camarodiag-native backup --target local-eeprom --capacity 8 --input image.bin --second-read second.bin --output-prefix saved
+camarodiag-native verify --prefix saved
+camarodiag-native verify-doip --archive scoped.zip --profile ecu-profile.json
+camarodiag-native plan --target local-eeprom --technology spi_eeprom --page-size 4 --input image.bin --patch 1:AABB --protected 4:8 --proposed-output preview.bin
+camarodiag-native inspect-checkpoint --input original.cdj --output checkpoint.json
+camarodiag-native inspect-checkpoint-history --input before.cdj --input after.cdj --output history.json
+camarodiag-native verify-checkpoint-report --input original.cdj --report checkpoint.json --output proof.json
+```
+
+Chaque commande accepte --help. Les options inconnues ou simples répétées
+sont refusées. Les rapports JSON sont écrits sur stdout et, pour les
+checkpoints, dans une nouvelle destination. Code 2 : erreur d'admission,
+d'intégrité ou d'E/S ; code 8 : checkpoint ou historique non SAFE_BUT_BLOCKED ;
+code 0 : traitement local réussi, pas une autorisation de reprise.
+Les images chargées par backup et plan sont limitées à 128 Mio, les
+entrées sont relues avant publication et une seconde lecture doit être un
+fichier distinct. Les chemins de sortie ne sont pas écrasés et leurs
+répertoires parents doivent exister pour les rapports et images proposées.
+Les quatre commandes de récupération Android/Windows restent dans
+l'ancien CLI Python jusqu'à leur portage. La parité et les tests du nouveau
+CLI n'ont pas encore été exécutés au gate de clôture.
