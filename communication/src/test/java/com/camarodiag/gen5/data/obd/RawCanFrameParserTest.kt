@@ -60,6 +60,40 @@ class RawCanFrameParserTest {
         assertArrayEquals(byteArrayOf(0x7F, 0x22, 0x31), frames[1].data)
     }
 
+    @Test fun acceptsCompleteCompactElmMonitorRecordsWithOneOrTwoDigitDlc() {
+        // Some clones report compact frames even after acknowledging ATS1.
+        val frames = RawCanFrameParser.parseReceivedFrames(
+            "7E84410C1AF8\r\n" +
+            "7E804410C1AF8\n" +
+            "18DAF11037F2231\r\n" +
+            "18DAF110037F2231\n" +
+            "7E80"
+        )
+        assertEquals(5, frames.size)
+        assertEquals(0x7E8L, frames[0].canId)
+        assertArrayEquals(byteArrayOf(0x41, 0x0C, 0x1A, 0xF8.toByte()), frames[0].data)
+        assertArrayEquals(frames[0].data, frames[1].data)
+        assertEquals(0x18DAF110L, frames[2].canId)
+        assertTrue(frames[2].isExtended)
+        assertArrayEquals(byteArrayOf(0x7F, 0x22, 0x31), frames[2].data)
+        assertArrayEquals(frames[2].data, frames[3].data)
+        assertTrue(frames[4].data.isEmpty())
+    }
+
+    @Test fun compactElmParserRejectsTruncationAndOverlongOrInvalidIdentifiers() {
+        val invalid = listOf(
+            "7E84410C1A", "7E84410C1AF800",
+            "7E8 05 41 0C 1A F8",
+            "7E8 00 FF",
+            "8004410C1AF8", "20000000037F2231",
+            "7E9G04410C1AF8", "7E804410C1AFZ",
+            "7E89410C1AF80102030405"
+        )
+        for (line in invalid) {
+            assertTrue(line, RawCanFrameParser.parseReceivedFrames(line).isEmpty())
+        }
+    }
+
     @Test fun ignoresAdapterStatusAndMalformedReceivedLines() {
         val frames = RawCanFrameParser.parseReceivedFrames(
             "OK\r\nNO DATA\r\n7E8 03 41 0C\r\n7E8 04 41 0C\r\n7E8 09 01 02 03 04 05 06 07 08 09\r\nNOT A FRAME"
