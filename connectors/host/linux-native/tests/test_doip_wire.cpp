@@ -376,6 +376,8 @@ void native_stream(){
     remote.join();
     rejects([&]{auto wrong=target;wrong.tls=true;(void)factory(wrong,server.port());});
     rejects([&]{(void)factory(target,0);});
+    rejects([&]{auto expired=target;expired.activation_deadline=std::chrono::steady_clock::now()-std::chrono::milliseconds(1);
+        (void)factory(expired,server.port());});
     auto invalid=tcp;invalid.ca_file="/nonexistent-camarodiag-ca.pem";
     rejects([&]{(void)prepare_stream(invalid);});
     StreamOptions tls;tls.client_key="/nonexistent-camarodiag-key.pem";
