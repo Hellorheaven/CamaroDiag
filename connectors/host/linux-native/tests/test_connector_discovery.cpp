@@ -1,4 +1,8 @@
 #include "connector_discovery.hpp"
+#include "native_json.hpp"
+#include <cstdlib>
+#include <fstream>
+#include <initializer_list>
 #include <algorithm>
 #include <cassert>
 #include <limits>
@@ -111,5 +115,78 @@ void sessions(){
     Fixture fake;fake.append(encode({Op::ping,0,bytes("PONG OTHER")}));
     Session e(fake.transport(),true);rejects([&]{(void)e.verify();});assert(e.closed());
 }
+
+Command command(std::initializer_list<std::string_view> args){
+    return parse_command(std::span<const std::string_view>(args.begin(),args.size()));
 }
-int main(){wire_cases();parser_cases();sessions();}
+void command_cases(){
+    assert(command({"--help"}).help&&command({"-h"}).help);
+    assert(command({"--list-ports"}).list);
+    const auto binary=command({"--port","/dev/ttyACM0","verify","--binary"});
+    assert(binary.binary&&binary.port=="/dev/ttyACM0"&&binary.action=="verify");
+    for(const auto op:{"ping","caps","status","verify"}){
+        const auto plain=command({op,"--port","/dev/ttyUSB10"});
+        assert(!plain.binary&&plain.action==op&&plain.port=="/dev/ttyUSB10");
+    }
+    rejects([]{command({});});
+    rejects([]{command({"--port"});});
+    rejects([]{command({"--port","/dev/ttyACM0"});});
+    rejects([]{command({"--port","/dev/ttyACM0","ping","--binary"});});
+    rejects([]{command({"--port","/dev/ttyACM0","verify","--binary","--binary"});});
+    rejects([]{command({"--port","/dev/ttyACM0","ping","status"});});
+    rejects([]{command({"--port","/dev/ttyACM0","--port","/dev/ttyACM1","ping"});});
+    rejects([]{command({"--port","/dev/ttyACM0","verify","--help"});});
+    rejects([]{command({"--list-ports","--binary"});});
+    rejects([]{command({"--list-ports","--list-ports"});});
+    rejects([]{command({"--list-ports","ping"});});
+    rejects([]{command({"--list-ports","--port","/dev/ttyACM0"});});
+    for(const auto invalid:{"COM5","/dev/ttyACM","/dev/ttyACM1000","/dev/ttyACM0/../ttyUSB0",
+        "/dev/ttyS0","/dev/rfcomm0","/dev/pts/0","/dev/serial/by-id/connector","/tmp/ttyUSB0","/dev/null"}){
+        rejects([&]{command({"--port",invalid,"verify"});});
+    }
+}
+struct Temp {
+    std::filesystem::path root;
+    Temp(){
+        char pattern[]="/tmp/cd-usb-description-XXXXXX";
+        const auto* path=mkdtemp(pattern);assert(path);root=path;
+    }
+    ~Temp(){std::error_code ec;std::filesystem::remove_all(root,ec);}
+};
+void attribute(const std::filesystem::path& path,std::string_view text){
+    std::ofstream file(path,std::ios::binary|std::ios::trunc);assert(file);
+    file.write(text.data(),static_cast<std::streamsize>(text.size()));file.close();assert(file);
+}
+void inventory_cases(){
+    namespace fs=std::filesystem;
+    Temp temp;
+    const auto sys=temp.root/"class"/"tty";
+    const auto device=temp.root/"devices"/"usb1"/"1-1";
+    const auto interface=device/"1-1:1.0";
+    fs::create_directories(sys/"ttyACM0");fs::create_directories(interface);
+    fs::create_directory_symlink(interface,sys/"ttyACM0"/"device");
+    auto info=describe_port("/dev/ttyACM0",sys);
+    assert(info.description=="ttyACM0"&&!info.vid&&!info.pid);
+    attribute(device/"idVendor","303a\n");attribute(device/"idProduct","1001\n");
+    attribute(device/"product","CamaroDiag \"Communicator\" \xC3\xA9\n");
+    info=describe_port("/dev/ttyACM0",sys);
+    assert(info.vid=="303A"&&info.pid=="1001");
+    assert(info.description=="CamaroDiag \"Communicator\" \xC3\xA9");
+    const auto json=cd::json::parse(port_json(info));
+    assert(json.at("port").string()=="/dev/ttyACM0"&&json.at("description").string()==info.description);
+    assert(!json.at("authenticated").boolean()&&!json.at("ecu_access").boolean());
+    attribute(device/"product","injected\nline");
+    assert(describe_port("/dev/ttyACM0",sys).description=="ttyACM0");
+    attribute(device/"product",std::string(600,'x'));
+    assert(describe_port("/dev/ttyACM0",sys).description=="ttyACM0");
+    attribute(device/"product",std::string("\xff",1));
+    assert(describe_port("/dev/ttyACM0",sys).description=="ttyACM0");
+    attribute(device/"idProduct","xyz1\n");
+    info=describe_port("/dev/ttyACM0",sys);
+    assert(!info.vid&&!info.pid);
+    const auto absent=describe_port("/dev/ttyUSB1",sys);
+    assert(absent.port=="/dev/ttyUSB1"&&absent.description=="ttyUSB1"&&!absent.vid&&!absent.pid);
+    rejects([&]{describe_port("/dev/null",sys);});
+}
+}
+int main(){wire_cases();parser_cases();sessions();command_cases();inventory_cases();}
