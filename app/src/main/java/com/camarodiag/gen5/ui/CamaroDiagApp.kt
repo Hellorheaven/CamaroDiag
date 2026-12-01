@@ -2281,6 +2281,17 @@ fun CanSnifferScreen(
                             Text(stringResource(R.string.can_console_clear))
                         }
                     }
+                    if (state.isCapturing || state.isDoIpActive) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.can_sniffer_stop))
+                            }
+                            TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } },
+                                modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.can_capture_back_controls))
+                            }
+                        }
+                    }
                     Box {
                         OutlinedButton(
                             onClick = { observedEcuMenuExpanded = true },
@@ -2730,7 +2741,7 @@ fun CanSnifferScreen(
             pendingContextGeneration = pendingEpoch,
             currentContextGeneration = state.consoleContextGeneration,
             monitorAvailable = isAvailable && state.bitrate != 33_333 && RawCanFrameParser.parse(frame)?.let {
-                profile(it.isExtended, state.bitrate) in availableRawCanProfiles
+                profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
             } == true,
             canTransmit = canTransmitAvailable,
             busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
