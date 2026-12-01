@@ -221,5 +221,86 @@ void bundle_cases(){
     w.original_bin.reset();remove(wfile);create_hard_link(wjournal,wfile);
     assert(!inspect_bundle(wjournal,w).at("verified").boolean());
 }
+
+using V=cd::json::Value;
+using Object=V::Object;
+using Array=V::Array;
+V s(std::string_view value){return V{std::string(value)};}
+V b(bool value){return V{value};}
+V n(std::uint64_t value){return V{cd::json::Integer{std::to_string(value)}};}
+V android_export(const V& fresh){
+    const auto& audit=fresh.at("journal_audit");
+    Object projected;
+    for(const auto& [dest,src]:std::initializer_list<std::pair<const char*,const char*>>{
+        {"valid","sequence_valid"},{"records","records"},{"lastStage","last_stage"},{"baselineSectors","baseline_sectors"},
+        {"verifiedSectors","verified_sectors"},{"finalReadbackSectors","final_readback_sectors"},
+        {"completionRecorded","completion_recorded"},{"recoveryDisposition","recovery_disposition"}})
+        projected.emplace(dest,audit.at(src));
+    Array rows;
+    for(const auto& row:fresh.at("sectors").array())
+        rows.push_back(V{Object{{"region",row.at("region")},{"address",row.at("address")},{"length",row.at("length")},
+            {"sha256",row.at("original_sha256")},{"envelopeSha256",row.at("envelope_sha256")}}});
+    return V{Object{{"schema",s("camarodiag-ecu-recovery-inspection-v1")},{"identity",fresh.at("identity")},{"verified",b(true)},
+        {"expectedSectors",fresh.at("expected_sectors")},{"verifiedBytes",fresh.at("verified_bytes")},
+        {"snapshotSha256",fresh.at("snapshot_sha256")},{"snapshotAlgorithm",fresh.at("snapshot_algorithm")},
+        {"journalSha256",fresh.at("journal_sha256")},{"journalAudit",V{std::move(projected)}},
+        {"uncertainAddress",audit.at("uncertain_address")},{"uncertainRegion",audit.at("uncertain_region")},
+        {"journalDisposition",audit.at("recovery_disposition")},{"sourceRevalidatedBeforePublication",b(true)},
+        {"sectors",V{std::move(rows)}},{"physicalVehicleVerified",b(false)},{"restoreAuthorized",b(false)},{"authenticated",b(false)}}};
 }
-int main(){android_cases();windows_cases();fingerprints();bundle_cases();}
+void history_cases(){
+    using namespace std::filesystem;
+    Temp tmp;
+    auto fixture=[&](std::string_view name,std::string_view raw){
+        const auto journal=tmp.root/std::string(name);save(journal,raw);
+        const path blocks=journal.string()+".blocks";create_directory(blocks);
+        save(blocks/"CALIBRATION-1000-8.ecu-block",envelope());return journal;
+    };
+    const auto first=fixture("first.tsv",android({"BASELINE_CHECKED"}));
+    const auto second=fixture("second.tsv",android({"BASELINE_CHECKED","BEFORE_ERASE"}));
+    const auto final=fixture("final.tsv",android({"BASELINE_CHECKED","BEFORE_ERASE","VERIFIED_AFTER_WRITE",
+        "FINAL_READBACK_VERIFIED","TRANSACTION_COMPLETED"}));
+    Options options;options.platform="android";options.android=target;options.expected_vin=target.vin;
+    const std::array<path,3> ordered{first,second,final};
+    std::vector<HistoryDetail> details;
+    auto result=inspect_history(ordered,options,&details);
+    assert(result.at("verified").boolean()&&result.at("ordered_prefix_verified").boolean());safe_report(result);
+    assert(details.size()==3&&result.at("transitions").array().size()==2);
+    assert(result.at("latest_recorded_disposition").string()=="TRANSACTION_COMPLETION_RECORDED");
+    assert(!result.at("current_ecu_state_verified").boolean());
+    const std::array<path,2> reverse{second,first};
+    assert(!inspect_history(reverse,options).at("verified").boolean());
+    const auto duplicate=fixture("duplicate.tsv",android({"BASELINE_CHECKED"}));
+    const std::array<path,2> duplicates{first,duplicate};
+    assert(!inspect_history(duplicates,options).at("verified").boolean());
+    const std::array<path,2> same{first,first};
+    rejects([&]{inspect_history(same,options);});
+    const auto history_report=tmp.root/"history.json";
+    save(history_report,cd::json::serialize(result));
+    assert(verify_history_report(history_report,ordered,options).at("report_matches").boolean());
+    auto altered=result.object();altered["restore_authorized"]=b(true);
+    const auto forged=tmp.root/"forged.json";save(forged,cd::json::serialize(V{altered}));
+    rejects([&]{verify_history_report(forged,ordered,options);});
+    altered=result.object();auto& rows=std::get<Array>(altered.at("transitions").data);
+    std::get<Object>(rows.front().data)["added_records"]=n(99);
+    const auto tampered=tmp.root/"tampered.json";save(tampered,cd::json::serialize(V{altered}));
+    rejects([&]{verify_history_report(tampered,ordered,options);});
+    const auto imported=tmp.root/"android-export.json";
+    auto export_value=android_export(inspect_bundle(second,options));
+    save(imported,cd::json::serialize(export_value));
+    const auto checked=verify_recovery_report(imported,second,{},target.vin);
+    assert(checked.at("report_matches").boolean());safe_report(checked);
+    assert(checked.at("expected_vin_independently_supplied").boolean());
+    rejects([&]{verify_recovery_report(imported,first);});
+    auto bad_export=export_value.object();bad_export["restoreAuthorized"]=b(true);
+    const auto bad=tmp.root/"invalid-export.json";save(bad,cd::json::serialize(V{bad_export}));
+    rejects([&]{verify_recovery_report(bad,second);});
+    bad_export=export_value.object();bad_export["verifiedBytes"]=n(7);
+    const auto mismatch=tmp.root/"wrong-bytes.json";save(mismatch,cd::json::serialize(V{bad_export}));
+    rejects([&]{verify_recovery_report(mismatch,second);});
+    save(path(second.string()+".blocks")/"extra","unexpected");
+    assert(!inspect_history(ordered,options).at("verified").boolean());
+    rejects([&]{verify_history_report(history_report,ordered,options);});
+}
+}
+int main(){android_cases();windows_cases();fingerprints();bundle_cases();history_cases();}
