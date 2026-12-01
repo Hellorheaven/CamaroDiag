@@ -24,10 +24,14 @@ std::string upper_digest(std::string_view input){
     for(auto& c:s)if(c>='a'&&c<='f')c=static_cast<char>(c-'a'+'A');
     return s;
 }
-Snapshot read(const fs::path& path,std::size_t limit){
+Snapshot read(const fs::path& path,std::size_t limit,const Current& current){
+    require_current(current);
     Snapshot result;
-    if(!evidenceio::read_snapshot(path.c_str(),limit,result))
+    if(!evidenceio::read_snapshot(path.c_str(),limit,result,false,current)){
+        require_current(current);
         throw std::invalid_argument("Expected regular nonempty bounded file: "+path.filename().string());
+    }
+    require_current(current);
     return result;
 }
 std::string_view text(const Snapshot& snapshot){
@@ -39,10 +43,12 @@ DigestSnapshot stamp(const Snapshot& s){
     d.length=s.length;d.device=s.device;d.inode=s.inode;d.modified=s.modified;d.changed=s.changed;
     std::copy_n(s.digest,65,d.digest);return d;
 }
-void unchanged(const fs::path& path,const DigestSnapshot& expected,std::uint64_t maximum){
+void unchanged(const fs::path& path,const DigestSnapshot& expected,std::uint64_t maximum,const Current& current){
+    require_current(current);
     DigestSnapshot now{};
-    require(evidenceio::digest_snapshot(path.c_str(),maximum,now)&&
-        evidenceio::same_digest_snapshot(expected,now),"Recovery source changed after inspection");
+    const auto read_ok=evidenceio::digest_snapshot(path.c_str(),maximum,now,current);
+    require_current(current);
+    require(read_ok&&evidenceio::same_digest_snapshot(expected,now),"Recovery source changed after inspection");
 }
 struct Directory {
     dev_t device{};ino_t inode{};mode_t mode{};
@@ -59,9 +65,11 @@ Directory directory_stamp(const fs::path& path){
     require(lstat(path.c_str(),&s)==0&&S_ISDIR(s.st_mode),"Missing or linked original-sector directory");
     return {s.st_dev,s.st_ino,s.st_mode,s.st_mtim,s.st_ctim,{}};
 }
-Directory inventory(const fs::path& path,std::size_t count){
+Directory inventory(const fs::path& path,std::size_t count,const Current& current){
+    require_current(current);
     auto first=directory_stamp(path);
     for(const auto& entry:fs::directory_iterator(path)){
+        require_current(current);
         require(first.names.size()<count&&first.names.size()<max_sectors&&
             entry.symlink_status().type()==fs::file_type::regular,"Unexpected or linked original-sector entry");
         const auto name=entry.path().filename().string();
@@ -71,6 +79,7 @@ Directory inventory(const fs::path& path,std::size_t count){
     std::sort(first.names.begin(),first.names.end());
     require(first.names.size()==count&&std::adjacent_find(first.names.begin(),first.names.end())==first.names.end(),
         "Sector inventory incomplete");
+    require_current(current);
     auto after=directory_stamp(path);after.names=first.names;
     require(same_directory(first,after),"Sector inventory changed");
     return first;
@@ -114,8 +123,15 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
         {"expected_snapshot_sha256",options.expected_snapshot?str(*options.expected_snapshot):V{}},{"snapshot_matches",V{}},
         {"original_bin",V{}},{"problem",V{}},{"physical_vehicle_verified",flag(false)},
         {"physical_restore_qualified",flag(false)},{"restore_authorized",flag(false)},{"authenticated",flag(false)}};
+    bool cancelled=false;
+    const Current current=[&](){
+        if(cancelled)return false;
+        try{cancelled=options.current&&!options.current();}
+        catch(...){cancelled=true;}
+        return !cancelled;
+    };
     try{
-        const auto raw=read(journal,max_journal);
+        const auto raw=read(journal,max_journal,current);
         report["journal_sha256"]=str(raw.digest);
         Journal inspected;
         const fs::path metadata_path=journal.string()+".meta.json",directory=journal.string()+".blocks";
@@ -134,10 +150,10 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
         }else{
             inspected=windows_journal(text(raw));
             report["journal_audit"]=inspected.audit;
-            metadata.emplace(read(metadata_path,16384));unique(*metadata);
+            metadata.emplace(read(metadata_path,16384,current));unique(*metadata);
             report["identity"]=windows_identity(*metadata,options);
             if(options.original_bin){
-                image.emplace(read(*options.original_bin,e39_image_bytes));unique(*image);
+                image.emplace(read(*options.original_bin,e39_image_bytes,current));unique(*image);
                 report["original_bin"]=V{Object{{"name",str(options.original_bin->filename().string())},
                     {"sha256",str(image->digest)},{"verified",flag(false)},{"verified_sectors",num(0)},{"verified_bytes",num(0)}}};
                 require(image->length==e39_image_bytes&&report["identity"].at("original_image_sha256").string()==image->digest,
@@ -147,7 +163,7 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
         const auto count=inspected.originals.size();
         report["expected_sectors"]=num(count);
         require(count>0&&count<=max_sectors,"No original-sector evidence");
-        const auto names=inventory(directory,count);
+        const auto names=inventory(directory,count,current);
         const auto limit=android?max_android_block+65536:max_windows_block+1024;
         std::map<std::string,DigestSnapshot> stamps;
         std::map<std::string,std::string> envelopes;
@@ -155,7 +171,7 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
         std::uint64_t total=0,verified_bytes=0;
         auto& sectors=std::get<Array>(report["sectors"].data);
         for(const auto& name:names.names){
-            const auto data=read(directory/name,limit);unique(data);
+            const auto data=read(directory/name,limit,current);unique(data);
             require(data.length<=max_total-total,"Recovery bundle exceeds inspection bound");
             total+=data.length;
             const auto envelope=android?android_envelope(name,bytes(data),*options.android,inspected.originals):
@@ -181,6 +197,7 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
         require(ranges.size()==count,"Not every original-sector baseline was matched");
         std::string region;std::uint64_t end=0;
         for(const auto& [key,length]:ranges){
+            require_current(current);
             if(key.region!=region){region=key.region;end=0;}
             require(key.address>=end,"Overlapping original-sector ranges");end=key.address+length;
         }
@@ -188,20 +205,21 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
             const auto& left=a.at("region").string();const auto& right=b.at("region").string();
             return left==right?a.at("address").unsigned_integer()<b.at("address").unsigned_integer():left<right;
         });
-        for(const auto& [name,s]:stamps)unchanged(directory/name,s,limit);
-        require(same_directory(names,inventory(directory,count)),"Sector inventory changed after inspection");
-        unchanged(journal,stamp(raw),max_journal);
-        if(metadata)unchanged(metadata_path,stamp(*metadata),16384);
-        if(image)unchanged(*options.original_bin,stamp(*image),e39_image_bytes);
+        for(const auto& [name,s]:stamps)unchanged(directory/name,s,limit,current);
+        require(same_directory(names,inventory(directory,count,current)),"Sector inventory changed after inspection");
+        unchanged(journal,stamp(raw),max_journal,current);
+        if(metadata)unchanged(metadata_path,stamp(*metadata),16384,current);
+        if(image)unchanged(*options.original_bin,stamp(*image),e39_image_bytes,current);
         const auto digest=snapshot_digest(raw.digest,envelopes);
         report["snapshot_sha256"]=str(digest);
         if(options.expected_snapshot){
             const bool match=digest==*options.expected_snapshot;
             report["snapshot_matches"]=flag(match);require(match,"Snapshot fingerprint differs from expected report");
         }
+        require_current(current);
         report["verified"]=flag(true);
         if(image)std::get<Object>(report["original_bin"].data)["verified"]=flag(true);
-    }catch(const std::exception& e){report["problem"]=str(e.what());}
+    }catch(const std::exception& e){report["problem"]=str(cancelled?"CANCELLED":e.what());}
     return V{std::move(report)};
 }
 void validate_output(const fs::path& output,std::span<const fs::path> journals,std::span<const fs::path> additional){
