@@ -39,8 +39,12 @@ bool unchanged(const struct stat& a,const struct stat& b)noexcept{
         a.st_uid==b.st_uid&&a.st_gid==b.st_gid&&a.st_nlink==b.st_nlink&&
         time_equal(a.st_mtim,b.st_mtim)&&time_equal(a.st_ctim,b.st_ctim);
 }
-bool read_exact(int fd,std::span<unsigned char> bytes)noexcept{
+bool active(const Current& current)noexcept{
+    try{return !current||current();}catch(...){return false;}
+}
+bool read_exact(int fd,std::span<unsigned char> bytes,const Current& current)noexcept{
     while(!bytes.empty()){
+        if(!active(current))return false;
         const auto n=read(fd,bytes.data(),std::min(bytes.size(),std::size_t(1u<<20)));
         if(n<0&&errno==EINTR)continue;
         if(n<=0)return false;
@@ -48,8 +52,8 @@ bool read_exact(int fd,std::span<unsigned char> bytes)noexcept{
     }
     unsigned char extra{};
     ssize_t n;
-    do{n=read(fd,&extra,1);}while(n<0&&errno==EINTR);
-    return n==0;
+    do{if(!active(current))return false;n=read(fd,&extra,1);}while(n<0&&errno==EINTR);
+    return n==0&&active(current);
 }
 bool write_exact(int fd,std::span<const unsigned char> bytes)noexcept{
     while(!bytes.empty()){
@@ -90,8 +94,11 @@ bool sha256(std::span<const unsigned char> bytes,char (&digest)[65])noexcept{
     return true;
 }
 bool digest_snapshot(const char* path,std::uint64_t maximum,DigestSnapshot& out)noexcept{
+    return digest_snapshot(path,maximum,out,Current{});
+}
+bool digest_snapshot(const char* path,std::uint64_t maximum,DigestSnapshot& out,const Current& current)noexcept{
     out=DigestSnapshot{};
-    if(!path||!*path||!maximum)return false;
+    if(!path||!*path||!maximum||!active(current))return false;
     try{
         Descriptor fd(open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
         struct stat initial{},after{},named{};
@@ -103,13 +110,14 @@ bool digest_snapshot(const char* path,std::uint64_t maximum,DigestSnapshot& out)
         std::array<unsigned char,65536> buffer{};
         std::uint64_t remaining=static_cast<std::uint64_t>(initial.st_size);
         while(remaining){
+            if(!active(current))return false;
             const auto count=read(fd.get(),buffer.data(),static_cast<std::size_t>(std::min<std::uint64_t>(remaining,buffer.size())));
             if(count<0&&errno==EINTR)continue;
             if(count<=0||EVP_DigestUpdate(ctx.get(),buffer.data(),static_cast<std::size_t>(count))!=1)return false;
             remaining-=static_cast<std::uint64_t>(count);
         }
         unsigned char extra{};ssize_t trailing;
-        do{trailing=read(fd.get(),&extra,1);}while(trailing<0&&errno==EINTR);
+        do{if(!active(current))return false;trailing=read(fd.get(),&extra,1);}while(trailing<0&&errno==EINTR);
         std::array<unsigned char,EVP_MAX_MD_SIZE> result{};unsigned produced=0;
         if(trailing!=0||EVP_DigestFinal_ex(ctx.get(),result.data(),&produced)!=1||produced!=32||
             fstat(fd.get(),&after)||lstat(path,&named)||!unchanged(initial,after)||!unchanged(after,named)||
@@ -122,6 +130,7 @@ bool digest_snapshot(const char* path,std::uint64_t maximum,DigestSnapshot& out)
         for(std::size_t i=0;i<32;++i){
             candidate.digest[2*i]=alphabet[result[i]>>4];candidate.digest[2*i+1]=alphabet[result[i]&15];
         }
+        if(!active(current))return false;
         out=candidate;return true;
     }catch(...){return false;}
 }
@@ -131,8 +140,11 @@ bool same_digest_snapshot(const DigestSnapshot& a,const DigestSnapshot& b)noexce
         std::memcmp(a.digest,b.digest,sizeof(a.digest))==0;
 }
 bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out,bool allow_empty)noexcept{
+    return read_snapshot(path,maximum,out,allow_empty,Current{});
+}
+bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out,bool allow_empty,const Current& current)noexcept{
     out=Snapshot{};
-    if(!path||!*path||!maximum)return false;
+    if(!path||!*path||!maximum||!active(current))return false;
     try{
         Descriptor fd(open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
         struct stat initial{},after{},named{};
@@ -142,11 +154,12 @@ bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out,bool allow
         candidate.length=static_cast<std::size_t>(initial.st_size);
         candidate.bytes=std::make_unique<unsigned char[]>(candidate.length?candidate.length:1);
         const std::span<unsigned char> bytes{candidate.bytes.get(),candidate.length};
-        if(!read_exact(fd.get(),bytes)||!sha256(bytes,candidate.digest)||
+        if(!read_exact(fd.get(),bytes,current)||!sha256(bytes,candidate.digest)||!active(current)||
             fstat(fd.get(),&after)||lstat(path,&named)||!unchanged(initial,after)||
             !unchanged(after,named)||!fd.finish())return false;
         candidate.device=after.st_dev;candidate.inode=after.st_ino;
         candidate.modified=after.st_mtim;candidate.changed=after.st_ctim;
+        if(!active(current))return false;
         out=std::move(candidate);return true;
     }catch(...){return false;}
 }
