@@ -13,6 +13,7 @@ typedef struct {
     size_t raw_bytes_received;
     bool operator_cancelled;
     uint64_t host_elapsed_ms;
+    char capture_sha256[65]; // Digest of bytes actually retained by the transport.
 } cf1_usb_capture_result;
 
 /* Physical USB CDC port must be explicitly selected, local operator approval
