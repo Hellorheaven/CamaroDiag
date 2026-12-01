@@ -420,6 +420,64 @@ void capture_region(){
         assert(f.memory_reads==2&&session.closed());
     }
 }
+void sequence_confirmation(){
+    auto r=route();
+    const auto commands=parse_commands("22 F4 0D;22 F4 0C");
+    auto approve=[&](const Route& target,bool french,std::vector<std::string> answers,std::vector<std::string>& shown){
+        std::size_t next=0;
+        return confirm_sequence(target,commands,[&](){
+            assert(next<answers.size());return answers[next++];
+        },[&](std::string_view line){shown.emplace_back(line);},french);
+    };
+    {
+        std::vector<std::string> shown;
+        auto refused=approve(r,false,{"NO"},shown);
+        assert(!refused&&shown.size()==4);
+        assert(shown[0].find("1235")!=std::string::npos&&shown[1]=="1: 22F40D"&&shown[2]=="2: 22F40C");
+        shown.clear();
+        assert(!approve(r,false,{"OK","OUI"},shown)&&shown.size()==5);
+        shown.clear();
+        assert(approve(r,true,{" ok "," oui "},shown).has_value());
+    }
+    {
+        std::vector<std::string> shown;
+        auto approved=approve(r,false,{"OK","YES"},shown);assert(approved);
+        StreamFixture f;Session session(r,std::make_unique<FakeStream>(f));
+        unsigned replies=0;
+        const auto result=session.execute_sequence(std::move(*approved),[&](unsigned index,View data){
+            assert(index==++replies&&data.size()==4&&data[0]==0x62);
+        });
+        assert(result.size()==2&&replies==2&&f.vin_reads==1);
+        assert(result[0]==Bytes({0x62,0xf4,0x0d,42})&&result[1]==Bytes({0x62,0xf4,0x0c,42}));
+        session.finish();
+    }
+    {
+        std::vector<std::string> shown;
+        auto different=r;different.ecu=0x1236;
+        auto approved=approve(different,false,{"OK","YES"},shown);assert(approved);
+        StreamFixture f;Session session(r,std::make_unique<FakeStream>(f));
+        const auto count=f.sent.size();
+        rejects([&]{session.execute_sequence(std::move(*approved));});
+        assert(f.sent.size()==count&&f.vin_reads==0);
+    }
+    {
+        std::vector<std::string> shown;
+        auto approved=approve(r,false,{"OK","YES"},shown);assert(approved);
+        StreamFixture f;Session session(r,std::make_unique<FakeStream>(f));
+        unsigned count=0;
+        rejects([&]{session.execute_sequence(std::move(*approved),[&](unsigned,View){++count;throw Error("sink failure");});});
+        assert(count==1&&session.closed());
+        // Activation + AliveCheck + VIN verification + first approved request.
+        assert(f.sent.size()==4);
+    }
+    {
+        bool active=true;auto cancelled=r;cancelled.current=[&]{return active;};
+        unsigned prompts=0;
+        rejects([&]{confirm_sequence(cancelled,commands,[&](){active=false;return std::string("OK");},
+            [&](std::string_view){++prompts;},false);});
+        assert(prompts==4);
+    }
+}
 void dtc_and_monitor(){
     {
         StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
@@ -587,4 +645,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();}
