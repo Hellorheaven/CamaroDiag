@@ -360,6 +360,21 @@ class CanConsoleRecordParserTest {
         assertEquals(0, first.discardedLines + second.discardedLines + third.discardedLines)
     }
 
+    @Test fun acceptedAtspDoesNotProvePhysicalElmCanProtocolSelection() {
+        for (requested in 6..9) {
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$requested"))
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "A$requested"))
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "ATDPN\\rA$requested\\r>"))
+            for (wrong in 6..9) if (wrong != requested)
+                assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$wrong"))
+        }
+        for (invalid in listOf("OK", "?", "", "NO DATA", "6\\r7", "ATDPN\\rOK")) {
+            assertFalse(invalid, CanMonitorProtocolPolicy.verifiedElmProtocol(6, invalid))
+        }
+        assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(61, "6"))
+        assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(1, "1"))
+    }
+
     @Test fun monitorCommandSequencesConfigureAndRestoreOnlySelectedBusFormat() {
         assertEquals(
             listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0"),
