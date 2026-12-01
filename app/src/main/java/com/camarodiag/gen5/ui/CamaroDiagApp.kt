@@ -2826,6 +2826,9 @@ fun CanSnifferScreen(
                                 writeConsentStep, confirmedYes = true,
                                 sameConnection = canConfirm
                             )?.let { approval ->
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
+                                captureScope.launch { captureListState.scrollToItem(2) }
                                 onConfirmRawFrame(frame, pendingEpoch, approval)
                             }
                             pendingRawFrameInput = null
