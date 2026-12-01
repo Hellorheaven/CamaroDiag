@@ -124,8 +124,7 @@ class BluetoothObdManager(context: Context) {
         val adapter = activeAdapterCapabilities ?: return emptySet()
         if (!isObdCommandChannelAvailable || !adapter.supportsCanHeaders ||
             isDemoMode || isSimulationActive) return emptySet()
-        return availableRawCanProfiles() +
-            setOf(standardElmProfile.protocol).intersect(setOf(6, 7, 8, 9))
+        return standardElmProfile.passiveMonitorProfiles(availableRawCanProfiles())
     }
 
     /** A candidate is a configured software path, not proof of ECU response. */
