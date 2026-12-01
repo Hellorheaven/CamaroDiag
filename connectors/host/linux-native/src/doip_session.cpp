@@ -31,7 +31,7 @@ void Route::validate()const{
 void Session::check(Deadline end)const{
     require(stream_!=nullptr,"Session closed; reconnect explicitly");
     require(!route_.current||route_.current(),"CANCELLED");
-    require(Clock::now()<end,"DoIP deadline expired");
+    if(Clock::now()>=end)throw DeadlineError("DoIP deadline expired");
 }
 void Session::close_failure()noexcept{
     if(!stream_)return;
