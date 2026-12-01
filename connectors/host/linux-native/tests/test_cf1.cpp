@@ -278,6 +278,63 @@ static void historical_checks(){
 }
 
 // Reuse the canonical synthetic capture for the shipped CLI regression.
+static void historical_live_checks(){
+    using namespace cd::cfhistory;
+    make_capture();
+    const auto prefix=position;
+    uint8_t terminal[20]{};
+    terminal[1]=1;terminal[2]=7;terminal[12]=2;
+    put32(terminal+4,6);put32(terminal+8,100);
+    append(3,terminal,sizeof(terminal));
+    const auto full=std::span<const uint8_t>(data,position);
+    cf1_plan approved{};
+    approved.tx=0x7e0;approved.rx=0x7e8;approved.budget_ms=60000;
+    memcpy(approved.vin,vin,sizeof(vin));approved.frame_count=1;approved.frames[0]=0;
+    approved.pid_count=1;approved.pids[0]=12;
+    const std::string capture_digest(64,'a'),report_digest(64,'b');
+    const LiveMetadata host{true,true,true,false,120,capture_digest,"original.cf",""};
+    const auto good=live_report(full,approved,host);
+    assert(good.at("capture_integrity_verified").boolean());
+    assert(good.at("source").string()=="LIVE_USB_CU2");
+    assert(good.at("device_credential_authenticated").boolean()&&good.at("client_proof_sent").boolean());
+    assert(good.at("raw_capture_name").string()=="original.cf");
+    assert(good.at("host_elapsed_ms").unsigned_integer()==120);
+    assert(good.at("capture_sha256").string()==capture_digest);
+    assert(good.at("result").at("all_frames_stable").boolean());
+    for(const auto key:{"hardware_provenance_verified","evidence_authenticated","physical_vehicle_verified","permits_programming"})
+        assert(!good.at(key).boolean());
+    const auto verified=verify(full,good,capture_digest,report_digest,std::string(vin));
+    assert(verified.verified&&verified.completed&&!verified.proof.at("credential_independently_verified").boolean());
+    for(unsigned variant=0;variant<9;++variant){
+        auto metadata=host;
+        auto selected=approved;
+        auto bytes=full;
+        switch(variant){
+            case 0:metadata.transport_completed=false;metadata.error="Local close failed";break;
+            case 1:metadata.cancelled=true;break;
+            case 2:metadata.client_proof_sent=false;metadata.device_credential_authenticated=false;break;
+            case 3:metadata.capture_digest.clear();break;
+            case 4:selected.budget_ms+=1000;break;
+            case 5:bytes=full.first(prefix);break;
+            case 6:bytes=full.first(0);break;
+            case 7:metadata.error="Local serial error";break;
+            case 8:selected.pids[0]=13;break;
+        }
+        const auto report=live_report(bytes,selected,metadata);
+        assert(!report.at("capture_integrity_verified").boolean());
+        assert(!report.at("error").null());
+        assert(!report.at("physical_vehicle_verified").boolean()&&!report.at("evidence_authenticated").boolean());
+        if(variant==4||variant==8)assert(report.at("result").null()&&report.at("summary").null());
+        if(variant==0||variant==1||variant==2||variant==7){
+            const auto checked=verify(bytes,report,capture_digest,report_digest,std::string(vin));
+            assert(!checked.verified&&!checked.completed);
+        }
+    }
+    auto invalid=host;invalid.device_credential_authenticated=false;
+    bool rejected=false;
+    try{(void)live_report(full,approved,invalid);}catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+}
 static void historical_prefix_checks(){
     using cd::json::Value;
     const std::string capture_digest(64,'a'),report_digest(64,'b');
@@ -499,6 +556,7 @@ int main(int argc,char** argv) {
     historical_checks();
     historical_socket_checks();
     historical_prefix_checks();
+    historical_live_checks();
     checks();
     puts("CF/1 native C++ fixture assertions passed (offline simulation only)");
     return 0;
