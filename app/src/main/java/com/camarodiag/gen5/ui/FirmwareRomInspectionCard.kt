@@ -367,7 +367,8 @@ internal fun FirmwareUsbUpdateCard(
                     modifier=Modifier.fillMaxWidth()){
                     Text(stringResource(R.string.firmware_rom_title))
                 }
-                if(showRomInspection)romInspection()
+                // Never offer a second USB owner session while update or release lookup is active.
+                if(showRomInspection && !running && !checking)romInspection()
             }
         }
     }
