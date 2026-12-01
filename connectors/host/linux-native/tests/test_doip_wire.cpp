@@ -202,12 +202,14 @@ struct StreamFixture {
     bool closed{},bad_ack{},bad_route{},wrong_vin{},pending_nrc{},negative{},stale{},changed_protocol{};
     unsigned vin_reads{},protocol_reads{},dtc_reads{};
     Bytes dtc_reply{0x59,2,0xff,0x12,0x34,0x56,9};
+    std::uint16_t ecu{0x1235};
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
     void append(Bytes raw){fixture_.queue.insert(fixture_.queue.end(),raw.begin(),raw.end());}
     void diag(View payload){
-        Bytes body{0x12,0x35,0x0e,0x00};body.insert(body.end(),payload.begin(),payload.end());
+        Bytes body{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0x00};
+        body.insert(body.end(),payload.begin(),payload.end());
         append(encode(2,0x8001,body));
     }
 public:
@@ -225,7 +227,7 @@ public:
         assert(packet.header.kind==0x8001&&packet.body.size()>=6);
         const auto request=packet.body.subspan(4);
         assert(request[0]==0x22||request[0]==0x24||request[0]==0x19);
-        Bytes ack{0x12,0x35,0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
+        Bytes ack{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
         ack.insert(ack.end(),request.begin(),request.end());
         append(encode(2,0x8002,ack));
         if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
@@ -300,6 +302,71 @@ void dtc_codecs(){
     rejects([]{DtcRead bad;bad.sub=6;bad.record=0;bad.dtc=1;(void)bad.request();});
     assert(dtc_action("obd-wwh-permanent")->obd);
     assert(!dtc_action("clear"));
+}
+void inventory(){
+    const auto request=discovery_request(std::string(vin));
+    const auto response=identity();
+    const std::array<std::uint16_t,2> targets{0x1235,0x1236};
+    auto base=route();
+    {
+        Server server;Discovery discovery;discovery.host=base.gateway.host;discovery.vin=std::string(vin);
+        discovery.port=server.port();discovery.timeout_ms=1000;
+        std::jthread peer([&]{for(unsigned i=0;i<5;++i)server.respond(request,response);});
+        StreamFixture denied,good;denied.ecu=targets[0];denied.bad_route=true;good.ecu=targets[1];
+        unsigned count=0,progress=0;
+        const StreamFactory factory=[&](const Route& target,std::uint16_t port)->std::unique_ptr<Stream>{
+            assert(port==13400&&target.ecu==targets[count]&&target.activation_deadline);
+            return std::make_unique<FakeStream>(count++==0?denied:good);
+        };
+        std::vector<std::uint16_t> traced;
+        auto result=inventory_ecus(base,targets,discovery,factory,false,
+            [&](auto target,auto,auto,auto,View){traced.push_back(target);},
+            [&](const auto& rows,std::size_t total){
+                assert(total==2&&rows.size()==++progress);
+                assert(denied.closed);
+                if(progress==2)assert(good.closed);
+            });
+        assert(result.at("complete").boolean()&&result.at("verified_count").unsigned_integer()==1);
+        assert(result.at("targets").array()[0].at("reason").string()=="routing_denied");
+        assert(result.at("targets").array()[1].at("ecu").string()=="1236");
+        assert(count==2&&progress==2&&!traced.empty());
+        peer.join();
+    }
+    {
+        // TLS failure must be fatal, not an ordinary unverified row followed
+        // by another target or an insecure TCP attempt.
+        Server server;Discovery d;d.host=base.gateway.host;d.vin=std::string(vin);d.port=server.port();d.timeout_ms=1000;
+        std::jthread peer([&]{server.respond(request,response);});
+        auto secure=base;secure.tls=true;
+        unsigned calls=0;
+        const StreamFactory bad=[&](const Route& r,std::uint16_t port)->std::unique_ptr<Stream>{
+            assert(r.tls&&port==3496);++calls;throw TlsError("fixture certificate rejected");
+        };
+        bool tls_failure=false;
+        try{inventory_ecus(secure,targets,d,bad,false);}catch(const TlsError&){tls_failure=true;}
+        assert(tls_failure&&calls==1);
+        peer.join();
+    }
+    {
+        Server server;Discovery d;d.host=base.gateway.host;d.vin=std::string(vin);d.port=server.port();d.timeout_ms=1000;
+        auto changed=response;changed[27]^=1;
+        std::jthread peer([&]{server.respond(request,response);server.respond(request,changed);});
+        StreamFixture f;
+        const StreamFactory factory=[&](const Route&,std::uint16_t){return std::make_unique<FakeStream>(f);};
+        unsigned progress=0;
+        rejects([&]{inventory_ecus(base,targets,d,factory,false,{},[&](const auto&,auto){++progress;});});
+        assert(f.closed&&progress==0);peer.join();
+    }
+    {
+        Discovery d;d.host=base.gateway.host;d.vin=std::string(vin);
+        unsigned calls=0;
+        const StreamFactory factory=[&](const Route&,std::uint16_t)->std::unique_ptr<Stream>{++calls;throw Error("unexpected");};
+        const std::array<std::uint16_t,2> duplicate{0x1235,0x1235};
+        rejects([&]{inventory_ecus(base,duplicate,d,factory,false);});
+        const std::array<std::uint16_t,1> tester{base.tester};
+        rejects([&]{inventory_ecus(base,tester,d,factory,false);});
+        assert(calls==0);
+    }
 }
 void dtc_and_monitor(){
     {
@@ -468,4 +535,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();}
