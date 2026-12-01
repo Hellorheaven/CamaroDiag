@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,6 +36,8 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("consoleScrollState.scrollTo(consoleScrollState.maxValue)"))
         assertTrue(source.contains("state.isCapturing && state.rawText.isNotBlank()"))
         assertTrue(source.contains("state.rawText.takeLast(1200)"))
+        assertTrue(source.contains("profile(it.isExtended, state.bitrate) in transmitRawCanProfiles"))
+        assertFalse(source.contains("profile(it.isExtended, state.bitrate) in availableRawCanProfiles"))
     }
 
     @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
