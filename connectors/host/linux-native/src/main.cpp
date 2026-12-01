@@ -1186,6 +1186,64 @@ static int capture_cu1(int argc,char** argv) {
         return evidence.integrity_verified&&evidence.end==1&&evidence.vin==options.vin?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int historical_cf1_inspection_cli(int argc,char** argv,bool prefix,bool verify){
+    const char* capture=nullptr,*output=nullptr,*saved=nullptr,*vin=nullptr;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))
+            return error("Missing native freeze inspection option");
+        const char* value=argv[i++];const char** slot=nullptr;
+        if(key=="--capture")slot=&capture;
+        else if(key=="--output")slot=&output;
+        else if(key=="--report"&&verify)slot=&saved;
+        else if(key=="--vin"&&prefix)slot=&vin;
+        if(!slot||*slot)return error("Unknown or duplicate native freeze inspection option");
+        *slot=value;
+    }
+    if(!capture||!output||(prefix&&(!vin||!cf1_valid_vin(vin)))||(verify&&!saved))
+        return error("Explicit capture, output and independent VIN for prefix inspection required");
+    try{
+        constexpr std::size_t limit=64u*1024u*1024u;
+        input raw{},again{},candidate{},candidate_again{};
+        if(!load_regular(capture,CF1_MAX_BYTES,&raw))return error("Bounded original CF/1 required");
+        const std::span<const uint8_t> bytes(raw.bytes.get(),raw.length);
+        using V=cd::json::Value;
+        V document;
+        if(verify){
+            if(!load_regular(saved,limit,&candidate)||!separate(&raw,&candidate))
+                return error("Distinct original CF/1 and saved prefix report required");
+            const auto parsed=cd::json::parse_report({reinterpret_cast<const char*>(candidate.bytes.get()),candidate.length},limit);
+            document=cd::cfhistory::verify_prefix(bytes,parsed,vin,raw.digest,candidate.digest);
+        }else if(prefix)document=cd::cfhistory::decode_prefix(bytes,vin,raw.digest);
+        else{
+            auto fields=cd::cfhistory::decode(bytes).object();
+            fields.emplace("capture_sha256",V{std::string(raw.digest)});
+            document=V{std::move(fields)};
+        }
+        const auto report=cd::json::serialize(document,limit-1)+"\n";
+        if(!load_regular(capture,CF1_MAX_BYTES,&again)||!same_input(&raw,&again)||
+            (verify&&(!load_regular(saved,limit,&candidate_again)||!same_input(&candidate,&candidate_again))))
+            return error("Native freeze inspection inputs changed");
+        if(!atomic_create(output,report.data(),report.size()))return error("Native freeze inspection destination unavailable");
+        // Preserve the Python offline command's concise stdout result.
+        V::Object summary;
+        if(prefix){
+            for(const auto key:{"prefix_integrity_verified","complete_records","complete_observations",
+                "interruption","capture_integrity_verified","execution_completed"})
+                summary.emplace(key,document.at(key));
+        }else{
+            for(const auto key:{"capture_integrity_verified","observations_received","error"})
+                summary.emplace(key,document.at(key));
+        }
+        const auto payload=cd::json::serialize(V{std::move(summary)})+"\n";
+        if(fwrite(payload.data(),1,payload.size(),stdout)!=payload.size()||fflush(stdout)!=0)
+            return error("Native freeze report persisted but summary stdout failed");
+        if(prefix)return 0;
+        const auto& terminal=document.at("summary");
+        return document.at("capture_integrity_verified").boolean()&&!terminal.null()&&
+            terminal.at("all_frames_stable").boolean()?0:2;
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int verify_historical_cf1_cli(int argc,char** argv){
     const char* capture=nullptr;const char* report=nullptr;const char* output=nullptr;
     std::optional<std::string> vin;
@@ -3849,6 +3907,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-legacy-live-comparison --recording A.llr --recording B.lj --protocol 2 --source 10 --vin VIN --comparison COMPARISON.json --output PROOF.json\n"
         "    Compare 2 to 16 original numeric legacy recordings; no time alignment or diagnostic verdict.\n"
         "  camarodiag-native compare-live --report A.json --report B.json [--vin VIN] --output PROOF.json\n"
+        "  camarodiag-native inspect-native-freeze --capture CAPTURE.cf --output REPORT.json\n"
+        "  camarodiag-native inspect-native-freeze-prefix --capture CAPTURE.cf --vin VIN --output PREFIX.json\n"
+        "  camarodiag-native verify-native-freeze-prefix --capture CAPTURE.cf --report PREFIX.json --vin VIN --output PROOF.json\n"
         "  camarodiag-native verify-native-freeze --capture CAPTURE.cf --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native export-j1979-capture --input CAPTURE.cj --vehicle VEHICLE --ecu ECU --connector CONNECTOR [--vin VIN] --output REPORT.json\n"
         "    --j1979-capture is an equivalent alias; offline, no adapter or interpreter.\n"
@@ -5138,6 +5199,9 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-discover"))return legacy_discovery_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze"))return historical_cf1_inspection_cli(argc,argv,false,false);
+    if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze-prefix"))return historical_cf1_inspection_cli(argc,argv,true,false);
+    if(argc>=2&&!strcmp(argv[1],"verify-native-freeze-prefix"))return historical_cf1_inspection_cli(argc,argv,true,true);
     if(argc>=2&&!strcmp(argv[1],"verify-native-freeze"))return verify_historical_cf1_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"export-j1979-capture")||!strcmp(argv[1],"--j1979-capture")))
         return export_historical_cj1_cli(argc,argv);
