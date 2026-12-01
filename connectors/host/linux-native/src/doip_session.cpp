@@ -1,5 +1,7 @@
 #include "doip_session.hpp"
 #include <algorithm>
+#include <thread>
+#include <ctime>
 #include <utility>
 namespace cd::doip {
 namespace {
@@ -101,8 +103,8 @@ Session::Session(Route route,std::unique_ptr<Stream> stream):route_(std::move(ro
     }catch(...){close_failure();throw;}
 }
 Bytes Session::exchange_owned(View request){
-    require(!request.empty()&&request.size()<=4091&&(request[0]==0x22||request[0]==0x24),
-        "Request outside native read-only DID scope");
+    require(!request.empty()&&request.size()<=4091&&(request[0]==0x22||request[0]==0x24||request[0]==0x19),
+        "Request outside native read-only diagnostic scope");
     const auto end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
     Bytes expected;logical(expected,route_.ecu);logical(expected,route_.tester);
     Bytes outgoing;logical(outgoing,route_.tester);logical(outgoing,route_.ecu);
@@ -193,6 +195,85 @@ V Session::read_dids(std::string_view expected,const Layout& layout,bool obd){
         const auto response=exchange_owned(request);auto rows=decode_did_layout(response,layout);
         require_sample_identity(rows,expected,obd);verify();
         return V{Object{{"vin",str(expected)},{"service_protocol",str(obd?"OBDonUDS":"UDS")},{"dids",std::move(rows)}}};
+    }catch(...){close_failure();throw;}
+}
+
+void Session::identity_owned(std::string_view expected,bool obd){
+    if(obd)require(obd_owned(expected)==1,"Selected ECU did not identify as OBDonUDS");
+    else (void)vin_owned(expected,0xf190);
+}
+V Session::read_dtc(std::string_view expected,const DtcRead& selection){
+    const auto request=selection.request();
+    const auto guard=claim(lock_);
+    try{
+        identity_owned(expected,selection.obd);
+        const auto reply=exchange_owned(request);
+        auto result=selection.decode(reply).object();
+        identity_owned(expected,selection.obd);
+        result.emplace("vin",str(expected));
+        result.emplace("service_protocol",str(selection.obd?"OBDonUDS":"UDS"));
+        return V{std::move(result)};
+    }catch(...){close_failure();throw;}
+}
+void Session::idle_owned(unsigned milliseconds){
+    const auto end=Clock::now()+std::chrono::milliseconds(milliseconds);
+    for(;;){
+        require(stream_&&(!route_.current||route_.current()),"CANCELLED or closed session");
+        if(Clock::now()>=end)return;
+        if(!stream_->pending(Clock::now())){
+            std::this_thread::sleep_until(std::min(end,Clock::now()+std::chrono::milliseconds(20)));
+            continue;
+        }
+        const auto frame_end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
+        try{
+            const auto raw=receive(frame_end);
+            require(alive(decode(raw),frame_end),"Unexpected diagnostic data while idle");
+        }catch(const Refusal&){throw Error("Unsolicited header NACK while idle");}
+    }
+}
+V Session::monitor(std::string_view expected,std::optional<std::uint16_t> did,const Layout& layout,
+    unsigned samples,unsigned interval_ms,bool obd,Sample on_sample){
+    require(samples>=1&&samples<=3600&&interval_ms>=250&&interval_ms<=60000,"Invalid monitoring count or interval");
+    require(did.has_value()==layout.empty(),"Select one DID or multi-DID layout");
+    if(!did)validate_did_layout(layout,true);
+    if(obd){
+        if(did)require(*did>=0xf400&&*did<=0xf8ff,"Expected legislated OBDonUDS DID");
+        else for(const auto& [key,len]:layout){(void)len;require(key>=0xf400&&key<=0xf8ff,"Expected legislated OBDonUDS DID");}
+    }
+    const auto guard=claim(lock_);
+    try{
+        identity_owned(expected,obd);
+        const auto started=Clock::now();
+        V::Array rows;
+        Bytes request{0x22};
+        if(!did)for(const auto& [key,len]:layout){(void)len;logical(request,key);}
+        for(unsigned index=1;index<=samples;++index){
+            Object row{{"index",num(index)}};
+            if(did){
+                const auto data=did_owned(*did);
+                require(data.size()>=1&&data.size()<=4096,"Missing or oversized DID sample");
+                const auto text=hex(data);
+                require_sample_identity(V{V::Array{V{Object{{"did",str(hex_number(*did,4))},{"data",str(text)}}}}},expected,obd);
+                row["data"]=str(text);
+            }else{
+                const auto reply=exchange_owned(request);
+                auto values=decode_did_layout(reply,layout);
+                require_sample_identity(values,expected,obd);row["dids"]=std::move(values);
+            }
+            const auto stamp=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+            std::tm time{};char text[32]{};
+            require(gmtime_r(&stamp,&time)&&std::strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%SZ",&time),"Cannot format sample timestamp");
+            row["utc"]=str(text);
+            row["elapsed_ms"]=num(static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count()));
+            identity_owned(expected,obd);
+            require(!route_.current||route_.current(),"CANCELLED");
+            rows.push_back(V{std::move(row)});
+            if(on_sample)on_sample(rows.back());
+            if(index<samples)idle_owned(interval_ms);
+        }
+        Object result{{"vin",str(expected)},{"service_protocol",str(obd?"OBDonUDS":"UDS")},{"samples",V{std::move(rows)}}};
+        if(did)result.emplace("did",num(*did));
+        return V{std::move(result)};
     }catch(...){close_failure();throw;}
 }
 }
