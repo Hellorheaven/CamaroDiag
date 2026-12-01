@@ -30,6 +30,18 @@ class CanConsoleRecordParserTest {
     }
 
     @Test
+    fun separatedExtendedCanHeadersRemainPhysicalRxNotAdapterMessages() {
+        val records = CanConsoleRecordParser.parse(
+            "18 DA F1 10 3 7F 22 31\r\n" +
+            "18 DA F1 10 08 10 14 49 02 01 31 47 31\r\n" +
+            "18 DA F1 10 3 7F 22"
+        )
+        assertEquals(listOf("RX", "RX", "SYSTEM"), records.map { it.direction })
+        assertEquals("CAN ID=18DAF110 DLC=3 DATA=7F 22 31", records[0].content)
+        assertTrue(records[1].content.startsWith("CAN ID=18DAF110 DLC=8 "))
+    }
+
+    @Test
     fun zeroLengthCanFramesAreReceivedRatherThanSystemMessages() {
         val records = CanConsoleRecordParser.parse(
             "7E8 00\r\n18DAF110 0\r\n7E8 00 FF"
