@@ -90,6 +90,7 @@ class CanConsolePrimaryActionsTest {
         assertTrue(inspection.contains("availableMonitorCanProfiles().sorted()"))
         assertTrue(inspection.contains("appendCanConsoleSystemEvent"))
         assertTrue(inspection.contains("R.string.can_console_connection_no_probe"))
+        assertTrue(inspection.contains("_connectionMessage.value?.takeIf"))
         assertFalse(inspection.contains("sendAtCommand"))
         assertFalse(inspection.contains("captureCanMonitor("))
         assertFalse(inspection.contains("sendRawCanFrame"))
