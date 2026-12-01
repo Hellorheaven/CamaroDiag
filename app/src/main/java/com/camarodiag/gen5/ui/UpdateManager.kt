@@ -236,71 +236,8 @@ fun AboutAppCard() {
     }
 }
 
-/**
- * The ESP32-S3 prototype currently exposes discovery only (PING/CAPS/STATUS).
- * The flash action is intentionally unavailable until a secure, qualified USB
- * update transport, image authenticity check and post-write verification exist.
- * This screen must never masquerade as a working firmware flasher.
- */
-@Composable
-fun FirmwareUpdateCard(
-    usbDevices: List<String>,
-    adapterName: String,
-    firmwareVersion: String?,
-    connectionStatus: String?,
-    isBusy: Boolean,
-    onRefreshDevices: () -> Unit,
-    onInspectDevice: (String) -> Unit
-) {
-    val compatible = usbDevices.filter {
-        com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isConnectorUsbLabel(it) &&
-            !com.camarodiag.gen5.data.obd.CamaroDiagConnectorDiscovery.isLegacyKklUsbLabel(it)
-    }
-    var chosen by remember(compatible) { mutableStateOf(compatible.firstOrNull()) }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.firmware_update_title), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.firmware_update_intro),
-                style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(), enabled = !isBusy, onClick = onRefreshDevices
-            ) {
-                Text(stringResource(R.string.firmware_update_refresh))
-            }
-            if (compatible.isEmpty()) {
-                Text(stringResource(R.string.firmware_update_not_found))
-            } else {
-                // Show only USB connectors returned by live enumeration, never
-                // a guessed device or a cached Bluetooth OBD identifier.
-                compatible.forEach { device ->
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isBusy,
-                        onClick = { chosen = device }
-                    ) {
-                        Text((if (chosen == device) "✓ " else "") + device)
-                    }
-                }
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isBusy && chosen != null,
-                    onClick = { chosen?.let(onInspectDevice) }
-                ) {
-                    Text(stringResource(R.string.firmware_update_inspect))
-                }
-            }
-            if (adapterName.contains("CamaroDiagConnectors", ignoreCase = true) &&
-                !firmwareVersion.isNullOrBlank()
-            ) {
-                Text(stringResource(R.string.firmware_update_detected_version, firmwareVersion))
-            }
-            connectionStatus?.takeIf { it.isNotBlank() }?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall)
-            }
-            // The actual USB update and first-install actions are in FirmwareUsbUpdateCard.
-        }
-    }
-}
+// Firmware maintenance and first install have one operator entry point:
+ // FirmwareUsbUpdateCard in FirmwareRomInspectionCard.kt. Do not duplicate it here.
 
 @Composable
 fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
