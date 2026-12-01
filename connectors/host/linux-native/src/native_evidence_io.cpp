@@ -89,6 +89,47 @@ bool sha256(std::span<const unsigned char> bytes,char (&digest)[65])noexcept{
     }
     return true;
 }
+bool digest_snapshot(const char* path,std::uint64_t maximum,DigestSnapshot& out)noexcept{
+    out=DigestSnapshot{};
+    if(!path||!*path||!maximum)return false;
+    try{
+        Descriptor fd(open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
+        struct stat initial{},after{},named{};
+        if(!fd.valid()||fstat(fd.get(),&initial)||!S_ISREG(initial.st_mode)||initial.st_size<=0||
+            static_cast<std::uint64_t>(initial.st_size)>maximum)return false;
+        using Context=std::unique_ptr<EVP_MD_CTX,decltype(&EVP_MD_CTX_free)>;
+        Context ctx(EVP_MD_CTX_new(),EVP_MD_CTX_free);
+        if(!ctx||EVP_DigestInit_ex(ctx.get(),EVP_sha256(),nullptr)!=1)return false;
+        std::array<unsigned char,65536> buffer{};
+        std::uint64_t remaining=static_cast<std::uint64_t>(initial.st_size);
+        while(remaining){
+            const auto count=read(fd.get(),buffer.data(),static_cast<std::size_t>(std::min<std::uint64_t>(remaining,buffer.size())));
+            if(count<0&&errno==EINTR)continue;
+            if(count<=0||EVP_DigestUpdate(ctx.get(),buffer.data(),static_cast<std::size_t>(count))!=1)return false;
+            remaining-=static_cast<std::uint64_t>(count);
+        }
+        unsigned char extra{};ssize_t trailing;
+        do{trailing=read(fd.get(),&extra,1);}while(trailing<0&&errno==EINTR);
+        std::array<unsigned char,EVP_MAX_MD_SIZE> result{};unsigned produced=0;
+        if(trailing!=0||EVP_DigestFinal_ex(ctx.get(),result.data(),&produced)!=1||produced!=32||
+            fstat(fd.get(),&after)||lstat(path,&named)||!unchanged(initial,after)||!unchanged(after,named)||
+            !fd.finish())return false;
+        DigestSnapshot candidate{};
+        candidate.length=static_cast<std::uint64_t>(after.st_size);
+        candidate.device=after.st_dev;candidate.inode=after.st_ino;
+        candidate.modified=after.st_mtim;candidate.changed=after.st_ctim;
+        constexpr char alphabet[]="0123456789abcdef";
+        for(std::size_t i=0;i<32;++i){
+            candidate.digest[2*i]=alphabet[result[i]>>4];candidate.digest[2*i+1]=alphabet[result[i]&15];
+        }
+        out=candidate;return true;
+    }catch(...){return false;}
+}
+bool same_digest_snapshot(const DigestSnapshot& a,const DigestSnapshot& b)noexcept{
+    return a.length&&a.length==b.length&&a.device==b.device&&a.inode==b.inode&&
+        time_equal(a.modified,b.modified)&&time_equal(a.changed,b.changed)&&
+        std::memcmp(a.digest,b.digest,sizeof(a.digest))==0;
+}
 bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out,bool allow_empty)noexcept{
     out=Snapshot{};
     if(!path||!*path||!maximum)return false;

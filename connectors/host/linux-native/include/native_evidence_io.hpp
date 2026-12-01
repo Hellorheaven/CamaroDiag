@@ -18,6 +18,19 @@ struct Snapshot {
     char digest[65]{};
 };
 bool sha256(std::span<const unsigned char>,char (&digest)[65]) noexcept;
+// Digest-only snapshot for large immutable backup images. Do not allocate an
+// image-sized buffer merely to verify a manifest. Same regular-file identity
+// and no-follow policy as read_snapshot.
+struct DigestSnapshot {
+    std::uint64_t length{};
+    dev_t device{};
+    ino_t inode{};
+    timespec modified{},changed{};
+    char digest[65]{};
+};
+bool digest_snapshot(const char*,std::uint64_t maximum,DigestSnapshot&) noexcept;
+bool same_digest_snapshot(const DigestSnapshot&,const DigestSnapshot&) noexcept;
+
 // Empty snapshots are allowed only for explicitly selected failed-acquisition evidence.
 bool read_snapshot(const char* path,std::size_t maximum,Snapshot&,bool allow_empty=false) noexcept;
 bool same_snapshot(const Snapshot&,const Snapshot&) noexcept;
