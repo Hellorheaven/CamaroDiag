@@ -1,0 +1,62 @@
+#pragma once
+#include "doip_discovery.hpp"
+#include <chrono>
+#include <memory>
+#include <mutex>
+namespace cd::doip {
+using Deadline=std::chrono::steady_clock::time_point;
+struct NegativeResponse:Error {
+    std::uint8_t service,code;
+    NegativeResponse(std::uint8_t service,std::uint8_t code);
+};
+// Stream transport is already connected. It is not a routing or UDS engine.
+// Reads return actual byte counts; 0 means EOF. Polling must not consume data.
+class Stream {
+public:
+    virtual ~Stream()=default;
+    virtual void write(View,Deadline)=0;
+    virtual std::size_t read(std::span<std::uint8_t>,Deadline)=0;
+    virtual bool pending(Deadline)=0;
+    virtual void finish()=0;
+};
+struct Route {
+    Gateway gateway;
+    std::uint16_t tester{},ecu{};
+    unsigned timeout_ms{3000},p2_ms{3000},p2_star_ms{3000};
+    std::uint8_t activation_type{};
+    std::optional<std::array<std::uint8_t,4>> oem;
+    bool tls{true};
+    Current current;
+    Trace trace;
+    void validate()const;
+};
+// Read-only routed UDS path. Raw mutating sequences are intentionally not
+// admitted here; their separate historical confirmation contract is pending.
+class Session {
+    Route route_;
+    std::unique_ptr<Stream> stream_;
+    std::mutex lock_;
+    void check(Deadline)const;
+    void close_failure()noexcept;
+    void send(unsigned,View,Deadline);
+    Bytes receive(Deadline);
+    bool alive(const Packet&,Deadline);
+    void drain(Deadline);
+    Bytes exchange_owned(View);
+    std::string vin_owned(std::string_view,std::uint16_t);
+    Bytes did_owned(std::uint16_t,unsigned sid=0x22);
+    unsigned obd_owned(std::string_view);
+public:
+    Session(Route,std::unique_ptr<Stream>);
+    ~Session();
+    Session(const Session&)=delete;
+    Session& operator=(const Session&)=delete;
+    void finish();
+    bool closed()const noexcept{return !stream_;}
+    std::string verify_vin(std::string_view expected);
+    Bytes read_verified_did(std::string_view expected,std::uint16_t did,bool scaling=false);
+    json::Value identify_obd(std::string_view expected);
+    json::Value read_obd_did(std::string_view expected,std::uint16_t did);
+    json::Value read_dids(std::string_view expected,const Layout&,bool obd=false);
+};
+}
