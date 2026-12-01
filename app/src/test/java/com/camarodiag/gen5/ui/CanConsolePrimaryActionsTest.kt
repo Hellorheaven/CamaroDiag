@@ -131,6 +131,19 @@ class CanConsolePrimaryActionsTest {
         assertTrue(cleanup > record)
     }
 
+    @Test fun fullCanExportDisclosesSelectedProfileWithoutClaimingOldEventsMatch() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun exportCanCapture(").substringBefore("fun exportModuleInventory(")
+        assertTrue(model.contains("R.string.can_console_export_active_profile"))
+        assertTrue(model.contains("snapshot.bitrate, if (snapshot.monitorCan29Bit) 29 else 11"))
+        assertTrue(model.contains("snapshot.receivedFrameCount"))
+        for (locale in listOf("values", "values-fr")) {
+            val strings = File("src/main/res/$locale/strings.xml").readText()
+            val profile = strings.lineSequence().single { it.contains("name=\"can_console_export_active_profile\"") }
+            assertTrue(profile.contains("%1$d") && profile.contains("%2$d") && profile.contains("%3$d"))
+        }
+    }
+
     @Test fun failedArchiveCanExportRecentDiagnosticsWithoutClaimingCompleteness() {
         assertTrue(source.contains("onExportRecent != null && !canExportAvailable"))
         assertTrue(source.contains("!state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
