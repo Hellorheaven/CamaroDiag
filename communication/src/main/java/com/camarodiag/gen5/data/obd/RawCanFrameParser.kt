@@ -24,26 +24,43 @@ object RawCanFrameParser {
      * Lines such as SEARCHING, OK, NO DATA and the ELM prompt are ignored.
      */
     private fun parseAdapterFrameLine(line: String): RawCanFrame? {
-        val tokens = line.trim()
-            .removeSuffix(">")
-            .trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-        if (tokens.size < 2) return null
-        val dlcToken = tokens[1]
-        if (dlcToken.length !in 1..2 || !dlcToken.all { it.digitToIntOrNull(16) != null }) return null
-        val declaredLength = dlcToken.toInt(16)
-        if (declaredLength !in 0..8) return null
-        // CAN data frames may carry zero bytes. Validate the ID using the same
-        // parser as nonempty frames, but never invent a payload byte for DLC 0.
-        if (declaredLength == 0) {
-            if (tokens.size != 2) return null
-            return parse(tokens.first() + " 00")?.copy(data = byteArrayOf())
+        val tokens = line.trim().removeSuffix(">").trim()
+            .split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.size >= 2 && tokens[1].length in 1..2 &&
+            tokens[1].all { it.digitToIntOrNull(16) != null }) {
+            val dlc = tokens[1].toInt(16)
+            if (dlc in 0..8) {
+                val frame = when {
+                    dlc == 0 && tokens.size == 2 ->
+                        parse(tokens.first() + " 00")?.copy(data = byteArrayOf())
+                    dlc > 0 && tokens.size >= 3 ->
+                        parse(tokens.first() + " " + tokens.drop(2).joinToString(" "))
+                    else -> null
+                }
+                if (frame != null && frame.data.size == dlc) return frame
+            }
         }
-        if (tokens.size < 3) return null
-        val frame = parse(tokens.first() + " " + tokens.drop(2).joinToString(" ")) ?: return null
-        if (frame.data.size != declaredLength) return null
-        return frame
+        // Some real ELM clones acknowledge ATS1 but return compact ATH1 CAN
+        // records without whitespace. Recover only the *entire* ID/DLC/payload,
+        // never guess a length or accept partial/trailing bytes as a CAN frame.
+        val compact = tokens.joinToString("").uppercase(java.util.Locale.ROOT)
+        if (compact.any { it !in "0123456789ABCDEF" }) return null
+        for (idWidth in listOf(8, 3)) {
+            if (compact.length <= idWidth) continue
+            val idText = compact.take(idWidth)
+            val canId = idText.toLongOrNull(16) ?: continue
+            val extended = idWidth == 8
+            if (canId > if (extended) 0x1FFFFFFFL else 0x7FFL) continue
+            val remainder = compact.drop(idWidth)
+            val dlcWidth = if (remainder.length % 2 == 0) 2 else 1
+            if (remainder.length < dlcWidth) continue
+            val dlc = remainder.take(dlcWidth).toIntOrNull(16) ?: continue
+            if (dlc !in 0..8 || remainder.length != dlcWidth + dlc * 2) continue
+            val data = remainder.drop(dlcWidth).chunked(2)
+                .map { it.toInt(16).toByte() }.toByteArray()
+            return RawCanFrame(canId, extended, data)
+        }
+        return null
     }
 
     fun parse(input: String): RawCanFrame? {
