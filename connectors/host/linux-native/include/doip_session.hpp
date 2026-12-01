@@ -50,8 +50,27 @@ using InventoryTrace=std::function<void(std::uint16_t,std::string_view,std::stri
 using InventoryProgress=std::function<void(const json::Value::Array&,std::size_t)>;
 json::Value inventory_ecus(const Route&,std::span<const std::uint16_t>,const Discovery&,const StreamFactory&,bool obd,
     InventoryTrace={},InventoryProgress={});
-// Read-only routed UDS path. Raw mutating sequences are intentionally not
-// admitted here; their separate historical confirmation contract is pending.
+// The interactive sequence path is separate from typed read operations.
+class ApprovedSequence {
+    Gateway gateway_;
+    std::uint16_t tester_,ecu_;
+    bool tls_;
+    std::vector<Bytes> commands_;
+    ApprovedSequence(const Route&,std::vector<Bytes>);
+    friend std::optional<ApprovedSequence> confirm_sequence(const Route&,std::vector<Bytes>,
+        const std::function<std::string()>&,const std::function<void(std::string_view)>&,bool);
+    friend class Session;
+public:
+    ApprovedSequence(const ApprovedSequence&)=delete;
+    ApprovedSequence& operator=(const ApprovedSequence&)=delete;
+    ApprovedSequence(ApprovedSequence&&)=default;
+    ApprovedSequence& operator=(ApprovedSequence&&)=default;
+};
+// The caller supplies the interactive terminal adapter. The frozen sequence,
+// route and transport are shown before two explicit confirmations.
+std::optional<ApprovedSequence> confirm_sequence(const Route&,std::vector<Bytes>,
+    const std::function<std::string()>& read,const std::function<void(std::string_view)>& display,bool french=false);
+// Ordinary reads remain limited to their typed request constructors.
 class Session {
     Route route_;
     std::unique_ptr<Stream> stream_;
@@ -64,7 +83,7 @@ class Session {
     void drain(Deadline);
     void idle_owned(unsigned milliseconds);
     void identity_owned(std::string_view,bool obd);
-    Bytes exchange_owned(View,std::optional<Deadline> = {});
+    Bytes exchange_owned(View,std::optional<Deadline> = {},bool approved_sequence=false);
     std::string vin_owned(std::string_view,std::uint16_t,std::optional<Deadline> = {});
     Bytes did_owned(std::uint16_t,unsigned sid=0x22,std::optional<Deadline> = {});
     unsigned obd_owned(std::string_view);
@@ -81,6 +100,8 @@ public:
     json::Value read_obd_did(std::string_view expected,std::uint16_t did);
     json::Value read_dids(std::string_view expected,const Layout&,bool obd=false);
     json::Value read_dtc(std::string_view expected,const DtcRead&);
+    using ReplyProgress=std::function<void(unsigned,View)>;
+    std::vector<Bytes> execute_sequence(ApprovedSequence,ReplyProgress={});
     using CaptureProgress=std::function<void(unsigned,std::size_t,std::size_t)>;
     struct Capture {Bytes first,second;};
     Capture capture_region(doip_archive::Scope,CaptureProgress={});
