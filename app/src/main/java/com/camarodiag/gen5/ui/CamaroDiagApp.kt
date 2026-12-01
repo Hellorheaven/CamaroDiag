@@ -877,36 +877,19 @@ fun CamaroDiagApp(
                             available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
                                 !calibrationWorkspace.isJ2534BridgeConnected,
                             ownerTestsAllowed = ownerTestsAllowed,
-                            viewModel = viewModel
-                        )
-                    }
-                    item {
-                        var showRomInspection by remember { mutableStateOf(false) }
-                        Column {
-                            TextButton(onClick = { showRomInspection = !showRomInspection }) {
-                                Text(stringResource(R.string.firmware_rom_title))
-                            }
-                            if (showRomInspection) {
-                                FirmwareUpdateCard(
-                                    usbDevices = usbDevices,
-                                    adapterName = adapter.deviceName,
-                                    firmwareVersion = adapter.firmwareId,
-                                    connectionStatus = connError,
-                                    isBusy = isBusy,
-                                    onRefreshDevices = { viewModel.refreshPairedDevices() },
-                                    onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
-                                )
-                            }
-                            if (ownerTestsAllowed) {
-                                if (showRomInspection) FirmwareRomInspectionCard(
+                            viewModel = viewModel,
+                            romInspection = {
+                                FirmwareRomInspectionCard(
                                     available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
                                         !calibrationWorkspace.isJ2534BridgeConnected,
                                     accountUid = accountUid,
                                     connectionGeneration = connectionGeneration,
-                                    onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
+                                    onInspect = { device, control, data ->
+                                        viewModel.inspectConnectorRom(device, control, data)
+                                    }
                                 )
                             }
-                        }
+                        )
                     }
                     if (ownerTestsAllowed) item { DebugDownloadsScreen() }
                 }
