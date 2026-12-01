@@ -1701,24 +1701,28 @@ static int replay_legacy_discovery(const char* protocol,const char* response,con
     }catch(const std::exception& e){return error(e.what());}
 }
 
+static std::string network_utc_label();
 struct Cu45Options{
     cd::cm1::Scope scope{};
     const char* port{},*key{},*journal{},*report{};
-    bool operation{},tx{},rx{},budget{},extended{},confirmed{},warning{};
+    bool operation{},tx{},rx{},budget{},extended{},confirmed{},warning{},historical{},french{};
 };
 static bool parse_cu45(int argc,char** argv,Cu45Options& o,cd::cu45::Mode mode){
-    for(int i=2;i<argc;++i){
+    o.historical=std::string_view(argv[1])=="maintenance-journal";
+    if(o.historical)o.scope.budget=60000;
+    for(int i=o.historical?3:2;i<argc;++i){
         const std::string_view flag=argv[i];
+        if(flag=="--fr"&&o.historical){if(o.french)return false;o.french=true;continue;}
         if(flag=="--extended"){
             if(o.extended)return false;
             o.extended=true;o.scope.extended=true;continue;
         }
         if(flag=="--confirm-physical-channel"){
-            if(o.confirmed)return false;
+            if(o.confirmed||o.historical)return false;
             o.confirmed=true;continue;
         }
         if(flag=="--acknowledge-maintenance-warning"){
-            if(o.warning||mode!=cd::cu45::Mode::maintenance)return false;
+            if(o.warning||o.historical||mode!=cd::cu45::Mode::maintenance)return false;
             o.warning=true;continue;
         }
         if(i+1>=argc||argv[i+1][0]=='-')return false;
@@ -1752,27 +1756,75 @@ static bool parse_cu45(int argc,char** argv,Cu45Options& o,cd::cu45::Mode mode){
             *slot=value;
         }
     }
-    return o.operation&&o.tx&&o.rx&&o.budget&&o.confirmed&&o.port&&o.key&&o.journal&&o.report&&
-        (mode!=cd::cu45::Mode::maintenance||o.warning)&&cd::cu45::valid_scope(o.scope)&&
+    return o.operation&&o.tx&&o.rx&&(o.historical||(o.budget&&o.confirmed))&&o.port&&o.key&&o.journal&&o.report&&
+        (o.historical||mode!=cd::cu45::Mode::maintenance||o.warning)&&cd::cu45::valid_scope(o.scope)&&
         strcmp(o.key,o.journal)&&strcmp(o.key,o.report)&&strcmp(o.journal,o.report);
 }
 static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
     Cu45Options o;
     if(!parse_cu45(argc,argv,o,mode))return error("Explicit primary ECM scope, journal, key, report, budget and confirmation required");
     if(!isatty(STDIN_FILENO))return error("Interactive local approval required");
-    if(mode==cd::cu45::Mode::maintenance){
-        fputs("WARNING: clearing emissions DTCs can erase diagnostic and readiness data; EVAP is an active test. "
-              "Use only the stationary, authorized vehicle, with manufacturer safety conditions verified. "
-              "No automatic retry. Type AUTHORIZE MAINTENANCE: ",stderr);
-    }else fputs("Read-only recovery of an existing journal, no maintenance command. Type READ ARCHIVE: ",stderr);
-    char answer[64]{};
-    const char* expected=mode==cd::cu45::Mode::maintenance?"AUTHORIZE MAINTENANCE\n":"READ ARCHIVE\n";
-    if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,expected))return error("Explicit approval refused");
     struct Key{
         std::array<uint8_t,32> data{};
         ~Key(){OPENSSL_cleanse(data.data(),data.size());}
     } key;
-    if(!read_key_file(o.key,key.data.data()))return error("Private 32-byte device credential required");
+    cd::evidenceio::DigestSnapshot initial{},after{};
+    if(o.historical){
+        try{
+            namespace fs=std::filesystem;
+            const auto journal=fs::weakly_canonical(o.journal),report=fs::weakly_canonical(o.report),credential=fs::weakly_canonical(o.key);
+            const auto pending=fs::weakly_canonical(std::string(o.report)+".pending.json");
+            if(journal==report||journal==credential||report==credential||
+                (mode==cd::cu45::Mode::maintenance&&(pending==journal||pending==credential||pending==report)))
+                return error("Distinct evidence and credential paths required");
+            for(const auto* path:{o.journal,o.report})if(fs::symlink_status(path).type()!=fs::file_type::not_found)
+                return error("New journal and report paths required");
+            if(mode==cd::cu45::Mode::maintenance&&fs::symlink_status(std::string(o.report)+".pending.json").type()!=fs::file_type::not_found)
+                return error("Pending maintenance marker already exists");
+            if(!cd::json::valid_text(o.port,1024)||!cd::json::valid_text(fs::path(o.journal).filename().string(),255))
+                return error("Invalid connector or journal label");
+        }catch(const std::exception& e){return error(e.what());}
+        if(!cd::evidenceio::digest_snapshot(o.key,32,initial)||initial.length!=32||!read_key_file(o.key,key.data.data()))
+            return error("Private 32-byte device credential required");
+        const auto answer=[](const char* expected){
+            char line[128]{};
+            if(!fgets(line,sizeof(line),stdin))return false;
+            std::string_view value(line);
+            if(value.empty()||value.back()!='\n')return false;
+            const auto first=value.find_first_not_of(" \t\r\n");
+            if(first==value.npos)return false;
+            return value.substr(first,value.find_last_not_of(" \t\r\n")-first+1)==expected;
+        };
+        if(mode==cd::cu45::Mode::maintenance){
+            if(o.scope.operation==1)
+                fputs(o.french?"Effacement des données de diagnostic et des états de préparation. Ce n'est pas une réparation. ":
+                    "Clearing diagnostic data and readiness states is not a repair. ",stderr);
+            else fputs(o.french?"Préparation EVAP uniquement, pas un test de fuite. ":"EVAP preparation only, not a leak test. ",stderr);
+            fputs(o.french?"Véhicule immobilisé, moteur arrêté, local ventilé, carte qualifiée et autorisation locale indépendante. OK : ":
+                "Stationary vehicle, engine stopped, ventilated area, qualified board and independent local approval. Type OK: ",stderr);
+            fflush(stderr);
+            if(!answer("OK"))return error("Cancelled before USB transmission");
+            fprintf(stderr,"%s %X/%X %s: %s",o.scope.vin.c_str(),o.scope.tx,o.scope.rx,o.scope.operation==1?"clear":"evap",
+                o.french?"OUI/NON : ":"YES/NO: ");
+        }else fprintf(stderr,o.french?"Exporter le journal existant de %s, sans commande de maintenance ? OUI/NON : ":
+            "Export existing journal for %s without a maintenance command? YES/NO: ",o.scope.vin.c_str());
+        fflush(stderr);
+        if(!answer(o.french?"OUI":"YES"))return error("Cancelled before USB transmission");
+        char digest[65]{};
+        if(!cd::evidenceio::digest_snapshot(o.key,32,after)||!cd::evidenceio::same_digest_snapshot(initial,after)||
+            !cd::evidenceio::sha256(key.data,digest)||strcmp(digest,after.digest))
+            return error("Credential changed after confirmation");
+    }else{
+        if(mode==cd::cu45::Mode::maintenance){
+            fputs("WARNING: clearing emissions DTCs can erase diagnostic and readiness data; EVAP is an active test. "
+                  "Use only the stationary, authorized vehicle, with manufacturer safety conditions verified. "
+                  "No automatic retry. Type AUTHORIZE MAINTENANCE: ",stderr);
+        }else fputs("Read-only recovery of an existing journal, no maintenance command. Type READ ARCHIVE: ",stderr);
+        char answer[64]{};
+        const char* expected=mode==cd::cu45::Mode::maintenance?"AUTHORIZE MAINTENANCE\n":"READ ARCHIVE\n";
+        if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,expected))return error("Explicit approval refused");
+        if(!read_key_file(o.key,key.data.data()))return error("Private 32-byte device credential required");
+    }
     // Reserve the report and a durable host intent before opening USB.
     // The intent survives interruption and is never silently cleared.
     legacy_cancelled=0;
@@ -1787,6 +1839,8 @@ static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
         ~Signals(){if(term)sigaction(SIGTERM,&oldterm,nullptr);if(intr)sigaction(SIGINT,&oldint,nullptr);}
     } signals;
     try{
+        const auto started=network_utc_label();
+        if(o.historical&&started.empty())return error("Cannot establish maintenance start time");
         cd::liveexport::Destination out(o.report);
         const std::string pending_path=std::string(o.report)+".pending.json";
         const bool maintenance=mode==cd::cu45::Mode::maintenance;
@@ -1828,9 +1882,17 @@ static int capture_cu45(int argc,char** argv,cd::cu45::Mode mode){
             r.cancelled=true;r.inspection.reset();
             if(r.error.empty())r.error="CONTEXT_REVOKED";
         }
-        const auto report=cd::cu45::report(r,digest);
+        const auto finished=std::max(started,network_utc_label());
+        const auto report=o.historical?cd::cu45::historical_report(r,digest,o.port,
+            std::filesystem::path(o.journal).filename().string(),started,finished):cd::cu45::report(r,digest);
         if(pending)pending->check_preserved(intent);
         out.persist(report);
+        if(o.historical){
+            const auto summary=cd::cu45::historical_summary(r);
+            if(puts(summary.c_str())==EOF||fflush(stdout)!=0)return error("CM/1 summary output failed");
+            const bool torn=mode==cd::cu45::Mode::archive&&r.inspection&&r.inspection->prefix;
+            return !r.verified()||torn?2:r.recovery_required()?7:0;
+        }
         if(!r.verified()||r.recovery_required())return 2;
         if(mode==cd::cu45::Mode::maintenance){
             const auto terminal=r.inspection->terminal;
@@ -5533,6 +5595,8 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&!strcmp(argv[2],"capture"))return capture_cu45(argc,argv,cd::cu45::Mode::maintenance);
+    if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&!strcmp(argv[2],"archive"))return capture_cu45(argc,argv,cd::cu45::Mode::archive);
     if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&
         (!strcmp(argv[2],"inspect")||!strcmp(argv[2],"verify")||!strcmp(argv[2],"inspect-prefix")||!strcmp(argv[2],"verify-prefix")))
         return historical_cm1_offline(argc,argv);
