@@ -3040,7 +3040,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 captureArchive = archiveStream
                 val captured = archiveStream.use { writer ->
-                    obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate) { chunk ->
+                    obdManager.captureCanMonitor(durationMs, can29Bit, previousState.bitrate,
+                        onDiagnostic = { message, accepted ->
+                            if (canMonitorJob === monitorJob)
+                                appendCanConsoleSystemEvent(message, succeeded = accepted)
+                        }) { chunk ->
                     if (canMonitorJob === monitorJob) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
@@ -3143,7 +3147,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     // unframed final line; do not append it to rawText a second time.
                     val raw = current.rawText.takeLast(131_072)
                     val trailingEvents = framedEvents(framer.drainTrailing())
-                    val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed)
+                    val failureMessage = localizedContext.getString(R.string.can_sniffer_capture_failed) +
+                        (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val failureEvent = CanConsoleHistoryEntry(
                         id = System.nanoTime(),
                         direction = "SYSTEM",
