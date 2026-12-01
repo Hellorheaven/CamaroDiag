@@ -91,22 +91,22 @@ public:
         dir_(open(directory_.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC|O_NOFOLLOW)){
         valid_=parent_.fd>=0&&dir_.fd>=0&&fstat(dir_.fd,&identity_)==0&&S_ISDIR(identity_.st_mode)&&
             identity_.st_uid==geteuid()&&!(identity_.st_mode&077);
-        if(!named()){
-            if(named())(void)unlinkat(parent_.fd,directory_.filename().c_str(),AT_REMOVEDIR);
-            throw std::runtime_error("Cannot retain private DoIP staging directory");
-        }
+        require(named(),"Cannot retain private DoIP staging directory");
     }
     ~Stage(){
-        if(dir_.fd>=0)(void)unlinkat(dir_.fd,"capture.zip",0);
+        if(valid_&&dir_.fd>=0)(void)unlinkat(dir_.fd,"capture.zip",0);
         if(named())(void)unlinkat(parent_.fd,directory_.filename().c_str(),AT_REMOVEDIR);
     }
     Stage(const Stage&)=delete;Stage& operator=(const Stage&)=delete;
     fs::path path()const{return directory_/"capture.zip";}
     void publish(const fs::path& name,const evidenceio::Snapshot& expected){
-        struct stat actual{},published{};
-        require(named()&&fstatat(dir_.fd,"capture.zip",&actual,AT_SYMLINK_NOFOLLOW)==0&&
+        struct stat actual{},published{},parent_open{},parent_named{};
+        require(fstat(parent_.fd,&parent_open)==0&&stat(directory_.parent_path().c_str(),&parent_named)==0&&
+            same_inode(parent_open,parent_named)&&named()&&fstatat(dir_.fd,"capture.zip",&actual,AT_SYMLINK_NOFOLLOW)==0&&
             S_ISREG(actual.st_mode)&&actual.st_nlink==1&&actual.st_dev==expected.device&&actual.st_ino==expected.inode&&
-            actual.st_size>=0&&static_cast<std::size_t>(actual.st_size)==expected.length,
+            actual.st_size>=0&&static_cast<std::size_t>(actual.st_size)==expected.length&&
+            actual.st_mtim.tv_sec==expected.modified.tv_sec&&actual.st_mtim.tv_nsec==expected.modified.tv_nsec&&
+            actual.st_ctim.tv_sec==expected.changed.tv_sec&&actual.st_ctim.tv_nsec==expected.changed.tv_nsec,
             "Staged archive changed before publication");
         require(linkat(dir_.fd,"capture.zip",parent_.fd,name.c_str(),0)==0,"Cannot exclusively publish DoIP archive");
         // After the link succeeds, never delete the public name on failure.
