@@ -852,6 +852,7 @@ fun CamaroDiagApp(
                     canExportAvailable = viewModel.canExportCanCapture(),
                     knownModules = modules,
                     onStart = { viewModel.startSelectedCanMonitor() },
+                    onInspectConnection = { viewModel.inspectCanConsoleConnection() },
                     onProfileChange = viewModel::setCanConsoleMonitorProfile,
                     onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
@@ -2001,6 +2002,7 @@ fun CanSnifferScreen(
     canExportAvailable: Boolean,
     knownModules: List<EcuModule>,
     onStart: () -> Unit,
+    onInspectConnection: () -> Unit,
     onProfileChange: (Boolean, Int) -> Unit,
     onStop: () -> Unit,
     onSendRequest: (String) -> Unit,
@@ -2200,6 +2202,18 @@ fun CanSnifferScreen(
                             Spacer(Modifier.width(6.dp))
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showConsoleHistory = true
+                            selectedObservedCanId = null
+                            onInspectConnection()
+                            captureScope.launch { captureListState.scrollToItem(2) }
+                        },
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.can_console_inspect_connection))
                     }
                     if (!isAvailable) {
                         Text(stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable),
