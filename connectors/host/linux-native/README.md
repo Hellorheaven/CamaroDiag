@@ -1077,3 +1077,37 @@ les répertoires parents sont créés si nécessaire.
 Les quatre commandes de récupération Android/Windows restent dans
 l'ancien CLI Python jusqu'à leur portage. La parité et les tests du nouveau
 CLI n'ont pas encore été exécutés au gate de clôture.
+
+
+### Récupération : inspection et rejeu des dossiers Android et Windows
+
+Les quatre anciennes commandes Recovery du CLI Python sont raccordées au
+moteur C++20. Les journaux, fichiers de secteurs et rapports historiques
+restent compatibles par schéma ; aucune opération ECU n'est effectuée.
+
+```sh
+camarodiag-native verify-recovery --platform android --journal journal.tsv --family E39 --controller ECM --firmware OS-A --vin VIN --output assessment.json
+camarodiag-native verify-recovery --platform windows --journal journal.jsonl --vin VIN --osid 123 --original-bin original.bin --output assessment.json
+camarodiag-native verify-recovery-history --platform windows --journal oldest.jsonl --journal newest.jsonl --output history.json
+camarodiag-native verify-recovery-history-report --platform windows --journal oldest.jsonl --journal newest.jsonl --report history.json --output proof.json
+camarodiag-native verify-recovery-report --report desktop-assessment.json --journal journal.jsonl --original-bin original.bin --output proof.json
+```
+
+Utiliser le VIN réel de l'évidence, les identifiants réels pour Android et
+deux à huit journaux distincts dans l'ordre ancien vers récent pour les
+historiques. Les exemples sont indépendants : choisir de nouvelles sorties.
+Le moteur vérifie l'inventaire exact des secteurs, les empreintes des
+enveloppes, la chaîne Android ou les phases Windows, et relit les originaux.
+Il compare l'intégralité des champs probants des historiques desktop
+Windows et des historiques hors ligne. Les dossiers de secteurs et fichiers
+originaux ne sont jamais modifiés. Les résultats négatifs d'inspection
+peuvent être exportés (code 2) ; aucune preuve positive ne peut être
+reconstruite à partir d'une déclaration négative.
+
+Les métadonnées Windows exigent désormais un horodatage ISO 8601 avec
+fuseau explicite, et les champs d'identité Android sont admis selon la
+validation UTF-8 stricte commune. Le contrôle de stabilité protège des
+modifications ordinaires, pas de toutes les courses hostiles sur les chemins.
+Le portage des lecteurs et commandes ne constitue pas encore une parité
+validée : tests écrits, gate non exécuté, anciennes références Python
+conservées jusqu'au rapprochement final.
