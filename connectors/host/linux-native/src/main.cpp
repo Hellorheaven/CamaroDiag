@@ -1097,7 +1097,7 @@ static int cj1_inspect_cli(const char* capture_path,const char* vin,const char* 
 }
 
 static int cm1_cli(const char* journal_path,const char* report_path,const char* proof_path,
-                   const char* vin,bool prefix) {
+                   const char* vin,bool prefix,bool historical=false) {
     input original{},again{},stored{},stored_again{};
     try {
         if (!load_regular(journal_path,cd::cm1::max_journal,&original))
@@ -1115,7 +1115,8 @@ static int cm1_cli(const char* journal_path,const char* report_path,const char* 
         if (proof_path) {
             if (!load_regular(report_path,cd::cm1::max_report,&stored_again)||!same_input(&stored,&stored_again))
                 return error("CM/1 report changed");
-            const std::string proof=std::string("{\"schema\":\"camarodiag-j1979-native-maintenance-verification-linux-v1\","
+            const std::string proof=std::string(historical?"{\"schema\":\"camarodiag-j1979-native-maintenance-verification-v1\","
+                "\"consistent\":true,\"journal_sha256\":\"":"{\"schema\":\"camarodiag-j1979-native-maintenance-verification-linux-v1\","
                 "\"consistent\":true,\"verification_scope\":\"CANONICAL_OFFLINE_CM1\",\"journal_sha256\":\"")+
                 original.digest+"\",\"report_sha256\":\""+stored.digest+"\",\"recovery_required\":"+
                 (evidence.recovery_required()?"true":"false")+
@@ -1126,12 +1127,52 @@ static int cm1_cli(const char* journal_path,const char* report_path,const char* 
         } else if (!atomic_create(report_path,canonical.data(),canonical.size())) {
             return error("CM/1 report path unavailable");
         }
+        if(historical){
+            const auto summary=cd::json::serialize(cd::json::Value{cd::json::Value::Object{
+                {"record_consistency_verified",cd::json::Value{!evidence.prefix}},
+                {"prefix_integrity_verified",cd::json::Value{evidence.prefix}},
+                {"terminal_present",cd::json::Value{evidence.terminal.has_value()}},
+                {"recovery_required",cd::json::Value{evidence.recovery_required()}},
+                {"permits_automatic_retry",cd::json::Value{false}}}});
+            if(puts(summary.c_str())==EOF||fflush(stdout)!=0)return error("CM/1 summary output failed");
+        }
         return evidence.recovery_required()?7:0;
     } catch(const std::exception& e) {
         return error(e.what());
     }
 }
 
+static int historical_cm1_offline(int argc,char** argv){
+    if(argc<3)return error("Expected CM/1 inspect, verify, inspect-prefix or verify-prefix");
+    const std::string_view action=argv[2];
+    const bool prefix=action=="inspect-prefix"||action=="verify-prefix";
+    const bool verify=action=="verify"||action=="verify-prefix";
+    if(!verify&&action!="inspect"&&action!="inspect-prefix")return error("Unknown CM/1 action");
+    const char *journal=nullptr,*vin=nullptr,*report=nullptr,*output=nullptr;
+    for(int i=3;i<argc;++i){
+        const std::string_view flag=argv[i];
+        if(i+1>=argc||!*argv[i+1]||argv[i+1][0]=='-')return error("Missing CM/1 option value");
+        const char* value=argv[++i];const char** slot=nullptr;
+        if(flag=="--journal")slot=&journal;
+        else if(flag=="--vin")slot=&vin;
+        else if(flag=="--report"&&verify)slot=&report;
+        else if(flag=="--output")slot=&output;
+        if(!slot||*slot)return error("Unexpected or duplicate CM/1 option");
+        *slot=value;
+    }
+    if(!journal||!vin||!output||(verify&&!report))return error("CM/1 journal, VIN and new output required");
+    // All reads are regular snapshots and publication is exclusive; reject
+    // canonical aliases here as well, even before inspecting the journal.
+    try{
+        const auto j=std::filesystem::weakly_canonical(journal),o=std::filesystem::weakly_canonical(output);
+        if(j==o)return error("CM/1 input and output paths must differ");
+        if(report){
+            const auto r=std::filesystem::weakly_canonical(report);
+            if(j==r||r==o)return error("CM/1 input and output paths must differ");
+        }
+        return cm1_cli(journal,verify?report:output,verify?output:nullptr,vin,prefix,true);
+    }catch(const std::exception& e){return error(e.what());}
+}
 static int verify_cu5_archive(const char* journal_path,const char* report_path,
     const char* proof_path,const char* vin){
     input journal{},saved{},journal_again{},saved_again{};
@@ -5492,6 +5533,9 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&
+        (!strcmp(argv[2],"inspect")||!strcmp(argv[2],"verify")||!strcmp(argv[2],"inspect-prefix")||!strcmp(argv[2],"verify-prefix")))
+        return historical_cm1_offline(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"doip"))return cd::doip::discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"discover-connector")||!strcmp(argv[1],"--list-ports")||!strcmp(argv[1],"--port")))
         return cd::usbdiscovery::cli(argc,argv);
