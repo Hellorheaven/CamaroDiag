@@ -114,6 +114,9 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
         std::string probe_text=raw.null()?std::string{}:raw.string();
         for(char& c:probe_text)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
         const auto actual=raw.null()?std::nullopt:fixed_protocol(probe_text);
+        if(!detail.null()&&detail.string()=="LATE_PROTOCOL")
+            require(out.status=="FAILED"||out.status=="TIMEOUT"||out.status=="NOT_TESTED",
+                "Late legacy protocol probe accepted");
         if(out.status=="PASSED"){
             require(actual==report.protocol,"Legacy freeze fixed protocol not verified");probe_verified=true;
         }
@@ -320,13 +323,16 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             // application response; a late VIN fragment or adapter probe
             // cannot be promoted to a complete logical payload.
             const bool late=x.outcome==FreezeOutcome::late;
-            require(!late||(!vin_query&&x.command!="ATDPN"),
-                "Late legacy identity requires native evidence format");
+            const bool late_identity=late&&vin_query;
             Exchange parsed{x.command,"NOT_TESTED",{}};
             Array frames_json,selected_json;
             std::string detail;
             const bool is_probe=x.command=="ATDPN";
-            if(x.outcome==FreezeOutcome::received||late){
+            if(late_identity){
+                // Match the historical logical VIN timeout: preserve the
+                // transcript without treating fragments as a completed VIN.
+                parsed.status="TIMEOUT";detail=is_probe?"LATE_PROTOCOL":"LATE_RESPONSE";
+            }else if(x.outcome==FreezeOutcome::received||late){
                 if(is_probe){
                     if(fixed_protocol(x.raw)==protocol){parsed.status="PASSED";probe=true;}
                     else{parsed.status="FAILED";detail="PROTOCOL_MISMATCH";fault=true;}
@@ -368,7 +374,7 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             else if(x.outcome==FreezeOutcome::transport){parsed.status="FAILED";detail="TRANSPORT_ERROR";fault=true;}
             else if(x.outcome==FreezeOutcome::budget)detail="BUDGET";
             else detail="CONTEXT_CHANGED";
-            if(late){
+            if(late&&!late_identity){
                 require(!fault&&parsed.status=="CORRELATED"&&parsed.selected.size()==1,
                     "Uncorrelated late freeze requires native evidence format");
                 detail="LATE_CORRELATED_RESPONSE";
@@ -389,10 +395,14 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             payload=group.front().selected.front();
         std::string outcome;
         if(step.outcome==FreezeOutcome::budget){
-            require(!attempted,"Partially attempted budget-exhausted VIN requires native format");outcome="BUDGET";
+            require(!attempted||vin_query,"Budget exhausted after legacy measurement attempt");
+            // The historical link raises a timeout if its budget runs out
+            // inside an already attempted VIN query.
+            outcome=attempted?"TIMEOUT":"BUDGET";
         }else if(step.outcome==FreezeOutcome::late){
-            require(attempted&&payload.has_value(),"Late freeze lacks a correlated logical response");
-            outcome="LATE_RESPONSE";
+            require(attempted&&(vin_query?!payload:payload.has_value()),
+                "Late freeze lacks a representable logical response");
+            outcome=vin_query?"TIMEOUT":"LATE_RESPONSE";
         }else if(step.outcome==FreezeOutcome::cancelled)outcome="CONTEXT_CHANGED";
         else if(fault||step.outcome==FreezeOutcome::transport)outcome="TRANSPORT_ERROR";
         else if(payload)outcome="RECEIVED";
