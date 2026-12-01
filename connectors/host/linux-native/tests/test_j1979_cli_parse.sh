@@ -1148,3 +1148,88 @@ else
     echo "CU/2 reservation regression skipped: absent device or script(1) prerequisite not met" >&2
 fi
 echo "Historical freeze acquisition option and sealed capture export checks passed"
+
+
+# Offline command integration: original fixtures only, no transport or hardware.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    case "$binary" in
+        /*) native="$binary" ;;
+        *) native="$(pwd)/$binary" ;;
+    esac
+    cd "$workspace"
+    umask 077
+    fails_with() {
+        expected="$1"
+        shift
+        status=0
+        "$native" "$@" > failure.stdout 2> failure.stderr || status=$?
+        test "$status" -eq "$expected"
+    }
+    printf '\252\252\252\252\252\252\252\252' > original.bin
+    cp original.bin second.bin
+    "$native" backup --target test-eeprom --capacity 0x8 --input original.bin --second-read second.bin --output-prefix backup > backup.stdout
+    cmp original.bin backup.bin
+    grep -q '"secondary_read_matched":true' backup.stdout
+    grep -q '"complete_coverage":true' backup.stdout
+    grep -q '"physical_read_verified":false' backup.stdout
+    grep -q '"physical_origin_verified":false' backup.json
+    "$native" verify --prefix backup > verify.stdout
+    grep -q '"action":"verify"' verify.stdout
+    grep -q '"physical_read_verified":false' verify.stdout
+    cp backup.json original-manifest
+    fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --output-prefix backup
+    cmp original-manifest backup.json
+    cmp original.bin backup.bin
+    printf '\000' > disagreement.bin
+    fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --second-read disagreement.bin --output-prefix disagreement
+    test ! -e disagreement.json && test ! -e disagreement.bin.json
+    fails_with 2 backup --target test-eeprom --capacity 7 --input original.bin --output-prefix wrong-capacity
+    test ! -e wrong-capacity.bin
+    fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --output-prefix original
+    cmp original.bin second.bin
+    ln -s original.bin link.bin
+    fails_with 2 backup --target test-eeprom --capacity 8 --input link.bin --output-prefix linked-input
+    test ! -e linked-input.bin
+    printf '\000' >> backup.bin
+    fails_with 2 verify --prefix backup
+
+    "$native" plan --target chip --technology i2c_eeprom --page-size 0b100 --input original.bin \
+        --patch '0x1:01 02' --patch '0o4:03' --proposed-output preview.bin > plan.stdout
+    printf '\252\001\002\252\003\252\252\252' > expected.bin
+    cmp expected.bin preview.bin
+    cmp original.bin second.bin
+    grep -q '"changed_bytes":3' plan.stdout
+    grep -q '"write_authorized":false' plan.stdout
+    grep -q '"physical_read_verified":false' plan.stdout
+    grep -q '"method":"page-update"' plan.stdout
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --protected 3:4 --proposed-output forbidden.bin
+    test ! -e forbidden.bin
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --proposed-output original.bin
+    cmp original.bin second.bin
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch '1:f f'
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --page-size 8
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 04 --input original.bin --patch 1:ff
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 18446744073709551616:ff
+    fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --unknown value
+
+    dd if=/dev/zero of=corrupt.cdj bs=64 count=1 2>/dev/null
+    fails_with 8 inspect-checkpoint --input corrupt.cdj --output corrupt.json
+    cmp failure.stdout corrupt.json
+    grep -q '"status":"UNAVAILABLE_OR_CORRUPT"' corrupt.json
+    grep -q '"permits_programming":false' corrupt.json
+    fails_with 8 inspect-checkpoint-history --input corrupt.cdj --input corrupt.cdj --output history.json
+    cmp failure.stdout history.json
+    grep -q '"consistent":false' history.json
+    fails_with 2 inspect-checkpoint --input missing.cdj --output ./missing.cdj
+    test ! -e missing.cdj
+    cp corrupt.json retained.json
+    fails_with 2 inspect-checkpoint --input corrupt.cdj --output corrupt.json
+    cmp retained.json corrupt.json
+    fails_with 2 verify-checkpoint-report --input corrupt.cdj --report missing.json --output proof.json
+    test ! -e proof.json
+    fails_with 2 verify-doip --archive absent.zip --profile absent.json
+    "$native" plan --help | grep -q 'Offline local files only'
+)
+echo "Native offline backup, memory planning and checkpoint CLI checks passed"
