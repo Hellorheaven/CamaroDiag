@@ -14,7 +14,7 @@ class CanConsolePrimaryActionsTest {
     }
 
     @Test fun captureAndSendArePrimaryActionsNotHiddenUnderExpertTools() {
-        val capture = source.indexOf("onStart(monitorCan29Bit)")
+        val capture = source.indexOf("onStart()")
         val send = source.indexOf("can_console_transmit_heading")
         val history = source.indexOf("can_console_history")
         assertTrue("Capture action must be in the foreground", capture >= 0)
@@ -79,6 +79,13 @@ class CanConsolePrimaryActionsTest {
     @Test fun sameBitrateElevenToTwentyNineBitSwitchInvalidatesPhysicalContext() {
         val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
         assertTrue(ui.contains("onProfileChange = viewModel::setCanConsoleMonitorProfile"))
+        assertTrue(ui.contains("onStart = { viewModel.startSelectedCanMonitor() }"))
+        assertTrue(source.contains("onStart: () -> Unit"))
+        assertTrue(source.contains("onStart()"))
+        val selected = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun startSelectedCanMonitor()")
+            .substringBefore("fun startCanMonitor(")
+        assertTrue(selected.contains("_liveCanMonitorState.value.monitorCan29Bit"))
         assertTrue(source.contains("val monitorCan29Bit = state.monitorCan29Bit"))
         assertTrue(source.contains("onProfileChange(extended, speed)"))
         assertTrue(source.contains("onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))"))
