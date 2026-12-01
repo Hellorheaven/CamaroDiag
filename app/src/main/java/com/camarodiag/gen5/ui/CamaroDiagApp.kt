@@ -711,7 +711,15 @@ fun CamaroDiagApp(
                 DiagTab.MODULES -> ModulesScreen(
                     modules, obdScanReport, isObdScanning, { viewModel.runFullObdScan() },
                     FunctionalTestPlanner.currentResponders(functionalTests, connectionGeneration, vehicle.vin),
-                    obdScanMessage, observedObdResponders
+                    obdScanMessage, observedObdResponders,
+                    onExport = {
+                        val epoch = connectionGeneration
+                        val snapshot = obdScanReport
+                        val topology = modules
+                        val responders = (snapshot?.respondingEcuAddresses ?: (observedObdResponders +
+                            FunctionalTestPlanner.currentResponders(functionalTests, epoch, vehicle.vin))).distinct().sorted()
+                        withExportFolder { viewModel.exportModuleInventory(epoch, snapshot, topology, responders) }
+                    }
                 )
                 DiagTab.LICENSE -> {
                     if (LicenseRolloutConfig.ENABLED) {
@@ -1619,7 +1627,8 @@ fun ModulesScreen(
     onScan: (() -> Unit)? = null,
     testedResponders: List<String> = emptyList(),
     scanMessage: String? = null,
-    observedResponders: List<String> = emptyList()
+    observedResponders: List<String> = emptyList(),
+    onExport: (() -> Unit)? = null
 ) {
     val respondingAddresses = (report?.respondingEcuAddresses ?: (observedResponders + testedResponders)).distinct().sorted()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1628,6 +1637,12 @@ fun ModulesScreen(
             if (onScan != null) {
                 Button(onClick = onScan, enabled = !scanning, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.obd_run_full_scan))
+                }
+            }
+            if (onExport != null) {
+                OutlinedButton(onClick = onExport, enabled = !scanning && (modules.isNotEmpty() || respondingAddresses.isNotEmpty()),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.modules_export_inventory))
                 }
             }
             scanMessage?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
