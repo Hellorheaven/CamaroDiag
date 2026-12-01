@@ -11,11 +11,6 @@ V str(std::string_view s){return V{std::string(s)};}
 V num(std::uint64_t n){return V{json::Integer{std::to_string(n)}};}
 unsigned be(View v){unsigned n=0;for(auto b:v)n=(n<<8)|b;return n;}
 bool equal(View a,View b){return std::equal(a.begin(),a.end(),b.begin(),b.end());}
-void validate_catalog(const Catalog& c,bool extended=false){
-    require(!c.empty()&&c.size()<=(extended?239u:255u),"Invalid record length catalog");
-    for(const auto& [key,len]:c)
-        require((!extended||(key>=1&&key<=239))&&len>=1&&len<=(extended?4090u:4096u),"Invalid documented record length");
-}
 Bytes dtc_request(unsigned sub,unsigned dtc,unsigned record){
     require(dtc<=0xffffff&&record<=255,"Invalid DTC or record selector");
     return {0x19,static_cast<std::uint8_t>(sub),static_cast<std::uint8_t>(dtc>>16),
@@ -35,6 +30,11 @@ V dids(View reply,std::size_t& offset,unsigned count,const Catalog& catalog){
     }
     return V{std::move(rows)};
 }
+}
+void validate_record_catalog(const Catalog& c,bool extended){
+    require(!c.empty()&&c.size()<=(extended?239u:255u),"Invalid record length catalog");
+    for(const auto& [key,len]:c)
+        require((!extended||(key>=1&&key<=239))&&len>=1&&len<=(extended?4090u:4096u),"Invalid documented record length");
 }
 View positive(View request,View reply){
     require(!request.empty()&&!reply.empty()&&reply.size()<=max_payload&&reply[0]==((request[0]+0x40)&255),"UDS response service mismatch");
@@ -114,7 +114,7 @@ void require_sample_identity(const V& rows,std::string_view expected,bool obd){
     }
 }
 V decode_all_stored_records(View reply,const Catalog& catalog){
-    validate_catalog(catalog);
+    validate_record_catalog(catalog);
     require(reply.size()>=3&&reply.size()<=max_payload&&reply[0]==0x59&&reply[1]==5,"Invalid stored record response");
     Array rows;
     if(reply.size()==3&&reply[2]==255)return V{std::move(rows)};
@@ -133,7 +133,7 @@ V decode_all_stored_records(View reply,const Catalog& catalog){
 }
 V decode_stored_records(unsigned record,View reply,const Catalog& catalog){
     require(record<=255,"Invalid stored record selector");
-    validate_catalog(catalog);
+    validate_record_catalog(catalog);
     const Bytes request{0x19,5,static_cast<std::uint8_t>(record)};
     positive(request,reply);
     if(reply.size()==3)return V{Array{}};
@@ -143,7 +143,7 @@ V decode_stored_records(unsigned record,View reply,const Catalog& catalog){
 }
 Bytes extended_records_request(unsigned dtc,unsigned record,const Catalog& catalog){
     require((record>=1&&record<=239)||record==254||record==255,"Invalid extended data selector");
-    validate_catalog(catalog,true);
+    validate_record_catalog(catalog,true);
     require(record>239||catalog.contains(static_cast<std::uint16_t>(record)),"Selected record length is undocumented");
     return dtc_request(6,dtc,record);
 }
@@ -163,7 +163,7 @@ V decode_extended_records(unsigned dtc,unsigned record,View reply,const Catalog&
         {"records",V{std::move(rows)}},{"raw_response",str(hex(reply))}}};
 }
 V decode_snapshot_records(unsigned dtc,unsigned record,View reply,const Catalog& catalog){
-    validate_catalog(catalog);const auto request=dtc_request(4,dtc,record);positive(request,reply);
+    validate_record_catalog(catalog);const auto request=dtc_request(4,dtc,record);positive(request,reply);
     Array rows;std::set<unsigned> seen;std::size_t offset=6;
     while(offset<reply.size()){
         const auto start=offset;
