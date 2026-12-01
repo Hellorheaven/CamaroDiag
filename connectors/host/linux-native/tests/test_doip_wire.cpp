@@ -1,4 +1,4 @@
-#include "doip_discovery.hpp"
+#include "doip_session.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cassert>
@@ -195,5 +195,122 @@ void loopback(){
     d.timeout_ms=100;
     rejects([&]{discover(d);}); // Socket exists but no response.
 }
+
+struct StreamFixture {
+    Bytes queue;
+    std::vector<Bytes> sent;
+    bool closed{},bad_ack{},bad_route{},wrong_vin{},pending_nrc{},negative{},stale{},changed_protocol{};
+    unsigned vin_reads{},protocol_reads{};
+};
+class FakeStream final:public Stream {
+    StreamFixture& fixture_;
+    void append(Bytes raw){fixture_.queue.insert(fixture_.queue.end(),raw.begin(),raw.end());}
+    void diag(View payload){
+        Bytes body{0x12,0x35,0x0e,0x00};body.insert(body.end(),payload.begin(),payload.end());
+        append(encode(2,0x8001,body));
+    }
+public:
+    explicit FakeStream(StreamFixture& f):fixture_(f){}
+    void write(View raw,Deadline)override{
+        assert(!fixture_.closed);fixture_.sent.emplace_back(raw.begin(),raw.end());
+        const auto packet=decode(raw);
+        if(packet.header.kind==5){
+            assert(packet.body.size()==7&&packet.body[0]==0x0e&&packet.body[1]==0);
+            append(encode(2,7));
+            append(encode(2,6,Bytes{0x0e,0,0x12,0x34,static_cast<std::uint8_t>(fixture_.bad_route?0x02:0x10),0,0,0,0}));
+            return;
+        }
+        if(packet.header.kind==8){assert(packet.body.size()==2&&packet.body[0]==0x0e&&packet.body[1]==0);return;}
+        assert(packet.header.kind==0x8001&&packet.body.size()>=7);
+        const auto request=packet.body.subspan(4);
+        assert(request[0]==0x22||request[0]==0x24);
+        Bytes ack{0x12,0x35,0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
+        ack.insert(ack.end(),request.begin(),request.end());
+        append(encode(2,0x8002,ack));
+        if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
+        if(fixture_.pending_nrc)diag(Bytes{0x7f,request[0],0x78});
+        const auto did=static_cast<unsigned>(request[1])*256+request[2];
+        Bytes response{static_cast<std::uint8_t>(request[0]+0x40),request[1],request[2]};
+        if(did==0xf190||did==0xf802){
+            ++fixture_.vin_reads;
+            response.insert(response.end(),vin.begin(),vin.end());
+            if(fixture_.wrong_vin&&fixture_.vin_reads>=2)response.back()='7';
+        }else if(did==0xf810){
+            ++fixture_.protocol_reads;
+            response.push_back(fixture_.changed_protocol&&fixture_.protocol_reads>1?2:1);
+        }else response.push_back(42);
+        if(request.size()==5){response.push_back(request[3]);response.push_back(request[4]);response.push_back(17);}
+        diag(response);
+    }
+    std::size_t read(std::span<std::uint8_t> target,Deadline)override{
+        const auto count=std::min({target.size(),fixture_.queue.size(),std::size_t{3}});
+        std::copy_n(fixture_.queue.begin(),count,target.begin());
+        fixture_.queue.erase(fixture_.queue.begin(),fixture_.queue.begin()+static_cast<std::ptrdiff_t>(count));return count;
+    }
+    bool pending(Deadline)override{return !fixture_.queue.empty()||fixture_.stale;}
+    void finish()override{fixture_.closed=true;}
+};
+Route route(){
+    Route result;result.gateway=parse_identity("127.0.0.1",identity(),std::string(vin));
+    result.tester=0x0e00;result.ecu=0x1235;result.tls=false;return result;
 }
-int main(){framing();identification();layouts();records();loopback();}
+void routed(){
+    StreamFixture f;f.pending_nrc=true;
+    {
+        Session session(route(),std::make_unique<FakeStream>(f));
+        assert(session.read_verified_did(vin,0xf40d)==Bytes({42}));
+        assert(f.vin_reads==2);
+        assert(session.read_verified_did(vin,0xf190)==Bytes(vin.begin(),vin.end()));
+        assert(session.identify_obd(vin).at("obd_on_uds").boolean());
+        assert(session.read_obd_did(vin,0xf40d).at("data").string()=="2A");
+        auto layout=parse_did_layout("F40D:1,F40C:1");
+        assert(session.read_dids(vin,layout).at("dids").array()[1].at("data").string()=="11");
+        session.finish();assert(session.closed());
+        rejects([&]{session.verify_vin(vin);});
+    }
+    assert(f.closed);
+    {
+        StreamFixture denied;denied.bad_route=true;bool exact=false;
+        try{Session session(route(),std::make_unique<FakeStream>(denied));}
+        catch(const Refusal& e){exact=e.layer=="routing_denied"&&e.code==2;}
+        assert(exact&&denied.closed);
+    }
+    {
+        StreamFixture wrong;wrong.wrong_vin=true;
+        Session session(route(),std::make_unique<FakeStream>(wrong));
+        rejects([&]{session.read_verified_did(vin,0xf40d);});
+        assert(session.closed()&&wrong.closed);
+    }
+    {
+        StreamFixture bad;bad.bad_ack=true;
+        Session session(route(),std::make_unique<FakeStream>(bad));
+        rejects([&]{session.verify_vin(vin);});assert(session.closed()&&bad.closed);
+    }
+    {
+        StreamFixture nrc;nrc.negative=true;
+        Session session(route(),std::make_unique<FakeStream>(nrc));
+        bool exact=false;
+        try{session.verify_vin(vin);}catch(const NegativeResponse& e){exact=e.service==0x22&&e.code==0x31;}
+        assert(exact&&session.closed());
+    }
+    {
+        StreamFixture changed;changed.changed_protocol=true;
+        Session session(route(),std::make_unique<FakeStream>(changed));
+        rejects([&]{session.identify_obd(vin);});assert(session.closed());
+    }
+    {
+        StreamFixture stale;
+        Session session(route(),std::make_unique<FakeStream>(stale));
+        stale.queue=encode(2,0,Bytes{1});
+        const auto count=stale.sent.size();
+        rejects([&]{session.verify_vin(vin);});assert(session.closed()&&stale.sent.size()==count);
+    }
+    {
+        StreamFixture cancelled;bool retained=true;auto scope=route();scope.current=[&]{return retained;};
+        Session session(scope,std::make_unique<FakeStream>(cancelled));
+        retained=false;const auto count=cancelled.sent.size();
+        rejects([&]{session.verify_vin(vin);});assert(session.closed()&&cancelled.sent.size()==count);
+    }
+}
+}
+int main(){framing();identification();layouts();records();loopback();routed();}
