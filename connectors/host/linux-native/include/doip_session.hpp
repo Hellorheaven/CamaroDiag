@@ -6,6 +6,9 @@
 #include <mutex>
 namespace cd::doip {
 using Deadline=std::chrono::steady_clock::time_point;
+struct TlsError:Error {using Error::Error;};
+struct DeadlineError:Error {using Error::Error;};
+struct InventoryTraceError:std::runtime_error {using std::runtime_error::runtime_error;};
 struct NegativeResponse:Error {
     std::uint8_t service,code;
     NegativeResponse(std::uint8_t service,std::uint8_t code);
@@ -42,6 +45,10 @@ struct Route {
 // A caller can prepare the factory before sending discovery datagrams.
 using StreamFactory=std::function<std::unique_ptr<Stream>(const Route&,std::uint16_t port)>;
 StreamFactory prepare_stream(const StreamOptions&);
+using InventoryTrace=std::function<void(std::uint16_t,std::string_view,std::string_view,std::string_view,View)>;
+using InventoryProgress=std::function<void(const json::Value::Array&,std::size_t)>;
+json::Value inventory_ecus(const Route&,std::span<const std::uint16_t>,const Discovery&,const StreamFactory&,bool obd,
+    InventoryTrace={},InventoryProgress={});
 // Read-only routed UDS path. Raw mutating sequences are intentionally not
 // admitted here; their separate historical confirmation contract is pending.
 class Session {
