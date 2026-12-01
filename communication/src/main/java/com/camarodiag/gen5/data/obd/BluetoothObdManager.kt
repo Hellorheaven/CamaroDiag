@@ -1942,7 +1942,7 @@ class BluetoothObdManager(context: Context) {
                         val char = received.toChar()
                         if (char == '>') {
                             promptReceived = true; onPrompt()
-                            if (callbackBuffer.isNotEmpty()) onChunk?.invoke(callbackBuffer.toString())
+                            // The common flush below delivers the final fragment exactly once.
                             break
                         }
                         if (!interruptingMonitor && (buffer.length < 1024 || onChunk == null)) buffer.append(char)
