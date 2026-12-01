@@ -1189,58 +1189,69 @@ static int capture_cu1(int argc,char** argv) {
         ~Key(){OPENSSL_cleanse(data.data(),data.size());}
     } key;
     if(!read_key_file(options.credential,key.data.data()))return error("Private 32-byte CU/1 key required");
-    // Reserve the report before transmission, and never truncate an existing report.
-    const int fd=open(options.output,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-    if(fd<0)return error("CU/1 report destination unavailable");
-    struct ReportFile {int fd;~ReportFile(){if(fd>=0)close(fd);}} output{fd};
-    struct sigaction action{},oldint{},oldterm{};
-    action.sa_handler=cancel_handler;
-    sigemptyset(&action.sa_mask);
-    const bool interrupt=sigaction(SIGINT,&action,&oldint)==0;
-    const bool terminate=interrupt&&sigaction(SIGTERM,&action,&oldterm)==0;
-    cf1_usb_capture_result transport{};
-    char failure[256]{};
-    const int status=terminate?cd::cu1::capture(options.port,options.profile,key.data,
-        options.capture,transport,failure,sizeof(failure)):-1;
-    if(terminate)sigaction(SIGTERM,&oldterm,nullptr);
-    if(interrupt)sigaction(SIGINT,&oldint,nullptr);
-    OPENSSL_cleanse(key.data.data(),key.data.size());
-    try {
+    try{
+        cd::evidenceio::ReservedOutput output(options.output);
+        struct sigaction action{},oldint{},oldterm{};
+        action.sa_handler=cancel_handler;
+        sigemptyset(&action.sa_mask);
+        const bool interrupt=sigaction(SIGINT,&action,&oldint)==0;
+        const bool terminate=interrupt&&sigaction(SIGTERM,&action,&oldterm)==0;
+        cf1_usb_capture_result transport{};
+        char failure[256]{};
+        const int status=terminate?cd::cu1::capture(options.port,options.profile,key.data,
+            options.capture,transport,failure,sizeof(failure)):-1;
+        if(terminate)sigaction(SIGTERM,&oldterm,nullptr);
+        if(interrupt)sigaction(SIGINT,&oldint,nullptr);
+        OPENSSL_cleanse(key.data.data(),key.data.size());
         input raw{},again{};
         cd::cj1::Evidence evidence{};
         char digest[65]{};
-        const bool available=transport.capture_file_created&&load_regular(options.capture,cd::cj1::max_capture,&raw);
+        const bool available=transport.capture_file_created&&
+            cd::evidenceio::read_snapshot(options.capture,cd::cj1::max_capture,raw,true);
         if(available){
             evidence=cd::cj1::inspect({raw.bytes.get(),raw.length});
             memcpy(digest,raw.digest,sizeof(digest));
-        } else {
+        }else{
+            evidence=cd::cj1::inspect({});
             sha256_hex(reinterpret_cast<const unsigned char*>(""),0,digest);
         }
-        const bool stable=available&&load_regular(options.capture,cd::cj1::max_capture,&again)&&same_input(&raw,&again);
-        if(status!=0||!stable||!(evidence.profile==options.profile)){
-            evidence.integrity_verified=false;
-            evidence.error=!terminate?"Cannot register cancellation handlers":
-                status!=0?"CU/1 capture interrupted or refused":!stable?"CJ/1 original missing or changed":"CJ/1 scope mismatch";
+        const bool stable=available&&cd::evidenceio::read_snapshot(options.capture,cd::cj1::max_capture,again,true)&&same_input(&raw,&again);
+        const bool linked=stable&&raw.length==transport.raw_bytes_received&&strcmp(digest,transport.capture_sha256)==0;
+        const bool scope=evidence.profile_verified&&evidence.profile==options.profile;
+        const bool successful=terminate&&status==0&&linked&&scope&&transport.authenticated&&
+            transport.client_proof_sent&&transport.terminal_received&&!transport.operator_cancelled&&evidence.integrity_verified;
+        // Replayed terminal/observations are distinct from transport success.
+        // Preserve them on a late local error rather than synthesizing a
+        // truncated capture or pretending that an authenticated ECU exists.
+        auto fields=cd::json::parse_report(cd::cj1::report(evidence,options.vin,digest,true,
+            transport.authenticated,transport.client_proof_sent),cd::cj1::max_report).object();
+        using V=cd::json::Value;
+        const auto text=[](std::string value){return V{std::move(value)};};
+        const auto number=[](std::uint64_t value){return V{cd::json::Integer{std::to_string(value)}};};
+        fields["capture_integrity_verified"]=V{successful};
+        fields["cancelled"]=V{transport.operator_cancelled};
+        fields["duration_ms"]=number(transport.host_elapsed_ms);
+        fields["capture_file_created"]=V{transport.capture_file_created};
+        fields["retained_bytes"]=number(transport.raw_bytes_received);
+        fields["raw_capture_digest_available"]=V{available};
+        fields["transport_capture_digest_matches"]=V{linked};
+        if(!successful){
+            fields["vin_match"]=text("UNVERIFIED");
+            const char* cause=!terminate?"Cannot register cancellation handlers":
+                status!=0?(*failure?failure:"CU/1 capture interrupted or refused"):
+                !stable?"CJ/1 original missing or changed":!linked?"CJ/1 transport digest differs":
+                !scope?"CJ/1 scope mismatch":transport.operator_cancelled?"CU/1 operator cancelled":
+                !evidence.integrity_verified?evidence.error.c_str():"CU/1 terminal or credential proof unavailable";
+            fields["error"]=text(cause);
         }
-        auto report=cd::cj1::report(evidence,options.vin,digest,true,transport.authenticated,transport.client_proof_sent);
-        report.resize(report.size()-2);
-        report+=",\"capture_file_created\":";
-        report+=transport.capture_file_created?"true":"false";
-        report+=",\"retained_bytes\":"+std::to_string(transport.raw_bytes_received)+
-            ",\"raw_capture_digest_available\":"+(available?std::string("true"):std::string("false"))+"}\n";
-        std::size_t offset=0;
-        while(offset<report.size()){
-            const auto n=write(output.fd,report.data()+offset,report.size()-offset);
-            if(n<0&&errno==EINTR)continue;
-            if(n<=0)return error("CU/1 report write failed");
-            offset+=static_cast<std::size_t>(n);
-        }
-        if(fsync(output.fd)!=0)return error("CU/1 report sync failed");
-        const int close_status=close(output.fd);output.fd=-1;
-        if(close_status)return error("CU/1 report close failed");
-        return evidence.integrity_verified&&evidence.end==1&&evidence.vin==options.vin?0:2;
+        const auto report=cd::network::history::encode_historical_json(V{std::move(fields)})+"\n";
+        if(report.size()>cd::cj1::max_report)return error("CJ/1 report exceeds byte limit");
+        const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(report.data()),report.size()};
+        if(!output.persist(bytes)||!output.preserved(bytes)||!output.finish())return error("CU/1 report persistence failed");
+        return successful&&evidence.end==1&&evidence.vin==options.vin?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
+
 static int historical_cf1_inspection_cli(int argc,char** argv,bool prefix,bool verify){
     const char* capture=nullptr,*output=nullptr,*saved=nullptr,*vin=nullptr;
     for(int i=2;i<argc;){
