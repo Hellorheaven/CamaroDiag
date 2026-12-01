@@ -276,6 +276,36 @@ void late_historical_measurement(){
         rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(identity_capture,p,0x10,VIN,38400,host);});
     }
 }
+void late_historical_transcript(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        auto trace=fixture(p);
+        trace[8]={"020C00","",FreezeOutcome::timeout,10,true};
+        const auto original=encode_freeze_capture({p,0x10,plan(),trace});
+        const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+            "2026-11-30T12:00:00Z","2026-11-30T12:00:01Z",""};
+        const auto baseline=cd::legacy::history::historical_legacy_freeze(original,p,0x10,VIN,38400,host);
+        using V=cd::json::Value;
+        for(const auto& raw:{std::string("INCOMPLETE HEX"),wire(p,0x10,{0x42,12,0,0x1f,0x40})}){
+            auto root=baseline.object();
+            auto rows=root.at("transport_exchanges").array();
+            auto late=rows[8].object();
+            late["raw_response"]=V{raw};
+            late["detail"]=V{std::string("LATE_RESPONSE")};
+            rows[8]=V{late};root["transport_exchanges"]=V{rows};
+            const auto checked=cd::legacy::history::inspect_historical_freeze(V{root},std::string(VIN));
+            assert(checked.execution_completed&&!checked.all_frames_stable);
+            // Neither parseability nor a changed status authorizes a late value.
+            late["status"]=V{std::string("CORRELATED")};
+            rows[8]=V{late};root["transport_exchanges"]=V{rows};
+            rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(V{root},std::string(VIN));});
+            late["status"]=V{std::string("TIMEOUT")};
+            late["selected_records_hex"]=V{V::Array{V{std::string("420C001F40")}}};
+            rows[8]=V{late};root["transport_exchanges"]=V{rows};
+            rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(V{root},std::string(VIN));});
+        }
+    }
+}
 void plan_admission(){
     const auto valid=plan();
     assert(valid.valid()&&valid.allows(Data{2,12,7}));
@@ -311,5 +341,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();
 }
