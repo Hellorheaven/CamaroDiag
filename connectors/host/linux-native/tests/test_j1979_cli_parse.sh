@@ -1439,3 +1439,33 @@ echo "Native recovery CLI admission and negative report checks passed"
     fi
 )
 echo "Native CU/1 historical live CLI and failed evidence checks passed"
+
+
+# Native public USB discovery CLI. No existing serial device is opened.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    "$binary" discover-connector --help > "$workspace/help"
+    grep -q 'Enumeration never opens serial devices' "$workspace/help"
+    grep -q 'No account, key or ECU access' "$workspace/help"
+    discovery_reject(){
+        status=0
+        "$binary" "$@" > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+        test "$status" -eq 2
+        grep -q 'CONNECTOR DISCOVERY ERROR:' "$workspace/stderr"
+        test ! -s "$workspace/stdout"
+    }
+    discovery_reject discover-connector
+    discovery_reject discover-connector --port /dev/null verify
+    discovery_reject discover-connector --port /dev/ttyACM0 ping --binary
+    discovery_reject discover-connector --list-ports --port /dev/ttyUSB0
+    discovery_reject --list-ports verify
+    discovery_reject --port /dev/ttyUSB0 --port /dev/ttyUSB1 verify
+    if test ! -e /dev/ttyACM999 && test ! -L /dev/ttyACM999; then
+        discovery_reject discover-connector --port /dev/ttyACM999 verify
+        grep -q 'CDC_OPEN_FAILED' "$workspace/stderr"
+        discovery_reject --port /dev/ttyACM999 verify --binary
+        grep -q 'CDC_OPEN_FAILED' "$workspace/stderr"
+    fi
+)
+echo "Native public USB discovery CLI admission checks passed"
