@@ -1,4 +1,14 @@
 #include "cf1_transport.h"
+#include "cf1_usb.h"
+#include "native_evidence_io.hpp"
+#include <algorithm>
+#include <array>
+#include <vector>
+#include <thread>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+#include <stdlib.h>
 
 #include <assert.h>
 #include <openssl/crypto.h>
@@ -30,6 +40,115 @@ static void sign_transcript(const uint8_t hello[140],
     assert(HMAC(EVP_sha256(), key, 32, text, sizeof(text), output, &count) != NULL);
     assert(count == 32);
     OPENSSL_cleanse(text, sizeof(text));
+}
+namespace {
+using Bytes=std::vector<uint8_t>;
+void push_record(Bytes& out,uint8_t kind,uint16_t seq,std::span<const uint8_t> body){
+    const auto at=out.size();
+    out.insert(out.end(),{'C','F',1,kind,uint8_t(seq),uint8_t(seq>>8),
+        uint8_t(body.size()),uint8_t(body.size()>>8)});
+    out.insert(out.end(),body.begin(),body.end());
+    const auto crc=cf1_crc32(out.data()+at,out.size()-at);
+    for(unsigned i=0;i<4;++i)out.push_back(uint8_t(crc>>(8*i)));
+}
+Bytes fixture(const cf1_plan& plan){
+    Bytes bytes;
+    std::array<uint8_t,CF1_PLAN_SIZE> profile{};
+    assert(cf1_encode_profile(&plan,profile.data(),nullptr,0));
+    push_record(bytes,1,0,profile);
+    // Initial VIN mismatch is a complete, read-only stopped recipe.
+    Bytes row{1,1,2,0,12,0,0,0,20,0,9,2,0x49,2,1};
+    row.insert(row.end(),plan.vin,plan.vin+17);
+    row.back()=row.back()=='1'?'2':'1';
+    push_record(bytes,2,1,row);
+    std::array<uint8_t,20> terminal{};
+    terminal[0]=5;terminal[4]=1;terminal[8]=12;
+    push_record(bytes,3,2,terminal);
+    return bytes;
+}
+void read_exact(int fd,std::span<uint8_t> dest){
+    while(!dest.empty()){
+        const auto n=read(fd,dest.data(),dest.size());
+        assert(n>0);dest=dest.subspan(static_cast<std::size_t>(n));
+    }
+}
+void fragmented_write(int fd,std::span<const uint8_t> bytes){
+    while(!bytes.empty()){
+        const auto count=std::min<std::size_t>(bytes.size(),7);
+        const auto n=send(fd,bytes.data(),count,MSG_NOSIGNAL);
+        assert(n>0);bytes=bytes.subspan(static_cast<std::size_t>(n));
+    }
+}
+enum class Variant { valid,bad_proof,trailing,bad_crc,wrong_scope };
+void stream_case(Variant variant){
+    const auto plan=known_plan();
+    std::array<uint8_t,32> key{};
+    for(std::size_t i=0;i<key.size();++i)key[i]=uint8_t(i+20);
+    auto expected=fixture(plan);
+    if(variant==Variant::trailing)expected.push_back(0x5a);
+    if(variant==Variant::bad_crc){
+        expected.resize(CF1_PLAN_SIZE+12);expected.back()^=1;
+    }
+    if(variant==Variant::wrong_scope){
+        auto different=plan;different.budget_ms+=1000;
+        expected=fixture(different);expected.resize(CF1_PLAN_SIZE+12);
+    }
+    if(variant==Variant::bad_proof)expected.clear();
+    int pair[2]{-1,-1};
+    assert(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair)==0);
+    const timeval timeout{3,0};
+    for(int fd:pair)assert(setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==0);
+    char path[]="/tmp/camarodiag-cu2-XXXXXX";
+    const int output=mkstemp(path);
+    assert(output>=0);
+    std::thread peer([&]{
+        std::array<uint8_t,CF1_CU2_HELLO_SIZE> hello{};
+        read_exact(pair[1],hello);
+        assert(!memcmp(hello.data(),"CU\x02\x01",4));
+        std::array<uint8_t,CF1_PLAN_SIZE> approved{};
+        assert(cf1_encode_profile(&plan,approved.data(),nullptr,0));
+        assert(!memcmp(hello.data()+4,approved.data(),approved.size()));
+        std::array<uint8_t,CF1_CU2_CHALLENGE_SIZE> challenge{};
+        memcpy(challenge.data(),"CU\x02\x02",4);
+        for(std::size_t i=0;i<32;++i)challenge[4+i]=uint8_t(100+i);
+        sign_transcript(hello.data(),challenge.data(),key.data(),'F',challenge.data()+36);
+        if(variant==Variant::bad_proof)challenge.back()^=1;
+        fragmented_write(pair[1],challenge);
+        if(variant!=Variant::bad_proof){
+            std::array<uint8_t,CF1_CU2_PROOF_SIZE> proof{},wanted{};
+            read_exact(pair[1],proof);
+            memcpy(wanted.data(),"CU\x02\x03",4);
+            sign_transcript(hello.data(),challenge.data(),key.data(),'f',wanted.data()+4);
+            assert(proof==wanted);
+            fragmented_write(pair[1],expected);
+        }
+        // No subsequent request, proof retry or fallback is allowed.
+        uint8_t extra{};
+        assert(read(pair[1],&extra,1)==0);
+        close(pair[1]);
+    });
+    cf1_usb_capture_result result{};
+    result.capture_file_created=true;
+    char error[256]{};
+    const int status=cd::cu2::record_stream(pair[0],output,plan,key.data(),result,error,sizeof(error));
+    assert(close(pair[0])==0);
+    peer.join();
+    assert(close(output)==0);
+    const bool success=variant==Variant::valid;
+    const bool authenticated=variant!=Variant::bad_proof;
+    assert((status==0)==success);
+    assert(result.authenticated==authenticated&&result.client_proof_sent==authenticated);
+    assert(result.terminal_received==(success||variant==Variant::trailing));
+    assert(result.raw_bytes_received==expected.size());
+    assert(!result.operator_cancelled);
+    cd::evidenceio::Snapshot snapshot{};
+    assert(cd::evidenceio::read_snapshot(path,CF1_MAX_BYTES,snapshot,true));
+    assert(snapshot.length==expected.size());
+    assert(expected.empty()||memcmp(snapshot.bytes.get(),expected.data(),expected.size())==0);
+    assert(!strcmp(result.capture_sha256,snapshot.digest));
+    if(!success)assert(error[0]);
+    assert(unlink(path)==0);
+}
 }
 int main(void) {
     cf1_plan plan = known_plan();
@@ -74,6 +193,8 @@ int main(void) {
     assert(!cf1_cu2_hello(&plan, key, hello, error, sizeof(error)));
     OPENSSL_cleanse(key, sizeof(key));
     OPENSSL_cleanse(expected, sizeof(expected));
+    for(auto variant:{Variant::valid,Variant::bad_proof,Variant::trailing,Variant::bad_crc,Variant::wrong_scope})
+        stream_case(variant);
     puts("CU/2 native C++ authentication assertions passed (synthetic only)");
     return 0;
 }
