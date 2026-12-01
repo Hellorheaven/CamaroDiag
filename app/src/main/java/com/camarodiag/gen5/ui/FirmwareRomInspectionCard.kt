@@ -184,6 +184,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
     var checking by remember{mutableStateOf(false)}
     var lookupJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var firstInstall by remember{mutableStateOf(false)}
+    var selectFirstInstall by remember{mutableStateOf(false)}
     var job by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var revision by remember{mutableStateOf(0)}
     var done by remember{mutableStateOf(0)}
@@ -224,6 +225,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
         if(!ownerTestsAllowed){
             if(firstInstall)job?.cancel()
             directory=null
+            selectFirstInstall=false
         }
     }
     val directoryPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()){
@@ -234,7 +236,16 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
     Card(modifier=Modifier.fillMaxWidth()){
         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
             Text(stringResource(R.string.firmware_update_usb_title),style=MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.firmware_integrity_intro))
+            if (ownerTestsAllowed) {
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Checkbox(checked=selectFirstInstall,onCheckedChange={
+                        selectFirstInstall=it;isolated=false;success=false;failed=false
+                    },enabled=available&&!running&&!checking)
+                    Text(stringResource(R.string.firmware_first_install_title))
+                }
+            }
+            if(selectFirstInstall) Text(stringResource(R.string.firmware_first_install_intro))
+            else Text(stringResource(R.string.firmware_integrity_intro))
             OutlinedButton(onClick={refresh()},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text(stringResource(R.string.firmware_rom_refresh))
             }
@@ -251,6 +262,11 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                     manager.requestPermission(target.device,pending)
                 }catch(_:Exception){failed=true}
             },enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_rom_permission))}
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Checkbox(checked=isolated,onCheckedChange={isolated=it},enabled=available&&!running)
+                Text(stringResource(R.string.firmware_rom_isolated))
+            }
+            if(!selectFirstInstall){
             for((asset,label) in listOf(
                 CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE to R.string.firmware_integrity_github_ascii,
                 CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE to R.string.firmware_integrity_github_binary)){
@@ -279,10 +295,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
             OutlinedButton(onClick={checksumPicker.launch(arrayOf("*/*"))},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                 Text((if(checksum!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_checksum))
             }
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Checkbox(checked=isolated,onCheckedChange={isolated=it},enabled=available&&!running)
-                Text(stringResource(R.string.firmware_rom_isolated))
-            }
+
             OutlinedButton(onClick={
                 val device=selected?:return@OutlinedButton
                 val release=official
@@ -306,9 +319,10 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                 job?.start()
             },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated&&(official!=null||(image!=null&&checksum!=null)),
                 modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
+            }
             if(ownerTestsAllowed){
-                Text(stringResource(R.string.firmware_first_install_title),style=MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.firmware_first_install_intro))
+                if(selectFirstInstall){
+
                 OutlinedButton(onClick={directoryPicker.launch(null)},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
                     Text((if(directory!=null)"✓ " else "")+stringResource(R.string.firmware_first_install_directory))
                 }
@@ -330,6 +344,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
                     job?.start()
                 },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated&&directory!=null,
                     modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_first_install_start))}
+                }
             }
             if(total>0)Text(stringResource(R.string.firmware_update_usb_progress,done,total))
             if(running)OutlinedButton(onClick={job?.cancel()},modifier=Modifier.fillMaxWidth()){
