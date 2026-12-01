@@ -13,10 +13,17 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertTrue(navigation.contains("AboutUpdateCard(ownerTestsAllowed)"))
         assertTrue(navigation.contains("FirmwareUpdateCard("))
         assertTrue(navigation.contains("DiagTab.ABOUT -> LazyColumn"))
+        val updates = navigation.substringAfter("DiagTab.UPDATES -> LazyColumn").substringBefore("DiagTab.ABOUT -> LazyColumn")
+        val about = navigation.substringAfter("DiagTab.ABOUT -> LazyColumn").substringBefore("DiagTab.OBD_SCAN ->")
+        assertTrue(updates.contains("DebugDownloadsScreen()"))
+        assertFalse(about.contains("AboutUpdateCard("))
+        assertFalse(about.contains("DebugDownloadsScreen()"))
+        assertTrue(Regex("AboutUpdateCard\\(ownerTestsAllowed\\)").findAll(navigation).count() == 1)
     }
     @Test fun romProbeIsSeparateAndOwnerOnly() {
         val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
-        assertTrue(navigation.contains("if (ownerTestsAllowed) item {\n                        FirmwareRomInspectionCard("))
+        assertTrue(navigation.contains("if (showRomInspection) FirmwareRomInspectionCard("))
+        assertTrue(navigation.contains("var showRomInspection by remember { mutableStateOf(false) }"))
         assertTrue(rom.contains("0x303a"))
         assertTrue(rom.contains("0x1001"))
         assertTrue(rom.contains("firmware_rom_isolated"))
