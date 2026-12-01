@@ -44,6 +44,18 @@ int main(){
     assert(!create_new(hard.c_str(),bytes(content)));
     {std::ofstream f(empty);}
     assert(!read_snapshot(empty.c_str(),3,other));
+    {
+        Snapshot empty_a,empty_b;
+        assert(read_snapshot(empty.c_str(),3,empty_a,true));
+        assert(read_snapshot(empty.c_str(),3,empty_b,true));
+        assert(empty_a.length==0&&same_snapshot(empty_a,empty_b));
+        assert(std::string_view(empty_a.digest)=="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        {std::ofstream f(empty);f<<"unexpected";}
+        assert(!read_snapshot(empty.c_str(),3,empty_b,true));
+        assert(read_snapshot(empty.c_str(),32,empty_b,true)&&!same_snapshot(empty_a,empty_b));
+        {std::ofstream f(empty,std::ios::trunc);}
+        assert(!read_snapshot(empty.c_str(),3,other));
+    }
     assert(!mkfifo(fifo.c_str(),0600));
     assert(!read_snapshot(fifo.c_str(),3,other));
     assert(!read_snapshot(t.path.c_str(),1024,other));
