@@ -3146,7 +3146,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 throw cancelled
             } catch (error: Exception) {
-                reportConnectionLoss(error)
                 if (canMonitorJob === monitorJob) {
                     val current = _liveCanMonitorState.value
                     // Raw chunks were archived before parsing. Drain only the
@@ -3174,6 +3173,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         consoleHistory = (current.consoleHistory + trailingEvents + failureEvent).takeLast(300),
                         observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
                     )
+                    // Publish terminal evidence before connection-loss cleanup detaches this job.
+                    reportConnectionLoss(error)
                 }
             } finally {
                 if (canMonitorJob === monitorJob) canMonitorJob = null
@@ -3280,7 +3281,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * confirmation entry point, even if another UI caller invokes this method.
      */
     fun sendCanConsoleInput(input: String) {
-        if (!requirePremiumLicense() || _liveCanMonitorState.value.isDoIpActive) return
+        if (!requirePremiumLicense()) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.license_required_for_feature), succeeded = false)
+            return
+        }
+        if (_liveCanMonitorState.value.isDoIpActive) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            return
+        }
         if (RawCanFrameParser.parse(input) != null) {
             val message = localizedContext.getString(R.string.can_console_raw_tx_confirm_title)
             appendCanConsoleSystemEvent(message, succeeded = false)
@@ -3634,14 +3642,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         id = System.nanoTime(),
                         direction = "SYSTEM",
                         timestampMillis = System.currentTimeMillis(),
-                        content = localizedContext.getString(R.string.can_sniffer_request_failed),
+                        content = localizedContext.getString(R.string.can_sniffer_request_failed) +
+                            (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: ""),
                         succeeded = false
                     )
                     recordConsoleEvents(listOf(errorEvent))
                     _liveCanMonitorState.value = current.copy(
                         isSendingRequest = false,
                         consoleHistory = (current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = false) else it } + errorEvent).takeLast(300),
-                        message = localizedContext.getString(R.string.can_sniffer_request_failed)
+                        message = errorEvent.content
                     )
                 }
             } finally {
