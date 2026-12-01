@@ -254,12 +254,14 @@ struct LinkSim:Link{
     Buffer initial,after,available;
     unsigned writes{},quiets{};
     std::size_t offset{};
-    bool closed{},fail_proof{},fail_close{},fail_quiet{};
+    bool closed{},fail_hello{},fail_proof{},fail_close{},fail_quiet{};
+    std::size_t chunk{7},reads{};
     void write(Bytes b,std::uint64_t deadline)override{
         assert(deadline>0);
         ++writes;offset=0;
         if(writes==1){
             assert(std::equal(b.begin(),b.end(),expected.begin(),expected.end()));
+            if(fail_hello)throw TransportError("SIMULATED_HELLO_WRITE_FAILURE");
             available=initial;
         }else if(writes==2){
             assert(std::equal(b.begin(),b.end(),expected_proof.begin(),expected_proof.end()));
@@ -269,7 +271,7 @@ struct LinkSim:Link{
     }
     std::size_t read(std::span<std::uint8_t> b,std::uint64_t deadline)override{
         assert(deadline>0);
-        const auto n=std::min({b.size(),std::size_t(7),available.size()-offset});
+        ++reads;const auto n=std::min({b.size(),chunk,available.size()-offset});
         std::copy_n(available.begin()+offset,n,b.begin());offset+=n;return n;
     }
     void quiet(std::uint64_t)override{
@@ -362,6 +364,86 @@ void transfers(){
                 }
             }
         }
+    }
+}
+void archive_historical_boundaries(){
+    const Scope sc{1,false,0x7e0,0x7e8,60000,std::string(vin)};
+    const auto f=fixture(1);
+    const auto raw=f.joined();
+    auto execute=[&](LinkSim& sim,Buffer& saved,Current current=[](){return true;}){
+        std::uint64_t clock=100;
+        Session s(sim,[&]{return clock++;},std::move(current));
+        return s.run(Mode::archive,sc,key(),host(),[&](Bytes b){saved.insert(saved.end(),b.begin(),b.end());},true);
+    };
+    for(const auto op:{1u,2u}){
+        const Scope scope{op,false,0x7e0,0x7e8,60000,std::string(vin)};
+        for(const auto outcome:{FixtureResult::complete,FixtureResult::refused,FixtureResult::uncertain}){
+            const auto journal=fixture(op,outcome);
+            const auto bytes=journal.joined();
+            const bool recovery=outcome==FixtureResult::uncertain;
+            for(const auto chunk:{1u,7u,16u,256u,1024u}){
+                auto sim=simulator(Mode::archive,scope,result_wire(Mode::archive,bytes,4,true,false,recovery));
+                sim.chunk=chunk;Buffer saved;
+                std::uint64_t ticks=100;
+                Session session(sim,[&]{return ticks++;},[]{return true;});
+                const auto result=session.run(Mode::archive,scope,key(),host(),[&](Bytes b){saved.insert(saved.end(),b.begin(),b.end());},true);
+                assert(result.authenticated&&result.verified()&&result.receipt_verified&&result.recovery_required()==recovery);
+                assert(saved==bytes&&result.journal==bytes&&sim.writes==2&&sim.closed);
+            }
+        }
+        for(unsigned n=1;n<4;++n)for(bool damaged:{false,true}){
+            const auto bytes=fixture(op).joined(n);
+            auto sim=simulator(Mode::archive,scope,result_wire(Mode::archive,bytes,n,false,damaged,true));
+            Session session(sim,[]{return std::uint64_t{100};},[]{return true;});
+            Buffer saved;
+            const auto result=session.run(Mode::archive,scope,key(),host(),[&](Bytes b){saved.insert(saved.end(),b.begin(),b.end());},true);
+            assert(result.verified()&&result.recovery_required()&&!result.inspection->terminal&&result.declared->damaged==damaged);
+            assert(result.inspection->verified_bytes==bytes.size()&&saved==bytes&&sim.writes==2);
+            const auto historical=cd::json::parse(historical_report(result,std::string(64,'a'),"/dev/ttyACM0","journal.cm","",""));
+            assert(historical.at("archive_transfer_verified").boolean()&&historical.at("recovery_required").boolean());
+        }
+    }
+    const auto wire=result_wire(Mode::archive,raw,4,true,false,false);
+    for(const auto cut:{std::size_t{0},std::size_t{1},std::size_t{5},std::size_t{11},std::size_t{12},std::size_t{13},std::size_t{20},
+        wire.size()-13,wire.size()-12,wire.size()-1}){
+        auto truncated=wire;truncated.resize(cut);
+        auto sim=simulator(Mode::archive,sc,truncated);Buffer saved;
+        const auto r=execute(sim,saved);
+        assert(!r.verified()&&r.recovery_required()&&sim.writes==2);
+        const auto expected=cut<=12?0:std::min(raw.size(),cut-12);
+        assert(saved.size()==expected&&std::equal(saved.begin(),saved.end(),raw.begin()));
+    }
+    for(std::size_t offset=0;offset<12;++offset){
+        auto corrupt=wire;corrupt[wire.size()-12+offset]^=1;
+        auto sim=simulator(Mode::archive,sc,corrupt);Buffer saved;
+        const auto r=execute(sim,saved);
+        assert(!r.verified()&&!r.receipt_verified&&saved==raw);
+    }
+    for(unsigned fail:{1u,2u}){
+        auto sim=simulator(Mode::archive,sc,wire);sim.fail_hello=fail==1;sim.fail_proof=fail==2;
+        Buffer saved;const auto r=execute(sim,saved);
+        assert(!r.verified()&&r.recovery_required()&&sim.writes==fail&&saved.empty());
+    }
+    for(unsigned limit:{0u,1u,10u,50u,100u}){
+        auto sim=simulator(Mode::archive,sc,wire);Buffer saved;
+        const auto r=execute(sim,saved,[&]{return sim.reads<limit;});
+        assert(!r.verified()&&r.recovery_required()&&sim.writes<=2);
+    }
+    for(unsigned scenario=0;scenario<5;++scenario){
+        auto changed=wire;
+        if(scenario==0)changed[5]=3;
+        if(scenario==1)changed[4]=4;
+        if(scenario==2)changed[4]=7;
+        if(scenario==3)changed[5]=0;
+        if(scenario==4)changed[5]=5;
+        auto sim=simulator(Mode::archive,sc,changed);Buffer saved;
+        assert(!execute(sim,saved).verified());
+    }
+    {
+        auto sim=simulator(Mode::archive,sc,wire);
+        Session session(sim,[]{return std::uint64_t{100};},[]{return true;});
+        const auto r=session.run(Mode::archive,sc,key(),host(),[](Bytes){throw TransportError("SINK_FAILED");},true);
+        assert(!r.verified()&&r.recovery_required()&&sim.writes==2&&sim.closed);
     }
 }
 void historical_host_projection(){
@@ -480,5 +562,5 @@ int main(int argc,char** argv){
     assert(argc==1);
     terminal_cases();interrupted();historical_json_compatibility();corrupt_and_forged();
     transport::pending_marker();transport::authentication();transport::transfers();
-    transport::archive_review();transport::torn_archive();transport::historical_host_projection();
+    transport::archive_review();transport::torn_archive();transport::historical_host_projection();transport::archive_historical_boundaries();
 }
