@@ -138,6 +138,32 @@ void archives(){
     auto other=config.object();other["ecu"]=str("1236");save_json(p,V{other});
     rejects([&]{(void)verify_archive(a,p);});
 }
+void publication(){
+    Temp tmp;const auto p=tmp.root/"profile.json",a=tmp.root/"backup.zip";
+    const auto config=profile();save_json(p,config);const auto scope=load_scope(p);
+    const auto data=bytes("ABCD");
+    const auto result=save_capture(a,p,scope,data,data);
+    assert(result.at("action").string()=="capture-doip"&&result.at("independent_reads_equal").boolean());
+    assert(!result.at("physical_read_verified").boolean()&&!result.at("write_authorized").boolean());
+    assert(verify_archive(a,p).at("sha256").string()==hash(data));
+    cd::evidenceio::Snapshot before{},after{};
+    assert(cd::evidenceio::read_snapshot(a.c_str(),1024*1024,before));
+    rejects([&]{save_capture(a,p,scope,data,data);});
+    assert(cd::evidenceio::read_snapshot(a.c_str(),1024*1024,after)&&cd::evidenceio::same_snapshot(before,after));
+    const auto invalid=tmp.root/"invalid.zip";
+    rejects([&]{save_capture(invalid,p,scope,data,bytes("ABCE"));});
+    rejects([&]{save_capture(invalid,p,scope,bytes("ABC"),bytes("ABC"));});
+    rejects([&]{save_capture(invalid,p,scope,data,data,[]{return false;});});
+    assert(!std::filesystem::exists(invalid));
+    const auto linked=tmp.root/"linked.zip";
+    std::filesystem::create_symlink(a,linked);
+    rejects([&]{save_capture(linked,p,scope,data,data);});
+    auto changed=config.object();changed["ecu"]=str("1236");save_json(p,V{changed});
+    rejects([&]{save_capture(invalid,p,scope,data,data);});
+    assert(!std::filesystem::exists(invalid));
+    for(const auto& entry:std::filesystem::directory_iterator(tmp.root))
+        assert(!entry.path().filename().string().starts_with(".doip-"));
+}
 void chunked_and_reverse(){
     Temp tmp;const auto p=tmp.root/"profile.json",a=tmp.root/"backup.zip";
     Bytes image(256*513+1);for(std::size_t i=0;i<image.size();++i)image[i]=static_cast<std::uint8_t>(i%256);
@@ -151,4 +177,4 @@ void chunked_and_reverse(){
     rejects([&]{(void)verify_archive(a,p);});
 }
 }
-int main(){scopes();archives();chunked_and_reverse();}
+int main(){scopes();archives();publication();chunked_and_reverse();}
