@@ -77,6 +77,14 @@ static int wait_ready(int fd, short events, uint64_t deadline) {
     }
     return -1;
 }
+// A nonblocking TTY with VMIN=0 can return an empty read without EOF.
+// A socket/USB disconnect instead signals hangup; do not spin until the
+// full acquisition budget when the final queued bytes have been drained.
+static bool read_closed(int fd) {
+    pollfd p{fd,POLLIN,0};
+    const int count=poll(&p,1,0);
+    return count<0 ? errno!=EINTR : count>0 && (p.revents&(POLLHUP|POLLERR|POLLNVAL));
+}
 static int write_deadline(int fd, const uint8_t *bytes, size_t n, uint64_t deadline) {
     size_t offset = 0;
     while (offset < n && !cancelled) {
@@ -96,7 +104,7 @@ static int read_deadline(int fd, uint8_t *bytes, size_t n, uint64_t deadline) {
         ssize_t count = read(fd, bytes + offset, n - offset);
         if (count < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (count < 0) return -1;
-        if (count == 0) continue; /* VMIN=0 permits an empty read. */
+        if (count == 0) { if(read_closed(fd))return -1; continue; }
         offset += (size_t)count;
     }
     /* A complete final read that arrives late still exceeds the CU/2 deadline. */
@@ -145,7 +153,7 @@ static int receive_to_capture(int serial, int output, uint8_t *destination,
         ssize_t n = read(serial, destination + received, requested - received);
         if (n < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (n < 0) return -1;
-        if (n == 0) continue;
+        if (n == 0) { if(read_closed(serial))return -1; continue; }
         if (write_capture(output, destination + received, (size_t)n)) return -1;
         received += (size_t)n;
         result->raw_bytes_received += (size_t)n;
@@ -596,7 +604,7 @@ int record_stream(int serial,int file,const cj1::Profile& profile,std::span<cons
             // A malformed complete capture remains available as evidence.
             try {
                 const auto inspected=cj1::inspect({raw.get(),out.raw_bytes_received});
-                if(!inspected.integrity_verified)
+                if(!inspected.integrity_verified||!inspected.profile_verified||inspected.profile!=profile)
                     return fail("CJ/1 complete capture scope or integrity mismatch");
             } catch(const std::exception&) {
                 return fail("CJ/1 complete capture failed semantic verification");
