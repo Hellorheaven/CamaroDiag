@@ -272,7 +272,7 @@ test-linux-release-catalog: build/test_linux_release_catalog.o build/linux_relea
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 clean:
-	rm -f test-recovery-journal test-recovery-bundle
+	rm -f test-recovery-journal
 	rm -f test-doip-archive
 	rm -f test-connector-tls-reference
 	rm -f test-programming-journal
@@ -349,5 +349,5 @@ test-j1979-mode09-physical: build/test_j1979_mode09_physical.o build/j1979_mode0
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 # Offline Android/Windows recovery evidence, without transport.
-test-recovery-journal: build/test_recovery_journal.o build/recovery_journal.o build/native_json.o build/native_evidence_io.o
+test-recovery-journal: build/test_recovery_journal.o build/recovery_bundle.o build/doip_archive_scope.o build/recovery_journal.o build/native_json.o build/native_evidence_io.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
