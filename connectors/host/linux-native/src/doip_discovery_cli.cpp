@@ -7,6 +7,7 @@
 #include <ctime>
 #include <fcntl.h>
 #include <set>
+#include <poll.h>
 #include <unistd.h>
 #include <cerrno>
 
@@ -51,6 +52,7 @@ struct Options {
     std::optional<std::vector<std::uint16_t>> targets;
     std::optional<doip_archive::Scope> backup_scope;
     std::filesystem::path profile,backup_output;
+    std::optional<std::vector<Bytes>> commands;
 };
 Options parse(std::span<const std::string_view> args){
     Options o;std::set<std::string_view> seen;bool mode=false,has_host=false;
@@ -61,7 +63,7 @@ Options parse(std::span<const std::string_view> args){
         if(token=="discover"||token=="status"||token=="power"||token=="vin"||token=="did"||token=="scaling-did"||
             token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"||
             token=="monitor"||token=="obd-monitor"||token=="monitor-dids"||token=="obd-monitor-dids"||
-            token=="ecu-inventory"||token=="obd-ecu-inventory"||token=="backup"||dtc_action(token)){
+            token=="ecu-inventory"||token=="obd-ecu-inventory"||token=="backup"||token=="sequence"||dtc_action(token)){
             require(o.action.empty(),"Choose one DoIP action");o.action=token;continue;
         }
         const auto eq=token.find('=');
@@ -111,6 +113,7 @@ Options parse(std::span<const std::string_view> args){
             for(std::size_t n=0;n<data.size();++n)data[n]=static_cast<std::uint8_t>(integer(v.substr(n*2,2),16));
             o.oem=data;
         }else if(key=="--layout")o.layout=parse_did_layout(value());
+        else if(key=="--commands")o.commands=parse_commands(value());
         else if(key=="--profile")o.profile=value();
         else if(key=="--output")o.backup_output=value();
         else if(key=="--ecus")o.targets=parse_ecu_inventory(value());
@@ -130,6 +133,9 @@ Options parse(std::span<const std::string_view> args){
     if(o.help)return o;
     require(!o.action.empty(),"Select a native DoIP action");
     const bool network=o.action=="discover"||o.action=="status"||o.action=="power";
+    const bool sequence=o.action=="sequence";
+    require(sequence==o.commands.has_value(),"Sequence requires explicit --commands");
+    if(sequence)require(isatty(STDIN_FILENO)==1,"Interactive terminal required for confirmation");
     const bool backup=o.action=="backup";
     require(backup==!o.profile.empty()&&backup==!o.backup_output.empty(),"Backup requires profile and new output");
     if(backup){
@@ -255,6 +261,25 @@ void output(FILE* file,std::string_view value){
     require(fwrite(value.data(),1,value.size(),file)==value.size()&&fputc('\n',file)!=EOF&&fflush(file)==0,
         "Cannot publish DoIP output");
 }
+std::string terminal_answer(){
+    // Read one bounded line from the interactive terminal. Never consume a
+    // redirected pipe or approve on EOF, interruption, or a truncated token.
+    require(isatty(STDIN_FILENO)==1,"Interactive terminal required");
+    std::string answer;
+    for(;;){
+        require(cd::interrupts::current(),"CANCELLED");
+        pollfd p{STDIN_FILENO,POLLIN,0};const auto n=poll(&p,1,100);
+        if(n<0&&errno==EINTR)continue;
+        require(n>=0&&!(p.revents&(POLLERR|POLLNVAL|POLLHUP)),"Confirmation terminal unavailable");
+        if(!n)continue;
+        char ch{};const auto got=read(STDIN_FILENO,&ch,1);
+        if(got<0&&errno==EINTR)continue;
+        require(got==1,"Confirmation input ended");
+        if(ch=='\n')return answer;
+        require(answer.size()<128&&ch!='\0',"Invalid confirmation input");
+        answer+=ch;
+    }
+}
 void help(bool french){
     output(stdout,french?
         "DoIP natif — découverte UDP, statut et état alimentation ; lectures DID routées.\n"
@@ -273,6 +298,7 @@ void help(bool french){
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
         "  ... backup --profile scope.json --output new-backup.zip\n"
+        "  ... sequence --commands HEX[;HEX...] (interactive confirmation)\n"
         "  TLS par défaut ; --tcp explicite ; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDES (0,1 à 30 ; point décimal) --trace --trace-file NOUVEAU.jsonl"
         :"Native DoIP — UDP discovery, status and power; routed DID reads.\n"
@@ -291,12 +317,17 @@ void help(bool french){
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
         "  ... backup --profile scope.json --output new-backup.zip\n"
+        "  ... sequence --commands HEX[;HEX...] (interactive confirmation)\n"
         "  TLS by default; explicit --tcp; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
 }
 int discovery_cli(int argc,char** argv){
-    Object progress;
+    Object progress,sequence_progress;
+    auto failed_sequence=[&](){if(!sequence_progress.empty())try{
+        sequence_progress["sequence_complete"]=V{false};sequence_progress["complete"]=V{false};
+        output(stderr,json::serialize(V{Object{{"sequence_summary",V{sequence_progress}}}}));
+    }catch(...){} };
     auto failed_monitor=[&](){if(!progress.empty())try{
         progress["capture_complete"]=V{false};output(stderr,json::serialize(V{Object{{"monitor_summary",V{progress}}}}));
     }catch(...){} };
@@ -360,8 +391,37 @@ int discovery_cli(int argc,char** argv){
                             output(stderr,json::serialize(V{Object{{"inventory_progress",V{std::move(partial)}}}}));
                         });
                 }else{
+                std::optional<ApprovedSequence> approved;
+                if(options.commands){
+                    approved=confirm_sequence(route,*options.commands,terminal_answer,
+                        [](std::string_view line){output(stderr,line);},options.french);
+                    if(!approved){
+                        file.finish();require(cd::interrupts::current(),"CANCELLED");
+                        result["cancelled"]=V{true};result["commands_sent"]=num(0);
+                        output(stdout,json::serialize(V{std::move(result)}));return 0;
+                    }
+                    const auto again=discover(query);
+                    require(again.size()==1&&again.front().same_identity(route.gateway),"Gateway changed after confirmation");
+                    sequence_progress=Object{{"vin",str(expected)},{"ecu",num(route.ecu)},{"tester",num(route.tester)},
+                        {"gateway_logical_address",num(route.gateway.logical_address)},{"gateway_host",str(route.gateway.host)},
+                        {"transport",str(route.tls?"TLS":"TCP")},{"service_protocol",str("UDS")},
+                        {"requested_commands",num(options.commands->size())},{"commands_completed",num(0)}};
+                    // Waiting for a person is not part of the routing deadline.
+                    route.activation_deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(route.timeout_ms);
+                }
                 Session session(route,factory(route,route.tls?3496:13400));
-                if(options.backup_scope){
+                if(approved){
+                    const auto replies=session.execute_sequence(std::move(*approved),[&](unsigned index,View reply){
+                        require(index==sequence_progress.at("commands_completed").unsigned_integer()+1&&index<=options.commands->size(),"Unexpected sequence reply index");
+                        auto event=sequence_progress;
+                        event["commands_completed"]=num(index);event["index"]=num(index);event["response"]=str(hex(reply));
+                        event["partial"]=V{true};event["complete"]=V{false};
+                        output(stderr,json::serialize(V{Object{{"sequence_progress",V{std::move(event)}}}}));
+                        sequence_progress["commands_completed"]=num(index);
+                    });
+                    Array responses;for(const auto& reply:replies)responses.push_back(str(hex(reply)));
+                    report=V{Object{{"vin",str(expected)},{"responses",V{std::move(responses)}},{"commands_completed",num(replies.size())}}};
+                }else if(options.backup_scope){
                     capture=session.capture_region(*options.backup_scope,[&](unsigned pass,std::size_t done,std::size_t total){
                         output(stderr,std::string(options.french?"Passe ":"Pass ")+std::to_string(pass)+"/2: "+
                             std::to_string(done)+"/"+std::to_string(total));
@@ -398,6 +458,10 @@ int discovery_cli(int argc,char** argv){
                         {scaling?"scaling_data":"data",str(hex(data))}}};
                 }
                 session.finish();
+                if(options.commands){
+                    const auto final_gateway=discover(query);
+                    require(final_gateway.size()==1&&final_gateway.front().same_identity(route.gateway),"Gateway changed after sequence");
+                }
                 result.emplace("ecu",num(route.ecu));result.emplace("tester",num(route.tester));result.emplace("tls",V{route.tls});
                 }
                 result.insert(report.object().begin(),report.object().end());
@@ -413,22 +477,26 @@ int discovery_cli(int argc,char** argv){
                 capture->first,capture->second,cd::interrupts::current);
             result.insert(saved.object().begin(),saved.object().end());
         }
+        if(!sequence_progress.empty()){
+            require(sequence_progress.at("commands_completed").unsigned_integer()==sequence_progress.at("requested_commands").unsigned_integer(),"Incomplete sequence");
+            result["sequence_complete"]=V{true};
+        }
         if(!progress.empty()){
             require(progress.at("verified_samples").unsigned_integer()==progress.at("requested_samples").unsigned_integer(),"Incomplete monitoring");
             result.insert(progress.begin(),progress.end());result["capture_complete"]=V{true};
         }
         output(stdout,json::serialize(V{std::move(result)}));return 0;
     }catch(const NegativeResponse& e){
-        failed_monitor();
+        failed_monitor();failed_sequence();
         try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
             {"reason",str("uds_negative_response")},{"failure_code",num(e.code)},{"nrc",num(e.code)},
             {"requested_service",num(e.service)},{"complete",V{false}}}}}}}));}catch(...){}
         fprintf(stderr,"DoIP: %s\n",e.what());return 2;
     }catch(const Refusal& e){
-        failed_monitor();
+        failed_monitor();failed_sequence();
         try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
             {"reason",str(e.layer)},{"failure_code",num(e.code)},{"complete",V{false}}}}}}}));}catch(...){}
         fprintf(stderr,"DoIP: %s\n",e.what());return 2;
-    }catch(const std::exception& e){failed_monitor();fprintf(stderr,"DoIP: %s\n",e.what());return 2;}
+    }catch(const std::exception& e){failed_monitor();failed_sequence();fprintf(stderr,"DoIP: %s\n",e.what());return 2;}
 }
 }
