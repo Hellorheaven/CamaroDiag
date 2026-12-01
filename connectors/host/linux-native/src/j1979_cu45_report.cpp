@@ -84,6 +84,52 @@ std::string report(const Result& r,std::string_view digest){
     if(r.error.empty())o<<"null";else quoted(o,r.error);
     o<<"}\n";return o.str();
 }
+std::string historical_report(const Result& r,std::string_view digest,std::string_view connector,
+    std::string_view journal_name,std::string_view started,std::string_view finished){
+    using V=cd::json::Value;
+    auto fields=cd::json::parse(report(r,digest),cm1::max_report).object();
+    const auto str=[](std::string_view s){return V{std::string(s)};};
+    if(!cd::json::valid_text(connector,1024)||!cd::json::valid_text(journal_name,255))
+        throw std::invalid_argument("Invalid historical CU/4 or CU/5 labels");
+    fields.erase("journal_file_created");
+    fields["declared_connector"]=str(connector);fields["raw_journal_name"]=str(journal_name);
+    if(!digest.empty()&&!fields.at("inspection").null()){
+        auto inner=fields.at("inspection").object();
+        inner.erase("journal_sha256");
+        fields["inspection"]=V{std::move(inner)};
+    }
+    if(digest.empty())fields.erase("journal_sha256");
+    if(r.mode==Mode::maintenance){
+        fields["schema"]=str("camarodiag-functional-j1979-native-maintenance-v1");
+        fields.erase("physical_stop_independently_verified");
+        fields["version"]=str("CU/4");fields["started_at_utc"]=str(started);fields["finished_at_utc"]=str(finished);
+    }else{
+        fields["schema"]=str("camarodiag-j1979-native-maintenance-archive-v1");
+        fields.erase("proof_transmission_attempted");fields.erase("client_proof_sent");
+        fields.erase("cancelled");fields.erase("operator_consent_independently_verified");
+        // Preserve the historical archive admission contract. Torn archive
+        // recovery remains available via the canonical native CU/5 command.
+        if(r.inspection&&r.inspection->prefix){
+            fields["archive_transfer_verified"]=V{false};fields["archive_close_receipt_verified"]=V{false};
+            fields["inspection"]=V{};fields["recovery_required"]=V{true};
+            fields["error"]=str("TORN_ARCHIVE_USE_NATIVE_PREFIX_REVIEW");
+        }
+    }
+    return cd::json::serialize(V{std::move(fields)},cm1::max_report-1)+"\n";
+}
+std::string historical_summary(const Result& r){
+    using V=cd::json::Value;
+    V::Object fields;
+    const bool archive=r.mode==Mode::archive;
+    const bool torn=archive&&r.inspection&&r.inspection->prefix;
+    fields[archive?"archive_transfer_verified":"journal_transfer_verified"]=V{r.verified()&&!torn};
+    fields["recovery_required"]=V{r.recovery_required()||torn};
+    if(!archive)fields["command_outcome_unknown"]=V{r.proof_attempted&&(!r.verified()||
+        !r.inspection->terminal||r.inspection->terminal->outcome==3)};
+    fields["error"]=torn?V{std::string("TORN_ARCHIVE_USE_NATIVE_PREFIX_REVIEW")}:
+        r.error.empty()?V{}:V{r.error};
+    return cd::json::serialize(V{std::move(fields)},cm1::max_report);
+}
 namespace {
 using V=cd::json::Value;
 void need(bool ok,const char* reason){if(!ok)throw std::invalid_argument(reason);}
