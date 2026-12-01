@@ -200,7 +200,8 @@ struct StreamFixture {
     Bytes queue;
     std::vector<Bytes> sent;
     bool closed{},bad_ack{},bad_route{},wrong_vin{},pending_nrc{},negative{},stale{},changed_protocol{};
-    unsigned vin_reads{},protocol_reads{};
+    unsigned vin_reads{},protocol_reads{},dtc_reads{};
+    Bytes dtc_reply{0x59,2,0xff,0x12,0x34,0x56,9};
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
@@ -221,14 +222,15 @@ public:
             return;
         }
         if(packet.header.kind==8){assert(packet.body.size()==2&&packet.body[0]==0x0e&&packet.body[1]==0);return;}
-        assert(packet.header.kind==0x8001&&packet.body.size()>=7);
+        assert(packet.header.kind==0x8001&&packet.body.size()>=6);
         const auto request=packet.body.subspan(4);
-        assert(request[0]==0x22||request[0]==0x24);
+        assert(request[0]==0x22||request[0]==0x24||request[0]==0x19);
         Bytes ack{0x12,0x35,0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
         ack.insert(ack.end(),request.begin(),request.end());
         append(encode(2,0x8002,ack));
         if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
         if(fixture_.pending_nrc)diag(Bytes{0x7f,request[0],0x78});
+        if(request[0]==0x19){++fixture_.dtc_reads;diag(fixture_.dtc_reply);return;}
         const auto did=static_cast<unsigned>(request[1])*256+request[2];
         Bytes response{static_cast<std::uint8_t>(request[0]+0x40),request[1],request[2]};
         if(did==0xf190||did==0xf802){
@@ -253,6 +255,86 @@ public:
 Route route(){
     Route result;result.gateway=parse_identity("127.0.0.1",identity(),std::string(vin));
     result.tester=0x0e00;result.ecu=0x1235;result.tls=false;return result;
+}
+void dtc_codecs(){
+    DtcRead d;d.sub=2;d.mask=9;
+    assert(d.request()==Bytes({0x19,2,9}));
+    const auto report=d.decode(Bytes{0x59,2,0xff,0x12,0x34,0x56,9});
+    assert(report.at("effective_mask").unsigned_integer()==9);
+    assert(report.at("records").array().front().at("status_flags").array().size()==2);
+    rejects([&]{d.decode(Bytes{0x59,2,1,0x12,0x34,0x56,9});});
+    rejects([&]{d.decode(Bytes{0x59,2,255,0x12,0x34,0x56,9,0x12,0x34,0x56,9});});
+    rejects([&]{d.decode(Bytes{0x59,2,255,0x12});});
+    DtcRead count;count.sub=1;assert(count.decode(Bytes{0x59,1,255,1,0,2}).at("count").unsigned_integer()==2);
+    DtcRead severity;severity.sub=8;severity.mask=1;severity.severity=0x40;
+    assert(severity.request()==Bytes({0x19,8,0x40,1}));
+    assert(severity.decode(Bytes{0x59,8,0xff,0x40,3,0x12,0x34,0x56,1}).at("records").array().size()==1);
+    rejects([&]{severity.decode(Bytes{0x59,8,0xff,0x20,3,0x12,0x34,0x56,1});});
+    DtcRead historical;historical.sub=11;assert(historical.decode(Bytes{0x59,11,255}).at("record").null());
+    assert(historical.decode(Bytes{0x59,11,255,1,2,3,1}).at("record").at("dtc").string()=="010203");
+    DtcRead fdc;fdc.sub=20;
+    assert(fdc.decode(Bytes{0x59,20,1,2,3,0xff}).at("fault_counters").array()[0].at("counter").signed_integer()==-1);
+    DtcRead index;index.sub=3;
+    assert(index.decode(Bytes{0x59,3,1,2,3,1,1,2,3,2}).at("records").array().size()==2);
+    rejects([&]{index.decode(Bytes{0x59,3,1,2,3,1,1,2,3,1});});
+    DtcRead stored;stored.sub=5;stored.record=1;
+    assert(!stored.decode(Bytes{0x59,5,1}).at("present").boolean());
+    stored.catalog=parse_stored_did_lengths("F40D:1");
+    assert(stored.decode(Bytes{0x59,5,1,1,2,3,1,1,0xf4,0x0d,42}).at("records").array().size()==1);
+    DtcRead memory;memory.sub=24;memory.memory=1;memory.dtc=0x123456;memory.record=2;
+    memory.catalog=parse_stored_did_lengths("F40D:1");
+    assert(memory.request()==Bytes({0x19,24,0x12,0x34,0x56,2,1}));
+    const Bytes reply{0x59,24,1,0x12,0x34,0x56,9,2,1,0xf4,0x0d,42};
+    assert(memory.decode(reply).at("records").array().front().at("dids").array()[0].at("data").string()=="2A");
+    auto wrong=reply;wrong[2]=2;rejects([&]{memory.decode(wrong);});
+    DtcRead ext;ext.sub=22;ext.record=1;ext.size=2;
+    assert(ext.decode(Bytes{0x59,22,1,1,2,3,1,0xaa,0xbb}).at("records").array()[0].at("data").string()=="AABB");
+    rejects([&]{ext.decode(Bytes{0x59,22,1,1,2,3,1,0xaa});});
+    DtcRead wwh;wwh.sub=0x56;wwh.obd=true;wwh.group=1;
+    assert(wwh.request()==Bytes({0x19,0x56,0x33,1}));
+    assert(wwh.decode(Bytes{0x59,0x56,0x33,255,1,1,1,2,3,1}).at("readiness_group").unsigned_integer()==1);
+    rejects([&]{wwh.decode(Bytes{0x59,0x56,0x33,255,1,2});});
+    rejects([]{DtcRead bad;bad.sub=0x42;(void)bad.request();});
+    rejects([]{DtcRead bad;bad.sub=0x27;(void)bad.request();});
+    rejects([]{DtcRead bad;bad.sub=23;bad.memory=1;(void)bad.request();});
+    rejects([]{DtcRead bad;bad.sub=6;bad.record=0;bad.dtc=1;(void)bad.request();});
+    assert(dtc_action("obd-wwh-permanent")->obd);
+    assert(!dtc_action("clear"));
+}
+void dtc_and_monitor(){
+    {
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        DtcRead d;d.sub=2;
+        assert(session.read_dtc(vin,d).at("records").array().size()==1);
+        assert(f.dtc_reads==1&&f.vin_reads==2);
+        unsigned observed=0;
+        const auto result=session.monitor(vin,0xf40d,{},2,250,false,[&](const auto& row){
+            assert(row.at("index").unsigned_integer()==++observed);
+            assert(row.at("data").string()=="2A");
+        });
+        assert(observed==2&&result.at("samples").array().size()==2);
+        const auto multi=session.monitor(vin,{},parse_did_layout("F40D:1,F40C:1"),1,250,true);
+        assert(multi.at("samples").array().front().at("dids").array().size()==2);
+        session.finish();
+    }
+    {
+        StreamFixture f;f.wrong_vin=true;Session session(route(),std::make_unique<FakeStream>(f));
+        DtcRead d;d.sub=2;rejects([&]{session.read_dtc(vin,d);});
+        assert(f.dtc_reads==1&&session.closed());
+    }
+    {
+        StreamFixture f;bool active=true;auto r=route();r.current=[&]{return active;};
+        Session session(r,std::make_unique<FakeStream>(f));
+        unsigned observed=0;
+        rejects([&]{session.monitor(vin,0xf40d,{},2,250,false,[&](const auto&){++observed;active=false;});});
+        assert(observed==1&&session.closed());
+    }
+    {
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        unsigned observed=0;
+        rejects([&]{session.monitor(vin,0xf40d,{},2,250,false,[&](const auto&){++observed;throw Error("sink failed");});});
+        assert(observed==1&&session.closed());
+    }
 }
 void routed(){
     StreamFixture f;f.pending_nrc=true;
@@ -386,4 +468,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();}
