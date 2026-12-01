@@ -3687,6 +3687,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** A failed capture is still useful to debug an adapter. This deliberately
+     * exports only the bounded visible journal, not a purported complete archive. */
+    fun exportRecentCanDiagnostics(snapshot: LiveCanMonitorState, epoch: Long) {
+        if (!requirePremiumLicense()) return
+        val owner = authenticatedAccountUid ?: return
+        val account = accountSessionGeneration
+        val profile = _vehicle.value
+        fun current(): Boolean {
+            val state = _liveCanMonitorState.value
+            return canResumeExport(account, owner) && hasPremiumLicense() &&
+                _connectionGeneration.value == epoch && _vehicle.value == profile &&
+                state.consoleContextGeneration == snapshot.consoleContextGeneration &&
+                !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
+                state.consoleHistory == snapshot.consoleHistory && state.rawText == snapshot.rawText
+        }
+        if (!current() || (snapshot.consoleHistory.isEmpty() && snapshot.rawText.isBlank())) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                check(current())
+                val json = JSONObject().apply {
+                    put("schema", "camarodiag-can-recent-diagnostics-v1")
+                    put("exportedAtMillis", System.currentTimeMillis())
+                    put("completeCapture", false)
+                    put("scope", "bounded-recent-memory-window")
+                    put("rawArchiveFailed", snapshot.rawArchiveFailed)
+                    put("bitrate", snapshot.bitrate)
+                    put("events", JSONArray(snapshot.consoleHistory.map { event ->
+                        JSONObject().apply {
+                            put("timestampMillis", event.timestampMillis)
+                            put("direction", event.direction)
+                            put("content", event.content)
+                            put("succeeded", event.succeeded)
+                        }
+                    }))
+                    put("recentRawRx", snapshot.rawText)
+                }
+                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_CAN_recent_${System.currentTimeMillis()}.json", "application/json",
+                    category = CamaroDiagExportStorage.Category.CONSOLE, beforePublish = { check(current()) }) {
+                    it.write(json.toString(2).toByteArray(Charsets.UTF_8))
+                }
+                if (current()) _liveCanMonitorState.update {
+                    it.copy(message = localizedContext.getString(R.string.export_folder_success) + "\n" + path)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (current()) _liveCanMonitorState.update {
+                    it.copy(message = localizedContext.getString(R.string.export_folder_failed))
+                }
+            }
+        }
+    }
+
     /** Export the latest raw CAN capture without transforming adapter output. */
     fun exportCanCapture(fileName: String) {
         if (!requirePremiumLicense()) return
