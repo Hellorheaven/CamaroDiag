@@ -929,6 +929,34 @@ if freeze_can_args verify-freeze-report --capture "$tmp/functional-freeze.cf" --
 grep -q '"consistent":false' "$tmp/functional-freeze-forged-proof.json"
 if freeze_can_args export-freeze-report --capture "$tmp/functional-freeze.cf" --output "$tmp/functional-freeze.cf"; then exit 1; fi
 cmp "$tmp/functional-freeze.cf" "$tmp/functional-freeze.original"
+# A terminal-only loss is recoverable as a functional failure report.
+# A torn observation, forged success or implicit prefix mode is not.
+size=$(wc -c < "$tmp/functional-freeze.cf")
+dd if="$tmp/functional-freeze.cf" of="$tmp/functional-unsealed.cf" bs=1 count=$((size-32)) 2>/dev/null
+cp "$tmp/functional-unsealed.cf" "$tmp/functional-unsealed.original"
+if freeze_can_args export-freeze-report --capture "$tmp/functional-unsealed.cf" --output "$tmp/implicit-unsealed.json"; then exit 1; fi
+if freeze_can_args export-freeze-report --capture "$tmp/functional-unsealed.cf" --unsealed-prefix --output "$tmp/no-problem.json"; then exit 1; fi
+test ! -e "$tmp/implicit-unsealed.json"
+test ! -e "$tmp/no-problem.json"
+for problem in TRANSPORT_ERROR CANCELLED; do
+    report="$tmp/unsealed-$problem.json"
+    freeze_can_args export-freeze-report --capture "$tmp/functional-unsealed.cf" --unsealed-prefix --transport-problem "$problem" --output "$report"
+    grep -q '"execution_completed":false' "$report"
+    grep -q '"transport_problem":"'"$problem"'"' "$report"
+    freeze_can_args verify-freeze-report --capture "$tmp/functional-unsealed.cf" --unsealed-prefix --transport-problem "$problem" --report "$report" --output "$report.proof"
+    grep -q '"consistent":true' "$report.proof"
+    grep -q '"source_terminal_verified":false' "$report.proof"
+    grep -q '"execution_completed":false' "$report.proof"
+    sed 's/"execution_completed":false/"execution_completed":true/' "$report" > "$report.forged"
+    if freeze_can_args verify-freeze-report --capture "$tmp/functional-unsealed.cf" --unsealed-prefix --transport-problem "$problem" --report "$report.forged" --output "$report.forged.proof"; then exit 1; fi
+    grep -q '"consistent":false' "$report.forged.proof"
+done
+dd if="$tmp/functional-freeze.cf" of="$tmp/functional-torn.cf" bs=1 count=$((size-33)) 2>/dev/null
+if freeze_can_args export-freeze-report --capture "$tmp/functional-torn.cf" --unsealed-prefix --transport-problem TRANSPORT_ERROR --output "$tmp/torn.json"; then exit 1; fi
+test ! -e "$tmp/torn.json"
+if freeze_can_args export-freeze-report --capture "$tmp/functional-freeze.cf" --unsealed-prefix --transport-problem TRANSPORT_ERROR --output "$tmp/sealed-as-prefix.json"; then exit 1; fi
+test ! -e "$tmp/sealed-as-prefix.json"
+cmp "$tmp/functional-unsealed.cf" "$tmp/functional-unsealed.original"
 for protocol in 1 2 3 4 5; do
     for kind in complete changed wrong-vin timeout journal prefix; do
         original="$tmp/functional-legacy-$protocol-$kind.bin"
