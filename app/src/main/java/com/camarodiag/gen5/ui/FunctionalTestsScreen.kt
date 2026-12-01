@@ -90,7 +90,8 @@ fun FunctionalTestsScreen(
 ) {
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
-    var showDetailedTests by remember { mutableStateOf(false) }
+    // Individual campaigns are primary functionality, not a hidden expert mode.
+    var showDetailedTests by remember { mutableStateOf(true) }
     var showOfflineEvidence by remember { mutableStateOf(false) }
     var showPhysicalDetails by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf("") }
