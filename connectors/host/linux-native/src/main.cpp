@@ -3125,7 +3125,14 @@ static int socket_freeze_cli(int argc,char** argv){
                     {p.pids,p.pids+p.pid_count},p.budget_ms};
                 const auto failure=cd::network::history::historical_freeze_startup_failure(selected,legacy_cancelled!=0);
                 application=cd::network::history::historical_socket_freeze_report(failure,{p.tx,p.rx},host);
-            }else return error("Unsealed CF/1 retained; historical report cannot be reconstructed");
+            }else{
+                // Preserve the acquired result after a local close or
+                // terminal-write failure only when every required observation
+                // is independently present. The outer execution remains false.
+                if(host.transport_problem.empty())host.transport_problem="TRANSPORT_ERROR";
+                application=cd::network::history::historical_socket_freeze_prefix(
+                    {raw.bytes.get(),raw.length},{p.tx,p.rx},p.vin,host);
+            }
             const auto payload=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
             capture->check_preserved(source);report->check_preserved(native);
             historical->persist(payload);
