@@ -2,6 +2,7 @@
 #include "native_json.hpp"
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <span>
 #include <string>
 
@@ -25,4 +26,9 @@ void validate_timestamp(std::string_view);
 // Offline only: matching archives never certify physical reads or authorize
 // writes. No ZIP extraction or network transport is exposed by this API.
 json::Value verify_archive(const std::filesystem::path& archive,const std::filesystem::path& profile);
+// Stage, independently verify and exclusively publish an equal double read.
+// No restore or ECU authorization is implied by an archive.
+json::Value save_capture(const std::filesystem::path& destination,const std::filesystem::path& profile,
+    const Scope&,std::span<const std::uint8_t> first,std::span<const std::uint8_t> second,
+    const std::function<bool()>& current={});
 }
