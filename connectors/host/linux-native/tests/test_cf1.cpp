@@ -278,6 +278,59 @@ static void historical_checks(){
 }
 
 // Reuse the canonical synthetic capture for the shipped CLI regression.
+static void historical_multiframe_and_scope_checks(){
+    using cd::cfhistory::decode;
+    prepare_plan(true);
+    const uint8_t vq[]{9,2};uint8_t identity[20]{0x49,2,1};
+    memcpy(identity+3,vin,17);
+    append_observation(1,1,vq,2,identity,sizeof(identity));
+    const uint8_t support0[]{2,0,0},support0_reply[]{0x42,0,0,0x40,0x18,0,0};
+    const uint8_t trigger0[]{2,2,0},absent[]{0x42,2,0,0,0};
+    append_observation(1,1,support0,3,support0_reply,sizeof(support0_reply));
+    append_observation(1,1,trigger0,3,absent,sizeof(absent));
+    const uint8_t support1[]{2,0,1},support1_reply[]{0x42,0,1,0x40,0x18,0,0};
+    const uint8_t trigger1[]{2,2,1},trigger_reply[]{0x42,2,1,0x03,0x01};
+    const uint8_t rpm[]{2,12,1},rpm_reply[]{0x42,12,1,0x1f,0x40};
+    const uint8_t speed[]{2,13,1},speed_reply[]{0x42,13,1,80};
+    append_observation(1,1,support1,3,support1_reply,sizeof(support1_reply));
+    append_observation(1,1,trigger1,3,trigger_reply,sizeof(trigger_reply));
+    append_observation(1,1,rpm,3,rpm_reply,sizeof(rpm_reply));
+    append_observation(1,1,speed,3,speed_reply,sizeof(speed_reply));
+    append_observation(1,1,trigger1,3,trigger_reply,sizeof(trigger_reply));
+    append_observation(1,1,vq,2,identity,sizeof(identity));
+    uint8_t terminal[20]{};terminal[1]=2;terminal[2]=7;terminal[12]=1;terminal[13]=2;
+    put32(terminal+4,9);put32(terminal+8,108);
+    append(3,terminal,sizeof(terminal));
+    const auto full=std::span<const uint8_t>(data,position);
+    const auto report=decode(full);
+    assert(report.at("capture_integrity_verified").boolean());
+    const auto& frames=report.at("result").at("frames").array();
+    assert(frames.size()==2&&frames[0].at("status").string()=="ABSENT"&&frames[1].at("status").string()=="COMPLETE");
+    assert(frames[0].at("measurement_steps").array().empty()&&frames[1].at("measurement_steps").array().size()==2);
+    assert(report.at("summary").at("all_frames_stable").boolean());
+    // Tampered padding must not be accepted even with corrected CRC.
+    for(const std::size_t offset:{std::size_t{8+33},std::size_t{8+42}}){
+        data[offset]=17;
+        put32(data+8+CF1_PLAN_SIZE,cf1_crc32(data,8+CF1_PLAN_SIZE));
+        assert(!decode(full).at("capture_integrity_verified").boolean());
+        data[offset]=0;
+        put32(data+8+CF1_PLAN_SIZE,cf1_crc32(data,8+CF1_PLAN_SIZE));
+    }
+    assert(decode(full).at("capture_integrity_verified").boolean());
+    // Initial mismatch is a valid sealed failure, not a valid vehicle match.
+    prepare_plan();
+    identity[19]='2';
+    append_observation(1,1,vq,2,identity,sizeof(identity));
+    memset(terminal,0,sizeof(terminal));terminal[0]=5;
+    put32(terminal+4,1);put32(terminal+8,12);
+    append(3,terminal,sizeof(terminal));
+    const auto mismatch=decode({data,position});
+    assert(mismatch.at("capture_integrity_verified").boolean());
+    assert(mismatch.at("observations_received").unsigned_integer()==1);
+    assert(mismatch.at("summary").at("stop_reason").string()=="VIN_MISMATCH");
+    assert(!mismatch.at("result").at("completed").boolean());
+    assert(mismatch.at("result").at("frames").array().empty());
+}
 static void historical_live_checks(){
     using namespace cd::cfhistory;
     make_capture();
@@ -557,6 +610,7 @@ int main(int argc,char** argv) {
     historical_socket_checks();
     historical_prefix_checks();
     historical_live_checks();
+    historical_multiframe_and_scope_checks();
     checks();
     puts("CF/1 native C++ fixture assertions passed (offline simulation only)");
     return 0;
