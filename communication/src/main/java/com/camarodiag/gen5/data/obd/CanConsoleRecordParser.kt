@@ -214,6 +214,14 @@ class CanMonitorErrorTracker {
     }
 }
 
+/** Explicit DLC display is required for lossless raw CAN RX decoding.
+ * Use the same commands for passive monitor and operator-confirmed TX.
+ * ATD0 returns the functional OBD channel to its expected presentation. */
+object CanConsoleDlcPolicy {
+    const val SHOW = "ATD1"
+    const val HIDE = "ATD0"
+}
+
 object CanMonitorProtocolPolicy {
     fun protocolCommand(can29Bit: Boolean, bitrate: Int = 500_000): String =
         if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
@@ -227,7 +235,7 @@ object CanMonitorProtocolPolicy {
         // RAW parser requires an explicit CAN DLC. Many ELM327 adapters
         // default to ATD0 (DLC hidden), even with headers enabled.
         // Fail closed on ATD1 rejection instead of showing an empty RX list.
-        addAll(listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0"))
+        addAll(listOf("ATE0", "ATL0", "ATS1", "ATH1", CanConsoleDlcPolicy.SHOW, "ATCAF0"))
         if (stn) {
             if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
                 addAll(listOf("STCMM 0", "STCSEGR 0", "STCSEGT 0"))
@@ -240,7 +248,7 @@ object CanMonitorProtocolPolicy {
         if (stn) add("ATAR")
         // The raw monitor enabled DLC display explicitly. Restore the
         // normal OBD display mode before reopening the diagnostic channel.
-        add("ATD0")
+        add(CanConsoleDlcPolicy.HIDE)
         addAll(ElmObdSessionProfile(protocol).restoreCommands())
     }
 }
