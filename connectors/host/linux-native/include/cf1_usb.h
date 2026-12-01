@@ -11,6 +11,8 @@ typedef struct {
     bool authenticated, client_proof_sent, terminal_received;
     bool capture_file_created;
     size_t raw_bytes_received;
+    bool operator_cancelled;
+    uint64_t host_elapsed_ms;
 } cf1_usb_capture_result;
 
 /* Physical USB CDC port must be explicitly selected, local operator approval
