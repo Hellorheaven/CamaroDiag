@@ -153,7 +153,7 @@ void stream_case(Variant variant){
     assert(unlink(path)==0);
 }
 
-enum class Cu1Case { valid,bad_proof,wrong_scope,trailing,truncated,disconnect_with_tail,cancelled,unsolicited,bad_crc,auth_timeout,bad_terminal,bad_recipe };
+enum class Cu1Case { valid,valid_extended,bad_proof,wrong_scope,trailing,truncated,disconnect_with_tail,cancelled,unsolicited,bad_crc,auth_timeout,partial_challenge,bad_terminal,bad_recipe };
 void cj_record(Bytes& out,unsigned kind,unsigned seq,const Bytes& body){
     const auto at=out.size();
     out.insert(out.end(),{'C','J',1,uint8_t(kind),uint8_t(seq),uint8_t(seq>>8),
@@ -180,7 +180,9 @@ void sign_cu1(const cd::cu1::Hello& hello,const cd::cu1::Challenge& challenge,
     assert(HMAC(EVP_sha256(),key.data(),key.size(),transcript.data(),transcript.size(),output,&n)&&n==32);
 }
 void cu1_stream_case(Cu1Case variant){
-    const cd::cj1::Profile profile{0x7e0,0x7e8,10000,false};
+    const cd::cj1::Profile profile=variant==Cu1Case::valid_extended?
+        cd::cj1::Profile{0x18da10f1,0x18daf110,10000,true}:cd::cj1::Profile{0x7e0,0x7e8,10000,false};
+    const bool success=variant==Cu1Case::valid||variant==Cu1Case::valid_extended;
     cd::cu1::Nonce key{},nonce{};nonce.fill('H');
     for(unsigned i=0;i<key.size();++i)key[i]=uint8_t(i);
     const auto complete=cj_initial_unverified(profile);
@@ -203,14 +205,16 @@ void cu1_stream_case(Cu1Case variant){
         cj_record(expected,3,2,terminal);
     }
     if(variant==Cu1Case::cancelled)expected.resize(7);
-    if(variant==Cu1Case::bad_proof||variant==Cu1Case::unsolicited||variant==Cu1Case::auth_timeout)expected.clear();
+    if(variant==Cu1Case::bad_proof||variant==Cu1Case::unsolicited||variant==Cu1Case::auth_timeout||
+        variant==Cu1Case::partial_challenge)expected.clear();
     int pair[2]{-1,-1};
     assert(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair)==0);
     const timeval timeout{8,0};
     for(int fd:pair)assert(setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==0);
     char path[]="/tmp/camarodiag-cu1-XXXXXX";
     const int output=mkstemp(path);assert(output>=0);
-    const bool sends_proof=variant!=Cu1Case::bad_proof&&variant!=Cu1Case::unsolicited&&variant!=Cu1Case::auth_timeout;
+    const bool authenticated=variant!=Cu1Case::bad_proof&&variant!=Cu1Case::auth_timeout&&variant!=Cu1Case::partial_challenge;
+    const bool sends_proof=authenticated&&variant!=Cu1Case::unsolicited;
     struct sigaction action{},previous{};
     action.sa_handler=[](int){cf1_usb_request_cancel();};sigemptyset(&action.sa_mask);
     assert(sigaction(SIGUSR1,&action,&previous)==0);
@@ -226,6 +230,10 @@ void cu1_stream_case(Cu1Case variant){
         memcpy(challenge.data(),"CU\x01\x02",4);
         std::fill_n(challenge.begin()+4,32,'D');
         sign_cu1(hello,challenge,key,'S',challenge.data()+36);
+        if(variant==Cu1Case::partial_challenge){
+            fragmented_write(pair[1],std::span(challenge).first(43));
+            close(pair[1]);return;
+        }
         if(variant==Cu1Case::bad_proof)challenge.back()^=1;
         if(variant==Cu1Case::unsolicited){
             Bytes packet(challenge.begin(),challenge.end());packet.push_back('X');
@@ -261,10 +269,10 @@ void cu1_stream_case(Cu1Case variant){
     const int status=cd::cu1::record_stream(pair[0],output,profile,key,nonce,result,error,sizeof(error));
     assert(close(pair[0])==0);peer.join();assert(close(output)==0);
     assert(sigaction(SIGUSR1,&previous,nullptr)==0);
-    assert((status==0)==(variant==Cu1Case::valid));
-    assert(result.authenticated==(variant!=Cu1Case::bad_proof&&variant!=Cu1Case::auth_timeout));
+    assert((status==0)==success);
+    assert(result.authenticated==authenticated);
     assert(result.client_proof_sent==sends_proof);
-    assert(result.terminal_received==(variant==Cu1Case::valid||variant==Cu1Case::trailing||
+    assert(result.terminal_received==(success||variant==Cu1Case::trailing||
         variant==Cu1Case::bad_terminal||variant==Cu1Case::bad_recipe));
     assert(result.operator_cancelled==(variant==Cu1Case::cancelled));
     cd::evidenceio::Snapshot snapshot{};
@@ -272,9 +280,9 @@ void cu1_stream_case(Cu1Case variant){
     assert(snapshot.length==expected.size()&&result.raw_bytes_received==expected.size());
     assert(expected.empty()||memcmp(snapshot.bytes.get(),expected.data(),expected.size())==0);
     assert(!strcmp(snapshot.digest,result.capture_sha256));
-    if(variant==Cu1Case::valid){
+    if(success){
         const auto parsed=cd::cj1::inspect({snapshot.bytes.get(),snapshot.length});
-        assert(parsed.integrity_verified&&parsed.end==2&&parsed.steps.size()==1);
+        assert(parsed.integrity_verified&&parsed.profile==profile&&parsed.end==2&&parsed.steps.size()==1);
     }else assert(error[0]);
     assert(unlink(path)==0);
 }
@@ -324,9 +332,9 @@ int main(void) {
     OPENSSL_cleanse(expected, sizeof(expected));
     for(auto variant:{Variant::valid,Variant::bad_proof,Variant::trailing,Variant::bad_crc,Variant::wrong_scope})
         stream_case(variant);
-    for(auto variant:{Cu1Case::valid,Cu1Case::bad_proof,Cu1Case::wrong_scope,Cu1Case::trailing,Cu1Case::truncated,
+    for(auto variant:{Cu1Case::valid,Cu1Case::valid_extended,Cu1Case::bad_proof,Cu1Case::wrong_scope,Cu1Case::trailing,Cu1Case::truncated,
         Cu1Case::disconnect_with_tail,Cu1Case::unsolicited,Cu1Case::bad_crc,Cu1Case::auth_timeout,
-        Cu1Case::bad_terminal,Cu1Case::bad_recipe,Cu1Case::cancelled})cu1_stream_case(variant);
+        Cu1Case::partial_challenge,Cu1Case::bad_terminal,Cu1Case::bad_recipe,Cu1Case::cancelled})cu1_stream_case(variant);
     puts("CU/1 and CU/2 native C++ authenticated stream assertions passed (synthetic only)");
     return 0;
 }
