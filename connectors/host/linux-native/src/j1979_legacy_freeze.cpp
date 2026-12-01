@@ -84,14 +84,26 @@ class Recipe{
         auto probe=exchange("ATDPN");
         if(probe.outcome!=FreezeOutcome::received)return;
         if(fixed_protocol(probe.raw)!=r_.protocol){r_.error="PROTOCOL_MISMATCH";return;}
+        // Preserve terminal Mode 09 negative replies as logical evidence.
+        // Never continue the VIN query after an explicit ECU rejection.
+        const auto rejected=[&](const std::vector<Data>& rows){
+            if(rows.size()!=1||!negative(rows.front(),9))return false;
+            step.response=rows.front();
+            step.detail="NRC_"+hex(Bytes(step.response).subspan(2));
+            return true;
+        };
         const auto support=query({9,0},[](const Data& r){
-            return vin_support_page(r);
+            return vin_support_page(r)||negative(r,9);
         },true);
-        if(support.empty()||!r_.error.empty())return;
-        const auto count=query({9,1},[](const Data& r){return vin_fragment_count(r);},true);
-        if(count.empty()||!r_.error.empty())return;
-        const auto rows=query({9,2},[](const Data& r){return r.size()==7&&r[0]==0x49&&r[1]==2;},false);
-        if(!r_.error.empty())return;
+        if(support.empty()||!r_.error.empty()||rejected(support))return;
+        const auto count=query({9,1},[](const Data& r){
+            return vin_fragment_count(r)||negative(r,9);
+        },true);
+        if(count.empty()||!r_.error.empty()||rejected(count))return;
+        const auto rows=query({9,2},[](const Data& r){
+            return (r.size()==7&&r[0]==0x49&&r[1]==2)||negative(r,9);
+        },false);
+        if(!r_.error.empty()||rejected(rows))return;
         const auto vin=normalized_vin(rows);
         if(!vin)return;
         step.response={0x49,2,1};
