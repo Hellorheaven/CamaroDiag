@@ -852,7 +852,7 @@ fun CamaroDiagApp(
                     canExportAvailable = viewModel.canExportCanCapture(),
                     knownModules = modules,
                     onStart = { can29Bit -> viewModel.startCanMonitor(can29Bit = can29Bit) },
-                    onBitrateChange = viewModel::setCanConsoleBitrate,
+                    onProfileChange = viewModel::setCanConsoleMonitorProfile,
                     onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
                     onConfirmRawFrame = { frame, epoch, approval ->
@@ -2018,7 +2018,7 @@ fun CanSnifferScreen(
     canExportAvailable: Boolean,
     knownModules: List<EcuModule>,
     onStart: (Boolean) -> Unit,
-    onBitrateChange: (Int) -> Unit,
+    onProfileChange: (Boolean, Int) -> Unit,
     onStop: () -> Unit,
     onSendRequest: (String) -> Unit,
     onConfirmRawFrame: (String, Long, EcuWriteConsentFlow.Approval) -> Unit,
@@ -2034,7 +2034,7 @@ fun CanSnifferScreen(
     val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
     val captureScope = androidx.compose.runtime.rememberCoroutineScope()
     val consoleScrollState = rememberScrollState()
-    var monitorCan29Bit by remember { mutableStateOf(false) }
+    val monitorCan29Bit = state.monitorCan29Bit
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
     // var bitrateMenuExpanded by remember { mutableStateOf(false) }
     var pendingRawFrameInput by remember { mutableStateOf<Pair<String, Long>?>(null) }
@@ -2100,8 +2100,7 @@ fun CanSnifferScreen(
         if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
             selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()) {
             val selected = availableRawCanProfiles.minOrNull() ?: return@LaunchedEffect
-            monitorCan29Bit = selected in setOf(7, 9, 62)
-            onBitrateChange(speedForProfile(selected))
+            onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))
         }
     }
     val unsafeRawCanInput = remember(requestInput) {
@@ -2178,8 +2177,7 @@ fun CanSnifferScreen(
                                     Text(if (speed == 33_333) stringResource(R.string.can_console_swcan_profile, if (extended) 29 else 11)
                                         else stringResource(R.string.can_console_capture_profile, speed / 1000, if (extended) 29 else 11))
                                 }, onClick = {
-                                    monitorCan29Bit = extended
-                                    onBitrateChange(speed)
+                                    onProfileChange(extended, speed)
                                     monitorFormatMenuExpanded = false
                                 })
                             }
