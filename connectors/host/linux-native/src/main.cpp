@@ -1258,6 +1258,18 @@ static int capture_cu1(int argc,char** argv) {
     if(!parse_cu1(argc,argv,options))return error("CU/1 requires explicit physical profile, independent VIN, key, port and separate output paths");
     std::string utc_stamp;
     if(options.historical){
+        try{
+            namespace fs=std::filesystem;
+            const auto key=fs::weakly_canonical(options.credential),capture=fs::weakly_canonical(options.capture),
+                report=fs::weakly_canonical(options.output);
+            if(key==capture||key==report||capture==report)
+                return error("Key, capture and report paths must differ");
+            if(fs::symlink_status(options.capture).type()!=fs::file_type::not_found||
+                fs::symlink_status(options.output).type()!=fs::file_type::not_found)
+                return error("New capture and report paths required");
+            if(!cd::json::valid_text(fs::path(options.capture).filename().string(),255))
+                return error("Invalid capture filename");
+        }catch(const std::exception& e){return error(e.what());}
         const auto now=time(nullptr);struct tm utc{};char stamp[32]{};
         if(now==static_cast<time_t>(-1)||!gmtime_r(&now,&utc)||!strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",&utc))
             return error("UTC clock unavailable");
@@ -1306,6 +1318,11 @@ static int capture_cu1(int argc,char** argv) {
         // Replayed terminal/observations are distinct from transport success.
         // Preserve them on a late local error rather than synthesizing a
         // truncated capture or pretending that an authenticated ECU exists.
+        if(options.historical){
+            const auto now=time(nullptr);struct tm utc{};char stamp[32]{};
+            if(now!=static_cast<time_t>(-1)&&gmtime_r(&now,&utc)&&strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",&utc))
+                utc_stamp=std::max(utc_stamp,std::string(stamp));
+        }
         auto fields=options.historical?
             cd::cj1::export_historical(available?std::span<const std::uint8_t>(raw.bytes.get(),raw.length):std::span<const std::uint8_t>{},
                 digest,options.vin,options.vehicle,options.ecu,options.connector,utc_stamp).report.object():
@@ -5750,6 +5767,14 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-discover"))return legacy_discovery_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
+    if(argc==3&&!strcmp(argv[1],"record-j1979-capture")&&(!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
+        puts("CU/1 read-only acquisition: record-j1979-capture --port PORT --key-file FILE --tx ID --rx ID\n"
+             "  --vehicle LABEL --ecu LABEL --connector LABEL --capture NEW.cj --output NEW.json\n"
+             "  [--vin VIN] [--budget-ms 60000] [--extended]\n"
+             "CAN identifiers accept decimal or 0x-prefixed hexadecimal. Requires local interactive consent.\n"
+             "Use qualified hardware; no maintenance or automatic retry.");
+        return 0;
+    }
     if(argc>=2&&!strcmp(argv[1],"record-j1979-capture"))return capture_cu1(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze"))return historical_cf1_inspection_cli(argc,argv,false,false);
     if(argc>=2&&!strcmp(argv[1],"inspect-native-freeze-prefix"))return historical_cf1_inspection_cli(argc,argv,true,false);
