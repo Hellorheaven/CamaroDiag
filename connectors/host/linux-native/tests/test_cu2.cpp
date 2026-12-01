@@ -153,7 +153,7 @@ void stream_case(Variant variant){
     assert(unlink(path)==0);
 }
 
-enum class Cu1Case { valid,bad_proof,wrong_scope,trailing,truncated,cancelled,unsolicited,bad_crc,auth_timeout };
+enum class Cu1Case { valid,bad_proof,wrong_scope,trailing,truncated,disconnect_with_tail,cancelled,unsolicited,bad_crc,auth_timeout,bad_terminal,bad_recipe };
 void cj_record(Bytes& out,unsigned kind,unsigned seq,const Bytes& body){
     const auto at=out.size();
     out.insert(out.end(),{'C','J',1,uint8_t(kind),uint8_t(seq),uint8_t(seq>>8),
@@ -192,6 +192,16 @@ void cu1_stream_case(Cu1Case variant){
     if(variant==Cu1Case::bad_crc){expected.resize(25);expected.back()^=1;}
     if(variant==Cu1Case::trailing)expected.push_back('X');
     if(variant==Cu1Case::truncated)expected.pop_back();
+    if(variant==Cu1Case::disconnect_with_tail)expected.resize(31);
+    if(variant==Cu1Case::bad_terminal||variant==Cu1Case::bad_recipe){
+        // Recompute CRCs so framing alone cannot reject these fixtures.
+        expected.resize(25);
+        cj_record(expected,2,1,{4,2,100,0,0,0,0,0,1,
+            uint8_t(variant==Cu1Case::bad_recipe?0x0c:0)});
+        Bytes terminal(22,0);terminal[0]=2;terminal[2]=1;terminal[18]=1;
+        if(variant==Cu1Case::bad_terminal)terminal[2]=2;
+        cj_record(expected,3,2,terminal);
+    }
     if(variant==Cu1Case::cancelled)expected.resize(7);
     if(variant==Cu1Case::bad_proof||variant==Cu1Case::unsolicited||variant==Cu1Case::auth_timeout)expected.clear();
     int pair[2]{-1,-1};
@@ -228,6 +238,7 @@ void cu1_stream_case(Cu1Case variant){
             sign_cu1(hello,challenge,key,'C',wanted_proof.data()+4);
             assert(proof==wanted_proof);
             fragmented_write(pair[1],expected);
+            if(variant==Cu1Case::disconnect_with_tail){close(pair[1]);return;}
             if(variant==Cu1Case::truncated||variant==Cu1Case::cancelled){
                 // Cancellation after the seven original bytes are durably handed
                 // to the file descriptor, not after an arbitrary sleep.
@@ -253,7 +264,8 @@ void cu1_stream_case(Cu1Case variant){
     assert((status==0)==(variant==Cu1Case::valid));
     assert(result.authenticated==(variant!=Cu1Case::bad_proof&&variant!=Cu1Case::auth_timeout));
     assert(result.client_proof_sent==sends_proof);
-    assert(result.terminal_received==(variant==Cu1Case::valid||variant==Cu1Case::trailing));
+    assert(result.terminal_received==(variant==Cu1Case::valid||variant==Cu1Case::trailing||
+        variant==Cu1Case::bad_terminal||variant==Cu1Case::bad_recipe));
     assert(result.operator_cancelled==(variant==Cu1Case::cancelled));
     cd::evidenceio::Snapshot snapshot{};
     assert(cd::evidenceio::read_snapshot(path,cd::cj1::max_capture,snapshot,true));
@@ -313,7 +325,8 @@ int main(void) {
     for(auto variant:{Variant::valid,Variant::bad_proof,Variant::trailing,Variant::bad_crc,Variant::wrong_scope})
         stream_case(variant);
     for(auto variant:{Cu1Case::valid,Cu1Case::bad_proof,Cu1Case::wrong_scope,Cu1Case::trailing,Cu1Case::truncated,
-        Cu1Case::unsolicited,Cu1Case::bad_crc,Cu1Case::auth_timeout,Cu1Case::cancelled})cu1_stream_case(variant);
+        Cu1Case::disconnect_with_tail,Cu1Case::unsolicited,Cu1Case::bad_crc,Cu1Case::auth_timeout,
+        Cu1Case::bad_terminal,Cu1Case::bad_recipe,Cu1Case::cancelled})cu1_stream_case(variant);
     puts("CU/1 and CU/2 native C++ authenticated stream assertions passed (synthetic only)");
     return 0;
 }
