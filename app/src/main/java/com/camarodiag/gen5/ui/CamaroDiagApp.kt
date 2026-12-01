@@ -830,7 +830,8 @@ fun CamaroDiagApp(
                 DiagTab.CAN_SNIFFER -> CanSnifferScreen(
                     state = liveCanMonitorState,
                     isAvailable = viewModel.canMonitorAvailable(),
-                    availableRawCanProfiles = viewModel.availableRawCanProfiles(),
+                    availableRawCanProfiles = viewModel.availableMonitorCanProfiles(),
+                    transmitRawCanProfiles = viewModel.availableRawCanProfiles(),
                     canReadObdAvailable = viewModel.canConsoleReadObd(),
                     canTransmitAvailable = adapter.supportsCanTransmit,
                     canExportAvailable = viewModel.canExportCanCapture(),
@@ -1975,6 +1976,7 @@ fun CanSnifferScreen(
     state: LiveCanMonitorState,
     isAvailable: Boolean,
     availableRawCanProfiles: Set<Int>,
+    transmitRawCanProfiles: Set<Int>,
     canReadObdAvailable: Boolean,
     canTransmitAvailable: Boolean,
     canExportAvailable: Boolean,
@@ -2055,7 +2057,7 @@ fun CanSnifferScreen(
     }
     val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
     val rawProfileAvailable = state.bitrate != 33_333 && parsedRawFrame?.let {
-        profile(it.isExtended, state.bitrate) in availableRawCanProfiles
+        profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
     LaunchedEffect(availableRawCanProfiles, state.bitrate, state.isCapturing, state.isSendingRequest) {
         if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
