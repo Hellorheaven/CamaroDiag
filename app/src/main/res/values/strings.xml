@@ -52,8 +52,8 @@
     <string name="app_update_intro">Check the latest signed release. Downloading the APK does not mean it has been installed; confirm in the Android system installer.</string>
     <string name="app_update_show_storage">Show APK folder</string>
     <string name="app_update_hide_storage">Hide APK folder</string>
-    <string name="firmware_update_title">CamaroDiag Connectors firmware</string>
-    <string name="firmware_update_intro">USB firmware for the CamaroDiag Connectors ESP32-S3 adapter, not the vehicle ECU. Select a detected connector to inspect its read-only firmware identity.</string>
+    <string name="firmware_update_title">CamaroDiag Communicator identification</string>
+    <string name="firmware_update_intro">Select a detected CamaroDiag Communicator to inspect its read-only identity. No vehicle ECU modification.</string>
     <string name="firmware_update_refresh">Find USB connectors</string>
     <string name="firmware_update_not_found">No CamaroDiag Connectors USB device detected. Connect the adapter and refresh the list.</string>
     <string name="firmware_update_inspect">Read connector version</string>
@@ -1444,7 +1444,7 @@
     <string name="guide_mileage_body">Use the mileage screen to compare supported physical sources. A missing reading is not zero and predicted values are not evidence.</string>
     <string name="guide_about_title">Version and downloads</string>
     <string name="guide_about_body">About shows the installed version and the available application update. Debug downloads use GitHub and are visible only to verified owner accounts.</string>
-    <string name="firmware_rom_title">First installation — USB-C ROM inspection</string>
+    <string name="firmware_rom_title">USB technical inspection (read-only)</string>
     <string name="firmware_rom_intro">Connect only an isolated ESP32-S3 board, enter its ROM download mode manually, then select the native USB device. This inspection neither flashes nor authenticates the board.</string>
     <string name="firmware_rom_refresh">Refresh native USB devices</string>
     <string name="firmware_rom_none">No supported native ESP32 USB device found.</string>
@@ -1515,7 +1515,7 @@
     <string name="debug_install_verifying_bytes">Verifying archive: %1$d KiB read</string>
     <string name="debug_install_extracting_bytes">Extracting APK: %1$d KiB written</string>
     <string name="debug_install_cancel">Cancel preparation</string>
-    <string name="firmware_update_usb_title">ESP32-S3 USB-C firmware update</string>
+    <string name="firmware_update_usb_title">CamaroDiag Communicator — USB-C update</string>
     <string name="firmware_update_usb_intro">Use an isolated, already provisioned connector only. Obtain a signed package for the live USB challenge; the transfer and activation require separate confirmation. Physical tests are not yet qualified.</string>
     <string name="firmware_update_usb_no_trust">Independent publisher trust and board credentials are not provisioned. Writing is unavailable.</string>
     <string name="firmware_update_usb_start">Update firmware</string>
@@ -1536,10 +1536,10 @@
     <string name="firmware_integrity_checksum">Choose SHA-256 file</string>
     <string name="firmware_integrity_success">Flash verified. New partition selected. Restart the connector and check operation.</string>
     <string name="firmware_integrity_failed">Update interrupted or refused. Check the situation before restarting.</string>
-    <string name="firmware_first_install_title">ESP32-S3 first flash</string>
+    <string name="firmware_first_install_title">CamaroDiag Communicator — first installation</string>
     <string name="firmware_first_install_intro">Blank board, isolated from the vehicle, in ROM mode. Select the folder extracted from GitHub. A recent owner Google sign-in is required.</string>
     <string name="firmware_first_install_directory">Choose firmware directory</string>
-    <string name="firmware_first_install_start">Install first firmware</string>
+    <string name="firmware_first_install_start">Install CamaroDiag Communicator</string>
     <string name="firmware_integrity_github_ascii">GitHub — ASCII firmware</string>
     <string name="firmware_integrity_github_binary">GitHub — binary firmware</string>
     <string name="firmware_integrity_github_checking">Checking official firmware…</string>
