@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "offline_backup.hpp"
+#include "recovery_bundle.hpp"
 #include "offline_memory.hpp"
 #include "connector_checkpoint.hpp"
 #include "doip_archive.hpp"
@@ -3992,8 +3993,40 @@ OfflineValue offline_plan_command(int argc,char** argv){
         {"after_sha256",OfflineValue{plan.after_sha256}},{"write_authorized",OfflineValue{false}},
         {"physical_read_verified",OfflineValue{false}},{"operations",OfflineValue{std::move(operations)}}}};
 }
+OfflineValue offline_recovery_command(int argc,char** argv){
+    const auto opts=offline_options(argc,argv,{"--platform","--journal","--family","--controller","--firmware",
+        "--vin","--osid","--original-bin","--expected-snapshot","--output"});
+    const auto journal=std::filesystem::path(offline_required(opts,"--journal"));
+    const auto output=offline_required(opts,"--output");
+    cd::recovery::Options options;
+    options.platform=offline_required(opts,"--platform");
+    options.expected_vin=offline_optional(opts,"--vin");
+    options.expected_snapshot=offline_optional(opts,"--expected-snapshot");
+    if(const auto osid=offline_optional(opts,"--osid")){
+        const auto n=offline_number(*osid);
+        offline_require(n>0&&n<=UINT32_MAX,"Invalid OSID");
+        options.expected_osid=static_cast<std::uint32_t>(n);
+    }
+    if(const auto bin=offline_optional(opts,"--original-bin"))options.original_bin=*bin;
+    if(options.platform=="android"){
+        options.android=cd::recovery::AndroidIdentity{offline_required(opts,"--family"),
+            offline_required(opts,"--controller"),offline_required(opts,"--firmware"),offline_required(opts,"--vin")};
+    }else{
+        offline_require(options.platform=="windows","Select android or windows");
+        for(const auto key:{"--family","--controller","--firmware"})
+            offline_require(!offline_optional(opts,key),"Windows target identity comes from E39 metadata");
+    }
+    const std::array<std::filesystem::path,1> journals{journal};
+    std::vector<std::filesystem::path> extra;
+    if(options.original_bin)extra.push_back(*options.original_bin);
+    cd::recovery::validate_output(output,journals,extra);
+    const auto result=cd::recovery::inspect_bundle(journal,std::move(options));
+    cd::recovery::validate_output(output,journals,extra);
+    offline_publish_json(output,result);
+    return result;
+}
 bool offline_command(std::string_view command){
-    return command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
+    return command=="verify-recovery"||command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
         command=="inspect-checkpoint"||command=="inspect-checkpoint-history"||command=="verify-checkpoint-report";
 }
 void offline_usage(FILE* stream){
@@ -4005,6 +4038,8 @@ void offline_usage(FILE* stream){
         "  camarodiag-native inspect-checkpoint --input CDJ [--transaction HEX] [--manifest SHA256] --output JSON\n"
         "  camarodiag-native inspect-checkpoint-history --input CDJ [--input CDJ] [--transaction HEX] [--manifest SHA256] --output JSON\n"
         "  camarodiag-native verify-checkpoint-report --input CDJ --report JSON --output JSON\n"
+        "  camarodiag-native verify-recovery --platform android --journal TSV --family FAMILY --controller ECU --firmware ID --vin VIN [--expected-snapshot SHA256] --output JSON\n"
+        "  camarodiag-native verify-recovery --platform windows --journal JSONL [--vin VIN] [--osid N] [--original-bin BIN] [--expected-snapshot SHA256] --output JSON\n"
         "    Offline local files only; image limit 64 MiB; no ECU write or physical verification.\n");
 }
 int offline_cli(int argc,char** argv){
@@ -4018,7 +4053,10 @@ int offline_cli(int argc,char** argv){
             const auto opts=offline_options(argc,argv,{"--prefix"});
             result=offline_backup_result(command,cd::offline_backup::verify_bundle(offline_required(opts,"--prefix")));
         }else if(command=="plan")result=offline_plan_command(argc,argv);
-        else if(command=="verify-doip"){
+        else if(command=="verify-recovery"){
+            result=offline_recovery_command(argc,argv);
+            if(!result.at("verified").boolean())status=2;
+        }else if(command=="verify-doip"){
             const auto opts=offline_options(argc,argv,{"--archive","--profile"});
             result=cd::doip_archive::verify_archive(offline_required(opts,"--archive"),offline_required(opts,"--profile"));
         }else{
