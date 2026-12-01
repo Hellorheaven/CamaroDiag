@@ -119,7 +119,7 @@ std::optional<cm1::Inspection> inspect(Mode mode,const cm1::Scope& scope,const D
             if(e.records.size()!=declared.records||e.terminal.has_value()!=declared.terminal||
                 (e.recovery_required()&&!declared.recovery))return {};
             if(!declared.damaged&&e.verified_bytes!=e.total_bytes)return {};
-            if(declared.damaged&&(!declared.recovery||e.terminal))return {};
+            if(declared.damaged&&!declared.recovery)return {};
         }
         return e;
     }catch(const std::invalid_argument&){return {};}
