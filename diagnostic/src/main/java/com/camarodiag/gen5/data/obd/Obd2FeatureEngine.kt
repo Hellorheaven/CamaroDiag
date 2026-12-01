@@ -528,7 +528,14 @@ class Obd2FeatureEngine(
         decodeAsciiRecords(ask("0902", timeoutMs), 0x49, 0x02, 17).distinct().singleOrNull()
             ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
 
-    suspend fun readVin(): String? = withHeaderlessRecords { readVinRecord(3500L) }
+    suspend fun readVin(): String? = withHeaderlessRecords {
+        val records = decodeAsciiRecords(ask("0902", 3500L), 0x49, 0x02, 17).distinct()
+        // An ELM can return a prompt after an incomplete numbered VIN response.
+        // Retry the entire read once, not individual fragments; never combine replies
+        // or retry away a conflict between complete VIN records.
+        if (records.isEmpty() && physicalElmHeaders) readVinRecord(5000L)
+        else records.singleOrNull()?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+    }
 
     /** A fresh VIN observation with normal ELM formatting and one bounded retry.
      * Never substitutes the saved or previously displayed VIN for a new response.
