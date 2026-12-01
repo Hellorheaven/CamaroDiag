@@ -49,6 +49,8 @@ struct Options {
     std::optional<Catalog> did_lengths,record_lengths;
     std::optional<unsigned> samples,interval_ms;
     std::optional<std::vector<std::uint16_t>> targets;
+    std::optional<doip_archive::Scope> backup_scope;
+    std::filesystem::path profile,backup_output;
 };
 Options parse(std::span<const std::string_view> args){
     Options o;std::set<std::string_view> seen;bool mode=false,has_host=false;
@@ -59,7 +61,7 @@ Options parse(std::span<const std::string_view> args){
         if(token=="discover"||token=="status"||token=="power"||token=="vin"||token=="did"||token=="scaling-did"||
             token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"||
             token=="monitor"||token=="obd-monitor"||token=="monitor-dids"||token=="obd-monitor-dids"||
-            token=="ecu-inventory"||token=="obd-ecu-inventory"||dtc_action(token)){
+            token=="ecu-inventory"||token=="obd-ecu-inventory"||token=="backup"||dtc_action(token)){
             require(o.action.empty(),"Choose one DoIP action");o.action=token;continue;
         }
         const auto eq=token.find('=');
@@ -109,6 +111,8 @@ Options parse(std::span<const std::string_view> args){
             for(std::size_t n=0;n<data.size();++n)data[n]=static_cast<std::uint8_t>(integer(v.substr(n*2,2),16));
             o.oem=data;
         }else if(key=="--layout")o.layout=parse_did_layout(value());
+        else if(key=="--profile")o.profile=value();
+        else if(key=="--output")o.backup_output=value();
         else if(key=="--ecus")o.targets=parse_ecu_inventory(value());
         else if(key=="--samples")o.samples=integer(value());
         else if(key=="--interval")o.interval_ms=milliseconds(value(),250,60000);
@@ -126,6 +130,20 @@ Options parse(std::span<const std::string_view> args){
     if(o.help)return o;
     require(!o.action.empty(),"Select a native DoIP action");
     const bool network=o.action=="discover"||o.action=="status"||o.action=="power";
+    const bool backup=o.action=="backup";
+    require(backup==!o.profile.empty()&&backup==!o.backup_output.empty(),"Backup requires profile and new output");
+    if(backup){
+        namespace fs=std::filesystem;
+        const auto scope=doip_archive::load_scope(o.profile);
+        require((scope.length+scope.block_size-1)/scope.block_size<=8192,"Profile exceeds block count");
+        require((!o.discovery.vin||*o.discovery.vin==scope.vin)&&(!o.tester||*o.tester==scope.tester)&&
+            (!o.ecu||*o.ecu==scope.ecu),"Target differs from approved DoIP profile");
+        o.discovery.vin=scope.vin;o.tester=scope.tester;o.ecu=scope.ecu;
+        const auto parent=o.backup_output.parent_path().empty()?fs::path("."):o.backup_output.parent_path();
+        require(fs::is_directory(parent)&&fs::symlink_status(o.backup_output).type()==fs::file_type::not_found,
+            "Choose a new backup in an existing directory");
+        o.backup_scope=scope;
+    }
     const bool inventory=o.action=="ecu-inventory"||o.action=="obd-ecu-inventory";
     require(inventory==o.targets.has_value(),"Inventory requires --ecus only");
     const bool monitor=o.action=="monitor"||o.action=="obd-monitor"||o.action=="monitor-dids"||o.action=="obd-monitor-dids";
@@ -190,7 +208,8 @@ Options parse(std::span<const std::string_view> args){
     if(!o.trace_file.empty()){
         namespace fs=std::filesystem;
         const auto trace=fs::weakly_canonical(fs::absolute(o.trace_file));
-        for(const auto* input:{&o.stream.ca_file,&o.stream.client_cert,&o.stream.client_key})
+        const auto profile_path=o.profile.string(),backup_path=o.backup_output.string();
+        for(const auto* input:{&o.stream.ca_file,&o.stream.client_cert,&o.stream.client_key,&profile_path,&backup_path})
             require(input->empty()||trace!=fs::weakly_canonical(fs::absolute(*input)),"Trace aliases TLS credential");
     }
     return o;
@@ -253,6 +272,7 @@ void help(bool french){
         "  ... severity-dtcs --mask FF --severity-mask FF\n"
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
+        "  ... backup --profile scope.json --output new-backup.zip\n"
         "  TLS par défaut ; --tcp explicite ; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDES (0,1 à 30 ; point décimal) --trace --trace-file NOUVEAU.jsonl"
         :"Native DoIP — UDP discovery, status and power; routed DID reads.\n"
@@ -270,6 +290,7 @@ void help(bool french){
         "  ... severity-dtcs --mask FF --severity-mask FF\n"
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
+        "  ... backup --profile scope.json --output new-backup.zip\n"
         "  TLS by default; explicit --tcp; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
@@ -302,6 +323,7 @@ int discovery_cli(int argc,char** argv){
             options.discovery.trace=[emit](auto direction,auto transport,auto host,View raw){emit({},direction,transport,host,raw);};
             inventory_trace=[emit](auto target,auto direction,auto transport,auto host,View raw){emit(target,direction,transport,host,raw);};
         }
+        std::optional<Session::Capture> capture;
         auto gateways=discover(options.discovery);
         Object result{{"ecu_authenticated",V{false}},{"physical_qualification",V{false}}};
         using Mode=Discovery::Mode;
@@ -316,6 +338,7 @@ int discovery_cli(int argc,char** argv){
                 query.eid.reset();
                 const auto checked=discover(query);
                 require(checked.size()==1&&checked.front().same_identity(gateways.front()),"Gateway identity changed");
+                if(options.backup_scope)require(gateways.front().logical_address==options.backup_scope->gateway,"Observed gateway differs from profile");
                 Route route;route.gateway=gateways.front();route.tester=*options.tester;route.ecu=options.ecu.value_or(options.targets?options.targets->front():0);
                 route.timeout_ms=query.timeout_ms;route.p2_ms=options.p2.value_or(route.timeout_ms);
                 route.p2_star_ms=options.p2_star.value_or(route.timeout_ms);
@@ -338,7 +361,15 @@ int discovery_cli(int argc,char** argv){
                         });
                 }else{
                 Session session(route,factory(route,route.tls?3496:13400));
-                if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
+                if(options.backup_scope){
+                    capture=session.capture_region(*options.backup_scope,[&](unsigned pass,std::size_t done,std::size_t total){
+                        output(stderr,std::string(options.french?"Passe ":"Pass ")+std::to_string(pass)+"/2: "+
+                            std::to_string(done)+"/"+std::to_string(total));
+                    });
+                    const auto again=discover(query);
+                    require(again.size()==1&&again.front().same_identity(route.gateway),"Gateway changed after capture");
+                    report=V{Object{{"vin",str(expected)}}};
+                }else if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
                 else if(options.action=="obd-identify")report=session.identify_obd(expected);
                 else if(options.action=="obd-did")report=session.read_obd_did(expected,*options.did);
                 else if(options.dtc_read.sub)report=session.read_dtc(expected,options.dtc_read);
@@ -377,6 +408,11 @@ int discovery_cli(int argc,char** argv){
         }
         file.finish();
         require(cd::interrupts::current(),"CANCELLED");
+        if(capture){
+            const auto saved=doip_archive::save_capture(options.backup_output,options.profile,*options.backup_scope,
+                capture->first,capture->second,cd::interrupts::current);
+            result.insert(saved.object().begin(),saved.object().end());
+        }
         if(!progress.empty()){
             require(progress.at("verified_samples").unsigned_integer()==progress.at("requested_samples").unsigned_integer(),"Incomplete monitoring");
             result.insert(progress.begin(),progress.end());result["capture_complete"]=V{true};
