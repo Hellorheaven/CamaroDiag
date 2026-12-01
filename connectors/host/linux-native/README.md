@@ -1070,10 +1070,10 @@ sont refusées. Les rapports JSON sont écrits sur stdout et, pour les
 checkpoints, dans une nouvelle destination. Code 2 : erreur d'admission,
 d'intégrité ou d'E/S ; code 8 : checkpoint ou historique non SAFE_BUT_BLOCKED ;
 code 0 : traitement local réussi, pas une autorisation de reprise.
-Les images chargées par backup et plan sont limitées à 128 Mio, les
-entrées sont relues avant publication et une seconde lecture doit être un
-fichier distinct. Les chemins de sortie ne sont pas écrasés et leurs
-répertoires parents doivent exister pour les rapports et images proposées.
+Les images chargées par backup et plan sont limitées à 64 Mio, les
+entrées sont relues avant et après publication et une seconde lecture doit être un
+fichier distinct (inode différent). Les chemins de sortie ne sont pas écrasés ;
+les répertoires parents sont créés si nécessaire.
 Les quatre commandes de récupération Android/Windows restent dans
 l'ancien CLI Python jusqu'à leur portage. La parité et les tests du nouveau
 CLI n'ont pas encore été exécutés au gate de clôture.
