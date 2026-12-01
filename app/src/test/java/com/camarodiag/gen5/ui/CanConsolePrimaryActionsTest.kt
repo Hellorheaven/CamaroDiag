@@ -40,6 +40,18 @@ class CanConsolePrimaryActionsTest {
         assertFalse(source.contains("profile(it.isExtended, state.bitrate) in availableRawCanProfiles"))
     }
 
+    @Test fun liveCanFrameCounterDoesNotDependOnTruncatedHistoryOrPostCaptureReport() {
+        assertTrue(source.contains("maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        assertTrue(monitor.contains("receivedFrameCount = 0L"))
+        assertTrue(monitor.contains("receiveEvents.count { it.direction == \"RX\" }"))
+        assertEquals(4, Regex("receivedFrameCount = current\\.receivedFrameCount \\+")
+            .findAll(monitor).count())
+        assertFalse(monitor.contains("receivedFrameCount = current.consoleHistory.size"))
+        assertTrue(model.contains("report = null, receivedFrameCount = 0L"))
+    }
+
     @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
         assertTrue(source.contains("can_capture_frame_summary"))
         assertTrue(source.contains("captureListState.scrollToItem(3)"))
