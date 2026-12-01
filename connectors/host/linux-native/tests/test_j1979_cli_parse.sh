@@ -1012,4 +1012,58 @@ freeze_parse "Freeze capture and report destinations must differ" "$@" --histori
 freeze_parse "Explicit selected legacy ECU" "$@" --baud 12345
 freeze_parse "Explicit selected legacy ECU" "$@" --confirm-functional-scope
 freeze_parse "Explicit selected legacy ECU" "$@" --frame 0
+# Replace Python AcquisitionCliTests with a real native CLI invocation.
+# No ECU is reachable: the interface is absent and legacy points to a
+# nonexistent file in a private directory. Test both initial failure
+# reporting and protection against overwriting a previous report.
+if command -v script >/dev/null 2>&1; then
+    (
+        sandbox=$(mktemp -d)
+        trap 'rm -rf "$sandbox"' EXIT HUP INT TERM
+        case "$binary" in
+            /*) native="$binary" ;;
+            *) native="$(pwd)/$binary" ;;
+        esac
+        cd "$sandbox"
+        absent=cdnoif0000
+        test ! -e "/sys/class/net/$absent"
+        export native absent
+        for kind in can legacy; do
+            if test "$kind" = can; then
+                command='"$native" record-freeze --interface "$absent" --tx 7E0 --rx 7E8 --vin 2G1FA1E30D7654321 --frame 00 --frame 01 --confirm-physical-channel --output failure.json'
+            else
+                command='"$native" record-legacy-freeze --port "$PWD/absent-serial" --protocol 2 --source 10 --vin 2G1FA1E30D7654321 --frame 00 --frame 01 --confirm-dedicated-adapter --confirm-functional-scope --output failure.json'
+            fi
+            mkdir "$kind"
+            (
+                cd "$kind"
+                test ! -e absent-serial
+                if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then
+                    echo "Absent freeze transport unexpectedly succeeded" >&2; exit 1
+                fi
+                test -s failure.json
+                grep -q '"execution_completed":false' failure.json
+                grep -q '"transport_problem":"TRANSPORT_ERROR"' failure.json
+                grep -q '"transmission_attempted":false' failure.json
+                grep -q '"response_hex":null' failure.json
+                grep -q '"unvisited_frames":\[0,1\]' failure.json
+                cp failure.json original.json
+                if printf 'yes\n' | script -q -e -c "$command" /dev/null > retry 2>&1; then
+                    echo "Existing freeze evidence unexpectedly overwritten" >&2; exit 1
+                fi
+                cmp failure.json original.json
+                # A symlink destination must not be followed either.
+                rm failure.json
+                ln -s original.json failure.json
+                if printf 'yes\n' | script -q -e -c "$command" /dev/null > retry-link 2>&1; then
+                    echo "Freeze output symlink unexpectedly accepted" >&2; exit 1
+                fi
+                test -L failure.json
+                grep -q '"execution_completed":false' original.json
+            )
+        done
+    )
+else
+    echo "Freeze TTY reservation test skipped: script(1) unavailable" >&2
+fi
 echo "Historical freeze acquisition option and sealed capture export checks passed"
