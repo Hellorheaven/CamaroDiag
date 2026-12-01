@@ -48,6 +48,7 @@ struct Options {
     DtcRead dtc_read;
     std::optional<Catalog> did_lengths,record_lengths;
     std::optional<unsigned> samples,interval_ms;
+    std::optional<std::vector<std::uint16_t>> targets;
 };
 Options parse(std::span<const std::string_view> args){
     Options o;std::set<std::string_view> seen;bool mode=false,has_host=false;
@@ -57,7 +58,8 @@ Options parse(std::span<const std::string_view> args){
         auto token=args[i];
         if(token=="discover"||token=="status"||token=="power"||token=="vin"||token=="did"||token=="scaling-did"||
             token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"||
-            token=="monitor"||token=="obd-monitor"||token=="monitor-dids"||token=="obd-monitor-dids"||dtc_action(token)){
+            token=="monitor"||token=="obd-monitor"||token=="monitor-dids"||token=="obd-monitor-dids"||
+            token=="ecu-inventory"||token=="obd-ecu-inventory"||dtc_action(token)){
             require(o.action.empty(),"Choose one DoIP action");o.action=token;continue;
         }
         const auto eq=token.find('=');
@@ -107,6 +109,7 @@ Options parse(std::span<const std::string_view> args){
             for(std::size_t n=0;n<data.size();++n)data[n]=static_cast<std::uint8_t>(integer(v.substr(n*2,2),16));
             o.oem=data;
         }else if(key=="--layout")o.layout=parse_did_layout(value());
+        else if(key=="--ecus")o.targets=parse_ecu_inventory(value());
         else if(key=="--samples")o.samples=integer(value());
         else if(key=="--interval")o.interval_ms=milliseconds(value(),250,60000);
         else if(key=="--did-lengths")o.did_lengths=parse_stored_did_lengths(value());
@@ -123,6 +126,8 @@ Options parse(std::span<const std::string_view> args){
     if(o.help)return o;
     require(!o.action.empty(),"Select a native DoIP action");
     const bool network=o.action=="discover"||o.action=="status"||o.action=="power";
+    const bool inventory=o.action=="ecu-inventory"||o.action=="obd-ecu-inventory";
+    require(inventory==o.targets.has_value(),"Inventory requires --ecus only");
     const bool monitor=o.action=="monitor"||o.action=="obd-monitor"||o.action=="monitor-dids"||o.action=="obd-monitor-dids";
     const bool single=o.action=="did"||o.action=="scaling-did"||o.action=="obd-did"||o.action=="monitor"||o.action=="obd-monitor";
     const bool multi=o.action=="dids"||o.action=="obd-dids"||o.action=="monitor-dids"||o.action=="obd-monitor-dids";
@@ -159,7 +164,11 @@ Options parse(std::span<const std::string_view> args){
             o.stream.ca_file.empty()&&o.stream.client_cert.empty()&&o.stream.client_key.empty(),
             "Routing and session options require a diagnostic action");
     }else{
-        require(o.discovery.vin&&o.tester&&o.ecu&&*o.tester!=*o.ecu,"Expected VIN and distinct tester/ECU addresses required");
+        require(o.discovery.vin&&o.tester,"Expected VIN and tester address required");
+        if(inventory){
+            require(!o.ecu,"Inventory uses --ecus instead of --ecu");
+            for(auto target:*o.targets)require(target!=*o.tester,"Inventory tester must differ from targets");
+        }else require(o.ecu&&*o.tester!=*o.ecu,"Distinct tester/ECU addresses required");
         const auto p2=o.p2.value_or(o.discovery.timeout_ms),star=o.p2_star.value_or(o.discovery.timeout_ms);
         require(p2>=1&&p2<=star&&star<=o.discovery.timeout_ms,"Expected 1 ms <= P2 <= P2* <= timeout");
         o.stream.validate();
@@ -243,6 +252,7 @@ void help(bool french){
         "  ... snapshot-decoded --dtc 123456 --record 01 --did-lengths F40D:1\n"
         "  ... severity-dtcs --mask FF --severity-mask FF\n"
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
+        "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
         "  TLS par défaut ; --tcp explicite ; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDES (0,1 à 30 ; point décimal) --trace --trace-file NOUVEAU.jsonl"
         :"Native DoIP — UDP discovery, status and power; routed DID reads.\n"
@@ -259,6 +269,7 @@ void help(bool french){
         "  ... snapshot-decoded --dtc 123456 --record 01 --did-lengths F40D:1\n"
         "  ... severity-dtcs --mask FF --severity-mask FF\n"
         "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
+        "  ... ecu-inventory|obd-ecu-inventory --ecus 1234,1235 (no --ecu)\n"
         "  TLS by default; explicit --tcp; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
@@ -278,13 +289,18 @@ int discovery_cli(int argc,char** argv){
         const bool network=options.action=="discover"||options.action=="status"||options.action=="power";
         const auto factory=network?StreamFactory{}:prepare_stream(options.stream);
         TraceFile file(options.trace_file);
+        InventoryTrace inventory_trace;
         if(options.trace||!options.trace_file.empty()){
-            options.discovery.trace=[&](std::string_view direction,std::string_view transport,std::string_view host,View raw){
-                const auto line=json::serialize(V{Object{{"direction",str(direction)},{"transport",str(transport)},
-                    {"host",str(host)},{"utc",str(utc())},{"pdu",str(hex(raw))}}});
+            auto emit=[&](std::optional<std::uint16_t> target,std::string_view direction,std::string_view transport,std::string_view host,View raw){
+                Object event{{"direction",str(direction)},{"transport",str(transport)},
+                    {"host",str(host)},{"utc",str(utc())},{"pdu",str(hex(raw))}};
+                if(target)event.emplace("inventory_target",str(hex_number(*target,4)));
+                const auto line=json::serialize(V{std::move(event)});
                 file.append(line+"\n");
                 if(options.trace)output(stderr,line);
             };
+            options.discovery.trace=[emit](auto direction,auto transport,auto host,View raw){emit({},direction,transport,host,raw);};
+            inventory_trace=[emit](auto target,auto direction,auto transport,auto host,View raw){emit(target,direction,transport,host,raw);};
         }
         auto gateways=discover(options.discovery);
         Object result{{"ecu_authenticated",V{false}},{"physical_qualification",V{false}}};
@@ -300,16 +316,28 @@ int discovery_cli(int argc,char** argv){
                 query.eid.reset();
                 const auto checked=discover(query);
                 require(checked.size()==1&&checked.front().same_identity(gateways.front()),"Gateway identity changed");
-                Route route;route.gateway=gateways.front();route.tester=*options.tester;route.ecu=*options.ecu;
+                Route route;route.gateway=gateways.front();route.tester=*options.tester;route.ecu=options.ecu.value_or(options.targets?options.targets->front():0);
                 route.timeout_ms=query.timeout_ms;route.p2_ms=options.p2.value_or(route.timeout_ms);
                 route.p2_star_ms=options.p2_star.value_or(route.timeout_ms);
                 route.activation_type=static_cast<std::uint8_t>(options.routing.value_or(0));route.oem=options.oem;
                 route.tls=options.stream.tls;route.current=query.current;route.trace=query.trace;
                 route.validate();
                 route.activation_deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(route.timeout_ms);
-                Session session(route,factory(route,route.tls?3496:13400));
                 const auto& expected=*query.vin;
                 V report;
+                if(options.targets){
+                    const bool obd=options.action=="obd-ecu-inventory";
+                    report=inventory_ecus(route,*options.targets,query,factory,obd,inventory_trace,
+                        [&](const Array& rows,std::size_t total){
+                            Object partial{{"vin",str(expected)},{"tester",num(route.tester)},
+                                {"gateway_logical_address",num(route.gateway.logical_address)},{"gateway_host",str(route.gateway.host)},
+                                {"transport",str(route.tls?"TLS":"TCP")},{"service_protocol",str(obd?"OBDonUDS":"UDS")},
+                                {"requested_targets",num(total)},{"targets_completed",num(rows.size())},
+                                {"targets",V{rows}},{"complete",V{false}}};
+                            output(stderr,json::serialize(V{Object{{"inventory_progress",V{std::move(partial)}}}}));
+                        });
+                }else{
+                Session session(route,factory(route,route.tls?3496:13400));
                 if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
                 else if(options.action=="obd-identify")report=session.identify_obd(expected);
                 else if(options.action=="obd-did")report=session.read_obd_did(expected,*options.did);
@@ -340,6 +368,7 @@ int discovery_cli(int argc,char** argv){
                 }
                 session.finish();
                 result.emplace("ecu",num(route.ecu));result.emplace("tester",num(route.tester));result.emplace("tls",V{route.tls});
+                }
                 result.insert(report.object().begin(),report.object().end());
             }
         }else{
