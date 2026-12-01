@@ -1126,6 +1126,23 @@ if command -v script >/dev/null 2>&1 && test ! -e /dev/ttyACM999 && test ! -L /d
         if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
         cmp original report.json
         test ! -s raw.cf
+        # The replacement for the Python live CLI preserves the historical
+        # schema even on failure before the serial port can be opened.
+        command='"$native" record-native-freeze --port /dev/ttyACM999 --key-file fixture-key.bin --capture historical.cf --output historical.json --tx 0x7E0 --rx 0x7E8 --vin 2G1FA1E30D7654321 --frame 00 --confirm-physical-channel'
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        test -f historical.cf
+        test ! -s historical.cf
+        grep -q '"schema":"camarodiag-functional-j1979-native-freeze-v1"' historical.json
+        grep -q '"source":"LIVE_USB_CU2"' historical.json
+        grep -q '"capture_integrity_verified":false' historical.json
+        grep -q '"device_credential_authenticated":false' historical.json
+        grep -q '"client_proof_sent":false' historical.json
+        grep -q '"raw_capture_name":"historical.cf"' historical.json
+        grep -q '"capture_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"' historical.json
+        cp historical.json historical.original
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        cmp historical.original historical.json
+        test ! -s historical.cf
     )
 else
     echo "CU/2 reservation regression skipped: absent device or script(1) prerequisite not met" >&2
