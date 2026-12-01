@@ -370,6 +370,31 @@ object FunctionalTestPlanner {
         mark("monitor", resultsProved)
         mark("05", report.mode05?.let { it.complete && it.hasTestResults } == true)
         mark("08-inventory", report.mode08?.complete == true)
+        // Keep the existing exported outcome enum compatible, but explain why
+        // a result is absent instead of treating every absence as a failure.
+        fun explainUntested(key: String, en: String, fr: String) {
+            if (rows.any { it.key == "protocol:$key" && it.outcome == FunctionalTestOutcome.NOT_TESTED })
+                rows = updated(rows, "protocol:$key", FunctionalTestOutcome.NOT_TESTED, en, fr)
+        }
+        if (report.vin == null)
+            explainUntested("vin", "No complete, unambiguous VIN response; identity not verified.",
+                "Aucune réponse VIN complète et non ambiguë ; identité non vérifiée.")
+        if (report.freezeFrameDtc == null)
+            explainUntested("freeze", "No nonzero freeze-frame DTC verified; freeze-frame data not acquired.",
+                "Aucun DTC de trame figée non nul vérifié ; données de trame figée non acquises.")
+        if (inventoryProved && !resultsProved)
+            explainUntested("monitor", "Verified empty monitor inventory; no advertised result to read.",
+                "Inventaire des moniteurs vide et vérifié ; aucun résultat annoncé à lire.")
+        if (actual?.let { it in 6..9 } == true || report.physicalCanResponder != null)
+            explainUntested("05", "Legacy oxygen sensor test service does not apply to ISO 15765-4 CAN; use Mode 06.",
+                "Service historique des sondes non applicable au CAN ISO 15765-4 ; utiliser le mode 06.")
+        if (report.mode08?.let { it.complete && it.supportedTests.isEmpty() } == true)
+            explainUntested("08", "Verified empty control-test inventory; no advertised control action.",
+                "Inventaire des commandes vide et vérifié ; aucune action de commande annoncée.")
+        else explainUntested("08", "Separate operator-authorized control test; not run in this read-only campaign.",
+            "Essai de commande distinct avec accord opérateur ; non exécuté dans cette campagne de lecture.")
+        explainUntested("04", "Separate operator-authorized DTC clear; not run in this read-only campaign.",
+            "Effacement DTC distinct avec accord opérateur ; non exécuté dans cette campagne de lecture.")
         val counts = mapOf(3 to report.confirmedDtcs.size, 7 to report.pendingDtcs.size, 10 to report.permanentDtcs.size)
             .mapValues { (mode, count) -> count.takeIf {
                 mode !in report.unverifiedDtcModes
