@@ -1,5 +1,7 @@
 #pragma once
 #include <array>
+#include <filesystem>
+#include <optional>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -28,6 +30,21 @@ struct Transport {
     std::function<std::uint64_t()> clock;
     bool bounded_read_timeouts{};
 };
+// Historical command admission and local enumeration, without probing.
+struct Command {
+    bool help{},list{},binary{};
+    std::string port;
+    std::string action;
+};
+Command parse_command(std::span<const std::string_view>);
+struct PortInfo {
+    std::string port,description;
+    std::optional<std::string> vid,pid;
+};
+PortInfo describe_port(std::string_view,const std::filesystem::path& sys_tty);
+std::vector<PortInfo> list_ports();
+std::string port_json(const PortInfo&);
+int cli(int,char**);
 class Session {
     Transport io_;
     bool binary_,closed_{};
