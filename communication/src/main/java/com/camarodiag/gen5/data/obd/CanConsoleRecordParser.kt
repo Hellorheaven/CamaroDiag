@@ -224,7 +224,10 @@ object CanMonitorProtocolPolicy {
     fun setupCommands(can29Bit: Boolean, stn: Boolean, bitrate: Int = 500_000): List<String> = buildList {
         require(bitrate != DiagnosticRouteSelector.SW_CAN_BITRATE || stn)
         add(protocolCommand(can29Bit, bitrate))
-        addAll(listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0"))
+        // RAW parser requires an explicit CAN DLC. Many ELM327 adapters
+        // default to ATD0 (DLC hidden), even with headers enabled.
+        // Fail closed on ATD1 rejection instead of showing an empty RX list.
+        addAll(listOf("ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0"))
         if (stn) {
             if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
                 addAll(listOf("STCMM 0", "STCSEGR 0", "STCSEGT 0"))
@@ -235,6 +238,9 @@ object CanMonitorProtocolPolicy {
 
     fun restoreCommands(stn: Boolean, protocol: Int = 6): List<String> = buildList {
         if (stn) add("ATAR")
+        // The raw monitor enabled DLC display explicitly. Restore the
+        // normal OBD display mode before reopening the diagnostic channel.
+        add("ATD0")
         addAll(ElmObdSessionProfile(protocol).restoreCommands())
     }
 }
