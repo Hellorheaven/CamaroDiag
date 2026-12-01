@@ -1551,4 +1551,6 @@
     <string name="modules_export_inventory">Export ECU inventory (JSON)</string>
     <string name="modules_export_success">ECU inventory exported: %1$s</string>
     <string name="modules_export_failed">Could not export ECU inventory.</string>
+    <string name="can_export_recent_diagnostics">Export recent CAN diagnostics (JSON)</string>
+    <string name="can_export_recent_notice">Recent memory window only — not a complete CAN capture.</string>
 </resources>
