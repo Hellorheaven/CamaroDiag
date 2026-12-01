@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "cf1.h"
 #include "native_evidence_io.hpp"
+#include "connector_discovery.hpp"
 #include "offline_backup.hpp"
 #include "recovery_bundle.hpp"
 #include "offline_memory.hpp"
@@ -4128,7 +4129,9 @@ int offline_cli(int argc,char** argv){
 static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
-        "Usage:\n");
+        "Usage:\n"
+        "  camarodiag-native discover-connector --list-ports\n"
+        "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
     offline_usage(stream);
     fprintf(stream,
         "  camarodiag-native --first-install-connector-firmware /dev/ttyACM0 COMPONENT_DIRECTORY --isolated\n"
@@ -5482,6 +5485,8 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>=2&&(!strcmp(argv[1],"discover-connector")||!strcmp(argv[1],"--list-ports")||!strcmp(argv[1],"--port")))
+        return cd::usbdiscovery::cli(argc,argv);
     if(argc>=2&&offline_command(argv[1]))return offline_cli(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--first-install-connector-firmware"))
         return cd::firmware_usb::first_install_cli::run(argc,argv);
