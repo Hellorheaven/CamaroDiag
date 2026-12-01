@@ -223,6 +223,13 @@ object CanConsoleDlcPolicy {
 }
 
 object CanMonitorProtocolPolicy {
+    /** ATSP acknowledges a command, not the controller's actual selection.
+     * ATDPN must independently report the exact requested classical CAN
+     * profile before monitoring or raw CAN TX is allowed. SW-CAN uses STN
+     * profile reporting and must never be compared to ELM 6..9. */
+    fun verifiedElmProtocol(requested: Int, atdpn: String): Boolean =
+        requested in 6..9 && ElmObdSessionProfile.parseProtocolNumber(atdpn) == requested
+
     fun protocolCommand(can29Bit: Boolean, bitrate: Int = 500_000): String =
         if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
             "STP " + DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate)
