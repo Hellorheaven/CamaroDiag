@@ -2911,6 +2911,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         else -> null
     }
 
+    /**
+     * Explain why a connected ELM/STN adapter can read standard OBD but cannot
+     * enter raw CAN monitor mode. Reading the last negotiation snapshot is safe
+     * even if the capture action is disabled. This sends NO AT or ECU command.
+     */
+    fun inspectCanConsoleConnection() {
+        val adapter = _adapter.value
+        val profiles = availableMonitorCanProfiles().sorted()
+        val channelAvailable = obdManager.isObdCommandChannelAvailable
+        appendCanConsoleSystemEvent(localizedContext.getString(
+            R.string.can_console_connection_snapshot,
+            channelAvailable.toString(),
+            adapter.supportsCanHeaders.toString(),
+            if (profiles.isEmpty()) "—" else profiles.joinToString(", ")
+        ))
+        val failure = canMonitorUnavailableReason()
+        appendCanConsoleSystemEvent(localizedContext.getString(
+            failure ?: R.string.can_console_connection_candidates_only
+        ), succeeded = failure == null)
+        // The adapter's discovery replies were already acquired during connect.
+        // Never retry ATTP / 0100 merely to show diagnostics; do not reveal MAC,
+        // Firebase identity or any vehicle VIN in these bounded preview lines.
+        val prior = adapter.rawProbeLog
+        if (prior.isEmpty()) {
+            appendCanConsoleSystemEvent(
+                localizedContext.getString(R.string.can_console_connection_no_probe),
+                succeeded = false
+            )
+        } else {
+            prior.take(32).forEach { line ->
+                appendCanConsoleSystemEvent("ELM/STN " + line.take(384))
+            }
+        }
+    }
+
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
     fun canReadEnhancedUds(): Boolean =
         obdManager.isEnhancedUdsReadAvailable
