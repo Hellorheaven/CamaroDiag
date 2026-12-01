@@ -9,7 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <openssl/crypto.h>
-#include <openssl/evp.h>
+#include "native_evidence_io.hpp"
 #include <poll.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -306,18 +306,11 @@ cleanup:
     if(host_started&&host_finished>=host_started)out->host_elapsed_ms=host_finished-host_started;
     if(out->operator_cancelled&&result==0){result=-1;why="Operator cancelled CU/2 capture";}
     if(out->capture_file_created){
-        std::array<unsigned char,32> hash{};
-        unsigned length=0;
         const unsigned char empty=0;
         const auto* bytes=raw?raw.get():&empty;
-        if(EVP_Digest(bytes,out->raw_bytes_received,hash.data(),&length,EVP_sha256(),nullptr)==1&&length==hash.size()){
-            constexpr char digits[]="0123456789abcdef";
-            for(std::size_t i=0;i<hash.size();++i){
-                out->capture_sha256[2*i]=digits[hash[i]>>4];
-                out->capture_sha256[2*i+1]=digits[hash[i]&15];
-            }
-            out->capture_sha256[64]=0;
-        }else if(result==0){result=-1;why="CU/2 capture digest unavailable";}
+        if(!cd::evidenceio::sha256({bytes,out->raw_bytes_received},out->capture_sha256)&&result==0){
+            result=-1;why="CU/2 capture digest unavailable";
+        }
     }
     if (raw) { OPENSSL_cleanse(raw.get(), out->raw_bytes_received); }
     OPENSSL_cleanse(nonce, sizeof(nonce));
