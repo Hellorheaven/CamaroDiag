@@ -140,7 +140,7 @@ class CanConsolePrimaryActionsTest {
         for (locale in listOf("values", "values-fr")) {
             val strings = File("src/main/res/$locale/strings.xml").readText()
             val profile = strings.lineSequence().single { it.contains("name=\"can_console_export_active_profile\"") }
-            assertTrue(profile.contains("%1$d") && profile.contains("%2$d") && profile.contains("%3$d"))
+            assertTrue(profile.contains("%1\$d") && profile.contains("%2\$d") && profile.contains("%3\$d"))
         }
     }
 
