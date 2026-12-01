@@ -141,6 +141,8 @@ data class LiveCanMonitorState(
     val isCapturing: Boolean = false,
     val isDoIpActive: Boolean = false,
     val bitrate: Int = 500_000,
+    /** Explicit passive CAN framing selection, not inferred from bitrate alone. */
+    val monitorCan29Bit: Boolean = false,
     val rawText: String = "",
     /** Number of physically parsed frames in this capture, independent of the
      * bounded 300-event UI window and truncated raw trace preview. */
@@ -2963,20 +2965,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Changing the physical network invalidates outstanding raw TX consent and
      * observed-ID attribution, while preserving the global event history.
      */
-    fun setCanConsoleBitrate(bitrate: Int) {
+    fun setCanConsoleMonitorProfile(can29Bit: Boolean, bitrate: Int) {
         if (bitrate !in setOf(250_000, 500_000, DiagnosticRouteSelector.SW_CAN_BITRATE) ||
-            listOf(false, true).none { DiagnosticRouteSelector.rawCanProfile(it, bitrate) in availableMonitorCanProfiles() }) return
+            DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) !in availableMonitorCanProfiles()) return
         val state = _liveCanMonitorState.value
-        if (state.isDoIpActive || state.isCapturing || state.isSendingRequest || state.bitrate == bitrate ||
+        if (state.isDoIpActive || state.isCapturing || state.isSendingRequest ||
+            (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
             canMonitorJob?.isActive == true || canRequestJob?.isActive == true ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
-        _liveCanMonitorState.value = state.copy(bitrate = bitrate,
+        _liveCanMonitorState.value = state.copy(
+            bitrate = bitrate, monitorCan29Bit = can29Bit,
             consoleContextGeneration = ++canConsoleContextGeneration,
-            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L)
+            observedCanIds = emptySet(), report = null, receivedFrameCount = 0L
+        )
         appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
-            localizedContext.getString(R.string.can_console_swcan_changed)
-            else localizedContext.getString(R.string.can_console_bitrate_changed, bitrate / 1000))
+            localizedContext.getString(R.string.can_console_swcan_profile, if (can29Bit) 29 else 11)
+            else localizedContext.getString(R.string.can_console_capture_profile, bitrate / 1000, if (can29Bit) 29 else 11))
     }
+
+    /** Legacy bitrate-only callers retain the currently selected ID width. */
+    fun setCanConsoleBitrate(bitrate: Int) =
+        setCanConsoleMonitorProfile(_liveCanMonitorState.value.monitorCan29Bit, bitrate)
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false) {
