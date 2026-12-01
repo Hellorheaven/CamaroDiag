@@ -858,7 +858,12 @@ fun CamaroDiagApp(
                         viewModel.confirmRawCanConsoleFrame(frame, epoch, approval)
                     },
                     onClearHistory = { viewModel.clearCanConsoleHistory() },
-                    onExport = { withExportFolder { viewModel.exportCanCapture("CamaroDiag_CAN_${System.currentTimeMillis()}.txt") } }
+                    onExport = { withExportFolder { viewModel.exportCanCapture("CamaroDiag_CAN_${System.currentTimeMillis()}.txt") } },
+                    onExportRecent = {
+                        val snapshot = liveCanMonitorState
+                        val epoch = connectionGeneration
+                        withExportFolder { viewModel.exportRecentCanDiagnostics(snapshot, epoch) }
+                    }
                 )
                 DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
                 DiagTab.MILEAGE -> MileageScreen(mileageReport, { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } })
@@ -2016,7 +2021,8 @@ fun CanSnifferScreen(
     onSendRequest: (String) -> Unit,
     onConfirmRawFrame: (String, Long, EcuWriteConsentFlow.Approval) -> Unit,
     onClearHistory: () -> Unit,
-    onExport: () -> Unit
+    onExport: () -> Unit,
+    onExportRecent: (() -> Unit)? = null
 ) {
     var requestInput by remember { mutableStateOf("") }
     var showCaptureDetails by remember { mutableStateOf(false) }
@@ -2312,6 +2318,14 @@ fun CanSnifferScreen(
                         ) {
                             Text(stringResource(R.string.can_console_clear))
                         }
+                    }
+                    if (onExportRecent != null && !canExportAvailable &&
+                        !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
+                        (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank())) {
+                        OutlinedButton(onClick = onExportRecent, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.can_export_recent_diagnostics))
+                        }
+                        Text(stringResource(R.string.can_export_recent_notice), color = CamaroAmber, fontSize = 11.sp)
                     }
                     if (state.isCapturing || state.isDoIpActive) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
