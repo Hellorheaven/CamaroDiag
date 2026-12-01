@@ -5,6 +5,18 @@ import org.junit.Test
 import kotlinx.coroutines.runBlocking
 
 class ElmObdSessionProfileTest {
+    @Test fun passiveCaptureUsesVerifiedCanWhenTrialCommandWasRejected() {
+        assertEquals(setOf(6), ElmObdSessionProfile.fromObservation(6, true)
+            .passiveMonitorProfiles(emptySet()))
+        assertEquals(setOf(6, 7, 61), ElmObdSessionProfile.fromObservation(6, true)
+            .passiveMonitorProfiles(setOf(7, 61)))
+        for (number in listOf(1, 2, 3, 4, 5, 10))
+            assertTrue(ElmObdSessionProfile.fromObservation(number, true)
+                .passiveMonitorProfiles(emptySet()).isEmpty())
+        assertTrue(ElmObdSessionProfile.fromObservation(6, false)
+            .passiveMonitorProfiles(emptySet()).isEmpty())
+    }
+
     @Test fun protocolNumberMustBeAnUnambiguousAdapterReply() {
         for ((raw, expected) in listOf("A7" to 7, "8" to 8, "ATDPN\rA9\r>" to 9,
             "AA" to 10, "3" to 3, "A" to 10)) {
