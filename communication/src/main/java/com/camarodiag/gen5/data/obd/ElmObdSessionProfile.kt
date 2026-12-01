@@ -4,6 +4,10 @@ package com.camarodiag.gen5.data.obd
 internal data class ElmObdSessionProfile(val protocol: Int) {
     init { require(protocol in 0..10) }
 
+    /** Read-only CAN capture candidates; never use for TX authorization. */
+    fun passiveMonitorProfiles(accepted: Set<Int>): Set<Int> =
+        accepted + setOf(protocol).intersect(setOf(6, 7, 8, 9))
+
     fun restoreCommands(): List<String> = buildList {
         // Unknown or non-CAN protocol: reset custom CAN headers/settings before
         // restoring automatic or the selected legacy protocol. Never send a
