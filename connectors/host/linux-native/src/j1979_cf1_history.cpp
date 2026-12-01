@@ -168,6 +168,96 @@ json::Value decode(Bytes raw){
         {"evidence_authenticated",flag(false)},{"physical_vehicle_verified",flag(false)},{"permits_programming",flag(false)},
         {"observations_received",num(observations.size())},{"summary",summary},{"result",result},{"error",nullable(error)}});
 }
+json::Value decode_prefix(Bytes raw,std::string_view independent,std::string_view capture_digest){
+    const std::string vin(independent);
+    cf1_evidence e{};
+    struct Cleanup{cf1_evidence* evidence;~Cleanup(){cf1_evidence_free(evidence);}} cleanup{&e};
+    char failure[256]{};
+    require(cf1_inspect_prefix(raw.data(),raw.size(),vin.c_str(),&e,failure,sizeof(failure))==0,
+        "Invalid independently scoped CF/1 prefix");
+    const auto p=profile(raw.subspan(8,CF1_PLAN_SIZE));
+    require(e.total_duration_ms<=3600000&&e.observation_count<=CF1_MAX_STEPS,
+        "Historical CF/1 prefix duration or observation limit");
+    Array observations;
+    observations.reserve(e.observation_count+1);
+    // Convert the already checked complete observation records with the same
+    // application fields used by the full historical decoder.
+    for(std::size_t i=0;i<e.observation_count;++i){
+        const auto& row=e.observations[i];
+        require(row.outcome>=1&&row.outcome<outcomes.size(),"Invalid CF/1 prefix outcome");
+        observations.push_back(obj({
+            {"request_hex",str(cd::legacy::hex({row.request,row.request_length}))},
+            {"response_hex",row.response_length?str(cd::legacy::hex({row.response,row.response_length})):Value{}},
+            {"transport_outcome",str(outcomes[row.outcome])},
+            {"duration_ms",num(row.duration_ms)},{"transmission_attempted",flag(row.attempted)}
+        }));
+    }
+    const auto next=e.has_next_request?str(cd::legacy::hex({e.next_request,e.next_request_length})):Value{};
+    const auto last=e.has_last_request?str(cd::legacy::hex({e.last_request,e.last_request_length})):Value{};
+    require(e.replay_missing_observation==e.has_next_request&&e.has_last_request==(e.observation_count!=0),
+        "Inconsistent CF/1 prefix replay boundary");
+    if(e.has_next_request){
+        // Compatibility with execute_plan: a local context stop is needed
+        // to close the frame's provisional state. It is not a recorded step,
+        // never sent, and is removed from the exported observation list.
+        observations.push_back(obj({{"request_hex",next},{"response_hex",Value{}},
+            {"transport_outcome",str("CONTEXT_CHANGED")},{"duration_ms",num(0)},
+            {"transmission_attempted",flag(false)}}));
+    }
+    const auto replay=cd::network::history::rebuild_historical_freeze(p.at("plan"),observations,
+        static_cast<unsigned>(e.total_duration_ms));
+    const auto& body=replay.replayed;
+    auto steps=body.at("steps").array();
+    require(steps.size()==e.observation_count+(e.has_next_request?1u:0u),
+        "Historical CF/1 prefix recipe length differs");
+    steps.resize(e.observation_count);
+    require(steps.empty()?last.null():compare(steps.back().at("request_hex"),last),
+        "Historical CF/1 last observation differs");
+    Array frames,visited;
+    for(const auto& frame:body.at("frames").array()){
+        Array advertised;
+        for(const auto& pid:frame.at("advertised_pids").array()){
+            const auto n=pid.unsigned_integer();
+            if(n!=2&&n%32)advertised.push_back(pid);
+        }
+        visited.push_back(frame.at("frame"));
+        frames.push_back(obj({{"frame",frame.at("frame")},{"provisional_status",frame.at("status")},
+            {"status_finalized",flag(false)},{"inventory_complete_in_prefix",frame.at("inventory_complete")},
+            {"trigger_dtc_in_prefix",frame.at("trigger_dtc")},{"trigger_recheck_dtc_in_prefix",frame.at("final_trigger_dtc")},
+            {"trigger_stable_in_prefix",frame.at("trigger_stable")},{"advertised_measurement_pids",arr(std::move(advertised))},
+            {"read_measurement_pids",frame.at("read_pids")},
+            {"measurement_observation_count",num(frame.at("measurement_steps").array().size())}}));
+    }
+    Object report{{"schema",str("camarodiag-j1979-native-freeze-prefix-v1")},{"protocol",str("SAE-J1979")},
+        {"source",str("OFFLINE_CF1_PREFIX")},{"profile",p},{"expected_vin_independently_supplied",flag(true)},
+        {"prefix_integrity_verified",flag(true)},{"capture_integrity_verified",flag(false)},{"execution_completed",flag(false)},
+        {"terminal_present",flag(false)},{"physical_vehicle_verified",flag(false)},{"hardware_provenance_verified",flag(false)},
+        {"evidence_authenticated",flag(false)},{"permits_programming",flag(false)},
+        {"complete_records",num(e.record_count)},{"complete_observations",num(e.observation_count)},
+        {"last_complete_offset",num(e.last_complete_offset)},{"discarded_tail_bytes",num(e.discarded_tail_bytes)},
+        {"interruption",str(e.interruption)},{"replay_terminated_by_missing_observation",flag(e.has_next_request)},
+        {"last_observed_request_hex",last},{"next_unobserved_request_hex",next},{"unobserved_request_transmitted",flag(false)},
+        {"unvisited_frame_numbers_in_prefix",body.at("unvisited_frames")},{"observed_initial_vin_in_prefix",body.at("initial_vin")},
+        {"observed_final_vin_in_prefix",body.at("final_vin")},{"independently_replayed_steps",arr(std::move(steps))},
+        {"visited_frame_numbers_in_prefix",arr(std::move(visited))},{"observed_frame_progress",arr(std::move(frames))},
+        {"frame_states_are_provisional",flag(true)},{"timing_independently_verified",flag(false)},
+        {"recorded_observation_duration_ms",num(e.total_duration_ms)},{"authenticated",flag(false)},{"diagnostic_verdict",Value{}}};
+    if(!capture_digest.empty())report.emplace("capture_sha256",str(digest(capture_digest)));
+    return obj(std::move(report));
+}
+json::Value verify_prefix(Bytes raw,const Value& saved,std::string_view independent,
+    std::string_view capture_digest,std::string_view report_digest){
+    const auto cap=digest(capture_digest),rep=digest(report_digest);
+    const auto expected=decode_prefix(raw,independent,cap);
+    require(compare(saved,expected),"Historical CF/1 prefix report differs from independently replayed evidence");
+    return obj({{"schema",str("camarodiag-j1979-native-freeze-prefix-verification-v1")},
+        {"consistent",flag(true)},{"prefix_integrity_verified",flag(true)},{"capture_integrity_verified",flag(false)},
+        {"execution_completed",flag(false)},{"physical_vehicle_verified",flag(false)},{"permits_programming",flag(false)},
+        {"capture_sha256",str(cap)},{"report_sha256",str(rep)},
+        {"complete_records",expected.at("complete_records")},{"complete_observations",expected.at("complete_observations")},
+        {"last_complete_offset",expected.at("last_complete_offset")},{"discarded_tail_bytes",expected.at("discarded_tail_bytes")},
+        {"interruption",expected.at("interruption")}});
+}
 Inspection verify(Bytes raw,const Value& host,std::string_view capture_digest,std::string_view report_digest,
     std::optional<std::string> independent){
     verify_metadata(host);
