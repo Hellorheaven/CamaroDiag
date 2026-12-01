@@ -1,4 +1,8 @@
-#include "recovery_journal.hpp"
+#include "recovery_bundle.hpp"
+#include "native_evidence_io.hpp"
+#include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <cassert>
 #include <initializer_list>
 #include <stdexcept>
@@ -137,5 +141,85 @@ void fingerprints(){
     rejects([&]{snapshot_digest(zero,{{"../a",digest}});});
     rejects([&]{snapshot_digest("x",{});});
 }
+
+struct Temp {
+    std::filesystem::path root;
+    Temp(){
+        char name[]="/tmp/cd-recovery-XXXXXX";
+        const auto* p=mkdtemp(name);assert(p);root=p;
+    }
+    ~Temp(){std::error_code e;std::filesystem::remove_all(root,e);}
+};
+void save(const std::filesystem::path& path,std::span<const std::uint8_t> data){
+    assert(cd::evidenceio::create_new(path.c_str(),data));
 }
-int main(){android_cases();windows_cases();fingerprints();}
+void save(const std::filesystem::path& path,std::string_view text){save(path,bytes(text));}
+void safe_report(const cd::json::Value& v){
+    for(auto key:{"physical_vehicle_verified","physical_restore_qualified","restore_authorized","authenticated"})
+        assert(!v.at(key).boolean());
+}
+void bundle_cases(){
+    using namespace std::filesystem;
+    Temp tmp;
+    const auto journal=tmp.root/"journal.tsv";
+    const path blocks=journal.string()+".blocks";
+    create_directory(blocks);
+    save(journal,android({"BASELINE_CHECKED","BEFORE_ERASE"}));
+    const auto file=blocks/"CALIBRATION-1000-8.ecu-block";
+    save(file,envelope());
+    Options options;options.platform="android";options.android=target;options.expected_vin=target.vin;
+    const auto report=inspect_bundle(journal,options);
+    assert(report.at("verified").boolean());safe_report(report);
+    assert(report.at("verified_bytes").unsigned_integer()==8);
+    assert(report.at("journal_audit").at("uncertain_address").unsigned_integer()==4096);
+    const auto digest_value=report.at("snapshot_sha256").string();
+    options.expected_snapshot=digest_value;
+    assert(inspect_bundle(journal,options).at("snapshot_matches").boolean());
+    options.expected_snapshot=std::string(64,'F');
+    const auto mismatch=inspect_bundle(journal,options);
+    assert(!mismatch.at("verified").boolean()&&!mismatch.at("snapshot_matches").boolean());safe_report(mismatch);
+    options.expected_snapshot.reset();
+    save(blocks/"extra","unexpected");
+    assert(!inspect_bundle(journal,options).at("verified").boolean());
+    remove(blocks/"extra");
+    const std::array<path,1> journals{journal};
+    validate_output(tmp.root/"assessment.json",journals);
+    rejects([&]{validate_output(journal,journals);});
+    rejects([&]{validate_output(blocks/"report.json",journals);});
+    create_directory_symlink(blocks,tmp.root/"alias");
+    rejects([&]{validate_output(tmp.root/"alias"/"report.json",journals);});
+    remove(file);create_symlink(journal,file);
+    assert(!inspect_bundle(journal,options).at("verified").boolean());
+    remove(file);save(file,envelope());
+    assert(inspect_bundle(journal,options).at("verified").boolean());
+    // Windows target metadata and independent original full-image check.
+    const auto wjournal=tmp.root/"journal.jsonl";
+    const path wblocks=wjournal.string()+".blocks";
+    create_directory(wblocks);save(wjournal,windows());
+    const auto wfile=wblocks/"00001000-8.ecu-block";
+    save(wfile,windows_envelope_bytes());
+    Bytes image(e39_image_bytes);
+    std::copy(original.begin(),original.end(),image.begin()+4096);
+    const auto bin=tmp.root/"original.bin";save(bin,image);
+    const auto meta=wjournal.string()+".meta.json";
+    const auto hash=sha256(image);
+    const std::string metadata="{\"Schema\":1,\"Utc\":\"2026-11-27T12:00:00+00:00\",\"Family\":\"E39\","
+        "\"ExpectedVin\":\""+target.vin+"\",\"ExpectedOsId\":123,\"RegistryView\":\"Registry64\","
+        "\"OriginalSha256\":\""+hash+"\",\"TargetSha256\":\""+digest+"\",\"ProfileSha256\":\""+digest+
+        "\",\"DriverSha256\":\""+digest+"\",\"KernelSha256\":\""+digest+"\"}";
+    save(meta,metadata);
+    Options w;w.platform="windows";w.expected_vin=target.vin;w.expected_osid=123;w.original_bin=bin;
+    const auto verified=inspect_bundle(wjournal,w);
+    assert(verified.at("verified").boolean()&&verified.at("original_bin").at("verified").boolean());
+    assert(verified.at("identity").at("declared_identity_matches").boolean());safe_report(verified);
+    w.expected_osid=124;
+    assert(!inspect_bundle(wjournal,w).at("verified").boolean());
+    w.expected_osid=123;
+    remove(bin);image[4096]^=1;save(bin,image);
+    const auto corrupted=inspect_bundle(wjournal,w);
+    assert(!corrupted.at("verified").boolean()&&!corrupted.at("original_bin").at("verified").boolean());
+    w.original_bin.reset();remove(wfile);create_hard_link(wjournal,wfile);
+    assert(!inspect_bundle(wjournal,w).at("verified").boolean());
+}
+}
+int main(){android_cases();windows_cases();fingerprints();bundle_cases();}
