@@ -14,7 +14,7 @@ import re
 import zlib
 from pathlib import Path
 
-from .j1979_usb_auth import validate_profile
+from .j1979_campaign_evidence import _physical_pair
 from .recovery_bundle import _regular
 
 HEADER = struct.Struct("<2sBBHH")
@@ -41,6 +41,13 @@ STOPS = {0: None, 1: "INVALID_SCOPE", 2: "BUDGET_EXHAUSTED",
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
+
+
+def validate_profile(tx: int, rx: int, extended: bool, budget_ms: int):
+    if (type(tx) is not int or type(rx) is not int or type(budget_ms) is not int or
+            type(extended) is not bool or not _physical_pair(tx, rx, int(extended)) or
+            not 1 <= budget_ms <= 600000):
+        raise ValueError("Invalid physical J1979 profile")
 
 
 def valid_vin(vin):
