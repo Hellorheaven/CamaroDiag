@@ -3764,7 +3764,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("completeCapture", false)
                     put("scope", "bounded-recent-memory-window")
                     put("rawArchiveFailed", snapshot.rawArchiveFailed)
+                    put("captureArchiveRequired", snapshot.captureArchiveRequired)
                     put("bitrate", snapshot.bitrate)
+                    put("canIdBits", if (snapshot.monitorCan29Bit) 29 else 11)
+                    put("selectedCanProfile", DiagnosticRouteSelector.rawCanProfile(
+                        snapshot.monitorCan29Bit, snapshot.bitrate
+                    ))
+                    put("decodedPhysicalRxFrames", snapshot.receivedFrameCount)
+                    put("contextGeneration", snapshot.consoleContextGeneration)
                     put("events", JSONArray(snapshot.consoleHistory.map { event ->
                         JSONObject().apply {
                             put("timestampMillis", event.timestampMillis)
