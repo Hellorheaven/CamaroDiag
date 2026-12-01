@@ -429,11 +429,16 @@ void archive_historical_boundaries(){
         const auto r=execute(sim,saved,[&]{return sim.reads<limit;});
         assert(!r.verified()&&r.recovery_required()&&sim.writes<=2);
     }
+    {
+        auto sim=simulator(Mode::archive,sc,result_wire(Mode::archive,raw,4,true,true,true));Buffer saved;
+        const auto r=execute(sim,saved);
+        assert(r.verified()&&r.recovery_required()&&r.declared->damaged&&r.inspection->terminal&&saved==raw);
+    }
     for(unsigned scenario=0;scenario<5;++scenario){
         auto changed=wire;
         if(scenario==0)changed[5]=3;
         if(scenario==1)changed[4]=4;
-        if(scenario==2)changed[4]=7;
+        if(scenario==2)changed[4]=3;
         if(scenario==3)changed[5]=0;
         if(scenario==4)changed[5]=5;
         auto sim=simulator(Mode::archive,sc,changed);Buffer saved;
