@@ -170,6 +170,13 @@ void bundle_cases(){
     Options options;options.platform="android";options.android=target;options.expected_vin=target.vin;
     const auto report=inspect_bundle(journal,options);
     assert(report.at("verified").boolean());safe_report(report);
+    auto stopping=options;unsigned active_calls=0;
+    stopping.current=[&]{return ++active_calls!=16;};
+    const auto cancelled=inspect_bundle(journal,stopping);
+    assert(!cancelled.at("verified").boolean()&&cancelled.at("problem").string()=="CANCELLED");
+    assert(active_calls==16);safe_report(cancelled);
+    assert(inspect_bundle(journal,options).at("verified").boolean());
+
     assert(report.at("verified_bytes").unsigned_integer()==8);
     assert(report.at("journal_audit").at("uncertain_address").unsigned_integer()==4096);
     const auto digest_value=report.at("snapshot_sha256").string();
@@ -265,6 +272,14 @@ void history_cases(){
     std::vector<HistoryDetail> details;
     auto result=inspect_history(ordered,options,&details);
     assert(result.at("verified").boolean()&&result.at("ordered_prefix_verified").boolean());safe_report(result);
+    auto stopping=options;unsigned active_calls=0;
+    stopping.current=[&]{return ++active_calls!=25;};
+    std::vector<HistoryDetail> incomplete_details;
+    const auto cancelled=inspect_history(ordered,stopping,&incomplete_details);
+    assert(!cancelled.at("verified").boolean()&&!cancelled.at("ordered_prefix_verified").boolean());
+    assert(cancelled.at("problem").string()=="CANCELLED"&&incomplete_details.empty());
+    safe_report(cancelled);
+
     assert(details.size()==3&&result.at("transitions").array().size()==2);
     assert(result.at("latest_recorded_disposition").string()=="TRANSACTION_COMPLETION_RECORDED");
     assert(!result.at("current_ecu_state_verified").boolean());
@@ -288,6 +303,10 @@ void history_cases(){
     const auto imported=tmp.root/"android-export.json";
     auto export_value=android_export(inspect_bundle(second,options));
     save(imported,cd::json::serialize(export_value));
+    bool cancelled_report=false;
+    try{(void)verify_recovery_report(imported,second,{},target.vin,[]{return false;});}
+    catch(const std::runtime_error& e){cancelled_report=std::string_view(e.what())=="CANCELLED";}
+    assert(cancelled_report);
     const auto checked=verify_recovery_report(imported,second,{},target.vin);
     assert(checked.at("report_matches").boolean());safe_report(checked);
     assert(checked.at("expected_vin_independently_supplied").boolean());
