@@ -1675,7 +1675,7 @@ class BluetoothObdManager(context: Context) {
                 }
                 val headersResponse = boundCommand("ATH1", 1_000L)
                 val spacesResponse = boundCommand("ATS1", 1_000L)
-                val dlcResponse = boundCommand("ATD1", 1_000L)
+                val dlcResponse = boundCommand(CanConsoleDlcPolicy.SHOW, 1_000L)
                 check(CanConsoleAdapterRestorationPolicy.accepted(headersResponse) &&
                     CanConsoleAdapterRestorationPolicy.accepted(spacesResponse) &&
                     CanConsoleAdapterRestorationPolicy.accepted(dlcResponse)) {
@@ -1752,7 +1752,7 @@ class BluetoothObdManager(context: Context) {
                     for (command in listOf(
                         // Raw TX uses ATD1 so that RX can be parsed exactly.
                         // Restore the ordinary OBD presentation on cleanup.
-                        "ATD0",
+                        CanConsoleDlcPolicy.HIDE,
                         CanConsoleIsotpFlowControlPolicy.RESTORE_AUTOMATIC_MODE,
                         CanConsoleIsotpFlowControlPolicy.ENABLE_AUTOMATIC
                     ) + originalProfile.restoreCommands()) {
