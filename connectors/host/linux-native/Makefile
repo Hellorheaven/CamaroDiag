@@ -206,8 +206,8 @@ test-cf1: build/test_cf1.o build/cf1.o build/cf1_complete.o build/j1979_cf1_hist
 test-cu3: build/test_cu3.o build/cl1_crypto.o build/cl1.o build/cf1.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-test-cu2: build/test_cu2.o build/cf1.o build/cf1_crypto.o
-	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+test-cu2: build/test_cu2.o build/cf1.o build/cf1_crypto.o build/cf1_usb.o build/cl1_crypto.o build/cl1.o build/j1979_cu1.o build/j1979_cj1.o build/j1979_policy.o build/native_evidence_io.o $(DECODER_OBJECTS)
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -pthread -o $@
 
 test-j1979-can: build/test_j1979_can.o build/j1979_can.o $(DECODER_OBJECTS) build/j1979_policy.o
 	$(CXX) $(LDFLAGS) $^ -o $@
