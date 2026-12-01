@@ -100,6 +100,19 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("put(\"recentRawRx\", snapshot.rawText)"))
     }
 
+    @Test fun disabledCanStartShowsActionableReasonBeforeAnyTransportCommand() {
+        assertTrue(source.contains("monitorUnavailableReason: Int?"))
+        assertTrue(source.contains("stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable)"))
+        assertTrue(source.contains("R.string.can_monitor_profile_not_admitted"))
+        assertTrue(source.contains("R.string.can_console_read_only_available"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun canMonitorUnavailableReason(): Int?")
+            .substringBefore("fun canReadEnhancedUds(): Boolean")
+        assertTrue(model.contains("!obdManager.isObdCommandChannelAvailable"))
+        assertTrue(model.contains("!_adapter.value.supportsCanHeaders"))
+        assertTrue(model.contains("availableMonitorCanProfiles().isEmpty()"))
+    }
+
     @Test fun monitorAdmissionExplainsPhysicalChannelHeaderAndProfileFailures() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
             .substringAfter("fun startCanMonitor(").substringBefore("fun stopCanMonitor(")
