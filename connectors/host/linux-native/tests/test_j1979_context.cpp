@@ -165,6 +165,41 @@ void drive_cycle_context() {
     const auto ctx=c.context();
     assert(ctx.cycle&&!ctx.cycle->support_verified&&ctx.layout.state==LayoutState::unverified);
 }
+// Remaining Python drive-cycle boundary cases. Use the same native
+// projection for Mode 01 and the explicitly correlated Mode 02 frame zero.
+void operating_context_boundaries(){
+    const auto sample=row("0106","41068090");
+    for(const Layout layout:std::array<Layout,4>{
+        Layout{},Layout{LayoutState::verified,0},Layout{LayoutState::verified,0x0f},
+        Layout{LayoutState::not_advertised,{}}}){
+        const auto result=trims(sample.view(),layout);
+        assert(result&&result->upper_bank_verified==false&&result->signals[0].number==0);
+        assert(!result->signals[1].number&&result->signals[1].raw==144);
+    }
+    for(const auto& bad:std::vector<Row>{
+        row("","4180"),row("01","4180"),row("010600","410680"),
+        row("0206","420680"),row("020601","42060180"),row("0106","41068090A0"),
+        row("0106","41078090"),row("0106","41068090",false)})
+        assert(!trims(bad.view(),{LayoutState::verified,0xff}));
+    for(const auto encoded:{"00800100","00001100","00010110","00080400","00080004"}){
+        const auto base=unhex(encoded);
+        const Owned raw{0,static_cast<std::uint8_t>(base[1]&8),1,0};
+        const auto cycle=drive_cycle(raw,Bytes(base));
+        assert(cycle&&!cycle->support_verified);
+        for(const auto& monitor:cycle->monitors)
+            assert(!monitor.supported&&!monitor.enabled&&!monitor.complete);
+    }
+    Campaign c{{row("0100","410004000008")}};
+    assert(c.context().layout.state==LayoutState::unverified);
+    c.rows.push_back(row("011D","411D30",true,false));
+    assert(c.context().layout.state==LayoutState::unverified);
+    c.rows.push_back(row("011D","411D30"));
+    assert(c.context().layout.state==LayoutState::verified);
+    c.rows.push_back(row("011D","411D3030"));
+    assert(c.context().layout.state==LayoutState::unverified);
+    Campaign duplicate{{row("0101","410100010100"),row("0141","414100010100"),row("0141","414100010100")}};
+    assert(!duplicate.context().cycle);
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -190,6 +225,7 @@ int main() {
     unverified_and_absent();
     fuel_trim_context();
     drive_cycle_context();
+    operating_context_boundaries();
     report();
     std::puts("J1979 C++20 scoped configuration, fuel trims and monitor context: synthetic tests");
 }
