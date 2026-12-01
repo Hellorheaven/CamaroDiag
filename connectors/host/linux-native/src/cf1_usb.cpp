@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <memory>
 #include <new>
+#include <exception>
 
 #ifndef O_NOFOLLOW
 #error "Native CU/2 capture refuses symlink serial and evidence outputs"
@@ -65,7 +66,13 @@ static int wait_ready(int fd, short events, uint64_t deadline) {
         if (count < 0 && errno == EINTR) continue;
         if (count < 0) return -1;
         if (count == 0) continue;
-        if (p.revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
+        // POLLIN can accompany POLLHUP when a peer disconnects with
+        // unread bytes still queued. Drain those bytes into the original
+        // evidence; the next wait will report the hangup. Never admit a
+        // write on a hung-up or otherwise failed descriptor.
+        if (p.revents & (POLLERR | POLLNVAL)) return -1;
+        if ((events & POLLIN) && (p.revents & POLLIN)) return 0;
+        if (p.revents & POLLHUP) return -1;
         if (p.revents & events) return 0;
     }
     return -1;
@@ -583,6 +590,17 @@ int record_stream(int serial,int file,const cj1::Profile& profile,std::span<cons
             const auto finished=monotonic_ms();
             if(seen!=0||cancelled||!finished||finished>=deadline)
                 return fail("CJ/1 terminal transport failure");
+            // Frame CRC and terminal presence are not sufficient: verify
+            // the response shapes, exact read-only recipe, counters and
+            // declared outcome with the existing independent CJ/1 parser.
+            // A malformed complete capture remains available as evidence.
+            try {
+                const auto inspected=cj1::inspect({raw.get(),out.raw_bytes_received});
+                if(!inspected.integrity_verified)
+                    return fail("CJ/1 complete capture scope or integrity mismatch");
+            } catch(const std::exception&) {
+                return fail("CJ/1 complete capture failed semantic verification");
+            }
             return 0;
         }
         return fail("CJ/1 record limit exceeded");
