@@ -197,6 +197,22 @@ class CanConsolePrimaryActionsTest {
         }
     }
 
+    @Test fun ecuInventoryExportsCanNegotiationWithoutClaimingEcuDiscovery() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun exportModuleInventory(")
+            .substringBefore("fun exportFullObdScan(")
+        assertTrue(model.contains("put(\"adapterCanNegotiation\", JSONObject().apply"))
+        assertTrue(model.contains("put(\"physicalObdChannelAvailable\", commandChannel)"))
+        assertTrue(model.contains("put(\"canHeadersAccepted\", adapter.supportsCanHeaders)"))
+        assertTrue(model.contains("put(\"passiveMonitorCandidates\", JSONArray(passiveCandidates))"))
+        assertTrue(model.contains("put(\"rawCanCaptureVerifiedByThisExport\", false)"))
+        assertTrue(model.contains("adapter.rawProbeLog.take(32).map { it.take(384) }"))
+        assertTrue(model.contains("put(\"completeVehicleCoverageVerified\", false)"))
+        assertTrue(model.contains("put(\"oemIdentityVerified\", false)"))
+        assertTrue(model.contains("beforePublish = { check(current()) }"))
+        assertFalse(model.contains("captureCanMonitor("))
+    }
+
     @Test fun failedArchiveCanExportRecentDiagnosticsWithoutClaimingCompleteness() {
         assertTrue(source.contains("onExportRecent != null && !canExportAvailable"))
         assertTrue(source.contains("!state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
