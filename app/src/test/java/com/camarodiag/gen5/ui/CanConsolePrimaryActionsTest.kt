@@ -76,6 +76,30 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("onSendRequest(requestInput)"))
     }
 
+    @Test fun sameBitrateElevenToTwentyNineBitSwitchInvalidatesPhysicalContext() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        assertTrue(ui.contains("onProfileChange = viewModel::setCanConsoleMonitorProfile"))
+        assertTrue(source.contains("val monitorCan29Bit = state.monitorCan29Bit"))
+        assertTrue(source.contains("onProfileChange(extended, speed)"))
+        assertTrue(source.contains("onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))"))
+        assertTrue(source.contains("state.monitorCan29Bit,"))
+        assertFalse(source.contains("var monitorCan29Bit by remember"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val selector = model.substringAfter("fun setCanConsoleMonitorProfile(")
+            .substringBefore("fun setCanConsoleBitrate(")
+        assertTrue(selector.contains("DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate)"))
+        assertTrue(selector.contains("state.bitrate == bitrate && state.monitorCan29Bit == can29Bit"))
+        assertFalse(selector.contains("|| state.bitrate == bitrate ||"))
+        assertTrue(selector.contains("monitorCan29Bit = can29Bit"))
+        assertTrue(selector.contains("consoleContextGeneration = ++canConsoleContextGeneration"))
+        assertTrue(selector.contains("activeCanCaptureFile?.delete()"))
+        assertTrue(selector.contains("rawText = \"\""))
+        assertTrue(selector.contains("captureArchiveRequired = false"))
+        assertTrue(selector.contains("observedCanIds = emptySet()"))
+        assertTrue(selector.contains("receivedFrameCount = 0L"))
+        assertTrue(selector.contains("appendCanConsoleSystemEvent("))
+    }
+
     @Test fun unsupportedDefaultProfileSelectsAnAvailableCaptureProfile() {
         assertTrue(source.contains("selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()"))
         assertTrue(source.contains("availableRawCanProfiles.minOrNull()"))
