@@ -580,11 +580,23 @@ static int capture_native(int argc, char **argv) {
     uint8_t key[32] = {0};
     if (!read_key_file(o.credential, key))
         return error("Invalid 32-byte credential file or unsafe file permissions");
+    std::unique_ptr<cd::liveexport::Destination> reserved;
+    try{
+        reserved=std::make_unique<cd::liveexport::Destination>(o.report);
+        reserved->check_empty();
+    }catch(const std::exception& e){
+        OPENSSL_cleanse(key,sizeof(key));return error(e.what());
+    }
     struct sigaction action{}, oldint{}, oldterm{};
     action.sa_handler = cancel_handler;
     sigemptyset(&action.sa_mask);
-    sigaction(SIGINT, &action, &oldint);
-    sigaction(SIGTERM, &action, &oldterm);
+    if(sigaction(SIGINT,&action,&oldint)!=0){
+        OPENSSL_cleanse(key,sizeof(key));return error("CU/2 cancellation handler unavailable");
+    }
+    if(sigaction(SIGTERM,&action,&oldterm)!=0){
+        sigaction(SIGINT,&oldint,nullptr);
+        OPENSSL_cleanse(key,sizeof(key));return error("CU/2 termination handler unavailable");
+    }
     cf1_usb_capture_result usb{};
     char failure[256] = {0};
     int transport = cf1_usb_capture(o.port, &o.plan, key, o.capture,
@@ -626,8 +638,12 @@ static int capture_native(int argc, char **argv) {
         write_string(&writer, failure[0] ? failure : "Capture not fully validated");
         write_literal(&writer, "}\n");
     }
-    bool persisted = writer.bytes.get() && !writer.failed &&
-        atomic_create(o.report, writer.bytes.get(), writer.used);
+    bool persisted=false;
+    if(writer.bytes.get()&&!writer.failed){
+        try{
+            reserved->persist({writer.bytes.get(),writer.used});persisted=true;
+        }catch(const std::exception& e){fprintf(stderr,"CU/2 report persistence: %s\n",e.what());}
+    }
     bool all_frames_stable = valid && evidence.execution_completed;
     for (size_t i = 0; i < evidence.visited_frames && all_frames_stable; ++i)
         if (strcmp(evidence.progress[i].provisional_status, "COMPLETE") &&
