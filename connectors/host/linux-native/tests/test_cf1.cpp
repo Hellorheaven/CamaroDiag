@@ -369,6 +369,28 @@ static void historical_socket_checks(){
         assert(report.at("result").at("steps").array().size()==6);
         assert(report.at("started_at_utc").string()==host.started_at_utc);
         assert(!report.at("result").at("physical_vehicle_verified").boolean());
+        for(const auto problem:{"TRANSPORT_ERROR","CANCELLED"}){
+            auto metadata=host;metadata.transport_problem=problem;
+            const auto incomplete=historical_socket_freeze_prefix(bytes.first(prefix),{0x7e0,0x7e8},vin,metadata);
+            const auto inspection=inspect_historical_can_freeze(incomplete,std::string(vin));
+            assert(!inspection.execution_completed&&!inspection.all_frames_stable);
+            assert(inspection.result.completed==!wrong);
+            assert(incomplete.at("transport_problem").string()==problem);
+            const auto& original_steps=report.at("result").at("steps");
+            assert(cd::json::serialize(incomplete.at("result").at("steps"))==cd::json::serialize(original_steps));
+            assert(incomplete.at("result").at("duration_ms").unsigned_integer()==72);
+            for(unsigned invalid=0;invalid<6;++invalid){
+                bool denied=false;
+                try{
+                    const auto input=invalid==0?bytes:invalid==1?bytes.first(prefix-1):
+                        invalid==2?bytes.first(prefix+1):bytes.first(prefix);
+                    (void)historical_socket_freeze_prefix(input,
+                        invalid==3?Pair{0x7e1,0x7e9}:Pair{0x7e0,0x7e8},
+                        invalid==4?"1G1FA1E30D7654321":vin,invalid==5?host:metadata);
+                }catch(const std::invalid_argument&){denied=true;}
+                assert(denied);
+            }
+        }
         for(unsigned variant=0;variant<3;++variant){
             bool rejected=false;
             try{
