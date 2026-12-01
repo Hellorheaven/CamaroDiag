@@ -22,11 +22,11 @@ unsigned integer(std::string_view s,unsigned base=10){
     unsigned value{};const auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),value,static_cast<int>(base));
     require(!s.empty()&&ec==std::errc{}&&end==s.data()+s.size(),"Invalid numeric option");return value;
 }
-unsigned milliseconds(std::string_view s){
+unsigned milliseconds(std::string_view s,unsigned minimum=100,unsigned maximum=30000){
     // Fixed decimal seconds, millisecond precision, no locale or NaN.
     const auto dot=s.find('.');
     const auto whole=integer(s.substr(0,dot));
-    require(whole<=30,"Invalid timeout seconds");
+    require(whole<=maximum/1000,"Invalid seconds");
     unsigned fraction=0;
     if(dot!=s.npos){
         const auto rest=s.substr(dot+1);
@@ -34,7 +34,7 @@ unsigned milliseconds(std::string_view s){
         fraction=integer(rest);for(std::size_t n=rest.size();n<3;++n)fraction*=10;
     }
     const auto ms=whole*1000+fraction;
-    require(ms>=100&&ms<=30000,"Timeout must be 0.1..30 seconds");return ms;
+    require(ms>=minimum&&ms<=maximum,"Seconds outside allowed interval");return ms;
 }
 struct Options {
     Discovery discovery;
@@ -45,6 +45,9 @@ struct Options {
     std::optional<unsigned> p2,p2_star,routing;
     std::optional<std::array<std::uint8_t,4>> oem;
     std::optional<Layout> layout;
+    DtcRead dtc_read;
+    std::optional<Catalog> did_lengths,record_lengths;
+    std::optional<unsigned> samples,interval_ms;
 };
 Options parse(std::span<const std::string_view> args){
     Options o;std::set<std::string_view> seen;bool mode=false,has_host=false;
@@ -53,7 +56,8 @@ Options parse(std::span<const std::string_view> args){
     for(std::size_t i=0;i<args.size();++i){
         auto token=args[i];
         if(token=="discover"||token=="status"||token=="power"||token=="vin"||token=="did"||token=="scaling-did"||
-            token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"){
+            token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"||
+            token=="monitor"||token=="obd-monitor"||token=="monitor-dids"||token=="obd-monitor-dids"||dtc_action(token)){
             require(o.action.empty(),"Choose one DoIP action");o.action=token;continue;
         }
         const auto eq=token.find('=');
@@ -103,13 +107,52 @@ Options parse(std::span<const std::string_view> args){
             for(std::size_t n=0;n<data.size();++n)data[n]=static_cast<std::uint8_t>(integer(v.substr(n*2,2),16));
             o.oem=data;
         }else if(key=="--layout")o.layout=parse_did_layout(value());
-        else throw Error("Unsupported option or action in native DoIP");
+        else if(key=="--samples")o.samples=integer(value());
+        else if(key=="--interval")o.interval_ms=milliseconds(value(),250,60000);
+        else if(key=="--did-lengths")o.did_lengths=parse_stored_did_lengths(value());
+        else if(key=="--record-lengths")o.record_lengths=parse_extended_record_lengths(value());
+        else if(key=="--size")o.dtc_read.size=integer(value());
+        else if(key=="--dtc"||key=="--mask"||key=="--severity-mask"||key=="--record"||key=="--memory"||key=="--group"){
+            const auto v=value();require(v.size()==(key=="--dtc"?6u:2u),"Invalid hexadecimal selector width");
+            const auto n=integer(v,16);
+            if(key=="--dtc")o.dtc_read.dtc=n;else if(key=="--mask")o.dtc_read.mask=n;
+            else if(key=="--severity-mask")o.dtc_read.severity=n;else if(key=="--record")o.dtc_read.record=n;
+            else if(key=="--memory")o.dtc_read.memory=n;else o.dtc_read.group=n;
+        }else throw Error("Unsupported option or action in native DoIP");
     }
     if(o.help)return o;
     require(!o.action.empty(),"Select a native DoIP action");
     const bool network=o.action=="discover"||o.action=="status"||o.action=="power";
-    const bool single=o.action=="did"||o.action=="scaling-did"||o.action=="obd-did";
-    const bool multi=o.action=="dids"||o.action=="obd-dids";
+    const bool monitor=o.action=="monitor"||o.action=="obd-monitor"||o.action=="monitor-dids"||o.action=="obd-monitor-dids";
+    const bool single=o.action=="did"||o.action=="scaling-did"||o.action=="obd-did"||o.action=="monitor"||o.action=="obd-monitor";
+    const bool multi=o.action=="dids"||o.action=="obd-dids"||o.action=="monitor-dids"||o.action=="obd-monitor-dids";
+    require(monitor||(!o.samples&&!o.interval_ms),"Sample options require monitoring");
+    if(monitor){
+        require(o.samples.value_or(10)>=1&&o.samples.value_or(10)<=3600,"Invalid sample count");
+        if(o.layout)validate_did_layout(*o.layout,true);
+    }
+    if(const auto action=dtc_action(o.action)){
+        auto& d=o.dtc_read;d.sub=action->sub;d.obd=action->obd;
+        const bool decoded=o.action.ends_with("-decoded");
+        const bool stored_all=o.action=="stored-records";
+        const bool stored_one=o.action=="stored-record";
+        const bool extended=decoded&&(d.sub==6||d.sub==25);
+        require(o.record_lengths.has_value()==extended,"Extended decoded action requires record lengths");
+        require((decoded&&!extended)||stored_all?o.did_lengths.has_value():stored_one||!o.did_lengths,
+            "DID lengths required only for documented record decoding");
+        if(o.record_lengths)d.catalog=o.record_lengths;
+        if(o.did_lengths)d.catalog=o.did_lengths;
+        if(stored_all){require(!d.record,"Stored-records does not accept individual record");d.record=255;}
+        if(stored_one)require(d.record&&*d.record<255,"Expected individual stored record");
+        if(d.sub==23||d.sub==7||d.sub==8||d.sub==15||d.sub==17||d.sub==18||d.sub==19)
+            require(d.mask.has_value(),"Explicit mask required");
+        if(d.sub==7||d.sub==8)require(d.severity.has_value(),"Explicit severity mask required");
+        (void)d.request();
+    }else{
+        const auto& d=o.dtc_read;
+        require(!d.mask&&!d.severity&&!d.dtc&&!d.record&&!d.memory&&!d.size&&!d.group&&!o.did_lengths&&!o.record_lengths,
+            "DTC options require a DTC read action");
+    }
     require(single==o.did.has_value()&&multi==o.layout.has_value(),"DID or layout required only for its matching action");
     if(network){
         require(!o.tester&&!o.ecu&&!o.p2&&!o.p2_star&&!o.routing&&!o.oem&&o.stream.tls&&
@@ -120,8 +163,8 @@ Options parse(std::span<const std::string_view> args){
         const auto p2=o.p2.value_or(o.discovery.timeout_ms),star=o.p2_star.value_or(o.discovery.timeout_ms);
         require(p2>=1&&p2<=star&&star<=o.discovery.timeout_ms,"Expected 1 ms <= P2 <= P2* <= timeout");
         o.stream.validate();
-        if(o.action=="obd-did")require(*o.did>=0xf400&&*o.did<=0xf8ff,"Legislated OBDonUDS DID required");
-        if(o.action=="obd-dids")for(const auto& [did,len]:*o.layout){
+        if(o.action=="obd-did"||o.action=="obd-monitor")require(*o.did>=0xf400&&*o.did<=0xf8ff,"Legislated OBDonUDS DID required");
+        if(o.action=="obd-dids"||o.action=="obd-monitor-dids")for(const auto& [did,len]:*o.layout){
             (void)len;require(did>=0xf400&&did<=0xf8ff,"Legislated OBDonUDS DID required");
         }
     }
@@ -194,6 +237,12 @@ void help(bool french){
         "  camarodiag-native doip --listen-ipv6-ifindex INDEX discover\n"
         "  camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 vin|obd-identify\n"
         "  ... did|scaling-did|obd-did --did F190 ; dids|obd-dids --layout F40D:1,F40C:2\n"
+        "  ... monitor|obd-monitor --did F40D --samples 10 --interval 1\n"
+        "  ... monitor-dids|obd-monitor-dids --layout F40D:1,F40C:2\n"
+        "  ... dtcs|count|obd-dtcs|obd-count [--mask FF]\n"
+        "  ... snapshot-decoded --dtc 123456 --record 01 --did-lengths F40D:1\n"
+        "  ... severity-dtcs --mask FF --severity-mask FF\n"
+        "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  TLS par défaut ; --tcp explicite ; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDES (0,1 à 30 ; point décimal) --trace --trace-file NOUVEAU.jsonl"
         :"Native DoIP — UDP discovery, status and power; routed DID reads.\n"
@@ -204,11 +253,21 @@ void help(bool french){
         "  camarodiag-native doip --listen-ipv6-ifindex INDEX discover\n"
         "  camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 vin|obd-identify\n"
         "  ... did|scaling-did|obd-did --did F190 ; dids|obd-dids --layout F40D:1,F40C:2\n"
+        "  ... monitor|obd-monitor --did F40D --samples 10 --interval 1\n"
+        "  ... monitor-dids|obd-monitor-dids --layout F40D:1,F40C:2\n"
+        "  ... dtcs|count|obd-dtcs|obd-count [--mask FF]\n"
+        "  ... snapshot-decoded --dtc 123456 --record 01 --did-lengths F40D:1\n"
+        "  ... severity-dtcs --mask FF --severity-mask FF\n"
+        "  ... memory-dtcs --memory 01 --mask FF ; fault-counters ; supported-dtcs\n"
         "  TLS by default; explicit --tcp; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
 }
 int discovery_cli(int argc,char** argv){
+    Object progress;
+    auto failed_monitor=[&](){if(!progress.empty())try{
+        progress["capture_complete"]=V{false};output(stderr,json::serialize(V{Object{{"monitor_summary",V{progress}}}}));
+    }catch(...){} };
     try{
         std::vector<std::string_view> args;
         for(int i=2;i<argc;++i)args.emplace_back(argv[i]);
@@ -254,6 +313,24 @@ int discovery_cli(int argc,char** argv){
                 if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
                 else if(options.action=="obd-identify")report=session.identify_obd(expected);
                 else if(options.action=="obd-did")report=session.read_obd_did(expected,*options.did);
+                else if(options.dtc_read.sub)report=session.read_dtc(expected,options.dtc_read);
+                else if(options.action=="monitor"||options.action=="obd-monitor"||options.action=="monitor-dids"||options.action=="obd-monitor-dids"){
+                    const bool obd=options.action.starts_with("obd-");
+                    const auto requested=options.samples.value_or(10);
+                    progress=Object{{"vin",str(expected)},{"ecu",num(route.ecu)},{"tester",num(route.tester)},
+                        {"gateway_logical_address",num(route.gateway.logical_address)},{"gateway_host",str(route.gateway.host)},
+                        {"transport",str(route.tls?"TLS":"TCP")},{"service_protocol",str(obd?"OBDonUDS":"UDS")},
+                        {"requested_samples",num(requested)},{"verified_samples",num(0)}};
+                    report=session.monitor(expected,options.did,options.layout.value_or(Layout{}),requested,
+                        options.interval_ms.value_or(1000),obd,[&](const V& row){
+                            const auto index=row.at("index").unsigned_integer();
+                            require(index==progress.at("verified_samples").unsigned_integer()+1&&index<=requested,"Unexpected sample index");
+                            auto evidence=row.object();
+                            for(const auto& [key,value]:progress)if(key!="requested_samples"&&key!="verified_samples")evidence.emplace(key,value);
+                            output(stderr,json::serialize(V{Object{{"partial_sample",V{std::move(evidence)}}}}));
+                            progress["verified_samples"]=num(index);
+                        });
+                }
                 else if(options.layout)report=session.read_dids(expected,*options.layout,options.action=="obd-dids");
                 else{
                     const bool scaling=options.action=="scaling-did";
@@ -271,16 +348,22 @@ int discovery_cli(int argc,char** argv){
         }
         file.finish();
         require(cd::interrupts::current(),"CANCELLED");
+        if(!progress.empty()){
+            require(progress.at("verified_samples").unsigned_integer()==progress.at("requested_samples").unsigned_integer(),"Incomplete monitoring");
+            result.insert(progress.begin(),progress.end());result["capture_complete"]=V{true};
+        }
         output(stdout,json::serialize(V{std::move(result)}));return 0;
     }catch(const NegativeResponse& e){
+        failed_monitor();
         try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
             {"reason",str("uds_negative_response")},{"failure_code",num(e.code)},{"nrc",num(e.code)},
             {"requested_service",num(e.service)},{"complete",V{false}}}}}}}));}catch(...){}
         fprintf(stderr,"DoIP: %s\n",e.what());return 2;
     }catch(const Refusal& e){
+        failed_monitor();
         try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
             {"reason",str(e.layer)},{"failure_code",num(e.code)},{"complete",V{false}}}}}}}));}catch(...){}
         fprintf(stderr,"DoIP: %s\n",e.what());return 2;
-    }catch(const std::exception& e){fprintf(stderr,"DoIP: %s\n",e.what());return 2;}
+    }catch(const std::exception& e){failed_monitor();fprintf(stderr,"DoIP: %s\n",e.what());return 2;}
 }
 }
