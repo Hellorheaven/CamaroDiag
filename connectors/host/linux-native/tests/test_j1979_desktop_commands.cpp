@@ -677,6 +677,28 @@ int main(){
     assert(prepare(find("elm-maintenance"),elm_maintenance).args.back()=="--acknowledge-maintenance-warning");
     elm_maintenance["adapter"]=private_dir+"/session.cm";
     rejects([&]{(void)prepare(find("elm-maintenance"),elm_maintenance);});
+    // CU/1 is not an orphan CLI: the existing Linux GUI's USB scan must
+    // invoke the same native transport with the explicit read consent.
+    Values usb_scan{{"port","/dev/ttyACM0"},{"key",report},{"tx","7E0"},{"rx","7E8"},
+        {"vin",values["vin"]},{"budget","60000"},{"capture",directory+"/native.cj"},{"output",proof}};
+    const auto& usb_scan_op=find("usb-scan");
+    auto usb_read=prepare(usb_scan_op,usb_scan);
+    assert(usb_read.physical&&usb_read.command=="--j1979-usb"&&consent_for(usb_scan_op)==Consent::read);
+    assert((usb_read.args==std::vector<std::string>{"--j1979-usb","--port","/dev/ttyACM0","--key-file",report,
+        "--tx","7E0","--rx","7E8","--vin",values["vin"],"--budget-ms","60000","--capture",directory+"/native.cj",
+        "--output",proof,"--confirm-physical-channel"}));
+    assert(!mutating(consent_for(usb_scan_op)));
+    auto rejected_scan=usb_scan;rejected_scan["capture"]=report;
+    rejects([&]{(void)prepare(usb_scan_op,rejected_scan);});
+    rejected_scan=usb_scan;rejected_scan["tx"]="7DF";
+    rejects([&]{(void)prepare(usb_scan_op,rejected_scan);});
+    rejected_scan=usb_scan;rejected_scan.erase("vin");
+    rejects([&]{(void)prepare(usb_scan_op,rejected_scan);});
+    usb_scan["tx"]="18DA10F1";usb_scan["rx"]="18DAF110";
+    rejects([&]{(void)prepare(usb_scan_op,usb_scan);});
+    usb_scan["extended"]="true";
+    usb_read=prepare(usb_scan_op,usb_scan);
+    assert(std::count(usb_read.args.begin(),usb_read.args.end(),"--extended")==1);
     Values usb_maint{{"port","/dev/ttyACM0"},{"key",report},{"operation","evap"},{"tx","7E0"},{"rx","7E8"},
         {"vin",values["vin"]},{"budget","60000"},{"journal",directory+"/operation.cm"},{"output",proof}};
     assert(prepare(find("usb-maintenance"),usb_maint).args.back()=="--acknowledge-maintenance-warning");
