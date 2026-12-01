@@ -99,4 +99,22 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("beforePublish = { check(current()) }"))
         assertTrue(model.contains("put(\"recentRawRx\", snapshot.rawText)"))
     }
+
+    @Test fun failedRequestsPublishErrorBeforeDisconnectCleanup() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val raw = model.substringAfter("val rawRxStream = CanConsoleRawRxStream()")
+            .substringBefore("fun sendSafeObdRequest(")
+            .substringAfter("} catch (error: Exception) {")
+        val obd = model.substringAfter("fun sendSafeObdRequest(")
+            .substringBefore("fun canExportCanCapture(")
+            .substringAfter("} catch (error: Exception) {")
+        for (failure in listOf(raw, obd)) {
+            val record = failure.indexOf("recordConsoleEvents(")
+            val state = failure.indexOf("_liveCanMonitorState.value = current.copy(")
+            val cleanup = failure.indexOf("reportConnectionLoss(error)")
+            assertTrue(record >= 0)
+            assertTrue(state > record)
+            assertTrue(cleanup > state)
+        }
+    }
 }
