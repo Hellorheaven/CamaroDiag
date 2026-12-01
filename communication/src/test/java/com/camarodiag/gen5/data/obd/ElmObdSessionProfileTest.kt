@@ -61,6 +61,24 @@ class ElmObdSessionProfileTest {
         }
     }
 
+    @Test fun rawCanPhysicalCommandsVerifyTheActualProtocolBeforeBusTraffic() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt")
+            .readText()
+        val monitor = source.substringAfter("suspend fun captureCanMonitor(")
+            .substringBefore("suspend fun sendRawCanFrameWithStatus(")
+        val tx = source.substringAfter("suspend fun sendRawCanFrameWithStatus(")
+            .substringBefore("private suspend fun sendAtCommandInternal(")
+        assertTrue(monitor.contains("boundCommand(\"ATDPN\", 1_500L)"))
+        assertTrue(monitor.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(expected, selected)"))
+        assertTrue(monitor.indexOf("verifiedElmProtocol(expected, selected)") <
+            monitor.indexOf("boundCommand(monitorCommand"))
+        assertTrue(monitor.contains("onDiagnostic(\"< ATDPN:"))
+        assertTrue(tx.contains("boundCommand(\"ATDPN\", 1_500L)"))
+        assertTrue(tx.contains("CanMonitorProtocolPolicy.verifiedElmProtocol(protocol.toInt(), observedProtocol)"))
+        assertTrue(tx.indexOf("verifiedElmProtocol(protocol.toInt(), observedProtocol)") <
+            tx.indexOf("val payload = frame.data.joinToString("))
+    }
+
     @Test fun rawMonitorAndPhysicalTransmitAgreeOnDlcPresentation() {
         assertEquals("ATD1", CanConsoleDlcPolicy.SHOW)
         assertEquals("ATD0", CanConsoleDlcPolicy.HIDE)
