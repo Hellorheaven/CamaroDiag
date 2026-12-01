@@ -278,6 +278,83 @@ static void historical_checks(){
 }
 
 // Reuse the canonical synthetic capture for the shipped CLI regression.
+static void historical_prefix_checks(){
+    using cd::json::Value;
+    const std::string capture_digest(64,'a'),report_digest(64,'b');
+    make_capture();
+    const auto unsealed=position;
+    uint8_t terminal[20]{};
+    terminal[1]=1;terminal[2]=7;terminal[12]=2;
+    put32(terminal+4,6);put32(terminal+8,100);
+    append(3,terminal,sizeof(terminal));
+    const auto full=std::span<const uint8_t>(data,position);
+    const auto plan_end=static_cast<std::size_t>(CF1_PLAN_SIZE+12);
+    // Test every possible truncation after the plan, including all partial
+    // headers, payloads, CRCs and the final record. No torn row is evidence.
+    for(std::size_t cut=plan_end;cut<full.size();++cut){
+        const auto raw=full.first(cut);
+        cf1_evidence e{};char failure[256]{};
+        assert(cf1_inspect_prefix(raw.data(),raw.size(),vin,&e,failure,sizeof(failure))==0);
+        const auto report=cd::cfhistory::decode_prefix(raw,vin,capture_digest);
+        assert(report.at("schema").string()=="camarodiag-j1979-native-freeze-prefix-v1");
+        assert(report.at("prefix_integrity_verified").boolean());
+        for(auto key:{"capture_integrity_verified","execution_completed","terminal_present","physical_vehicle_verified",
+            "hardware_provenance_verified","evidence_authenticated","permits_programming","unobserved_request_transmitted"})
+            assert(!report.at(key).boolean());
+        assert(report.at("diagnostic_verdict").null());
+        assert(report.at("complete_records").unsigned_integer()==e.record_count);
+        assert(report.at("complete_observations").unsigned_integer()==e.observation_count);
+        assert(report.at("last_complete_offset").unsigned_integer()==e.last_complete_offset);
+        assert(report.at("discarded_tail_bytes").unsigned_integer()==e.discarded_tail_bytes);
+        assert(report.at("recorded_observation_duration_ms").unsigned_integer()==e.total_duration_ms);
+        assert(report.at("independently_replayed_steps").array().size()==e.observation_count);
+        assert(report.at("replay_terminated_by_missing_observation").boolean()==e.has_next_request);
+        assert(report.at("interruption").string()==e.interruption);
+        for(const auto& frame:report.at("observed_frame_progress").array())
+            assert(!frame.at("status_finalized").boolean());
+        if(cut==plan_end){
+            assert(report.at("last_observed_request_hex").null());
+            assert(report.at("next_unobserved_request_hex").string()=="0902");
+            assert(report.at("observed_frame_progress").array().empty());
+        }
+        if(cut==unsealed){
+            assert(report.at("observed_final_vin_in_prefix").string()==vin);
+            assert(report.at("next_unobserved_request_hex").null());
+            assert(report.at("last_observed_request_hex").string()=="0902");
+            const auto& f=report.at("observed_frame_progress").array().front();
+            assert(f.at("provisional_status").string()=="COMPLETE");
+            assert(f.at("trigger_dtc_in_prefix").string()=="P1234");
+            assert(f.at("trigger_stable_in_prefix").boolean());
+            assert(f.at("measurement_observation_count").unsigned_integer()==1);
+        }
+        const auto proof=cd::cfhistory::verify_prefix(raw,report,vin,capture_digest,report_digest);
+        assert(proof.at("consistent").boolean()&&!proof.at("execution_completed").boolean());
+        assert(proof.at("capture_sha256").string()==capture_digest);
+        assert(proof.at("report_sha256").string()==report_digest);
+        cf1_evidence_free(&e);
+    }
+    const auto raw=full.first(unsealed);
+    const auto report=cd::cfhistory::decode_prefix(raw,vin,capture_digest);
+    auto denies=[&](auto operation){
+        bool failed=false;try{operation();}catch(const std::invalid_argument&){failed=true;}assert(failed);
+    };
+    denies([&]{(void)cd::cfhistory::decode_prefix(full,vin);});
+    denies([&]{(void)cd::cfhistory::decode_prefix(raw,"1G1FA1E30D7654321");});
+    denies([&]{(void)cd::cfhistory::decode_prefix(raw.first(plan_end-1),vin);});
+    denies([&]{(void)cd::cfhistory::verify_prefix(raw.first(unsealed-1),report,vin,capture_digest,report_digest);});
+    for(auto key:{"execution_completed","physical_vehicle_verified","permits_programming","unobserved_request_transmitted"}){
+        auto forged=report.object();forged[key]=Value{true};
+        denies([&]{(void)cd::cfhistory::verify_prefix(raw,Value{forged},vin,capture_digest,report_digest);});
+    }
+    auto forged=report.object();forged["capture_sha256"]=Value{std::string(64,'c')};
+    denies([&]{(void)cd::cfhistory::verify_prefix(raw,Value{forged},vin,capture_digest,report_digest);});
+    forged=report.object();forged["independently_replayed_steps"]=Value{Value::Array{}};
+    denies([&]{(void)cd::cfhistory::verify_prefix(raw,Value{forged},vin,capture_digest,report_digest);});
+    // A corrupted complete observation cannot be dismissed as a torn tail.
+    data[plan_end+8+4]^=1;
+    denies([&]{(void)cd::cfhistory::decode_prefix(raw,vin);});
+    data[plan_end+8+4]^=1;
+}
 static int write_cli_fixture(const char* capture_path,const char* report_path){
     make_capture();
     uint8_t terminal[20]={};
@@ -421,6 +498,7 @@ int main(int argc,char** argv) {
     if(argc!=1)return 2;
     historical_checks();
     historical_socket_checks();
+    historical_prefix_checks();
     checks();
     puts("CF/1 native C++ fixture assertions passed (offline simulation only)");
     return 0;
