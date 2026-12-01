@@ -247,6 +247,7 @@ int discovery_cli(int argc,char** argv){
                 route.activation_type=static_cast<std::uint8_t>(options.routing.value_or(0));route.oem=options.oem;
                 route.tls=options.stream.tls;route.current=query.current;route.trace=query.trace;
                 route.validate();
+                route.activation_deadline=std::chrono::steady_clock::now()+std::chrono::milliseconds(route.timeout_ms);
                 Session session(route,factory(route,route.tls?3496:13400));
                 const auto& expected=*query.vin;
                 V report;
