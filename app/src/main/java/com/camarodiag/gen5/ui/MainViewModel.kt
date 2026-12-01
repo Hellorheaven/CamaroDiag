@@ -2930,6 +2930,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         appendCanConsoleSystemEvent(localizedContext.getString(
             failure ?: R.string.can_console_connection_candidates_only
         ), succeeded = failure == null)
+        // An ELM handshake may have failed before capabilities could be published.
+        // Include the current connection error rather than showing only an empty log.
+        _connectionMessage.value?.takeIf { it.isNotBlank() }?.let { problem ->
+            appendCanConsoleSystemEvent(problem.take(384), succeeded = false)
+        }
         // The adapter's discovery replies were already acquired during connect.
         // Never retry ATTP / 0100 merely to show diagnostics; do not reveal MAC,
         // Firebase identity or any vehicle VIN in these bounded preview lines.
