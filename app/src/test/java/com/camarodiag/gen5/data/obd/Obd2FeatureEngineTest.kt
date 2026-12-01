@@ -658,6 +658,26 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun retriesTruncatedPhysicalElmVinAsIndependentRead() = runBlocking {
+        val full = "014\n0:490201314731\n1:46413152585852\n2:30313233343536"
+        val commands = mutableListOf<String>()
+        val timeouts = mutableListOf<Long>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
+            commands += command
+            when (command) {
+                "0902" -> {
+                    timeouts += timeout
+                    if (timeouts.size == 1) full.substringBeforeLast("\n") else full
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals("1G1FA1RXXR0123456", engine.readVin())
+        assertEquals(listOf(3500L, 5000L), timeouts)
+        assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0"), commands)
+    }
+
+    @Test
     fun parsesMode09VinWithCountByte() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
