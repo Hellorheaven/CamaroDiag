@@ -1,5 +1,6 @@
 #include "cf1_transport.h"
 #include "cf1_usb.h"
+#include "j1979_cu1.hpp"
 #include "native_evidence_io.hpp"
 #include <algorithm>
 #include <array>
@@ -9,6 +10,7 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <stdlib.h>
+#include <cerrno>
 
 #include <assert.h>
 #include <openssl/crypto.h>
@@ -149,6 +151,111 @@ void stream_case(Variant variant){
     if(!success)assert(error[0]);
     assert(unlink(path)==0);
 }
+
+enum class Cu1Case { valid,bad_proof,wrong_scope,trailing,truncated,cancelled,unsolicited,bad_crc };
+void cj_record(Bytes& out,unsigned kind,unsigned seq,const Bytes& body){
+    const auto at=out.size();
+    out.insert(out.end(),{'C','J',1,uint8_t(kind),uint8_t(seq),uint8_t(seq>>8),
+        uint8_t(body.size()),uint8_t(body.size()>>8)});
+    out.insert(out.end(),body.begin(),body.end());
+    const auto crc=cf1_crc32(out.data()+at,out.size()-at);
+    for(unsigned i=0;i<4;++i)out.push_back(uint8_t(crc>>(8*i)));
+}
+Bytes cj_initial_unverified(cd::cj1::Profile profile){
+    const auto p=cd::cj1::encode_profile(profile);
+    Bytes bytes;
+    cj_record(bytes,1,0,Bytes(p.begin(),p.end()));
+    cj_record(bytes,2,1,{4,2,100,0,0,0,0,0,1,0});
+    Bytes terminal(22,0);terminal[0]=2;terminal[2]=1;terminal[18]=1;
+    cj_record(bytes,3,2,terminal);
+    return bytes;
+}
+void sign_cu1(const cd::cu1::Hello& hello,const cd::cu1::Challenge& challenge,
+              const cd::cu1::Nonce& key,uint8_t domain,uint8_t* output){
+    std::array<uint8_t,78> transcript{};transcript[0]=domain;
+    std::copy(hello.begin()+4,hello.end(),transcript.begin()+1);
+    std::copy_n(challenge.begin()+4,32,transcript.begin()+46);
+    unsigned n=0;
+    assert(HMAC(EVP_sha256(),key.data(),key.size(),transcript.data(),transcript.size(),output,&n)&&n==32);
+}
+void cu1_stream_case(Cu1Case variant){
+    const cd::cj1::Profile profile{0x7e0,0x7e8,10000,false};
+    cd::cu1::Nonce key{},nonce{};nonce.fill('H');
+    for(unsigned i=0;i<key.size();++i)key[i]=uint8_t(i);
+    const auto complete=cj_initial_unverified(profile);
+    auto expected=complete;
+    if(variant==Cu1Case::wrong_scope){
+        auto other=profile;other.tx=0x7e1;other.rx=0x7e9;
+        expected=cj_initial_unverified(other);expected.resize(25);
+    }
+    if(variant==Cu1Case::bad_crc){expected.resize(25);expected.back()^=1;}
+    if(variant==Cu1Case::trailing)expected.push_back('X');
+    if(variant==Cu1Case::truncated)expected.pop_back();
+    if(variant==Cu1Case::cancelled)expected.resize(7);
+    if(variant==Cu1Case::bad_proof||variant==Cu1Case::unsolicited)expected.clear();
+    int pair[2]{-1,-1};
+    assert(socketpair(AF_UNIX,SOCK_STREAM|SOCK_CLOEXEC,0,pair)==0);
+    const timeval timeout{8,0};
+    for(int fd:pair)assert(setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==0);
+    char path[]="/tmp/camarodiag-cu1-XXXXXX";
+    const int output=mkstemp(path);assert(output>=0);
+    const bool sends_proof=variant!=Cu1Case::bad_proof&&variant!=Cu1Case::unsolicited;
+    std::thread peer([&]{
+        cd::cu1::Hello hello{},wanted{};
+        read_exact(pair[1],hello);
+        assert(cd::cu1::hello(profile,nonce,wanted)&&hello==wanted);
+        cd::cu1::Challenge challenge{};
+        memcpy(challenge.data(),"CU\x01\x02",4);
+        std::fill_n(challenge.begin()+4,32,'D');
+        sign_cu1(hello,challenge,key,'S',challenge.data()+36);
+        if(variant==Cu1Case::bad_proof)challenge.back()^=1;
+        if(variant==Cu1Case::unsolicited){
+            Bytes packet(challenge.begin(),challenge.end());packet.push_back('X');
+            fragmented_write(pair[1],packet);
+        }else fragmented_write(pair[1],challenge);
+        if(sends_proof){
+            cd::cu1::Proof proof{},wanted_proof{};
+            read_exact(pair[1],proof);
+            memcpy(wanted_proof.data(),"CU\x01\x03",4);
+            sign_cu1(hello,challenge,key,'C',wanted_proof.data()+4);
+            assert(proof==wanted_proof);
+            fragmented_write(pair[1],expected);
+            if(variant==Cu1Case::truncated)assert(shutdown(pair[1],SHUT_WR)==0);
+            if(variant==Cu1Case::cancelled){
+                // Cancellation after the seven original bytes are durably handed
+                // to the file descriptor, not after an arbitrary sleep.
+                for(unsigned attempt=0;attempt<500;++attempt){
+                    if(lseek(output,0,SEEK_CUR)==static_cast<off_t>(expected.size()))break;
+                    usleep(1000);
+                }
+                cf1_usb_request_cancel();
+            }
+        }
+        uint8_t extra{};
+        const auto n=read(pair[1],&extra,1);
+        // Unsolicited bytes remain unread, so close can signal ECONNRESET.
+        assert(n==0||(variant==Cu1Case::unsolicited&&n<0&&errno==ECONNRESET));
+        close(pair[1]);
+    });
+    cf1_usb_capture_result result{};result.capture_file_created=true;char error[256]{};
+    const int status=cd::cu1::record_stream(pair[0],output,profile,key,nonce,result,error,sizeof(error));
+    assert(close(pair[0])==0);peer.join();assert(close(output)==0);
+    assert((status==0)==(variant==Cu1Case::valid));
+    assert(result.authenticated==(variant!=Cu1Case::bad_proof));
+    assert(result.client_proof_sent==sends_proof);
+    assert(result.terminal_received==(variant==Cu1Case::valid||variant==Cu1Case::trailing));
+    assert(result.operator_cancelled==(variant==Cu1Case::cancelled));
+    cd::evidenceio::Snapshot snapshot{};
+    assert(cd::evidenceio::read_snapshot(path,cd::cj1::max_capture,snapshot,true));
+    assert(snapshot.length==expected.size()&&result.raw_bytes_received==expected.size());
+    assert(expected.empty()||memcmp(snapshot.bytes.get(),expected.data(),expected.size())==0);
+    assert(!strcmp(snapshot.digest,result.capture_sha256));
+    if(variant==Cu1Case::valid){
+        const auto parsed=cd::cj1::inspect({snapshot.bytes.get(),snapshot.length});
+        assert(parsed.integrity_verified&&parsed.end==2&&parsed.steps.size()==1);
+    }else assert(error[0]);
+    assert(unlink(path)==0);
+}
 }
 int main(void) {
     cf1_plan plan = known_plan();
@@ -195,6 +302,8 @@ int main(void) {
     OPENSSL_cleanse(expected, sizeof(expected));
     for(auto variant:{Variant::valid,Variant::bad_proof,Variant::trailing,Variant::bad_crc,Variant::wrong_scope})
         stream_case(variant);
-    puts("CU/2 native C++ authentication assertions passed (synthetic only)");
+    for(auto variant:{Cu1Case::valid,Cu1Case::bad_proof,Cu1Case::wrong_scope,Cu1Case::trailing,Cu1Case::truncated,
+        Cu1Case::unsolicited,Cu1Case::bad_crc,Cu1Case::cancelled})cu1_stream_case(variant);
+    puts("CU/1 and CU/2 native C++ authenticated stream assertions passed (synthetic only)");
     return 0;
 }
