@@ -1514,6 +1514,30 @@ echo "Native public USB discovery CLI admission checks passed"
     refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --client-key "$workspace/missing.pem" vin
     refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --ca-file "$workspace/missing.pem" --trace-file "$workspace/missing.pem" vin
     test ! -e "$workspace/missing.pem"
+    # Routed DTC, monitor and inventory options rejected before network activity.
+    scope="--host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00"
+    refuse_doip $scope --ecu 1234 monitor --did F40D --samples 0
+    refuse_doip $scope --ecu 1234 monitor --did F40D --samples 3601
+    refuse_doip $scope --ecu 1234 monitor --did F40D --interval 0.249
+    refuse_doip $scope --ecu 1234 monitor --did F40D --interval 60.001
+    refuse_doip $scope --ecu 1234 obd-monitor --did F190
+    refuse_doip $scope --ecu 1234 monitor-dids --layout F40D:4096,F40C:1
+    refuse_doip $scope --ecu 1234 did --did F40D --samples 1
+    refuse_doip $scope --ecu 1234 snapshot --dtc 123456 --record 00
+    refuse_doip $scope --ecu 1234 snapshot-decoded --dtc 123456 --record 01
+    refuse_doip $scope --ecu 1234 extended-decoded --dtc 123456 --record 01 --record-lengths 02:2
+    refuse_doip $scope --ecu 1234 stored-record --record FF
+    refuse_doip $scope --ecu 1234 stored-records
+    refuse_doip $scope --ecu 1234 memory-dtcs --memory 01
+    refuse_doip $scope --ecu 1234 severity-dtcs --mask FF
+    refuse_doip $scope --ecu 1234 obd-wwh-readiness
+    refuse_doip $scope --ecu 1234 extended-record-data --record 01 --size 4091
+    refuse_doip $scope --ecu 1234 ecu-inventory --ecus 1234,1235
+    refuse_doip $scope ecu-inventory --ecus 1234,1234
+    refuse_doip $scope ecu-inventory --ecus 1234,0E00
+    refuse_doip $scope obd-ecu-inventory
+    refuse_doip $scope --ecu 1234 dtcs --record 01
+
     printf 'retain original\n' > "$workspace/trace.jsonl"
     refuse_doip --host 127.0.0.1 --trace-file "$workspace/trace.jsonl" discover
     grep -qx 'retain original' "$workspace/trace.jsonl"
