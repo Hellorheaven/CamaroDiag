@@ -3505,7 +3505,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Exception) {
                 drainResponseStream()
                 if (canRequestJob === requestJob) {
-                    reportConnectionLoss(error)
                     val current = _liveCanMonitorState.value
                     val receivedEvents = (error as? CanConsolePhysicalExchangeException)
                         ?.receivedRecords.orEmpty().map { timed ->
@@ -3522,7 +3521,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             error is java.net.SocketTimeoutException
                         ) R.string.can_console_response_timeout
                         else R.string.can_sniffer_request_failed
-                    )
+                    ) + (error.message?.takeIf { it.isNotBlank() }?.let { ": " + it.take(256) } ?: "")
                     val errorEvent = CanConsoleHistoryEntry(
                         id = System.nanoTime(),
                         direction = "SYSTEM",
@@ -3546,6 +3545,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         observedCanIds = retainObservedCanIds(current.observedCanIds, receivedEvents),
                         message = errorMessage
                     )
+                    // Preserve terminal evidence before detaching the failed request.
+                    reportConnectionLoss(error)
                 }
             } finally {
                 if (canRequestJob === requestJob) canRequestJob = null
@@ -3645,7 +3646,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 throw cancelled
             } catch (error: Exception) {
                 if (canRequestJob === requestJob) {
-                    reportConnectionLoss(error)
                     val current = _liveCanMonitorState.value
                     val errorEvent = CanConsoleHistoryEntry(
                         id = System.nanoTime(),
@@ -3661,6 +3661,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         consoleHistory = (current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = false) else it } + errorEvent).takeLast(300),
                         message = errorEvent.content
                     )
+                    // Preserve terminal evidence before detaching the failed request.
+                    reportConnectionLoss(error)
                 }
             } finally {
                 if (canRequestJob === requestJob) canRequestJob = null
