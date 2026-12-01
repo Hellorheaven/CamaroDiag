@@ -2893,7 +2893,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun availableRawCanProfiles(): Set<Int> = obdManager.availableRawCanProfiles()
 
-    fun canMonitorAvailable(): Boolean = availableRawCanProfiles().isNotEmpty()
+    fun availableMonitorCanProfiles(): Set<Int> = obdManager.availableMonitorCanProfiles()
+
+    fun canMonitorAvailable(): Boolean = availableMonitorCanProfiles().isNotEmpty()
 
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
     fun canReadEnhancedUds(): Boolean =
@@ -2951,7 +2953,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setCanConsoleBitrate(bitrate: Int) {
         if (bitrate !in setOf(250_000, 500_000, DiagnosticRouteSelector.SW_CAN_BITRATE) ||
-            listOf(false, true).none { DiagnosticRouteSelector.rawCanProfile(it, bitrate) in availableRawCanProfiles() }) return
+            listOf(false, true).none { DiagnosticRouteSelector.rawCanProfile(it, bitrate) in availableMonitorCanProfiles() }) return
         val state = _liveCanMonitorState.value
         if (state.isDoIpActive || state.isCapturing || state.isSendingRequest || state.bitrate == bitrate ||
             canMonitorJob?.isActive == true || canRequestJob?.isActive == true ||
@@ -2966,11 +2968,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false) {
-        if (!requirePremiumLicense() || _liveCanMonitorState.value.isDoIpActive) return
-        if (canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
+        if (!requirePremiumLicense()) return
+        if (_liveCanMonitorState.value.isDoIpActive ||
+            canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
-        ) return
-        if (DiagnosticRouteSelector.rawCanProfile(can29Bit, _liveCanMonitorState.value.bitrate) !in availableRawCanProfiles()) {
+        ) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            return
+        }
+        if (DiagnosticRouteSelector.rawCanProfile(can29Bit, _liveCanMonitorState.value.bitrate) !in availableMonitorCanProfiles()) {
             val unavailable = localizedContext.getString(R.string.can_sniffer_unavailable)
             appendCanConsoleSystemEvent(unavailable, succeeded = false)
             _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = unavailable)
