@@ -102,8 +102,8 @@ Session::Session(Route route,std::unique_ptr<Stream> stream):route_(std::move(ro
         }
     }catch(...){close_failure();throw;}
 }
-Bytes Session::exchange_owned(View request,std::optional<Deadline> overall){
-    require(!request.empty()&&request.size()<=4091&&(request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23),
+Bytes Session::exchange_owned(View request,std::optional<Deadline> overall,bool approved_sequence){
+    require(!request.empty()&&request.size()<=4091&&(approved_sequence||request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23),
         "Request outside native read-only diagnostic scope");
     const auto local_end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
     const auto end=std::min(local_end,overall.value_or(local_end));
@@ -318,6 +318,60 @@ Session::Capture Session::capture_region(doip_archive::Scope scope,CaptureProgre
         Capture out;out.first=pass(1);out.second=pass(2);identity();
         require(out.first==out.second,"Independent region reads differ");
         return out;
+    }catch(...){close_failure();throw;}
+}
+
+ApprovedSequence::ApprovedSequence(const Route& route,std::vector<Bytes> commands):
+    gateway_(route.gateway),tester_(route.tester),ecu_(route.ecu),tls_(route.tls),commands_(std::move(commands)){}
+namespace {
+void validate_commands(const std::vector<Bytes>& commands){
+    require(!commands.empty()&&commands.size()<=16,"Expected 1..16 commands");
+    std::size_t sum=0;
+    for(const auto& command:commands){
+        require(!command.empty()&&command.size()<=4091-sum,"Command sequence exceeds 4091 bytes");
+        sum+=command.size();
+    }
+}
+std::string normalized_answer(std::string value){
+    const auto first=value.find_first_not_of(" \t\r\n\v\f");
+    if(first==value.npos)return {};
+    value=value.substr(first,value.find_last_not_of(" \t\r\n\v\f")-first+1);
+    for(auto& c:value)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+    return value;
+}
+}
+std::optional<ApprovedSequence> confirm_sequence(const Route& route,std::vector<Bytes> commands,
+    const std::function<std::string()>& read,const std::function<void(std::string_view)>& display,bool french){
+    route.validate();validate_commands(commands);
+    require(read&&display,"Interactive sequence confirmation required");
+    auto active=[&]{require(!route.current||route.current(),"CANCELLED");};
+    active();
+    display("VIN "+*route.gateway.vin+" | "+route.gateway.host+" | tester 0x"+hex_number(route.tester,4)+
+        " | ECU 0x"+hex_number(route.ecu,4)+" | "+(route.tls?"TLS":"TCP"));
+    unsigned index=0;
+    for(const auto& command:commands){active();display(std::to_string(++index)+": "+hex(command));}
+    display(french?"Risque de modification ou d'effacement ECU. Saisir OK pour continuer.":
+        "Risk of ECU modification or erasure. Type OK to continue.");
+    active();if(normalized_answer(read())!="OK")return {};
+    active();display(french?"Confirmer l'envoi exact de la séquence ? Saisir OUI.":
+        "Confirm sending this exact sequence? Type YES.");
+    active();if(normalized_answer(read())!=(french?"OUI":"YES"))return {};
+    active();return ApprovedSequence(route,std::move(commands));
+}
+std::vector<Bytes> Session::execute_sequence(ApprovedSequence approved,ReplyProgress progress){
+    validate_commands(approved.commands_);
+    require(route_.gateway.same_identity(approved.gateway_)&&route_.tester==approved.tester_&&
+        route_.ecu==approved.ecu_&&route_.tls==approved.tls_,"Confirmed sequence differs from active route");
+    const auto guard=claim(lock_);
+    try{
+        (void)vin_owned(*approved.gateway_.vin,0xf190);
+        std::vector<Bytes> replies;replies.reserve(approved.commands_.size());
+        for(const auto& command:approved.commands_){
+            replies.push_back(exchange_owned(command,{},true));
+            if(progress)progress(static_cast<unsigned>(replies.size()),replies.back());
+        }
+        require(!route_.current||route_.current(),"CANCELLED");
+        return replies;
     }catch(...){close_failure();throw;}
 }
 }
