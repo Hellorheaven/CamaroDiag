@@ -24,7 +24,8 @@ class CanConsolePrimaryActionsTest {
 
     @Test fun rawFramesRemainVisibleWithoutOpeningTheCommandHistory() {
         assertTrue(source.contains("mutableStateOf(false)"))
-        assertTrue(source.indexOf("if (showConsoleHistory) {") < source.indexOf("items(visibleFrames"))
+        assertTrue(source.contains("var showConsoleHistory by remember { mutableStateOf(true) }"))
+        assertTrue(source.indexOf("if (showConsoleHistory || state.isCapturing || state.isSendingRequest) {") in 0 until source.indexOf("items(visibleFrames"))
         assertTrue(source.contains("var requestInput by remember { mutableStateOf(\"\") }"))
         assertTrue(source.contains("selectedObservedCanId != null,"))
     }
