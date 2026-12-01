@@ -736,6 +736,29 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun freshVinVerificationUsesTheSamePhysicalResponderIntegrityChecks() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        for ((response, accepted) in listOf(
+            physicalVinFrames(expected, "7E8").joinToString("\n") to true,
+            (physicalVinFrames(expected, "7E8") + physicalVinFrames(conflicting, "7EA"))
+                .joinToString("\n") to false
+        )) {
+            var reads = 0
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                commands += command
+                if (command == "0902") {
+                    if (++reads < 3) "NO DATA" else response
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertEquals(if (accepted) expected else null, engine.readVinForVerification())
+            assertEquals(3, reads)
+            assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0", "0902"), commands)
+        }
+    }
+
+    @Test
     fun mode09CompleteButConflictingHeaderlessVinsDoNotTriggerARetry() = runBlocking {
         val first = "1G1FA1RXXR0123456"
         val second = "3FMTK3SU0PMA00001"
