@@ -118,6 +118,23 @@ class CanConsolePrimaryActionsTest {
         }
     }
 
+    @Test fun rawPhysicalRxAppearsDuringExchangeWithoutDuplicatingTerminalRx() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("val rawRxStream = CanConsoleRawRxStream()")
+            .substringBefore("fun sendSafeObdRequest(")
+        val streaming = model.substringAfter("fun persistResponseBatch(")
+            .substringBefore("fun drainResponseStream()")
+        assertTrue(streaming.contains("recordConsoleEvents(arriving)"))
+        assertTrue(streaming.contains("_liveCanMonitorState.update { live ->"))
+        assertTrue(streaming.contains("live.consoleContextGeneration != confirmedConsoleGeneration"))
+        assertTrue(streaming.contains("consoleHistory = (live.consoleHistory + arriving).takeLast(300)"))
+        assertTrue(streaming.contains("retainObservedCanIds(live.observedCanIds, records)"))
+        assertEquals(3, Regex("val terminalEvents = if \\(rawRxStream\\.recordCount == 0L\\)")
+            .findAll(model).count())
+        assertFalse(model.contains("} + receivedEvents + errorEvent"))
+        assertTrue(model.contains("recordConsoleEvents(terminalEvents + errorEvent)"))
+    }
+
     @Test fun failedRequestsPublishErrorBeforeDisconnectCleanup() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val raw = model.substringAfter("val rawRxStream = CanConsoleRawRxStream()")
