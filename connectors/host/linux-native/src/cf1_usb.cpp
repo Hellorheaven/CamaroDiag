@@ -174,12 +174,9 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
         why = "Unable to initialize CU/2 proof and physical scope";
         goto cleanup;
     }
-    serial = open(port_path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-    if (serial < 0 || !configure_serial(serial, &old)) {
-        why = "Cannot open/configure selected USB CDC serial port";
-        goto cleanup;
-    }
-    has_old = true;
+    // Reserve the original before opening/configuring any serial device.
+    // The historical Python CLI also refused an occupied destination
+    // before acquiring a physical connection.
     file = open(capture_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (file < 0) {
         why = "Capture path unavailable: cannot overwrite existing evidence";
@@ -188,6 +185,12 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
     out->capture_file_created = true;
     raw.reset(new (std::nothrow) uint8_t[CF1_MAX_BYTES]);
     if (!raw) { why = "Insufficient bounded CF/1 capture memory"; goto cleanup; }
+    serial = open(port_path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (serial < 0 || ioctl(serial,TIOCEXCL)<0 || !configure_serial(serial, &old)) {
+        why = "Cannot claim/configure selected USB CDC serial port";
+        goto cleanup;
+    }
+    has_old = true;
     const uint64_t auth_started = monotonic_ms();
     if (!auth_started) { why = "CU/2 monotonic clock unavailable"; goto cleanup; }
     const uint64_t auth_deadline = auth_started + 5000;
@@ -274,11 +277,12 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
 cleanup:
     if (file >= 0) {
         if (result != 0) fsync(file); /* Preserve partial evidence if possible. */
-        close(file);
+        if(close(file)!=0&&result==0){result=-1;why="CF/1 evidence close failed";}
     }
     if (serial >= 0) {
-        if (has_old) tcsetattr(serial, TCSANOW, &old);
-        close(serial);
+        const bool restored=!has_old||tcsetattr(serial,TCSANOW,&old)==0;
+        const bool closed=close(serial)==0;
+        if((!restored||!closed)&&result==0){result=-1;why="CU/2 local serial retirement failed";}
     }
     if (raw) { OPENSSL_cleanse(raw.get(), out->raw_bytes_received); }
     OPENSSL_cleanse(nonce, sizeof(nonce));
