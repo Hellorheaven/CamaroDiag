@@ -2096,7 +2096,8 @@ fun CanSnifferScreen(
     val rawProfileAvailable = state.bitrate != 33_333 && parsedRawFrame?.let {
         profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
     } == true
-    LaunchedEffect(availableRawCanProfiles, state.bitrate, state.isCapturing, state.isSendingRequest) {
+    LaunchedEffect(availableRawCanProfiles, state.bitrate, state.monitorCan29Bit,
+        state.isCapturing, state.isSendingRequest) {
         if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
             selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()) {
             val selected = availableRawCanProfiles.minOrNull() ?: return@LaunchedEffect
