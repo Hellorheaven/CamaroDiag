@@ -29,7 +29,7 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertFalse(navigation.contains("if (showRomInspection) FirmwareRomInspectionCard("))
         val unified = rom.substringAfter("internal fun FirmwareUsbUpdateCard")
         assertTrue(unified.contains("if(ownerTestsAllowed && romInspection != null)"))
-        assertTrue(unified.contains("if(showRomInspection)romInspection()"))
+        assertTrue(unified.contains("if(showRomInspection && !running && !checking)romInspection()"))
         assertTrue(rom.contains("0x303a"))
         assertTrue(rom.contains("0x1001"))
         assertTrue(rom.contains("firmware_rom_isolated"))
