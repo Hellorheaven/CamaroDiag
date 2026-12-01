@@ -168,6 +168,44 @@ json::Value decode(Bytes raw){
         {"evidence_authenticated",flag(false)},{"physical_vehicle_verified",flag(false)},{"permits_programming",flag(false)},
         {"observations_received",num(observations.size())},{"summary",summary},{"result",result},{"error",nullable(error)}});
 }
+json::Value live_report(Bytes raw,const cf1_plan& approved,const LiveMetadata& host){
+    require(cf1_valid_plan(&approved),"Invalid independently approved CU/2 scope");
+    require(!host.client_proof_sent||host.device_credential_authenticated,"CU/2 proof without credential exchange");
+    require(host.elapsed_ms<=INT64_MAX,"Invalid CU/2 host duration");
+    require(host.capture_name.size()<=1024&&host.error.size()<=8192,"CU/2 host metadata limit");
+    require(host.capture_name.empty()||(host.capture_name.find('/')==std::string::npos&&host.capture_name.find('\\')==std::string::npos),
+        "CU/2 capture name must be a basename");
+    require(host.capture_digest.empty()||!host.capture_name.empty(),"CU/2 digest without original capture");
+    const cd::legacy::FreezePlan selected{approved.vin,
+        {approved.frames,approved.frames+approved.frame_count},
+        {approved.pids,approved.pids+approved.pid_count},approved.budget_ms};
+    const auto expected=obj({{"request_can_id",str(id(approved.tx))},{"response_can_id",str(id(approved.rx))},
+        {"extended",flag(approved.extended)},{"plan",cd::network::history::historical_freeze_plan(selected)}});
+    auto report=decode(raw).object();
+    const auto& observed=report.at("profile");
+    const bool scope_matches=!observed.null()&&compare(observed,expected);
+    const bool binary_valid=report.at("capture_integrity_verified").boolean();
+    const bool valid=host.transport_completed&&host.device_credential_authenticated&&host.client_proof_sent&&
+        !host.cancelled&&host.error.empty()&&!host.capture_digest.empty()&&scope_matches&&binary_valid;
+    report["source"]=str("LIVE_USB_CU2");
+    report["device_credential_authenticated"]=flag(host.device_credential_authenticated);
+    report["client_proof_sent"]=flag(host.client_proof_sent);
+    report["cancelled"]=flag(host.cancelled);
+    report["host_elapsed_ms"]=num(host.elapsed_ms);
+    report["raw_capture_name"]=nullable(host.capture_name);
+    if(!host.capture_digest.empty())report["capture_sha256"]=str(digest(host.capture_digest));
+    report["capture_integrity_verified"]=flag(valid);
+    if(!valid){
+        if(!host.error.empty())report["error"]=str(host.error);
+        else if(host.cancelled)report["error"]=str("Cancelled by operator; no retry");
+        else if(!scope_matches&&!observed.null())report["error"]=str("Live CF/1 plan differs from approved CU/2 scope");
+        else if(report.at("error").null())report["error"]=str("CU/2 acquisition or independent evidence verification failed");
+        // Preserve the actual plan for forensic inspection, but do not
+        // interpret a result outside the independently approved scope.
+        if(!scope_matches){report["summary"]=Value{};report["result"]=Value{};}
+    }
+    return obj(std::move(report));
+}
 json::Value decode_prefix(Bytes raw,std::string_view independent,std::string_view capture_digest){
     require(independent.size()==17&&independent.find('\0')==std::string_view::npos,
         "An exact independent VIN is required");
