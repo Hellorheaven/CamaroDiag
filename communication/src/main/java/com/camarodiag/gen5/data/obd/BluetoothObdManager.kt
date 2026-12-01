@@ -1551,14 +1551,24 @@ class BluetoothObdManager(context: Context) {
                     // Interrupt only a monitor that may still be streaming. A rejected
                     // setup or a monitor that already returned its prompt needs no ESC.
                     // A failed necessary interrupt still requires fail-closed restoration.
-                    var restored = !monitorMayBeStreaming ||
-                        runCatching { boundCommand("\u001B", 1_000L) }.isSuccess
+                    var restored = true
+                    if (monitorMayBeStreaming) {
+                        onDiagnostic("> ESC (stop CAN monitor)", true)
+                        val interrupt = runCatching { boundCommand("\u001B", 1_000L) }
+                        restored = interrupt.isSuccess
+                        onDiagnostic(if (restored) "< ESC: adapter prompt received"
+                            else "< ESC: ${interrupt.exceptionOrNull()?.message.orEmpty().take(256)}", restored)
+                    }
                     val commands = CanMonitorProtocolPolicy.restoreCommands(isStnAdapter, originalProfile.protocol)
-                    // Restore the command-channel formatting established at probe time.
+                    // Record restoration as well as setup. A timeout or rejected
+                    // restoration must remain visible after the adapter disconnects.
                     for (command in commands) {
-                        val answer = runCatching { boundCommand(command, 1_000L) }.getOrNull()
-                        if (answer == null || !CanConsoleAdapterRestorationPolicy.accepted(answer))
-                            restored = false
+                        onDiagnostic("> $command (restore OBD)", true)
+                        val result = runCatching { boundCommand(command, 1_000L) }
+                        val answer = result.getOrNull()
+                        val accepted = answer != null && CanConsoleAdapterRestorationPolicy.accepted(answer)
+                        onDiagnostic("< $command: " + (answer ?: result.exceptionOrNull()?.message.orEmpty()).trim().take(256), accepted)
+                        if (!accepted) restored = false
                     }
                     if (!restored) {
                         // An old operation cannot tear down a replacement adapter.
