@@ -235,6 +235,47 @@ void ambiguous_selected_replies(){
         }
     }
 }
+void late_historical_measurement(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        auto t=fixture(p);
+        // Keep the first freeze measurement; the next reply arrived
+        // after its deadline. Its bytes must not enter the measurements.
+        t.resize(9);
+        t.back().outcome=FreezeOutcome::late;
+        const auto native=replay_freeze(p,0x10,plan(),t);
+        assert(!native.completed&&native.error=="BUDGET_EXHAUSTED");
+        const auto capture=encode_freeze_capture({p,0x10,plan(),t});
+        const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+            "2026-11-30T12:00:00Z","2026-11-30T12:00:05Z",""};
+        const auto doc=cd::legacy::history::historical_legacy_freeze(capture,p,0x10,VIN,38400,host);
+        const auto checked=cd::legacy::history::inspect_historical_freeze(doc,std::string(VIN));
+        assert(!checked.execution_completed&&!checked.all_frames_stable);
+        const auto& row=doc.at("result").at("steps").array().back();
+        assert(row.at("transport_outcome").string()=="LATE_RESPONSE");
+        assert(row.at("response_hex").string()=="420C001F40");
+        assert(row.at("status").string()=="NOT_TESTED");
+        assert(row.at("evidence").null());
+        const auto& raw=doc.at("transport_exchanges").array().back();
+        assert(raw.at("raw_response").string()==t.back().raw);
+        assert(raw.at("detail").string()=="LATE_RESPONSE");
+        // Late traffic with multiple selected or foreign frames is not
+        // representable as a verified logical response in this format.
+        auto mixed=t;
+        mixed.back().raw+=wire(p,0x20,{0x42,12,0,0x1f,0x40});
+        const auto mixed_capture=encode_freeze_capture({p,0x10,plan(),mixed});
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(mixed_capture,p,0x10,VIN,38400,host);});
+        mixed=t;
+        mixed.back().raw+=t.back().raw;
+        const auto ambiguous=encode_freeze_capture({p,0x10,plan(),mixed});
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(ambiguous,p,0x10,VIN,38400,host);});
+        auto partial=fixture(p);
+        partial.resize(5);
+        partial.back().outcome=FreezeOutcome::late;
+        const auto identity_capture=encode_freeze_capture({p,0x10,plan(),partial});
+        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(identity_capture,p,0x10,VIN,38400,host);});
+    }
+}
 void plan_admission(){
     const auto valid=plan();
     assert(valid.valid()&&valid.allows(Data{2,12,7}));
@@ -270,5 +311,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();ambiguous_selected_replies();
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();
 }
