@@ -312,5 +312,76 @@ void routed(){
         rejects([&]{session.verify_vin(vin);});assert(session.closed()&&cancelled.sent.size()==count);
     }
 }
+
+class TcpServer {
+    int fd_;
+    std::uint16_t port_{};
+    static void exact(int fd,std::span<std::uint8_t> data){
+        while(!data.empty()){
+            pollfd p{fd,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
+            const auto n=recv(fd,data.data(),data.size(),0);
+            assert(n>0&&static_cast<std::size_t>(n)<=data.size());data=data.subspan(static_cast<std::size_t>(n));
+        }
+    }
+    static void send_bytes(int fd,View data){
+        // Fragment the header deliberately to exercise exact stream framing.
+        while(!data.empty()){
+            const auto n=send(fd,data.data(),std::min(data.size(),std::size_t{3}),MSG_NOSIGNAL);
+            assert(n>0);data=data.subspan(static_cast<std::size_t>(n));
+        }
+    }
+    static Bytes next(int fd){
+        Bytes raw(8);exact(fd,raw);const auto h=header(raw);
+        assert(h.length<=4096);raw.resize(8+h.length);exact(fd,std::span<std::uint8_t>(raw).subspan(8));return raw;
+    }
+public:
+    TcpServer():fd_(socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0)){
+        assert(fd_>=0);sockaddr_in local{};local.sin_family=AF_INET;
+        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        assert(bind(fd_,reinterpret_cast<const sockaddr*>(&local),sizeof(local))==0);
+        socklen_t len=sizeof(local);assert(getsockname(fd_,reinterpret_cast<sockaddr*>(&local),&len)==0);
+        port_=ntohs(local.sin_port);assert(port_&&listen(fd_,1)==0);
+    }
+    ~TcpServer(){close(fd_);}
+    std::uint16_t port()const{return port_;}
+    void serve(){
+        pollfd p{fd_,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
+        const int client=accept4(fd_,nullptr,nullptr,SOCK_CLOEXEC);assert(client>=0);
+        auto raw=next(client);auto packet=decode(raw);
+        assert(packet.header.kind==5&&packet.body.size()==7);
+        send_bytes(client,encode(2,6,Bytes{0x0e,0,0x12,0x34,0x10,0,0,0,0}));
+        raw=next(client);packet=decode(raw);
+        assert(packet.header.kind==0x8001&&packet.body.size()==7&&packet.body[4]==0x22&&packet.body[5]==0xf1&&packet.body[6]==0x90);
+        send_bytes(client,encode(2,0x8002,Bytes{0x12,0x35,0x0e,0,0}));
+        Bytes reply{0x12,0x35,0x0e,0,0x62,0xf1,0x90};reply.insert(reply.end(),vin.begin(),vin.end());
+        send_bytes(client,encode(2,0x8001,reply));
+        // Wait for explicit client retirement instead of closing before the
+        // final frame can be received.
+        pollfd done{client,POLLIN,0};assert(poll(&done,1,1500)==1);
+        unsigned char byte{};assert(recv(client,&byte,1,0)==0);
+        assert(close(client)==0);
+    }
+};
+void native_stream(){
+    StreamOptions tcp;tcp.tls=false;
+    const auto factory=prepare_stream(tcp);
+    TcpServer server;
+    std::jthread remote([&]{server.serve();});
+    auto target=route();
+    {
+        Session session(target,factory(target,server.port()));
+        assert(session.verify_vin(vin)==vin);
+        session.finish();assert(session.closed());
+    }
+    remote.join();
+    rejects([&]{auto wrong=target;wrong.tls=true;(void)factory(wrong,server.port());});
+    rejects([&]{(void)factory(target,0);});
+    auto invalid=tcp;invalid.ca_file="/nonexistent-camarodiag-ca.pem";
+    rejects([&]{(void)prepare_stream(invalid);});
+    StreamOptions tls;tls.client_key="/nonexistent-camarodiag-key.pem";
+    rejects([&]{(void)prepare_stream(tls);});
+    tls.client_key.clear();tls.ca_file="/nonexistent-camarodiag-ca.pem";
+    rejects([&]{(void)prepare_stream(tls);});
 }
-int main(){framing();identification();layouts();records();loopback();routed();}
+}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();}
