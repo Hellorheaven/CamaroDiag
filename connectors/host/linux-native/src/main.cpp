@@ -2,6 +2,7 @@
 #include "cf1.h"
 #include "native_evidence_io.hpp"
 #include "connector_discovery.hpp"
+#include "native_interrupt.hpp"
 #include "offline_backup.hpp"
 #include "recovery_bundle.hpp"
 #include "offline_memory.hpp"
@@ -4017,6 +4018,7 @@ cd::recovery::Options offline_recovery_options(const OfflineOptions& opts){
 }
 OfflineValue offline_recovery_command(int argc,char** argv){
     const std::string_view command=argv[1];
+    cd::interrupts::InterruptGuard signals;
     const bool history=command=="verify-recovery-history"||command=="verify-recovery-history-report";
     const bool replay=command=="verify-recovery-history-report";
     if(command=="verify-recovery-report"){
@@ -4030,7 +4032,8 @@ OfflineValue offline_recovery_command(int argc,char** argv){
         std::vector<std::filesystem::path> extra{report};
         if(bin)extra.push_back(*bin);
         cd::recovery::validate_output(output,journals,extra);
-        const auto result=cd::recovery::verify_recovery_report(report,journal,bin,offline_optional(opts,"--vin"));
+        const auto result=cd::recovery::verify_recovery_report(report,journal,bin,offline_optional(opts,"--vin"),cd::interrupts::current);
+        cd::recovery::require_current(cd::interrupts::current);
         cd::recovery::validate_output(output,journals,extra);offline_publish_json(output,result);
         return result;
     }
@@ -4041,6 +4044,7 @@ OfflineValue offline_recovery_command(int argc,char** argv){
             "--vin","--osid","--original-bin","--expected-snapshot","--output"});
     const auto output=offline_required(opts,"--output");
     auto options=offline_recovery_options(opts);
+    options.current=cd::interrupts::current;
     const auto found=opts.find("--journal");
     offline_require(found!=opts.end(),"Missing recovery journal");
     std::vector<std::filesystem::path> journals,extra;
@@ -4050,6 +4054,7 @@ OfflineValue offline_recovery_command(int argc,char** argv){
     cd::recovery::validate_output(output,journals,extra);
     const auto result=history?(replay?cd::recovery::verify_history_report(extra.back(),journals,options):
         cd::recovery::inspect_history(journals,options)):cd::recovery::inspect_bundle(journals.front(),options);
+    if(result.at("verified").boolean())cd::recovery::require_current(cd::interrupts::current);
     cd::recovery::validate_output(output,journals,extra);offline_publish_json(output,result);
     return result;
 }
