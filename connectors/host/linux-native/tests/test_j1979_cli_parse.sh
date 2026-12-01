@@ -969,7 +969,17 @@ for protocol in 1 2 3 4 5; do
         if test "$kind" = prefix; then
             catalogue_inventory_reject export-legacy-freeze-report "$@" --output "$report"
             test ! -e "$report"
+            catalogue_inventory_reject export-legacy-freeze-report "$@" --unsealed-prefix --output "$report"
+            test ! -e "$report"
+            "$binary" export-legacy-freeze-report "$@" --unsealed-prefix --transport-problem TRANSPORT_ERROR --output "$report"
+            grep -q '"execution_completed":false' "$report"
+            "$binary" verify-legacy-freeze-report "$@" --unsealed-prefix --transport-problem TRANSPORT_ERROR --report "$report" --output "$report.proof"
+            grep -q '"consistent":true' "$report.proof"
+            grep -q '"source_terminal_verified":false' "$report.proof"
+            grep -q '"execution_completed":false' "$report.proof"
         else
+            catalogue_inventory_reject export-legacy-freeze-report "$@" --unsealed-prefix --transport-problem TRANSPORT_ERROR --output "$report"
+            test ! -e "$report"
             "$binary" export-legacy-freeze-report "$@" --output "$report"
             "$binary" verify-legacy-freeze-report "$@" --report "$report" --output "$report.proof"
             grep -q '"consistent":true' "$report.proof"
