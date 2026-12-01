@@ -8,6 +8,7 @@
 #include "offline_memory.hpp"
 #include "connector_checkpoint.hpp"
 #include "doip_archive.hpp"
+#include "doip_discovery.hpp"
 #include <stdexcept>
 #include <map>
 #include <optional>
@@ -4135,6 +4136,7 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native doip --help\n"
         "  camarodiag-native discover-connector --list-ports\n"
         "  camarodiag-native discover-connector --port /dev/ttyACM0 ping|caps|status|verify [--binary]\n");
     offline_usage(stream);
@@ -5490,6 +5492,7 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>=2&&!strcmp(argv[1],"doip"))return cd::doip::discovery_cli(argc,argv);
     if(argc>=2&&(!strcmp(argv[1],"discover-connector")||!strcmp(argv[1],"--list-ports")||!strcmp(argv[1],"--port")))
         return cd::usbdiscovery::cli(argc,argv);
     if(argc>=2&&offline_command(argv[1]))return offline_cli(argc,argv);
