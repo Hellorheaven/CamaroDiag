@@ -614,8 +614,12 @@ int capture(const char* port,const cj1::Profile& profile,std::span<const std::ui
     Serial serial;
     serial.fd=open(port,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
     int result=-1;
-    if(serial.fd<0||ioctl(serial.fd,TIOCEXCL)<0||!configure_serial(serial.fd,&serial.previous))
+    if(serial.fd<0||ioctl(serial.fd,TIOCEXCL)<0||!configure_serial(serial.fd,&serial.previous)){
         result=fail("Cannot claim selected CU/1 serial device");
+        // Preserve the reserved empty original even when no serial channel
+        // could be admitted. Do not retry opening the device.
+        if(fsync(output.fd)!=0)result=fail("Cannot synchronize empty CJ/1 evidence after serial admission failure");
+    }
     else{
         serial.configured=true;
         result=record_stream(serial.fd,output.fd,profile,key,nonce.value,out,err,cap);
