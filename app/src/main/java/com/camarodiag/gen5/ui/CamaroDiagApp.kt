@@ -1973,6 +1973,12 @@ fun LiveDataScreen(
                         else sensorLabels[pid.id] ?: localizedLivePidLabel(pid)
                         Column(Modifier.weight(1f)) {
                             Text(label, color = TextMuted, fontSize = 13.sp)
+                            if (pid.id in setOf("ECT", "IAT", "AMBIENT") &&
+                                pid.labelEn.contains("(encoding limit)")) {
+                                Text(stringResource(R.string.obd_temperature_encoding_limit,
+                                    if (pid.metricValue == -40.0) "00" else "FF"),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            }
                             source?.let { Text(stringResource(R.string.obd_value_source, it),
                                 color = TextMuted, fontSize = 11.sp) }
                         }
