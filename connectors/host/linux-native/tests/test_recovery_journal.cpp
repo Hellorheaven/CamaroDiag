@@ -1,0 +1,141 @@
+#include "recovery_journal.hpp"
+#include <cassert>
+#include <initializer_list>
+#include <stdexcept>
+#include <vector>
+using namespace cd::recovery;
+namespace {
+using Bytes=std::vector<std::uint8_t>;
+std::span<const std::uint8_t> bytes(std::string_view s){
+    return {reinterpret_cast<const std::uint8_t*>(s.data()),s.size()};
+}
+const AndroidIdentity target{"E39","ECM","OS-A","1G1FA1RXXR0123456"};
+const std::string original="original";
+const auto digest=sha256(bytes(original));
+const auto changed=sha256(bytes("changed!"));
+template<class F> void rejects(F operation){
+    bool denied=false;try{operation();}catch(const std::invalid_argument&){denied=true;}assert(denied);
+}
+std::string android(std::initializer_list<std::string_view> stages,
+    std::string_view controller64="RUNN",std::uint64_t address=4096){
+    std::string out="CAMARODIAG-ECU-JOURNAL-V1\tRTM5\t"+std::string(controller64)+"\tT1MtQQ\t"+target.vin;
+    auto tail=sha256(bytes(out));out+='\n';
+    unsigned count=0;
+    for(const auto stage:stages){
+        const auto row=std::to_string(++count)+"\t123\t"+std::string(stage)+"\tCALIBRATION\t"+
+            std::to_string(address)+"\t"+digest+"\t"+changed;
+        tail=sha256(bytes(tail+"\t"+row));out+=row+"\t"+tail+"\n";
+    }
+    return out;
+}
+void number(Bytes& out,std::uint64_t value,unsigned width){
+    for(unsigned i=width;i>0;--i)out.push_back(static_cast<std::uint8_t>(value>>(8*(i-1))));
+}
+void utf(Bytes& out,std::string_view modified){
+    number(out,modified.size(),2);out.insert(out.end(),modified.begin(),modified.end());
+}
+Bytes envelope(std::string_view controller="ECM"){
+    Bytes data;
+    for(const auto s:{std::string_view("CAMARODIAG-PHYSICAL-BLOCK-V1"),std::string_view(target.family),
+        controller,std::string_view(target.firmware),std::string_view(target.vin),std::string_view("CALIBRATION")})utf(data,s);
+    number(data,4096,8);number(data,original.size(),8);utf(data,digest);number(data,original.size(),4);
+    data.insert(data.end(),original.begin(),original.end());return data;
+}
+std::string windows_row(std::string_view phase,std::string_view detail,std::uint64_t address=4096){
+    using V=cd::json::Value;
+    return cd::json::serialize(V{V::Object{{"Schema",V{cd::json::Integer{"3"}}},
+        {"UtcTimestamp",V{std::string("2026-11-27T12:00:00+00:00")}},{"Phase",V{std::string(phase)}},
+        {"Address",V{cd::json::Integer{std::to_string(address)}}},{"Detail",V{std::string(detail)}}}})+"\n";
+}
+std::string windows(){
+    return windows_row("Prepared",digest)+windows_row("OriginalCrcVerified","1234ABCD")+
+        windows_row("OriginalBytesVerified",digest);
+}
+std::string windows_envelope_bytes(){
+    return "{\"Schema\":1,\"Region\":\"E39_MAIN_FLASH\",\"Address\":4096,\"Length\":8,\"OriginalSha256\":\""+
+        digest+"\"}\n"+original;
+}
+void android_cases(){
+    const auto empty=android_journal(android({}),target);
+    assert(empty.originals.empty()&&empty.audit.at("records").unsigned_integer()==0);
+    const auto initial=android_journal(android({"BASELINE_CHECKED"}),target);
+    assert(initial.originals.size()==1&&initial.audit.at("recovery_disposition").string()=="NO_ERASE_RECORDED");
+    const auto pending=android_journal(android({"BASELINE_CHECKED","BEFORE_ERASE"}),target);
+    assert(pending.audit.at("uncertain_address").unsigned_integer()==4096);
+    assert(pending.audit.at("uncertain_region").string()=="CALIBRATION");
+    const auto completed=android_journal(android({"BASELINE_CHECKED","BEFORE_ERASE","VERIFIED_AFTER_WRITE",
+        "FINAL_READBACK_VERIFIED","TRANSACTION_COMPLETED"}),target);
+    assert(completed.audit.at("completion_recorded").boolean());
+    assert(completed.audit.at("final_readback_sectors").unsigned_integer()==1);
+    rejects([&]{android_journal(android({"BEFORE_ERASE"}),target);});
+    rejects([&]{android_journal(android({"BASELINE_CHECKED","TRANSACTION_COMPLETED"}),target);});
+    rejects([&]{android_journal(android({"BASELINE_CHECKED","BASELINE_CHECKED"}),target);});
+    rejects([&]{android_journal(android({"BASELINE_CHECKED","BEFORE_ERASE","VERIFIED_AFTER_WRITE",
+        "FINAL_READBACK_VERIFIED","TRANSACTION_COMPLETED","BEFORE_ERASE"}),target);});
+    auto bad=android({"BASELINE_CHECKED"});bad.pop_back();
+    rejects([&]{android_journal(bad,target);});
+    bad=android({"BASELINE_CHECKED"});bad[bad.find("CALIBRATION")]='X';
+    rejects([&]{android_journal(bad,target);});
+    auto other=target;other.controller="OTHER";
+    rejects([&]{android_journal(android({"BASELINE_CHECKED"}),other);});
+    auto data=envelope();
+    const auto parsed=android_envelope("CALIBRATION-1000-8.ecu-block",data,target,initial.originals);
+    assert(parsed.key.address==4096&&parsed.payload.size()==8&&parsed.original_sha256==digest);
+    rejects([&]{android_envelope("CALIBRATION-1000-9.ecu-block",data,target,initial.originals);});
+    data.push_back(1);
+    rejects([&]{android_envelope("CALIBRATION-1000-8.ecu-block",data,target,initial.originals);});
+    data=envelope();data.back()^=1;
+    rejects([&]{android_envelope("CALIBRATION-1000-8.ecu-block",data,target,initial.originals);});
+    data=envelope();data.resize(data.size()-1);
+    rejects([&]{android_envelope("CALIBRATION-1000-8.ecu-block",data,target,initial.originals);});
+    // Java modified UTF-8 represents the car emoji as a surrogate pair.
+    auto unicode=target;unicode.controller="ECM-\xC3\xA9-\xF0\x9F\x9A\x97";
+    data=envelope("ECM-\xC3\xA9-\xED\xA0\xBD\xED\xBA\x97");
+    assert(android_envelope("CALIBRATION-1000-8.ecu-block",data,unicode,initial.originals).payload.size()==8);
+    data=envelope("ECM-\xC3\xA9-\xED\xA0\xBD");
+    rejects([&]{android_envelope("CALIBRATION-1000-8.ecu-block",data,unicode,initial.originals);});
+}
+void windows_cases(){
+    auto raw=windows();
+    const auto initial=windows_journal(raw);
+    assert(initial.audit.at("sequence_valid").boolean()&&initial.originals.size()==1);
+    assert(initial.audit.at("recovery_disposition").string()=="INTERRUPTED");
+    rejects([&]{windows_journal(windows_row("Prepared",digest));});
+    rejects([&]{windows_journal(raw+windows_row("EraseStarted",""));});
+    rejects([&]{windows_journal(raw+windows_row("Completed","",0));});
+    const auto active=raw+windows_row("TestWriteAccepted","ok")+windows_row("EraseStarted","");
+    const auto pending=windows_journal(active);
+    assert(pending.audit.at("uncertain_address").unsigned_integer()==4096);
+    const auto recovery=windows_journal(active+windows_row("RecoveryRequired","fault",0));
+    assert(!recovery.audit.at("sequence_valid").boolean());
+    assert(recovery.audit.at("uncertain_address").unsigned_integer()==0);
+    rejects([&]{windows_journal(active+windows_row("RecoveryRequired","fault")+windows_row("WriteStarted",""));});
+    const auto complete=active+windows_row("EraseAcknowledged","")+windows_row("WriteStarted","")+
+        windows_row("WrittenCrcVerified","ABCD1234")+windows_row("WrittenBytesVerified","x")+
+        windows_row("FinalBytesVerified","x")+windows_row("Completed","",0);
+    assert(windows_journal(complete).audit.at("completion_recorded").boolean());
+    rejects([&]{windows_journal(complete+windows_row("RecoveryRequired",""));});
+    auto duplicate=raw;duplicate.insert(1,"\"Schema\":3,");
+    rejects([&]{windows_journal(duplicate);});
+    auto data=windows_envelope_bytes();
+    assert(windows_envelope("00001000-8.ecu-block",bytes(data),initial.originals).payload.size()==8);
+    rejects([&]{windows_envelope("00001001-8.ecu-block",bytes(data),initial.originals);});
+    data.back()^=1;
+    rejects([&]{windows_envelope("00001000-8.ecu-block",bytes(data),initial.originals);});
+    data=windows_envelope_bytes();data.push_back('x');
+    rejects([&]{windows_envelope("00001000-8.ecu-block",bytes(data),initial.originals);});
+}
+void fingerprints(){
+    const auto zero=std::string(64,'0');
+    // SHA-256 of exactly 32 zero bytes, no filenames.
+    assert(snapshot_digest(zero,{})=="66687AADF862BD776C8FC18B8E9F8E20089714856EE233B3902A591D0D5F2925");
+    assert(normalize_digest(std::string(64,'A'))==std::string(64,'a'));
+    const auto a=snapshot_digest(zero,{{"b",digest},{"a",changed}});
+    const auto b=snapshot_digest(zero,{{"a",changed},{"b",digest}});
+    assert(a==b&&a.size()==64);
+    assert(a!=snapshot_digest(zero,{{"a",digest},{"b",changed}}));
+    rejects([&]{snapshot_digest(zero,{{"../a",digest}});});
+    rejects([&]{snapshot_digest("x",{});});
+}
+}
+int main(){android_cases();windows_cases();fingerprints();}
