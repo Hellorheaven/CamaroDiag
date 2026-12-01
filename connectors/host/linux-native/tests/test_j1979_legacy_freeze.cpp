@@ -359,6 +359,38 @@ void late_historical_transcript(){
         }
     }
 }
+void negative_identity_evidence(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+            "2026-12-01T04:40:00Z","2026-12-01T04:40:01Z",""};
+        for(bool final:{false,true}){
+            const auto full=fixture(p);
+            const auto offset=final?full.size()-5:0;
+            for(unsigned index:{2u,3u,4u}){
+                auto t=full;
+                t.resize(offset+index+1);
+                t.back().raw=wire(p,0x10,{0x7f,9,0x11});
+                const auto native=replay_freeze(p,0x10,plan(),t);
+                assert(!native.completed&&!native.identity_rechecked);
+                assert(native.error==(final?"FINAL_VIN_UNVERIFIED":"VIN_UNVERIFIED"));
+                assert(native.steps.back().response==Data({0x7f,9,0x11}));
+                assert(native.steps.back().detail=="NRC_11");
+                const auto capture=encode_freeze_capture({p,0x10,plan(),t});
+                const auto doc=cd::legacy::history::historical_legacy_freeze(capture,p,0x10,VIN,38400,host);
+                const auto verified=cd::legacy::history::inspect_historical_freeze(doc,std::string(VIN));
+                assert(!verified.execution_completed&&!verified.all_frames_stable);
+                const auto& row=doc.at("result").at("steps").array().back();
+                assert(row.at("response_hex").string()=="7F0911");
+                assert(row.at("detail").string()=="NRC_11");
+                assert(doc.at("transport_exchanges").array().back().at("status").string()=="NEGATIVE");
+                auto extra=t;
+                extra.push_back(full[offset+index]);
+                rejects([&]{(void)replay_freeze(p,0x10,plan(),extra);});
+            }
+        }
+    }
+}
 void plan_admission(){
     const auto valid=plan();
     assert(valid.valid()&&valid.allows(Data{2,12,7}));
@@ -394,5 +426,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();
 }
