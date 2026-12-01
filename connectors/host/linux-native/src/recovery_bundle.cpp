@@ -205,17 +205,18 @@ json::Value inspect_bundle(const fs::path& journal,Options options){
     return V{std::move(report)};
 }
 void validate_output(const fs::path& output,std::span<const fs::path> journals,std::span<const fs::path> additional){
-    const auto destination=fs::weakly_canonical(output);
+    const auto normalized=[](const fs::path& path){return fs::weakly_canonical(fs::absolute(path));};
+    const auto destination=normalized(output);
     for(const auto& journal:journals){
-        require(destination!=fs::weakly_canonical(journal)&&
-            destination!=fs::weakly_canonical(journal.string()+".meta.json"),"Output aliases recovery input");
-        const auto blocks=fs::weakly_canonical(journal.string()+".blocks");
+        require(destination!=normalized(journal)&&
+            destination!=normalized(journal.string()+".meta.json"),"Output aliases recovery input");
+        const auto blocks=normalized(journal.string()+".blocks");
         for(auto parent=destination;;parent=parent.parent_path()){
             require(parent!=blocks,"Output must remain outside original-sector directory");
             if(parent==parent.parent_path())break;
         }
     }
     for(const auto& input:additional)
-        require(destination!=fs::weakly_canonical(input),"Output aliases original evidence");
+        require(destination!=normalized(input),"Output aliases original evidence");
 }
 }
