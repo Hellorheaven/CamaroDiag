@@ -107,10 +107,15 @@ void Session::send(std::span<const std::uint8_t> wire,std::uint64_t limit){
 void Session::exact(std::span<std::uint8_t> raw,std::uint64_t limit){
     while(!raw.empty()){
         current(limit);
+        const auto before=io_.clock();
         const auto count=io_.read(raw,limit);
         current(limit);
         if(count>raw.size())throw std::runtime_error("Overlong discovery reply");
-        if(count==0)throw std::runtime_error("Incomplete discovery reply");
+        if(count==0){
+            if(!io_.bounded_read_timeouts||io_.clock()<=before)
+                throw std::runtime_error("Incomplete discovery reply");
+            continue;
+        }
         raw=raw.subspan(count);
     }
 }
