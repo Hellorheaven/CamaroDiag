@@ -1,1 +1,1 @@
-V48 Android UI: keyless public USB firmware update with binary/checksum and native USB permission. No physical flash. Baseline dac84379eefe295d0b4ef2903d003fc2e4f52379
+V48 targeted Android UI and CAN regression checkpoint: atomic RX/system history, session-bound CAN state, single CamaroDiag Communicator updates panel, owner-only advanced ROM probe and localized names. Source revision before marker: c0c5043e628cf42cb2b4dd553e96ad99b5781fbf. Tests are software-only; no physical ELM327 or ESP32-S3 validation claimed.
