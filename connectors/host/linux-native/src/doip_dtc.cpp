@@ -11,10 +11,6 @@ unsigned be(View v){unsigned n=0;for(auto b:v)n=(n<<8)|b;return n;}
 void byte(Bytes& b,unsigned n){require(n<=255,"Byte selector exceeds range");b.push_back(static_cast<std::uint8_t>(n));}
 void code(Bytes& b,unsigned n){require(n<=0xffffff,"Invalid DTC");byte(b,n>>16);byte(b,(n>>8)&255);byte(b,n&255);}
 void merge(Object& into,const V& v){for(const auto& [key,value]:v.object())into.insert_or_assign(key,value);}
-void lengths(const Catalog& c,bool ext){
-    require(!c.empty()&&c.size()<=(ext?239u:255u),"Invalid catalog size");
-    for(const auto& [key,len]:c)require(len>=1&&len<=(ext?4090u:4096u)&&(!ext||(key>=1&&key<=239)),"Invalid documented length");
-}
 Array list(View reply,std::size_t start,unsigned available,std::optional<unsigned> mask={},bool flags=false){
     require(reply.size()>=start&&(reply.size()-start)%4==0,"Invalid DTC list length");
     Array out;std::set<unsigned> seen;
@@ -60,7 +56,7 @@ Bytes DtcRead::request()const{
     require(sub!=23||mask.has_value(),"Explicit memory filter required");
     if(catalog){
         require(sub==4||sub==5||sub==6||sub==24||sub==25,"Unexpected length catalog");
-        lengths(*catalog,sub==6||sub==25);
+        validate_record_catalog(*catalog,sub==6||sub==25);
         if(sub==6||sub==25)(void)extended_records_request(*dtc,*record,*catalog);
     }
     if(record){
