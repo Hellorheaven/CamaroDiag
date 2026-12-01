@@ -1,4 +1,5 @@
 #include "doip_discovery.hpp"
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cassert>
 #include <chrono>
@@ -171,6 +172,23 @@ void loopback(){
     assert(result.at("current_sockets").unsigned_integer()==1);
     assert(events==std::vector<std::string>({"TX","RX","TX","RX","TX","RX"}));
     peer.join();
+    // A changed identity must stop before the status datagram is emitted.
+    {
+        Server changing;
+        auto changed=d;changed.port=changing.port();
+        auto revised=response;revised[27]^=1; // first EID byte
+        std::jthread remote([&]{changing.respond(query,response);changing.respond(query,revised);});
+        const auto initial=discover(changed);
+        rejects([&]{status(initial.front(),false,changed);});
+        remote.join();
+    }
+    // A trace failure must be propagated, not silently lose a received PDU.
+    {
+        Server traced;auto failing=d;failing.port=traced.port();
+        failing.trace=[](auto direction,auto,auto,View){if(direction=="RX")throw Error("Trace failed");};
+        std::jthread remote([&]{traced.respond(query,response);});
+        rejects([&]{discover(failing);});remote.join();
+    }
     // Reject cancellation before network activity.
     d.current=[]{return false;};rejects([&]{discover(d);});
     d.current={};d.timeout_ms=99;rejects([&]{discover(d);});
