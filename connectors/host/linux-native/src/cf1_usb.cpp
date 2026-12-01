@@ -519,6 +519,7 @@ int capture(const char* port,const cj1::Profile& profile,std::span<const std::ui
             const char* path,cf1_usb_capture_result& out,char* err,std::size_t cap) {
     out={};
     cancelled=0;
+    const auto host_started=monotonic_ms();
     auto fail=[&](const char* why){if(err&&cap)snprintf(err,cap,"%s",why);return -1;};
     if(!tty_name(port)||!cj1::valid_profile(profile)||!path)return fail("Invalid CU/1 physical scope");
     Secret<Nonce> nonce;
@@ -527,52 +528,95 @@ int capture(const char* port,const cj1::Profile& profile,std::span<const std::ui
     Secret<Proof> answer;
     if(!cf1_cu2_random_nonce(nonce.value.data())||!hello(profile,nonce.value,request.value))
         return fail("Cannot initialize CU/1 transcript");
+    std::unique_ptr<std::uint8_t[]> raw(new(std::nothrow) std::uint8_t[cj1::max_capture]);
+    if(!raw)return fail("Insufficient bounded CJ/1 capture memory");
     Output output;
     output.fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
     if(output.fd<0)return fail("CU/1 capture destination already exists or is unsafe");
     out.capture_file_created=true;
     Serial serial;
-    serial.fd=open(port,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
-    if(serial.fd<0||ioctl(serial.fd,TIOCEXCL)<0||!configure_serial(serial.fd,&serial.previous))
-        return fail("Cannot claim selected CU/1 serial device");
-    serial.configured=true;
-    const auto started=monotonic_ms();
-    if(!started)return fail("Monotonic clock unavailable");
-    const auto authentication_deadline=started+5000;
-    if(write_deadline(serial.fd,request.value.data(),request.value.size(),authentication_deadline)||
-       read_deadline(serial.fd,challenge.value.data(),challenge.value.size(),authentication_deadline))
-        return fail("CU/1 hello or challenge interrupted");
-    if(!proof(request.value,challenge.value,key,answer.value))return fail("CU/1 credential rejected");
-    out.authenticated=true;
-    if(!quiet(serial.fd,50,authentication_deadline))return fail("Unexpected bytes before CU/1 proof");
-    if(write_deadline(serial.fd,answer.value.data(),answer.value.size(),authentication_deadline))
-        return fail("CU/1 proof transmission uncertain; no retry");
-    out.client_proof_sent=true;
-    const auto capture_started=monotonic_ms();
-    if(!capture_started)return fail("Monotonic clock unavailable");
-    const auto deadline=capture_started+profile.budget+15000;
-    const auto canonical=cj1::encode_profile(profile);
-    std::array<std::uint8_t,cj1::max_body+12> record{};
-    for(unsigned seq=0;seq<cj1::max_records;++seq) {
-        if(receive_to_capture(serial.fd,output.fd,record.data(),8,deadline,&out))
-            return fail("Interrupted CJ/1 header; partial capture retained");
-        const unsigned kind=record[3], length=little16(record.data()+6);
-        if(record[0]!='C'||record[1]!='J'||record[2]!=1||little16(record.data()+4)!=seq||
-           length>cj1::max_body||(seq==0?(kind!=1||length!=13):
-           !((kind==2&&length>=9)||(kind==3&&length==22))))return fail("Invalid CJ/1 frame");
-        if(receive_to_capture(serial.fd,output.fd,record.data()+8,length+4,deadline,&out))
-            return fail("Interrupted CJ/1 payload; partial capture retained");
-        if(cf1_crc32(record.data(),length+8)!=little32(record.data()+8+length))
-            return fail("CJ/1 CRC mismatch");
-        if(seq==0&&!std::equal(canonical.begin(),canonical.end(),record.begin()+8))
-            return fail("CJ/1 profile differs from approved CU/1 scope");
-        if(kind==3){
+    const auto run=[&]()->int{
+        serial.fd=open(port,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+        if(serial.fd<0||ioctl(serial.fd,TIOCEXCL)<0||!configure_serial(serial.fd,&serial.previous))
+            return fail("Cannot claim selected CU/1 serial device");
+        serial.configured=true;
+        const auto started=monotonic_ms();
+        if(!started)return fail("Monotonic clock unavailable");
+        const auto authentication_deadline=started+5000;
+        if(write_deadline(serial.fd,request.value.data(),request.value.size(),authentication_deadline)||
+           read_deadline(serial.fd,challenge.value.data(),challenge.value.size(),authentication_deadline))
+            return fail("CU/1 hello or challenge interrupted");
+        if(!proof(request.value,challenge.value,key,answer.value))return fail("CU/1 credential rejected");
+        out.authenticated=true;
+        if(!quiet(serial.fd,50,authentication_deadline))return fail("Unexpected bytes before CU/1 proof");
+        if(write_deadline(serial.fd,answer.value.data(),answer.value.size(),authentication_deadline))
+            return fail("CU/1 proof transmission uncertain; no retry");
+        out.client_proof_sent=true;
+        const auto capture_started=monotonic_ms();
+        if(!capture_started)return fail("Monotonic clock unavailable");
+        const auto deadline=capture_started+profile.budget+15000;
+        const auto canonical=cj1::encode_profile(profile);
+        for(unsigned seq=0;seq<cj1::max_records;++seq){
+            const auto offset=out.raw_bytes_received;
+            if(offset>cj1::max_capture-8)return fail("CJ/1 capture limit");
+            auto* record=raw.get()+offset;
+            if(receive_to_capture(serial.fd,output.fd,record,8,deadline,&out))
+                return fail("Interrupted CJ/1 header; partial capture retained");
+            const unsigned kind=record[3],length=little16(record+6);
+            if(record[0]!='C'||record[1]!='J'||record[2]!=1||little16(record+4)!=seq||
+               length>cj1::max_body||(seq==0?(kind!=1||length!=13):
+               !((kind==2&&length>=9)||(kind==3&&length==22))))return fail("Invalid CJ/1 frame");
+            if(length+4>cj1::max_capture-out.raw_bytes_received)return fail("CJ/1 capture limit");
+            if(receive_to_capture(serial.fd,output.fd,record+8,length+4,deadline,&out))
+                return fail("Interrupted CJ/1 payload; partial capture retained");
+            if(cf1_crc32(record,length+8)!=little32(record+8+length))return fail("CJ/1 CRC mismatch");
+            if(seq==0&&!std::equal(canonical.begin(),canonical.end(),record+8))
+                return fail("CJ/1 profile differs from approved CU/1 scope");
+            if(kind!=3)continue;
             out.terminal_received=true;
-            if(!quiet(serial.fd,100,deadline)||fsync(output.fd)!=0)
-                return fail("CJ/1 trailing bytes, deadline or persistence failure");
+            // Keep the first unexpected octet as evidence; never infer an
+            // EOF from a serial timeout, or retry a campaign after an error.
+            const auto now=monotonic_ms();
+            if(!now||now>=deadline||cancelled)return fail("CJ/1 terminal deadline or cancellation");
+            pollfd p{serial.fd,POLLIN,0};
+            int seen;
+            do{seen=poll(&p,1,static_cast<int>(std::min<std::uint64_t>(100,deadline-now)));}
+            while(seen<0&&errno==EINTR&&!cancelled&&monotonic_ms()<deadline);
+            if(seen>0&&(p.revents&POLLIN)){
+                std::uint8_t extra{};
+                const auto n=read(serial.fd,&extra,1);
+                if(n==1){
+                    if(out.raw_bytes_received>=cj1::max_capture||write_capture(output.fd,&extra,1))
+                        return fail("Cannot retain trailing CJ/1 evidence");
+                    raw[out.raw_bytes_received++]=extra;
+                }
+                return fail("Trailing CJ/1 bytes");
+            }
+            const auto finished=monotonic_ms();
+            if(seen!=0||cancelled||!finished||finished>=deadline)
+                return fail("CJ/1 terminal transport failure");
             return 0;
         }
+        return fail("CJ/1 record limit exceeded");
+    };
+    int result=run();
+    const bool synced=fsync(output.fd)==0;
+    const bool output_closed=close(output.fd)==0;
+    output.fd=-1;
+    if((!synced||!output_closed)&&result==0)result=fail("CJ/1 evidence retirement failed");
+    if(serial.fd>=0){
+        const bool restored=!serial.configured||tcsetattr(serial.fd,TCSANOW,&serial.previous)==0;
+        const bool closed=close(serial.fd)==0;
+        serial.fd=-1;
+        if((!restored||!closed)&&result==0)result=fail("CU/1 local serial retirement failed");
     }
-    return fail("CJ/1 record limit exceeded");
+    if(!cd::evidenceio::sha256({raw.get(),out.raw_bytes_received},out.capture_sha256)&&result==0)
+        result=fail("CJ/1 transport digest unavailable");
+    OPENSSL_cleanse(raw.get(),out.raw_bytes_received);
+    const auto finished=monotonic_ms();
+    if(host_started&&finished>=host_started)out.host_elapsed_ms=finished-host_started;
+    out.operator_cancelled=cancelled!=0;
+    if(out.operator_cancelled&&result==0)result=fail("Operator cancelled CU/1 capture");
+    return result;
 }
 }
