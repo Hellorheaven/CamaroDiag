@@ -2069,8 +2069,8 @@ fun CanSnifferScreen(
     } == true
     LaunchedEffect(availableRawCanProfiles, state.bitrate, state.isCapturing, state.isSendingRequest) {
         if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
-            selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.size == 1) {
-            val selected = availableRawCanProfiles.single()
+            selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()) {
+            val selected = availableRawCanProfiles.minOrNull() ?: return@LaunchedEffect
             monitorCan29Bit = selected in setOf(7, 9, 62)
             onBitrateChange(speedForProfile(selected))
         }
@@ -2225,7 +2225,7 @@ fun CanSnifferScreen(
                         placeholder = { Text("7E0 02 01 0C  •  01 0C") },
                         enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest
                     )
-                    // Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 10.sp)
+                    Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 11.sp)
                     if (rawCanFrameInput && !canTransmitAvailable) {
                         Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
                     }
@@ -2240,7 +2240,10 @@ fun CanSnifferScreen(
                                 pendingRawFrameInput =
                                     requestInput.trim() to state.consoleContextGeneration
                             } else {
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
                                 onSendRequest(requestInput)
+                                captureScope.launch { captureListState.scrollToItem(2) }
                             }
                         },
                         enabled = CanConsoleCapabilityPolicy.canSubmit(
@@ -2259,9 +2262,9 @@ fun CanSnifferScreen(
                         Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
                     }
                     // The current capture status is already displayed above the transmit panel.
-                    // state.message?.takeIf { it.isNotBlank() }?.let {
-                    //     Text(it, color = TextMuted, fontSize = 11.sp)
-                    // }
+                    state.message?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = TextMuted, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -2381,7 +2384,7 @@ fun CanSnifferScreen(
                         )
                     }
                     LaunchedEffect(visibleConsoleHistory.lastOrNull()?.id, state.isCapturing, state.isSendingRequest, consoleScrollState.maxValue) {
-                        if (state.isCapturing || state.isSendingRequest)
+                        if (showConsoleHistory || state.isCapturing || state.isSendingRequest)
                             consoleScrollState.scrollTo(consoleScrollState.maxValue)
                     }
                     Column(
