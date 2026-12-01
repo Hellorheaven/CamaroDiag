@@ -104,9 +104,6 @@ const V* field(const V& v,std::string_view name){
         require(json::serialize(*snake)==json::serialize(*alternate),"Conflicting checkpoint field aliases");
     return snake?snake:alternate;
 }
-const V& required(const V& v,std::string_view name){
-    const auto* p=field(v,name);require(p,"Missing checkpoint field");return *p;
-}
 std::optional<std::string> identity_field(const V& v,std::string_view key,std::size_t n){
     const auto* p=field(v,key);
     return canonical(p&&!p->null()?std::optional<std::string>{p->string()}:std::nullopt,n);
