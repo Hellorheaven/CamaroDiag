@@ -7568,8 +7568,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val adapter = _adapter.value
         val observedVin = _observedStandardVin.value
         val simulated = obdManager.isSimulationActive || obdManager.isDemoMode
+        fun currentResponders() = (scan?.respondingEcuAddresses ?: (_observedObdResponders.value +
+            FunctionalTestPlanner.currentResponders(_functionalTestState.value, epoch, profile.vin))).distinct().sorted()
         fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
-            _connectionGeneration.value == epoch && _vehicle.value == profile &&
+            currentResponders() == responders && _connectionGeneration.value == epoch && _vehicle.value == profile &&
             _adapter.value == adapter && _obdScanReport.value === scan &&
             _modules.value == topology && !_isObdScanning.value &&
             _observedStandardVin.value == observedVin
@@ -7602,7 +7604,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         JSONObject().apply {
                             put("id", module.id)
                             put("shortName", module.shortName)
+                            put("nameEn", module.nameEn)
+                            put("nameFr", module.nameFr)
                             put("bus", module.bus.name)
+                            put("pinout", module.bus.pinout)
                             put("txHeader", module.txHeader)
                             put("rxHeader", module.rxHeader)
                             put("status", module.status.name)
