@@ -57,6 +57,7 @@ Layout parse_did_layout(std::string_view);
 void validate_did_layout(const Layout&,bool monitor=false);
 Catalog parse_stored_did_lengths(std::string_view);
 Catalog parse_extended_record_lengths(std::string_view);
+void validate_record_catalog(const Catalog&,bool extended=false);
 std::vector<std::uint16_t> parse_ecu_inventory(std::string_view);
 std::vector<Bytes> parse_commands(std::string_view);
 View positive(View request,View reply);
