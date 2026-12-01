@@ -677,6 +677,82 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0"), commands)
     }
 
+    private fun physicalVinFrames(vin: String, responder: String): List<String> {
+        require(vin.length == 17 && responder.matches(Regex("7E[8-F]")))
+        val bytes = listOf(0x49, 0x02, 0x01) + vin.map { it.code }
+        val frames = listOf(
+            listOf(0x10, bytes.size) + bytes.take(6),
+            listOf(0x21) + bytes.drop(6).take(7),
+            listOf(0x22) + bytes.drop(13)
+        )
+        return frames.map { frame ->
+            "$responder 8 " + frame.joinToString(" ") { "%02X".format(it) }
+        }
+    }
+
+    @Test
+    fun mode09VinFallsBackToIndependentPhysicalRespondersAfterTwoIncompleteElmReads() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val response = physicalVinFrames(vin, "7E8")
+            .zip(physicalVinFrames(vin, "7EA")).flatMap { (first, second) -> listOf(first, second) }
+            .joinToString("\n")
+        val commands = mutableListOf<String>()
+        val timeouts = mutableListOf<Long>()
+        var attempts = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
+            commands += command
+            when (command) {
+                "0902" -> {
+                    timeouts += timeout
+                    if (++attempts < 3) "014\n0:490201314731" else response
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(vin, engine.readVin())
+        assertEquals(listOf(3500L, 5000L, 5000L), timeouts)
+        assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0", "0902"), commands)
+    }
+
+    @Test
+    fun mode09PhysicalVinFallbackRejectsConflictingOrIncompleteResponders() = runBlocking {
+        val firstVin = "1G1FA1RXXR0123456"
+        val secondVin = "3FMTK3SU0PMA00001"
+        val complete = physicalVinFrames(firstVin, "7E8")
+        val other = physicalVinFrames(secondVin, "7EA")
+        for (physical in listOf(
+            (complete + other).joinToString("\n"),
+            (complete + other.take(2)).joinToString("\n")
+        )) {
+            var attempts = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++attempts < 3) "NO DATA" else physical
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertNull(engine.readVin())
+            assertEquals(3, attempts)
+        }
+    }
+
+    @Test
+    fun mode09CompleteButConflictingHeaderlessVinsDoNotTriggerARetry() = runBlocking {
+        val first = "1G1FA1RXXR0123456"
+        val second = "3FMTK3SU0PMA00001"
+        val response = listOf(first, second).joinToString("\n") { vin ->
+            "490201" + vin.toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) }
+        }
+        var attempts = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0902") {
+                attempts++
+                response
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertNull(engine.readVin())
+        assertEquals(1, attempts)
+    }
+
     @Test
     fun parsesMode09VinWithCountByte() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
