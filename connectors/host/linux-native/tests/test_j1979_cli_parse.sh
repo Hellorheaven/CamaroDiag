@@ -1233,3 +1233,69 @@ echo "Historical freeze acquisition option and sealed capture export checks pass
     "$native" plan --help | grep -q 'Offline local files only'
 )
 echo "Native offline backup, memory planning and checkpoint CLI checks passed"
+
+
+# Native replacement of the offline Python CLI. All files are local fixtures.
+(
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT HUP INT TERM
+    printf '\000\001\002\003\004\005\006\007' > "$work/original"
+    cp "$work/original" "$work/second"
+    "$binary" backup --target fixture --capacity 0x8 --input "$work/original" \
+        --second-read "$work/second" --output-prefix "$work/bundle" > "$work/backup.json"
+    "$binary" verify --prefix "$work/bundle" > "$work/verify.json"
+    cmp "$work/original" "$work/bundle.bin"
+    grep -Eq '"physical_read_verified"[[:space:]]*:[[:space:]]*false' "$work/verify.json"
+    grep -Eq '"secondary_read_matched"[[:space:]]*:[[:space:]]*true' "$work/verify.json"
+    "$binary" plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch '0x1:AA bb' --protected 4:8 \
+        --proposed-output "$work/proposed" > "$work/plan.json"
+    printf '\000\252\273\003\004\005\006\007' > "$work/expected"
+    cmp "$work/proposed" "$work/expected"
+    cmp "$work/original" "$work/second"
+    grep -Eq '"write_authorized"[[:space:]]*:[[:space:]]*false' "$work/plan.json"
+    grep -Eq '"changed_bytes"[[:space:]]*:[[:space:]]*2' "$work/plan.json"
+    offline_reject() {
+        if "$binary" "$@" > "$work/rejected.stdout" 2> "$work/rejected.stderr"; then
+            echo "Unexpected offline CLI success: $*" >&2
+            exit 1
+        else
+            [ "$?" -eq 2 ]
+        fi
+        grep -q 'OFFLINE ERROR:' "$work/rejected.stderr"
+    }
+    offline_reject plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch 4:FF --protected 4:8 --proposed-output "$work/blocked"
+    [ ! -e "$work/blocked" ]
+    offline_reject plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch 1:AA --proposed-output "$work/original"
+    ln -s "$work/original" "$work/link"
+    offline_reject plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch 1:AA --proposed-output "$work/link"
+    offline_reject plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch 1:AA --patch 1:BB
+    offline_reject plan --target fixture --technology spi_eeprom --page-size 4 \
+        --input "$work/original" --patch 1:A
+    offline_reject backup --target fixture --capacity 8 --input "$work/original" \
+        --second-read "$work/original" --output-prefix "$work/same"
+    offline_reject backup --target fixture --capacity 8 --input "$work/original" \
+        --output-prefix "$work/bundle"
+    offline_reject verify --prefix "$work/bundle" --prefix "$work/bundle"
+    offline_reject verify --prefix
+    offline_reject verify-doip --archive "$work/missing.zip" --profile "$work/missing.json"
+    # Invalid CDJ still produces the historical fail-closed assessment (exit 8).
+    if "$binary" inspect-checkpoint --input "$work/original" --output "$work/checkpoint.json" > "$work/checkpoint.stdout"; then
+        echo "Invalid checkpoint accepted" >&2
+        exit 1
+    else
+        [ "$?" -eq 8 ]
+    fi
+    grep -q 'camarodiag-offline-connector-checkpoint-v1' "$work/checkpoint.json"
+    cmp "$work/checkpoint.json" "$work/checkpoint.stdout"
+    offline_reject inspect-checkpoint --input "$work/original" --output "$work/original"
+    offline_reject inspect-checkpoint-history --output "$work/empty-history.json"
+    [ ! -e "$work/empty-history.json" ]
+    cmp "$work/original" "$work/second"
+    "$binary" plan --help > "$work/help"
+    grep -q 'no device I/O' "$work/help"
+)
