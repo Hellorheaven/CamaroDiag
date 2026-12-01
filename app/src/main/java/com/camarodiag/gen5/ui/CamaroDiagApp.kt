@@ -2185,7 +2185,8 @@ fun CanSnifferScreen(
                             }
                         }
                     }
-                    Text(stringResource(R.string.can_capture_frame_summary, report?.frames?.size ?: 0),
+                    Text(stringResource(R.string.can_capture_frame_summary,
+                        maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)),
                         color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     OutlinedButton(onClick = { captureScope.launch { captureListState.scrollToItem(3) } },
                         enabled = report?.frames?.isNotEmpty() == true, modifier = Modifier.fillMaxWidth()) {
