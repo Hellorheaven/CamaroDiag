@@ -1537,6 +1537,19 @@ echo "Native public USB discovery CLI admission checks passed"
     refuse_doip $scope ecu-inventory --ecus 1234,0E00
     refuse_doip $scope obd-ecu-inventory
     refuse_doip $scope --ecu 1234 dtcs --record 01
+    # Profile must be admitted before any discovery, and destinations must
+    # not alias evidence, credentials or other output.
+    cat > "$workspace/profile.json" <<'CD_DOIP_SCOPE'
+{"vin":"1G1FA1RXXR0123456","gateway":"1234","tester":"0E00","ecu":"1235","identityDid":"F187","identityHex":"2A","startAddress":"100","lengthBytes":257,"blockSize":256,"region":"CALIBRATION"}
+CD_DOIP_SCOPE
+    refuse_doip --host 127.0.0.1 backup --profile "$workspace/absent.json" --output "$workspace/backup.zip"
+    refuse_doip --host 127.0.0.1 backup --profile "$workspace/profile.json"
+    refuse_doip --host 127.0.0.1 --ecu 1236 backup --profile "$workspace/profile.json" --output "$workspace/backup.zip"
+    refuse_doip --host 127.0.0.1 --trace-file "$workspace/backup.zip" backup --profile "$workspace/profile.json" --output "$workspace/backup.zip"
+    refuse_doip --host 127.0.0.1 backup --profile "$workspace/profile.json" --output "$workspace/profile.json"
+    refuse_doip --host 127.0.0.1 backup --profile "$workspace/profile.json" --output "$workspace/absent/backup.zip"
+    test ! -e "$workspace/backup.zip"
+
 
     printf 'retain original\n' > "$workspace/trace.jsonl"
     refuse_doip --host 127.0.0.1 --trace-file "$workspace/trace.jsonl" discover
