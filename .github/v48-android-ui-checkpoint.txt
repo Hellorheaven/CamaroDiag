@@ -3,3 +3,4 @@ AAPT2 retry: corrected three values-fr CAN monitor apostrophes at 84ec00f2a3bf5f
 Final targeted Android UI checkpoint includes non-overlapping owner ROM probe while update running (d7172e519c5cca3360306e0bc33d90564b18a46b).
 Read-only CAN/ELM diagnosis checkpoint: when raw CAN monitor cannot start, user can open existing physical negotiation logs without any AT command or ECU transmission; Android/FR/EN regression coverage added at 0a7a32f27218a3431bb6b7c060362956090c65f3.
 New exact-SHA Android UI checkpoint for connection-failure log alongside previously validated read-only CAN negotiation diagnostics. Source commit 1e2690aca78b9e83fab3d9ea936f3fecc42ec3d7. No physical ELM or ECU validation claimed.
+Android UI checkpoint for removal of unused FirmwareUpdateCard and updated one-Communicator-panel regression test. Source code commit 4ee4af359c70cef484b00cb679c65d84476af9bd. No release, no physical ECU test.
