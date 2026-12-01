@@ -2980,7 +2980,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (DiagnosticRouteSelector.rawCanProfile(can29Bit, _liveCanMonitorState.value.bitrate) !in availableMonitorCanProfiles()) {
-            val unavailable = localizedContext.getString(R.string.can_sniffer_unavailable)
+            val unavailable = when {
+                !obdManager.isObdCommandChannelAvailable ->
+                    localizedContext.getString(R.string.can_monitor_no_physical_channel)
+                !_adapter.value.supportsCanHeaders ->
+                    localizedContext.getString(R.string.can_monitor_no_header_capability)
+                else -> localizedContext.getString(R.string.can_monitor_profile_not_admitted)
+            }
             appendCanConsoleSystemEvent(unavailable, succeeded = false)
             _liveCanMonitorState.value = _liveCanMonitorState.value.copy(message = unavailable)
             return
