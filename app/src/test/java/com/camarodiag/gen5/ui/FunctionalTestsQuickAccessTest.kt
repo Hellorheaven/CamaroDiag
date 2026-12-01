@@ -34,6 +34,7 @@ class FunctionalTestsQuickAccessTest {
         assertTrue(source.contains("functional_connect_compatible"))
         assertTrue(source.contains("enabled = !state.running && compatible"))
         assertTrue(source.contains("if (showOfflineEvidence) {"))
+        assertTrue(source.contains("var showDetailedTests by remember { mutableStateOf(true) }"))
         assertTrue(source.contains("if (showPhysicalDetails) {"))
     }
 
