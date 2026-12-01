@@ -2897,6 +2897,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun canMonitorAvailable(): Boolean = availableMonitorCanProfiles().isNotEmpty()
 
+    /** The capture button may be disabled before startCanMonitor() is called.
+     * Explain the real admission reason in the screen as well as the journal. */
+    fun canMonitorUnavailableReason(): Int? = when {
+        !obdManager.isObdCommandChannelAvailable -> R.string.can_monitor_no_physical_channel
+        !_adapter.value.supportsCanHeaders -> R.string.can_monitor_no_header_capability
+        availableMonitorCanProfiles().isEmpty() -> R.string.can_monitor_profile_not_admitted
+        else -> null
+    }
+
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
     fun canReadEnhancedUds(): Boolean =
         obdManager.isEnhancedUdsReadAvailable
