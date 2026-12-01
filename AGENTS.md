@@ -1,11 +1,17 @@
 # Règles durables de développement — CamaroDiag
 
+## Priorité propriétaire du 01/12/2026 — migration Python globale et finalisation SAE J1979
+
+- Migrer tout le code Python de CamaroDiag, y compris les modules non J1979, outils, scripts et tests propriétaires, et finaliser SAE J1979 dans le même chantier. Cette décision remplace l'ordre antérieur qui reportait le Python non J1979 après la clôture du protocole.
+- Regrouper les portages fonctionnels dans les composants natifs existants, puis raccorder par lots cohérents. Conserver les références Python jusqu'au rapprochement des contrats, supprimer les chemins remplacés et ne pas créer de moteurs dupliqués. Aucun nouveau développement fonctionnel Python.
+- Les autres protocoles ne doivent pas perdre de fonctionnalités au cours de leur portage ; leur finalisation fonctionnelle distincte reste ultérieure. Maintenir PR117 ouverte et ne pas lancer de release ou de gate prématurément.
+
 ## SAE J1979 — zéro Python à la clôture (décision propriétaire du 30/11/2026)
 
 - Migrer **tout** le code Python propre à SAE J1979 avant de déclarer ce protocole terminé : bibliothèques, CLI, inspections/rejeux, captures, scripts, tests et appels de distribution/CI. Aucune implémentation Python J1979 résiduelle, aucun wrapper appelant Python et aucune dépendance d'exécution ou de test J1979 à un interpréteur Python dans le périmètre livré.
 - Portage fonctionnel dans les composants existants (Linux C++20, Windows C#, Android Kotlin, firmware C++ existant), sans duplication de moteur, sans régression de fonctionnalités et sans inflation de lignes. Réutiliser les décodeurs, transports et tests natifs existants. Préserver les données historiques et leurs formats d'échange.
 - Tenir un inventaire explicite de tous les modules, commandes, tests, imports et références Python J1979, y compris les fichiers génériques qui en dépendent. Retirer les anciens fichiers et points d'entrée après portage et rapprochement de leurs contrats; les sources historiques restent accessibles dans Git. Effectuer le gate unique de clôture sur le périmètre natif sans Python J1979. Si le gate échoue, corriger la migration, ne pas annoncer la clôture.
-- Le Python indépendant des autres protocoles reste à migrer dans son chantier ultérieur, sans le supprimer arbitrairement maintenant. Après clôture de J1979, traiter immédiatement #120 et #121 avant les autres protocoles. Ne pas fusionner ni fermer PR117.
+- Le Python indépendant des autres protocoles est désormais inclus dans la migration globale, sans suppression arbitraire avant portage. Après clôture de J1979, traiter immédiatement #120 et #121 avant les autres protocoles. Ne pas fusionner ni fermer PR117.
 
 ## C8 — audit de proportionnalité de la sécurité (décision propriétaire du 30/11/2026)
 
