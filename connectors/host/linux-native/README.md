@@ -1014,3 +1014,16 @@ camarodiag-native export-legacy-freeze-report --capture freeze.json.lfr.lj --pro
 Renseigner les métadonnées réellement conservées de la session (UTC ISO 8601, version et interface) et, si nécessaire, `--transport-problem CANCELLED` ou `TRANSPORT_ERROR`. Les commandes `verify-freeze-report` et `verify-legacy-freeze-report` acceptent les mêmes paramètres et `--report REPORT.json`, avec une nouvelle sortie de preuve SHA-256. Elles vérifient la reconstruction et les métadonnées fournies, mais ne peuvent pas attester les horodatages ni l'interface depuis le seul binaire. Les durées legacy reconstruites sont les sommes des durées des échanges retenus, non les temps morts de la session. Pas d'accès véhicule ni de vérification physique lors du rejeu.
 
 Pour un CF/1 ou un LJ/1 dont seules les données de finalisation manquent, ajouter `--unsealed-prefix --transport-problem TRANSPORT_ERROR` (ou `CANCELLED`). Ce mode exige une recette intégralement rejouable et aucune donnée tronquée ; la preuve déclare explicitement `source_terminal_verified: false` et l'exécution reste incomplète. Les originaux ne sont jamais modifiés. Le champ version d'une acquisition native identifie le moteur C++20, et les durées reconstruites ne certifient pas un chronométrage indépendant.
+
+### Inspection CF/1 historique (migration du client Python)
+
+```sh
+camarodiag-native inspect-native-freeze --capture original.cf --output report.json
+camarodiag-native inspect-native-freeze-prefix --capture interrupted.cf --vin VIN --output prefix.json
+camarodiag-native verify-native-freeze-prefix --capture interrupted.cf --report prefix.json --vin VIN --output proof.json
+```
+
+Ces commandes C++20 remplacent les sous-commandes Python `inspect`, `inspect-prefix` et `verify-prefix` de `camarodiagconnectors-j1979-freeze-native`. Le format historique des rapports est conservé, y compris les observations CRC-validées, les états provisoires et les empreintes des fichiers. Le VIN indépendant reste obligatoire pour un préfixe. Une capture avec terminal doit utiliser l'inspection complète. Un préfixe n'atteste aucune exécution complète, et une observation déduite pour arrêter le rejeu n'est jamais publiée comme observation du fichier.
+
+La sous-commande Python USB `capture` reste provisoirement disponible : le parcours C++20 `--j1979-freeze-native` réserve désormais les destinations avant l'accès série, mais son rapport live utilise encore le schéma natif distinct. Aucun test matériel ni gate final revendiqué pour cette migration.
+
