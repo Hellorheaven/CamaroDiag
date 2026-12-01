@@ -169,6 +169,8 @@ json::Value decode(Bytes raw){
         {"observations_received",num(observations.size())},{"summary",summary},{"result",result},{"error",nullable(error)}});
 }
 json::Value decode_prefix(Bytes raw,std::string_view independent,std::string_view capture_digest){
+    require(independent.size()==17&&independent.find('\0')==std::string_view::npos,
+        "An exact independent VIN is required");
     const std::string vin(independent);
     cf1_evidence e{};
     struct Cleanup{cf1_evidence* evidence;~Cleanup(){cf1_evidence_free(evidence);}} cleanup{&e};
