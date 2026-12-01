@@ -1469,3 +1469,45 @@ echo "Native CU/1 historical live CLI and failed evidence checks passed"
     fi
 )
 echo "Native public USB discovery CLI admission checks passed"
+
+
+# Native DoIP discovery admission. No real network request is necessary.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    "$binary" doip --help > "$workspace/help"
+    grep -q 'UDP discovery, status and power' "$workspace/help"
+    "$binary" doip --fr --help > "$workspace/help"
+    grep -q 'découverte UDP' "$workspace/help"
+    refuse_doip(){
+        status=0
+        "$binary" doip "$@" > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+        test "$status" -eq 2
+        grep -q '^DoIP:' "$workspace/stderr"
+        test ! -s "$workspace/stdout"
+    }
+    refuse_doip discover
+    refuse_doip --host localhost discover
+    refuse_doip --host 0.0.0.0 discover
+    refuse_doip --host fe80::1 discover
+    refuse_doip --host 127.0.0.1 --listen discover
+    refuse_doip --listen --broadcast-ip 127.0.0.1 discover
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --eid 010203040506 discover
+    refuse_doip --host 127.0.0.1 --eid 000000000000 status
+    refuse_doip --host 127.0.0.1 --timeout 0.099 discover
+    refuse_doip --host 127.0.0.1 --timeout 30.001 discover
+    refuse_doip --host 127.0.0.1 --timeout nan discover
+    refuse_doip --host 127.0.0.1 --host 127.0.0.2 discover
+    refuse_doip --host 127.0.0.1 --tcp discover
+    refuse_doip --host 127.0.0.1 --tester 0E00 discover
+    refuse_doip --host 127.0.0.1 --listen-host 127.0.0.1 discover
+    refuse_doip --multicast-ipv6-ifindex 0 discover
+    refuse_doip --host 127.0.0.1 did --did F190
+    printf 'retain original\n' > "$workspace/trace.jsonl"
+    refuse_doip --host 127.0.0.1 --trace-file "$workspace/trace.jsonl" discover
+    grep -qx 'retain original' "$workspace/trace.jsonl"
+    ln -s "$workspace/trace.jsonl" "$workspace/linked.jsonl"
+    refuse_doip --host 127.0.0.1 --trace-file "$workspace/linked.jsonl" discover
+    grep -qx 'retain original' "$workspace/trace.jsonl"
+)
+echo "Native DoIP network admission and exclusive trace checks passed"
