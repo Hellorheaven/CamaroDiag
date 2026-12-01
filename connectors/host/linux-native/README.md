@@ -1025,5 +1025,11 @@ camarodiag-native verify-native-freeze-prefix --capture interrupted.cf --report 
 
 Ces commandes C++20 remplacent les sous-commandes Python `inspect`, `inspect-prefix` et `verify-prefix` de `camarodiagconnectors-j1979-freeze-native`. Le format historique des rapports est conservé, y compris les observations CRC-validées, les états provisoires et les empreintes des fichiers. Le VIN indépendant reste obligatoire pour un préfixe. Une capture avec terminal doit utiliser l'inspection complète. Un préfixe n'atteste aucune exécution complète, et une observation déduite pour arrêter le rejeu n'est jamais publiée comme observation du fichier.
 
-La sous-commande Python USB `capture` reste provisoirement disponible : le parcours C++20 `--j1979-freeze-native` réserve désormais les destinations avant l'accès série, mais son rapport live utilise encore le schéma natif distinct. Aucun test matériel ni gate final revendiqué pour cette migration.
+La sous-commande USB Python `capture` est également remplacée :
+
+```sh
+camarodiag-native record-native-freeze --port /dev/ttyACM0 --key-file key.bin --capture original.cf --output report.json --tx 0x7E0 --rx 0x7E8 --vin VIN --frame 00 --pid 0C --confirm-physical-channel
+```
+
+Le parcours `record-native-freeze` réutilise le même enregistreur CU/2 que `--j1979-freeze-native` et reconstruit le schéma historique après relecture indépendante, comparaison SHA-256 des octets reçus et persistés et vérification de la portée. La variante préexistante conserve son schéma natif. Aucun accès standard tiers n'est soumis à cette preuve de campagne spécifique. Le CLI Python USB, son codec CF/1 et les tests correspondants sont retirés ; le gate logiciel complet reste à effectuer. Aucun test matériel revendiqué.
 
