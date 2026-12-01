@@ -1,5 +1,6 @@
 #pragma once
 #include "doip_discovery.hpp"
+#include "doip_dtc.hpp"
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -53,6 +54,8 @@ class Session {
     Bytes receive(Deadline);
     bool alive(const Packet&,Deadline);
     void drain(Deadline);
+    void idle_owned(unsigned milliseconds);
+    void identity_owned(std::string_view,bool obd);
     Bytes exchange_owned(View);
     std::string vin_owned(std::string_view,std::uint16_t);
     Bytes did_owned(std::uint16_t,unsigned sid=0x22);
@@ -69,5 +72,8 @@ public:
     json::Value identify_obd(std::string_view expected);
     json::Value read_obd_did(std::string_view expected,std::uint16_t did);
     json::Value read_dids(std::string_view expected,const Layout&,bool obd=false);
+    json::Value read_dtc(std::string_view expected,const DtcRead&);
+    using Sample=std::function<void(const json::Value&)>;
+    json::Value monitor(std::string_view expected,std::optional<std::uint16_t> did,const Layout&,unsigned samples,unsigned interval_ms,bool obd,Sample on_sample={});
 };
 }
