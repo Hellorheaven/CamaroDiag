@@ -63,4 +63,28 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("onConfirmRawFrame("))
         assertTrue(source.contains("onSendRequest(requestInput)"))
     }
+
+    @Test fun unsupportedDefaultProfileSelectsAnAvailableCaptureProfile() {
+        assertTrue(source.contains("selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()"))
+        assertTrue(source.contains("availableRawCanProfiles.minOrNull()"))
+        assertFalse(source.contains("availableRawCanProfiles.size == 1"))
+    }
+
+    @Test fun standardRequestOpensUnfilteredJournalAndFollowsTerminalResponse() {
+        val send = source.substringAfter("pendingRawFrameInput =").substringBefore("enabled = CanConsoleCapabilityPolicy.canSubmit(")
+        assertTrue(send.contains("showConsoleHistory = true"))
+        assertTrue(send.contains("selectedObservedCanId = null"))
+        assertTrue(send.contains("captureListState.scrollToItem(2)"))
+        assertTrue(source.contains("if (showConsoleHistory || state.isCapturing || state.isSendingRequest)\n                            consoleScrollState.scrollTo(consoleScrollState.maxValue)"))
+    }
+
+    @Test fun monitorFailureIsRecordedBeforeDisconnectDetachesTheJob() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        val failure = model.substringAfter("} catch (error: Exception) {\n                if (canMonitorJob === monitorJob) {")
+        val record = failure.indexOf("recordConsoleEvents(trailingEvents + failureEvent)")
+        val cleanup = failure.indexOf("reportConnectionLoss(error)")
+        assertTrue(record >= 0)
+        assertTrue(cleanup > record)
+    }
 }
