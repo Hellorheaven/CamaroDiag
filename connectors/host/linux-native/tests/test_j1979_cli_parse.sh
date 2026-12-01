@@ -1549,6 +1549,16 @@ CD_DOIP_SCOPE
     refuse_doip --host 127.0.0.1 backup --profile "$workspace/profile.json" --output "$workspace/profile.json"
     refuse_doip --host 127.0.0.1 backup --profile "$workspace/profile.json" --output "$workspace/absent/backup.zip"
     test ! -e "$workspace/backup.zip"
+    # A pipe is not interactive consent, even with both exact tokens.
+    status=0
+    printf 'OK\nYES\n' | "$binary" doip $scope --ecu 1234 sequence --commands '22F190' > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+    test "$status" -eq 2
+    grep -q 'Interactive terminal required' "$workspace/stderr"
+    test ! -s "$workspace/stdout"
+    refuse_doip $scope --ecu 1234 sequence
+    refuse_doip $scope --ecu 1234 did --did F190 --commands 22F190
+    refuse_doip $scope --ecu 1234 sequence --commands '22F190;'
+
 
 
     printf 'retain original\n' > "$workspace/trace.jsonl"
