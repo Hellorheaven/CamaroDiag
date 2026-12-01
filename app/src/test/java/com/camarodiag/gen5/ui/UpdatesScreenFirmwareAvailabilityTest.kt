@@ -69,10 +69,9 @@ class UpdatesScreenFirmwareAvailabilityTest {
     }
 
     @Test fun ordinaryFirmwareDownloadHasOnePublicEntryPoint() {
-        val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
-            .substringBefore("fun AboutUpdateCard(")
-        assertFalse(firmware.contains("authorizeBench"))
-        assertFalse(firmware.contains("stageBenchImage"))
+        assertFalse(updateScreen.contains("fun FirmwareUpdateCard("))
+        assertFalse(updateScreen.contains("CamaroDiagConnectorDiscovery.isConnectorUsbLabel("))
+        assertFalse(navigation.contains("FirmwareUpdateCard("))
         val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
         val card = rom.substringAfter("internal fun FirmwareUsbUpdateCard")
         val publicUpdate = card.substringBefore("if(ownerTestsAllowed){")
@@ -82,11 +81,12 @@ class UpdatesScreenFirmwareAvailabilityTest {
         assertFalse(publicUpdate.contains("currentDebugOwnerUid"))
     }
 
-    @Test fun oldDiscoveryCardDoesNotShowContradictoryDisabledFlashAction() {
-        val firmware = updateScreen.substringAfter("fun FirmwareUpdateCard(")
-            .substringBefore("fun AboutUpdateCard(")
-        assertFalse(firmware.contains("firmware_update_unavailable"))
-        assertTrue(firmware.contains("isConnectorUsbLabel"))
+    @Test fun legacyDiscoveryCardIsGoneAndCannotCreateASecondUpdatePath() {
+        val rom = File("src/main/java/com/camarodiag/gen5/ui/FirmwareRomInspectionCard.kt").readText()
+        assertFalse(updateScreen.contains("fun FirmwareUpdateCard("))
         assertTrue(navigation.contains("FirmwareUsbUpdateCard("))
+        assertTrue(rom.contains("internal fun FirmwareUsbUpdateCard("))
+        assertTrue(rom.contains("if(showRomInspection && !running && !checking)romInspection()"))
+        assertFalse(navigation.contains("FirmwarePackageInspectionCard(accountUid)"))
     }
 }
