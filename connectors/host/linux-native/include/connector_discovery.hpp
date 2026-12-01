@@ -26,6 +26,7 @@ struct Transport {
     std::function<std::size_t(std::span<const std::uint8_t>,std::uint64_t)> write;
     std::function<std::size_t(std::span<std::uint8_t>,std::uint64_t)> read;
     std::function<std::uint64_t()> clock;
+    bool bounded_read_timeouts{};
 };
 class Session {
     Transport io_;
