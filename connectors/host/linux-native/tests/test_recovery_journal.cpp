@@ -302,5 +302,84 @@ void history_cases(){
     assert(!inspect_history(ordered,options).at("verified").boolean());
     rejects([&]{verify_history_report(history_report,ordered,options);});
 }
+
+V windows_export(const V& fresh){
+    const auto& id=fresh.at("identity");const auto& audit=fresh.at("journal_audit");
+    const auto& disposition=audit.at("recovery_disposition").string();
+    const auto state=disposition=="RECOVERY_REQUIRED"?"RecoveryRequired":disposition=="COMPLETED"?"Completed":"Interrupted";
+    const bool valid=audit.at("sequence_valid").boolean();
+    auto count=[&](const char* key){return valid?audit.at(key):n(0);};
+    Array rows;
+    for(const auto& row:fresh.at("sectors").array())
+        rows.push_back(V{Object{{"address",row.at("address")},{"length",row.at("length")},
+            {"originalSha256",row.at("original_sha256")},{"envelopeSha256",row.at("envelope_sha256")}}});
+    return V{Object{{"schema",s("camarodiag-offline-e39-recovery-assessment-v1")},
+        {"physicalVehicleVerified",b(false)},{"restoreAuthorized",b(false)},{"authenticated",b(false)},
+        {"target",V{Object{{"verified",b(true)},{"family",id.at("family")},{"vin",id.at("vin")},
+            {"osId",id.at("osid")},{"problem",s("")},{"metadataSnapshotSha256",id.at("metadata_sha256")},
+            {"originalImageSha256",id.at("original_image_sha256")}}}},
+        {"journal",V{Object{{"state",s(state)},{"sequenceValid",b(valid)},{"preparedSectors",count("baseline_sectors")},
+            {"writtenSectors",count("verified_sectors")},{"finalReadbackSectors",count("final_readback_sectors")},
+            {"possiblyIncompleteAddress",audit.at("uncertain_address")},{"lastPhase",audit.at("last_stage")},
+            {"sha256",fresh.at("journal_sha256")}}}},
+        {"backup",V{Object{{"verified",b(true)},{"expectedSectors",fresh.at("expected_sectors")},
+            {"verifiedBytes",fresh.at("verified_bytes")},{"snapshotSha256",fresh.at("snapshot_sha256")},
+            {"problem",s("")},{"sectors",V{std::move(rows)}},{"siliconGeometryMatches",b(false)}}}},
+        {"originalBin",V{}},{"originalBinName",V{}}}};
 }
-int main(){android_cases();windows_cases();fingerprints();bundle_cases();history_cases();}
+void windows_report_cases(){
+    using namespace std::filesystem;
+    Temp tmp;
+    const auto metadata="{\"Schema\":1,\"Utc\":\"2026-11-27T12:00:00+00:00\",\"Family\":\"E39\","
+        "\"ExpectedVin\":\""+target.vin+"\",\"ExpectedOsId\":123,\"RegistryView\":\"Registry64\","
+        "\"OriginalSha256\":\""+digest+"\",\"TargetSha256\":\""+digest+"\",\"ProfileSha256\":\""+digest+
+        "\",\"DriverSha256\":\""+digest+"\",\"KernelSha256\":\""+digest+"\"}";
+    auto fixture=[&](std::string_view name,std::string_view raw){
+        const auto journal=tmp.root/std::string(name);save(journal,raw);save(journal.string()+".meta.json",metadata);
+        const path blocks=journal.string()+".blocks";create_directory(blocks);
+        save(blocks/"00001000-8.ecu-block",windows_envelope_bytes());return journal;
+    };
+    const auto raw=windows();
+    const auto first=fixture("first.jsonl",raw);
+    const auto active=raw+windows_row("TestWriteAccepted","ok")+windows_row("EraseStarted","");
+    const auto second=fixture("second.jsonl",active+windows_row("RecoveryRequired","fault"));
+    Options options;options.platform="windows";options.expected_vin=target.vin;options.expected_osid=123;
+    const std::array<path,2> ordered{first,second};
+    const auto fresh=inspect_bundle(second,options);
+    assert(fresh.at("verified").boolean()&&!fresh.at("journal_audit").at("sequence_valid").boolean());
+    auto exported=windows_export(fresh);
+    const auto report=tmp.root/"assessment.json";save(report,cd::json::serialize(exported));
+    assert(verify_recovery_report(report,second,{},target.vin).at("report_matches").boolean());
+    auto altered=exported.object();
+    std::get<Object>(altered.at("journal").data)["preparedSectors"]=n(1);
+    const auto wrong=tmp.root/"wrong.json";save(wrong,cd::json::serialize(V{altered}));
+    rejects([&]{verify_recovery_report(wrong,second);});
+    const auto history=inspect_history(ordered,options);
+    assert(history.at("verified").boolean()&&history.at("latest_recorded_disposition").string()=="RECOVERY_REQUIRED");
+    // Build the historical native desktop export independently from the two
+    // inspected snapshots; zero counters after RecoveryRequired are preserved.
+    Array rows;
+    for(std::size_t i=0;i<ordered.size();++i){
+        auto bundle=inspect_bundle(ordered[i],options);
+        const auto audit=windows_export(bundle);
+        rows.push_back(V{Object{{"ordinal",n(i+1)},{"journalName",s(ordered[i].filename().string())},
+            {"journalBytes",n(file_size(ordered[i]))},{"records",bundle.at("journal_audit").at("records")},
+            {"journal",audit.at("journal")},{"target",audit.at("target")},{"backup",audit.at("backup")}}});
+    }
+    const auto& transition=history.at("transitions").array().front();
+    Object native{{"schema",s("camarodiag-windows-recovery-history-v1")},{"verified",b(true)},
+        {"orderedPrefixVerified",b(true)},{"inspectedAtUtc",s("2026-11-27T12:00:00Z")},{"snapshots",V{std::move(rows)}},
+        {"transitions",V{Array{V{Object{{"fromOrdinal",n(1)},{"toOrdinal",n(2)},
+            {"addedBytes",transition.at("added_bytes")},{"addedRecords",transition.at("added_records")},
+            {"originalEnvelopesUnchanged",b(true)},{"previousState",s("Interrupted")},{"recordedState",s("RecoveryRequired")}}}}}},
+        {"latestRecordedState",s("RecoveryRequired")},{"latestRecordedUncertainAddress",n(4096)},
+        {"problemCode",V{}},{"failedOrdinal",V{}},{"authenticated",b(false)},{"physicalVehicleVerified",b(false)},
+        {"currentEcuStateVerified",b(false)},{"physicalRestoreQualified",b(false)},{"restoreAuthorized",b(false)}};
+    const auto native_report=tmp.root/"native-history.json";save(native_report,cd::json::serialize(V{native}));
+    assert(verify_history_report(native_report,ordered,options).at("report_matches").boolean());
+    native["latestRecordedUncertainAddress"]=n(4097);
+    const auto forged=tmp.root/"native-forged.json";save(forged,cd::json::serialize(V{native}));
+    rejects([&]{verify_history_report(forged,ordered,options);});
+}
+}
+int main(){android_cases();windows_cases();fingerprints();bundle_cases();history_cases();windows_report_cases();}
