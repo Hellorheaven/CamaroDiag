@@ -100,6 +100,24 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("put(\"recentRawRx\", snapshot.rawText)"))
     }
 
+    @Test fun monitorAdmissionExplainsPhysicalChannelHeaderAndProfileFailures() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun startCanMonitor(").substringBefore("fun stopCanMonitor(")
+        assertTrue(model.contains("!obdManager.isObdCommandChannelAvailable"))
+        assertTrue(model.contains("R.string.can_monitor_no_physical_channel"))
+        assertTrue(model.contains("!_adapter.value.supportsCanHeaders"))
+        assertTrue(model.contains("R.string.can_monitor_no_header_capability"))
+        assertTrue(model.contains("R.string.can_monitor_profile_not_admitted"))
+        assertTrue(model.contains("appendCanConsoleSystemEvent(unavailable, succeeded = false)"))
+        for (locale in listOf("values", "values-fr")) {
+            val resources = File("src/main/res/$locale/strings.xml").readText()
+            for (name in listOf("can_monitor_no_physical_channel",
+                "can_monitor_no_header_capability", "can_monitor_profile_not_admitted")) {
+                assertTrue("$locale must contain $name", resources.contains("name=\"$name\""))
+            }
+        }
+    }
+
     @Test fun failedRequestsPublishErrorBeforeDisconnectCleanup() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val raw = model.substringAfter("val rawRxStream = CanConsoleRawRxStream()")
