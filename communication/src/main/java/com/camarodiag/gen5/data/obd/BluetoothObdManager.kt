@@ -116,6 +116,18 @@ class BluetoothObdManager(context: Context) {
         return classical + singleWire
     }
 
+    /** Passive capture can retry the positively negotiated CAN route even when
+     * an ELM clone rejects the optional ATTP trial command. Actual ATSP and
+     * monitor setup acknowledgements are still required. TX admission does
+     * not use this fallback. */
+    fun availableMonitorCanProfiles(): Set<Int> {
+        val adapter = activeAdapterCapabilities ?: return emptySet()
+        if (!isObdCommandChannelAvailable || !adapter.supportsCanHeaders ||
+            isDemoMode || isSimulationActive) return emptySet()
+        return availableRawCanProfiles() +
+            setOf(standardElmProfile.protocol).intersect(setOf(6, 7, 8, 9))
+    }
+
     /** A candidate is a configured software path, not proof of ECU response. */
     fun availableUdsReadProfiles(request: Int? = null, response: Int? = null): Set<Int> {
         if (request != null && response != null && request == response) return emptySet()
@@ -1482,7 +1494,7 @@ class BluetoothObdManager(context: Context) {
         check(capabilities.supportsCanHeaders) {
             "The connected adapter does not report CAN header support."
         }
-        require(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableRawCanProfiles()) {
+        require(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableMonitorCanProfiles()) {
             "Selected CAN capture profile was not accepted by the connected adapter."
         }
         require(durationMs >= 1_000L) {
@@ -1491,7 +1503,7 @@ class BluetoothObdManager(context: Context) {
 
         commandSessionMutex.withLock {
             transportSessionEpoch.requireQueuedCurrent(requestedEpoch)
-            check(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableRawCanProfiles()) {
+            check(DiagnosticRouteSelector.rawCanProfile(can29Bit, bitrate) in availableMonitorCanProfiles()) {
                 "CAN monitor profile changed while waiting."
             }
             suspend fun boundCommand(command: String, timeoutMs: Long,
