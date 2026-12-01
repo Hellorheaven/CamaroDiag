@@ -19,6 +19,11 @@ public:
     virtual bool pending(Deadline)=0;
     virtual void finish()=0;
 };
+struct StreamOptions {
+    bool tls{true};
+    std::string ca_file,client_cert,client_key;
+    void validate()const;
+};
 struct Route {
     Gateway gateway;
     std::uint16_t tester{},ecu{};
@@ -30,6 +35,10 @@ struct Route {
     Trace trace;
     void validate()const;
 };
+// Validate trust files before opening the explicitly selected numeric route.
+// A caller can prepare the factory before sending discovery datagrams.
+using StreamFactory=std::function<std::unique_ptr<Stream>(const Route&,std::uint16_t port)>;
+StreamFactory prepare_stream(const StreamOptions&);
 // Read-only routed UDS path. Raw mutating sequences are intentionally not
 // admitted here; their separate historical confirmation contract is pending.
 class Session {
