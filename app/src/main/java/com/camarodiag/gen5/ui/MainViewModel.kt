@@ -7755,6 +7755,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val adapter = _adapter.value
         val observedVin = _observedStandardVin.value
         val simulated = obdManager.isSimulationActive || obdManager.isDemoMode
+        // Capture capability evidence once, before the asynchronous report write.
+        // These are adapter claims/candidates, never proof that a GM ECU replied.
+        val commandChannel = !simulated && obdManager.isObdCommandChannelAvailable
+        val passiveCandidates = if (commandChannel) obdManager.availableMonitorCanProfiles().sorted()
+            else emptyList()
         fun currentResponders() = (scan?.respondingEcuAddresses ?: (_observedObdResponders.value +
             FunctionalTestPlanner.currentResponders(_functionalTestState.value, epoch, profile.vin))).distinct().sorted()
         fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
@@ -7777,6 +7782,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("connectionGeneration", epoch)
                     put("readOnly", true)
                     put("completeVehicleCoverageVerified", false)
+                    put("adapterCanNegotiation", JSONObject().apply {
+                        put("physicalObdChannelAvailable", commandChannel)
+                        put("canHeadersAccepted", adapter.supportsCanHeaders)
+                        put("rawCanTransmissionCandidate", !simulated && adapter.supportsCanTransmit)
+                        put("reportedElmProtocol", adapter.reportedElmProtocol ?: JSONObject.NULL)
+                        put("passiveMonitorCandidates", JSONArray(passiveCandidates))
+                        put("rawCanCaptureVerifiedByThisExport", false)
+                        put("scope", "adapter-negotiation-only; not an ECU discovery or CAN capture")
+                        put("probeReplies", JSONArray(adapter.rawProbeLog.take(32).map { it.take(384) }))
+                    })
                     put("responders", JSONArray(responders.distinct().sorted().map { address ->
                         JSONObject().apply {
                             put("address", address)
