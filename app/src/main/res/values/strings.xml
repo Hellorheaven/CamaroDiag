@@ -34,7 +34,7 @@
     <string name="guide_tests_title">Run functional tests safely</string>
     <string name="guide_tests_body">When available to your account, Functional Tests provides read-only checks and individual operations. Any write, actuator command or DTC clear must be started separately with its own confirmation.</string>
     <string name="guide_updates_title">Check application updates</string>
-    <string name="guide_updates_body">Open Updates for the application and ESP32-S3 connector firmware. Connector flashing uses USB-C only; an available prototype download does not imply that installation is supported. ECU firmware is a separate function.</string>
+    <string name="guide_updates_body">Open Updates for the application, CamaroDiag Communicator firmware and eligible Debug downloads. Communicator installation and updates use USB-C only; ECU firmware is a separate function.</string>
     <string name="guide_show_adapters">Which adapter should I use?</string>
     <string name="guide_hide_adapters">Hide adapter advice</string>
     <string name="guide_adapter_basic_title">Standard OBD adapters</string>
@@ -55,7 +55,7 @@
     <string name="firmware_update_title">CamaroDiag Communicator identification</string>
     <string name="firmware_update_intro">Select a detected CamaroDiag Communicator to inspect its read-only identity. No vehicle ECU modification.</string>
     <string name="firmware_update_refresh">Find USB connectors</string>
-    <string name="firmware_update_not_found">No CamaroDiag Connectors USB device detected. Connect the adapter and refresh the list.</string>
+    <string name="firmware_update_not_found">No CamaroDiag Communicator USB device detected. Connect the adapter and refresh the list.</string>
     <string name="firmware_update_inspect">Read connector version</string>
     <string name="firmware_update_detected_version">Current reported firmware: %1$s</string>
     <string name="firmware_update_unavailable">Firmware flashing is not yet supported: the prototype responds to discovery only. An authenticated update transport, verified signed image, recovery and post-flash checks are required before flashing can be enabled.</string>
@@ -1442,9 +1442,9 @@
     <string name="guide_open_screen">Open %1$s</string>
     <string name="guide_mileage_title">Compare mileage sources</string>
     <string name="guide_mileage_body">Use the mileage screen to compare supported physical sources. A missing reading is not zero and predicted values are not evidence.</string>
-    <string name="guide_about_title">Version and downloads</string>
-    <string name="guide_about_body">About shows the installed version and the available application update. Debug downloads use GitHub and are visible only to verified owner accounts.</string>
-    <string name="firmware_rom_title">USB technical inspection (read-only)</string>
+    <string name="guide_about_title">Installed version and application information</string>
+    <string name="guide_about_body">About shows the installed version. All updates and eligible Debug downloads are in Updates.</string>
+    <string name="firmware_rom_title">Advanced USB identification (read-only)</string>
     <string name="firmware_rom_intro">Connect only an isolated ESP32-S3 board, enter its ROM download mode manually, then select the native USB device. This inspection neither flashes nor authenticates the board.</string>
     <string name="firmware_rom_refresh">Refresh native USB devices</string>
     <string name="firmware_rom_none">No supported native ESP32 USB device found.</string>
@@ -1515,7 +1515,7 @@
     <string name="debug_install_verifying_bytes">Verifying archive: %1$d KiB read</string>
     <string name="debug_install_extracting_bytes">Extracting APK: %1$d KiB written</string>
     <string name="debug_install_cancel">Cancel preparation</string>
-    <string name="firmware_update_usb_title">CamaroDiag Communicator — USB-C update</string>
+    <string name="firmware_update_usb_title">CamaroDiag Communicator</string>
     <string name="firmware_update_usb_intro">Use an isolated, already provisioned connector only. Obtain a signed package for the live USB challenge; the transfer and activation require separate confirmation. Physical tests are not yet qualified.</string>
     <string name="firmware_update_usb_no_trust">Independent publisher trust and board credentials are not provisioned. Writing is unavailable.</string>
     <string name="firmware_update_usb_start">Update firmware</string>
@@ -1536,7 +1536,7 @@
     <string name="firmware_integrity_checksum">Choose SHA-256 file</string>
     <string name="firmware_integrity_success">Flash verified. New partition selected. Restart the connector and check operation.</string>
     <string name="firmware_integrity_failed">Update interrupted or refused. Check the situation before restarting.</string>
-    <string name="firmware_first_install_title">CamaroDiag Communicator — first installation</string>
+    <string name="firmware_first_install_title">First installation</string>
     <string name="firmware_first_install_intro">Blank board, isolated from the vehicle, in ROM mode. Select the folder extracted from GitHub. A recent owner Google sign-in is required.</string>
     <string name="firmware_first_install_directory">Choose firmware directory</string>
     <string name="firmware_first_install_start">Install CamaroDiag Communicator</string>
@@ -1545,4 +1545,5 @@
     <string name="firmware_integrity_github_checking">Checking official firmware…</string>
     <string name="firmware_integrity_github_selected">%1$s · commit %2$s</string>
     <string name="firmware_first_install_success">Flash memory verified. Restart the connector and check its operation.</string>
+    <string name="can_capture_live_raw">Live raw adapter data</string>
 </resources>
