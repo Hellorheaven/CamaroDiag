@@ -3694,6 +3694,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native export-legacy-freeze-report --capture SESSION.lfr --protocol 2 --source 10 --vin VIN --port /dev/ttyUSB0 --baud 38400 --version VERSION --started-at UTC --finished-at UTC --output REPORT.json\n"
         "    verify-freeze-report and verify-legacy-freeze-report use the same options plus --report REPORT.json; --output is a separate proof.\n"
         "    Offline host metadata is explicitly supplied, not independently attested by the binary. Sealed LJ/1 is accepted for legacy.\n"
+        "    For CF/1 with all observations but no terminal, use --unsealed-prefix --transport-problem TRANSPORT_ERROR|CANCELLED. Execution remains false.\n"
         "  camarodiag-native --j1979-freeze-can --interface can0 --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --capture capture.cf --output report.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-freeze-native --port /dev/ttyACM0 --key-file key.bin --capture capture.cf --output rapport.json --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --budget-ms 60000 --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-freeze-native-prefix CAPTURE.cf VIN PREFIX.json\n"
@@ -4598,8 +4599,13 @@ static int compare_live_compat_cli(int argc,char** argv){
 static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool legacy){
     const char* capture=nullptr,*tx=nullptr,*rx=nullptr,*vin=nullptr,*output=nullptr,*saved=nullptr;
     const char* label=nullptr,*version=nullptr,*started=nullptr,*finished=nullptr,*baud=nullptr,*problem=nullptr;
+    bool unsealed=false;
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
+        if(key=="--unsealed-prefix"){
+            if(legacy||unsealed)return error("Invalid or duplicate unsealed CF/1 option");
+            unsealed=true;continue;
+        }
         if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))return error("Missing freeze export option");
         const char* value=argv[i++];const char** slot=nullptr;
         if(key=="--capture")slot=&capture;
@@ -4624,6 +4630,8 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
             !cd::legacy::valid_source(r)||!baud||!decimal_uint32(baud,&b)||!cd::liveoptions::serial_baud(b)):
             (!hex_uint32(tx,&t)||!j1979_can_physical_pair(t,r))))
         return error("Freeze export requires original capture, independent scope and explicit host session metadata");
+    if(unsealed&&(!problem||(strcmp(problem,"TRANSPORT_ERROR")&&strcmp(problem,"CANCELLED"))))
+        return error("Unsealed CF/1 export requires explicit host transport problem");
     const cd::network::history::FreezeHostMetadata host{label,version,started,finished,problem?problem:""};
     try{
         constexpr std::size_t limit=64u*1024u*1024u;
@@ -4639,7 +4647,8 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
         }
         const auto report=legacy?cd::legacy::history::historical_legacy_freeze(bytes,
             static_cast<cd::legacy::Protocol>(t),r,vin,b,host):
-            cd::network::history::historical_socket_freeze(bytes,{t,r},vin,host);
+            (unsealed?cd::network::history::historical_socket_freeze_prefix(bytes,{t,r},vin,host):
+                cd::network::history::historical_socket_freeze(bytes,{t,r},vin,host));
         const auto canonical=cd::json::serialize(report,limit-1);
         if(verify){
             if(!load_regular(saved,limit,&candidate)||!separate(&candidate,&original))
@@ -4657,6 +4666,7 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
                 {"execution_completed",V{consistent&&report.at("execution_completed").boolean()}},
                 {"all_frames_stable",V{consistent&&report.at("execution_completed").boolean()&&report.at("result").at("all_frames_stable").boolean()}},
                 {"host_metadata_independently_verified",V{false}},
+                {"source_terminal_verified",V{!unsealed}},
                 {"physical_vehicle_verified",V{false}},{"authenticated",V{false}},{"permits_programming",V{false}}
             }})+"\n";
             if(!atomic_create(output,proof.data(),proof.size()))return error("Freeze proof destination unavailable");
