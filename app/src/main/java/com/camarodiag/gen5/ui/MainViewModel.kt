@@ -2924,7 +2924,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun appendCanConsoleSystemEvent(message: String, succeeded: Boolean = true) {
-        val current = _liveCanMonitorState.value
         val event = CanConsoleHistoryEntry(
             id = System.nanoTime(),
             direction = "SYSTEM",
@@ -2933,9 +2932,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             succeeded = succeeded
         )
         recordConsoleEvents(listOf(event))
-        _liveCanMonitorState.value = current.copy(
-            consoleHistory = (current.consoleHistory + event).takeLast(300)
-        )
+        // CAN RX and setup/restore diagnostics can arrive from different callbacks.
+        // Never publish a snapshot captured before another event was appended.
+        _liveCanMonitorState.update { live ->
+            live.copy(consoleHistory = (live.consoleHistory + event).takeLast(300))
+        }
     }
 
     /**
@@ -3051,6 +3052,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             consoleHistory = (previousState.consoleHistory + startEvent).takeLast(300)
         )
         recordConsoleEvents(listOf(startEvent))
+        val captureGeneration = _liveCanMonitorState.value.consoleContextGeneration
         // Install the job reference before it can execute. A lazy start also lets the
         // finally block compare its identity, so an older cancelled capture cannot clear
         // or overwrite the state of a newer capture started immediately afterward.
@@ -3098,19 +3100,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         writer.append(chunk)
                         // Keep the raw stream unchanged, but decode only complete lines:
                         // Bluetooth/USB reads may split a CAN record at any character.
-                        val current = _liveCanMonitorState.value
-                        val raw = (current.rawText + chunk).takeLast(131_072)
                         // Parse complete lines before enforcing the incomplete-line limit.
                         // The raw archive always receives the original unmodified chunk.
                         val receiveEvents = framedEvents(framer.append(chunk))
                         recordConsoleEvents(receiveEvents)
-                        val history = (current.consoleHistory + receiveEvents).takeLast(300)
-                        _liveCanMonitorState.value = current.copy(
-                            rawText = raw, consoleHistory = history,
-                            receivedFrameCount = current.receivedFrameCount +
-                                receiveEvents.count { it.direction == "RX" },
-                            observedCanIds = retainObservedCanIds(current.observedCanIds, receiveEvents)
-                        )
+                        val received = receiveEvents.count { it.direction == "RX" }
+                        _liveCanMonitorState.update { live ->
+                            // A detached or restarted monitor must never republish stale RX
+                            // over the new vehicle / adapter console state.
+                            if (canMonitorJob !== monitorJob || !live.isCapturing ||
+                                live.consoleContextGeneration != captureGeneration) live
+                            else live.copy(
+                                rawText = (live.rawText + chunk).takeLast(131_072),
+                                consoleHistory = (live.consoleHistory + receiveEvents).takeLast(300),
+                                receivedFrameCount = live.receivedFrameCount + received,
+                                observedCanIds = retainObservedCanIds(live.observedCanIds, receiveEvents)
+                            )
+                        }
                     }
                     }
                 }
