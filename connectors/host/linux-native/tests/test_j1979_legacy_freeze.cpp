@@ -359,6 +359,78 @@ void late_historical_transcript(){
         }
     }
 }
+// Port of the remaining Python LegacyFreezeTests cases, using the same
+// acquisition, checksum, trace and replay engines as the product CLI.
+void legacy_identity_and_absence_regressions(){
+    for(unsigned n=1;n<=5;++n){
+        const auto p=static_cast<Protocol>(n);
+        for(bool reverse:{false,true}){
+            auto t=fixture(p);
+            if(reverse){
+                // All five records remain checksum-valid, but their
+                // sequence no longer describes a canonical numbered VIN.
+                std::vector<std::string> rows;
+                const auto& raw=t[4].raw;
+                std::size_t offset=0;
+                while(offset<raw.size()){
+                    const auto end=raw.find('\r',offset);
+                    assert(end!=std::string::npos);
+                    rows.push_back(raw.substr(offset,end-offset+1));
+                    offset=end+1;
+                }
+                assert(rows.size()==5);
+                t[4].raw.clear();
+                for(auto it=rows.rbegin();it!=rows.rend();++it)t[4].raw+=*it;
+                t.resize(5);
+            }else{
+                // Alter one checksum digit without changing the source or
+                // application payload; no protocol probe/Mode 02 follows.
+                auto& raw=t.front().raw;
+                const auto end=raw.find('\r');
+                assert(end!=std::string::npos&&end>0);
+                raw[end-1]=raw[end-1]=='0'?'1':'0';
+                t.resize(1);
+            }
+            Sim sim(p,t);
+            Elm elm(sim,p,true,[]{return true;});elm.configure();
+            std::uint64_t clock=100;
+            const auto actual=acquire_freeze(elm,0x10,plan(),[&]{return clock++;},[]{return true;});
+            assert(!actual.completed&&!actual.identity_rechecked&&!actual.all_frames_stable);
+            assert(actual.initial_vin.empty()&&actual.frames.empty()&&sim.index==t.size());
+            assert(actual.error==(reverse?"VIN_UNVERIFIED":"MALFORMED_LEGACY_RESPONSE"));
+            assert(std::none_of(actual.trace.begin(),actual.trace.end(),[](const auto& x){return x.command.starts_with("02");}));
+            const auto raw=encode_freeze_capture({p,0x10,plan(),actual.trace});
+            assert(inspect_freeze_capture(raw,p,0x10,VIN).error==actual.error);
+        }
+        // Every selected frame has a zero trigger. No measurement or
+        // final trigger re-read is permitted for an absent freeze frame.
+        Trace t;identity(t,p,VIN);
+        for(const unsigned frame:{0u,7u}){
+            const auto f=static_cast<std::uint8_t>(frame);
+            add(t,hex(Data{2,0,f}),wire(p,0x10,{0x42,0,f,0x48,0x10,0,0}));
+            add(t,hex(Data{2,2,f}),wire(p,0x10,{0x42,2,f,0,0}));
+        }
+        identity(t,p,VIN);
+        Sim sim(p,t);
+        Elm elm(sim,p,true,[]{return true;});elm.configure();
+        std::uint64_t clock=100;
+        const auto actual=acquire_freeze(elm,0x10,plan(),[&]{return clock++;},[]{return true;});
+        assert(actual.completed&&actual.all_frames_stable&&actual.identity_rechecked&&sim.index==t.size());
+        assert(actual.frames.size()==2);
+        for(const auto& frame:actual.frames)
+            assert(frame.state=="ABSENT"&&frame.read.empty()&&frame.measurement_steps.empty());
+        const auto raw=encode_freeze_capture({p,0x10,plan(),actual.trace});
+        const cd::network::history::FreezeHostMetadata host{"/dev/ttyTEST","native-test",
+            "2026-12-01T04:50:00Z","2026-12-01T04:50:01Z",""};
+        const auto historical=cd::legacy::history::historical_legacy_freeze(raw,p,0x10,VIN,38400,host);
+        const auto verified=cd::legacy::history::inspect_historical_freeze(historical,std::string(VIN));
+        assert(verified.execution_completed&&verified.all_frames_stable);
+        for(const auto& frame:historical.at("result").at("frames").array()){
+            assert(frame.at("status").string()=="ABSENT"&&frame.at("trigger_dtc").null());
+            assert(frame.at("read_pids").array().empty()&&frame.at("measurement_steps").array().empty());
+        }
+    }
+}
 void negative_identity_evidence(){
     for(unsigned n=1;n<=5;++n){
         const auto p=static_cast<Protocol>(n);
@@ -426,5 +498,5 @@ int main(int argc,char** argv){
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
-    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();
+    plan_admission();all_variants();numbered_frame();interrupted_and_corrupt();late_historical_measurement();ambiguous_selected_replies();late_historical_transcript();negative_identity_evidence();legacy_identity_and_absence_regressions();
 }
