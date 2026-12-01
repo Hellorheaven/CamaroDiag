@@ -1445,7 +1445,7 @@
     <string name="guide_about_title">Installed version and application information</string>
     <string name="guide_about_body">About shows the installed version. All updates and eligible Debug downloads are in Updates.</string>
     <string name="firmware_rom_title">Advanced USB identification (read-only)</string>
-    <string name="firmware_rom_intro">Connect only an isolated ESP32-S3 board, enter its ROM download mode manually, then select the native USB device. This inspection neither flashes nor authenticates the board.</string>
+    <string name="firmware_rom_intro">Connect only an isolated CamaroDiag Communicator, put its ESP32-S3 chip into ROM download mode manually, then select the native USB device. This advanced inspection does not flash the device.</string>
     <string name="firmware_rom_refresh">Refresh native USB devices</string>
     <string name="firmware_rom_none">No supported native ESP32 USB device found.</string>
     <string name="firmware_rom_permission">Allow access to selected USB device</string>
@@ -1457,7 +1457,7 @@
     <string name="firmware_rom_error">ROM inspection failed or access was denied. Check USB permission, isolation and ROM mode.</string>
     <string name="firmware_rom_disconnect">Disconnect the vehicle interface and stop other operations first.</string>
     <string name="firmware_rom_device">ESP32 native USB — device %1$d</string>
-    <string name="firmware_package_title">ESP32-S3 firmware packages</string>
+    <string name="firmware_package_title">CamaroDiag Communicator firmware packages</string>
     <string name="firmware_package_intro">Inspect a signed first-install or update package without writing to the connector.</string>
     <string name="firmware_package_open">Open local package</string>
     <string name="firmware_package_reading">Reading package…</string>
@@ -1506,7 +1506,7 @@
     <string name="guide_adapter_j2534_body">Use a bridge compatible with your interface and its driver. Configure the connection from the connection or calibration screens. Available protocols depend on the hardware, bridge and ECU.</string>
     <string name="guide_adapter_doip_title">DoIP / Ethernet</string>
     <string name="guide_adapter_doip_body">Use the DoIP panel with the appropriate vehicle, logical addresses and network. Read operations and commands requiring confirmation are separate. Follow the ECU TLS requirements.</string>
-    <string name="guide_adapter_native_title">CamaroDiag ESP32-S3 connector</string>
+    <string name="guide_adapter_native_title">CamaroDiag Communicator (USB-C)</string>
     <string name="guide_adapter_native_body">Identify the connector and its version in Updates. First installation and firmware updates use USB-C only. Bench packages and package inspection do not constitute an authorized installation.</string>
     <string name="can_capture_no_matching_frames">No frames match the filters.</string>
     <string name="cal_map_invalid_cells">Invalid cells: %1$d. Correct values before applying changes.</string>
