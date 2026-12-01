@@ -18,7 +18,8 @@ struct Snapshot {
     char digest[65]{};
 };
 bool sha256(std::span<const unsigned char>,char (&digest)[65]) noexcept;
-bool read_snapshot(const char* path,std::size_t maximum,Snapshot&) noexcept;
+// Empty snapshots are allowed only for explicitly selected failed-acquisition evidence.
+bool read_snapshot(const char* path,std::size_t maximum,Snapshot&,bool allow_empty=false) noexcept;
 bool same_snapshot(const Snapshot&,const Snapshot&) noexcept;
 bool separate(const Snapshot&,const Snapshot&) noexcept;
 // Reserve a new private file before opening a diagnostic transport.
