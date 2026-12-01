@@ -1460,12 +1460,12 @@ static int verify_historical_cj1_cli(int argc,char** argv){
     if(!capture||!report||!output)return error("verify-j1979-capture requires capture, report and output");
     try{
         input raw{},stored{},again{},stored_again{};
-        if(!load_regular(capture,cd::cj1::max_capture,&raw)||!load_regular(report,cd::cj1::max_report,&stored)||!separate(&raw,&stored))
+        if(!cd::evidenceio::read_snapshot(capture,cd::cj1::max_capture,raw,true)||!load_regular(report,cd::cj1::max_report,&stored)||!separate(&raw,&stored))
             return error("Distinct bounded CJ/1 and report inputs required");
         const auto saved=cd::json::parse_report({reinterpret_cast<const char*>(stored.bytes.get()),stored.length},cd::cj1::max_report);
         const auto checked=cd::cj1::verify_historical({raw.bytes.get(),raw.length},saved,raw.digest,stored.digest,vin);
         const auto proof=cd::network::history::encode_historical_json(checked.proof)+"\n";
-        if(!load_regular(capture,cd::cj1::max_capture,&again)||!same_input(&raw,&again)||
+        if(!cd::evidenceio::read_snapshot(capture,cd::cj1::max_capture,again,true)||!same_input(&raw,&again)||
             !load_regular(report,cd::cj1::max_report,&stored_again)||!same_input(&stored,&stored_again))
             return error("CJ/1 input changed during historical verification");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Historical CJ/1 proof destination unavailable");
