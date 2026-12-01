@@ -94,6 +94,32 @@ class RawCanFrameParserTest {
         }
     }
 
+    @Test fun parsesSeparatedTwentyNineBitElmHeadersWithVerifiedDlc() {
+        val frames = RawCanFrameParser.parseReceivedFrames(
+            "18 DA F1 10 3 7F 22 31\r\n" +
+            "18 DA F1 10 08 10 14 49 02 01 31 47 31\n" +
+            "18 DA F1 10 0"
+        )
+        assertEquals(3, frames.size)
+        assertTrue(frames.all { it.isExtended && it.canId == 0x18DAF110L })
+        assertArrayEquals(byteArrayOf(0x7F, 0x22, 0x31), frames[0].data)
+        assertEquals(8, frames[1].data.size)
+        assertTrue(frames[2].data.isEmpty())
+    }
+
+    @Test fun malformedSeparatedRecordsCannotBeForgedIntoCompactCanRx() {
+        for (invalid in listOf(
+            "7E 84 41 0C 1A F8",
+            "18 DA F1 10 3 7F 22",
+            "18 DA F1 10 3 7F 22 31 00",
+            "18 DA F1 10 9 01 02 03 04 05 06 07 08 09",
+            "18 DA F1 10 0 FF",
+            "18 DA F1 10 GG 7F 22 31"
+        )) {
+            assertTrue(invalid, RawCanFrameParser.parseReceivedFrames(invalid).isEmpty())
+        }
+    }
+
     @Test fun ignoresAdapterStatusAndMalformedReceivedLines() {
         val frames = RawCanFrameParser.parseReceivedFrames(
             "OK\r\nNO DATA\r\n7E8 03 41 0C\r\n7E8 04 41 0C\r\n7E8 09 01 02 03 04 05 06 07 08 09\r\nNOT A FRAME"
