@@ -2968,7 +2968,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false) {
-        if (!requirePremiumLicense()) return
+        if (!requirePremiumLicense()) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.license_required_for_feature), succeeded = false)
+            return
+        }
         if (_liveCanMonitorState.value.isDoIpActive ||
             canMonitorJob != null || detachedCanMonitorJob?.isCompleted == false ||
             canRequestJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false
@@ -3335,9 +3338,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isActive == true ||
-            detachedCanRequestJob?.isActive == true
-        ) return
+        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false
+        ) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            return
+        }
         // Raw CAN transmission requires a verified header-capable adapter, not
         // merely an open OBD command channel (which may support OBD only).
         if (!obdManager.isObdCommandChannelAvailable || !_adapter.value.supportsCanHeaders ||
@@ -3562,9 +3568,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val currentState = _liveCanMonitorState.value
-        if (currentState.isSendingRequest || canRequestJob?.isActive == true ||
-            detachedCanRequestJob?.isActive == true
-        ) return
+        if (currentState.isSendingRequest || canRequestJob?.isCompleted == false ||
+            detachedCanRequestJob?.isCompleted == false
+        ) {
+            appendCanConsoleSystemEvent(localizedContext.getString(R.string.can_sniffer_busy), succeeded = false)
+            return
+        }
         if (!obdManager.isStandardObdReadAvailable() ||
             currentState.isCapturing ||
             canMonitorJob?.isActive == true ||
