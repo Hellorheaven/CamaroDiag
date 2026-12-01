@@ -16,6 +16,7 @@ cl1_catalogue_fixture_writer="${10:-./test-j1979-cl1}"
 socket_live_fixture_writer="${11:-./test-j1979-socket-campaign}"
 legacy_live_fixture_writer="${12:-./test-j1979-legacy-live}"
 legacy_freeze_fixture_writer="${13:-./test-j1979-legacy-freeze}"
+cm1_fixture_writer="${14:-./test-j1979-cm1}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -1569,3 +1570,54 @@ CD_DOIP_SCOPE
     grep -qx 'retain original' "$workspace/trace.jsonl"
 )
 echo "Native DoIP network admission and exclusive trace checks passed"
+
+
+# Historical CM/1 compatibility, offline only.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    "$cm1_fixture_writer" --write-cli-fixtures "$workspace/complete.cm" "$workspace/prefix.cm"
+    cp "$workspace/complete.cm" "$workspace/original.cm"
+    vin=1G1FA1RXXR0123456
+    "$binary" maintenance-journal inspect --journal "$workspace/complete.cm" --vin "$vin" --output "$workspace/report.json" > "$workspace/summary.json"
+    grep -q '"record_consistency_verified":true' "$workspace/summary.json"
+    grep -q '"terminal_present":true' "$workspace/summary.json"
+    grep -q '"permits_automatic_retry":false' "$workspace/report.json"
+    "$binary" maintenance-journal verify --journal "$workspace/complete.cm" --report "$workspace/report.json" --vin "$vin" --output "$workspace/proof.json" > "$workspace/verified-summary.json"
+    cmp "$workspace/summary.json" "$workspace/verified-summary.json"
+    grep -q '"schema":"camarodiag-j1979-native-maintenance-verification-v1"' "$workspace/proof.json"
+    grep -q '"consistent":true' "$workspace/proof.json"
+    rc=0
+    "$binary" maintenance-journal inspect-prefix --journal "$workspace/prefix.cm" --vin "$vin" --output "$workspace/prefix.json" > "$workspace/prefix-summary.json" || rc=$?
+    test "$rc" -eq 7
+    grep -q '"prefix_integrity_verified":true' "$workspace/prefix-summary.json"
+    grep -q '"recovery_required":true' "$workspace/prefix-summary.json"
+    rc=0
+    "$binary" maintenance-journal verify-prefix --journal "$workspace/prefix.cm" --report "$workspace/prefix.json" --vin "$vin" --output "$workspace/prefix-proof.json" > "$workspace/prefix-verified-summary.json" || rc=$?
+    test "$rc" -eq 7
+    cmp "$workspace/prefix-summary.json" "$workspace/prefix-verified-summary.json"
+    reject_cm1(){
+        rc=0
+        "$binary" maintenance-journal "$@" > "$workspace/rejected" 2>/dev/null || rc=$?
+        test "$rc" -eq 2
+        test ! -s "$workspace/rejected"
+    }
+    reject_cm1 inspect --journal "$workspace/complete.cm" --vin "$vin" --output "$workspace/complete.cm"
+    reject_cm1 inspect --journal "$workspace/complete.cm" --vin "$vin" --output "$workspace/report.json"
+    reject_cm1 inspect --journal "$workspace/complete.cm" --vin 1FA6P8TH0L5100000 --output "$workspace/wrong.json"
+    reject_cm1 inspect-prefix --journal "$workspace/complete.cm" --vin "$vin" --output "$workspace/not-prefix.json"
+    sed 's/"permits_automatic_retry":false/"permits_automatic_retry":true/' "$workspace/report.json" > "$workspace/altered.json"
+    reject_cm1 verify --journal "$workspace/complete.cm" --report "$workspace/altered.json" --vin "$vin" --output "$workspace/altered-proof.json"
+    sed 's/"unverified_trailing_bytes":17/"unverified_trailing_bytes":0/' "$workspace/prefix.json" > "$workspace/altered-prefix.json"
+    reject_cm1 verify-prefix --journal "$workspace/prefix.cm" --report "$workspace/altered-prefix.json" --vin "$vin" --output "$workspace/altered-prefix-proof.json"
+    cmp "$workspace/complete.cm" "$workspace/original.cm"
+    for action in capture archive; do
+        rc=0
+        printf 'OK\nYES\n' | "$binary" maintenance-journal "$action" --operation clear --port /dev/null --key-file "$workspace/no-key" --vin "$vin" --tx 7E0 --rx 7E8 --journal "$workspace/new.cm" --output "$workspace/new.json" > "$workspace/rejected" 2> "$workspace/error" || rc=$?
+        test "$rc" -eq 2
+        grep -q 'Interactive local approval required' "$workspace/error"
+        test ! -e "$workspace/new.cm"
+        test ! -e "$workspace/new.json"
+    done
+)
+echo "Native historical CM/1 CLI checks passed"
