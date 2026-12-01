@@ -20,9 +20,12 @@ V field(const V& v,std::string_view key){
     if(v.null())return {};
     const auto* p=v.find(key);return p?*p:V{};
 }
-Snapshot read(const fs::path& path,std::size_t maximum){
+Snapshot read(const fs::path& path,std::size_t maximum,const Current& current){
+    require_current(current);
     Snapshot out;
-    require(evidenceio::read_snapshot(path.c_str(),maximum,out),"Cannot read bounded recovery evidence");
+    const auto ok=evidenceio::read_snapshot(path.c_str(),maximum,out,false,current);
+    require_current(current);
+    require(ok,"Cannot read bounded recovery evidence");
     return out;
 }
 std::string_view text(const Snapshot& s){return {reinterpret_cast<const char*>(s.bytes.get()),s.length};}
@@ -182,11 +185,18 @@ json::Value inspect_history(std::span<const fs::path> paths,Options options,std:
     std::vector<Snapshot> originals;
     std::set<std::pair<dev_t,ino_t>> seen;
     std::size_t consumed=0;
+    bool cancelled=false;
+    const auto previous_current=options.current;
+    options.current=[&](){
+        if(cancelled)return false;
+        try{cancelled=previous_current&&!previous_current();}catch(...){cancelled=true;}
+        return !cancelled;
+    };
     try{
         auto& snapshots=std::get<Array>(result["snapshots"].data);
         auto& transitions=std::get<Array>(result["transitions"].data);
         for(std::size_t i=0;i<paths.size();++i){
-            auto raw=read(paths[i],max_journal);
+            auto raw=read(paths[i],max_journal,options.current);
             require(raw.length<=64u*1024u*1024u-consumed,"Recovery history exceeds journal byte bound");
             consumed+=raw.length;
             require(seen.emplace(raw.device,raw.inode).second,"Aliased recovery journal input");
@@ -194,7 +204,7 @@ json::Value inspect_history(std::span<const fs::path> paths,Options options,std:
             if(!bundle.at("verified").boolean())
                 throw std::invalid_argument("Snapshot "+std::to_string(i+1)+" rejected: "+bundle.at("problem").string());
             require(bundle.at("journal_sha256").string()==raw.digest&&
-                evidenceio::same_snapshot(raw,read(paths[i],max_journal)),"Snapshot changed during inspection");
+                evidenceio::same_snapshot(raw,read(paths[i],max_journal,options.current)),"Snapshot changed during inspection");
             if(i){
                 same_target(reports.front().bundle,bundle);
                 const auto& previous=originals.back();
@@ -219,8 +229,9 @@ json::Value inspect_history(std::span<const fs::path> paths,Options options,std:
             const auto again=inspect_bundle(paths[i],expected);
             require(again.at("verified").boolean(),"Snapshot changed before history publication");
             same_target(reports[i].bundle,again);
-            require(evidenceio::same_snapshot(originals[i],read(paths[i],max_journal)),"Journal changed before history publication");
+            require(evidenceio::same_snapshot(originals[i],read(paths[i],max_journal,options.current)),"Journal changed before history publication");
         }
+        require_current(options.current);
         const auto& latest=reports.back().bundle.at("journal_audit");
         result["identity"]=reports.front().bundle.at("identity");
         result["latest_recorded_disposition"]=latest.at("recovery_disposition");
@@ -228,13 +239,13 @@ json::Value inspect_history(std::span<const fs::path> paths,Options options,std:
         result["latest_recorded_uncertain_region"]=field(latest,"uncertain_region");
         if(details)*details=std::move(reports);
         result["verified"]=flag(true);result["ordered_prefix_verified"]=flag(true);
-    }catch(const std::exception& e){result["problem"]=str(e.what());}
+    }catch(const std::exception& e){result["problem"]=str(cancelled?"CANCELLED":e.what());}
     return V{std::move(result)};
 }
 json::Value verify_history_report(const fs::path& path,std::span<const fs::path> journals,Options options){
     for(const auto& journal:journals)require(fs::weakly_canonical(fs::absolute(path))!=fs::weakly_canonical(fs::absolute(journal)),
         "History report cannot also be a journal");
-    const auto raw=read(path,16u*1024u*1024u);
+    const auto raw=read(path,16u*1024u*1024u,options.current);
     const auto declared=json::parse(text(raw),16u*1024u*1024u);
     const auto& schema=declared.at("schema").string();
     const bool native=schema=="camarodiag-windows-recovery-history-v1";
@@ -249,7 +260,8 @@ json::Value verify_history_report(const fs::path& path,std::span<const fs::path>
     if(native)compare(portable_native(declared,true),portable_native(native_projection(fresh,details),false),
         "Native Windows history report differs from independently replayed originals");
     else compare(portable_history(declared),portable_history(fresh),"History report differs from independent replay");
-    require(evidenceio::same_snapshot(raw,read(path,16u*1024u*1024u)),"History report changed during replay");
+    require(evidenceio::same_snapshot(raw,read(path,16u*1024u*1024u,options.current)),"History report changed during replay");
+    require_current(options.current);
     auto result=fresh.object();
     result["schema"]=str("camarodiag-offline-recovery-history-report-verification-v1");
     result["source_schema"]=str(schema);result["report_matches"]=flag(true);result["report_sha256"]=str(raw.digest);
