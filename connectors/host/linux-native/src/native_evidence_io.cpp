@@ -89,17 +89,17 @@ bool sha256(std::span<const unsigned char> bytes,char (&digest)[65])noexcept{
     }
     return true;
 }
-bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out)noexcept{
+bool read_snapshot(const char* path,std::size_t maximum,Snapshot& out,bool allow_empty)noexcept{
     out=Snapshot{};
     if(!path||!*path||!maximum)return false;
     try{
         Descriptor fd(open(path,O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK));
         struct stat initial{},after{},named{};
-        if(!fd.valid()||fstat(fd.get(),&initial)||!S_ISREG(initial.st_mode)||initial.st_size<=0||
+        if(!fd.valid()||fstat(fd.get(),&initial)||!S_ISREG(initial.st_mode)||initial.st_size<0||(!allow_empty&&initial.st_size==0)||
             static_cast<std::uint64_t>(initial.st_size)>maximum)return false;
         Snapshot candidate{};
         candidate.length=static_cast<std::size_t>(initial.st_size);
-        candidate.bytes=std::make_unique<unsigned char[]>(candidate.length);
+        candidate.bytes=std::make_unique<unsigned char[]>(candidate.length?candidate.length:1);
         const std::span<unsigned char> bytes{candidate.bytes.get(),candidate.length};
         if(!read_exact(fd.get(),bytes)||!sha256(bytes,candidate.digest)||
             fstat(fd.get(),&after)||lstat(path,&named)||!unchanged(initial,after)||
