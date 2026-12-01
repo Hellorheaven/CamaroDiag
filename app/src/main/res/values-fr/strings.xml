@@ -1551,4 +1551,7 @@
     <string name="can_capture_live_raw">Données brutes de l’adaptateur en direct</string>
     <string name="can_sniffer_busy">Une autre opération diagnostique est en cours ; arrêtez-la avant de lancer la capture CAN.</string>
     <string name="obd_connected_identity_unverified">Véhicule OBD connecté — identité non vérifiée</string>
+    <string name="modules_export_inventory">Exporter les calculateurs (JSON)</string>
+    <string name="modules_export_success">Inventaire des calculateurs exporté : %1$s</string>
+    <string name="modules_export_failed">Impossible d’exporter les calculateurs.</string>
 </resources>
