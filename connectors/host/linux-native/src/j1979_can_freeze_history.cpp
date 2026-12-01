@@ -1,5 +1,6 @@
 #include "j1979_can_freeze_history.hpp"
 #include "j1979_cf1_history.hpp"
+#include "cf1.h"
 #include "j1979_native_report_detail.hpp"
 #include "j1979_can.h"
 #include <algorithm>
@@ -246,6 +247,46 @@ json::Value historical_socket_freeze(std::span<const std::uint8_t> original,Pair
     require(address(profile.at("request_can_id"))==pair.tx&&address(profile.at("response_can_id"))==pair.rx,
         "CF/1 scope differs from independent CAN pair");
     const auto result=replay_historical_freeze(decoded.at("result"),std::string(vin));
+    return historical_socket_freeze_report(result,pair,host);
+}
+json::Value historical_socket_freeze_prefix(std::span<const std::uint8_t> original,Pair pair,std::string_view vin,const FreezeHostMetadata& host){
+    using V=json::Value;
+    require(host.transport_problem=="TRANSPORT_ERROR"||host.transport_problem=="CANCELLED",
+        "Unsealed CF/1 requires explicit host transport failure");
+    const std::string expected(vin);
+    cf1_evidence e{};
+    struct Cleanup{cf1_evidence* evidence;~Cleanup(){cf1_evidence_free(evidence);}} cleanup{&e};
+    char failure[256]{};
+    require(cf1_inspect_prefix(original.data(),original.size(),expected.c_str(),&e,failure,sizeof(failure))==0,
+        "Invalid CF/1 prefix");
+    require(e.plan.tx==pair.tx&&e.plan.rx==pair.rx&&expected==e.plan.vin,
+        "CF/1 prefix scope differs from independent selection");
+    // A missing terminal does not erase observations. Only reconstruct if
+    // the recipe itself needs no further observation. Never synthesize a
+    // timeout, response or attempted-transmission flag for a torn record.
+    require(e.observation_count&&!e.replay_missing_observation&&!e.has_next_request&&
+        !e.discarded_tail_bytes&&e.total_duration_ms<=3600000,
+        "CF/1 prefix lacks a complete observation sequence");
+    const legacy::FreezePlan selected{expected,{e.plan.frames,e.plan.frames+e.plan.frame_count},
+        {e.plan.pids,e.plan.pids+e.plan.pid_count},e.plan.budget_ms};
+    V::Array observations;
+    observations.reserve(e.observation_count);
+    constexpr std::array<std::string_view,7> outcomes{"","RECEIVED","TIMEOUT","TRANSPORT_ERROR",
+        "BUDGET","CONTEXT_CHANGED","LATE_RESPONSE"};
+    for(std::size_t i=0;i<e.observation_count;++i){
+        const auto& row=e.observations[i];
+        require(row.outcome>=1&&row.outcome<outcomes.size(),"Invalid CF/1 prefix outcome");
+        const auto text=[](std::string_view s){return V{std::string(s)};};
+        observations.push_back(V{V::Object{
+            {"request_hex",text(legacy::hex({row.request,row.request_length}))},
+            {"response_hex",row.response_length?text(legacy::hex({row.response,row.response_length})):V{}},
+            {"transport_outcome",text(outcomes[row.outcome])},
+            {"duration_ms",V{json::Integer{std::to_string(row.duration_ms)}}},
+            {"transmission_attempted",V{row.attempted}}
+        }});
+    }
+    const auto result=rebuild_historical_freeze(historical_freeze_plan(selected),observations,
+        static_cast<unsigned>(e.total_duration_ms));
     return historical_socket_freeze_report(result,pair,host);
 }
 std::string historical_can_freeze_report(const CanFreezeInspection& s,std::string_view digest){
