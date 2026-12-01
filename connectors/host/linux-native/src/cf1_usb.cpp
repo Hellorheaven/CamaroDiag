@@ -155,6 +155,7 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
                     cf1_usb_capture_result *out, char *err, size_t cap) {
     if (!out) return failed(err, cap, "Missing native CU/2 capture state");
     memset(out, 0, sizeof(*out));
+    const auto host_started=monotonic_ms();
     cancelled = 0;
     if (!tty_name(port_path) || !cf1_valid_plan(plan) || !key || !capture_path)
         return failed(err, cap, "Explicit Linux CDC device and qualified CU/2 scope required");
@@ -255,7 +256,22 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
             struct pollfd p{serial, POLLIN, 0};
             int seen;
             do { seen = poll(&p, 1, 100); } while (seen < 0 && errno == EINTR && !cancelled);
-            if (seen < 0 || cancelled || (seen > 0 && (p.revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)))) {
+            if (seen>0 && (p.revents&POLLIN) && !cancelled) {
+                // Preserve the first unexpected trailing byte, as the
+                // historical USB recorder did, without extending the recipe.
+                uint8_t extra{};
+                const auto count=read(serial,&extra,1);
+                if(count==1){
+                    if(out->raw_bytes_received>=CF1_MAX_BYTES||write_capture(file,&extra,1)){
+                        why="Cannot retain trailing CF/1 evidence";goto cleanup;
+                    }
+                    ++out->raw_bytes_received;
+                    // The extra byte was not received into the working buffer.
+                    raw[out->raw_bytes_received-1]=extra;
+                }
+                why="Trailing live CF/1 bytes";goto cleanup;
+            }
+            if (seen < 0 || cancelled || (seen > 0 && (p.revents & (POLLERR | POLLHUP | POLLNVAL)))) {
                 why = "Untrusted bytes or error after CF/1 terminal";
                 goto cleanup;
             }
@@ -284,6 +300,10 @@ cleanup:
         const bool closed=close(serial)==0;
         if((!restored||!closed)&&result==0){result=-1;why="CU/2 local serial retirement failed";}
     }
+    out->operator_cancelled=cancelled!=0;
+    const auto host_finished=monotonic_ms();
+    if(host_started&&host_finished>=host_started)out->host_elapsed_ms=host_finished-host_started;
+    if(out->operator_cancelled&&result==0){result=-1;why="Operator cancelled CU/2 capture";}
     if (raw) { OPENSSL_cleanse(raw.get(), out->raw_bytes_received); }
     OPENSSL_cleanse(nonce, sizeof(nonce));
     OPENSSL_cleanse(hello, sizeof(hello));
