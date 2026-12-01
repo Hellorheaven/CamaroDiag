@@ -52,8 +52,8 @@
     <string name="app_update_intro">Recherchez la dernière version signée. Télécharger l’APK ne signifie pas qu’il est installé : confirmez l’installation dans Android.</string>
     <string name="app_update_show_storage">Afficher le dossier APK</string>
     <string name="app_update_hide_storage">Masquer le dossier APK</string>
-    <string name="firmware_update_title">Firmware CamaroDiag Connectors</string>
-    <string name="firmware_update_intro">Firmware USB du boîtier CamaroDiag Connectors ESP32-S3, et non du calculateur du véhicule. Sélectionnez un boîtier détecté pour consulter son identité en lecture seule.</string>
+    <string name="firmware_update_title">Identification du CamaroDiag Communicator</string>
+    <string name="firmware_update_intro">Sélectionnez un CamaroDiag Communicator détecté pour consulter son identité en lecture seule. Aucune modification du calculateur du véhicule.</string>
     <string name="firmware_update_refresh">Rechercher les boîtiers USB</string>
     <string name="firmware_update_not_found">Aucun boîtier USB CamaroDiag Connectors détecté. Connectez-le puis actualisez la liste.</string>
     <string name="firmware_update_inspect">Lire la version du boîtier</string>
@@ -1447,7 +1447,7 @@
     <string name="guide_mileage_body">Utilisez Odomètre pour comparer les sources physiques prises en charge. Une valeur absente ne signifie pas zéro et une estimation ne constitue pas une preuve.</string>
     <string name="guide_about_title">Version et téléchargements</string>
     <string name="guide_about_body">À propos affiche la version installée et les mises à jour de l’application. Les téléchargements Debug passent par GitHub et sont réservés aux comptes propriétaires vérifiés.</string>
-    <string name="firmware_rom_title">Première installation — inspection ROM USB-C</string>
+    <string name="firmware_rom_title">Contrôle technique USB (lecture seule)</string>
     <string name="firmware_rom_intro">Branchez uniquement une carte ESP32-S3 isolée, placez-la manuellement en mode de téléchargement ROM puis sélectionnez le périphérique USB natif. Cette inspection ne flashe ni n’authentifie la carte.</string>
     <string name="firmware_rom_refresh">Actualiser les périphériques USB natifs</string>
     <string name="firmware_rom_none">Aucun périphérique USB natif ESP32 compatible détecté.</string>
@@ -1518,7 +1518,7 @@
     <string name="debug_install_verifying_bytes">Vérification de l’archive : %1$d Kio lus</string>
     <string name="debug_install_extracting_bytes">Extraction de l’APK : %1$d Kio écrits</string>
     <string name="debug_install_cancel">Annuler la préparation</string>
-    <string name="firmware_update_usb_title">Mise à jour du firmware ESP32-S3 par USB-C</string>
+    <string name="firmware_update_usb_title">CamaroDiag Communicator — mise à jour USB-C</string>
     <string name="firmware_update_usb_intro">Utilisez uniquement un connecteur isolé et déjà provisionné. Obtenez un paquet signé pour le défi USB courant ; le transfert et l’activation exigent deux confirmations distinctes. La recette physique reste à réaliser.</string>
     <string name="firmware_update_usb_no_trust">La confiance éditeur indépendante et les identifiants de carte ne sont pas provisionnés. Écriture indisponible.</string>
     <string name="firmware_update_usb_start">Mettre à jour le firmware</string>
@@ -1539,10 +1539,10 @@
     <string name="firmware_integrity_checksum">Choisir le fichier SHA-256</string>
     <string name="firmware_integrity_success">Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez le connecteur et vérifiez son fonctionnement.</string>
     <string name="firmware_integrity_failed">Mise à jour interrompue ou refusée. Ne redémarrez pas avant d’avoir vérifié la situation.</string>
-    <string name="firmware_first_install_title">Premier flash ESP32-S3</string>
+    <string name="firmware_first_install_title">CamaroDiag Communicator — première installation</string>
     <string name="firmware_first_install_intro">Carte vierge, isolée du véhicule, en mode ROM. Sélectionnez le dossier extrait depuis GitHub. Une connexion Google propriétaire récente est nécessaire.</string>
     <string name="firmware_first_install_directory">Choisir le dossier du firmware</string>
-    <string name="firmware_first_install_start">Installer le premier firmware</string>
+    <string name="firmware_first_install_start">Installer CamaroDiag Communicator</string>
     <string name="firmware_integrity_github_ascii">GitHub — firmware ASCII</string>
     <string name="firmware_integrity_github_binary">GitHub — firmware binaire</string>
     <string name="firmware_integrity_github_checking">Recherche du firmware officiel…</string>
