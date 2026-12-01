@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libsqlite3-dev
+          sudo apt-get install -y libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
           make -C connectors/host/linux-native clean all test
       - name: Build and run native USB parser tests
         run: |
@@ -138,7 +138,7 @@ jobs:
             -v "$RUNNER_TEMP/cd-linux-debug:/artifacts" "$TARGET_IMAGE" sh -ec '
               apt-get update
               apt-get install -y --no-install-recommends \
-                build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev qt6-base-dev \
+                build-essential pkg-config libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev qt6-base-dev \
                 dpkg-dev binutils ca-certificates
               test "$(dpkg --print-architecture)" = "$TARGET_ARCH"
               mkdir -p /tmp/work
