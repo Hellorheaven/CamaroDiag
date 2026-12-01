@@ -1,2 +1,3 @@
 V48 targeted Android UI and CAN regression checkpoint: atomic RX/system history, session-bound CAN state, single CamaroDiag Communicator updates panel, owner-only advanced ROM probe and localized names. Source revision before marker: c0c5043e628cf42cb2b4dd553e96ad99b5781fbf. Tests are software-only; no physical ELM327 or ESP32-S3 validation claimed.
 AAPT2 retry: corrected three values-fr CAN monitor apostrophes at 84ec00f2a3bf5f2712e2a3ee6cf5f217aed98d77; recheck compilation and targeted Android regression tests.
+Final targeted Android UI checkpoint includes non-overlapping owner ROM probe while update running (d7172e519c5cca3360306e0bc33d90564b18a46b).
