@@ -467,9 +467,15 @@ fun CamaroDiagApp(
                             letterSpacing = 1.6.sp
                         )
                         Text(
-                            text = observedStandardVin?.takeUnless(VehicleVinMatcher::isCamaroCandidate)?.let {
-                                stringResource(R.string.obd_connected_other_vehicle, it)
-                            } ?: "${localizedGenerationName(vehicle.generation)} • ${vehicle.modelYear} • ${vehicle.engine.rpo} • ${vehicle.market.code}",
+                            text = when {
+                                observedStandardVin != null && !VehicleVinMatcher.isCamaroCandidate(observedStandardVin!!) ->
+                                    stringResource(R.string.obd_connected_other_vehicle, observedStandardVin!!)
+                                observedStandardVin == null && adapter.tier != AdapterTier.DISCONNECTED &&
+                                    !adapter.deviceName.contains("Demo", ignoreCase = true) &&
+                                    !adapter.deviceName.contains("Simulated", ignoreCase = true) ->
+                                    stringResource(R.string.obd_connected_identity_unverified)
+                                else -> "${localizedGenerationName(vehicle.generation)} • ${vehicle.modelYear} • ${vehicle.engine.rpo} • ${vehicle.market.code}"
+                            },
                             fontSize = 12.sp,
                             color = TextMuted
                         )
