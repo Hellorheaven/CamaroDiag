@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install native C++ and Qt dependencies
-        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
       - name: Compile changed CLI and desktop translation units
         run: make -C connectors/host/linux-native -j2 build/main.o build/j1979_desktop_ui.o CXXFLAGS="-O0 -g0"
       - name: Validate strict ROM CLI arguments and USB routing

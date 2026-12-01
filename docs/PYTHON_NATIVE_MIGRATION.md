@@ -247,3 +247,34 @@ SHA code `c0ece3575a372c0ab12d83f499b78b1ed47fc033`. Journal EJR/1 progressif, c
 - Tests natifs écrits : fragmentation de la preuve et du flux, preuve incorrecte sans envoi du client, CRC incorrect, portée différente, octet résiduel, rapport historique live, échec de transport avec terminal valide, trame absente et sélection multiframe, padding non canonique, VIN différent, original vide et protection des sorties. Les suites existantes et leur Makefile ont été complétés. Aucune compilation ou exécution des nouveaux tests dans cette session.
 - Audit des 92 fichiers Python et des 19 workflows : aucun consommateur Python du codec ou du CLI CU/2 autre que son propre test. Retrait atomique de `j1979_freeze_native.py`, `j1979_freeze_native_cli.py`, `test_j1979_freeze_native.py` et du point d'entrée de distribution correspondant. Les trois anciens CLI Freeze Frame Python sont désormais retirés ; le moteur générique CAN Mode 02 et ses tests restent à migrer.
 - Inventaire réel au SHA `1e00eeff14f6099d526437444a771f0089dfa5bd` : 31 modules et 23 tests Python J1979 (54 fichiers), 8 points d'entrée spécifiques, 89 fichiers Python dans tout le dépôt. Trois fichiers retirés dans ce lot. Les références documentaires et scripts hors périmètre audité restent à recenser au gate. PR #117 conservée ouverte en brouillon. Prochaine priorité : retrait du moteur générique Mode 02 après vérification de ses consommateurs, puis acquisition Live et maintenance.
+
+
+## Migration globale Python — lots de bibliothèques communes (01/12/2026)
+
+La priorité propriétaire est désormais la migration de tout le Python de
+CamaroDiag conjointement à la finalisation SAE J1979. Inventaire au démarrage
+de ce lot : 89 fichiers Python, dont 54 propres à J1979 et 35 communs ou
+relatifs aux autres protocoles. Les nouveaux moteurs natifs sont conservés
+dans le bridge Linux existant ; pas de wrapper exécutant Python.
+
+| Référence Python | Implémentation C++20 | Situation |
+|---|---|---|
+| framing.py, protocol.py, binary_discovery.py | connector_discovery | Portage et tests écrits ; CLI à raccorder |
+| memory.py | offline_memory | Portage et tests écrits ; CLI à raccorder |
+| connector_checkpoint.py | connector_checkpoint | Portage et tests écrits ; CLI à raccorder |
+| backup.py | offline_backup, native_evidence_io | Portage et tests écrits ; CLI et usages recovery à raccorder |
+| programming_journal.py | programming_journal | Portage SQLite, schéma historique et tests écrits ; intégration à réaliser |
+| secure_transport.py | connector_tls_reference | Transport TLS de référence isolé et tests écrits ; pas de changement de sécurité firmware |
+| doip_archive.py | doip_archive_scope, doip_archive | Lecture profil, ZIP classique, comparaison en blocs et tests écrits ; CLI à raccorder |
+
+Notes de parité : la publication de sauvegardes natives préserve les fichiers
+déjà créés en cas d'échec au lieu de supprimer un chemin potentiellement
+remplacé ; le rapprochement du comportement de publication en cas d'erreur
+disque reste à valider. Le journal conserve les deux tables SQLite originales,
+mais rejette les schémas modifiés et chaînes de transitions incohérentes.
+Les sessions TLS natives consomment explicitement le descripteur transmis,
+même en cas d'admission refusée. Le ZIP DoIP n'accepte que les trois entrées
+attendues, la compression stockée ou deflate et les descripteurs classiques.
+Les nouveaux tests J1979 couvrent aussi les limites de projection des trims
+et du cycle courant. Aucun test matériel, aucune exécution du gate, aucune
+suppression des références Python du lot avant intégration.

@@ -8,7 +8,7 @@ depuis l'outillage hôte expérimental vers un exécutable Linux C++20 (CLI, tra
 Prérequis : compilateur C++20 (g++), make, en-têtes et bibliothèque OpenSSL libcrypto.
 
 ~~~sh
-sudo apt install build-essential libssl-dev
+sudo apt install build-essential libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev
 make
 ./camarodiag-native --help
 ~~~
@@ -112,7 +112,7 @@ Sur Debian, Ubuntu ou Raspberry Pi OS, installer la chaîne C++20 et `dpkg-dev`,
 puis construire nativement sur l'architecture ciblée :
 
 ```sh
-sudo apt install build-essential libssl-dev dpkg-dev
+sudo apt install build-essential libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev dpkg-dev
 make
 make deb
 # Fichier local : out/camarodiag-native-j1979_0.1.0_<arch>.deb
@@ -1033,3 +1033,16 @@ camarodiag-native record-native-freeze --port /dev/ttyACM0 --key-file key.bin --
 
 Le parcours `record-native-freeze` réutilise le même enregistreur CU/2 que `--j1979-freeze-native` et reconstruit le schéma historique après relecture indépendante, comparaison SHA-256 des octets reçus et persistés et vérification de la portée. La variante préexistante conserve son schéma natif. Aucun accès standard tiers n'est soumis à cette preuve de campagne spécifique. Le CLI Python USB, son codec CF/1 et les tests correspondants sont retirés ; le gate logiciel complet reste à effectuer. Aucun test matériel revendiqué.
 
+
+
+### Bibliothèques communes en cours de portage (hors CLI)
+
+Les moteurs natifs Linux comprennent désormais la découverte USB ASCII/CD/1,
+le planificateur EEPROM/NOR hors ligne, l'inspection CDJ/1, les manifestes de
+sauvegarde, le journal SQLite compatible avec le schéma historique, le modèle
+TLS 1.3 de référence pour simulation isolée et le vérificateur ZIP DoIP.
+Leurs suites natives sont enregistrées dans le Makefile. Les dépendances
+SQLite et zlib sont résolues par `dpkg-shlibdeps` lors de la construction
+du paquet ; aucune dépendance Python supplémentaire n'est introduite.
+Ces bibliothèques ne sont pas encore toutes raccordées au CLI et les anciens
+modules Python restent disponibles pour rapprochement des contrats.
