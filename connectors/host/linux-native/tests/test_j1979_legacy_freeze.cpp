@@ -258,7 +258,20 @@ void late_historical_measurement(){
         assert(row.at("evidence").null());
         const auto& raw=doc.at("transport_exchanges").array().back();
         assert(raw.at("raw_response").string()==t.back().raw);
-        assert(raw.at("detail").string()=="LATE_RESPONSE");
+        assert(raw.at("detail").string()=="LATE_CORRELATED_RESPONSE");
+        // A normalized late response is distinct from an old transcript
+        // without decoded frames. Removing its payload must be detected.
+        using V=cd::json::Value;
+        auto altered=doc.object();
+        auto rows=altered.at("transport_exchanges").array();
+        auto last=rows.back().object();
+        last["selected_records_hex"]=V{V::Array{}};
+        rows.back()=V{last};altered["transport_exchanges"]=V{rows};
+        rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(V{altered},std::string(VIN));});
+        last=raw.object();
+        last["detail"]=V{std::string("LATE_RESPONSE")};
+        rows.back()=V{last};altered["transport_exchanges"]=V{rows};
+        rejects([&]{(void)cd::legacy::history::inspect_historical_freeze(V{altered},std::string(VIN));});
         // Late traffic with multiple selected or foreign frames is not
         // representable as a verified logical response in this format.
         auto mixed=t;
