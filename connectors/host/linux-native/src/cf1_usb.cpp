@@ -151,48 +151,25 @@ static uint32_t little32(const uint8_t *p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
         ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
-int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
-                    const uint8_t key[32], const char *capture_path,
-                    cf1_usb_capture_result *out, char *err, size_t cap) {
-    if (!out) return failed(err, cap, "Missing native CU/2 capture state");
-    memset(out, 0, sizeof(*out));
-    const auto host_started=monotonic_ms();
-    cancelled = 0;
-    if (!tty_name(port_path) || !cf1_valid_plan(plan) || !key || !capture_path)
-        return failed(err, cap, "Explicit Linux CDC device and qualified CU/2 scope required");
-    uint8_t nonce[32] = {0}, hello[CF1_CU2_HELLO_SIZE] = {0};
-    uint8_t challenge[CF1_CU2_CHALLENGE_SIZE] = {0};
-    uint8_t proof[CF1_CU2_PROOF_SIZE] = {0};
-    uint8_t profile[CF1_PLAN_SIZE] = {0};
-    int serial = -1, file = -1, result = -1;
-    struct termios old{};
-    bool has_old = false;
+namespace cd::cu2 {
+int record_stream(int serial,int file,const cf1_plan& plan_value,const uint8_t key[32],
+    cf1_usb_capture_result& state,char* err,size_t cap){
+    auto* out=&state;
+    const auto* plan=&plan_value;
+    if(serial<0||file<0||!cf1_valid_plan(plan)||!key)
+        return failed(err,cap,"Invalid admitted CU/2 stream");
+    uint8_t nonce[32]{},hello[CF1_CU2_HELLO_SIZE]{},challenge[CF1_CU2_CHALLENGE_SIZE]{};
+    uint8_t proof[CF1_CU2_PROOF_SIZE]{},profile[CF1_PLAN_SIZE]{};
+    int result=-1;
     std::unique_ptr<uint8_t[]> raw;
-    const char *why = "Native CU/2 session interrupted";
+    const char* why="Native CU/2 session interrupted";
     {
-    if (!cf1_cu2_random_nonce(nonce) ||
-        !cf1_cu2_hello(plan, nonce, hello, err, cap) ||
-        !cf1_encode_profile(plan, profile, err, cap)) {
-        why = "Unable to initialize CU/2 proof and physical scope";
-        goto cleanup;
+    if(!cf1_cu2_random_nonce(nonce)||!cf1_cu2_hello(plan,nonce,hello,err,cap)||
+        !cf1_encode_profile(plan,profile,err,cap)){
+        why="Unable to initialize CU/2 proof and physical scope";goto cleanup;
     }
-    // Reserve the original before opening/configuring any serial device.
-    // The historical Python CLI also refused an occupied destination
-    // before acquiring a physical connection.
-    file = open(capture_path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
-    if (file < 0) {
-        why = "Capture path unavailable: cannot overwrite existing evidence";
-        goto cleanup;
-    }
-    out->capture_file_created = true;
     raw.reset(new (std::nothrow) uint8_t[CF1_MAX_BYTES]);
-    if (!raw) { why = "Insufficient bounded CF/1 capture memory"; goto cleanup; }
-    serial = open(port_path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
-    if (serial < 0 || ioctl(serial,TIOCEXCL)<0 || !configure_serial(serial, &old)) {
-        why = "Cannot claim/configure selected USB CDC serial port";
-        goto cleanup;
-    }
-    has_old = true;
+    if(!raw){why="Insufficient bounded CF/1 capture memory";goto cleanup;}
     const uint64_t auth_started = monotonic_ms();
     if (!auth_started) { why = "CU/2 monotonic clock unavailable"; goto cleanup; }
     const uint64_t auth_deadline = auth_started + 5000;
@@ -292,37 +269,57 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
                                  "CF/1 record limit exceeded without terminal";
     }
 cleanup:
-    if (file >= 0) {
-        if (result != 0) fsync(file); /* Preserve partial evidence if possible. */
-        if(close(file)!=0&&result==0){result=-1;why="CF/1 evidence close failed";}
+    if(result!=0)(void)fsync(file);
+    const unsigned char empty=0;
+    const auto* bytes=raw?raw.get():&empty;
+    if(!cd::evidenceio::sha256({bytes,out->raw_bytes_received},out->capture_sha256)&&result==0){
+        result=-1;why="CU/2 capture digest unavailable";
     }
-    if (serial >= 0) {
-        const bool restored=!has_old||tcsetattr(serial,TCSANOW,&old)==0;
+    if(raw)OPENSSL_cleanse(raw.get(),out->raw_bytes_received);
+    OPENSSL_cleanse(nonce,sizeof(nonce));
+    OPENSSL_cleanse(hello,sizeof(hello));
+    OPENSSL_cleanse(challenge,sizeof(challenge));
+    OPENSSL_cleanse(proof,sizeof(proof));
+    OPENSSL_cleanse(profile,sizeof(profile));
+    out->operator_cancelled=cancelled!=0;
+    if(out->operator_cancelled&&result==0){result=-1;why="Operator cancelled CU/2 capture";}
+    return result==0?0:failed(err,cap,why);
+}
+}
+
+int cf1_usb_capture(const char *port_path,const cf1_plan *plan,
+    const uint8_t key[32],const char *capture_path,cf1_usb_capture_result *out,char *err,size_t cap){
+    if(!out)return failed(err,cap,"Missing native CU/2 capture state");
+    *out={};
+    const auto started=monotonic_ms();
+    cancelled=0;
+    if(!tty_name(port_path)||!cf1_valid_plan(plan)||!key||!capture_path)
+        return failed(err,cap,"Explicit Linux CDC device and qualified CU/2 scope required");
+    // Reserve the original before opening/configuring any serial device.
+    const int file=open(capture_path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(file<0)return failed(err,cap,"Capture path unavailable: cannot overwrite existing evidence");
+    out->capture_file_created=true;
+    const int serial=open(port_path,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+    termios previous{};
+    const bool configured=serial>=0&&ioctl(serial,TIOCEXCL)==0&&configure_serial(serial,&previous);
+    int result=-1;
+    if(configured)result=cd::cu2::record_stream(serial,file,*plan,key,*out,err,cap);
+    else{
+        const unsigned char empty=0;
+        (void)cd::evidenceio::sha256({&empty,0},out->capture_sha256);
+        (void)failed(err,cap,"Cannot claim/configure selected USB CDC serial port");
+    }
+    if(close(file)!=0&&result==0)result=failed(err,cap,"CF/1 evidence close failed");
+    if(serial>=0){
+        const bool restored=!configured||tcsetattr(serial,TCSANOW,&previous)==0;
         const bool closed=close(serial)==0;
-        if((!restored||!closed)&&result==0){result=-1;why="CU/2 local serial retirement failed";}
+        if((!restored||!closed)&&result==0)result=failed(err,cap,"CU/2 local serial retirement failed");
     }
     out->operator_cancelled=cancelled!=0;
-    const auto host_finished=monotonic_ms();
-    if(host_started&&host_finished>=host_started)out->host_elapsed_ms=host_finished-host_started;
-    if(out->operator_cancelled&&result==0){result=-1;why="Operator cancelled CU/2 capture";}
-    if(out->capture_file_created){
-        const unsigned char empty=0;
-        const auto* bytes=raw?raw.get():&empty;
-        if(!cd::evidenceio::sha256({bytes,out->raw_bytes_received},out->capture_sha256)&&result==0){
-            result=-1;why="CU/2 capture digest unavailable";
-        }
-    }
-    if (raw) { OPENSSL_cleanse(raw.get(), out->raw_bytes_received); }
-    OPENSSL_cleanse(nonce, sizeof(nonce));
-    OPENSSL_cleanse(hello, sizeof(hello));
-    OPENSSL_cleanse(challenge, sizeof(challenge));
-    OPENSSL_cleanse(proof, sizeof(proof));
-    OPENSSL_cleanse(profile, sizeof(profile));
-    if (result != 0) {
-        failed(err, cap, why);
-        return -1;
-    }
-    return 0;
+    const auto finished=monotonic_ms();
+    if(started&&finished>=started)out->host_elapsed_ms=finished-started;
+    if(out->operator_cancelled&&result==0)result=failed(err,cap,"Operator cancelled CU/2 capture");
+    return result;
 }
 
 /* Native C++20 CU/3 CL/1 capture, transport only. The same bound, locally
