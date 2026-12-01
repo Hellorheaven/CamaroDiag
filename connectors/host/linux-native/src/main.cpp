@@ -5595,6 +5595,17 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>=2&&!strcmp(argv[1],"maintenance-journal")&&
+        (argc==2||!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
+        puts("Native CM/1 maintenance journal (historical CLI compatibility)\n"
+             "  maintenance-journal inspect|inspect-prefix --journal FILE --vin VIN --output NEW.json\n"
+             "  maintenance-journal verify|verify-prefix --journal FILE --report REPORT --vin VIN --output NEW.json\n"
+             "  maintenance-journal capture|archive --operation clear|evap --port PORT --key-file FILE\n"
+             "    --vin VIN --tx HEX --rx HEX [--extended] [--budget-ms 60000] --journal NEW.cm --output NEW.json [--fr]\n"
+             "Capture/archive require an interactive terminal and explicit approval; no automatic retry.\n"
+             "Offline return codes: 0 consistent, 7 recovery required, 2 rejected.");
+        return 0;
+    }
     if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&!strcmp(argv[2],"capture"))return capture_cu45(argc,argv,cd::cu45::Mode::maintenance);
     if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&!strcmp(argv[2],"archive"))return capture_cu45(argc,argv,cd::cu45::Mode::archive);
     if(argc>=3&&!strcmp(argv[1],"maintenance-journal")&&
