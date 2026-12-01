@@ -567,6 +567,7 @@ static void cancel_handler(int signum) {
     cf1_usb_request_cancel();
 }
 static int capture_native(int argc, char **argv) {
+    const bool historical=std::string_view(argv[1])=="record-native-freeze";
     capture_options o{};
     if (!parse_capture_options(argc, argv, &o))
         return error("Explicit physical scope, key, port, VIN, frame and --confirm-physical-channel required");
@@ -606,8 +607,38 @@ static int capture_native(int argc, char **argv) {
     OPENSSL_cleanse(key, sizeof(key));
     input capture{}, again{};
     cf1_evidence evidence{};
-    bool valid = transport == 0 &&
-                 load_regular(o.capture, CF1_MAX_BYTES, &capture);
+    const bool bound=usb.capture_file_created&&usb.capture_sha256[0]&&
+        cd::evidenceio::read_snapshot(o.capture,CF1_MAX_BYTES,capture,true)&&
+        capture.length==usb.raw_bytes_received&&strcmp(capture.digest,usb.capture_sha256)==0&&
+        cd::evidenceio::read_snapshot(o.capture,CF1_MAX_BYTES,again,true)&&same_input(&capture,&again);
+    if(historical){
+        try{
+            cd::cfhistory::LiveMetadata host{transport==0&&bound,usb.authenticated,usb.client_proof_sent,
+                usb.operator_cancelled,usb.host_elapsed_ms,
+                bound?std::string(capture.digest):std::string{},
+                usb.capture_file_created?std::filesystem::path(o.capture).filename().string():std::string{},
+                transport!=0?std::string(failure[0]?failure:"CU/2 transport interrupted"):
+                    !bound?std::string("Persisted CF/1 differs from bytes actually recorded"):std::string{}};
+            const std::span<const uint8_t> bytes=bound?
+                std::span<const uint8_t>(capture.bytes.get(),capture.length):std::span<const uint8_t>{};
+            const auto report=cd::cfhistory::live_report(bytes,o.plan,host);
+            const auto payload=cd::json::serialize(report,64u*1024u*1024u-1)+"\n";
+            if(bound&&(!cd::evidenceio::read_snapshot(o.capture,CF1_MAX_BYTES,again,true)||!same_input(&capture,&again)))
+                return error("CU/2 original changed before historical publication");
+            reserved->persist(payload);
+            using V=cd::json::Value;
+            const auto summary=cd::json::serialize(V{V::Object{
+                {"capture_integrity_verified",report.at("capture_integrity_verified")},
+                {"observations_received",report.at("observations_received")},{"error",report.at("error")}
+            }})+"\n";
+            if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)
+                return error("CU/2 report persisted but summary stdout failed");
+            const auto& terminal=report.at("summary");
+            return report.at("capture_integrity_verified").boolean()&&!terminal.null()&&
+                terminal.at("all_frames_stable").boolean()?0:2;
+        }catch(const std::exception& e){return error(e.what());}
+    }
+    bool valid=transport==0&&bound;
     if (valid) {
         valid = cf1_inspect_complete(capture.bytes.get(), capture.length,
                                     o.plan.vin, &evidence,
@@ -3801,6 +3832,7 @@ static void usage(FILE *stream) {
         "    Offline host metadata is explicitly supplied, not independently attested by the binary. Sealed LJ/1 is accepted for legacy.\n"
         "    For CF/1 or freeze LJ/1 with all observations but no terminal, use --unsealed-prefix --transport-problem TRANSPORT_ERROR|CANCELLED. Execution remains false.\n"
         "  camarodiag-native --j1979-freeze-can --interface can0 --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --capture capture.cf --output report.json --confirm-physical-channel\n"
+        "  camarodiag-native record-native-freeze --port /dev/ttyACM0 --key-file key.bin --capture capture.cf --output historical.json --tx 7E0 --rx 7E8 --vin VIN --frame 00 --confirm-physical-channel\n"
         "  camarodiag-native --j1979-freeze-native --port /dev/ttyACM0 --key-file key.bin --capture capture.cf --output rapport.json --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --budget-ms 60000 --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-freeze-native-prefix CAPTURE.cf VIN PREFIX.json\n"
         "  camarodiag-native --inspect-j1979-freeze-native CAPTURE.cf VIN REPORT.json\n"
@@ -5270,7 +5302,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-freeze-report"))return historical_freeze_capture_cli(argc,argv,true,false);
     if(argc>=2&&!strcmp(argv[1],"export-legacy-freeze-report"))return historical_freeze_capture_cli(argc,argv,false,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-freeze-report"))return historical_freeze_capture_cli(argc,argv,true,true);
-    if (argc >= 3 && !strcmp(argv[1], "--j1979-freeze-native"))
+    if (argc >= 3 && (!strcmp(argv[1], "--j1979-freeze-native")||!strcmp(argv[1],"record-native-freeze")))
         return capture_native(argc, argv);
     if (argc == 5 && !strcmp(argv[1], "--inspect-j1979-live-native-prefix"))
         return cl1_inspect_cli(argv[2],argv[3],argv[4],true);
