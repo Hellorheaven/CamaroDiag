@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -28,11 +29,15 @@ struct DigestSnapshot {
     timespec modified{},changed{};
     char digest[65]{};
 };
+using Current=std::function<bool()>;
+// Optional cooperative cancellation; no partial snapshot is published.
 bool digest_snapshot(const char*,std::uint64_t maximum,DigestSnapshot&) noexcept;
+bool digest_snapshot(const char*,std::uint64_t maximum,DigestSnapshot&,const Current&) noexcept;
 bool same_digest_snapshot(const DigestSnapshot&,const DigestSnapshot&) noexcept;
 
 // Empty snapshots are allowed only for explicitly selected failed-acquisition evidence.
 bool read_snapshot(const char* path,std::size_t maximum,Snapshot&,bool allow_empty=false) noexcept;
+bool read_snapshot(const char* path,std::size_t maximum,Snapshot&,bool allow_empty,const Current&) noexcept;
 bool same_snapshot(const Snapshot&,const Snapshot&) noexcept;
 bool separate(const Snapshot&,const Snapshot&) noexcept;
 // Reserve a new private file before opening a diagnostic transport.
