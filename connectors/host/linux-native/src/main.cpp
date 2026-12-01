@@ -3694,7 +3694,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native export-legacy-freeze-report --capture SESSION.lfr --protocol 2 --source 10 --vin VIN --port /dev/ttyUSB0 --baud 38400 --version VERSION --started-at UTC --finished-at UTC --output REPORT.json\n"
         "    verify-freeze-report and verify-legacy-freeze-report use the same options plus --report REPORT.json; --output is a separate proof.\n"
         "    Offline host metadata is explicitly supplied, not independently attested by the binary. Sealed LJ/1 is accepted for legacy.\n"
-        "    For CF/1 with all observations but no terminal, use --unsealed-prefix --transport-problem TRANSPORT_ERROR|CANCELLED. Execution remains false.\n"
+        "    For CF/1 or freeze LJ/1 with all observations but no terminal, use --unsealed-prefix --transport-problem TRANSPORT_ERROR|CANCELLED. Execution remains false.\n"
         "  camarodiag-native --j1979-freeze-can --interface can0 --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --capture capture.cf --output report.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-freeze-native --port /dev/ttyACM0 --key-file key.bin --capture capture.cf --output rapport.json --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --budget-ms 60000 --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-freeze-native-prefix CAPTURE.cf VIN PREFIX.json\n"
@@ -4603,7 +4603,7 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
         if(key=="--unsealed-prefix"){
-            if(legacy||unsealed)return error("Invalid or duplicate unsealed CF/1 option");
+            if(unsealed)return error("Duplicate unsealed freeze option");
             unsealed=true;continue;
         }
         if(i>=argc||!*argv[i]||std::string_view(argv[i]).starts_with("--"))return error("Missing freeze export option");
@@ -4631,7 +4631,7 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
             (!hex_uint32(tx,&t)||!j1979_can_physical_pair(t,r))))
         return error("Freeze export requires original capture, independent scope and explicit host session metadata");
     if(unsealed&&(!problem||(strcmp(problem,"TRANSPORT_ERROR")&&strcmp(problem,"CANCELLED"))))
-        return error("Unsealed CF/1 export requires explicit host transport problem");
+        return error("Unsealed freeze export requires explicit host transport problem");
     const cd::network::history::FreezeHostMetadata host{label,version,started,finished,problem?problem:""};
     try{
         constexpr std::size_t limit=64u*1024u*1024u;
@@ -4641,10 +4641,15 @@ static int historical_freeze_capture_cli(int argc,char** argv,bool verify,bool l
         cd::legacy::Data extracted;
         if(legacy&&bytes.size()>=4&&bytes[0]=='L'&&bytes[1]=='J'){
             const auto journal=cd::legacy::inspect_journal(bytes,static_cast<cd::legacy::Protocol>(t),r,vin);
-            if(journal.kind!=cd::legacy::JournalKind::freeze||!journal.terminal||journal.torn_bytes)
-                return error("Sealed original freeze LJ/1 required");
+            if(journal.kind!=cd::legacy::JournalKind::freeze||journal.torn_bytes)
+                return error("Intact original freeze LJ/1 required");
+            if(unsealed){
+                if(journal.terminal||!journal.observations||!journal.prefix_progress||
+                    !journal.prefix_progress->recipe_ended||journal.prefix_progress->next_command)
+                    return error("Unsealed legacy journal lacks a complete observed freeze recipe");
+            }else if(!journal.terminal)return error("Sealed original freeze LJ/1 required");
             extracted=journal.capture;bytes=extracted;
-        }
+        }else if(legacy&&unsealed)return error("Unsealed legacy freeze export requires original LJ/1 journal");
         const auto report=legacy?cd::legacy::history::historical_legacy_freeze(bytes,
             static_cast<cd::legacy::Protocol>(t),r,vin,b,host):
             (unsealed?cd::network::history::historical_socket_freeze_prefix(bytes,{t,r},vin,host):
