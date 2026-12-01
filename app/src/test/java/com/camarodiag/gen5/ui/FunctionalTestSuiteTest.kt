@@ -115,6 +115,27 @@ class FunctionalTestSuiteTest {
         assertEquals(largeReport.rawLog, bounded.obdScan?.rawLog)
     }
 
+    @Test fun canCampaignExplainsEmptyInventoryAndReadOnlyExclusions() {
+        val state = FunctionalTestState(protocol = FunctionalProtocol.J1979,
+            checks = FunctionalTestPlanner.j1979Checks())
+        val report = com.camarodiag.gen5.data.obd.ObdScanReport(
+            supportedPids = emptySet(), liveData = emptyList(), confirmedDtcs = emptyList(),
+            pendingDtcs = emptyList(), permanentDtcs = emptyList(), vin = null,
+            calibrationIds = emptyList(), calibrationVerificationNumbers = emptyList(),
+            ecuNames = emptyList(), readiness = null, freezeFrame = emptyMap(),
+            monitorTestRaw = "DISCOVERED_MIDS=0", adapterInfo = emptyMap(),
+            respondingEcuAddresses = listOf("7E8"), rawLog = emptyList(), negotiatedElmProtocol = 6)
+        val result = FunctionalTestPlanner.j1979Results(state, report)
+        fun check(key: String) = result.checks.single { it.key == "protocol:$key" }
+        assertEquals(FunctionalTestOutcome.PASSED, check("monitor-inventory").outcome)
+        for ((key, detail) in listOf("vin" to "No complete", "freeze" to "No nonzero",
+            "monitor" to "Verified empty", "05" to "does not apply", "04" to "Separate operator",
+            "08" to "Separate operator")) {
+            assertEquals(FunctionalTestOutcome.NOT_TESTED, check(key).outcome)
+            assertTrue(check(key).detailEn.contains(detail))
+        }
+    }
+
     @Test fun emptyMonitorInventoryIsNotAMonitorResult() {
         val evidence = FunctionalTestPlanner::monitorEvidence
         assertEquals(true to false, evidence("DISCOVERED_MIDS=0"))
