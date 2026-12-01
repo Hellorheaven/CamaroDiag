@@ -3993,11 +3993,7 @@ OfflineValue offline_plan_command(int argc,char** argv){
         {"after_sha256",OfflineValue{plan.after_sha256}},{"write_authorized",OfflineValue{false}},
         {"physical_read_verified",OfflineValue{false}},{"operations",OfflineValue{std::move(operations)}}}};
 }
-OfflineValue offline_recovery_command(int argc,char** argv){
-    const auto opts=offline_options(argc,argv,{"--platform","--journal","--family","--controller","--firmware",
-        "--vin","--osid","--original-bin","--expected-snapshot","--output"});
-    const auto journal=std::filesystem::path(offline_required(opts,"--journal"));
-    const auto output=offline_required(opts,"--output");
+cd::recovery::Options offline_recovery_options(const OfflineOptions& opts){
     cd::recovery::Options options;
     options.platform=offline_required(opts,"--platform");
     options.expected_vin=offline_optional(opts,"--vin");
@@ -4016,17 +4012,49 @@ OfflineValue offline_recovery_command(int argc,char** argv){
         for(const auto key:{"--family","--controller","--firmware"})
             offline_require(!offline_optional(opts,key),"Windows target identity comes from E39 metadata");
     }
-    const std::array<std::filesystem::path,1> journals{journal};
-    std::vector<std::filesystem::path> extra;
+    return options;
+}
+OfflineValue offline_recovery_command(int argc,char** argv){
+    const std::string_view command=argv[1];
+    const bool history=command=="verify-recovery-history"||command=="verify-recovery-history-report";
+    const bool replay=command=="verify-recovery-history-report";
+    if(command=="verify-recovery-report"){
+        const auto opts=offline_options(argc,argv,{"--report","--journal","--original-bin","--vin","--output"});
+        const auto report=std::filesystem::path(offline_required(opts,"--report"));
+        const auto journal=std::filesystem::path(offline_required(opts,"--journal"));
+        const auto output=offline_required(opts,"--output");
+        std::optional<std::filesystem::path> bin;
+        if(auto p=offline_optional(opts,"--original-bin"))bin=*p;
+        const std::array<std::filesystem::path,1> journals{journal};
+        std::vector<std::filesystem::path> extra{report};
+        if(bin)extra.push_back(*bin);
+        cd::recovery::validate_output(output,journals,extra);
+        const auto result=cd::recovery::verify_recovery_report(report,journal,bin,offline_optional(opts,"--vin"));
+        cd::recovery::validate_output(output,journals,extra);offline_publish_json(output,result);
+        return result;
+    }
+    const auto opts=history?(replay?
+        offline_options(argc,argv,{"--platform","--family","--controller","--firmware","--vin","--osid","--output","--report"},{"--journal"}):
+        offline_options(argc,argv,{"--platform","--family","--controller","--firmware","--vin","--osid","--output"},{"--journal"})):
+        offline_options(argc,argv,{"--platform","--journal","--family","--controller","--firmware",
+            "--vin","--osid","--original-bin","--expected-snapshot","--output"});
+    const auto output=offline_required(opts,"--output");
+    auto options=offline_recovery_options(opts);
+    const auto found=opts.find("--journal");
+    offline_require(found!=opts.end(),"Missing recovery journal");
+    std::vector<std::filesystem::path> journals,extra;
+    for(const auto& path:found->second)journals.emplace_back(path);
     if(options.original_bin)extra.push_back(*options.original_bin);
+    if(replay)extra.emplace_back(offline_required(opts,"--report"));
     cd::recovery::validate_output(output,journals,extra);
-    const auto result=cd::recovery::inspect_bundle(journal,std::move(options));
-    cd::recovery::validate_output(output,journals,extra);
-    offline_publish_json(output,result);
+    const auto result=history?(replay?cd::recovery::verify_history_report(extra.back(),journals,options):
+        cd::recovery::inspect_history(journals,options)):cd::recovery::inspect_bundle(journals.front(),options);
+    cd::recovery::validate_output(output,journals,extra);offline_publish_json(output,result);
     return result;
 }
 bool offline_command(std::string_view command){
-    return command=="verify-recovery"||command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
+    return command=="verify-recovery"||command=="verify-recovery-report"||command=="verify-recovery-history"||
+        command=="verify-recovery-history-report"||command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
         command=="inspect-checkpoint"||command=="inspect-checkpoint-history"||command=="verify-checkpoint-report";
 }
 void offline_usage(FILE* stream){
@@ -4040,6 +4068,9 @@ void offline_usage(FILE* stream){
         "  camarodiag-native verify-checkpoint-report --input CDJ --report JSON --output JSON\n"
         "  camarodiag-native verify-recovery --platform android --journal TSV --family FAMILY --controller ECU --firmware ID --vin VIN [--expected-snapshot SHA256] --output JSON\n"
         "  camarodiag-native verify-recovery --platform windows --journal JSONL [--vin VIN] [--osid N] [--original-bin BIN] [--expected-snapshot SHA256] --output JSON\n"
+        "  camarodiag-native verify-recovery-history --platform android|windows --journal OLD --journal NEW [target options] --output JSON\n"
+        "  camarodiag-native verify-recovery-history-report --platform android|windows --journal OLD --journal NEW [target options] --report JSON --output JSON\n"
+        "  camarodiag-native verify-recovery-report --report JSON --journal FILE [--original-bin BIN] [--vin VIN] --output JSON\n"
         "    Offline local files only; image limit 64 MiB; no ECU write or physical verification.\n");
 }
 int offline_cli(int argc,char** argv){
@@ -4053,7 +4084,7 @@ int offline_cli(int argc,char** argv){
             const auto opts=offline_options(argc,argv,{"--prefix"});
             result=offline_backup_result(command,cd::offline_backup::verify_bundle(offline_required(opts,"--prefix")));
         }else if(command=="plan")result=offline_plan_command(argc,argv);
-        else if(command=="verify-recovery"){
+        else if(command=="verify-recovery"||command=="verify-recovery-report"||command=="verify-recovery-history"||command=="verify-recovery-history-report"){
             result=offline_recovery_command(argc,argv);
             if(!result.at("verified").boolean())status=2;
         }else if(command=="verify-doip"){
