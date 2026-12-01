@@ -866,7 +866,7 @@ fun CamaroDiagApp(
                             viewModel = viewModel
                         )
                     }
-                    if (ownerTestsAllowed) item {
+                    item {
                         var showRomInspection by remember { mutableStateOf(false) }
                         Column {
                             TextButton(onClick = { showRomInspection = !showRomInspection }) {
@@ -883,13 +883,15 @@ fun CamaroDiagApp(
                                     onInspectDevice = { viewModel.discoverCamaroDiagConnector(it) }
                                 )
                             }
-                            if (showRomInspection) FirmwareRomInspectionCard(
-                                available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
-                                    !calibrationWorkspace.isJ2534BridgeConnected,
-                                accountUid = accountUid,
-                                connectionGeneration = connectionGeneration,
-                                onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
-                            )
+                            if (ownerTestsAllowed) {
+                                if (showRomInspection) FirmwareRomInspectionCard(
+                                    available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                        !calibrationWorkspace.isJ2534BridgeConnected,
+                                    accountUid = accountUid,
+                                    connectionGeneration = connectionGeneration,
+                                    onInspect = { device, control, data -> viewModel.inspectConnectorRom(device, control, data) }
+                                )
+                            }
                         }
                     }
                     if (ownerTestsAllowed) item { DebugDownloadsScreen() }
