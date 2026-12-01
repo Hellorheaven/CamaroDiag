@@ -1095,4 +1095,39 @@ if command -v script >/dev/null 2>&1; then
 else
     echo "Freeze TTY reservation test skipped: script(1) unavailable" >&2
 fi
+# CU/2 capture must reserve the original and the report before opening
+# the selected serial device. This fixture never talks to a real device.
+if command -v script >/dev/null 2>&1 && test ! -e /dev/ttyACM999 && test ! -L /dev/ttyACM999; then
+    (
+        sandbox=$(mktemp -d)
+        trap 'rm -rf "$sandbox"' EXIT HUP INT TERM
+        case "$binary" in
+            /*) native="$binary" ;;
+            *) native="$(pwd)/$binary" ;;
+        esac
+        cd "$sandbox"
+        umask 077
+        dd if=/dev/zero of=fixture-key.bin bs=32 count=1 2>/dev/null
+        export native
+        command='"$native" --j1979-freeze-native --port /dev/ttyACM999 --key-file fixture-key.bin --capture raw.cf --output report.json --tx 7E0 --rx 7E8 --vin 2G1FA1E30D7654321 --frame 00 --confirm-physical-channel'
+        printf 'existing report\n' > report.json
+        cp report.json original
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        cmp original report.json
+        test ! -e raw.cf
+        rm report.json
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        test -f raw.cf
+        test ! -s raw.cf
+        grep -q '"capture_integrity_verified":false' report.json
+        grep -q '"execution_completed":false' report.json
+        grep -q '"device_credential_authenticated":false' report.json
+        cp report.json original
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        cmp original report.json
+        test ! -s raw.cf
+    )
+else
+    echo "CU/2 reservation regression skipped: absent device or script(1) prerequisite not met" >&2
+fi
 echo "Historical freeze acquisition option and sealed capture export checks passed"
