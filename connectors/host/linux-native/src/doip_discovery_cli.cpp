@@ -209,8 +209,8 @@ Options parse(std::span<const std::string_view> args){
         namespace fs=std::filesystem;
         const auto trace=fs::weakly_canonical(fs::absolute(o.trace_file));
         const auto profile_path=o.profile.string(),backup_path=o.backup_output.string();
-        for(const auto* input:{&o.stream.ca_file,&o.stream.client_cert,&o.stream.client_key,&profile_path,&backup_path})
-            require(input->empty()||trace!=fs::weakly_canonical(fs::absolute(*input)),"Trace aliases TLS credential");
+        for(const auto* input:std::array<const std::string*,5>{&o.stream.ca_file,&o.stream.client_cert,&o.stream.client_key,&profile_path,&backup_path})
+            require(input->empty()||trace!=fs::weakly_canonical(fs::absolute(*input)),"Trace aliases profile, backup or TLS credential");
     }
     return o;
 }
