@@ -30,6 +30,13 @@ class CanConsolePrimaryActionsTest {
         assertTrue(source.contains("selectedObservedCanId != null,"))
     }
 
+    @Test fun liveCaptureOpensAndFollowsTheActualAdapterJournal() {
+        assertTrue(source.contains("captureListState.scrollToItem(2)"))
+        assertTrue(source.contains("consoleScrollState.scrollTo(consoleScrollState.maxValue)"))
+        assertTrue(source.contains("state.isCapturing && state.rawText.isNotBlank()"))
+        assertTrue(source.contains("state.rawText.takeLast(1200)"))
+    }
+
     @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
         assertTrue(source.contains("can_capture_frame_summary"))
         assertTrue(source.contains("captureListState.scrollToItem(3)"))
