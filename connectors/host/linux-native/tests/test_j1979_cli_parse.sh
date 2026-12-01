@@ -1249,6 +1249,127 @@ echo "Historical freeze acquisition option and sealed capture export checks pass
 )
 echo "Native offline backup, memory planning and checkpoint CLI checks passed"
 
+# Recovery CLI admission and failure publication, entirely offline.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    case "$binary" in
+        /*) native="$binary" ;;
+        *) native="$(pwd)/$binary" ;;
+    esac
+    cd "$workspace"
+    reject_recovery() {
+        status=0
+        "$native" "$@" > failure.stdout 2> failure.stderr || status=$?
+        test "$status" -eq 2
+    }
+    printf 'invalid journal\n' > journal.tsv
+    reject_recovery verify-recovery --platform android --journal journal.tsv --family E39 \
+        --controller ECM --firmware OS-A --vin 1G1FA1RXXR0123456 --output negative.json
+    test -s negative.json
+    grep -q '"verified":false' negative.json
+    grep -q '"restore_authorized":false' negative.json
+    cmp negative.json failure.stdout
+    cp negative.json previous.json
+    reject_recovery verify-recovery --platform android --journal journal.tsv --family E39 \
+        --controller ECM --firmware OS-A --vin 1G1FA1RXXR0123456 --output negative.json
+    cmp negative.json previous.json
+    reject_recovery verify-recovery --platform android --journal missing.tsv --family E39 \
+        --controller ECM --firmware OS-A --vin 1G1FA1RXXR0123456 --output ./missing.tsv
+    test ! -e missing.tsv
+    mkdir journal.tsv.blocks
+    reject_recovery verify-recovery --platform windows --journal journal.tsv --output journal.tsv.blocks/report.json
+    test ! -e journal.tsv.blocks/report.json
+    ln -s journal.tsv.blocks alias
+    reject_recovery verify-recovery --platform windows --journal journal.tsv --output alias/report.json
+    test ! -e journal.tsv.blocks/report.json
+    reject_recovery verify-recovery-history --platform windows --journal journal.tsv --output history.json
+    test ! -e history.json
+    reject_recovery verify-recovery-history --platform windows --journal journal.tsv --journal ./journal.tsv --output history.json
+    test ! -e history.json
+    reject_recovery verify-recovery-report --report negative.json --journal journal.tsv --output proof.json
+    test ! -e proof.json
+    reject_recovery verify-recovery-history-report --platform windows --journal journal.tsv --journal missing.tsv --report negative.json --output proof.json
+    test ! -e proof.json
+    reject_recovery verify-recovery --platform windows --journal journal.tsv --family E39 --output invalid.json
+    test ! -e invalid.json
+    "$native" verify-recovery-history-report --help | grep -q 'verify-recovery-history-report'
+    grep -q '^invalid journal
+
+
+# CU/1 compatibility and transport-retirement contract. No physical device.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    case "$binary" in
+        /*) native="$binary" ;;
+        *) native="$(pwd)/$binary" ;;
+    esac
+    cd "$workspace"
+    umask 077
+    dd if=/dev/zero of=credential bs=32 count=1 2>/dev/null
+    base_args='--port /dev/ttyACM999 --key-file credential --tx 0x7E0 --rx 0x7E8 --capture raw.cj --output report.json'
+    for invalid in missing-label missing-vin-format functional-address; do
+        status=0
+        case "$invalid" in
+            missing-label) "$native" record-j1979-capture $base_args --vehicle Camaro --ecu ECM </dev/null > transcript 2>&1 || status=$? ;;
+            missing-vin-format) "$native" record-j1979-capture $base_args --vehicle Camaro --ecu ECM --connector USB --vin INVALID </dev/null > transcript 2>&1 || status=$? ;;
+            functional-address) "$native" record-j1979-capture --port /dev/ttyACM999 --key-file credential --tx 0x7DF --rx 0x7E8 --capture raw.cj --output report.json --vehicle Camaro --ecu ECM --connector USB </dev/null > transcript 2>&1 || status=$? ;;
+        esac
+        test "$status" -eq 2
+        grep -q 'requires explicit physical profile' transcript
+        test ! -e raw.cj
+        test ! -e report.json
+    done
+    status=0
+    "$native" record-j1979-capture $base_args --vehicle Camaro --ecu ECM --connector USB </dev/null > transcript 2>&1 || status=$?
+    test "$status" -eq 2
+    grep -q 'Local interactive confirmation required' transcript
+    test ! -e raw.cj
+    test ! -e report.json
+    if command -v script >/dev/null 2>&1 && test ! -e /dev/ttyACM999 && test ! -L /dev/ttyACM999; then
+        export native
+        command='"$native" record-j1979-capture --port /dev/ttyACM999 --key-file credential --tx 2016 --rx 0x7E8 --capture raw.cj --output report.json --vehicle Camaro --ecu ECM --connector USB --vin " 2g1fa1e30d7654321 "'
+        printf 'existing report\n' > report.json
+        cp report.json original
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        cmp original report.json
+        test ! -e raw.cj
+        rm report.json
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        test -f raw.cj
+        test ! -s raw.cj
+        grep -q '"schema":"camarodiag-functional-j1979-embedded-evidence-v1"' report.json
+        grep -q '"source":"LIVE_USB_CU1"' report.json
+        grep -q '"declared_vin":"2G1FA1E30D7654321"' report.json
+        grep -q '"vin_match":"UNVERIFIED"' report.json
+        grep -q '"capture_integrity_verified":false' report.json
+        grep -q '"device_credential_authenticated":false' report.json
+        grep -q '"client_proof_sent":false' report.json
+        grep -q '"raw_capture_name":"raw.cj"' report.json
+        grep -q '"raw_capture_digest_available":true' report.json
+        grep -q '"transport_capture_digest_matches":true' report.json
+        grep -q '"capture_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"' report.json
+        status=0
+        "$native" verify-j1979-capture --capture raw.cj --report report.json --output proof.json </dev/null > transcript 2>&1 || status=$?
+        test "$status" -eq 2
+        test -s proof.json
+        grep -q '"verified":false' proof.json
+        grep -q '"report_consistent":true' proof.json
+        cp report.json original
+        if printf 'yes\n' | script -q -e -c "$command" /dev/null > transcript 2>&1; then exit 1; fi
+        cmp original report.json
+        test ! -s raw.cj
+    else
+        echo "CU/1 absent-device TTY regression skipped: prerequisite missing" >&2
+    fi
+)
+echo "Native CU/1 historical live CLI and failed evidence checks passed"
+ journal.tsv
+)
+echo "Native recovery CLI admission and negative report checks passed"
+
+
 
 # CU/1 compatibility and transport-retirement contract. No physical device.
 (
