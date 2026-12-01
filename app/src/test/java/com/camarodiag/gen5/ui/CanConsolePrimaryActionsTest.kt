@@ -134,6 +134,10 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("state.consoleContextGeneration == snapshot.consoleContextGeneration"))
         assertTrue(model.contains("beforePublish = { check(current()) }"))
         assertTrue(model.contains("put(\"recentRawRx\", snapshot.rawText)"))
+        assertTrue(model.contains("put(\"canIdBits\", if (snapshot.monitorCan29Bit) 29 else 11)"))
+        assertTrue(model.contains("put(\"selectedCanProfile\", DiagnosticRouteSelector.rawCanProfile("))
+        assertTrue(model.contains("put(\"decodedPhysicalRxFrames\", snapshot.receivedFrameCount)"))
+        assertTrue(model.contains("put(\"captureArchiveRequired\", snapshot.captureArchiveRequired)"))
     }
 
     @Test fun disabledCanStartShowsActionableReasonBeforeAnyTransportCommand() {
