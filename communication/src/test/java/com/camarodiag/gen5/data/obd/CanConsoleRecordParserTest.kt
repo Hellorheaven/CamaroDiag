@@ -364,11 +364,11 @@ class CanConsoleRecordParserTest {
         for (requested in 6..9) {
             assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$requested"))
             assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "A$requested"))
-            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "ATDPN\\rA$requested\\r>"))
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "ATDPN\rA$requested\r>"))
             for (wrong in 6..9) if (wrong != requested)
                 assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$wrong"))
         }
-        for (invalid in listOf("OK", "?", "", "NO DATA", "6\\r7", "ATDPN\\rOK")) {
+        for (invalid in listOf("OK", "?", "", "NO DATA", "6\r7", "ATDPN\rOK")) {
             assertFalse(invalid, CanMonitorProtocolPolicy.verifiedElmProtocol(6, invalid))
         }
         assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(61, "6"))
