@@ -1743,7 +1743,8 @@ static int legacy_freeze_cli(int argc,char** argv){
         }
         ~Signals(){if(term)sigaction(SIGTERM,&oldterm,nullptr);if(intr)sigaction(SIGINT,&oldint,nullptr);}
     } signals;
-    bool journal_created=false,acquisition_entered=false;
+    bool journal_created=false,acquisition_entered=false,recipe_returned=false,journal_finalized=false;
+    bool local_link_closed=false;
     try{
         if(!signals.term)return error("Cancellation handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
@@ -1756,9 +1757,12 @@ static int legacy_freeze_cli(int argc,char** argv){
             elm.configure();
             acquisition_entered=true;
             result=cd::legacy::acquire_freeze(elm,o.source,o.plan,cd::legacy::monotonic_ms,current,[&](const auto& row){journal.append(row);});
+            recipe_returned=true;
+            local_link_closed=link->finish();
         }
         host.finished_at_utc=network_utc_label();
         journal.finish();
+        journal_finalized=true;
         const auto raw=cd::legacy::encode_freeze_capture({o.protocol,o.source,o.plan,result.trace});
         if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy journal differs from capture");
         const auto raw_view=std::string_view(reinterpret_cast<const char*>(raw.data()),raw.size());
@@ -1774,6 +1778,7 @@ static int legacy_freeze_cli(int argc,char** argv){
         output->persist(report);capture->check_preserved(raw_view);
         if(historical->requested()){
             if(legacy_cancelled)host.transport_problem="CANCELLED";
+            else if(!local_link_closed)host.transport_problem="TRANSPORT_ERROR";
             const auto application=cd::legacy::history::historical_legacy_freeze(raw,o.protocol,o.source,o.plan.vin,o.baud,host);
             const auto json=cd::json::serialize(application,64u*1024u*1024u-1)+"\n";
             if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy freeze journal changed");
@@ -1783,7 +1788,7 @@ static int legacy_freeze_cli(int argc,char** argv){
             if(!journal_matches(journal_path,o.protocol,o.source,o.plan.vin,raw))return error("Legacy freeze journal changed");
             if(!publish_summary(application))return error("Freeze report persisted but summary stdout failed");
         }
-        return replay.completed&&replay.all_frames_stable&&!legacy_cancelled?0:2;
+        return replay.completed&&replay.all_frames_stable&&local_link_closed&&!legacy_cancelled?0:2;
     }catch(const std::exception& e){
         if(historical->requested()&&journal_created&&!acquisition_entered){
             try{
@@ -1793,6 +1798,32 @@ static int legacy_freeze_cli(int argc,char** argv){
                     o.plan,o.protocol,o.source,o.baud,host,legacy_cancelled!=0);
                 historical->persist(cd::json::serialize(application,64u*1024u*1024u-1)+"\n");
                 if(!publish_summary(application))return error("Freeze startup summary stdout failed");
+            }catch(const std::exception& failed){return error(failed.what());}
+        }else if(historical->requested()&&recipe_returned&&!journal_finalized){
+            // The journal object has closed its descriptor during unwinding.
+            // Retain a historical failure only if a fresh independent replay
+            // of the intact journal consumes every recorded observation.
+            // Do not publish a synthesized sealed LFR or a native success.
+            try{
+                input original{},again{};
+                if(!load_regular(journal_path.c_str(),cd::legacy::journal_max_bytes,&original))
+                    return error("Original legacy freeze journal unavailable after finalization failure");
+                const auto inspected=cd::legacy::inspect_journal(
+                    {original.bytes.get(),original.length},o.protocol,o.source,o.plan.vin);
+                if(inspected.kind!=cd::legacy::JournalKind::freeze||inspected.torn_bytes||
+                    !inspected.observations||(!inspected.terminal&&(!inspected.prefix_progress||
+                        !inspected.prefix_progress->recipe_ended||inspected.prefix_progress->next_command)))
+                    return error("Incomplete legacy journal retained; historical result unavailable");
+                host.finished_at_utc=network_utc_label();
+                host.transport_problem=legacy_cancelled?"CANCELLED":"TRANSPORT_ERROR";
+                const auto application=cd::legacy::history::historical_legacy_freeze(
+                    inspected.capture,o.protocol,o.source,o.plan.vin,o.baud,host);
+                if(!load_regular(journal_path.c_str(),cd::legacy::journal_max_bytes,&again)||!same_input(&original,&again))
+                    return error("Legacy freeze journal changed during failure replay");
+                historical->persist(cd::json::serialize(application,64u*1024u*1024u-1)+"\n");
+                if(!load_regular(journal_path.c_str(),cd::legacy::journal_max_bytes,&again)||!same_input(&original,&again))
+                    return error("Legacy freeze journal changed after historical failure report");
+                if(!publish_summary(application))return error("Freeze failure summary stdout failed");
             }catch(const std::exception& failed){return error(failed.what());}
         }
         return error(e.what());
