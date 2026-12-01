@@ -1546,4 +1546,5 @@
     <string name="firmware_integrity_github_selected">%1$s · commit %2$s</string>
     <string name="firmware_first_install_success">Flash memory verified. Restart the connector and check its operation.</string>
     <string name="can_capture_live_raw">Live raw adapter data</string>
+    <string name="can_sniffer_busy">Another diagnostic operation is active; stop it before starting CAN capture.</string>
 </resources>
