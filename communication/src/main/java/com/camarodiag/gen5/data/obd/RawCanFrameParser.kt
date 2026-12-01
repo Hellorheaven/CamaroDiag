@@ -40,10 +40,27 @@ object RawCanFrameParser {
                 if (frame != null && frame.data.size == dlc) return frame
             }
         }
+        // Some ELM/STN adapters split a 29-bit CAN identifier into four
+        // separate hexadecimal byte tokens. Recognize that documented
+        // representation explicitly, and still require an exact DLC.
+        if (tokens.size >= 5 && tokens.take(4).all {
+                it.length == 2 && it.all { ch -> ch.digitToIntOrNull(16) != null }
+            }) {
+            val header = tokens.take(4).joinToString("")
+            val dlcToken = tokens[4]
+            if (dlcToken.length !in 1..2 || dlcToken.any { it.digitToIntOrNull(16) == null })
+                return null
+            val dlc = dlcToken.toInt(16)
+            if (dlc !in 0..8 || tokens.size != 5 + dlc) return null
+            if (dlc == 0) return parse("$header 00")?.copy(data = byteArrayOf())
+            val frame = parse(header + " " + tokens.drop(5).joinToString(" ")) ?: return null
+            return frame.takeIf { it.isExtended && it.data.size == dlc }
+        }
         // Some real ELM clones acknowledge ATS1 but return compact ATH1 CAN
-        // records without whitespace. Recover only the *entire* ID/DLC/payload,
-        // never guess a length or accept partial/trailing bytes as a CAN frame.
-        val compact = tokens.joinToString("").uppercase(java.util.Locale.ROOT)
+        // records without whitespace. Recover only a *single complete token*;
+        // joining malformed spaced lines could fabricate plausible CAN RX.
+        if (tokens.size != 1) return null
+        val compact = tokens.single().uppercase(java.util.Locale.ROOT)
         if (compact.any { it !in "0123456789ABCDEF" }) return null
         for (idWidth in listOf(8, 3)) {
             if (compact.length <= idWidth) continue
