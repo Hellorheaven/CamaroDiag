@@ -34,7 +34,7 @@
     <string name="guide_tests_title">Lancer les tests fonctionnels en sécurité</string>
     <string name="guide_tests_body">Lorsque votre compte y a accès, Tests fonctionnels propose des vérifications en lecture seule et des opérations individuelles. Toute écriture, commande d’actionneur ou suppression de défaut exige une confirmation séparée.</string>
     <string name="guide_updates_title">Vérifier les mises à jour</string>
-    <string name="guide_updates_body">Ouvrez Mises à jour pour l’application et le firmware du connecteur ESP32-S3. Le flash du connecteur utilise uniquement USB-C ; un prototype téléchargeable ne signifie pas que son installation est disponible. Le firmware ECU est une fonction distincte.</string>
+    <string name="guide_updates_body">Ouvrez Mises à jour pour l’application, le firmware du CamaroDiag Communicator et les téléchargements Debug autorisés. Installation et mise à jour du Communicator exclusivement par USB-C ; le firmware ECU est une fonction distincte.</string>
     <string name="guide_show_adapters">Quelle interface utiliser ?</string>
     <string name="guide_hide_adapters">Masquer les conseils sur les interfaces</string>
     <string name="guide_adapter_basic_title">Interfaces OBD classiques</string>
@@ -55,7 +55,7 @@
     <string name="firmware_update_title">Identification du CamaroDiag Communicator</string>
     <string name="firmware_update_intro">Sélectionnez un CamaroDiag Communicator détecté pour consulter son identité en lecture seule. Aucune modification du calculateur du véhicule.</string>
     <string name="firmware_update_refresh">Rechercher les boîtiers USB</string>
-    <string name="firmware_update_not_found">Aucun boîtier USB CamaroDiag Connectors détecté. Connectez-le puis actualisez la liste.</string>
+    <string name="firmware_update_not_found">Aucun CamaroDiag Communicator USB détecté. Connectez le boîtier puis actualisez la liste.</string>
     <string name="firmware_update_inspect">Lire la version du boîtier</string>
     <string name="firmware_update_detected_version">Firmware indiqué par le boîtier : %1$s</string>
     <string name="firmware_update_unavailable">La mise à jour du firmware n’est pas encore prise en charge : le prototype ne sait répondre qu’à la découverte. Il faut un transport de mise à jour authentifié, une image signée vérifiée, une reprise sur erreur et un contrôle après flash avant d’activer cette action.</string>
@@ -1445,9 +1445,9 @@
     <string name="guide_open_screen">Ouvrir %1$s</string>
     <string name="guide_mileage_title">Comparer les sources kilométriques</string>
     <string name="guide_mileage_body">Utilisez Odomètre pour comparer les sources physiques prises en charge. Une valeur absente ne signifie pas zéro et une estimation ne constitue pas une preuve.</string>
-    <string name="guide_about_title">Version et téléchargements</string>
-    <string name="guide_about_body">À propos affiche la version installée et les mises à jour de l’application. Les téléchargements Debug passent par GitHub et sont réservés aux comptes propriétaires vérifiés.</string>
-    <string name="firmware_rom_title">Contrôle technique USB (lecture seule)</string>
+    <string name="guide_about_title">Version installée et informations sur l’application</string>
+    <string name="guide_about_body">À propos affiche la version installée. Toutes les mises à jour et les téléchargements Debug autorisés sont dans Mises à jour.</string>
+    <string name="firmware_rom_title">Identification USB avancée (lecture seule)</string>
     <string name="firmware_rom_intro">Branchez uniquement une carte ESP32-S3 isolée, placez-la manuellement en mode de téléchargement ROM puis sélectionnez le périphérique USB natif. Cette inspection ne flashe ni n’authentifie la carte.</string>
     <string name="firmware_rom_refresh">Actualiser les périphériques USB natifs</string>
     <string name="firmware_rom_none">Aucun périphérique USB natif ESP32 compatible détecté.</string>
@@ -1518,7 +1518,7 @@
     <string name="debug_install_verifying_bytes">Vérification de l’archive : %1$d Kio lus</string>
     <string name="debug_install_extracting_bytes">Extraction de l’APK : %1$d Kio écrits</string>
     <string name="debug_install_cancel">Annuler la préparation</string>
-    <string name="firmware_update_usb_title">CamaroDiag Communicator — mise à jour USB-C</string>
+    <string name="firmware_update_usb_title">CamaroDiag Communicator</string>
     <string name="firmware_update_usb_intro">Utilisez uniquement un connecteur isolé et déjà provisionné. Obtenez un paquet signé pour le défi USB courant ; le transfert et l’activation exigent deux confirmations distinctes. La recette physique reste à réaliser.</string>
     <string name="firmware_update_usb_no_trust">La confiance éditeur indépendante et les identifiants de carte ne sont pas provisionnés. Écriture indisponible.</string>
     <string name="firmware_update_usb_start">Mettre à jour le firmware</string>
@@ -1539,7 +1539,7 @@
     <string name="firmware_integrity_checksum">Choisir le fichier SHA-256</string>
     <string name="firmware_integrity_success">Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez le connecteur et vérifiez son fonctionnement.</string>
     <string name="firmware_integrity_failed">Mise à jour interrompue ou refusée. Ne redémarrez pas avant d’avoir vérifié la situation.</string>
-    <string name="firmware_first_install_title">CamaroDiag Communicator — première installation</string>
+    <string name="firmware_first_install_title">Première installation</string>
     <string name="firmware_first_install_intro">Carte vierge, isolée du véhicule, en mode ROM. Sélectionnez le dossier extrait depuis GitHub. Une connexion Google propriétaire récente est nécessaire.</string>
     <string name="firmware_first_install_directory">Choisir le dossier du firmware</string>
     <string name="firmware_first_install_start">Installer CamaroDiag Communicator</string>
@@ -1548,4 +1548,5 @@
     <string name="firmware_integrity_github_checking">Recherche du firmware officiel…</string>
     <string name="firmware_integrity_github_selected">%1$s · commit %2$s</string>
     <string name="firmware_first_install_success">Mémoire flash vérifiée. Redémarrez le connecteur et vérifiez son fonctionnement.</string>
+    <string name="can_capture_live_raw">Données brutes de l’adaptateur en direct</string>
 </resources>
