@@ -851,7 +851,7 @@ fun CamaroDiagApp(
                     canTransmitAvailable = adapter.supportsCanTransmit,
                     canExportAvailable = viewModel.canExportCanCapture(),
                     knownModules = modules,
-                    onStart = { can29Bit -> viewModel.startCanMonitor(can29Bit = can29Bit) },
+                    onStart = { viewModel.startSelectedCanMonitor() },
                     onProfileChange = viewModel::setCanConsoleMonitorProfile,
                     onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
@@ -2017,7 +2017,7 @@ fun CanSnifferScreen(
     canTransmitAvailable: Boolean,
     canExportAvailable: Boolean,
     knownModules: List<EcuModule>,
-    onStart: (Boolean) -> Unit,
+    onStart: () -> Unit,
     onProfileChange: (Boolean, Int) -> Unit,
     onStop: () -> Unit,
     onSendRequest: (String) -> Unit,
@@ -2198,7 +2198,7 @@ fun CanSnifferScreen(
                             onClick = {
                                 showConsoleHistory = true
                                 selectedObservedCanId = null
-                                onStart(monitorCan29Bit)
+                                onStart()
                                 captureScope.launch { captureListState.scrollToItem(2) }
                             },
                             enabled = isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
