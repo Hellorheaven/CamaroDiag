@@ -203,6 +203,8 @@ struct StreamFixture {
     unsigned vin_reads{},protocol_reads{},dtc_reads{};
     Bytes dtc_reply{0x59,2,0xff,0x12,0x34,0x56,9};
     std::uint16_t ecu{0x1235};
+    unsigned memory_reads{};
+    bool corrupt_second{},short_memory{};
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
@@ -226,13 +228,26 @@ public:
         if(packet.header.kind==8){assert(packet.body.size()==2&&packet.body[0]==0x0e&&packet.body[1]==0);return;}
         assert(packet.header.kind==0x8001&&packet.body.size()>=6);
         const auto request=packet.body.subspan(4);
-        assert(request[0]==0x22||request[0]==0x24||request[0]==0x19);
+        assert(request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23);
         Bytes ack{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
         ack.insert(ack.end(),request.begin(),request.end());
         append(encode(2,0x8002,ack));
         if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
         if(fixture_.pending_nrc)diag(Bytes{0x7f,request[0],0x78});
         if(request[0]==0x19){++fixture_.dtc_reads;diag(fixture_.dtc_reply);return;}
+        if(request[0]==0x23){
+            assert(request.size()==7||request.size()==8);
+            assert(request[1]==(request.size()==8?0x24:0x14));
+            ++fixture_.memory_reads;
+            unsigned address=0;for(unsigned i=2;i<6;++i)address=(address<<8)|request[i];
+            unsigned count=0;for(std::size_t i=6;i<request.size();++i)count=(count<<8)|request[i];
+            assert(count>=1&&count<=256);
+            Bytes response{0x63};
+            for(unsigned i=0;i<count;++i)response.push_back(static_cast<std::uint8_t>(address+i));
+            if(fixture_.short_memory)response.pop_back();
+            if(fixture_.corrupt_second&&fixture_.memory_reads==3)response.back()^=1;
+            diag(response);return;
+        }
         const auto did=static_cast<unsigned>(request[1])*256+request[2];
         Bytes response{static_cast<std::uint8_t>(request[0]+0x40),request[1],request[2]};
         if(did==0xf190||did==0xf802){
@@ -366,6 +381,43 @@ void inventory(){
         const std::array<std::uint16_t,1> tester{base.tester};
         rejects([&]{inventory_ecus(base,tester,d,factory,false);});
         assert(calls==0);
+    }
+}
+void capture_region(){
+    cd::doip_archive::Scope scope{std::string(vin),0x1234,0x0e00,0x1235,0xf187,"2A",0x100,257,256,"CALIBRATION"};
+    {
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        unsigned calls=0;
+        const auto captured=session.capture_region(scope,[&](unsigned pass,std::size_t done,std::size_t total){
+            assert(pass==++calls&&done==257&&total==257);
+        });
+        assert(captured.first==captured.second&&captured.first.size()==257);
+        assert(captured.first[0]==0&&captured.first[255]==255&&captured.first[256]==0);
+        assert(f.memory_reads==4&&calls==2);
+        session.finish();
+    }
+    {
+        StreamFixture f;f.corrupt_second=true;Session session(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{session.capture_region(scope);});assert(f.memory_reads==4&&session.closed());
+    }
+    {
+        StreamFixture f;f.short_memory=true;Session session(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{session.capture_region(scope);});assert(f.memory_reads==1&&session.closed());
+    }
+    {
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        auto wrong=scope;wrong.ecu=0x1236;
+        rejects([&]{session.capture_region(wrong);});assert(f.memory_reads==0);
+        wrong=scope;wrong.length=8193;wrong.block_size=1;
+        rejects([&]{session.capture_region(wrong);});assert(f.memory_reads==0);
+        wrong=scope;wrong.identity_hex="AA";
+        rejects([&]{session.capture_region(wrong);});assert(f.memory_reads==0&&session.closed());
+    }
+    {
+        StreamFixture f;bool active=true;auto r=route();r.current=[&]{return active;};
+        Session session(r,std::make_unique<FakeStream>(f));
+        rejects([&]{session.capture_region(scope,[&](unsigned,std::size_t,std::size_t){active=false;});});
+        assert(f.memory_reads==2&&session.closed());
     }
 }
 void dtc_and_monitor(){
@@ -535,4 +587,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();}
