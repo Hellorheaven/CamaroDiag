@@ -83,7 +83,8 @@ void Session::drain(Deadline end){
 Session::Session(Route route,std::unique_ptr<Stream> stream):route_(std::move(route)),stream_(std::move(stream)){
     try{
         route_.validate();require(stream_!=nullptr,"Connected DoIP stream required");
-        const auto end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
+        const auto local_end=Clock::now()+std::chrono::milliseconds(route_.timeout_ms);
+        const auto end=std::min(local_end,route_.activation_deadline.value_or(local_end));
         Bytes activation;logical(activation,route_.tester);
         activation.push_back(route_.activation_type);activation.insert(activation.end(),4,0);
         if(route_.oem)activation.insert(activation.end(),route_.oem->begin(),route_.oem->end());
