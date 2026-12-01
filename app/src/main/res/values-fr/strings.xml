@@ -1448,7 +1448,7 @@
     <string name="guide_about_title">Version installée et informations sur l’application</string>
     <string name="guide_about_body">À propos affiche la version installée. Toutes les mises à jour et les téléchargements Debug autorisés sont dans Mises à jour.</string>
     <string name="firmware_rom_title">Identification USB avancée (lecture seule)</string>
-    <string name="firmware_rom_intro">Branchez uniquement une carte ESP32-S3 isolée, placez-la manuellement en mode de téléchargement ROM puis sélectionnez le périphérique USB natif. Cette inspection ne flashe ni n’authentifie la carte.</string>
+    <string name="firmware_rom_intro">Branchez uniquement un CamaroDiag Communicator isolé, placez sa puce ESP32-S3 manuellement en mode ROM, puis sélectionnez le périphérique USB natif. Cette inspection avancée ne flashe pas le matériel.</string>
     <string name="firmware_rom_refresh">Actualiser les périphériques USB natifs</string>
     <string name="firmware_rom_none">Aucun périphérique USB natif ESP32 compatible détecté.</string>
     <string name="firmware_rom_permission">Autoriser l’accès au périphérique USB sélectionné</string>
@@ -1460,7 +1460,7 @@
     <string name="firmware_rom_error">Inspection ROM échouée ou accès refusé. Vérifiez l’autorisation USB, l’isolement et le mode ROM.</string>
     <string name="firmware_rom_disconnect">Déconnectez l’interface véhicule et arrêtez les autres opérations au préalable.</string>
     <string name="firmware_rom_device">USB natif ESP32 — périphérique %1$d</string>
-    <string name="firmware_package_title">Paquets firmware ESP32-S3</string>
+    <string name="firmware_package_title">Paquets firmware CamaroDiag Communicator</string>
     <string name="firmware_package_intro">Inspecter un paquet signé de premier flash ou de mise à jour, sans écrire sur le connecteur.</string>
     <string name="firmware_package_open">Ouvrir un paquet local</string>
     <string name="firmware_package_reading">Lecture du paquet…</string>
@@ -1509,7 +1509,7 @@
     <string name="guide_adapter_j2534_body">Utilisez un pont compatible avec votre interface et son pilote. Configurez la liaison depuis les écrans de connexion ou de cartographie. Les protocoles utilisables dépendent du matériel, du pont et du calculateur.</string>
     <string name="guide_adapter_doip_title">DoIP / Ethernet</string>
     <string name="guide_adapter_doip_body">Utilisez le panneau DoIP avec le véhicule, les adresses logiques et le réseau appropriés. Les opérations de lecture et les commandes nécessitant une confirmation sont séparées. Respectez les exigences TLS du calculateur.</string>
-    <string name="guide_adapter_native_title">Connecteur ESP32-S3 CamaroDiag</string>
+    <string name="guide_adapter_native_title">CamaroDiag Communicator (USB-C)</string>
     <string name="guide_adapter_native_body">Identifiez le connecteur et sa version dans Mises à jour. Le premier flash et les mises à jour du firmware utilisent exclusivement USB-C. Les paquets de banc et leur inspection ne constituent pas une installation autorisée.</string>
     <string name="can_capture_no_matching_frames">Aucune trame ne correspond aux filtres.</string>
     <string name="cal_map_invalid_cells">Cellules invalides : %1$d. Corrigez les valeurs avant d’appliquer les modifications.</string>
