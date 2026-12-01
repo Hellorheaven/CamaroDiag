@@ -2973,9 +2973,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             (state.bitrate == bitrate && state.monitorCan29Bit == can29Bit) ||
             canMonitorJob?.isActive == true || canRequestJob?.isActive == true ||
             detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false) return
+        // An archive or RAW preview from the previous CAN bus must not be
+        // offered as evidence for the newly selected 11/29-bit network.
+        // The global console journal remains available with a profile-change event.
+        activeCanCaptureFile?.delete()
+        activeCanCaptureFile = null
         _liveCanMonitorState.value = state.copy(
             bitrate = bitrate, monitorCan29Bit = can29Bit,
             consoleContextGeneration = ++canConsoleContextGeneration,
+            rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
             observedCanIds = emptySet(), report = null, receivedFrameCount = 0L
         )
         appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
