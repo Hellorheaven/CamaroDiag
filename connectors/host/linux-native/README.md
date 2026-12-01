@@ -1145,3 +1145,45 @@ négatif, un rejeu interrompu ne publie pas de preuve positive. Une opération
 système individuelle bloquante ou la publication finale déjà engagée ne
 sont pas annulées atomiquement. Aucun nouveau contrôle d'accès au diagnostic.
 Les suites de régression sont écrites, mais le gate natif reste à réaliser.
+
+
+### DoIP natif — migration des commandes réseau et DID
+
+Les commandes suivantes reprennent une partie du client Python direct ISO
+13400, indépendamment de l'USB et des autres protocoles. Les adresses
+numériques et VIN ci-dessous sont des exemples à remplacer par la cible
+réellement sélectionnée.
+
+```sh
+camarodiag-native doip --host 192.0.2.10 discover
+camarodiag-native doip --broadcast-ip 255.255.255.255 --vin VIN discover
+camarodiag-native doip --listen --timeout 3 discover
+camarodiag-native doip --multicast-ipv6-ifindex 2 discover
+camarodiag-native doip --host 192.0.2.10 --trace-file power.jsonl power
+camarodiag-native doip --host 192.0.2.10 --vin VIN --tester 0E00 --ecu 1234 vin
+camarodiag-native doip --host 192.0.2.10 --vin VIN --tester 0E00 --ecu 1234 did --did F190
+camarodiag-native doip --host 192.0.2.10 --vin VIN --tester 0E00 --ecu 1234 obd-dids --layout F40D:1,F40C:2
+```
+
+TLS 1.2+ par défaut (port 3496), TCP en clair uniquement avec `--tcp`
+(port 13400). Pour TLS, la chaîne de confiance et le SAN IP sont vérifiés ;
+`--ca-file`, `--client-cert`, `--client-key` sont facultatifs selon
+l'installation. Les chemins de certificats sont admis avant tout trafic.
+La découverte et le contrôle de passerelle utilisent UDP 13400, incluant
+diffusion IPv4 et multicast/écoute IPv6 sur interface explicite.
+La lecture DID utilise le même VIN avant et après lecture et, pour
+OBDonUDS, F802/F810. Les réponses et refus sont corrélés aux adresses
+logiques et services, avec gestion AliveCheck et NRC 78. Les PDU peuvent
+être consignés en JSONL dans un nouveau fichier exclusif.
+Les options historiques de délai, P2, P2*, routage et trace sont admises
+sur ce périmètre ; les délais décimaux sont limités à trois chiffres
+fractionnaires. Les temps de trace sont UTC à la seconde.
+
+Ce portage ne couvre pas encore les commandes de monitoring, d'inventaire,
+de DTC en session, de séquence brute ou de sauvegarde DoIP. Les parseurs
+hors ligne de snapshot/extended/stored records sont natifs, mais non
+raccordés aux commandes DTC. Ne pas supprimer le client Python ni annoncer
+la parité avant leur portage et le gate. Les tests de boucle locale TCP/UDP
+et de transport simulé sont écrits, non exécutés ; la négociation TLS
+réelle et les transports IPv6/broadcast restent à qualifier. Aucune
+qualification physique ni authentification de l'ECU n'est déclarée.
