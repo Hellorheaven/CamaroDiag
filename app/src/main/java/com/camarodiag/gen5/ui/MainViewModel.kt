@@ -7899,7 +7899,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                                 read("05")?.firstOrNull()?.let { b ->
                                     val v = (b - 40).toDouble()
-                                    values += LivePidValue("ECT", "Coolant Temperature", "Température liquide", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("ECT", v))
+                                    values += LivePidValue("ECT",
+                                        if (b == 0 || b == 255) "Coolant Temperature (encoding limit)" else "Coolant Temperature",
+                                        if (b == 0 || b == 255) "Température liquide (limite de codage)" else "Température liquide", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("ECT", v))
                                 }
                                 read("0D")?.firstOrNull()?.let { b ->
                                     val v = b.toDouble()
@@ -7919,7 +7921,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                                 read("0F")?.firstOrNull()?.let { b ->
                                     val v = (b - 40).toDouble()
-                                    values += LivePidValue("IAT", "Intake Air Temperature", "Température air admission", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("IAT", v))
+                                    values += LivePidValue("IAT",
+                                        if (b == 0 || b == 255) "Intake Air Temperature (encoding limit)" else "Intake Air Temperature",
+                                        if (b == 0 || b == 255) "Température air admission (limite de codage)" else "Température air admission", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("IAT", v))
                                 }
                                 read("10")?.takeIf { it.size >= 2 }?.let { b ->
                                     val v = (b[0] * 256 + b[1]) / 100.0
@@ -8017,7 +8021,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                                 read("46")?.firstOrNull()?.let { b ->
                                     val v = (b - 40).toDouble()
-                                    values += LivePidValue("AMBIENT", "Ambient Air Temperature", "Température ambiante", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("AMBIENT", v))
+                                    values += LivePidValue("AMBIENT",
+                                        if (b == 0 || b == 255) "Ambient Air Temperature (encoding limit)" else "Ambient Air Temperature",
+                                        if (b == 0 || b == 255) "Température ambiante (limite de codage)" else "Température ambiante", v, "°C", v * 1.8 + 32.0, "°F", -40.0, 215.0, push("AMBIENT", v))
                                 }
                                 read("47")?.firstOrNull()?.let { b ->
                                     val v = b * 100.0 / 255.0
