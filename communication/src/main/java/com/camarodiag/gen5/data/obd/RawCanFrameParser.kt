@@ -50,7 +50,7 @@ object RawCanFrameParser {
             val idText = compact.take(idWidth)
             val canId = idText.toLongOrNull(16) ?: continue
             val extended = idWidth == 8
-            if (canId > if (extended) 0x1FFFFFFFL else 0x7FFL) continue
+            if (canId > (if (extended) 0x1FFFFFFFL else 0x7FFL)) continue
             val remainder = compact.drop(idWidth)
             val dlcWidth = if (remainder.length % 2 == 0) 2 else 1
             if (remainder.length < dlcWidth) continue
