@@ -19,6 +19,17 @@ class CanConsoleRecordParserTest {
     }
 
     @Test
+    fun compactElmAdapterFramesRemainRxAndErrorTextRemainsSystem() {
+        val records = CanConsoleRecordParser.parse(
+            "7E84410C1AF8\r\n18DAF110037F2231\r\nNO DATA"
+        )
+        assertEquals(listOf("RX", "RX", "SYSTEM"), records.map { it.direction })
+        assertEquals("CAN ID=7E8 DLC=4 DATA=41 0C 1A F8", records[0].content)
+        assertEquals("CAN ID=18DAF110 DLC=3 DATA=7F 22 31", records[1].content)
+        assertFalse(records[2].succeeded)
+    }
+
+    @Test
     fun zeroLengthCanFramesAreReceivedRatherThanSystemMessages() {
         val records = CanConsoleRecordParser.parse(
             "7E8 00\r\n18DAF110 0\r\n7E8 00 FF"
