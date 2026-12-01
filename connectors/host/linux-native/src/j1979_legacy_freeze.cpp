@@ -70,8 +70,12 @@ class Recipe{
         require(r_.plan.allows(q),"Logical request outside approved freeze scope");
         auto row=exchange(hex(q));
         const auto parsed=selected(row,q);
-        if(parsed.empty()||(single&&parsed.size()!=1)||
-            !std::all_of(parsed.begin(),parsed.end(),valid))return {};
+        if(single&&parsed.size()>1){
+            // The historical functional link rejects an ambiguous selected ECU
+            // reply. Continuing would associate later frames with an uncertain identity.
+            r_.error="AMBIGUOUS_SELECTED_RESPONSE";return {};
+        }
+        if(parsed.empty()||!std::all_of(parsed.begin(),parsed.end(),valid))return {};
         return parsed;
     }
     void identity(FreezeStep& step){
@@ -98,7 +102,12 @@ class Recipe{
         const auto x=exchange(hex(step.request));
         const auto rows=selected(x,step.request);
         if(rows.empty()){step.detail="NO_SELECTED_RESPONSE";return;}
-        if(rows.size()!=1){step.status="FAILED";step.detail="AMBIGUOUS_SELECTED_RESPONSE";return;}
+        if(rows.size()!=1){
+            // A functional request must identify exactly one selected reply.
+            // Retain the original transcript but terminate the campaign, as
+            // the historical LegacyFreezeLink did; never pick an arbitrary row.
+            r_.error="AMBIGUOUS_SELECTED_RESPONSE";return;
+        }
         step.response=rows.front();
         const auto& q=step.request;const auto& r=step.response;
         if(negative(r,q[0])){step.detail="NRC_"+hex(Bytes(r).subspan(2));return;}
