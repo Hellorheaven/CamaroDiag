@@ -1503,6 +1503,17 @@ echo "Native public USB discovery CLI admission checks passed"
     refuse_doip --host 127.0.0.1 --listen-host 127.0.0.1 discover
     refuse_doip --multicast-ipv6-ifindex 0 discover
     refuse_doip --host 127.0.0.1 did --did F190
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 0E00 vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --p2-ms 1000 --p2-star-ms 500 vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --tcp --ca-file "$workspace/missing.pem" vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --ca-file "$workspace/missing.pem" vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 obd-did --did F190
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 obd-dids --layout F190:17,F40D:1
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 dids --layout F40D:1,F40D:1
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --routing-oem-data ABCD vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --client-key "$workspace/missing.pem" vin
+    refuse_doip --host 127.0.0.1 --vin 1G1FA1RXXR0123456 --tester 0E00 --ecu 1234 --ca-file "$workspace/missing.pem" --trace-file "$workspace/missing.pem" vin
+    test ! -e "$workspace/missing.pem"
     printf 'retain original\n' > "$workspace/trace.jsonl"
     refuse_doip --host 127.0.0.1 --trace-file "$workspace/trace.jsonl" discover
     grep -qx 'retain original' "$workspace/trace.jsonl"
