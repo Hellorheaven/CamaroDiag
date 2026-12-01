@@ -18,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -169,7 +170,12 @@ internal fun FirmwareRomInspectionCard(
 /** Public connector maintenance. USB permission and explicit vehicle isolation,
  * no owner key, challenge or signing service. */
 @Composable
-internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,viewModel:MainViewModel){
+internal fun FirmwareUsbUpdateCard(
+    available:Boolean,
+    ownerTestsAllowed:Boolean,
+    viewModel:MainViewModel,
+    romInspection:(@Composable () -> Unit)?=null
+){
     val context=LocalContext.current
     val manager=remember(context){context.getSystemService(UsbManager::class.java)}?:return
     val scope=rememberCoroutineScope()
@@ -185,6 +191,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
     var lookupJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var firstInstall by remember{mutableStateOf(false)}
     var selectFirstInstall by remember{mutableStateOf(false)}
+    var showRomInspection by remember{mutableStateOf(false)}
     var job by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var revision by remember{mutableStateOf(0)}
     var done by remember{mutableStateOf(0)}
@@ -226,6 +233,7 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
             if(firstInstall)job?.cancel()
             directory=null
             selectFirstInstall=false
+            showRomInspection=false
         }
     }
     val directoryPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()){
@@ -352,6 +360,15 @@ internal fun FirmwareUsbUpdateCard(available:Boolean,ownerTestsAllowed:Boolean,v
             }
             if(success)Text(stringResource(if(firstInstallSuccess)R.string.firmware_first_install_success else R.string.firmware_integrity_success))
             if(failed)Text(stringResource(R.string.firmware_integrity_failed),color=MaterialTheme.colorScheme.error)
+            // Keep the expert ROM probe inside the sole Communicator maintenance panel.
+            // Neither this control nor the identification probe performs a flash.
+            if(ownerTestsAllowed && romInspection != null){
+                TextButton(onClick={showRomInspection=!showRomInspection},enabled=!running,
+                    modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.firmware_rom_title))
+                }
+                if(showRomInspection)romInspection()
+            }
         }
     }
 }
