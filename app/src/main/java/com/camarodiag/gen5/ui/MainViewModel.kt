@@ -3408,10 +3408,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         succeeded = false
                     ))
                 } else emptyList()
-                // Persist each physical RX batch, not just the diagnostic
-                // matcher’s recent 300-record UI window. The callback runs
-                // on IO and keeps constant memory during long ECU replies.
-                recordConsoleEvents(records + discarded)
+                // Persist the complete journal first, then publish the same
+                // physical RX immediately to the bounded on-screen history.
+                // Terminal success/error must not append these events a second time.
+                val arriving = records + discarded
+                recordConsoleEvents(arriving)
+                if (arriving.isNotEmpty()) _liveCanMonitorState.update { live ->
+                    if (canRequestJob !== requestJob ||
+                        live.consoleContextGeneration != confirmedConsoleGeneration) live
+                    else live.copy(
+                        consoleHistory = (live.consoleHistory + arriving).takeLast(300),
+                        observedCanIds = retainObservedCanIds(live.observedCanIds, records)
+                    )
+                }
             }
             fun drainResponseStream() {
                 if (!rxStreamFinished) {
@@ -3465,18 +3474,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             )
                         ))
                     }
-                    // Live RX was already written in full through the
-                    // transport callback; only a fallback acknowledgement
-                    // needs to be appended when no physical record arrived.
-                    if (rawRxStream.recordCount == 0L)
-                        recordConsoleEvents(displayedReceivedEvents)
+                    // Callback RX is already visible and journaled; append
+                    // only the fallback result when the physical stream was empty.
+                    val terminalEvents = if (rawRxStream.recordCount == 0L) displayedReceivedEvents else emptyList()
+                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents)
                     _liveCanMonitorState.value = current.copy(
                         isSendingRequest = false,
                         consoleHistory = (
                             current.consoleHistory.map { if (it.id == txEvent.id) it.copy(succeeded = true) else it } +
-                                displayedReceivedEvents
+                                terminalEvents
                         ).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, displayedReceivedEvents),
+                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents),
                         message = localizedContext.getString(when (diagnosticStatus) {
                             CanConsoleDiagnosticStatus.POSITIVE -> R.string.can_sniffer_request_complete
                             CanConsoleDiagnosticStatus.NEGATIVE -> R.string.can_console_negative_ecu_response
@@ -3498,13 +3506,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 succeeded = timed.record.succeeded
                             )
                         }
-                    if (rawRxStream.recordCount == 0L) recordConsoleEvents(receivedEvents)
-                    // A cancelled TX stays pending/unsuccessful. Old vehicle jobs
-                    // cannot reach this branch after detachCanRequest().
+                    val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
+                    if (terminalEvents.isNotEmpty()) recordConsoleEvents(terminalEvents)
+                    // A cancelled TX stays pending/unsuccessful, and already
+                    // streamed RX must not be added to the screen twice.
                     _liveCanMonitorState.value = current.copy(
                         isSendingRequest = false,
-                        consoleHistory = (current.consoleHistory + receivedEvents).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, receivedEvents)
+                        consoleHistory = (current.consoleHistory + terminalEvents).takeLast(300),
+                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents)
                     )
                 }
                 throw cancelled
@@ -3535,20 +3544,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         content = errorMessage,
                         succeeded = false
                     )
-                    // Only the error outcome is new: physical RX was
-                    // already persisted before this late transport failure.
-                    recordConsoleEvents(
-                        (if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()) +
-                            errorEvent
-                    )
+                    // Physical RX was published as it arrived; only a
+                    // missing fallback and the terminal error are new.
+                    val terminalEvents = if (rawRxStream.recordCount == 0L) receivedEvents else emptyList()
+                    recordConsoleEvents(terminalEvents + errorEvent)
                     _liveCanMonitorState.value = current.copy(
                         isSendingRequest = false,
                         consoleHistory = (
                             current.consoleHistory.map {
                                 if (it.id == txEvent.id) it.copy(succeeded = false) else it
-                            } + receivedEvents + errorEvent
+                            } + terminalEvents + errorEvent
                         ).takeLast(300),
-                        observedCanIds = retainObservedCanIds(current.observedCanIds, receivedEvents),
+                        observedCanIds = retainObservedCanIds(current.observedCanIds, terminalEvents),
                         message = errorMessage
                     )
                     // Preserve terminal evidence before detaching the failed request.
