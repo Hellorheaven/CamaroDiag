@@ -1554,4 +1554,6 @@
     <string name="modules_export_inventory">Exporter les calculateurs (JSON)</string>
     <string name="modules_export_success">Inventaire des calculateurs exporté : %1$s</string>
     <string name="modules_export_failed">Impossible d’exporter les calculateurs.</string>
+    <string name="can_export_recent_diagnostics">Exporter le journal CAN récent (JSON)</string>
+    <string name="can_export_recent_notice">Fenêtre récente en mémoire uniquement — capture CAN non intégrale.</string>
 </resources>
