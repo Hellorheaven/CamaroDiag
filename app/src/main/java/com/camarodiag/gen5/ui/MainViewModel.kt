@@ -4947,11 +4947,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 detachedMonitor?.join()
                 detachedRequest?.join()
                 if (attempt != connectionAttemptGeneration) return@launch
+                val logCanHandshake = !discoveryOnly && transport.uppercase(java.util.Locale.ROOT) in
+                    setOf("BLUETOOTH", "BLE", "USB", "WIFI")
+                if (logCanHandshake) appendCanConsoleSystemEvent("Adapter connection: $transport")
                 connect()
                     .onSuccess { capabilities ->
                         if (attempt == connectionAttemptGeneration) {
                             pendingUsbPermissionRetry = null
                             _adapter.value = capabilities
+                            if (logCanHandshake) {
+                                // Adapter acknowledgments and negotiated capability evidence
+                                // are SYSTEM records, never vehicle RX or proof of raw CAN.
+                                capabilities.rawProbeLog.forEach { line ->
+                                    appendCanConsoleSystemEvent(line.take(2048))
+                                }
+                                val monitorProfiles = availableMonitorCanProfiles().sorted()
+                                appendCanConsoleSystemEvent(
+                                    "CAN monitor profiles: ${monitorProfiles.joinToString(", ").ifBlank { "none" }}; " +
+                                        "CAN headers: ${capabilities.supportsCanHeaders}; " +
+                                        "ELM protocol: ${capabilities.reportedElmProtocol ?: "unknown"}",
+                                    succeeded = monitorProfiles.isNotEmpty()
+                                )
+                            }
                             if (!discoveryOnly) {
                                 // A new explicitly selected connection begins
                                 // a new read-only live session, even after
@@ -4967,6 +4984,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val permissionRequired = AdapterConnectionFailurePolicy.classify(error) ==
                                 AdapterConnectionFailurePolicy.Kind.USB_PERMISSION_REQUIRED
                             if (!permissionRequired) pendingUsbPermissionRetry = null
+                            if (logCanHandshake) appendCanConsoleSystemEvent(
+                                "Adapter connection: ${AdapterConnectionFailurePolicy.classify(error).name}", succeeded = false)
                             _connectionMessage.value = if (permissionRequired) {
                                 localizedContext.getString(R.string.msg_usb_permission_pending)
                             } else fallbackMessage
