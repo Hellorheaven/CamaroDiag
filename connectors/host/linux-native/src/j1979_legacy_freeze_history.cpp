@@ -122,14 +122,18 @@ Exchange parse_exchange(const Value& v,const HistoricalFreezeInspection& report,
         require(frames_json.empty()&&selected.empty()&&(out.status=="NOT_TESTED"||out.status=="TIMEOUT"||out.status=="FAILED"),
             "Unsubstantiated legacy freeze response");return out;
     }
+    // The historical link checked the deadline before decoding the raw
+    // transcript. Even malformed or partial late bytes must remain evidence
+    // of a timeout, never a checksum-verified response from the chosen ECU.
+    if(!detail.null()&&detail.string()=="LATE_RESPONSE"){
+        require((out.status=="TIMEOUT"||out.status=="NOT_TESTED")&&frames_json.empty()&&selected.empty(),
+            "Late legacy freeze payload accepted");return out;
+    }
     std::vector<Frame> parsed;
     try{parsed=freeze_frames(report.protocol,report.result.plan,q,raw.string());}
     catch(const std::invalid_argument&){
         require((out.status=="FAILED"||out.status=="NOT_TESTED")&&frames_json.empty()&&selected.empty(),
             "Malformed freeze transcript accepted");return out;
-    }
-    if(!detail.null()&&detail.string()=="LATE_RESPONSE"&&frames_json.empty()){
-        require((out.status=="TIMEOUT"||out.status=="NOT_TESTED")&&selected.empty(),"Late legacy freeze payload accepted");return out;
     }
     require(parsed.size()==frames_json.size(),"Freeze frame count differs from original transcript");
     for(std::size_t i=0;i<parsed.size();++i){
