@@ -1,14 +1,9 @@
 """Regression cases for retained Python freeze-frame acquisition."""
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from camarodiagconnectors.j1979_freeze import (
     FreezePlan, Read, allowed_request, classify, execute_plan, scan_freeze,
 )
-from camarodiagconnectors.j1979_freeze_cli import run
 
 VIN = "1G1FA1E30D1234567"
 VIN_REPLY = bytes.fromhex("490201") + VIN.encode("ascii")
@@ -219,28 +214,6 @@ class FreezeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Read([], None, 0, False).validate()
 
-
-class AcquisitionCliTests(unittest.TestCase):
-    def test_file_and_cli_exclusive_output(self):
-        class FakeLink:
-            def __init__(self, *args):
-                pass
-            def __enter__(self):
-                return self
-            def __exit__(self, *args):
-                return False
-            def run_freeze(self, plan):
-                return scan_freeze(FakeECU().exchange, plan)
-        with tempfile.TemporaryDirectory() as root:
-            output = Path(root) / "report.json"
-            args = ["--interface", "can0", "--tx", "7E0", "--rx", "7E8",
-                    "--vin", VIN, "--frame", "00", "--frame", "01",
-                    "--confirm-physical-channel", "--output", str(output)]
-            with patch("camarodiagconnectors.j1979_freeze_cli.LinuxIsoTp", FakeLink):
-                report = run(args)
-                with self.assertRaises(FileExistsError):
-                    run(args)
-            self.assertEqual(json.loads(output.read_text()), report)
 
 
 if __name__ == "__main__":

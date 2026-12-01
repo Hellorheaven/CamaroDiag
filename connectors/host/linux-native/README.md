@@ -997,6 +997,8 @@ In numeric mode, a successful raw capture with no interpreted channels is export
 
 ### Acquisition Freeze Frame au format historique
 
+Les anciens points d'entrée Python `camarodiagconnectors-j1979-freeze` et `camarodiagconnectors-j1979-legacy-freeze` sont retirés au profit des commandes C++20 suivantes. Les bibliothèques Python partagées demeurent temporairement pour le portage des autres consommateurs. Le gate final n'a pas encore été exécuté.
+
 ```sh
 camarodiag-native record-freeze --interface can0 --tx 7E0 --rx 7E8 --vin VIN --frame 00 --pid 0C --output freeze.json --confirm-physical-channel
 camarodiag-native record-legacy-freeze --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --frame 00 --pid 0C --output freeze.json --confirm-dedicated-adapter --confirm-functional-scope
@@ -1010,3 +1012,5 @@ camarodiag-native export-legacy-freeze-report --capture freeze.json.lfr.lj --pro
 ```
 
 Renseigner les métadonnées réellement conservées de la session (UTC ISO 8601, version et interface) et, si nécessaire, `--transport-problem CANCELLED` ou `TRANSPORT_ERROR`. Les commandes `verify-freeze-report` et `verify-legacy-freeze-report` acceptent les mêmes paramètres et `--report REPORT.json`, avec une nouvelle sortie de preuve SHA-256. Elles vérifient la reconstruction et les métadonnées fournies, mais ne peuvent pas attester les horodatages ni l'interface depuis le seul binaire. Les durées legacy reconstruites sont les sommes des durées des échanges retenus, non les temps morts de la session. Pas d'accès véhicule ni de vérification physique lors du rejeu.
+
+Pour un CF/1 ou un LJ/1 dont seules les données de finalisation manquent, ajouter `--unsealed-prefix --transport-problem TRANSPORT_ERROR` (ou `CANCELLED`). Ce mode exige une recette intégralement rejouable et aucune donnée tronquée ; la preuve déclare explicitement `source_terminal_verified: false` et l'exécution reste incomplète. Les originaux ne sont jamais modifiés. Le champ version d'une acquisition native identifie le moteur C++20, et les durées reconstruites ne certifient pas un chronométrage indépendant.
