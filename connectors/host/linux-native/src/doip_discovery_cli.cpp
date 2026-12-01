@@ -1,4 +1,5 @@
-#include "doip_discovery.hpp"
+#include "doip_session.hpp"
+#include <filesystem>
 #include "native_interrupt.hpp"
 #include <charconv>
 #include <chrono>
@@ -39,6 +40,11 @@ struct Options {
     Discovery discovery;
     std::string action,trace_file;
     bool trace{},french{},help{};
+    StreamOptions stream;
+    std::optional<std::uint16_t> tester,ecu,did;
+    std::optional<unsigned> p2,p2_star,routing;
+    std::optional<std::array<std::uint8_t,4>> oem;
+    std::optional<Layout> layout;
 };
 Options parse(std::span<const std::string_view> args){
     Options o;std::set<std::string_view> seen;bool mode=false,has_host=false;
@@ -46,7 +52,8 @@ Options parse(std::span<const std::string_view> args){
     auto select=[&](Mode m){require(!mode,"Choose one discovery mode");o.discovery.mode=m;mode=true;};
     for(std::size_t i=0;i<args.size();++i){
         auto token=args[i];
-        if(token=="discover"||token=="status"||token=="power"){
+        if(token=="discover"||token=="status"||token=="power"||token=="vin"||token=="did"||token=="scaling-did"||
+            token=="dids"||token=="obd-identify"||token=="obd-did"||token=="obd-dids"){
             require(o.action.empty(),"Choose one DoIP action");o.action=token;continue;
         }
         const auto eq=token.find('=');
@@ -78,10 +85,46 @@ Options parse(std::span<const std::string_view> args){
             o.discovery.interface_index=integer(value());
             require(o.discovery.interface_index>0&&o.discovery.interface_index<=0x7fffffffu,"Positive IPv6 interface index required");
         }else if(key=="--listen-host")o.discovery.listen_host=value();
-        else throw Error("Unsupported option or action in native DoIP discovery");
+        else if(key=="--tcp"){flag();o.stream.tls=false;}
+        else if(key=="--ca-file")o.stream.ca_file=value();
+        else if(key=="--client-cert")o.stream.client_cert=value();
+        else if(key=="--client-key")o.stream.client_key=value();
+        else if(key=="--tester"||key=="--ecu"||key=="--did"){
+            const auto v=value();require(v.size()==4,"Expected four hexadecimal digits");
+            const auto n=static_cast<std::uint16_t>(integer(v,16));
+            if(key=="--tester")o.tester=n;else if(key=="--ecu")o.ecu=n;else o.did=n;
+        }else if(key=="--p2-ms")o.p2=integer(value());
+        else if(key=="--p2-star-ms")o.p2_star=integer(value());
+        else if(key=="--routing-activation-type"){
+            const auto v=value();require(v.size()==2,"Expected two hexadecimal routing digits");o.routing=integer(v,16);
+        }else if(key=="--routing-oem-data"){
+            const auto v=value();require(v.size()==8,"Expected eight hexadecimal OEM digits");
+            std::array<std::uint8_t,4> data{};
+            for(std::size_t n=0;n<data.size();++n)data[n]=static_cast<std::uint8_t>(integer(v.substr(n*2,2),16));
+            o.oem=data;
+        }else if(key=="--layout")o.layout=parse_did_layout(value());
+        else throw Error("Unsupported option or action in native DoIP");
     }
     if(o.help)return o;
-    require(!o.action.empty(),"Select discover, status or power");
+    require(!o.action.empty(),"Select a native DoIP action");
+    const bool network=o.action=="discover"||o.action=="status"||o.action=="power";
+    const bool single=o.action=="did"||o.action=="scaling-did"||o.action=="obd-did";
+    const bool multi=o.action=="dids"||o.action=="obd-dids";
+    require(single==o.did.has_value()&&multi==o.layout.has_value(),"DID or layout required only for its matching action");
+    if(network){
+        require(!o.tester&&!o.ecu&&!o.p2&&!o.p2_star&&!o.routing&&!o.oem&&o.stream.tls&&
+            o.stream.ca_file.empty()&&o.stream.client_cert.empty()&&o.stream.client_key.empty(),
+            "Routing and session options require a diagnostic action");
+    }else{
+        require(o.discovery.vin&&o.tester&&o.ecu&&*o.tester!=*o.ecu,"Expected VIN and distinct tester/ECU addresses required");
+        const auto p2=o.p2.value_or(o.discovery.timeout_ms),star=o.p2_star.value_or(o.discovery.timeout_ms);
+        require(p2>=1&&p2<=star&&star<=o.discovery.timeout_ms,"Expected 1 ms <= P2 <= P2* <= timeout");
+        o.stream.validate();
+        if(o.action=="obd-did")require(*o.did>=0xf400&&*o.did<=0xf8ff,"Legislated OBDonUDS DID required");
+        if(o.action=="obd-dids")for(const auto& [did,len]:*o.layout){
+            (void)len;require(did>=0xf400&&did<=0xf8ff,"Legislated OBDonUDS DID required");
+        }
+    }
     require(!o.discovery.vin||!o.discovery.eid,"Choose VIN or EID, not both");
     require(!mode||!has_host,"Choose unicast, broadcast or passive discovery");
     require(o.action=="discover"||(!mode&&!o.discovery.eid&&o.discovery.listen_host=="0.0.0.0"),
@@ -91,6 +134,12 @@ Options parse(std::span<const std::string_view> args){
     if(!has_host&&!mode){
         require(o.discovery.vin.has_value(),"Explicit host or expected VIN required");
         o.discovery.mode=Mode::unique_vin;
+    }
+    if(!o.trace_file.empty()){
+        namespace fs=std::filesystem;
+        const auto trace=fs::weakly_canonical(fs::absolute(o.trace_file));
+        for(const auto* input:{&o.stream.ca_file,&o.stream.client_cert,&o.stream.client_key})
+            require(input->empty()||trace!=fs::weakly_canonical(fs::absolute(*input)),"Trace aliases TLS credential");
     }
     return o;
 }
@@ -137,19 +186,25 @@ void output(FILE* file,std::string_view value){
 }
 void help(bool french){
     output(stdout,french?
-        "DoIP natif — découverte UDP, statut et état alimentation (aucune commande UDS).\n"
+        "DoIP natif — découverte UDP, statut et état alimentation ; lectures DID routées.\n"
         "  camarodiag-native doip --host IP [--vin VIN] discover|status|power\n"
         "  camarodiag-native doip --broadcast-ip IP [--vin VIN|--eid HEX] discover\n"
         "  camarodiag-native doip --listen [--listen-host IP] discover\n"
         "  camarodiag-native doip --multicast-ipv6-ifindex INDEX discover\n"
         "  camarodiag-native doip --listen-ipv6-ifindex INDEX discover\n"
+        "  camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 vin|obd-identify\n"
+        "  ... did|scaling-did|obd-did --did F190 ; dids|obd-dids --layout F40D:1,F40C:2\n"
+        "  TLS par défaut ; --tcp explicite ; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDES (0,1 à 30 ; point décimal) --trace --trace-file NOUVEAU.jsonl"
-        :"Native DoIP — UDP discovery, status and power (no UDS commands).\n"
+        :"Native DoIP — UDP discovery, status and power; routed DID reads.\n"
         "  camarodiag-native doip --host IP [--vin VIN] discover|status|power\n"
         "  camarodiag-native doip --broadcast-ip IP [--vin VIN|--eid HEX] discover\n"
         "  camarodiag-native doip --listen [--listen-host IP] discover\n"
         "  camarodiag-native doip --multicast-ipv6-ifindex INDEX discover\n"
         "  camarodiag-native doip --listen-ipv6-ifindex INDEX discover\n"
+        "  camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 vin|obd-identify\n"
+        "  ... did|scaling-did|obd-did --did F190 ; dids|obd-dids --layout F40D:1,F40C:2\n"
+        "  TLS by default; explicit --tcp; --ca-file, --client-cert, --client-key\n"
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
 }
@@ -161,6 +216,8 @@ int discovery_cli(int argc,char** argv){
         if(options.help){help(options.french);return 0;}
         cd::interrupts::InterruptGuard signals;
         options.discovery.current=cd::interrupts::current;
+        const bool network=options.action=="discover"||options.action=="status"||options.action=="power";
+        const auto factory=network?StreamFactory{}:prepare_stream(options.stream);
         TraceFile file(options.trace_file);
         if(options.trace||!options.trace_file.empty()){
             options.discovery.trace=[&](std::string_view direction,std::string_view transport,std::string_view host,View raw){
@@ -176,9 +233,36 @@ int discovery_cli(int argc,char** argv){
         if(options.discovery.mode==Mode::unicast||options.discovery.mode==Mode::unique_vin){
             require(gateways.size()==1,"Expected one gateway");
             result.emplace("gateway",gateway_json(gateways.front()));
-            if(options.action!="discover"){
+            if(options.action=="status"||options.action=="power"){
                 const auto control=status(gateways.front(),options.action=="power",options.discovery);
                 result.insert(control.object().begin(),control.object().end());
+            }else if(!network){
+                auto query=options.discovery;query.mode=Mode::unicast;query.host=gateways.front().host;
+                query.eid.reset();
+                const auto checked=discover(query);
+                require(checked.size()==1&&checked.front().same_identity(gateways.front()),"Gateway identity changed");
+                Route route;route.gateway=gateways.front();route.tester=*options.tester;route.ecu=*options.ecu;
+                route.timeout_ms=query.timeout_ms;route.p2_ms=options.p2.value_or(route.timeout_ms);
+                route.p2_star_ms=options.p2_star.value_or(route.timeout_ms);
+                route.activation_type=static_cast<std::uint8_t>(options.routing.value_or(0));route.oem=options.oem;
+                route.tls=options.stream.tls;route.current=query.current;route.trace=query.trace;
+                route.validate();
+                Session session(route,factory(route,route.tls?3496:13400));
+                const auto& expected=*query.vin;
+                V report;
+                if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
+                else if(options.action=="obd-identify")report=session.identify_obd(expected);
+                else if(options.action=="obd-did")report=session.read_obd_did(expected,*options.did);
+                else if(options.layout)report=session.read_dids(expected,*options.layout,options.action=="obd-dids");
+                else{
+                    const bool scaling=options.action=="scaling-did";
+                    const auto data=session.read_verified_did(expected,*options.did,scaling);
+                    report=V{Object{{"vin",str(expected)},{"did",num(*options.did)},
+                        {scaling?"scaling_data":"data",str(hex(data))}}};
+                }
+                session.finish();
+                result.emplace("ecu",num(route.ecu));result.emplace("tester",num(route.tester));result.emplace("tls",V{route.tls});
+                result.insert(report.object().begin(),report.object().end());
             }
         }else{
             Array list;for(const auto& gateway:gateways)list.push_back(gateway_json(gateway));
@@ -187,6 +271,11 @@ int discovery_cli(int argc,char** argv){
         file.finish();
         require(cd::interrupts::current(),"CANCELLED");
         output(stdout,json::serialize(V{std::move(result)}));return 0;
+    }catch(const NegativeResponse& e){
+        try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
+            {"reason",str("uds_negative_response")},{"failure_code",num(e.code)},{"nrc",num(e.code)},
+            {"requested_service",num(e.service)},{"complete",V{false}}}}}}}));}catch(...){}
+        fprintf(stderr,"DoIP: %s\n",e.what());return 2;
     }catch(const Refusal& e){
         try{output(stderr,json::serialize(V{Object{{"diagnostic_error",V{Object{
             {"reason",str(e.layer)},{"failure_code",num(e.code)},{"complete",V{false}}}}}}}));}catch(...){}
