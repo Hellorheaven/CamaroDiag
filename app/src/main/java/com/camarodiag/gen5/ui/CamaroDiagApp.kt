@@ -844,6 +844,7 @@ fun CamaroDiagApp(
                 DiagTab.CAN_SNIFFER -> CanSnifferScreen(
                     state = liveCanMonitorState,
                     isAvailable = viewModel.canMonitorAvailable(),
+                    monitorUnavailableReason = viewModel.canMonitorUnavailableReason(),
                     availableRawCanProfiles = viewModel.availableMonitorCanProfiles(),
                     transmitRawCanProfiles = viewModel.availableRawCanProfiles(),
                     canReadObdAvailable = viewModel.canConsoleReadObd(),
@@ -2009,6 +2010,7 @@ fun LiveDataScreen(
 fun CanSnifferScreen(
     state: LiveCanMonitorState,
     isAvailable: Boolean,
+    monitorUnavailableReason: Int?,
     availableRawCanProfiles: Set<Int>,
     transmitRawCanProfiles: Set<Int>,
     canReadObdAvailable: Boolean,
@@ -2217,13 +2219,14 @@ fun CanSnifferScreen(
                         }
                     }
                     if (!isAvailable) {
-                        Text(
-                            stringResource(if (canReadObdAvailable)
-                                R.string.can_console_read_only_available
-                            else R.string.can_sniffer_unavailable),
-                            color = if (canReadObdAvailable) TextMuted else WarnRed,
-                            fontSize = 11.sp
-                        )
+                        Text(stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable),
+                            color = WarnRed, fontSize = 11.sp)
+                        if (canReadObdAvailable)
+                            Text(stringResource(R.string.can_console_read_only_available),
+                                color = TextMuted, fontSize = 11.sp)
+                    } else if (selectedMonitorProfile !in availableRawCanProfiles) {
+                        Text(stringResource(R.string.can_monitor_profile_not_admitted),
+                            color = WarnRed, fontSize = 11.sp)
                     } else if (!canReadObdAvailable) {
                         Text(stringResource(R.string.can_console_obd_unavailable),
                             color = TextMuted, fontSize = 11.sp)
