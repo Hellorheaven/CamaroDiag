@@ -5,6 +5,14 @@
 #include "offline_memory.hpp"
 #include "connector_checkpoint.hpp"
 #include "doip_archive.hpp"
+#include <stdexcept>
+#include <map>
+#include <optional>
+#include <initializer_list>
+#include "offline_backup.hpp"
+#include "offline_memory.hpp"
+#include "connector_checkpoint.hpp"
+#include "doip_archive.hpp"
 #include <map>
 #include <initializer_list>
 #include <stdexcept>
@@ -3991,6 +3999,8 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "CamaroDiag Linux native C++20 — SAE J1979\n"
         "Usage:\n"
+        "  camarodiag-native backup|verify|verify-doip|plan|inspect-checkpoint|inspect-checkpoint-history|verify-checkpoint-report --help\n"
+        "    Offline local files only; no ECU I/O or write authorization.\n"
         "  camarodiag-native --first-install-connector-firmware /dev/ttyACM0 COMPONENT_DIRECTORY --isolated\n"
         "    Owner sign-in; blank ESP32-S3 ROM mode; four binary files and SHA-256 sidecars.\n"
         "  camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated\n"
@@ -5337,7 +5347,208 @@ static int mode06_tests_cli(int argc,char** argv){
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
+
+namespace offline_cli {
+using V=cd::json::Value;
+using Object=V::Object;
+using Array=V::Array;
+static V str(std::string_view s){return V{std::string(s)};}
+static V num(std::uint64_t n){return V{cd::json::Integer{std::to_string(n)}};}
+static V flag(bool b){return V{b};}
+static void require(bool b,const char* why){if(!b)throw std::invalid_argument(why);}
+class Options {
+    std::map<std::string,std::vector<std::string>,std::less<>> values_;
+public:
+    Options(int argc,char** argv,std::initializer_list<std::string_view> singles,
+            std::initializer_list<std::string_view> multiples={}){
+        require(argc<=1024,"Too many arguments");
+        for(int i=2;i<argc;i+=2){
+            const std::string_view key=argv[i];
+            const bool multi=std::find(multiples.begin(),multiples.end(),key)!=multiples.end();
+            require(multi||std::find(singles.begin(),singles.end(),key)!=singles.end(),"Unknown offline option");
+            require(i+1<argc,"Missing offline option value");
+            const std::string_view value=argv[i+1];
+            require(!value.empty()&&!value.starts_with("--"),"Missing offline option value");
+            auto& items=values_[std::string(key)];
+            require(multi||items.empty(),"Duplicate offline option");
+            items.emplace_back(value);
+        }
+    }
+    std::optional<std::string> get(std::string_view k)const{
+        const auto i=values_.find(k);
+        if(i==values_.end())return {};
+        return i->second.front();
+    }
+    std::string need(std::string_view k)const{
+        auto value=get(k);require(value.has_value(),"Missing required offline option");return *value;
+    }
+    std::vector<std::string> many(std::string_view k)const{
+        const auto i=values_.find(k);
+        return i==values_.end()?std::vector<std::string>{}:i->second;
+    }
+};
+static std::uint64_t number(std::string_view s){
+    int base=10;
+    if(s.size()>2&&s[0]=='0'){
+        const char p=s[1];
+        if(p=='x'||p=='X')base=16;
+        else if(p=='o'||p=='O')base=8;
+        else if(p=='b'||p=='B')base=2;
+        if(base!=10)s.remove_prefix(2);
+    }
+    require(!s.empty(),"Invalid unsigned number");
+    std::uint64_t n{};
+    const auto r=std::from_chars(s.data(),s.data()+s.size(),n,base);
+    require(r.ec==std::errc{}&&r.ptr==s.data()+s.size(),"Invalid unsigned number");
+    return n;
+}
+static std::size_t size_number(std::string_view s){
+    const auto n=number(s);
+    require(n<=SIZE_MAX,"Number outside host size range");
+    return static_cast<std::size_t>(n);
+}
+static std::pair<std::string_view,std::string_view> split(std::string_view s){
+    const auto p=s.find(':');
+    require(p!=s.npos&&p>0&&p+1<s.size()&&s.find(':',p+1)==s.npos,"Expected START:END or OFFSET:HEX");
+    return {s.substr(0,p),s.substr(p+1)};
+}
+static std::vector<std::uint8_t> hex_bytes(std::string_view s){
+    std::vector<std::uint8_t> bytes;
+    const auto hex=[](char ch)->unsigned{
+        if(ch>='0'&&ch<='9')return static_cast<unsigned>(ch-'0');
+        if(ch>='a'&&ch<='f')return static_cast<unsigned>(ch-'a'+10);
+        if(ch>='A'&&ch<='F')return static_cast<unsigned>(ch-'A'+10);
+        throw std::invalid_argument("Invalid patch hex");
+    };
+    for(std::size_t i=0;i<s.size();){
+        if(std::string_view(" \t\r\n\v\f").find(s[i])!=s.npos){++i;continue;}
+        require(i+1<s.size(),"Incomplete patch byte");
+        bytes.push_back(static_cast<std::uint8_t>(hex(s[i])*16+hex(s[i+1])));
+        i+=2;
+    }
+    require(!bytes.empty(),"Empty patch");return bytes;
+}
+static constexpr std::size_t max_image=128u*1024u*1024u;
+static input read_image(const std::string& path){
+    input image;
+    require(load_regular(path.c_str(),max_image,&image),"Cannot read bounded regular image");
+    return image;
+}
+static std::span<const std::uint8_t> bytes(const input& image){return {image.bytes.get(),image.length};}
+static void stable(const std::string& path,const input& original){
+    const auto again=read_image(path);
+    require(same_input(&original,&again),"Input image changed during operation");
+}
+static void publish(const std::string& path,std::string_view content){
+    require(cd::evidenceio::create_new(path.c_str(),{
+        reinterpret_cast<const unsigned char*>(content.data()),content.size()}),"Cannot publish new offline report");
+}
+static int print(const V& result,const std::optional<std::string>& output={}){
+    auto serialized=cd::json::serialize(result);serialized+='\n';
+    if(output)publish(*output,serialized);
+    require(fwrite(serialized.data(),1,serialized.size(),stdout)==serialized.size()&&fflush(stdout)==0,
+        "Cannot write offline result");
+    const auto* schema=result.find("schema");
+    if(schema&&schema->string()=="camarodiag-offline-connector-checkpoint-v1"&&
+       result.at("inspection").at("status").string()!="SAFE_BUT_BLOCKED")return 8;
+    if(schema&&schema->string()=="camarodiag-offline-connector-checkpoint-history-v1"&&
+       (!result.at("consistent").boolean()||result.at("disposition").string()!="SAFE_BUT_BLOCKED"))return 8;
+    return 0;
+}
+static bool handles(std::string_view action){
+    return action=="backup"||action=="verify"||action=="verify-doip"||action=="plan"||
+        action=="inspect-checkpoint"||action=="inspect-checkpoint-history"||action=="verify-checkpoint-report";
+}
+static int run(int argc,char** argv){
+    try{
+        const std::string_view action=argv[1];
+        if(argc==3&&std::string_view(argv[2])=="--help"){
+            puts("Offline commands (no device I/O):\n"
+                 "  backup --target NAME --capacity N [--offset N] --input FILE [--second-read FILE] --output-prefix PREFIX\n"
+                 "  verify --prefix PREFIX\n"
+                 "  verify-doip --archive FILE --profile FILE\n"
+                 "  plan --target NAME --technology TYPE --page-size N [--erase-size N] --input FILE --patch OFFSET:HEX [--protected START:END] [--proposed-output FILE]\n"
+                 "  inspect-checkpoint --input FILE [--transaction HEX] [--manifest SHA256] --output FILE\n"
+                 "  inspect-checkpoint-history --input FILE [--input FILE ...] [--transaction HEX] [--manifest SHA256] --output FILE\n"
+                 "  verify-checkpoint-report --input FILE --report FILE --output FILE");
+            return 0;
+        }
+        if(action=="verify"){
+            const Options o(argc,argv,{"--prefix"});
+            return print(V{Object{{"action",str(action)},{"manifest",cd::offline_backup::manifest_json(
+                cd::offline_backup::verify_bundle(o.need("--prefix")))},{"physical_read_verified",flag(false)}}});
+        }
+        if(action=="verify-doip"){
+            const Options o(argc,argv,{"--archive","--profile"});
+            return print(cd::doip_archive::verify_archive(o.need("--archive"),o.need("--profile")));
+        }
+        if(action=="backup"){
+            const Options o(argc,argv,{"--target","--capacity","--offset","--input","--second-read","--output-prefix"});
+            const auto path=o.need("--input"),prefix=o.need("--output-prefix");
+            const auto target=o.need("--target");
+            const auto capacity=number(o.need("--capacity")),offset=number(o.get("--offset").value_or("0"));
+            const auto image=read_image(path);
+            std::optional<input> second;
+            std::optional<std::span<const std::uint8_t>> secondary;
+            if(auto p=o.get("--second-read")){
+                second.emplace(read_image(*p));secondary=bytes(*second);
+                require(separate(&image,&*second),"Second read must be an independent file");
+                stable(*p,*second);
+            }
+            const auto manifest=cd::offline_backup::backup_manifest(target,capacity,offset,bytes(image),secondary);
+            stable(path,image);
+            cd::offline_backup::write_bundle(prefix,bytes(image),manifest);
+            return print(V{Object{{"action",str(action)},{"manifest",cd::offline_backup::manifest_json(manifest)},
+                {"physical_read_verified",flag(false)}}});
+        }
+        if(action=="plan"){
+            const Options o(argc,argv,{"--target","--technology","--page-size","--erase-size","--input","--proposed-output"},
+                {"--patch","--protected"});
+            const auto path=o.need("--input");
+            const auto image=read_image(path);
+            cd::offline_memory::Geometry geometry{o.need("--target"),cd::offline_memory::technology(o.need("--technology")),
+                image.length,size_number(o.need("--page-size")),{},{}};
+            if(auto n=o.get("--erase-size"))geometry.erase_size=size_number(*n);
+            for(const auto& entry:o.many("--protected")){
+                const auto [start,end]=split(entry);
+                geometry.protected_regions.push_back({size_number(start),size_number(end)});
+            }
+            std::vector<cd::offline_memory::Patch> patches;
+            for(const auto& entry:o.many("--patch")){
+                const auto [offset,hex]=split(entry);
+                patches.push_back({size_number(offset),hex_bytes(hex)});
+            }
+            const auto plan=cd::offline_memory::plan_patches(geometry,bytes(image),patches);
+            Array operations;
+            for(const auto& op:plan.operations)
+                operations.push_back(V{Object{{"start",num(op.region.start)},{"end_exclusive",num(op.region.end)},
+                    {"method",str(op.method)},{"changed_bytes",num(op.changed_bytes)},
+                    {"original_sha256",str(op.original_sha256)},{"proposed_sha256",str(op.proposed_sha256)}}});
+            stable(path,image);
+            if(auto p=o.get("--proposed-output"))
+                require(cd::evidenceio::create_new(p->c_str(),plan.proposed_image),"Cannot publish new proposed image");
+            return print(V{Object{{"action",str(action)},{"chip",str(plan.chip)},
+                {"changed_bytes",num(plan.changed_bytes)},{"before_sha256",str(plan.before_sha256)},
+                {"after_sha256",str(plan.after_sha256)},{"write_authorized",flag(false)},
+                {"physical_read_verified",flag(false)},{"operations",V{std::move(operations)}}}});
+        }
+        if(action=="verify-checkpoint-report"){
+            const Options o(argc,argv,{"--input","--report","--output"});
+            return print(cd::checkpoint::verify_report(o.need("--input"),o.need("--report")),o.need("--output"));
+        }
+        if(action=="inspect-checkpoint-history"){
+            const Options o(argc,argv,{"--transaction","--manifest","--output"},{"--input"});
+            return print(cd::checkpoint::inspect_history(o.many("--input"),{o.get("--transaction"),o.get("--manifest")}),
+                o.need("--output"));
+        }
+        const Options o(argc,argv,{"--input","--transaction","--manifest","--output"});
+        return print(cd::checkpoint::inspect_file(o.need("--input"),{o.get("--transaction"),o.get("--manifest")}),o.need("--output"));
+    }catch(const std::exception& e){fprintf(stderr,"OFFLINE ERROR: %s\n",e.what());return 2;}
+}
+} // namespace offline_cli
+
 int main(int argc, char **argv) {
+    if(argc>=2&&offline_cli::handles(argv[1]))return offline_cli::run(argc,argv);
     if(argc>=2&&offline_command(argv[1]))return offline_cli(argc,argv);
     for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--first-install-connector-firmware"))
         return cd::firmware_usb::first_install_cli::run(argc,argv);
