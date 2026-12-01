@@ -1560,4 +1560,8 @@
     <string name="can_monitor_no_header_capability">L’adaptateur n’a pas confirmé la prise en charge des en-têtes CAN ; l’écoute CAN brute est indisponible.</string>
     <string name="can_monitor_profile_not_admitted">La vitesse ou le format de trame CAN sélectionné n’a pas été négocié ou accepté par l’adaptateur.</string>
     <string name="can_console_export_active_profile">Profil CAN sélectionné à l’export : %1$d bit/s, identifiants %2$d bits ; trames RX décodées dans la capture actuelle : %3$d. Les anciens événements peuvent concerner d’autres profils.</string>
+    <string name="can_console_inspect_connection">Diagnostic de liaison ELM/STN (lecture seule)</string>
+    <string name="can_console_connection_snapshot">Liaison CAN : canal de commandes OBD=%1$s ; en-têtes CAN=%2$s ; profils candidats à l’écoute=%3$s. Aucune commande envoyée au véhicule.</string>
+    <string name="can_console_connection_candidates_only">Les profils CAN candidats doivent encore être confirmés par ATSP/ATDPN avant toute écoute. Ce journal ne prouve pas la réception de trames ECU.</string>
+    <string name="can_console_connection_no_probe">Aucun journal de négociation ELM/STN physique pour cet adaptateur.</string>
 </resources>
