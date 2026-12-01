@@ -61,6 +61,24 @@ class ElmObdSessionProfileTest {
         }
     }
 
+    @Test fun rawMonitorAndPhysicalTransmitAgreeOnDlcPresentation() {
+        assertEquals("ATD1", CanConsoleDlcPolicy.SHOW)
+        assertEquals("ATD0", CanConsoleDlcPolicy.HIDE)
+        for (extended in listOf(false, true)) {
+            val commands = CanMonitorProtocolPolicy.setupCommands(extended, false)
+            assertTrue(commands.indexOf(CanConsoleDlcPolicy.SHOW) > commands.indexOf("ATH1"))
+            assertTrue(commands.indexOf(CanConsoleDlcPolicy.SHOW) < commands.indexOf("ATCAF0"))
+            assertTrue(CanMonitorProtocolPolicy.restoreCommands(false).contains(CanConsoleDlcPolicy.HIDE))
+        }
+        // Confirm that raw TX uses the same policy. Its response is interpreted
+        // by the same strict DLC parser as passive CAN monitoring.
+        val manager = java.io.File("src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt")
+            .readText().substringAfter("suspend fun sendRawCanFrameWithStatus(")
+        assertTrue(manager.contains("boundCommand(CanConsoleDlcPolicy.SHOW, 1_000L)"))
+        assertTrue(manager.contains("CanConsoleAdapterRestorationPolicy.accepted(dlcResponse)"))
+        assertTrue(manager.contains("CanConsoleDlcPolicy.HIDE,"))
+    }
+
     @Test fun missingOrInvalidActualProtocolNeverBecomesABaseline() {
         assertEquals(0, ElmObdSessionProfile.fromObservation(null, true).protocol)
         assertEquals(0, ElmObdSessionProfile.fromObservation(0, true).protocol)
