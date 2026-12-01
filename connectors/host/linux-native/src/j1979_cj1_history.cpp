@@ -188,6 +188,25 @@ HistoricalInspection verify_historical(Bytes capture,const json::Value& saved,st
         diff.check(sent_valid&&(!sent_claim||(live&&auth_claim))&&
             (!linux_native||!live||!host_integrity||sent_claim),"client_proof_sent");
     }
+    // Optional transport flags appear in recent native live reports. They
+    // must not be used to claim live success when the raw file was not linked
+    // to the bytes actually retained. An offline verifier cannot independently
+    // attest the serial exchange, even when these host claims are coherent.
+    if(const auto* linked=saved.find("transport_capture_digest_matches")){
+        const bool valid=std::holds_alternative<bool>(linked->data);
+        diff.check(valid&&(!host_integrity||linked->boolean()),"transport_capture_digest_matches");
+        if(valid&&linked->boolean()){
+            diff.check(live,"transport_capture_digest_matches.source");
+            diff.field(saved,"raw_capture_digest_available",flag(true));
+            diff.field(saved,"capture_file_created",flag(true));
+            diff.field(saved,"retained_bytes",num(capture.size()));
+            diff.field(saved,"capture_sha256",str(capture_digest));
+        }
+        if(host_integrity){
+            diff.field(saved,"device_credential_authenticated",flag(true));
+            diff.field(saved,"client_proof_sent",flag(true));
+        }
+    }
     if(linux_native){
         if(saved.find("capture_file_created")&&host_integrity)diff.field(saved,"capture_file_created",flag(true));
         if(saved.find("raw_capture_digest_available")&&host_integrity)diff.field(saved,"raw_capture_digest_available",flag(true));
