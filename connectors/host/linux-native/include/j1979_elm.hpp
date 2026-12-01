@@ -4,9 +4,18 @@
 #include <functional>
 #include <memory>
 #include <stdexcept>
+#include <utility>
 namespace cd::legacy {
 struct Cancelled : std::runtime_error { Cancelled():std::runtime_error("Legacy session cancelled"){} };
 struct TransportError : std::runtime_error {using std::runtime_error::runtime_error;};
+// A complete prompt received after its deadline is still a transport
+// failure. Read-only evidence collectors may retain its raw transcript;
+// other consumers continue to handle it as TransportError.
+struct LateResponse : TransportError {
+    std::string raw;
+    explicit LateResponse(std::string response)
+        :TransportError("ELM prompt arrived late"),raw(std::move(response)){}
+};
 using Current=std::function<bool()>;
 using Clock=std::function<std::uint64_t()>;
 class Link {
