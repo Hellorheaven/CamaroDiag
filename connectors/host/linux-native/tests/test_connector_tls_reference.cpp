@@ -10,6 +10,8 @@
 #include <future>
 #include <memory>
 #include <stdexcept>
+#include <signal.h>
+#include <sys/time.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #include <vector>
@@ -59,6 +61,47 @@ void exchange(std::string_view who,std::string_view identity,std::vector<std::st
     assert(peer.wait_for(std::chrono::seconds(4))==std::future_status::ready);
     assert(peer.get()==expected&&success==expected);
 }
+// Independent raw TLS client for malformed peer configurations. A TLS 1.3
+// client can believe its handshake succeeded before the server has checked
+// its certificate; only admission by the native server counts as success.
+void bad_peer(bool certificate,int version,std::string_view offered){
+    auto s=server();
+    const auto fd=pair();
+    auto peer=std::async(std::launch::async,[&]{
+        try{
+            const std::array<std::string,1> registry{pin("host")};
+            auto session=Session::accept(s,fd[0],2500,registry);
+            return true;
+        }catch(const std::exception&){return false;}
+    });
+    using RawContext=std::unique_ptr<SSL_CTX,decltype(&SSL_CTX_free)>;
+    RawContext context(SSL_CTX_new(TLS_client_method()),SSL_CTX_free);
+    assert(context);
+    assert(SSL_CTX_set_min_proto_version(context.get(),version)==1&&SSL_CTX_set_max_proto_version(context.get(),version)==1);
+    SSL_CTX_set_verify(context.get(),SSL_VERIFY_PEER,nullptr);
+    assert(SSL_CTX_load_verify_locations(context.get(),crt("device-ca").c_str(),nullptr)==1);
+    if(certificate){
+        assert(SSL_CTX_use_certificate_chain_file(context.get(),crt("host").c_str())==1);
+        assert(SSL_CTX_use_PrivateKey_file(context.get(),key("host").c_str(),SSL_FILETYPE_PEM)==1);
+    }
+    if(!offered.empty()){
+        std::vector<unsigned char> wire{static_cast<unsigned char>(offered.size())};
+        wire.insert(wire.end(),offered.begin(),offered.end());
+        assert(SSL_CTX_set_alpn_protos(context.get(),wire.data(),static_cast<unsigned>(wire.size()))==0);
+    }
+    timeval timeout{3,0};
+    assert(setsockopt(fd[1],SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof(timeout))==0);
+    assert(setsockopt(fd[1],SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof(timeout))==0);
+    using RawSession=std::unique_ptr<SSL,decltype(&SSL_free)>;
+    {
+        RawSession tls(SSL_new(context.get()),SSL_free);
+        assert(tls&&SSL_set_fd(tls.get(),fd[1])==1&&SSL_set1_host(tls.get(),"connector")==1);
+        (void)SSL_connect(tls.get());
+    }
+    close(fd[1]);
+    assert(peer.wait_for(std::chrono::seconds(4))==std::future_status::ready);
+    assert(!peer.get());
+}
 void validation(){
     auto c=client(),s=server();
     for(unsigned timeout:{0u,5001u,10000u}){
@@ -90,6 +133,8 @@ void validation(){
 }
 int main(int argc,char** argv){
     assert(argc==2);root=argv[1];
+    // Raw negative-test peers are outside the native guarded socket API.
+    signal(SIGPIPE,SIG_IGN);
     const auto host=pin("host"),second=pin("second-host"),device=pin("connector");
     exchange("host","connector",{host},device,true);
     exchange("host","wrong",{host},device,false);
@@ -99,5 +144,9 @@ int main(int argc,char** argv){
     exchange("host","connector",{host,second},device,true);
     exchange("host","connector",{second},device,false);
     exchange("host","connector",{host},std::string(64,'0'),false);
+    bad_peer(false,TLS1_3_VERSION,"camarodiag-discovery/1");
+    bad_peer(true,TLS1_3_VERSION,"other/1");
+    bad_peer(true,TLS1_3_VERSION,"");
+    bad_peer(true,TLS1_2_VERSION,"camarodiag-discovery/1");
     validation();
 }
