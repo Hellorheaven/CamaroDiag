@@ -1179,11 +1179,61 @@ Les options historiques de délai, P2, P2*, routage et trace sont admises
 sur ce périmètre ; les délais décimaux sont limités à trois chiffres
 fractionnaires. Les temps de trace sont UTC à la seconde.
 
-Ce portage ne couvre pas encore les commandes de monitoring, d'inventaire,
-de DTC en session, de séquence brute ou de sauvegarde DoIP. Les parseurs
-hors ligne de snapshot/extended/stored records sont natifs, mais non
-raccordés aux commandes DTC. Ne pas supprimer le client Python ni annoncer
-la parité avant leur portage et le gate. Les tests de boucle locale TCP/UDP
+Le lot suivant raccorde les lectures DTC, le monitoring, l'inventaire ECU
+et la sauvegarde DoIP au même moteur natif. La séquence brute confirmée
+reste à porter. Ne pas supprimer le client Python ni annoncer la parité
+avant le rapprochement des contrats, des tests et des consommateurs. Les tests de boucle locale TCP/UDP
 et de transport simulé sont écrits, non exécutés ; la négociation TLS
 réelle et les transports IPv6/broadcast restent à qualifier. Aucune
 qualification physique ni authentification de l'ECU n'est déclarée.
+
+
+### DoIP natif — DTC, monitoring, inventaire et sauvegarde
+
+Les commandes historiques suivantes sont maintenant raccordées au moteur
+de session C++20. Les lectures SID 19 ne permettent pas d'effacer des DTC.
+
+- DTC/count, DTC supportés/permanents, index de snapshots, snapshots
+  et extended records bruts ou décodés, stored records, sévérité,
+  compteurs de détection, historiques, mémoire explicite et modes
+  legacy mirror/emissions. OBDonUDS et WWH (groupes 42/55/56) vérifient
+  F802/F810. Les 40 actions de lecture utilisent un seul sélecteur
+  typé et les parseurs natifs de catalogues documentés.
+- Monitoring DID simple ou multiple, UDS ou OBDonUDS : identité
+  vérifiée après chaque échantillon, AliveCheck pendant les intervalles,
+  événements `partial_sample` JSONL vers stderr et résumé négatif
+  `monitor_summary` en cas d'interruption. `capture_complete` n'est
+  publié qu'après la fermeture de la session et du fichier de trace.
+- Inventaire de 1 à 16 adresses logiques explicitement choisies,
+  sans balayage implicite, sessions séparées, revalidation de la
+  passerelle avant/après chaque adresse, refus TLS fatal et progression
+  `inventory_progress` non définitive. Une adresse vérifiée par VIN
+  n'est pas une authentification physique du calculateur.
+- Sauvegarde d'une région documentée par profil, maximum 8192 blocs
+  par passe et 600 secondes pour la double acquisition. Identité VIN
+  et DID du profil contrôlée avant, pendant et après chaque passe.
+  L'archive n'est publiée qu'après fermeture de la session et du
+  journal PDU, égalité des deux lectures et rejeu par le lecteur ZIP
+  indépendant. Publication exclusive via un lien physique : aucun
+  écrasement. ZIP classique non compressé avec les trois mêmes
+  entrées et le manifeste historique ; l'empreinte reste identique.
+
+Exemples (IP, VIN et adresses à remplacer par la cible sélectionnée) :
+
+```sh
+camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 dtcs --mask FF
+camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 snapshot-decoded --dtc 123456 --record 01 --did-lengths F40D:1
+camarodiag-native doip --host IP --vin VIN --tester 0E00 --ecu 1234 obd-monitor --did F40D --samples 10 --interval 1
+camarodiag-native doip --host IP --vin VIN --tester 0E00 obd-ecu-inventory --ecus 1234,1235
+camarodiag-native doip --host IP backup --profile scope.json --output capture.zip
+```
+
+La commande backup reprend VIN/tester/ECU du profil ; les valeurs
+supplémentaires doivent lui correspondre. L'archive reste un rapport
+de lecture, non une autorisation de restauration ou de flash.
+La publication atomique exige un système de fichiers supportant les
+liens physiques ; si une erreur de durabilité intervient après le lien,
+le nom publié est conservé. Le ZIP n'est pas compressé et les
+horodatages sont UTC à la seconde. Les tests de simulation, de
+publication et d'admission sont ajoutés, mais non exécutés. La
+qualification TLS et matérielle demeure ouverte.
