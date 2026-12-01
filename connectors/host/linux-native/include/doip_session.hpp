@@ -1,6 +1,7 @@
 #pragma once
 #include "doip_discovery.hpp"
 #include "doip_dtc.hpp"
+#include "doip_archive.hpp"
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -63,9 +64,9 @@ class Session {
     void drain(Deadline);
     void idle_owned(unsigned milliseconds);
     void identity_owned(std::string_view,bool obd);
-    Bytes exchange_owned(View);
-    std::string vin_owned(std::string_view,std::uint16_t);
-    Bytes did_owned(std::uint16_t,unsigned sid=0x22);
+    Bytes exchange_owned(View,std::optional<Deadline> = {});
+    std::string vin_owned(std::string_view,std::uint16_t,std::optional<Deadline> = {});
+    Bytes did_owned(std::uint16_t,unsigned sid=0x22,std::optional<Deadline> = {});
     unsigned obd_owned(std::string_view);
 public:
     Session(Route,std::unique_ptr<Stream>);
@@ -80,6 +81,9 @@ public:
     json::Value read_obd_did(std::string_view expected,std::uint16_t did);
     json::Value read_dids(std::string_view expected,const Layout&,bool obd=false);
     json::Value read_dtc(std::string_view expected,const DtcRead&);
+    using CaptureProgress=std::function<void(unsigned,std::size_t,std::size_t)>;
+    struct Capture {Bytes first,second;};
+    Capture capture_region(doip_archive::Scope,CaptureProgress={});
     using Sample=std::function<void(const json::Value&)>;
     json::Value monitor(std::string_view expected,std::optional<std::uint16_t> did,const Layout&,unsigned samples,unsigned interval_ms,bool obd,Sample on_sample={});
 };
