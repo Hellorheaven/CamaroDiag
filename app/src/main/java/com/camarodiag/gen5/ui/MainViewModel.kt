@@ -7558,6 +7558,75 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Read-only snapshot of the ECU page. Generic responders remain separate
+     * from predicted OEM topology; anonymous Mode 09 names are not assigned to IDs. */
+    fun exportModuleInventory(epoch: Long, scan: ObdScanReport?, topology: List<EcuModule>, responders: List<String>) {
+        if (!requirePremiumLicense()) return
+        val owner = authenticatedAccountUid ?: return
+        val account = accountSessionGeneration
+        val profile = _vehicle.value
+        val adapter = _adapter.value
+        val observedVin = _observedStandardVin.value
+        val simulated = obdManager.isSimulationActive || obdManager.isDemoMode
+        fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
+            _connectionGeneration.value == epoch && _vehicle.value == profile &&
+            _adapter.value == adapter && _obdScanReport.value === scan &&
+            _modules.value == topology && !_isObdScanning.value &&
+            _observedStandardVin.value == observedVin
+        if (!current() || (topology.isEmpty() && responders.isEmpty())) return
+        val timestamp = System.currentTimeMillis()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                check(current())
+                val json = JSONObject().apply {
+                    put("schema", "camarodiag-ecu-inventory-v1")
+                    put("exportedAtMillis", timestamp)
+                    put("selectedVin", profile.vin)
+                    put("observedVin", observedVin ?: JSONObject.NULL)
+                    put("adapter", adapter.deviceName)
+                    put("simulated", simulated)
+                    put("connectionGeneration", epoch)
+                    put("readOnly", true)
+                    put("completeVehicleCoverageVerified", false)
+                    put("responders", JSONArray(responders.distinct().sorted().map { address ->
+                        JSONObject().apply {
+                            put("address", address)
+                            put("source", if (simulated) "simulation" else "standard-diagnostic-observation")
+                            put("oemIdentityVerified", false)
+                            scan?.supportedPidsByResponder?.get(address)?.let {
+                                put("supportedPids", JSONArray(it.sorted()))
+                            }
+                        }
+                    }))
+                    put("topology", JSONArray(topology.map { module ->
+                        JSONObject().apply {
+                            put("id", module.id)
+                            put("shortName", module.shortName)
+                            put("bus", module.bus.name)
+                            put("txHeader", module.txHeader)
+                            put("rxHeader", module.rxHeader)
+                            put("status", module.status.name)
+                            put("notes", module.notesEn)
+                        }
+                    }))
+                    put("unattributedMode09EcuNames", JSONArray(scan?.ecuNames.orEmpty()))
+                    put("unattributedCalibrationIds", JSONArray(scan?.calibrationIds.orEmpty()))
+                    put("unattributedCvns", JSONArray(scan?.calibrationVerificationNumbers.orEmpty()))
+                }
+                val path = CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_ECU_inventory_$timestamp.json", "application/json",
+                    category = CamaroDiagExportStorage.Category.REPORTS, beforePublish = { check(current()) }) {
+                    it.write(json.toString(2).toByteArray(Charsets.UTF_8))
+                }
+                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.modules_export_success, path)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (current()) _obdScanMessage.value = localizedContext.getString(R.string.modules_export_failed)
+            }
+        }
+    }
+
     fun exportFullObdScan(report: ObdScanReport) {
         if (!requirePremiumLicense() || _obdScanReport.value !== report) return
         val owner = authenticatedAccountUid ?: return
