@@ -1556,4 +1556,7 @@
     <string name="modules_export_failed">Impossible d’exporter les calculateurs.</string>
     <string name="can_export_recent_diagnostics">Exporter le journal CAN récent (JSON)</string>
     <string name="can_export_recent_notice">Fenêtre récente en mémoire uniquement — capture CAN non intégrale.</string>
+    <string name="can_monitor_no_physical_channel">L'écoute CAN nécessite un adaptateur OBD physique connecté.</string>
+    <string name="can_monitor_no_header_capability">L'adaptateur n'a pas confirmé la prise en charge des en-têtes CAN ; l'écoute CAN brute est indisponible.</string>
+    <string name="can_monitor_profile_not_admitted">La vitesse ou le format de trame CAN sélectionné n'a pas été négocié ou accepté par l'adaptateur.</string>
 </resources>
