@@ -136,7 +136,8 @@ public:
                         if(i+1!=static_cast<std::size_t>(n))throw TransportError("Unexpected bytes after ELM prompt");
                         require_current();
                         const auto end=monotonic_ms();
-                        if(!end||end>=deadline)throw TransportError("ELM prompt arrived late");
+                        if(!end)throw TransportError("Monotonic clock unavailable after ELM prompt");
+                        if(end>=deadline)throw LateResponse(std::move(received));
                         return received;
                     }
                     if((c<32&&c!='\r'&&c!='\n'&&c!='\t')||c>126)
