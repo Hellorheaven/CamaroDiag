@@ -28,4 +28,13 @@ int cf1_usb_capture(const char *port_path, const cf1_plan *plan,
                     cf1_usb_capture_result *result,
                     char *error, size_t error_capacity);
 void cf1_usb_request_cancel(void);
+#ifdef __cplusplus
+namespace cd::cu2 {
+// Internal recorder on already opened descriptors. Production calls this
+// only after local admission and exclusive serial/evidence reservation.
+// Does not open, close or retry the descriptors; tests use socket pairs.
+int record_stream(int serial,int output,const cf1_plan&,const uint8_t key[32],
+    cf1_usb_capture_result&,char* error,size_t error_capacity);
+}
+#endif
 #endif
