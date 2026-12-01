@@ -282,11 +282,37 @@ void late_historical_measurement(){
         mixed.back().raw+=t.back().raw;
         const auto ambiguous=encode_freeze_capture({p,0x10,plan(),mixed});
         rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(ambiguous,p,0x10,VIN,38400,host);});
-        auto partial=fixture(p);
-        partial.resize(5);
-        partial.back().outcome=FreezeOutcome::late;
-        const auto identity_capture=encode_freeze_capture({p,0x10,plan(),partial});
-        rejects([&]{(void)cd::legacy::history::historical_legacy_freeze(identity_capture,p,0x10,VIN,38400,host);});
+        // A VIN interrupted during any subquery is a historical logical
+        // timeout. Preserve the actual terminal subquery without making
+        // the earlier accepted fragments into a verified VIN.
+        for(const unsigned index:{1u,2u,3u,4u,13u,14u,15u,16u}){
+            for(const auto outcome:{FreezeOutcome::late,FreezeOutcome::budget}){
+                auto partial=fixture(p);partial.resize(index+1);
+                auto& terminal=partial.back();terminal.outcome=outcome;
+                if(outcome==FreezeOutcome::budget){
+                    terminal.raw.clear();terminal.attempted=false;terminal.duration_ms=0;
+                }
+                const auto identity_capture=encode_freeze_capture({p,0x10,plan(),partial});
+                const auto native_result=inspect_freeze_capture(identity_capture,p,0x10,VIN);
+                assert(!native_result.completed&&native_result.error=="BUDGET_EXHAUSTED");
+                const auto exported=cd::legacy::history::historical_legacy_freeze(identity_capture,p,0x10,VIN,38400,host);
+                const auto proof=cd::legacy::history::inspect_historical_freeze(exported,std::string(VIN));
+                assert(!proof.execution_completed&&!proof.all_frames_stable);
+                const auto& logical=exported.at("result").at("steps").array().back();
+                assert(logical.at("request_hex").string()=="0902");
+                assert(logical.at("transport_outcome").string()=="TIMEOUT");
+                assert(logical.at("transmission_attempted").boolean()&&logical.at("response_hex").null());
+                const auto& subquery=exported.at("transport_exchanges").array().back();
+                assert(subquery.at("request_hex").string()==terminal.command);
+                assert(subquery.at("selected_records_hex").array().empty());
+                if(outcome==FreezeOutcome::late){
+                    assert(subquery.at("raw_response").string()==terminal.raw);
+                    assert(subquery.at("detail").string()==(terminal.command=="ATDPN"?"LATE_PROTOCOL":"LATE_RESPONSE"));
+                }else{
+                    assert(subquery.at("raw_response").null()&&subquery.at("detail").string()=="BUDGET");
+                }
+            }
+        }
     }
 }
 void late_historical_transcript(){
