@@ -36,6 +36,19 @@ FreezeResult acquire_freeze(Elm& elm,unsigned source,const FreezePlan& plan,Cloc
                 x.raw.clear();x.outcome=FreezeOutcome::cancelled;
             }else if(end>=plan.budget_ms||end-begin>timeout)x.outcome=FreezeOutcome::late;
             else x.outcome=FreezeOutcome::received;
+        }catch(const LateResponse& late){
+            // The serial adapter has already retired the link. Retain the
+            // complete transcript, but never treat it as a timely reading.
+            try{
+                x.duration_ms=static_cast<unsigned>(std::min<std::uint64_t>(3600000,elapsed()-begin));
+                if(!current())x.outcome=FreezeOutcome::cancelled;
+                else if(late.raw.size()>32768||late.raw.size()>freeze_max_raw-retained)
+                    x.outcome=FreezeOutcome::transport;
+                else{
+                    x.raw=late.raw;retained+=x.raw.size();
+                    x.outcome=FreezeOutcome::late;
+                }
+            }catch(const TransportError&){x.raw.clear();x.outcome=FreezeOutcome::cancelled;}
         }catch(const Cancelled&){
             x.raw.clear();x.outcome=FreezeOutcome::cancelled;
         }catch(const std::exception&){
