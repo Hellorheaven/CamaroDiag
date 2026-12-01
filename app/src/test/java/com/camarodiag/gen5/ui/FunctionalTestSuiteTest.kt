@@ -57,6 +57,19 @@ class FunctionalTestSuiteTest {
         assertEquals(FunctionalTestOutcome.PASSED, liveCheck.outcome)
         assertTrue(liveCheck.detailEn.contains("0x9A"))
         assertTrue(liveCheck.detailEn.contains("temperature encoding limits: 1"))
+        assertEquals(FunctionalTestOutcome.PASSED, outcome(partialLive,"j1979_pid:9A:response"))
+        assertEquals(FunctionalTestOutcome.NOT_TESTED, outcome(partialLive,"j1979_pid:9A:decode"))
+        val noRead = FunctionalTestPlanner.j1979Results(state, report.copy(supportedPids = setOf(0xA6)))
+        assertEquals(FunctionalTestOutcome.NOT_TESTED, outcome(noRead,"j1979_pid:A6:response"))
+        assertEquals(FunctionalTestOutcome.NOT_TESTED, outcome(noRead,"j1979_pid:A6:decode"))
+        val decoded = FunctionalTestPlanner.j1979Results(state, report.copy(
+            supportedPids = setOf(0xA6),
+            mode01Reads = listOf(com.camarodiag.gen5.data.obd.ObdMode01Read(0xA6, "raw",
+                listOf(com.camarodiag.gen5.data.obd.ObdMode01Observation(
+                    "7E8", listOf(0,11,243,171), true, 1))))))
+        assertEquals(FunctionalTestOutcome.PASSED, outcome(decoded,"j1979_pid:A6:response"))
+        assertEquals(FunctionalTestOutcome.PASSED, outcome(decoded,"j1979_pid:A6:decode"))
+        assertEquals(decoded.checks.size, decoded.checks.map { it.key }.distinct().size)
         val unresolved = FunctionalTestPlanner.j1979Results(state,report.copy(
             pidInventoryComplete=false,firstUnresolvedPid=0xE1))
         assertEquals(FunctionalTestOutcome.NOT_TESTED,outcome(unresolved,"protocol:pids"))
