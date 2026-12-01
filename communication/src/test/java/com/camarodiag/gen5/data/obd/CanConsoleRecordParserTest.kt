@@ -330,6 +330,24 @@ class CanConsoleRecordParserTest {
         assertFalse(tracker.hasFailureAtEnd())
     }
 
+    @Test fun fragmentedCompactElmMonitorFramesDoNotBecomeSystemNoise() {
+        val framer = CanConsoleStreamFramer()
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E84")
+        tracker.append("410C1AF8\r\n18DAF110")
+        tracker.append("037F2231\r\n")
+        val first = framer.append("7E84")
+        val second = framer.append("410C1AF8\r\n18DAF110")
+        val third = framer.append("037F2231\r\n")
+        val frames = CanConsoleRecordParser.parse(
+            first.completeLines + second.completeLines + third.completeLines
+        )
+        assertEquals(2, frames.size)
+        assertTrue(frames.all { it.direction == "RX" })
+        assertFalse(tracker.hasFailureAtEnd())
+        assertEquals(0, first.discardedLines + second.discardedLines + third.discardedLines)
+    }
+
     @Test fun monitorCommandSequencesConfigureAndRestoreOnlySelectedBusFormat() {
         assertEquals(
             listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0"),
