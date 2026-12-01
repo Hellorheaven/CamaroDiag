@@ -2993,6 +2993,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setCanConsoleBitrate(bitrate: Int) =
         setCanConsoleMonitorProfile(_liveCanMonitorState.value.monitorCan29Bit, bitrate)
 
+    /** UI starts only the profile that survived the current session's admission
+     * checks, not an outdated Compose callback captured before recomposition. */
+    fun startSelectedCanMonitor() {
+        startCanMonitor(can29Bit = _liveCanMonitorState.value.monitorCan29Bit)
+    }
+
     /** Starts passive monitoring until Stop, disconnect, adapter exit or an explicit timeout. */
     fun startCanMonitor(durationMs: Long = Long.MAX_VALUE, can29Bit: Boolean = false) {
         if (!requirePremiumLicense()) {
