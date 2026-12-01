@@ -303,12 +303,17 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             // A late legacy transport can contain only part of a VIN or
             // another fragment. It is not necessarily a logical response.
             // Retain the native LFR rather than relabel the partial bytes.
-            require(x.outcome!=FreezeOutcome::late,"Late legacy freeze requires native evidence format");
+            // A complete single measurement can be represented as a late
+            // application response; a late VIN fragment or adapter probe
+            // cannot be promoted to a complete logical payload.
+            const bool late=x.outcome==FreezeOutcome::late;
+            require(!late||(!vin_query&&x.command!="ATDPN"),
+                "Late legacy identity requires native evidence format");
             Exchange parsed{x.command,"NOT_TESTED",{}};
             Array frames_json,selected_json;
             std::string detail;
             const bool is_probe=x.command=="ATDPN";
-            if(x.outcome==FreezeOutcome::received){
+            if(x.outcome==FreezeOutcome::received||late){
                 if(is_probe){
                     if(fixed_protocol(x.raw)==protocol){parsed.status="PASSED";probe=true;}
                     else{parsed.status="FAILED";detail="PROTOCOL_MISMATCH";fault=true;}
@@ -320,7 +325,13 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
                                 {"raw_hex",str(hex(frame.raw))},{"payload_hex",str(hex(frame.payload))}}});
                             if(frame.source==selected){
                                 parsed.selected.push_back(frame.payload);selected_json.push_back(str(hex(frame.payload)));
-                            }else others.insert(frame.source);
+                            }else{
+                                // LFR does not attribute late traffic to its
+                                // verified source inventory. Do not silently
+                                // change that inventory during projection.
+                                require(!late,"Late mixed-source freeze requires native evidence format");
+                                others.insert(frame.source);
+                            }
                         }
                     }catch(const std::invalid_argument&){
                         parsed.status="FAILED";detail="MALFORMED_LEGACY_RESPONSE";fault=true;
@@ -344,8 +355,13 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
             else if(x.outcome==FreezeOutcome::transport){parsed.status="FAILED";detail="TRANSPORT_ERROR";fault=true;}
             else if(x.outcome==FreezeOutcome::budget)detail="BUDGET";
             else detail="CONTEXT_CHANGED";
+            if(late){
+                require(!fault&&parsed.status=="CORRELATED"&&parsed.selected.size()==1,
+                    "Uncorrelated late freeze requires native evidence format");
+                detail="LATE_RESPONSE";
+            }
             Object fields{{"logical_query",num(index)},{"request_hex",str(x.command)},
-                {"raw_response",x.outcome==FreezeOutcome::received?str(x.raw):Value{}},
+                {"raw_response",(x.outcome==FreezeOutcome::received||late)?str(x.raw):Value{}},
                 {"frames",Value{std::move(frames_json)}},{"selected_records_hex",Value{std::move(selected_json)}},
                 {"status",str(parsed.status)},{"detail",nullable(detail)}};
             if(is_probe)fields.emplace("observed_protocol",parsed.status=="PASSED"?num(static_cast<unsigned>(protocol)):Value{});
@@ -361,12 +377,15 @@ json::Value historical_legacy_freeze(Bytes original,Protocol protocol,unsigned s
         std::string outcome;
         if(step.outcome==FreezeOutcome::budget){
             require(!attempted,"Partially attempted budget-exhausted VIN requires native format");outcome="BUDGET";
+        }else if(step.outcome==FreezeOutcome::late){
+            require(attempted&&payload.has_value(),"Late freeze lacks a correlated logical response");
+            outcome="LATE_RESPONSE";
         }else if(step.outcome==FreezeOutcome::cancelled)outcome="CONTEXT_CHANGED";
         else if(fault||step.outcome==FreezeOutcome::transport)outcome="TRANSPORT_ERROR";
         else if(payload)outcome="RECEIVED";
         else outcome="TIMEOUT";
         if(outcome=="RECEIVED")require(step.response.empty()||*payload==step.response,"Freeze normalized payload differs from LFR replay");
-        else payload.reset();
+        else if(outcome!="LATE_RESPONSE")payload.reset();
         duration+=elapsed;
         observations.push_back(Value{Object{{"request_hex",str(hex(step.request))},
             {"response_hex",payload?str(hex(*payload)):Value{}},{"transport_outcome",str(outcome)},
