@@ -1549,4 +1549,5 @@
     <string name="firmware_integrity_github_selected">%1$s · commit %2$s</string>
     <string name="firmware_first_install_success">Mémoire flash vérifiée. Redémarrez le connecteur et vérifiez son fonctionnement.</string>
     <string name="can_capture_live_raw">Données brutes de l’adaptateur en direct</string>
+    <string name="can_sniffer_busy">Une autre opération diagnostique est en cours ; arrêtez-la avant de lancer la capture CAN.</string>
 </resources>
