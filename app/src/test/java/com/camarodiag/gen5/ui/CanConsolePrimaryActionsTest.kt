@@ -45,11 +45,33 @@ class CanConsolePrimaryActionsTest {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
         val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
         assertTrue(monitor.contains("receivedFrameCount = 0L"))
-        assertTrue(monitor.contains("receiveEvents.count { it.direction == \"RX\" }"))
-        assertEquals(4, Regex("receivedFrameCount = current\\.receivedFrameCount \\+")
+        assertTrue(monitor.contains("val received = receiveEvents.count { it.direction == \"RX\" }"))
+        assertTrue(monitor.contains("receivedFrameCount = live.receivedFrameCount + received"))
+        assertEquals(3, Regex("receivedFrameCount = current\\.receivedFrameCount \\+")
             .findAll(monitor).count())
         assertFalse(monitor.contains("receivedFrameCount = current.consoleHistory.size"))
         assertTrue(model.contains("report = null, receivedFrameCount = 0L"))
+    }
+
+    @Test fun monitorRxAndSystemJournalUseAtomicStateUpdates() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val system = model.substringAfter("private fun appendCanConsoleSystemEvent(")
+            .substringBefore("private fun parseCanConsoleReceiveEvents(")
+        assertTrue(system.contains("_liveCanMonitorState.update { live ->"))
+        assertTrue(system.contains("(live.consoleHistory + event).takeLast(300)"))
+        assertFalse(system.contains("val current = _liveCanMonitorState.value"))
+
+        val monitor = model.substringAfter("fun startCanMonitor(")
+            .substringBefore("private fun discardCanMonitor(")
+        val rx = monitor.substringAfter("val receiveEvents = framedEvents(framer.append(chunk))")
+            .substringBefore("// Publication of a complete CAN capture")
+        assertTrue(monitor.contains("val captureGeneration = _liveCanMonitorState.value.consoleContextGeneration"))
+        assertTrue(rx.contains("_liveCanMonitorState.update { live ->"))
+        assertTrue(rx.contains("live.consoleContextGeneration != captureGeneration"))
+        assertTrue(rx.contains("!live.isCapturing"))
+        assertTrue(rx.contains("(live.consoleHistory + receiveEvents).takeLast(300)"))
+        assertTrue(rx.contains("(live.rawText + chunk).takeLast(131_072)"))
+        assertFalse(rx.contains("_liveCanMonitorState.value = current.copy("))
     }
 
     @Test fun liveFramesHaveDirectNavigationAndAnalysisIsOptional() {
