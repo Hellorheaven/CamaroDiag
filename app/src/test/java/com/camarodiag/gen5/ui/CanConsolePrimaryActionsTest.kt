@@ -87,4 +87,16 @@ class CanConsolePrimaryActionsTest {
         assertTrue(record >= 0)
         assertTrue(cleanup > record)
     }
+
+    @Test fun failedArchiveCanExportRecentDiagnosticsWithoutClaimingCompleteness() {
+        assertTrue(source.contains("onExportRecent != null && !canExportAvailable"))
+        assertTrue(source.contains("!state.isCapturing && !state.isSendingRequest && !state.isDoIpActive"))
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+            .substringAfter("fun exportRecentCanDiagnostics(").substringBefore("fun exportCanCapture(")
+        assertTrue(model.contains("put(\"completeCapture\", false)"))
+        assertTrue(model.contains("put(\"scope\", \"bounded-recent-memory-window\")"))
+        assertTrue(model.contains("state.consoleContextGeneration == snapshot.consoleContextGeneration"))
+        assertTrue(model.contains("beforePublish = { check(current()) }"))
+        assertTrue(model.contains("put(\"recentRawRx\", snapshot.rawText)"))
+    }
 }
