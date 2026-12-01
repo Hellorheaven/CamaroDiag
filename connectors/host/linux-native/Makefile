@@ -101,7 +101,7 @@ test: test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-
 	./test-j1979-live
 	./test-j1979-cl1
 
-test-j1979-cli-parse: $(TARGET) test-j1979-cj1 test-j1979-historical-can-network test-j1979-legacy-scan-history test-cf1 test-j1979-historical-freeze test-j1979-can-history test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-cl1 test-j1979-socket-campaign test-j1979-legacy-live test-j1979-legacy-freeze
+test-j1979-cli-parse: $(TARGET) test-j1979-cj1 test-j1979-historical-can-network test-j1979-legacy-scan-history test-cf1 test-j1979-historical-freeze test-j1979-can-history test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-cl1 test-j1979-socket-campaign test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-cm1
 	sh tests/test_j1979_cli_parse.sh ./$(TARGET) ./test-j1979-cj1 ./test-j1979-historical-can-network ./test-j1979-legacy-scan-history ./test-cf1 ./test-j1979-historical-freeze ./test-j1979-can-history ./test-j1979-legacy-mutation-history ./test-j1979-historical-live ./test-j1979-cl1 ./test-j1979-socket-campaign ./test-j1979-legacy-live ./test-j1979-legacy-freeze ./test-j1979-cm1
 
 test-native-evidence-io: build/test_native_evidence_io.o build/native_evidence_io.o
