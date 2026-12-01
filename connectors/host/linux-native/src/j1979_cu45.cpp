@@ -104,14 +104,22 @@ std::optional<cm1::Inspection> inspect(Mode mode,const cm1::Scope& scope,const D
     try{
         // An archive with a damaged suffix is only promoted to verified prefix
         // when the independent CM/1 parser accepts that exact prefix.
-        auto e=cm1::inspect(raw,scope.vin,mode==Mode::archive&&declared.damaged);
+        // A producer can flag damage outside the exported bytes. First
+        // independently replay all complete records. Only a declared damaged
+        // archive may fall back to prefix inspection; never repair the bytes.
+        auto e=[&](){
+            if(mode!=Mode::archive||!declared.damaged)return cm1::inspect(raw,scope.vin,false);
+            try{return cm1::inspect(raw,scope.vin,false);}
+            catch(const std::invalid_argument&){return cm1::inspect(raw,scope.vin,true);}
+        }();
         if(e.scope!=scope)return {};
         if(mode==Mode::maintenance){
             if(e.recovery_required()!=declared.recovery)return {};
         }else{
             if(e.records.size()!=declared.records||e.terminal.has_value()!=declared.terminal||
                 (e.recovery_required()&&!declared.recovery))return {};
-            if(declared.damaged!=(e.verified_bytes!=e.total_bytes))return {};
+            if(!declared.damaged&&e.verified_bytes!=e.total_bytes)return {};
+            if(declared.damaged&&(!declared.recovery||e.terminal))return {};
         }
         return e;
     }catch(const std::invalid_argument&){return {};}
