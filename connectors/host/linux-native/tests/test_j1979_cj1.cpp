@@ -244,6 +244,55 @@ void historical_tampering_checks(){
     assert(prefix.proof.at("verified_prefix_steps").unsigned_integer()==9);
     assert(!verify(truncated,historic_report(evidence),vin).consistent);
 }
+
+void live_transport_claims(){
+    using cd::json::Value;
+    const auto raw=complete();
+    const std::string capture_digest(64,'a'),report_digest(64,'b');
+    const auto boolean=[](bool b){return Value{b};};
+    const auto text=[](std::string value){return Value{std::move(value)};};
+    const auto number=[](std::size_t n){return Value{cd::json::Integer{std::to_string(n)}};};
+    const auto check=[&](const std::vector<std::uint8_t>& bytes,const Value::Object& fields){
+        return cd::cj1::verify_historical(bytes,Value{fields},capture_digest,report_digest,vin);
+    };
+    auto fields=cd::cj1::export_historical(raw,capture_digest,vin,"Camaro","ECM","USB","2026-12-01T07:15:00Z").report.object();
+    fields["source"]=text("LIVE_USB_CU1");
+    fields["device_credential_authenticated"]=boolean(true);
+    fields["client_proof_sent"]=boolean(true);
+    fields["capture_file_created"]=boolean(true);
+    fields["raw_capture_digest_available"]=boolean(true);
+    fields["transport_capture_digest_matches"]=boolean(true);
+    fields["retained_bytes"]=number(raw.size());
+    fields["cancelled"]=boolean(false);
+    const auto positive=check(raw,fields);
+    assert(positive.consistent&&positive.verified);
+    assert(!positive.proof.at("device_credential_independently_verified").boolean());
+    auto altered=fields;
+    altered["transport_capture_digest_matches"]=boolean(false);
+    assert(!check(raw,altered).consistent);
+    altered=fields;altered["retained_bytes"]=number(raw.size()-1);
+    assert(!check(raw,altered).consistent);
+    altered=fields;altered["raw_capture_digest_available"]=boolean(false);
+    assert(!check(raw,altered).consistent);
+    altered=fields;altered["client_proof_sent"]=boolean(false);
+    assert(!check(raw,altered).consistent);
+    altered=fields;altered["capture_integrity_verified"]=boolean(false);
+    altered["error"]=text("CU/1 local serial retirement failed");
+    altered["vin_match"]=text("UNVERIFIED");
+    const auto failed=check(raw,altered);
+    assert(failed.consistent&&!failed.verified);
+    assert(failed.proof.at("capture_integrity_verified").boolean());
+    assert(!failed.proof.at("host_capture_integrity_claim").boolean());
+    auto empty=cd::cj1::export_historical({},capture_digest,vin,"Camaro","ECM","USB","2026-12-01T07:15:00Z").report.object();
+    empty["source"]=text("LIVE_USB_CU1");empty["device_credential_authenticated"]=boolean(false);
+    empty["client_proof_sent"]=boolean(false);empty["capture_file_created"]=boolean(true);
+    empty["raw_capture_digest_available"]=boolean(true);empty["transport_capture_digest_matches"]=boolean(true);
+    empty["retained_bytes"]=number(0);empty["cancelled"]=boolean(false);
+    const auto failed_empty=check({},empty);
+    assert(failed_empty.consistent&&!failed_empty.verified);
+    assert(!failed_empty.proof.at("capture_integrity_verified").boolean());
+}
+
 void historical_checks(){
     using cd::json::Value;
     auto raw=complete();const auto e=cd::cj1::inspect(raw);
@@ -293,7 +342,7 @@ int main(int argc,char** argv){
         return out?0:2;
     }
     assert(argc==1);
-    historical_checks();historical_export_checks();native_report_checks();historical_tampering_checks();
+    historical_checks();historical_export_checks();native_report_checks();historical_tampering_checks();live_transport_claims();
     assert(cd::cj1::inspect(status_campaign()).integrity_verified);
     for(unsigned variant=1;variant<=3;++variant)
         assert(!cd::cj1::inspect(status_campaign(variant)).integrity_verified);
