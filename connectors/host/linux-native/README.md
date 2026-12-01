@@ -1111,3 +1111,37 @@ modifications ordinaires, pas de toutes les courses hostiles sur les chemins.
 Le portage des lecteurs et commandes ne constitue pas encore une parité
 validée : tests écrits, gate non exécuté, anciennes références Python
 conservées jusqu'au rapprochement final.
+
+
+### Découverte USB publique du CamaroDiag Communicator
+
+Le client historique Python de découverte ASCII et CD/1 dispose d'un
+chemin natif Linux, sans pyserial ni compte CamaroDiag :
+
+```sh
+camarodiag-native discover-connector --list-ports
+camarodiag-native discover-connector --port /dev/ttyACM0 ping
+camarodiag-native discover-connector --port /dev/ttyACM0 caps
+camarodiag-native discover-connector --port /dev/ttyACM0 status
+camarodiag-native discover-connector --port /dev/ttyACM0 verify
+camarodiag-native discover-connector --port /dev/ttyUSB0 verify --binary
+```
+
+La commande sans préfixe `--list-ports` et la forme historique commençant
+par `--port` restent acceptées. L'inventaire Linux utilise uniquement
+les entrées ttyACM/ttyUSB de sysfs et les métadonnées USB, sans ouvrir de
+périphérique série. Les identifiants USB et la description ne sont pas
+des preuves d'identité. Le mode binaire doit être choisi explicitement
+sur un prototype compatible et frais ; aucun essai automatique ni ECU I/O.
+La découverte exige les réponses historiques exactes du prototype et ne
+certifie pas les fonctionnalités des firmwares plus récents.
+
+Le transport CDC 115200 est commun aux sessions de découverte et CU/4-CU/5,
+avec délais monotones, restauration locale et ouverture exclusive.
+SIGINT et SIGTERM annulent les opérations de découverte et les quatre
+commandes Recovery. Les lectures de preuves et recalculs SHA-256 vérifient
+l'annulation entre blocs ; un rapport d'inspection interrompu reste
+négatif, un rejeu interrompu ne publie pas de preuve positive. Une opération
+système individuelle bloquante ou la publication finale déjà engagée ne
+sont pas annulées atomiquement. Aucun nouveau contrôle d'accès au diagnostic.
+Les suites de régression sont écrites, mais le gate natif reste à réaliser.
