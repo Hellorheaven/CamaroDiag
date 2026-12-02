@@ -147,7 +147,7 @@ public:
 };
 }
 Result run_socket(const Scope& scope,const char* interface,const char* directory,const char* journal_name,
-                  bool warning,bool approved,const volatile sig_atomic_t* cancel){
+                  bool warning,bool approved,const volatile sig_atomic_t* cancel,BaselineSink baseline){
     if(!scope.valid()||!warning||!approved||!j1979_isotp_valid_interface(interface)||(cancel&&*cancel))
         throw std::invalid_argument("Explicit physical maintenance approval required");
     Result result{};result.evidence.scope=scope;
@@ -156,7 +156,8 @@ Result run_socket(const Scope& scope,const char* interface,const char* directory
     Journal journal(storage,journal_scratch);
     Socket socket(scope,interface,journal,approved,cancel);
     Scratch exchange_scratch{};
-    Campaign::run(socket,journal,socket,scope,result.evidence,exchange_scratch);
+    ExportingStore store(journal,std::move(baseline));
+    Campaign::run(socket,store,socket,scope,result.evidence,exchange_scratch);
     result.local_socket_closed=result.evidence.physicalStopVerified;
     result.recovery_latched=storage.latched()||socket.latched()||result.evidence.recoveryRequired;
     if(!result.evidence.terminalPersisted)result.error="TERMINAL_NOT_PERSISTED";
