@@ -200,6 +200,13 @@ void prefix(const MutationResult& prior,const MutationResult& final,size_t lengt
     require(prior.plan==final.plan&&prior.observations.size()==length&&final.observations.size()>=length&&
         std::equal(prior.observations.begin(),prior.observations.end(),final.observations.begin()),
         "Separate maintenance journal differs from operation prefix");
+    require(prior.host.has_value()==final.host.has_value(),"Legacy host declaration missing from journal");
+    if(prior.host){
+        const auto& a=*prior.host;const auto& b=*final.host;
+        require(a.port==b.port&&a.version==b.version&&a.baud==b.baud&&
+            a.started_at_utc==b.started_at_utc&&a.finished_at_utc<=b.finished_at_utc,
+            "Legacy host declarations differ between receipts");
+    }
 }
 }
 MutationInspection inspect_mutation(std::string_view report,std::string_view baseline,std::string_view intent,std::string_view independent_vin){

@@ -67,7 +67,18 @@ std::string mutation_report(const MutationResult& r){
         if(!first)out<<',';
         first=false;quote(out,source_hex(source));out<<':';quote(out,ack);
     }
-    out<<"},\"before_dtcs\":";snapshot(out,r.plan,r.before);
+    out<<'}';
+    if(r.host){
+        const auto& host=*r.host;
+        out<<",\"version\":";quote(out,host.version);
+        out<<",\"port\":";quote(out,host.port);
+        out<<",\"baud\":"<<host.baud<<",\"variant\":"<<static_cast<unsigned>(r.plan.protocol);
+        out<<",\"variant_name\":";quote(out,name(r.plan.protocol));
+        out<<",\"documented_sources\":";array(out,r.plan.sources,[&](auto s){quote(out,source_hex(s));});
+        out<<",\"started_at_utc\":";quote(out,host.started_at_utc);
+        out<<",\"finished_at_utc\":";quote(out,host.finished_at_utc);
+    }
+    out<<",\"before_dtcs\":";snapshot(out,r.plan,r.before);
     out<<",\"after_dtcs\":";snapshot(out,r.plan,r.after);
     out<<",\"observations\":";
     array(out,r.observations,[&](const MutationObservation& row){

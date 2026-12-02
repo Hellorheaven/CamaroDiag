@@ -21,6 +21,12 @@ struct MutationObservation {
     bool operator==(const MutationObservation&)const=default;
 };
 using DtcSnapshot=std::map<unsigned,std::map<unsigned,std::optional<std::vector<std::string>>>>;
+// Host declarations are not ECU evidence. Keep them separate from the
+// sequence result and bind the same session metadata across all receipts.
+struct MutationHostMetadata {
+    std::string port,version,started_at_utc,finished_at_utc;
+    unsigned baud{};
+};
 struct MutationResult {
     MutationPlan plan;
     std::string vin,outcome{"NOT_TESTED"},reason;
@@ -30,6 +36,7 @@ struct MutationResult {
     std::vector<MutationObservation> observations;
     unsigned elapsed_ms{};
     bool baseline_saved{},intent_saved{},attempted{},complete_ack{};
+    std::optional<MutationHostMetadata> host;
 };
 using MutationJournal=std::function<void(std::string_view,const MutationResult&)>;
 class MutationSession {

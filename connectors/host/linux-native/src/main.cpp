@@ -2697,6 +2697,8 @@ static bool legacy_consent(std::string_view expected){
 }
 static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
     if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
+    if(o.baud!=9600&&o.baud!=19200&&o.baud!=38400&&o.baud!=57600&&o.baud!=115200&&o.baud!=230400)
+        return error("Unsupported ELM baud");
     try{
         namespace fs=std::filesystem;
         const std::array<fs::path,3> destinations{o.baseline,o.intent,o.output};
@@ -2737,6 +2739,15 @@ static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
             "No automatic retry. Type AUTHORIZE VEHICLE WIDE: ",stderr);
         if(!legacy_consent("AUTHORIZE VEHICLE WIDE"))return error("Consent refused");
     }
+    const auto started=network_utc_label();
+    if(started.empty())return error("Cannot establish legacy maintenance session time");
+    if(!cd::json::valid_text(o.port,1024)||!std::all_of(o.port,o.port+strlen(o.port),[](unsigned char c){return c>=32&&c<=126;}))
+        return error("Invalid legacy adapter label");
+    const auto decorate=[&](cd::legacy::MutationResult result){
+        result.host=cd::legacy::MutationHostMetadata{o.port,"native-cxx20",started,
+            std::max(started,network_utc_label()),o.baud};
+        return cd::legacy::mutation_report(result);
+    };
     struct File{
         cd::evidenceio::ReservedOutput reserved;
         std::string saved;
@@ -2786,7 +2797,7 @@ static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
                 auto snapshot=observed;snapshot.outcome=stage;
                 auto& file=stage=="BASELINE"?baseline:intent;
                 if((stage!="BASELINE"&&!baseline.unchanged())||
-                    !file.persist(cd::legacy::mutation_report(snapshot))||
+                    !file.persist(decorate(std::move(snapshot)))||
                     (stage!="BASELINE"&&!baseline.unchanged())||
                     !output.reserved.empty())
                     throw cd::legacy::TransportError("DURABLE_JOURNAL_WRITE_FAILED");
@@ -2800,7 +2811,7 @@ static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
         r.reason="MAINTENANCE_EVIDENCE_CHANGED";
         r.outcome=r.attempted?(r.complete_ack?"ACKNOWLEDGED_PARTIAL":"UNCERTAIN"):"NOT_TESTED";
     }
-    const auto report=cd::legacy::mutation_report(r);
+    const auto report=decorate(r);
     if(!output.persist(report)||!output.reserved.finish())
         return error("Final maintenance report failed; retain intent and never retry automatically");
     if(o.historical){
@@ -4312,7 +4323,8 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
             return error("Historical maintenance inputs must be distinct bounded files");
         const auto view=[](const input& f){return f.length?std::string_view(reinterpret_cast<const char*>(f.bytes.get()),f.length):std::string_view{};};
         const auto root=cd::json::parse_report(view(original),maximum);
-        if(!can&&root.at("schema").string()=="camarodiag-j1979-legacy-maintenance-linux-v1"){
+        const auto* schema=root.find("schema");
+        if(!can&&schema&&schema->string()=="camarodiag-j1979-legacy-maintenance-linux-v1"){
             if(!vin||!cf1_valid_vin(vin->c_str()))return error("Independent VIN required for native legacy maintenance");
             input intent_file{};
             if(intent&&(!load_regular(intent,maximum,&intent_file)||!separate(&original,&intent_file)||
