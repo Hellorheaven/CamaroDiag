@@ -215,8 +215,8 @@ test-j1979-native-c: build/test_j1979_native_c.o build/j1979_policy.o
 test-cf1: build/test_cf1.o build/cf1.o build/cf1_complete.o build/j1979_cf1_history.o build/j1979_historical_freeze.o build/j1979_can_freeze_history.o build/j1979_legacy_freeze_plan.o build/j1979_legacy_identity.o build/j1979_legacy.o build/j1979_elm.o build/j1979_policy.o build/j1979_can.o build/native_json.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ -o $@
 
-test-cu3: build/test_cu3.o build/cl1_crypto.o build/cl1.o build/cf1.o
-	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
+test-cu3: build/test_cu3.o build/cl1_crypto.o build/cl1.o build/cf1.o build/cf1_crypto.o build/cf1_usb.o build/j1979_cu1.o build/j1979_cj1.o build/j1979_policy.o build/native_evidence_io.o $(DECODER_OBJECTS)
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -pthread -o $@
 
 test-doip-archive: build/test_doip_archive.o build/doip_archive_write.o build/doip_archive.o build/doip_archive_scope.o build/native_evidence_io.o build/native_json.o
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS) $(ZIP_LIBS)
@@ -294,6 +294,7 @@ install: $(TARGET)
 	install -m 0755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/$(TARGET)"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-clear"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-evap"
+	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-live-native"
 
 deb: $(TARGET)
 	sh packaging/build-deb.sh "$(TARGET)"

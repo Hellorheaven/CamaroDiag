@@ -124,6 +124,17 @@ static fixture portable_fixture(unsigned offset=0){
     return f;
 }
 int main(int argc,char** argv) {
+    if(argc==4&&std::string_view(argv[1])=="--write-live-cli-fixture"){
+        const std::string_view kind(argv[2]);
+        auto f=kind=="incomplete"?complete(Case::timeout):portable_fixture();
+        if(kind=="prefix")f.used-=CL1_TERMINAL_SIZE+12;
+        else if(kind=="bad-crc")f.bytes[f.used-1]^=1;
+        else if(kind!="complete"&&kind!="incomplete")return 2;
+        FILE* file=fopen(argv[3],"wbx");
+        if(!file)return 2;
+        const bool ok=fwrite(f.bytes,1,f.used,file)==f.used;
+        return fclose(file)==0&&ok?0:2;
+    }
     if(argc==4&&std::string_view(argv[1])=="--write-catalogue-cli-fixture"){
         const std::string_view variant(argv[2]);
         Case kind=Case::success;

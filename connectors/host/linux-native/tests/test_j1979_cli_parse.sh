@@ -1669,3 +1669,69 @@ echo "Native historical CM/1 CLI checks passed"
     grep -qx 'original baseline' "$workspace/report.json.baseline.json"
 )
 echo "Native historical Mode 04/08 console entry and consent checks passed"
+
+
+# All historical CU/3 / CL/1 actions now dispatch through the installed
+# C++20 binary. Exercise the exact named arguments, raw evidence and verdicts.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    alias="$workspace/camarodiagconnectors-j1979-live-native"
+    ln -s "$(realpath "$binary")" "$alias"
+    vin=1G1FA1RXXR0123456
+    "$alias" --help > "$workspace/help"
+    grep -q 'inspect|inspect-prefix|export-csv' "$workspace/help"
+    "$binary" live-native --help > "$workspace/help"
+    grep -q 'verify|verify-prefix' "$workspace/help"
+    for kind in complete incomplete prefix bad-crc; do
+        "$cl1_catalogue_fixture_writer" --write-live-cli-fixture "$kind" "$workspace/$kind.cl"
+    done
+    run_status(){
+        wanted=$1;shift
+        status=0
+        "$@" > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+        test "$status" -eq "$wanted"
+    }
+    run_status 0 "$alias" inspect --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/report.json"
+    grep -q '"verified":true' "$workspace/stdout"
+    grep -q '"execution_completed":true' "$workspace/stdout"
+    grep -q '"schema":"camarodiag-functional-j1979-native-live-v1"' "$workspace/report.json"
+    grep -q '"device_credential_authenticated":false' "$workspace/report.json"
+    run_status 0 "$binary" live-native verify --capture "$workspace/complete.cl" --report "$workspace/report.json" --vin "$vin" --output "$workspace/proof.json"
+    grep -q '"consistent":true' "$workspace/proof.json"
+    grep -q '"credential_independently_verified":false' "$workspace/proof.json"
+    run_status 0 "$alias" export-csv --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/live.csv"
+    grep -q 'cycle,pid_hex,elapsed_ms,status,response_hex,request_can_id,response_can_id,vin,source_completed' "$workspace/live.csv"
+    grep -q 'RAW,410550' "$workspace/live.csv"
+    run_status 7 "$alias" inspect --capture "$workspace/incomplete.cl" --vin "$vin" --output "$workspace/incomplete.json"
+    grep -q '"execution_completed":false' "$workspace/stdout"
+    run_status 7 "$alias" verify --capture "$workspace/incomplete.cl" --vin "$vin" --report "$workspace/incomplete.json" --output "$workspace/incomplete-proof.json"
+    run_status 7 "$alias" export-csv --capture "$workspace/incomplete.cl" --vin "$vin" --output "$workspace/incomplete.csv"
+    grep -q 'TIMEOUT,' "$workspace/incomplete.csv"
+    run_status 7 "$alias" inspect-prefix --capture "$workspace/prefix.cl" --vin "$vin" --output "$workspace/prefix.json"
+    grep -q '"prefix_integrity_verified":true' "$workspace/stdout"
+    grep -q '"execution_completed":false' "$workspace/stdout"
+    run_status 7 "$alias" verify-prefix --capture "$workspace/prefix.cl" --vin "$vin" --report "$workspace/prefix.json" --output "$workspace/prefix-proof.json"
+    grep -q '"terminal_present":false' "$workspace/prefix-proof.json"
+    run_status 2 "$alias" inspect --capture "$workspace/prefix.cl" --vin "$vin" --output "$workspace/rejected.json"
+    run_status 2 "$alias" inspect-prefix --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/rejected.json"
+    run_status 2 "$alias" inspect --capture "$workspace/bad-crc.cl" --vin "$vin" --output "$workspace/rejected.json"
+    run_status 2 "$alias" inspect --capture "$workspace/complete.cl" --vin 2G1FA1RXXR0123456 --output "$workspace/rejected.json"
+    sed 's/"device_credential_authenticated":false/"device_credential_authenticated":true/' "$workspace/report.json" > "$workspace/forged.json"
+    run_status 2 "$alias" verify --capture "$workspace/complete.cl" --report "$workspace/forged.json" --vin "$vin" --output "$workspace/rejected.json"
+    cp "$workspace/report.json" "$workspace/original.json"
+    run_status 2 "$alias" inspect --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/report.json"
+    cmp "$workspace/original.json" "$workspace/report.json"
+    run_status 2 "$alias" inspect --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/complete.cl"
+    ln -s "$workspace/missing" "$workspace/link.json"
+    run_status 2 "$alias" inspect --capture "$workspace/complete.cl" --vin "$vin" --output "$workspace/link.json"
+    run_status 2 "$alias" inspect --capture "$workspace/complete.cl" --vin "$vin" --vin "$vin" --output "$workspace/rejected.json"
+    run_status 2 "$alias" capture --port /dev/ttyACM0 --key-file "$workspace/key" --tx 7E0 --rx 7E8 --vin "$vin" --pid 0C --capture "$workspace/new.cl" --output "$workspace/new.json" --confirm-physical-channel </dev/null
+    grep -q 'local interactive operator' "$workspace/stderr"
+    run_status 2 "$alias" capture --port /dev/ttyACM0 --key-file "$workspace/key" --tx 7E0 --rx 7E8 --vin "$vin" --pid C --capture "$workspace/new.cl" --output "$workspace/new.json" --confirm-physical-channel </dev/null
+    grep -q 'exactly two hexadecimal' "$workspace/stderr"
+    test ! -e "$workspace/rejected.json"
+    test ! -e "$workspace/new.cl"
+    test ! -e "$workspace/new.json"
+)
+echo "Native CU/3 historical CLI, offline replay, CSV and consent checks passed"
