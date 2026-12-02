@@ -223,6 +223,30 @@ std::string baseline_report(const Campaign::Evidence& e){
        s.acknowledged||s.intentPersisted||s.baselinePersisted||!s.initialVin||
        e.count!=s.observations||e.count!=(e.scope.operation==Scope::Operation::Clear?7u:4u))
         throw std::invalid_argument("Complete pre-command baseline required");
+    // Reconstruct admission using the same state machine, independently of
+    // the supplied summary. Exporting a reference must not turn a forged
+    // VIN, malformed row or moving vehicle into a complete baseline.
+    Campaign::Sequence replay(e.scope);
+    if(!replay.begin(0))throw std::invalid_argument("Invalid baseline scope");
+    uint32_t previous=0;
+    for(size_t i=0;i<e.count;++i){
+        const auto& row=e.rows[i];
+        const auto next=replay.next();
+        if(row.stage!=next.stage||!next.size||!next.same(row.request,row.requestSize)||
+           row.responseSize>Campaign::MaxReply||row.startMs<previous||row.endMs<row.startMs||
+           !replay.admit(row.request,row.requestSize,row.startMs,row.timeoutMs)||
+           !replay.observe(row.request,row.requestSize,row.status,row.response,row.responseSize,row.endMs)||
+           replay.finished())
+            throw std::invalid_argument("Invalid pre-command baseline evidence");
+        previous=row.endMs;
+    }
+    const auto& reconstructed=replay.summary();
+    if(replay.stage()!=Campaign::Stage::Persist||
+       reconstructed.observations!=s.observations||reconstructed.durationMs!=s.durationMs||
+       reconstructed.initialVin!=s.initialVin||reconstructed.beforeConfirmed!=s.beforeConfirmed||
+       s.recheckedVin||s.finalVin||s.reason!=Campaign::Reason::None||s.nrc||
+       s.afterConfirmed||s.afterPending||s.afterConfirmedEmpty||s.afterPendingEmpty)
+        throw std::invalid_argument("Inconsistent pre-command baseline summary");
     Result copy{};copy.evidence=e;
     auto fields=json::parse(report(copy,"",{})).object();
     fields["schema"]=json::Value{std::string("camarodiag-j1979-native-maintenance-baseline-v1")};
