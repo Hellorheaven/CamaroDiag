@@ -1,5 +1,15 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Audit reproductible de migration — 02/12/2026 (PR #117)
+
+Inventaire Git suivi sur `6221e6fcea518b31a590b842af46887c33295670` : **67 fichiers Python** dans le dépôt, dont **36 modules applicatifs** (17 J1979, 19 autres) et **31 tests** (15 J1979, 16 autres). Le fichier `connectors/host/python/pyproject.toml` déclare encore **5 points d'entrée console Python**, y compris J1979 et J1979 legacy. Ces fichiers ne sont pas présumés remplacés simplement parce que des moteurs C++20, Kotlin ou C# similaires existent.
+
+- Inventaire vérifiable : `node tools/admin/verify-python-migration.cjs --json` ; tests du vérificateur : `node --test tools/admin/verify-python-migration.test.cjs`.
+- Clôture stricte : `node tools/admin/verify-python-migration.cjs --strict` doit refuser tant qu'il subsiste des fichiers `.py` suivis ou des points d'entrée Python déclarés. Cette vérification est intégrée uniquement au **gate de validation finale volontaire** de la PR ; elle ne lance pas prématurément ce gate.
+- **Portée limitée** : zéro fichier Python et zéro point d'entrée sont nécessaires mais insuffisants pour attester la parité. Les appels applicatifs, les transports USB Live, CAN et legacy, les opérations Mode 01/02/03/04/06/07/08/09/0A, les fonctions GM/Chevrolet documentées, les schémas historiques, les cas d'erreur, les suites Android/Windows/Linux et les essais matériels restent à rapprocher fonction par fonction.
+- Les tests Android ciblés et les tests Debug hôtes sont déclenchés séparément ; un job « skipped » ou un contrôle de checkpoint seul ne vaut jamais exécution des tests.
+
+
 Directive utilisateur : **supprimer tout Python du projet livré**, sans réécrire les composants natifs existants pour changer de langage. Le C++ ESP32 est conservé. Les scripts Python restent transitoirement en dépôt tant que le remplacement natif de leurs capacités n'est pas complet et validé : ne pas provoquer de régression par suppression prématurée.
 
 ## Critère de clôture J1979 — décision du 30/11/2026

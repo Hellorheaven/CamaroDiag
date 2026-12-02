@@ -89,6 +89,11 @@ jobs:
             fi
           fi
 
+      - name: Verify native-only Python migration closure (source and entrypoints)
+        run: |
+          node --test tools/admin/verify-python-migration.test.cjs
+          node tools/admin/verify-python-migration.cjs --strict
+
       - name: Reject misplaced or duplicate Android Kotlin source roots
         shell: bash
         run: |
