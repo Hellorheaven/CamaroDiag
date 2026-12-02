@@ -340,6 +340,7 @@ static int inspect(const uint8_t *data, size_t length, const char *vin,
         if (h[3] == 1) {
             if (parse_plan(h + 8, vin, &out->plan, err, capacity)) return -1;
         } else if (h[3] == 2) {
+            ++out->observations_received;
             if (observe(&r, h + 8, body, err, capacity)) return -1;
         } else {
             if (!complete) return deny(err, capacity, "CL/1 terminal belongs to complete inspection");

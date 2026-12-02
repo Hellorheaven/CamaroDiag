@@ -1047,27 +1047,31 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
         transport.terminal_received&&transport.raw_bytes_received==capture.length&&
         !strcmp(transport.capture_sha256,capture.digest);
     complete=complete&&canonical;
+    const auto live_metadata=[&](cd::json::Value::Object fields,bool valid){
+        using V=cd::json::Value;
+        fields["source"]=V{std::string("LIVE_USB_CU3")};
+        fields["device_credential_authenticated"]=V{transport.authenticated};
+        fields["client_proof_sent"]=V{transport.client_proof_sent};
+        fields["cancelled"]=V{transport.operator_cancelled};
+        fields["host_elapsed_ms"]=V{cd::json::Integer{std::to_string(transport.host_elapsed_ms)}};
+        fields["raw_capture_name"]=V{std::filesystem::path(o.capture).filename().string()};
+        fields["version"]=V{std::string("native-cxx20")};
+        fields["declared_connector"]=V{std::string(o.port)};
+        std::ostringstream ecu;ecu.imbue(std::locale::classic());
+        ecu<<"CAN "<<std::uppercase<<std::hex<<o.plan.tx<<'/'<<o.plan.rx;
+        fields["declared_ecu"]=V{ecu.str()};
+        fields["started_at_utc"]=V{started};
+        fields["finished_at_utc"]=V{std::max(started,network_utc_label())};
+        fields["observed_vin"]=valid&&replay.initial_vin?V{std::string(o.plan.vin)}:V{};
+        return fields;
+    };
     if (canonical) {
         try{
             if(historical){
                 using V=cd::json::Value;
                 auto fields=cd::network::history::portable_cl1_complete(
                     {capture.bytes.get(),capture.length},o.plan.vin,capture.digest).object();
-                fields["source"]=V{std::string("LIVE_USB_CU3")};
-                fields["device_credential_authenticated"]=V{transport.authenticated};
-                fields["client_proof_sent"]=V{transport.client_proof_sent};
-                fields["cancelled"]=V{transport.operator_cancelled};
-                fields["host_elapsed_ms"]=V{cd::json::Integer{std::to_string(transport.host_elapsed_ms)}};
-                fields["raw_capture_name"]=V{std::filesystem::path(o.capture).filename().string()};
-                fields["version"]=V{std::string("native-cxx20")};
-                fields["declared_connector"]=V{std::string(o.port)};
-                std::ostringstream ecu;ecu.imbue(std::locale::classic());
-                ecu<<"CAN "<<std::uppercase<<std::hex<<o.plan.tx<<'/'<<o.plan.rx;
-                fields["declared_ecu"]=V{ecu.str()};
-                fields["started_at_utc"]=V{started};
-                fields["finished_at_utc"]=V{std::max(started,network_utc_label())};
-                fields["observed_vin"]=replay.initial_vin?V{std::string(o.plan.vin)}:V{};
-                const auto data=cd::json::serialize(V{std::move(fields)},64u*1024u*1024u)+"\n";
+                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),true)},64u*1024u*1024u)+"\n";
                 if(!load_regular(o.capture,CL1_MAX_CAPTURE,&again)||!same_input(&capture,&again))
                     return error("CL/1 source changed before historical publication");
                 output->persist(data);
@@ -1078,7 +1082,45 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
             return error(e.what());
         }
     }
-    if (!canonical) {
+    bool historical_failure_written=false;
+    if(!canonical&&historical){
+        // Re-read the original, including a failed transport after a complete
+        // terminal. A failure receipt carries no measurements or verified flag.
+        try{
+            input retained{},checked{};
+            if(transport.capture_file_created&&load_regular(o.capture,CL1_MAX_CAPTURE,&retained)&&
+               retained.length==transport.raw_bytes_received&&!strcmp(retained.digest,transport.capture_sha256)){
+                using V=cd::json::Value;
+                auto fields=cd::network::history::portable_cl1_complete(
+                    {retained.bytes.get(),retained.length},o.plan.vin,retained.digest,true).object();
+                const auto& profile=fields.at("profile");
+                const auto& pids=profile.at("selected_pids").array();
+                if(profile.at("request_can_id").string()!=
+                       [&]{std::ostringstream v;v.imbue(std::locale::classic());v<<std::uppercase<<std::hex<<o.plan.tx;return v.str();}()||
+                   profile.at("response_can_id").string()!=
+                       [&]{std::ostringstream v;v.imbue(std::locale::classic());v<<std::uppercase<<std::hex<<o.plan.rx;return v.str();}()||
+                   profile.at("extended").boolean()!=o.plan.extended||
+                   profile.at("requested_cycles").unsigned_integer()!=o.plan.cycles||
+                   profile.at("interval_ms").unsigned_integer()!=o.plan.interval_ms||
+                   profile.at("budget_ms").unsigned_integer()!=o.plan.budget_ms||pids.size()!=o.plan.pid_count)
+                    throw std::invalid_argument("CL/1 failed capture scope differs from approval");
+                for(std::size_t i=0;i<pids.size();++i)
+                    if(pids[i].unsigned_integer()!=o.plan.pids[i])
+                        throw std::invalid_argument("CL/1 failed capture PID differs from approval");
+                fields["capture_integrity_verified"]=V{false};
+                fields["summary"]=V{};fields["result"]=V{};
+                fields["error"]=V{std::string(transport.operator_cancelled?"Cancelled":
+                    received!=0?"USB_CAPTURE_INCOMPLETE":"INDEPENDENT_CL1_REPLAY_FAILED")};
+                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),false)})+"\n";
+                if(!load_regular(o.capture,CL1_MAX_CAPTURE,&checked)||!same_input(&retained,&checked))
+                    return error("CL/1 failure evidence changed before publication");
+                output->persist(data);historical_failure_written=true;
+            }
+        }catch(const std::invalid_argument&){
+            // No bound valid plan: keep the existing forensic failure envelope.
+        }catch(const std::exception& e){return error(e.what());}
+    }
+    if (!canonical&&!historical_failure_written) {
         /* A failed live capture is still a valuable forensic prefix.
          * Never turn its incomplete/unsafe status into a successful report.
          */
@@ -4990,9 +5032,14 @@ static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=
                 return error("Distinct bounded portable prefix report required");
             const auto parsed=cd::json::parse_report({reinterpret_cast<const char*>(saved.bytes.get()),saved.length},max_report);
             report=prefix?cd::network::history::verify_portable_cl1_prefix(bytes,vin,capture.digest,parsed,saved.digest):
-                cd::network::history::verify_portable_cl1_complete(bytes,vin,capture.digest,parsed,saved.digest);
+                cd::network::history::verify_portable_cl1_complete(bytes,vin,capture.digest,parsed,saved.digest,historical);
+            if(prefix&&historical){
+                auto fields=report.object();
+                fields["replayed"]=cd::network::history::portable_cl1_prefix(bytes,vin,capture.digest);
+                report=cd::json::Value{std::move(fields)};
+            }
         }else report=prefix?cd::network::history::portable_cl1_prefix(bytes,vin,capture.digest):
-            cd::network::history::portable_cl1_complete(bytes,vin,capture.digest);
+            cd::network::history::portable_cl1_complete(bytes,vin,capture.digest,historical);
         const auto output=cd::json::serialize(report,max_report)+"\n";
         if(output.size()>max_report||!recheck_input(original,CL1_MAX_CAPTURE,capture)||
             (verify&&!recheck_input(argv[4],max_report,saved)))
@@ -5010,7 +5057,7 @@ static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=
         const bool valid=verify?report.at("verified").boolean():report.at("capture_integrity_verified").boolean();
         const bool completed=valid&&(verify?report.at("execution_completed"):report.at("summary").at("completed")).boolean();
         if(historical)printf("{\"verified\":%s,\"execution_completed\":%s}\n",valid?"true":"false",completed?"true":"false");
-        return !valid?2:completed?0:7;
+        return historical&&!valid?2:completed?0:7;
     }catch(const std::exception& e){return error(e.what());}
 }
 // One argument adapter for the six retired Python CU/3 commands. Acquisition,
@@ -5029,6 +5076,13 @@ static int historical_live_native_cli(int argc,char** argv,int first=2){
         return 0;
     }
     const std::string_view action=argv[first];
+    if(argc==first+2&&(!strcmp(argv[first+1],"--help")||!strcmp(argv[first+1],"-h"))){
+        if(action=="capture")puts("capture --port PORT --key-file FILE --tx ID --rx ID [--extended] --vin VIN --pid HH [--cycles N] [--interval-ms N] [--budget-ms N] --capture NEW.cl --output NEW.json --confirm-physical-channel");
+        else if(action=="verify"||action=="verify-prefix")puts("verify[-prefix] --capture FILE --report JSON --vin VIN --output NEW.json");
+        else if(action=="inspect"||action=="inspect-prefix"||action=="export-csv")puts("inspect|inspect-prefix|export-csv --capture FILE --vin VIN --output NEW");
+        else return error("Unknown historical CU/3 action");
+        return 0;
+    }
     if(action=="capture"){
         std::vector<char*> args{argv[0],argv[first]};
         for(int i=first+1;i<argc;++i){

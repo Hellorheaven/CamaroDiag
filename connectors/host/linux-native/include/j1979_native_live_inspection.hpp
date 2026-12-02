@@ -28,9 +28,9 @@ NativeLiveProjection project_cl1_live(std::span<const std::uint8_t> capture,
 // Portable full terminal CL/1 receipt; negative terminal is still valid evidence.
 // Host authentication declarations in saved live reports are never replayed credentials.
 json::Value portable_cl1_complete(std::span<const std::uint8_t>,std::string_view independent_vin,
-    std::string_view capture_digest);
+    std::string_view capture_digest,bool retain_failure=false);
 json::Value verify_portable_cl1_complete(std::span<const std::uint8_t>,std::string_view independent_vin,
-    std::string_view capture_digest,const json::Value& saved,std::string_view report_digest);
+    std::string_view capture_digest,const json::Value& saved,std::string_view report_digest,bool retain_failure=false);
 // Portable interrupted CL/1 receipt: same observation schema as Kotlin and C#.
 json::Value portable_cl1_prefix(std::span<const std::uint8_t>,std::string_view independent_vin,
     std::string_view capture_digest);

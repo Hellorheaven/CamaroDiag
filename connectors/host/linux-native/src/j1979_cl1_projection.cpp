@@ -116,10 +116,18 @@ Value portable_observation(Bytes body){
 }
 namespace {
 struct PortableRows { Value profile;Array observations,samples; };
+Value portable_profile(const cl1_plan& plan){
+    Array pids;
+    for(unsigned i=0;i<plan.pid_count;++i)pids.push_back(number(plan.pids[i]));
+    return object({{"request_can_id",text(address(plan.tx))},
+        {"response_can_id",text(address(plan.rx))},{"extended",boolean(plan.extended)},
+        {"expected_vin",text(plan.vin)},{"selected_pids",Value{std::move(pids)}},
+        {"requested_cycles",number(plan.cycles)},{"interval_ms",number(plan.interval_ms)},
+        {"budget_ms",number(plan.budget_ms)},{"raw_only",boolean(true)}});
+}
 PortableRows portable_rows(Bytes capture,const cl1_result& replay,bool terminal){
-    Array observations,samples,pids;
+    Array observations,samples;
     observations.reserve(replay.steps);samples.reserve(replay.samples);
-    for(unsigned i=0;i<replay.plan.pid_count;++i)pids.push_back(number(replay.plan.pids[i]));
     require(replay.last_complete_offset<=capture.size()&&replay.records>=1&&replay.steps<=CL1_MAX_STEPS,
         "Invalid complete record boundary or count");
     const auto complete=capture.first(replay.last_complete_offset);
@@ -147,12 +155,7 @@ PortableRows portable_rows(Bytes capture,const cl1_result& replay,bool terminal)
     }
     require(saw_terminal==terminal&&count==replay.records&&observations.size()==replay.steps&&
         samples.size()==replay.samples,"Portable CL/1 evidence counters differ from replay");
-    return {object({{"request_can_id",text(address(replay.plan.tx))},
-        {"response_can_id",text(address(replay.plan.rx))},{"extended",boolean(replay.plan.extended)},
-        {"expected_vin",text(replay.plan.vin)},{"selected_pids",Value{std::move(pids)}},
-        {"requested_cycles",number(replay.plan.cycles)},{"interval_ms",number(replay.plan.interval_ms)},
-        {"budget_ms",number(replay.plan.budget_ms)},{"raw_only",boolean(true)}}),
-        std::move(observations),std::move(samples)};
+    return {portable_profile(replay.plan),std::move(observations),std::move(samples)};
 }
 }
 
@@ -252,13 +255,25 @@ std::pair<std::chrono::sys_seconds,std::uint32_t> metadata_utc(const Value& valu
         std::chrono::seconds(seconds),fractional};
 }
 }
-json::Value portable_cl1_complete(Bytes capture,std::string_view independent_vin,std::string_view digest){
+json::Value portable_cl1_complete(Bytes capture,std::string_view independent_vin,std::string_view digest,bool retain_failure){
     require(digest_valid(digest),"Independent CL/1 digest required");
     const std::string vin(independent_vin);
     require(vin.size()==17&&vin.find('\0')==std::string::npos,"Independent CL/1 VIN required");
     cl1_result replay{};std::array<char,256> failure{};
-    if(cl1_inspect_complete(capture.data(),capture.size(),vin.c_str(),&replay,failure.data(),failure.size())!=0)
-        throw std::invalid_argument(failure.data());
+    if(cl1_inspect_complete(capture.data(),capture.size(),vin.c_str(),&replay,failure.data(),failure.size())!=0){
+        // The historical inspect action exported an error-only receipt when
+        // the plan was known but the recording was torn or corrupted. It is
+        // never a verified prefix, a measurement report or a completed scan.
+        if(!retain_failure||!replay.records||!cl1_valid_plan(&replay.plan)||vin!=replay.plan.vin)
+            throw std::invalid_argument(failure.data());
+        return object({{"schema",text("camarodiag-functional-j1979-native-live-v1")},
+            {"protocol",text("SAE-J1979")},{"source",text("OFFLINE_CL1")},{"profile",portable_profile(replay.plan)},
+            {"capture_integrity_verified",boolean(false)},{"device_credential_authenticated",boolean(false)},
+            {"hardware_provenance_verified",boolean(false)},{"evidence_authenticated",boolean(false)},
+            {"physical_vehicle_verified",boolean(false)},{"permits_programming",boolean(false)},
+            {"observations_received",number(replay.observations_received)},{"summary",Value{}},
+            {"result",Value{}},{"error",text(failure.data())},{"capture_sha256",text(digest)}});
+    }
     require(replay.capture_integrity_verified&&replay.terminal_present&&replay.last_complete_offset==capture.size(),
         "Valid complete terminal CL/1 required");
     auto rows=portable_rows(capture,replay,true);
@@ -288,9 +303,11 @@ json::Value portable_cl1_complete(Bytes capture,std::string_view independent_vin
         {"result",std::move(result)},{"error",Value{}},{"capture_sha256",text(digest)}});
 }
 json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std::string_view capture_digest,
-    const json::Value& saved,std::string_view report_digest){
+    const json::Value& saved,std::string_view report_digest,bool retain_failure){
     require(digest_valid(report_digest)&&report_digest!=capture_digest,"Distinct full report digest required");
-    const auto expected=portable_cl1_complete(capture,vin,capture_digest);
+    const auto expected=portable_cl1_complete(capture,vin,capture_digest,retain_failure);
+    const bool original_valid=expected.at("capture_integrity_verified").boolean();
+    const bool original_completed=original_valid&&expected.at("summary").at("completed").boolean();
     auto candidate=saved.object();
     detail::no_claims(saved);
     const auto& source=saved.at("source").string();
@@ -309,9 +326,10 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
     const bool claimed=saved.at("capture_integrity_verified").boolean();
     const auto& host_error=saved.at("error");
     require(!sent||declared,"Client proof cannot precede declared server authentication");
+    require(!claimed||original_valid,"Invalid CL/1 original cannot support integrity");
     if(!live){
-        require(claimed&&!declared&&!sent&&!cancelled&&host_error.null(),
-            "Offline CL/1 must retain original terminal result");
+        require(claimed==original_valid&&!declared&&!sent&&!cancelled&&detail::compare(host_error,expected.at("error")),
+            "Offline CL/1 must retain original replay result or error");
     }else if(claimed){
         require(declared&&sent&&!cancelled&&host_error.null(),
             "Claimed live CL/1 receipt lacks host credential declaration");
@@ -352,8 +370,8 @@ json::Value verify_portable_cl1_complete(Bytes capture,std::string_view vin,std:
         "CL/1 host report differs from original replay or its declared failure");
     return object({{"schema",text("camarodiag-j1979-native-live-verification-v1")},
         {"consistent",boolean(true)},{"verified",boolean(claimed)},
-        {"execution_completed",boolean(claimed&&expected.at("summary").at("completed").boolean())},
-        {"original_terminal_completed",expected.at("summary").at("completed")},
+        {"execution_completed",boolean(claimed&&original_completed)},
+        {"original_terminal_completed",boolean(original_completed)},
         {"host_failure_declared",boolean(live&&!claimed)},
         {"host_cancellation_declared",boolean(live&&cancelled)},
         {"capture_sha256",text(capture_digest)},{"report_sha256",text(report_digest)},

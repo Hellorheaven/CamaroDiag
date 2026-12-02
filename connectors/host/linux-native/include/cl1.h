@@ -29,6 +29,7 @@ typedef struct {
 typedef struct {
     cl1_plan plan;
     size_t records, steps, last_complete_offset, discarded_tail_bytes;
+    size_t observations_received; // CRC-valid event records seen, including a rejected event.
     size_t samples, raw_samples, negative_samples, timeout_samples;
     uint32_t duration_ms, raw_bytes, completed_cycles, last_identity_ms;
     uint16_t raw_per_pid[CL1_MAX_PIDS];
