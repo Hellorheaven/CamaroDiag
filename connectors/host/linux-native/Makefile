@@ -292,6 +292,8 @@ DESTDIR ?=
 install: $(TARGET)
 	install -d "$(DESTDIR)$(PREFIX)/bin"
 	install -m 0755 "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/$(TARGET)"
+	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-clear"
+	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-evap"
 
 deb: $(TARGET)
 	sh packaging/build-deb.sh "$(TARGET)"

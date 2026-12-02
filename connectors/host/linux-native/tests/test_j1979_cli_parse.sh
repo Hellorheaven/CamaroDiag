@@ -1605,3 +1605,67 @@ echo "Native Mode 04/08 baseline export admission checks passed"
     done
 )
 echo "Native historical CM/1 CLI checks passed"
+
+
+# Python Mode 04/08 console-entry compatibility: parser, aliases and
+# consent only. Never open a CAN socket or create a recovery journal here.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    real_binary=$(realpath "$binary")
+    reject(){
+        expected=$1; shift
+        status=0
+        printf 'OK\nYES\n' | "$@" > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+        test "$status" -eq 2
+        grep -q "$expected" "$workspace/stderr"
+        test ! -s "$workspace/stdout"
+    }
+    for operation in clear evap; do
+        alias="$workspace/camarodiagconnectors-j1979-$operation"
+        ln -s "$real_binary" "$alias"
+        "$alias" --help > "$workspace/help"
+        grep -q -- '--interface CAN --tx ID --rx ID --vin VIN --output' "$workspace/help"
+        grep -q 'Interactive OK then YES/OUI' "$workspace/help"
+        "$binary" "j1979-$operation" -h > "$workspace/help"
+        grep -q 'Native report schema' "$workspace/help"
+        set -- --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$workspace/report.json"
+        reject 'Interactive local approval required' "$alias" "$@"
+        reject 'Interactive local approval required' "$binary" "j1979-$operation" "$@" --fr
+        reject 'Unexpected or duplicate' "$alias" "$@" --interface can1
+        reject 'Invalid or duplicate VIN' "$alias" "$@" --vin 1G1FA1RXXR0123456
+        reject 'Duplicate language' "$alias" "$@" --fr --fr
+        reject 'Unexpected or duplicate' "$alias" "$@" --yes YES
+        reject 'Primary physical ECM' "$alias" --interface can0 --tx 7E0 --rx 7E9 --vin 1G1FA1RXXR0123456 --output "$workspace/report.json"
+        reject 'Primary physical ECM' "$alias" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$workspace/report.json"
+        reject 'Interactive local approval required' "$alias" --interface can0 --tx 18DA10F1 --rx 18DAF110 --vin 1G1FA1RXXR0123456 --output "$workspace/report.json"
+        reject 'Report must be distinct' "$alias" --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$workspace/.camarodiag-maintenance"
+        printf 'original\n' > "$workspace/report.json"
+        reject 'New report, baseline and maintenance directory required' "$alias" "$@"
+        grep -qx original "$workspace/report.json"
+        rm "$workspace/report.json"
+        ln -s "$workspace/missing" "$workspace/report.json"
+        reject 'New report, baseline and maintenance directory required' "$alias" "$@"
+        rm "$workspace/report.json"
+        mkdir -m 700 "$workspace/.camarodiag-maintenance"
+        printf 'unresolved\n' > "$workspace/.camarodiag-maintenance/RECOVERY_REQUIRED"
+        reject 'review existing recovery evidence' "$alias" "$@"
+        grep -qx unresolved "$workspace/.camarodiag-maintenance/RECOVERY_REQUIRED"
+        rm "$workspace/.camarodiag-maintenance/RECOVERY_REQUIRED"
+        rmdir "$workspace/.camarodiag-maintenance"
+        if command -v script >/dev/null 2>&1; then
+            # Explicit refusal at the second prompt, despite first approval.
+            status=0
+            printf 'OK\nNO\n' | script -qec "'$alias' --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output '$workspace/report.json'" /dev/null > "$workspace/tty" 2>&1 || status=$?
+            test "$status" -eq 2
+            grep -q 'Consent refused' "$workspace/tty"
+        fi
+        test ! -e "$workspace/report.json"
+        test ! -e "$workspace/report.json.baseline.json"
+        test ! -e "$workspace/.camarodiag-maintenance"
+    done
+    printf 'original baseline\n' > "$workspace/report.json.baseline.json"
+    reject 'New report, baseline and maintenance directory required' "$workspace/camarodiagconnectors-j1979-clear" --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output "$workspace/report.json"
+    grep -qx 'original baseline' "$workspace/report.json.baseline.json"
+)
+echo "Native historical Mode 04/08 console entry and consent checks passed"

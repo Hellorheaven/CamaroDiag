@@ -3297,18 +3297,18 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
         return error("Dedicated primary ECM, private journal directory, VIN and explicit maintenance authorization required");
     return execute_direct_maintenance(o,elm);
 }
-static int historical_direct_maintenance_cli(int argc,char** argv,bool clear){
+static int historical_direct_maintenance_cli(int argc,char** argv,bool clear,int first=2){
     DirectMaintenanceOptions o;
     o.historical=true;
     o.scope.operation=clear?cd::hostmaint::Scope::Operation::Clear:cd::hostmaint::Scope::Operation::Evap;
     o.scope.budgetMs=60000;
-    for(int i=2;i<argc;++i){
+    for(int i=first;i<argc;++i){
         const std::string_view flag=argv[i];
         if(flag=="--help"||flag=="-h"){
-            if(argc!=3)return error("Unexpected argument with help");
+            if(argc!=first+1)return error("Unexpected argument with help");
             printf("%s --interface CAN --tx ID --rx ID --vin VIN --output NEW.json [--fr]\n"
                 "Interactive OK then YES/OUI. A private .camarodiag-maintenance directory in the output parent retains CM/1 and recovery evidence.\n"
-                "Native report schema; no automatic retry. Mode 04 also writes NEW.json.baseline.json.\n",argv[1]);
+                "Native report schema; no automatic retry. Mode 04 also writes NEW.json.baseline.json.\n",first==1?argv[0]:argv[1]);
             return 0;
         }
         if(flag=="--fr"){if(o.french)return error("Duplicate language option");o.french=true;continue;}
@@ -3327,13 +3327,15 @@ static int historical_direct_maintenance_cli(int argc,char** argv,bool clear){
         else return error("Unexpected or duplicate maintenance option");
     }
     o.scope.extended=o.scope.tx>0x7ff;
-    if(!o.tx||!o.rx||!o.vin||!o.output||!j1979_isotp_valid_interface(o.interface)||!o.scope.valid())
+    if(!o.tx||!o.rx||!o.vin||!o.output||!o.interface||!j1979_isotp_valid_interface(o.interface)||!o.scope.valid())
         return error("Primary physical ECM, interface, VIN and new report required");
     try{
         const std::filesystem::path target(o.output);
         const auto parent=target.has_parent_path()?target.parent_path():std::filesystem::path(".");
         const auto directory=(parent/".camarodiag-maintenance").string();
         const auto baseline=std::string(o.output)+".baseline.json";
+        if(target.filename().empty()||std::filesystem::weakly_canonical(target)==std::filesystem::weakly_canonical(directory))
+            return error("Report must be distinct from the private maintenance directory");
         if(!cd::json::valid_text(o.interface,1024)||!cd::json::valid_text(directory,4096))
             return error("Invalid maintenance path or interface label");
         o.directory=directory.c_str();o.journal="session.cm";
@@ -5755,6 +5757,12 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    if(argc>0&&argv[0]){
+        const std::string_view invoked(argv[0]);
+        const auto name=invoked.substr(invoked.find_last_of('/')==invoked.npos?0:invoked.find_last_of('/')+1);
+        if(name=="camarodiagconnectors-j1979-clear"||name=="camarodiagconnectors-j1979-evap")
+            return historical_direct_maintenance_cli(argc,argv,name=="camarodiagconnectors-j1979-clear",1);
+    }
     if(argc>=2&&!strcmp(argv[1],"maintenance-journal")&&
         (argc==2||!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
         puts("Native CM/1 maintenance journal (historical CLI compatibility)\n"

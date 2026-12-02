@@ -31,6 +31,8 @@ root="$work/package"
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/doc/$name"
 install -m 0755 "$binary" "$root/usr/bin/camarodiag-native"
+ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-clear"
+ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 install -m 0644 README.md "$root/usr/share/doc/$name/README.md"
 if [ -n "$desktop" ]; then
     install -m 0755 "$desktop" "$root/usr/bin/camarodiag-j1979-desktop"
