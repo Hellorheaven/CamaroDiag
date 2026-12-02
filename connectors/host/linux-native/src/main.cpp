@@ -946,12 +946,29 @@ static bool parse_cl1_capture(int argc,char **argv,cl1_capture_options *o) {
         strcmp(o->output,o->credential) &&
         cl1_valid_plan(&o->plan);
 }
-static int capture_cl1_native(int argc,char **argv) {
+static std::string network_utc_label();
+static int capture_cl1_native(int argc,char **argv,bool historical=false) {
     cl1_capture_options o{};
     if (!parse_cl1_capture(argc,argv,&o))
         return error("CU/3 requires explicit approved physical pair, VIN, PID, key, port, capture, output, cycles and interval");
     if (!isatty(STDIN_FILENO))
         return error("CU/3 requires a local interactive operator and a stationary vehicle");
+    cd::evidenceio::DigestSnapshot key_before{};
+    if(historical){
+        try{
+            namespace fs=std::filesystem;
+            if(!*o.port||!cd::json::valid_text(o.port,1024)||!cd::json::valid_text(fs::path(o.capture).filename().string(),1024))
+                return error("Invalid CU/3 connector or capture label");
+            const auto key=fs::weakly_canonical(o.credential);
+            const auto raw=fs::weakly_canonical(o.capture), report=fs::weakly_canonical(o.output);
+            if(key==raw||key==report||raw==report||
+                fs::symlink_status(o.capture).type()!=fs::file_type::not_found||
+                fs::symlink_status(o.output).type()!=fs::file_type::not_found)
+                return error("Distinct new CU/3 evidence paths required");
+            if(!cd::evidenceio::digest_snapshot(o.credential,32,key_before)||key_before.length!=32)
+                return error("CU/3 credential unavailable");
+        }catch(const std::exception& e){return error(e.what());}
+    }
     fprintf(stderr,
         "CU/3 native Mode 01 RAW recording, selected real USB connector and ECU; stationary vehicle? Type yes: ");
     char confirmation[16]={0};
@@ -964,6 +981,16 @@ static int capture_cl1_native(int argc,char **argv) {
     } key;
     if (!read_key_file(o.credential,key.bytes))
         return error("CU/3 requires a private provisioned 32-byte key, no fallback");
+    if(historical){
+        cd::evidenceio::DigestSnapshot after{};
+        char digest[65]{};
+        if(!cd::evidenceio::digest_snapshot(o.credential,32,after)||
+           !cd::evidenceio::same_digest_snapshot(key_before,after)||
+           !cd::evidenceio::sha256(std::span<const uint8_t>(key.bytes,32),digest)||strcmp(digest,after.digest))
+            return error("CU/3 credential changed before acquisition");
+    }
+    const auto started=historical?network_utc_label():std::string{};
+    if(historical&&started.empty())return error("Cannot establish CU/3 acquisition time");
     // Reserve the independent report before the USB handshake. A destination
     // collision must never trigger an otherwise unnecessary vehicle read.
     std::unique_ptr<cd::liveexport::Destination> output,projection,csv;
@@ -1015,10 +1042,36 @@ static int capture_cl1_native(int argc,char **argv) {
     // Keep a valid negative terminal as a canonical report, with a nonzero
     // process exit code; only a rejected capture gets a failure envelope.
     const bool canonical=captured&&load_regular(o.capture,CL1_MAX_CAPTURE,&again)&&
-        same_input(&capture,&again);
+        same_input(&capture,&again)&&(!historical||
+            (transport.authenticated&&transport.client_proof_sent&&!transport.operator_cancelled&&
+             !strcmp(transport.capture_sha256,capture.digest)));
     complete=complete&&canonical;
     if (canonical) {
-        try{output->persist(std::string_view(report.get(),size));}
+        try{
+            if(historical){
+                using V=cd::json::Value;
+                auto fields=cd::network::history::portable_cl1_complete(
+                    {capture.bytes.get(),capture.length},o.plan.vin,capture.digest).object();
+                fields["source"]=V{std::string("LIVE_USB_CU3")};
+                fields["device_credential_authenticated"]=V{transport.authenticated};
+                fields["client_proof_sent"]=V{transport.client_proof_sent};
+                fields["cancelled"]=V{transport.operator_cancelled};
+                fields["host_elapsed_ms"]=V{cd::json::Integer{std::to_string(transport.host_elapsed_ms)}};
+                fields["raw_capture_name"]=V{std::filesystem::path(o.capture).filename().string()};
+                fields["version"]=V{std::string("native-cxx20")};
+                fields["declared_connector"]=V{std::string(o.port)};
+                std::ostringstream ecu;ecu.imbue(std::locale::classic());
+                ecu<<"CAN "<<std::uppercase<<std::hex<<o.plan.tx<<'/'<<o.plan.rx;
+                fields["declared_ecu"]=V{ecu.str()};
+                fields["started_at_utc"]=V{started};
+                fields["finished_at_utc"]=V{std::max(started,network_utc_label())};
+                fields["observed_vin"]=replay.initial_vin?V{std::string(o.plan.vin)}:V{};
+                const auto data=cd::json::serialize(V{std::move(fields)},64u*1024u*1024u)+"\n";
+                if(!load_regular(o.capture,CL1_MAX_CAPTURE,&again)||!same_input(&capture,&again))
+                    return error("CL/1 source changed before historical publication");
+                output->persist(data);
+            }else output->persist(std::string_view(report.get(),size));
+        }
         catch(const std::exception& e){
             // Do not replace a partial report or retry the physical operation.
             return error(e.what());
@@ -1080,6 +1133,11 @@ static int capture_cl1_native(int argc,char **argv) {
     }
     report.reset();
     free_input(&capture);free_input(&again);
+    if(historical){
+        printf("{\"verified\":%s,\"execution_completed\":%s}\n",
+            canonical?"true":"false",complete&&exports_complete?"true":"false");
+        return !canonical?2:complete&&exports_complete?0:7;
+    }
     return complete&&exports_complete?0:2;
 }
 
@@ -4439,6 +4497,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
+        "  camarodiag-native live-native inspect|inspect-prefix|verify|verify-prefix|export-csv|capture [options]\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "  camarodiag-native export-live-csv --report ARCHIVED.json [--vin VIN] --output SAMPLES.csv\n"
         "  camarodiag-native export-live-report --capture SESSION.scj --tx 7E0 --rx 7E8 --vin VIN --output ARCHIVED.json\n"
@@ -4915,7 +4974,7 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
     }catch(const std::exception& e){return error(e.what());}
 }
 
-static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=true){
+static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=true,bool historical=false){
     if(argc!=(verify?6:5))return error("Expected original CL/1 prefix, independent VIN, saved report when verifying and new output");
     const char* original=argv[2];const char* vin=argv[3];const char* destination=argv[argc-1];
     constexpr std::size_t max_report=64u*1024u*1024u;
@@ -4938,9 +4997,81 @@ static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=
             (verify&&!recheck_input(argv[4],max_report,saved)))
             return error("CL/1 prefix or report changed before publication");
         if(!atomic_create(destination,output.data(),output.size()))return error("New CL/1 prefix output required");
-        if(prefix)return 7; // An interrupted recording cannot be marked as execution complete.
-        return (verify?report.at("execution_completed"):report.at("summary").at("completed")).boolean()?0:7;
+        if(prefix){
+            if(historical){
+                const auto& original=verify?report.at("replayed"):report;
+                printf("{\"prefix_integrity_verified\":true,\"complete_records\":%llu,\"discarded_tail_bytes\":%llu,\"execution_completed\":false}\n",
+                    static_cast<unsigned long long>(original.at("complete_records").unsigned_integer()),
+                    static_cast<unsigned long long>(original.at("discarded_tail_bytes").unsigned_integer()));
+            }
+            return 7;
+        }
+        const bool valid=verify?report.at("verified").boolean():report.at("capture_integrity_verified").boolean();
+        const bool completed=valid&&(verify?report.at("execution_completed"):report.at("summary").at("completed")).boolean();
+        if(historical)printf("{\"verified\":%s,\"execution_completed\":%s}\n",valid?"true":"false",completed?"true":"false");
+        return !valid?2:completed?0:7;
     }catch(const std::exception& e){return error(e.what());}
+}
+// One argument adapter for the six retired Python CU/3 commands. Acquisition,
+// portable JSON and raw CSV continue to use their existing native engines.
+static int historical_live_native_cli(int argc,char** argv,int first=2){
+    if(argc==first||!strcmp(argv[first],"--help")||!strcmp(argv[first],"-h")){
+        if(argc>first+1)return error("Unexpected argument with help");
+        puts("CU/3 native Live and CL/1 offline evidence (historical CLI)\n"
+             "  inspect|inspect-prefix|export-csv --capture FILE --vin VIN --output NEW\n"
+             "  verify|verify-prefix --capture FILE --report JSON --vin VIN --output NEW\n"
+             "  capture --port PORT --key-file FILE --tx ID --rx ID [--extended] --vin VIN\n"
+             "    --pid HH [--pid HH ...] [--cycles 30] [--interval-ms 1000] [--budget-ms 180000]\n"
+             "    --capture NEW.cl --output NEW.json --confirm-physical-channel\n"
+             "Capture requires local interactive confirmation. Read-only, no retry.\n"
+             "Exit status: 0 complete, 7 consistent incomplete/prefix, 2 rejected.");
+        return 0;
+    }
+    const std::string_view action=argv[first];
+    if(action=="capture"){
+        std::vector<char*> args{argv[0],argv[first]};
+        for(int i=first+1;i<argc;++i){
+            const std::string_view flag=argv[i];
+            if(flag=="--projection-output"||flag=="--csv")return error("Unexpected historical CU/3 capture option");
+            if(flag=="--pid"){
+                if(i+1>=argc)return error("Missing CU/3 PID");
+                const std::string_view pid=argv[i+1];
+                if(pid.size()!=2||pid.find_first_not_of("0123456789abcdefABCDEF")!=pid.npos)
+                    return error("Expected exactly two hexadecimal PID digits");
+            }
+            args.push_back(argv[i]);
+        }
+        return capture_cl1_native(static_cast<int>(args.size()),args.data(),true);
+    }
+    const bool verify=action=="verify"||action=="verify-prefix";
+    const bool prefix=action=="inspect-prefix"||action=="verify-prefix";
+    const bool csv=action=="export-csv";
+    if(!verify&&!prefix&&!csv&&action!="inspect")return error("Unknown historical CU/3 action");
+    const char *capture=nullptr,*vin=nullptr,*report=nullptr,*output=nullptr;
+    for(int i=first+1;i<argc;++i){
+        const std::string_view flag=argv[i];
+        if(i+1>=argc||!*argv[i+1]||std::string_view(argv[i+1]).starts_with("--"))
+            return error("Missing historical CL/1 option value");
+        const char* value=argv[++i];const char** target=nullptr;
+        if(flag=="--capture")target=&capture;
+        else if(flag=="--vin")target=&vin;
+        else if(flag=="--output")target=&output;
+        else if(verify&&flag=="--report")target=&report;
+        if(!target||*target)return error("Unexpected or duplicate historical CL/1 option");
+        *target=value;
+    }
+    if(!capture||!vin||!output||(verify&&!report)||!cf1_valid_vin(vin))
+        return error("CL/1 capture, independent VIN, new output and report when verifying required");
+    try{
+        namespace fs=std::filesystem;
+        const auto source=fs::weakly_canonical(capture),destination=fs::weakly_canonical(output);
+        if(source==destination||(verify&&(source==fs::weakly_canonical(report)||destination==fs::weakly_canonical(report))))
+            return error("Distinct CL/1 evidence paths required");
+    }catch(const std::exception& e){return error(e.what());}
+    if(csv)return cl1_raw_csv_cli(capture,vin,output);
+    char* args[]{argv[0],argv[first],const_cast<char*>(capture),const_cast<char*>(vin),
+        const_cast<char*>(verify?report:output),const_cast<char*>(output)};
+    return portable_cl1_prefix_cli(verify?6:5,args,verify,prefix,true);
 }
 static int cl1_comparison_cli(int argc,char** argv,bool verify){
     std::vector<const char*> paths;
@@ -5760,9 +5891,11 @@ int main(int argc, char **argv) {
     if(argc>0&&argv[0]){
         const std::string_view invoked(argv[0]);
         const auto name=invoked.substr(invoked.find_last_of('/')==invoked.npos?0:invoked.find_last_of('/')+1);
+        if(name=="camarodiagconnectors-j1979-live-native")return historical_live_native_cli(argc,argv,1);
         if(name=="camarodiagconnectors-j1979-clear"||name=="camarodiagconnectors-j1979-evap")
             return historical_direct_maintenance_cli(argc,argv,name=="camarodiagconnectors-j1979-clear",1);
     }
+    if(argc>=2&&!strcmp(argv[1],"live-native"))return historical_live_native_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"maintenance-journal")&&
         (argc==2||!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
         puts("Native CM/1 maintenance journal (historical CLI compatibility)\n"
