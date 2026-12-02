@@ -244,7 +244,11 @@ object CamaroUdsProtocol {
             if (bytes.size <= prefix || bytes[0] != service || bytes[1] != expectedPid ||
                 (frame != null && bytes[2] != frame)) return null
             if (frame != null && expectedLength == null) return null
-            if (frame == null && !SafeObdRequestPolicy.validMode01DataWidth(expectedPid, bytes.size - prefix))
+            // The mode-01 catalogue is intentionally incomplete. Keep unknown
+            // PIDs as raw responder evidence; only reject malformed known widths.
+            if (frame == null && (expectedLength != null ||
+                    ObdJ1979OperatingContext.isTrim(expectedPid)) &&
+                !SafeObdRequestPolicy.validMode01DataWidth(expectedPid, bytes.size - prefix))
                 return null
             if (frame != null && expectedLength != null && bytes.size != expectedLength + prefix)
                 return null

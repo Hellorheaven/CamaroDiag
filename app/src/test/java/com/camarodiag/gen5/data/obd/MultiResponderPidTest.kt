@@ -46,6 +46,23 @@ class MultiResponderPidTest {
             "7E8 04 41 0C 0F A0", "0C").isEmpty())
     }
 
+    @Test fun unknownPidKeepsRawEvidenceWithoutInventingKnownWidth() {
+        // Unknown mode-01 PID width remains raw until a normative definition exists.
+        val unknown = CamaroUdsProtocol.parsePidObservations(
+            "7E8 03 41 F9 80", "F9")
+        assertEquals(1, unknown.size)
+        assertEquals("7E8", unknown.single().responder)
+        assertEquals(listOf(128), unknown.single().bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations(
+            "7E8 04 41 41 00 01", "41").isEmpty())
+        assertEquals(listOf(0,17,1,1),
+            CamaroUdsProtocol.parsePidObservations(
+                "7E8 06 41 41 00 11 01 01", "41").single().bytes)
+        assertEquals(listOf(48),
+            CamaroUdsProtocol.parsePidObservations(
+                "7E8 03 41 1D 30", "1D").single().bytes)
+    }
+
     @Test fun genericLiveSourceStaysStableAcrossResponseOrderAndMissingReplies() {
         val sources = StableLivePidSources()
         val first = CamaroUdsProtocol.parsePidObservations("7E9 03 41 0D 32", "0D")
