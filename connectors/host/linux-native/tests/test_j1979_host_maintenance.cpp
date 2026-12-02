@@ -291,11 +291,24 @@ void diagnostic_report_projection(){
     assert(ready.at("readiness_bcd").string()=="076543");
     assert(json.at("after_readiness").at("readiness_bcd").string()=="010203");
     assert(json.at("reason").string()=="READBACK_UNAVAILABLE");
+    const auto& rows=json.at("observations").array();
+    assert(rows[0].at("legacy_stage").string()=="PRECONDITION");
+    assert(rows[1].at("legacy_stage").string()=="BEFORE");
+    assert(rows[1].at("interpretation").array()[0].string()=="P0123");
+    assert(rows[2].at("interpretation").array().empty());
+    assert(rows[3].at("interpretation").null()&&rows[3].at("error").string()=="TIMEOUT");
+    assert(rows[4].at("interpretation").at("mil_on").boolean());
+    assert(rows[5].at("legacy_stage").string()=="RECHECK");
+    assert(rows[6].at("legacy_stage").string()=="RESET"&&rows[6].at("interpretation").null());
+    assert(rows[8].at("legacy_stage").string()=="AFTER");
+    assert(rows[8].at("interpretation").string()=="NRC_22"&&rows[8].at("error").null());
     // A malformed or ambiguous observation must never become an empty DTC list.
     e.rows[1].response[1]=3;
     add(Stage::Readback,{3},Status::Positive,{0x43,0});
     json=parse(report(r,"",{}));
     assert(json.at("before_dtcs").at("03").null()&&json.at("after_dtcs").at("03").null());
+    const auto& malformed=json.at("observations").array()[1];
+    assert(malformed.at("interpretation").null()&&malformed.at("error").string()=="INVALID_OBSERVATION");
     Result evap{};evap.evidence.scope=scope();
     evap.evidence.scope.operation=Scope::Operation::Evap;
     evap.evidence.summary.outcome=Campaign::Outcome::AcknowledgedEvap;
@@ -329,7 +342,16 @@ void baseline_sink_boundary(){
                 assert(exported.at("outcome").string()=="BASELINE_SAVED");
                 assert(!exported.at("command_attempted").boolean()&&!exported.at("intent_persisted").boolean());
                 assert(exported.at("observed_vin").string()=="1G1FA1RXXR0123456");
-                if(clear)assert(exported.at("before_dtcs").at("03").array()[0].string()=="P0133");
+                const auto& rows=exported.at("observations").array();
+                assert(rows[0].at("legacy_stage").string()=="PRECONDITION");
+                assert(rows.back().at("legacy_stage").string()=="PRECONDITION");
+                if(clear){
+                    assert(exported.at("before_dtcs").at("03").array()[0].string()=="P0133");
+                    assert(rows[1].at("interpretation").array()[0].string()=="P0133");
+                }else{
+                    assert(rows[1].at("legacy_stage").string()=="BEFORE");
+                    assert(rows[1].at("interpretation").null());
+                }
                 if(scenario==2)throw std::runtime_error("SIMULATED_EXPORT_FAILURE");
                 return scenario==0;
             });
