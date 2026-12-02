@@ -24,8 +24,9 @@ jobs:
       - name: Validate scoped native J1979 legacy projection and its report integration
         run: |
           set -euo pipefail
-          make -C connectors/host/linux-native -j2 test-j1979-context build/j1979_legacy_live_report.o CXXFLAGS="-O0 -g0"
+          make -C connectors/host/linux-native -j2 test-j1979-context test-j1979-legacy-live CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-context
+          connectors/host/linux-native/test-j1979-legacy-live
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli

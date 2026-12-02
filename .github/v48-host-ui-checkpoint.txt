@@ -1,3 +1,5 @@
 Recheck native UI compilation after run 46327290216: correct existing C# collection expressions, scope names, nullable VIN, size and C++ byte conversion/indentation. No release.
 
 2026-12-02 — targeted C++20 J1979 legacy source-scoped Python-to-native projection and real Linux live report connection. Source HEAD prior to marker: c99151f69512f1314d79b74eba99f05bbc38dd2c. Build context test and legacy report translation unit; run native synthetic context regression. Debug only, no final gate, merge, Release or ECU write.
+
+2026-12-02 — targeted retest of integrated legacy C++ J1979 source-scoped operating context JSON. Source commit d4e7996b79f86f061e2a3a71f8ceb29276a8980e. Compile and execute both existing native context and legacy live suites plus host UI and Windows UI (Debug only). No final gate, vehicle qualification, merge or Release.
