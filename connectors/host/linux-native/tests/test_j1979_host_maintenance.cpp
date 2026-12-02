@@ -352,6 +352,21 @@ void baseline_sink_boundary(){
                     assert(rows[1].at("legacy_stage").string()=="BEFORE");
                     assert(rows[1].at("interpretation").null());
                 }
+                auto forged=evidence;
+                forged.rows[0].response[3]='Z';
+                rejected([&]{(void)baseline_report(forged);});
+                forged=evidence;
+                forged.rows[forged.count-1].response[3]=1;
+                rejected([&]{(void)baseline_report(forged);});
+                forged=evidence;
+                forged.rows[1].stage=Campaign::Stage::Recheck;
+                rejected([&]{(void)baseline_report(forged);});
+                forged=evidence;
+                forged.rows[1].timeoutMs=0;
+                rejected([&]{(void)baseline_report(forged);});
+                forged=evidence;
+                forged.summary.durationMs++;
+                rejected([&]{(void)baseline_report(forged);});
                 if(scenario==2)throw std::runtime_error("SIMULATED_EXPORT_FAILURE");
                 return scenario==0;
             });
