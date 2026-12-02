@@ -3056,7 +3056,7 @@ public:
 };
 struct DirectMaintenanceOptions {
     cd::hostmaint::Scope scope{};
-    const char* interface{},*directory{},*journal{},*output{},*adapter_capture{},*adapter_journal{};
+    const char* interface{},*directory{},*journal{},*output{},*adapter_capture{},*adapter_journal{},*baseline_output{};
     unsigned profile{},baud{38400};
     bool profile_set{},baud_set{};
     bool operation{},tx{},rx{},budget{},extended{},vin{},confirmed{},warning{};
@@ -3099,6 +3099,7 @@ static bool parse_direct_maintenance(int argc,char** argv,DirectMaintenanceOptio
             else if(flag=="--journal-directory")slot=&o.directory;
             else if(flag=="--journal-name")slot=&o.journal;
             else if(flag=="--output")slot=&o.output;
+            else if(flag=="--baseline-output")slot=&o.baseline_output;
             else if(elm&&flag=="--adapter-capture")slot=&o.adapter_capture;
             else if(elm&&flag=="--adapter-journal")slot=&o.adapter_journal;
             if(!slot||*slot)return false;
@@ -3115,6 +3116,20 @@ static bool parse_direct_maintenance(int argc,char** argv,DirectMaintenanceOptio
 static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
     DirectMaintenanceOptions o;
     if(!parse_direct_maintenance(argc,argv,o,elm))return error("Dedicated primary ECM, private journal directory, VIN and explicit maintenance authorization required");
+    if(o.baseline_output){
+        try{
+            namespace fs=std::filesystem;
+            const auto baseline=fs::weakly_canonical(o.baseline_output);
+            const auto journal=fs::path(o.directory)/o.journal;
+            const auto recovery=fs::path(o.directory)/"RECOVERY_REQUIRED";
+            if(fs::symlink_status(o.baseline_output).type()!=fs::file_type::not_found||
+               baseline==fs::weakly_canonical(o.output)||baseline==fs::weakly_canonical(journal)||
+               baseline==fs::weakly_canonical(recovery)||
+               (o.adapter_capture&&baseline==fs::weakly_canonical(o.adapter_capture))||
+               (o.adapter_journal&&baseline==fs::weakly_canonical(o.adapter_journal)))
+                return error("Separate new baseline export required");
+        }catch(const std::exception& e){return error(e.what());}
+    }
     if(!isatty(STDIN_FILENO))return error("Interactive local approval required");
     fputs("WARNING: clearing DTCs erases diagnostic data and readiness; EVAP is an active test. "
         "Use only an authorized stationary vehicle with manufacturer conditions verified. "
@@ -3141,6 +3156,13 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
     cd::hostmaint::Result r{};r.evidence.scope=o.scope;r.elm_transport=elm;
     std::vector<cd::elmcan::Observation> adapter;
     AdapterJournalOutput journal;
+    cd::hostmaint::BaselineSink baseline;
+    if(o.baseline_output)baseline=[&](const cd::hostmaint::Campaign::Evidence& evidence){
+        if(legacy_cancelled)return false;
+        const auto report=cd::hostmaint::baseline_report(evidence);
+        const auto bytes=std::span(reinterpret_cast<const unsigned char*>(report.data()),report.size());
+        return cd::evidenceio::create_new(o.baseline_output,bytes)&&!legacy_cancelled;
+    };
     try{
         if(!signals.term)throw std::runtime_error("SIGNAL_HANDLERS_UNAVAILABLE");
         if(elm){
@@ -3148,9 +3170,9 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
             const auto current=[](){return legacy_cancelled==0;};
             auto link=cd::legacy::serial_link(o.interface,o.baud,current);
             auto result=cd::hostmaint::run_elm(o.scope,{o.profile,o.scope.tx,o.scope.rx},*link,current,
-                o.directory,o.journal,true,true,journal.sink());
+                o.directory,o.journal,true,true,journal.sink(),baseline);
             r=std::move(result.result);adapter=std::move(result.observations);
-        }else r=cd::hostmaint::run_socket(o.scope,o.interface,o.directory,o.journal,true,true,&legacy_cancelled);
+        }else r=cd::hostmaint::run_socket(o.scope,o.interface,o.directory,o.journal,true,true,&legacy_cancelled,baseline);
     }catch(const std::exception& e){r.error=e.what();}
     try{
         std::string digest,replay;
@@ -4334,8 +4356,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-freeze-native CAPTURE.cf VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-freeze-native-prefix CAPTURE.cf PREFIX.json PROOF.json VIN\n"
         "  camarodiag-native --verify-j1979-freeze-native CAPTURE.cf REPORT.json PROOF.json VIN\n"
-        "  camarodiag-native --j1979-elm-can-maintenance --profile 6 --port /dev/ttyUSB0 --operation clear --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory DIR --journal-name operation.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning [--extended] [--adapter-capture trace.ecr] [--adapter-journal trace.ejr]\n"
-        "  camarodiag-native --j1979-maintenance-can --operation clear --interface can0 --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory PRIVATE_DIR --journal-name session.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning\n"
+        "  camarodiag-native --j1979-elm-can-maintenance --profile 6 --port /dev/ttyUSB0 --operation clear --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory DIR --journal-name operation.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning [--extended] [--adapter-capture trace.ecr] [--adapter-journal trace.ejr] [--baseline-output baseline.json]\n"
+        "  camarodiag-native --j1979-maintenance-can --operation clear --interface can0 --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory PRIVATE_DIR --journal-name session.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning [--baseline-output baseline.json]\n"
         "  camarodiag-native --j1979-maintenance-usb --operation clear --port /dev/ttyACM0 --key-file key.bin --journal session.cm --output report.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel --acknowledge-maintenance-warning\n"
         "  camarodiag-native --j1979-maintenance-archive --operation clear --port /dev/ttyACM0 --key-file key.bin --journal recovered.cm --output recovery.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-maintenance JOURNAL.cm VIN REPORT.json\n"
