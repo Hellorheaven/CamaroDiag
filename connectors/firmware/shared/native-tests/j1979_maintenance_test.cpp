@@ -59,6 +59,8 @@ struct Bus final:J1979CanReadLink {
   unsigned requests=0,commands=0,identities=0,flow=0,readbacks=0;
   bool wrongVin=false,changedVin=false,moving=false,unsupported=false,noAck=false,nrc=false,
     pending=false,readbackMissing=false,remainingDtc=false,revokedAfterSend=false,segmentedAck=false;
+  bool baselineMissing=false,confirmedReadbackMissing=false,permanentDtc=false,rpmRunning=false,
+    changedMotion=false,changedSupport=false,invalidEvapAck=false;
   bool waitingFlow=false,pendingNrc=false,replyReady=false;
   size_t size=0,offset=0;
   uint8_t response[32]{},sn=1;
@@ -76,6 +78,7 @@ struct Bus final:J1979CanReadLink {
       ++commands;
       if(revokedAfterSend)++board.generation;
       if(noAck)return true;
+      if(invalidEvapAck){assert(mode==8);const uint8_t b[]={0x48,2};set(b,sizeof(b));return true;}
       if(nrc){const uint8_t b[]={0x7f,mode,0x22};set(b,sizeof(b));return true;}
       if(segmentedAck){size=20;replyReady=true;return true;}
       const uint8_t b[]={uint8_t(mode+0x40),1};set(b,mode==4?1:2);
@@ -89,14 +92,15 @@ struct Bus final:J1979CanReadLink {
     }
     if(mode==3||mode==7||mode==10){
       if(commands)++readbacks;
-      if(readbackMissing&&commands&&mode==7)return true;
-      const bool dtc=mode==3&&(!commands||remainingDtc);
+      if((readbackMissing&&commands&&mode==7)||(baselineMissing&&!commands&&mode==3)||
+         (confirmedReadbackMissing&&commands&&mode==3))return true;
+      const bool dtc=(mode==3&&(!commands||remainingDtc))||(mode==10&&permanentDtc);
       const uint8_t b[]={uint8_t(mode+0x40),uint8_t(dtc?1:0),0x01,0x23};set(b,dtc?4:2);return true;
     }
-    if(mode==8){const uint8_t b[]={0x48,0,uint8_t(unsupported?0:0x80),0,0,0};set(b,6);return true;}
+    if(mode==8){const uint8_t b[]={0x48,0,uint8_t((unsupported||(changedSupport&&identities>=2))?0:0x80),0,0,0};set(b,6);return true;}
     assert(mode==1);
-    if(pid==0x0d){const uint8_t b[]={0x41,pid,uint8_t(moving?1:0)};set(b,3);return true;}
-    if(pid==0x0c){const uint8_t b[]={0x41,pid,0,0};set(b,4);return true;}
+    if(pid==0x0d){const uint8_t b[]={0x41,pid,uint8_t((moving||(changedMotion&&identities>=2))?1:0)};set(b,3);return true;}
+    if(pid==0x0c){const uint8_t b[]={0x41,pid,0,uint8_t(rpmRunning?1:0)};set(b,4);return true;}
     assert(pid==1);const uint8_t b[]={0x41,1,0,0,0,0};set(b,6);return true;
   }
   Receive receive(Frame& frame,uint32_t timeout)override{
@@ -181,6 +185,61 @@ static void outcomes(){
     if(i==6)assert(!f.evidence.physicalStopVerified&&!f.evidence.terminalPersisted&&f.evidence.recoveryRequired);
   }
 }
+static void translatedMaintenanceContracts(){
+  // Preserve the historical Python refusal cases on the production native
+  // sequence, including the additional identity and stationary rechecks.
+  for(auto op:{Scope::Operation::Clear,Scope::Operation::Evap}){
+    for(unsigned scenario=0;scenario<5;++scenario){
+      Fixture f(op);
+      f.bus.wrongVin=scenario==0;f.bus.moving=scenario==1;
+      f.bus.rpmRunning=scenario==2;f.bus.changedVin=scenario==3;
+      f.bus.changedMotion=scenario==4;f.run();
+      assert(f.bus.commands==0&&!f.evidence.summary.attempted);
+      assert(f.evidence.summary.outcome==Outcome::NotTested);
+      assert(f.evidence.summary.reason==((scenario==0||scenario==3)?Reason::Identity:Reason::Stationary));
+      assert(f.board.stops==1&&f.evidence.terminalPersisted);
+      assert(f.evidence.summary.baselinePersisted==(scenario>=3));
+    }
+  }
+  {
+    Fixture f;f.bus.baselineMissing=true;f.run();
+    assert(f.bus.commands==0&&!f.evidence.summary.baselinePersisted);
+    assert(f.evidence.summary.reason==Reason::Baseline&&f.evidence.terminalPersisted);
+  }
+  {
+    Fixture f;f.bus.permanentDtc=true;f.run();
+    assert(f.bus.commands==1&&f.evidence.summary.outcome==Outcome::AcknowledgedReadback);
+    assert(f.evidence.summary.afterConfirmedEmpty&&f.evidence.summary.afterPendingEmpty);
+    unsigned permanent=0,readiness=0;
+    for(size_t i=0;i<f.evidence.count;++i){
+      const auto& row=f.evidence.rows[i];
+      if(row.requestSize==1&&row.request[0]==10){
+        assert(row.responseSize==4&&row.response[0]==0x4a&&row.response[1]==1&&row.response[2]==1&&row.response[3]==0x23);
+        ++permanent;
+      }
+      if(row.requestSize==2&&row.request[0]==1&&row.request[1]==1)++readiness;
+    }
+    assert(permanent==2&&readiness==2&&f.evidence.terminalPersisted);
+  }
+  {
+    Fixture f;f.bus.confirmedReadbackMissing=true;f.run();
+    assert(f.bus.commands==1&&f.evidence.summary.acknowledged&&!f.evidence.summary.afterConfirmed);
+    assert(f.evidence.summary.outcome==Outcome::AcknowledgedPartial);
+  }
+  {
+    Fixture f(Scope::Operation::Evap);f.bus.changedSupport=true;f.run();
+    assert(f.evidence.summary.baselinePersisted&&!f.evidence.summary.intentPersisted);
+    assert(f.bus.commands==0&&f.evidence.summary.reason==Reason::Unsupported);
+  }
+  for(unsigned scenario=0;scenario<3;++scenario){
+    Fixture f(Scope::Operation::Evap);
+    f.bus.nrc=scenario==0;f.bus.invalidEvapAck=scenario==1;f.bus.noAck=scenario==2;f.run();
+    assert(f.bus.commands==1&&!f.evidence.summary.acknowledged);
+    assert(f.evidence.summary.outcome==(scenario==0?Outcome::Refused:Outcome::Uncertain));
+    if(scenario==0)assert(f.evidence.summary.nrc==0x22);
+    else assert(f.evidence.recoveryRequired);
+  }
+}
 static void scopeAndSequence(){
   auto s=scope();uint8_t bytes[Scope::WireSize]{};
   Scope decoded;assert(s.encode(bytes,sizeof(bytes))&&Scope::decode(bytes,sizeof(bytes),decoded)&&s.same(decoded));
@@ -189,7 +248,12 @@ static void scopeAndSequence(){
   s=scope();const uint8_t command[]={4};
   assert(s.mutation(command,1)&&!s.read(command,1));
   assert(!J1979ReadEvidence::readRequest(J1979ReadEvidence::Variant::ClassicCan,command,1));
+  const uint8_t evap[]={8,1};
+  assert(!J1979ReadEvidence::readRequest(J1979ReadEvidence::Variant::ClassicCan,evap,2));
+  s.operation=Scope::Operation::Evap;
+  assert(s.mutation(evap,2)&&!s.read(evap,2)&&!s.mutation(command,1));
+  s=scope();
   J1979MaintenanceSequence seq(s);assert(seq.begin(0));
   assert(!seq.admit(command,1,0,1000)&&seq.finished()&&!seq.summary().attempted);
 }
-int main(){validClear();validEvap();deniedPrerequisites();failedStorage();outcomes();scopeAndSequence();}
+int main(){validClear();validEvap();deniedPrerequisites();failedStorage();outcomes();translatedMaintenanceContracts();scopeAndSequence();}

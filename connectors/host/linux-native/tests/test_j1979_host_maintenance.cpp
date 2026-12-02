@@ -247,6 +247,27 @@ void elm_failures(){
         assert(r.result.recovery_latched&&fake.mutations==1);
     }
 }
+void permanent_readback_contract(){
+    const cd::elmcan::Scope target{6,0x7e0,0x7e8};
+    auto p=scope();
+    Directory d;ElmFixture fake(d.path);const std::string header="7E8 ";
+    fake.setup(6);fake.admission(header,true);fake.recheck(header,true);
+    fake.add("0104",header+"01 44");fake.snapshot(header);fake.identity(header);
+    unsigned permanentRows=0;
+    for(auto& row:fake.rows)if(row.first=="010A"){
+        row.second=header+"04 4A 01 01 23";++permanentRows;
+    }
+    assert(permanentRows==2);
+    const auto r=run_elm(p,target,fake,[]{return true;},d.path.c_str(),"session.cm",true,true);
+    assert(fake.mutations==1&&fake.rows.empty()&&fake.closed);
+    const auto projection=cd::json::parse(report(r.result,"",{}));
+    assert(projection.at("outcome").string()=="ACKNOWLEDGED_READBACK");
+    assert(projection.at("before_dtcs").at("03").array()[0].string()=="P0133");
+    assert(projection.at("after_dtcs").at("03").array().empty());
+    assert(projection.at("before_dtcs").at("0A").array()[0].string()=="P0123");
+    assert(projection.at("after_dtcs").at("0A").array()[0].string()=="P0123");
+    assert(!projection.at("monitor_completion_verified").boolean());
+}
 void diagnostic_report_projection(){
     using cd::json::parse;
     using Stage=Campaign::Stage;
@@ -392,6 +413,9 @@ void approval_and_report(){
     volatile sig_atomic_t cancelled=1;
     rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",true,true,&cancelled);});
     rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",false,true,nullptr);});
+    rejected([&]{run_socket(target,"can0",d.path.c_str(),"session.cm",true,false,nullptr);});
+    auto foreign=target;foreign.tx=0x7e1;foreign.rx=0x7e9;
+    rejected([&]{run_socket(foreign,"can0",d.path.c_str(),"session.cm",true,true,nullptr);});
     assert(std::filesystem::is_empty(d.path));
     Result r{};r.evidence.scope=target;r.local_socket_closed=true;r.journal_created=true;
     const auto text=report(r,"",{});
@@ -401,4 +425,4 @@ void approval_and_report(){
     assert(text.find("\"recovery_marker_requires_operator_review\":true")!=std::string::npos);
 }
 }
-int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();baseline_sink_boundary();elm_maintenance();elm_failures();}
+int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();baseline_sink_boundary();elm_maintenance();elm_failures();permanent_readback_contract();}
