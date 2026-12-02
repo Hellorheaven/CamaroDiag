@@ -305,7 +305,7 @@ static void acquire_frame(replay *r, uint8_t frame) {
         ? "COMPLETE" : "PARTIAL");
 }
 static int replay_prefix(cf1_evidence *e, char *error, size_t cap) {
-    replay r = { .e = e, .error = error, .capacity = cap };
+    replay r{.e=e,.cursor=0,.missing=false,.failed=false,.error=error,.capacity=cap};
     const uint8_t vin_request[] = {9, 2};
     const cf1_observation *o = read_recipe(&r, vin_request, sizeof(vin_request));
     if (o) {

@@ -143,7 +143,7 @@ static int observe(replay *r, const uint8_t *b, size_t n,
     if (phase < ST_INITIAL || phase > ST_FINAL ||
         state < 1 || state > 5 || accepted > 1 || b[3] || b[7] ||
         start > end || end > 604000 || timeout < 1 || timeout > 4000 ||
-        response_size > 4095 || n != CL1_EVENT_SIZE + response_size ||
+        response_size > 4095 || n != static_cast<size_t>(CL1_EVENT_SIZE) + response_size ||
         ((state <= 3) != (response_size != 0)) ||
         (!accepted && state != 5) ||
         start < e->duration_ms || r->stage == ST_STOP ||
