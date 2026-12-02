@@ -2771,7 +2771,13 @@ static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
     cd::legacy::MutationResult r{};r.plan=o.plan;
     try{
         if(!signals.term)throw cd::legacy::TransportError("SIGNAL_HANDLERS_UNAVAILABLE");
-        const auto current=[](){return legacy_cancelled==0;};
+        const auto current=[&](){
+            // A replaced report, baseline or intent retires the admitted
+            // operation before the next exchange. Never reopen a lost path.
+            return legacy_cancelled==0&&output.reserved.empty()&&
+                (baseline.saved.empty()?baseline.reserved.empty():baseline.unchanged())&&
+                (intent.saved.empty()?intent.reserved.empty():intent.unchanged());
+        };
         auto link=cd::legacy::serial_link(o.port,o.baud,current);
         cd::legacy::Elm elm(*link,o.plan.protocol,true,current);elm.configure();
         cd::legacy::MutationSession session(elm);
@@ -4285,7 +4291,7 @@ static int historical_can_mutation_cli(int argc,char** argv){
 }
 
 static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
-    const char* path=nullptr;const char* baseline=nullptr;const char* output=nullptr;
+    const char* path=nullptr;const char* baseline=nullptr;const char* intent=nullptr;const char* output=nullptr;
     std::optional<std::string> vin;
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
@@ -4293,6 +4299,7 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
         const char* value=argv[i++];
         if(key=="--report"&&!path)path=value;
         else if(key=="--baseline"&&!baseline)baseline=value;
+        else if(key=="--intent"&&!can&&!intent)intent=value;
         else if(key=="--output"&&!output)output=value;
         else if(key=="--vin"&&!vin)vin=value;
         else return error("Unexpected or duplicate historical maintenance option");
@@ -4305,6 +4312,23 @@ static int historical_maintenance_compat_cli(int argc,char** argv,bool can){
             return error("Historical maintenance inputs must be distinct bounded files");
         const auto view=[](const input& f){return f.length?std::string_view(reinterpret_cast<const char*>(f.bytes.get()),f.length):std::string_view{};};
         const auto root=cd::json::parse_report(view(original),maximum);
+        if(!can&&root.at("schema").string()=="camarodiag-j1979-legacy-maintenance-linux-v1"){
+            if(!vin||!cf1_valid_vin(vin->c_str()))return error("Independent VIN required for native legacy maintenance");
+            input intent_file{};
+            if(intent&&(!load_regular(intent,maximum,&intent_file)||!separate(&original,&intent_file)||
+                (baseline&&!separate(&base,&intent_file))))
+                return error("Distinct bounded native intent required");
+            const auto checked=cd::legacy::inspect_mutation(view(original),view(base),view(intent_file),*vin);
+            if(!recheck_input(path,maximum,original)||(baseline&&!recheck_input(baseline,maximum,base))||
+                (intent&&!recheck_input(intent,maximum,intent_file)))
+                return error("Native legacy maintenance evidence changed");
+            const auto proof=cd::legacy::inspection_report(checked,original.digest,baseline?base.digest:"",intent?intent_file.digest:"");
+            if(!atomic_create(output,proof.data(),proof.size()))return error("Native legacy maintenance proof unavailable");
+            if(fwrite(proof.data(),1,proof.size(),stdout)!=proof.size()||fflush(stdout))
+                return error("Native legacy maintenance proof persisted but stdout failed");
+            return checked.sequence_complete&&checked.result.complete_ack&&checked.baseline_correlated&&checked.intent_correlated?0:7;
+        }
+        if(intent)return error("Intent input applies only to native legacy maintenance reports");
         std::string proof;
         if(can){
             // Historical CAN inspection requires a VIN in scope, not
@@ -4843,7 +4867,8 @@ static void usage(FILE *stream) {
         "    --j1979-capture is an equivalent alias; offline, no adapter or interpreter.\n"
         "  camarodiag-native verify-j1979-capture --capture CAPTURE.cj1 --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-can-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
-        "  camarodiag-native verify-legacy-mutation --report REPORT.json [--baseline BASE.json] [--vin VIN] --output PROOF.json\n"
+        "  camarodiag-native verify-legacy-mutation --report REPORT.json [--baseline BASE.json] [--intent INTENT.json] [--vin VIN] --output PROOF.json\n"
+        "    Native legacy reports require an independent VIN; attempted operations require baseline and intent.\n"
         "  camarodiag-native verify-live --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-freeze --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-legacy-freeze --report REPORT.json [--vin VIN] --output PROOF.json\n"
