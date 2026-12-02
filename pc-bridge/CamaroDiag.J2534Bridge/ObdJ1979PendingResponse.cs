@@ -15,8 +15,11 @@ internal static class ObdJ1979PendingResponse
     {
         ArgumentNullException.ThrowIfNull(link);
         ArgumentNullException.ThrowIfNull(remaining);
-        if (service is not (0x01 or 0x02 or 0x06 or 0x09))
-            throw new ArgumentException("Only supported read-only J1979 01/02/06/09 services are allowed.", nameof(service));
+        // Mode 08 *inventory* requests are read-only; the discovery codec
+        // separately restricts them to PID support pages. This receiver never
+        // sends or retries a request, and must accept their pending replies.
+        if (service is not (0x01 or 0x02 or 0x06 or 0x08 or 0x09))
+            throw new ArgumentException("Only supported J1979 01/02/06/08/09 receive services are allowed.", nameof(service));
 
         for (var pending = 0; pending <= MaxPending; pending++)
         {
