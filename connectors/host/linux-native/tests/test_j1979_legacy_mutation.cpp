@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <cassert>
 #include <deque>
+#include <cstdio>
+#include "native_json.hpp"
 #include <utility>
 using namespace cd::legacy;
 namespace {
@@ -17,7 +19,7 @@ struct Fake:Link{
     Protocol p;
     std::deque<std::pair<std::string,std::string>> script;
     unsigned mutation_count{};
-    bool baseline{},intent{},fail_mutation{},delay_intent{};
+    bool baseline{},intent{},fail_mutation{},delay_intent{},fail_baseline{},cancel_after_intent{},revoked{},metadata{};
     std::string baseline_json,intent_json;
     explicit Fake(Protocol protocol):p(protocol){}
     void add(std::string cmd,std::string raw){script.emplace_back(std::move(cmd),std::move(raw));}
@@ -39,7 +41,8 @@ struct Fake:Link{
     std::string pair(Data payload){
         return wire(p,0x10,payload)+wire(p,0x20,payload);
     }
-    void scope(){add("0100",pair({0x41,0,0,0,0,0}));}
+    void scope(bool extra=false){add("0100",pair({0x41,0,0,0,0,0})+
+        (extra?wire(p,0x30,{0x41,0,0,0,0,0}):std::string{}));}
     void probe(){add("ATDPN",std::to_string(static_cast<unsigned>(p)));}
     void identity(std::string_view value=vin){
         add("0901",pair({0x49,1,5}));
@@ -55,10 +58,12 @@ struct Fake:Link{
         add("010D",wire(p,0x10,{0x41,0x0d,std::uint8_t(moving?5:0)})+wire(p,0x20,{0x7f,1,0x12}));
         if(!moving)add("010C",wire(p,0x10,{0x41,0x0c,0,0}));
     }
-    void snapshot(bool remaining=false,bool missing_pending=false){
+    void snapshot(bool remaining=false,bool missing_pending=false,bool permanent=false,bool pending=false){
         add("03",pair({0x43,0,std::uint8_t(remaining?0x33:0),0,0,0,0}));
-        add("07",missing_pending?"NO DATA":pair({0x47,0,0,0,0,0,0}));
-        add("0A","NO DATA");add("0101",pair({0x41,1,0,0,0,0}));
+        add("07",missing_pending?"NO DATA":wire(p,0x10,{0x47,0,0,0,0,0,0})+
+            wire(p,0x20,{0x47,0,std::uint8_t(pending?0x33:0),0,0,0,0}));
+        add("0A",permanent?wire(p,0x10,{0x4a,0x01,0x23,0,0,0,0}):"NO DATA");
+        add("0101",pair({0x41,1,0,0,0,0}));
     }
     void admission(MutationOperation op){
         configure();scope();probe();identity();
@@ -83,20 +88,32 @@ MutationResult run(Fake& f,MutationOperation op,bool fail_intent=false){
     std::uint64_t tick=100;
     const auto p=plan(f.p,op);
     auto clock=[&]{return tick++;};
-    const auto current=[](){return true;};
+    const auto current=[&](){return !f.revoked;};
+    auto add_metadata=[&](MutationResult& r,std::string finish){
+        if(f.metadata)r.host=MutationHostMetadata{"/dev/ttyUSB0","native-cxx20",
+            "2026-12-02T09:00:00Z",std::move(finish),38400};
+    };
     auto journal=[&](std::string_view stage,const MutationResult& r){
         assert(!r.attempted);
         auto saved=r;saved.outcome=stage;
-        if(stage=="BASELINE"){assert(!f.baseline&&!f.intent);f.baseline=true;f.baseline_json=mutation_report(saved);}
+        add_metadata(saved,stage=="BASELINE"?"2026-12-02T09:00:01Z":"2026-12-02T09:00:02Z");
+        if(stage=="BASELINE"){
+            assert(!f.baseline&&!f.intent);
+            if(f.fail_baseline)throw TransportError("SIMULATED_BASELINE_FAILURE");
+            f.baseline=true;f.baseline_json=mutation_report(saved);
+        }
         else{
             assert(stage=="INTENT"&&f.baseline&&!f.intent&&r.baseline_saved);
             if(fail_intent)throw TransportError("SIMULATED_DISK_FAILURE");
             f.intent=true;f.intent_json=mutation_report(saved);
             if(f.delay_intent)tick+=5001;
+            if(f.cancel_after_intent)f.revoked=true;
         }
     };
     rejects([&]{session.run(p,false,true,clock,current,journal);});
+    rejects([&]{session.run(p,true,false,clock,current,journal);});
     auto result=session.run(p,true,true,clock,current,journal);
+    add_metadata(result,"2026-12-02T09:00:03Z");
     rejects([&]{session.run(p,true,true,clock,current,journal);});
     const auto checked=inspect_mutation(mutation_report(result),f.baseline_json,f.intent_json,vin);
     assert(checked.result.outcome==result.outcome&&checked.result.attempted==result.attempted);
@@ -190,6 +207,85 @@ void failures(){
     rejects([&]{mutation_response_frames(plan(p,MutationOperation::clear),Data{8,1,0,0,0,0,0},"NO DATA");});
     assert(!read_allowed(Data{4}));
 }
+
+void migrated_regressions(){
+    constexpr auto p=Protocol::vpw;
+    Fake baseline_failed(p);baseline_failed.admission(MutationOperation::clear);
+    baseline_failed.fail_baseline=true;
+    auto b=run(baseline_failed,MutationOperation::clear);
+    assert(!b.baseline_saved&&!b.attempted&&baseline_failed.mutation_count==0&&b.outcome=="NOT_TESTED");
+    Fake wrong_vin(p);wrong_vin.configure();wrong_vin.scope();wrong_vin.probe();
+    wrong_vin.identity("1G1YY22G965109877");
+    assert(!run(wrong_vin,MutationOperation::clear).attempted&&wrong_vin.mutation_count==0);
+    Fake foreign(p);foreign.configure();foreign.scope(true);
+    assert(!run(foreign,MutationOperation::clear).attempted&&foreign.mutation_count==0);
+    Fake changed_scope(p);changed_scope.admission(MutationOperation::clear);changed_scope.probe();changed_scope.scope(true);
+    auto changed=run(changed_scope,MutationOperation::clear);
+    assert(changed.baseline_saved&&!changed.intent_saved&&!changed.attempted&&changed_scope.mutation_count==0);
+    Fake cancel(p);cancel.admission(MutationOperation::clear);cancel.recheck();cancel.cancel_after_intent=true;
+    auto stopped=run(cancel,MutationOperation::clear);
+    assert(stopped.intent_saved&&!stopped.attempted&&cancel.mutation_count==0);
+    Fake missing(p);missing.admission(MutationOperation::clear);missing.recheck();
+    missing.add("04",wire(p,0x10,{0x44}));missing.after();
+    auto uncertain=run(missing,MutationOperation::clear);
+    assert(uncertain.attempted&&!uncertain.complete_ack&&uncertain.outcome=="UNCERTAIN"&&missing.mutation_count==1);
+    Fake lost(p);lost.admission(MutationOperation::clear);lost.recheck();
+    lost.add("04",lost.pair({0x44}));lost.add("03","BROKEN");
+    auto partial=run(lost,MutationOperation::clear);
+    assert(partial.attempted&&partial.complete_ack&&partial.outcome=="ACKNOWLEDGED_PARTIAL"&&lost.mutation_count==1);
+    Fake second_evap(p);second_evap.configure();second_evap.scope();second_evap.probe();second_evap.identity();
+    second_evap.add("08000000000000",second_evap.pair({0x48,0,0,0x80,0,0,0}));
+    assert(!run(second_evap,MutationOperation::evap).attempted&&second_evap.mutation_count==0);
+    for(unsigned n=1;n<=5;++n){
+        const auto protocol=static_cast<Protocol>(n);
+        Fake permanent(protocol);permanent.admission(MutationOperation::clear);permanent.recheck();
+        permanent.add("04",permanent.pair({0x44}));permanent.snapshot(false,false,true);permanent.scope();permanent.identity();
+        auto result=run(permanent,MutationOperation::clear);
+        assert(result.outcome=="ACKNOWLEDGED_READBACK"&&result.reason.empty());
+        assert(result.after.at(0x10).at(10)==std::vector<std::string>{"P0123"}&&!result.after.at(0x20).at(10));
+        Fake pending(protocol);pending.admission(MutationOperation::clear);pending.recheck();
+        pending.add("04",pending.pair({0x44}));pending.snapshot(false,false,false,true);pending.scope();pending.identity();
+        auto residual=run(pending,MutationOperation::clear);
+        assert(residual.reason=="DTCS_STILL_PRESENT"&&residual.after.at(0x20).at(7)==std::vector<std::string>{"P0033"});
+    }
 }
-int main(){
-    scope_validation();variants();failures();}
+MutationResult metadata_fixture(Fake& f){
+    f.metadata=true;f.admission(MutationOperation::clear);f.recheck();
+    f.add("04",f.pair({0x44}));f.after();
+    return run(f,MutationOperation::clear);
+}
+void metadata_regressions(){
+    Fake f(Protocol::vpw);const auto result=metadata_fixture(f);
+    const auto report=mutation_report(result);
+    const auto checked=inspect_mutation(report,f.baseline_json,f.intent_json,vin);
+    assert(checked.result.host&&checked.result.host->baud==38400&&checked.result.host->port=="/dev/ttyUSB0");
+    auto bad=result;bad.host->baud=115200;
+    rejects([&]{inspect_mutation(mutation_report(bad),f.baseline_json,f.intent_json,vin);});
+    bad=result;bad.host->finished_at_utc="2026-02-30T09:00:03Z";
+    rejects([&]{parse_mutation_report(mutation_report(bad));});
+    bad=result;bad.host->finished_at_utc="2026-12-02T09:00:00Z";
+    rejects([&]{inspect_mutation(mutation_report(bad),f.baseline_json,f.intent_json,vin);});
+    bad=result;bad.host.reset();
+    rejects([&]{inspect_mutation(mutation_report(bad),f.baseline_json,f.intent_json,vin);});
+    auto fields=cd::json::parse(report).object();
+    fields["variant"]=cd::json::Value{cd::json::Integer{"3"}};
+    rejects([&]{parse_mutation_report(cd::json::serialize(cd::json::Value{fields}));});
+    fields=cd::json::parse(report).object();fields.erase("port");
+    rejects([&]{parse_mutation_report(cd::json::serialize(cd::json::Value{fields}));});
+}
+bool write_fixture(const char* path,std::string_view text){
+    FILE* file=fopen(path,"wbx");if(!file)return false;
+    const bool ok=fwrite(text.data(),1,text.size(),file)==text.size();
+    return fclose(file)==0&&ok;
+}
+}
+int main(int argc,char** argv){
+    if(argc==5&&std::string_view(argv[1])=="--write-native-cli-fixture"){
+        Fake f(Protocol::vpw);const auto result=metadata_fixture(f);
+        return write_fixture(argv[2],mutation_report(result))&&write_fixture(argv[3],f.baseline_json)&&
+            write_fixture(argv[4],f.intent_json)?0:2;
+    }
+    if(argc!=1)return 2;
+    scope_validation();variants();failures();migrated_regressions();metadata_regressions();
+    return 0;
+}

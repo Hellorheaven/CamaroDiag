@@ -17,6 +17,7 @@ socket_live_fixture_writer="${11:-./test-j1979-socket-campaign}"
 legacy_live_fixture_writer="${12:-./test-j1979-legacy-live}"
 legacy_freeze_fixture_writer="${13:-./test-j1979-legacy-freeze}"
 cm1_fixture_writer="${14:-./test-j1979-cm1}"
+native_legacy_mutation_fixture_writer="${15:-./test-j1979-legacy-mutation}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -1751,3 +1752,97 @@ echo "Native historical Mode 04/08 console entry and consent checks passed"
     test ! -e "$workspace/new.json"
 )
 echo "Native CU/3 historical CLI, offline replay, CSV and consent checks passed"
+
+
+# Compatibility console for the existing functional legacy mutation engine.
+# No test transmits to a vehicle. The only approved interactive run names a
+# missing adapter in a private temporary directory.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    native=$(realpath "$binary")
+    alias="$workspace/camarodiagconnectors-j1979-legacy-mutation"
+    ln -s "$native" "$alias"
+    "$alias" --help > "$workspace/help"
+    grep -q 'OK then YES/OUI' "$workspace/help"
+    grep -q 'intent.json' "$workspace/help"
+    "$native" legacy-mutation --help > "$workspace/help"
+    grep -q 'sources HH,HH' "$workspace/help"
+    reject(){
+        expected=$1;shift
+        rc=0
+        "$@" </dev/null > "$workspace/stdout" 2> "$workspace/stderr" || rc=$?
+        test "$rc" -eq 2
+        grep -q "$expected" "$workspace/stderr"
+    }
+    vin=1G1YY22G965109876
+    for proto in 1 2 3 4 5; do
+        for op in clear evap; do
+            reject 'Interactive local consent required' "$alias" --port "$workspace/absent" --protocol "$proto" --operation "$op" --vin "$vin" --engine-source 10 --sources '10, 20' --output "$workspace/report.json" --confirm-dedicated-adapter
+        done
+    done
+    set -- --port "$workspace/absent" --protocol 2 --operation clear --vin "$vin" --engine-source 10 --sources 10,20 --output "$workspace/report.json" --confirm-dedicated-adapter
+    reject 'Unexpected or duplicate' "$alias" "$@" --operation evap
+    reject 'Unexpected or duplicate' "$alias" "$@" --sources 10,20
+    reject 'Duplicate language' "$alias" "$@" --fr --fr
+    reject 'Duplicate dedicated' "$alias" "$@" --confirm-dedicated-adapter
+    for sources in 10,10 10,F1 10,FF 10,00 10, 10,,20 10,2 10,GG; do
+        reject 'source' "$alias" --port "$workspace/absent" --protocol 2 --operation clear --vin "$vin" --engine-source 10 --sources "$sources" --output "$workspace/report.json" --confirm-dedicated-adapter
+    done
+    reject 'Documented VIN' "$alias" --port "$workspace/absent" --protocol 2 --operation clear --vin "$vin" --engine-source 11 --sources 10,20 --output "$workspace/report.json" --confirm-dedicated-adapter
+    test ! -e "$workspace/report.json"
+    test ! -e "$workspace/report.json.baseline.json"
+    test ! -e "$workspace/report.json.intent.json"
+    if command -v script >/dev/null 2>&1; then
+        command_line="'$alias' --port '$workspace/absent' --protocol 2 --operation clear --vin '$vin' --engine-source 10 --sources 10,20 --output '$workspace/report.json' --confirm-dedicated-adapter"
+        rc=0
+        printf 'OK\nNO\n' | script -qec "$command_line" /dev/null > "$workspace/tty" 2>&1 || rc=$?
+        test "$rc" -eq 2
+        grep -q 'Consent refused' "$workspace/tty"
+        test ! -e "$workspace/report.json"
+        rc=0
+        printf 'OK\nNON\n' | script -qec "$command_line --fr" /dev/null > "$workspace/tty" 2>&1 || rc=$?
+        test "$rc" -eq 2
+        grep -q 'OUI/NON' "$workspace/tty"
+        test ! -e "$workspace/report.json"
+        for suffix in '' .baseline.json .intent.json; do
+            printf 'retained\n' > "$workspace/report.json$suffix"
+            rc=0
+            printf 'OK\nYES\n' | script -qec "$command_line" /dev/null > "$workspace/tty" 2>&1 || rc=$?
+            test "$rc" -eq 2
+            grep -q 'New maintenance report, baseline and intent required' "$workspace/tty"
+            grep -qx retained "$workspace/report.json$suffix"
+            rm "$workspace/report.json$suffix"
+        done
+        ln -s "$workspace/nonexistent" "$workspace/report.json.intent.json"
+        rc=0
+        printf 'OK\nYES\n' | script -qec "$command_line" /dev/null > "$workspace/tty" 2>&1 || rc=$?
+        test "$rc" -eq 2
+        grep -q 'New maintenance report, baseline and intent required' "$workspace/tty"
+        test -L "$workspace/report.json.intent.json"
+        rm "$workspace/report.json.intent.json"
+        rc=0
+        printf 'OK\nYES\n' | script -qec "$command_line" /dev/null > "$workspace/tty" 2>&1 || rc=$?
+        test "$rc" -eq 2
+        grep -q '"outcome":"NOT_TESTED"' "$workspace/report.json"
+        grep -q '"command_attempted":false' "$workspace/report.json"
+        grep -q '"baud":38400' "$workspace/report.json"
+        grep -q '"variant":2' "$workspace/report.json"
+        test ! -s "$workspace/report.json.baseline.json"
+        test ! -s "$workspace/report.json.intent.json"
+    fi
+    "$native_legacy_mutation_fixture_writer" --write-native-cli-fixture "$workspace/final.json" "$workspace/base.json" "$workspace/intent.json"
+    "$native" verify-legacy-mutation --report "$workspace/final.json" --baseline "$workspace/base.json" --intent "$workspace/intent.json" --vin "$vin" --output "$workspace/proof.json" > "$workspace/stdout"
+    cmp "$workspace/proof.json" "$workspace/stdout"
+    grep -q '"baseline_correlated":true' "$workspace/proof.json"
+    grep -q '"intent_correlated":true' "$workspace/proof.json"
+    grep -q '"physical_vehicle_verified":false' "$workspace/proof.json"
+    grep -q '"permits_automatic_retry":false' "$workspace/proof.json"
+    reject 'Attempted maintenance requires both' "$native" verify-legacy-mutation --report "$workspace/final.json" --baseline "$workspace/base.json" --vin "$vin" --output "$workspace/rejected.json"
+    reject 'Independent VIN required' "$native" verify-legacy-mutation --report "$workspace/final.json" --baseline "$workspace/base.json" --intent "$workspace/intent.json" --output "$workspace/rejected.json"
+    reject 'differs from independent VIN' "$native" verify-legacy-mutation --report "$workspace/final.json" --baseline "$workspace/base.json" --intent "$workspace/intent.json" --vin 1G1YY22G965109877 --output "$workspace/rejected.json"
+    sed 's/"baud":38400/"baud":115200/' "$workspace/intent.json" > "$workspace/changed.json"
+    reject 'Host declarations\|host declarations' "$native" verify-legacy-mutation --report "$workspace/final.json" --baseline "$workspace/base.json" --intent "$workspace/changed.json" --vin "$vin" --output "$workspace/rejected.json"
+    test ! -e "$workspace/rejected.json"
+)
+echo "Native legacy maintenance compatibility CLI, journal replay and consent cases passed"
