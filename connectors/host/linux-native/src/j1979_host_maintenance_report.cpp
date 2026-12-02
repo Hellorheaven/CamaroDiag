@@ -2,6 +2,7 @@
 #include <initializer_list>
 #include "j1979_host_maintenance.hpp"
 #include "j1979_policy.h"
+#include "native_json.hpp"
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -163,4 +164,21 @@ std::string report(const Result& r,std::string_view digest,std::string_view repl
     if(replay.empty())o<<"null";else o<<replay;
     o<<"}\n";return o.str();
 }
+std::string baseline_report(const Campaign::Evidence& e){
+    using Outcome=Campaign::Outcome;
+    const auto& s=e.summary;
+    if(!e.scope.valid()||s.outcome!=Outcome::Running||s.attempted||
+       s.acknowledged||s.intentPersisted||s.baselinePersisted||!s.initialVin||
+       e.count!=s.observations||e.count!=(e.scope.operation==Scope::Operation::Clear?7u:4u))
+        throw std::invalid_argument("Complete pre-command baseline required");
+    Result copy{};copy.evidence=e;
+    auto fields=json::parse(report(copy,"",{})).object();
+    fields["schema"]=json::Value{std::string("camarodiag-j1979-native-maintenance-baseline-v1")};
+    fields["outcome"]=json::Value{std::string("BASELINE_SAVED")};
+    // This export is made before the independent CM/1 baseline is written.
+    // It does not claim that the journal/intent or command was persisted.
+    fields.erase("transport");fields.erase("local_socket_closed");fields.erase("local_serial_closed");
+    return json::serialize(json::Value{std::move(fields)})+"\n";
+}
+
 }
