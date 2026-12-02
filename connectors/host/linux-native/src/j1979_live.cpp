@@ -112,7 +112,9 @@ static j1979_live_step *query(const j1979_live_plan *p,j1979_live_result *r,
         j1979_can_step shape{};
         if (!j1979_can_classify_read(s->request,2,s->response,s->response_size,&shape)) {
             snprintf(s->status,sizeof(s->status),"FAILED");
-            snprintf(s->detail,sizeof(s->detail),"%s",shape.detail);
+            const size_t detailLength=std::min(strlen(shape.detail),sizeof(s->detail)-1);
+            memcpy(s->detail,shape.detail,detailLength);
+            s->detail[detailLength]='\0';
             halt(r,shape.detail);return s;
         }
     }
