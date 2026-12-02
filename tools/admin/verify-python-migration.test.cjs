@@ -31,7 +31,7 @@ test('non-python package scripts cannot masquerade as Python entrypoints', () =>
     {name:'cmd', target:'camarodiagconnectors.j1979_cli:main'}
   ]);
   const audit = classify([], toml);
-  assert.equal(audit.remaining.pythonConsoleEntrypoints, 1);
+  assert.equal(audit.remaining.pythonConsoleEntrypoints, 2);
   assert.equal(audit.sourceRemovalComplete, false);
 });
 

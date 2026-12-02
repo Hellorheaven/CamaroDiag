@@ -32,7 +32,9 @@ function classify(trackedPaths, pyproject = '') {
   const scripts = readProjectScripts(pyproject);
   // No other Python files may disappear from the closure check by accident.
   const other = files.filter(p => !app.includes(p) && !tests.includes(p));
-  const unresolvedEntrypoints = scripts.filter(s => s.target.startsWith('camarodiagconnectors.'));
+  // Every [project.scripts] entry in this first-party pyproject is a Python
+  // callable, not only those using today's camarodiagconnectors package name.
+  const unresolvedEntrypoints = scripts;
   return {
     schema: 'camarodiag-python-migration-inventory-v1',
     remaining: {
