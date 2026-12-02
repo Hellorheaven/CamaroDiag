@@ -3060,6 +3060,7 @@ struct DirectMaintenanceOptions {
     unsigned profile{},baud{38400};
     bool profile_set{},baud_set{};
     bool operation{},tx{},rx{},budget{},extended{},vin{},confirmed{},warning{};
+    bool historical{},french{};
 };
 static bool parse_direct_maintenance(int argc,char** argv,DirectMaintenanceOptions& o,bool elm){
     for(int i=2;i<argc;++i){
@@ -3113,9 +3114,18 @@ static bool parse_direct_maintenance(int argc,char** argv,DirectMaintenanceOptio
         cd::elmcan::Scope{o.profile,o.scope.tx,o.scope.rx}.extended()==o.scope.extended):
         j1979_isotp_valid_interface(o.interface));
 }
-static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
-    DirectMaintenanceOptions o;
-    if(!parse_direct_maintenance(argc,argv,o,elm))return error("Dedicated primary ECM, private journal directory, VIN and explicit maintenance authorization required");
+static int execute_direct_maintenance(const DirectMaintenanceOptions& o,bool elm){
+    if(o.historical){
+        try{
+            namespace fs=std::filesystem;
+            if(fs::symlink_status(o.output).type()!=fs::file_type::not_found||
+               fs::symlink_status(o.directory).type()!=fs::file_type::not_found||
+               (o.baseline_output&&fs::symlink_status(o.baseline_output).type()!=fs::file_type::not_found))
+                return error("New report, baseline and maintenance directory required; review existing recovery evidence");
+            if(!fs::is_directory(fs::path(o.output).has_parent_path()?fs::path(o.output).parent_path():fs::path(".")))
+                return error("Report parent directory unavailable");
+        }catch(const std::exception& e){return error(e.what());}
+    }
     if(o.baseline_output){
         try{
             namespace fs=std::filesystem;
@@ -3131,15 +3141,52 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
         }catch(const std::exception& e){return error(e.what());}
     }
     if(!isatty(STDIN_FILENO))return error("Interactive local approval required");
-    fputs("WARNING: clearing DTCs erases diagnostic data and readiness; EVAP is an active test. "
-        "Use only an authorized stationary vehicle with manufacturer conditions verified. "
-        "Local descriptor closure is not proof of physical transceiver shutdown. "
-        "The recovery marker requires review; never retry automatically. Type AUTHORIZE MAINTENANCE: ",stderr);
-    char answer[64]{};
-    if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"AUTHORIZE MAINTENANCE\n"))return error("Consent refused");
+    if(o.historical){
+        const auto answer=[](std::string_view expected){
+            char line[128]{};
+            if(!fgets(line,sizeof(line),stdin))return false;
+            std::string_view value(line);
+            if(value.empty()||value.back()!='\n')return false;
+            const auto start=value.find_first_not_of(" \t\r\n");
+            if(start==value.npos)return false;
+            value=value.substr(start,value.find_last_not_of(" \t\r\n")-start+1);
+            if(value.size()!=expected.size())return false;
+            for(size_t i=0;i<value.size();++i){
+                const char c=value[i]>='a'&&value[i]<='z'?char(value[i]-'a'+'A'):value[i];
+                if(c!=expected[i])return false;
+            }
+            return true;
+        };
+        if(o.scope.operation==cd::hostmaint::Scope::Operation::Clear)
+            fputs(o.french?"Effacement des défauts antipollution, trames figées et états de préparation. ":
+                "Clearing emissions DTCs erases freeze frames and readiness data. ",stderr);
+        else fputs(o.french?"Préparation EVAP uniquement, pas de test de fuite. ":
+            "EVAP preparation only, not a leak test. ",stderr);
+        fputs(o.french?"Véhicule autorisé immobilisé, moteur arrêté, local ventilé, conditions constructeur vérifiées. OK : ":
+            "Authorized stationary vehicle, engine stopped, ventilated area, manufacturer conditions verified. Type OK: ",stderr);
+        fflush(stderr);
+        if(!answer("OK"))return error("Consent refused");
+        fprintf(stderr,o.french?"Confirmer %.*s %X/%X ? OUI/NON : ":"Confirm %.*s %X/%X? YES/NO: ",
+            17,reinterpret_cast<const char*>(o.scope.vin),o.scope.tx,o.scope.rx);
+        fflush(stderr);
+        if(!answer(o.french?"OUI":"YES"))return error("Consent refused");
+        // A shared, private evidence directory prevents an implicit new
+        // report name from bypassing the outstanding recovery marker.
+        if(mkdir(o.directory,0700)||!sync_parent(o.directory))
+            return error("Private maintenance directory unavailable; review existing evidence");
+    }else{
+        fputs("WARNING: clearing DTCs erases diagnostic data and readiness; EVAP is an active test. "
+            "Use only an authorized stationary vehicle with manufacturer conditions verified. "
+            "Local descriptor closure is not proof of physical transceiver shutdown. "
+            "The recovery marker requires review; never retry automatically. Type AUTHORIZE MAINTENANCE: ",stderr);
+        char answer[64]{};
+        if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"AUTHORIZE MAINTENANCE\n"))return error("Consent refused");
+    }
     struct Output{int fd;~Output(){if(fd>=0)close(fd);}} out{
         open(o.output,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)};
-    if(out.fd<0)return error("Report destination unavailable");
+    if(out.fd<0||!sync_parent(o.output))return error("Report destination unavailable");
+    const auto started=o.historical?network_utc_label():std::string{};
+    if(o.historical&&started.empty())return error("Cannot establish maintenance start time");
     Output trace_out{o.adapter_capture?open(o.adapter_capture,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600):-1};
     if(o.adapter_capture&&(trace_out.fd<0||!sync_parent(o.adapter_capture)))return error("Adapter trace destination unavailable");
     legacy_cancelled=0;
@@ -3156,10 +3203,21 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
     cd::hostmaint::Result r{};r.evidence.scope=o.scope;r.elm_transport=elm;
     std::vector<cd::elmcan::Observation> adapter;
     AdapterJournalOutput journal;
+    const auto decorate=[&](std::string report){
+        if(!o.historical)return report;
+        auto fields=cd::json::parse(report).object();
+        fields["interface"]=cd::json::Value{std::string(o.interface)};
+        fields["started_at_utc"]=cd::json::Value{started};
+        const auto finished=network_utc_label();
+        if(finished.empty())throw std::runtime_error("Cannot establish maintenance report time");
+        fields["finished_at_utc"]=cd::json::Value{finished};
+        fields["journal_path"]=cd::json::Value{std::string(o.directory)+"/"+o.journal};
+        return cd::json::serialize(cd::json::Value{std::move(fields)})+"\n";
+    };
     cd::hostmaint::BaselineSink baseline;
     if(o.baseline_output)baseline=[&](const cd::hostmaint::Campaign::Evidence& evidence){
         if(legacy_cancelled)return false;
-        const auto report=cd::hostmaint::baseline_report(evidence);
+        const auto report=decorate(cd::hostmaint::baseline_report(evidence));
         const auto bytes=std::span(reinterpret_cast<const unsigned char*>(report.data()),report.size());
         return cd::evidenceio::create_new(o.baseline_output,bytes)&&!legacy_cancelled;
     };
@@ -3207,7 +3265,7 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
                 }catch(const std::exception& e){r.recovery_latched=true;r.error=e.what();}
             }else{r.recovery_latched=true;r.error="JOURNAL_MISSING_OR_EMPTY";}
         }
-        auto json=cd::hostmaint::report(r,digest,replay);
+        auto json=decorate(cd::hostmaint::report(r,digest,replay));
         if(elm)json=cd::elmcan::report({o.profile,o.scope.tx,o.scope.rx},
             {reinterpret_cast<const char*>(o.scope.vin),17},"MAINTENANCE",json,adapter,r.error,
             r.error.empty()&&!r.recovery_latched&&r.evidence.terminalPersisted&&!replay.empty()&&r.evidence.summary.acknowledged&&
@@ -3215,10 +3273,72 @@ static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
         if(!write_owned_file(out.fd,json.data(),json.size())||!sync_parent(o.output))
             return error("Report persistence failed; recovery marker retained");
         using Outcome=cd::hostmaint::Campaign::Outcome;
+        if(o.historical){
+            const auto fields=cd::json::parse(json);
+            cd::json::Value::Object summary;
+            summary["outcome"]=r.evidence.summary.outcome==Outcome::AcknowledgedEvap?
+                cd::json::Value{std::string("ACKNOWLEDGED")}:fields.at("outcome");
+            summary["reason"]=fields.at("reason");
+            summary["acknowledged"]=fields.at("acknowledged");
+            summary["monitor_completion_verified"]=cd::json::Value{false};
+            const auto line=cd::json::serialize(cd::json::Value{std::move(summary)})+"\n";
+            if(fputs(line.c_str(),stdout)==EOF||fflush(stdout))return error("Report persisted but stdout failed");
+        }
         return r.error.empty()&&!r.recovery_latched&&r.evidence.terminalPersisted&&!replay.empty()&&
             (r.evidence.summary.outcome==Outcome::AcknowledgedReadback||
              r.evidence.summary.outcome==Outcome::AcknowledgedEvap)&&
             r.evidence.summary.reason==cd::hostmaint::Campaign::Reason::None?0:2;
+    }catch(const std::exception& e){return error(e.what());}
+}
+
+static int direct_maintenance_cli(int argc,char** argv,bool elm=false){
+    DirectMaintenanceOptions o;
+    if(!parse_direct_maintenance(argc,argv,o,elm))
+        return error("Dedicated primary ECM, private journal directory, VIN and explicit maintenance authorization required");
+    return execute_direct_maintenance(o,elm);
+}
+static int historical_direct_maintenance_cli(int argc,char** argv,bool clear){
+    DirectMaintenanceOptions o;
+    o.historical=true;
+    o.scope.operation=clear?cd::hostmaint::Scope::Operation::Clear:cd::hostmaint::Scope::Operation::Evap;
+    o.scope.budgetMs=60000;
+    for(int i=2;i<argc;++i){
+        const std::string_view flag=argv[i];
+        if(flag=="--help"||flag=="-h"){
+            if(argc!=3)return error("Unexpected argument with help");
+            printf("%s --interface CAN --tx ID --rx ID --vin VIN --output NEW.json [--fr]\n"
+                "Interactive OK then YES/OUI. A private .camarodiag-maintenance directory in the output parent retains CM/1 and recovery evidence.\n"
+                "Native report schema; no automatic retry. Mode 04 also writes NEW.json.baseline.json.\n",argv[1]);
+            return 0;
+        }
+        if(flag=="--fr"){if(o.french)return error("Duplicate language option");o.french=true;continue;}
+        if(i+1>=argc||!*argv[i+1]||argv[i+1][0]=='-')return error("Missing maintenance option value");
+        const char* value=argv[++i];
+        if(flag=="--tx"||flag=="--rx"){
+            auto& seen=flag=="--tx"?o.tx:o.rx;
+            auto& id=flag=="--tx"?o.scope.tx:o.scope.rx;
+            if(seen||!hex_uint32(value,&id))return error("Invalid or duplicate CAN identifier");
+            seen=true;
+        }else if(flag=="--vin"){
+            if(o.vin||!cf1_valid_vin(value))return error("Invalid or duplicate VIN");
+            o.vin=true;memcpy(o.scope.vin,value,17);
+        }else if(flag=="--interface"&&!o.interface)o.interface=value;
+        else if(flag=="--output"&&!o.output)o.output=value;
+        else return error("Unexpected or duplicate maintenance option");
+    }
+    o.scope.extended=o.scope.tx>0x7ff;
+    if(!o.tx||!o.rx||!o.vin||!o.output||!j1979_isotp_valid_interface(o.interface)||!o.scope.valid())
+        return error("Primary physical ECM, interface, VIN and new report required");
+    try{
+        const std::filesystem::path target(o.output);
+        const auto parent=target.has_parent_path()?target.parent_path():std::filesystem::path(".");
+        const auto directory=(parent/".camarodiag-maintenance").string();
+        const auto baseline=std::string(o.output)+".baseline.json";
+        if(!cd::json::valid_text(o.interface,1024)||!cd::json::valid_text(directory,4096))
+            return error("Invalid maintenance path or interface label");
+        o.directory=directory.c_str();o.journal="session.cm";
+        o.baseline_output=clear?baseline.c_str():nullptr;
+        return execute_direct_maintenance(o,false);
     }catch(const std::exception& e){return error(e.what());}
 }
 
@@ -4357,6 +4477,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-freeze-native-prefix CAPTURE.cf PREFIX.json PROOF.json VIN\n"
         "  camarodiag-native --verify-j1979-freeze-native CAPTURE.cf REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-elm-can-maintenance --profile 6 --port /dev/ttyUSB0 --operation clear --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory DIR --journal-name operation.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning [--extended] [--adapter-capture trace.ecr] [--adapter-journal trace.ejr] [--baseline-output baseline.json]\n"
+        "  camarodiag-native j1979-clear|j1979-evap --interface can0 --tx 7E0 --rx 7E8 --vin VIN --output report.json [--fr]\n"
         "  camarodiag-native --j1979-maintenance-can --operation clear --interface can0 --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --journal-directory PRIVATE_DIR --journal-name session.cm --output report.json --confirm-physical-channel --acknowledge-maintenance-warning [--baseline-output baseline.json]\n"
         "  camarodiag-native --j1979-maintenance-usb --operation clear --port /dev/ttyACM0 --key-file key.bin --journal session.cm --output report.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel --acknowledge-maintenance-warning\n"
         "  camarodiag-native --j1979-maintenance-archive --operation clear --port /dev/ttyACM0 --key-file key.bin --journal recovered.cm --output recovery.json --tx 7E0 --rx 7E8 --vin VIN --budget-ms 60000 --confirm-physical-channel\n"
@@ -5808,6 +5929,8 @@ int main(int argc, char **argv) {
     if (argc==6 && !strcmp(argv[1],"--verify-j1979-campaign"))return verify_cj1_cli(argv[2],argv[3],argv[4],argv[5]);
     if (argc==5 && !strcmp(argv[1],"--inspect-j1979-campaign"))
         return cj1_inspect_cli(argv[2],argv[3],argv[4]);
+    if(argc>=2&&(!strcmp(argv[1],"j1979-clear")||!strcmp(argv[1],"j1979-evap")))
+        return historical_direct_maintenance_cli(argc,argv,!strcmp(argv[1],"j1979-clear"));
     if (argc>=3 && !strcmp(argv[1],"--j1979-elm-can-maintenance"))return direct_maintenance_cli(argc,argv,true);
     if (argc>=3 && !strcmp(argv[1],"--j1979-maintenance-can"))return direct_maintenance_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-maintenance-usb"))return capture_cu45(argc,argv,cd::cu45::Mode::maintenance);
