@@ -210,6 +210,42 @@ int main(void) {
     sign(forged,tampered,key,'L',tampered+36);
     assert(!cl1_cu3_proof(forged,tampered,key,proof,err,sizeof(err)));
 
+
+    // The historical proof binds protocol, domain and ordered PID selection.
+    memcpy(tampered,challenge,sizeof(tampered));tampered[2]=2;
+    assert(!cl1_cu3_proof(hello,tampered,key,proof,err,sizeof(err)));
+    memcpy(tampered,challenge,sizeof(tampered));
+    sign(hello,tampered,key,'S',tampered+36);
+    assert(!cl1_cu3_proof(hello,tampered,key,proof,err,sizeof(err)));
+    auto ordered=scope();ordered.pid_count=2;ordered.pids[0]=5;ordered.pids[1]=12;
+    uint8_t first[CL1_CU3_HELLO_SIZE]{},second[CL1_CU3_HELLO_SIZE]{};
+    assert(cl1_cu3_hello(&ordered,nonce,first,err,sizeof(err)));
+    std::swap(ordered.pids[0],ordered.pids[1]);
+    assert(cl1_cu3_hello(&ordered,nonce,second,err,sizeof(err)));
+    memcpy(tampered,challenge,sizeof(tampered));
+    sign(first,tampered,key,'L',tampered+36);
+    assert(cl1_cu3_proof(first,tampered,key,proof,err,sizeof(err)));
+    assert(!cl1_cu3_proof(second,tampered,key,proof,err,sizeof(err)));
+    for(unsigned i=0;i<8;++i){
+        auto invalid=ordered;
+        switch(i){
+            case 0:invalid.pids[1]=invalid.pids[0];break;
+            case 1:invalid.pids[1]=32;break;
+            case 2:invalid.interval_ms=99;break;
+            case 3:invalid.cycles=0;break;
+            case 4:invalid.vin[0]='Q';break;
+            case 5:invalid.rx=0x7e9;break;
+            case 6:invalid.budget_ms=999;break;
+            case 7:invalid.pid_count=0;break;
+        }
+        assert(!cl1_valid_plan(&invalid));
+        assert(!cl1_cu3_hello(&invalid,nonce,forged,err,sizeof(err)));
+    }
+    auto extended=ordered;extended.extended=true;extended.tx=0x18daeff1;extended.rx=0x18daf1ef;
+    assert(cl1_valid_plan(&extended));
+    extended.tx=0x18daf0f1;extended.rx=0x18daf1f0;
+    assert(!cl1_valid_plan(&extended));
+
     memset(nonce,0,sizeof(nonce));
     assert(!cl1_cu3_hello(&p,nonce,hello,err,sizeof(err)));
     p.pids[0]=0;

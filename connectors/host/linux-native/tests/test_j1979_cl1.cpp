@@ -2,6 +2,7 @@
 #include "j1979_native_live_inspection.hpp"
 #include <stdexcept>
 #include <array>
+#include <vector>
 #include "cf1.h"
 #include <assert.h>
 #include <stdint.h>
@@ -123,6 +124,131 @@ static fixture portable_fixture(unsigned offset=0){
     record(&f,3,seq++,terminal,sizeof(terminal));assert(seq==9);
     return f;
 }
+
+static size_t record_offset(const fixture& f,unsigned index){
+    size_t at=0;
+    for(unsigned i=0;i<index;++i){
+        assert(at+8<=f.used);
+        at+=12u+f.bytes[at+6]+256u*f.bytes[at+7];
+    }
+    assert(at+8<=f.used);return at;
+}
+static size_t body_size(const fixture& f,size_t at){
+    return f.bytes[at+6]+256u*f.bytes[at+7];
+}
+static void copy_record(fixture& dst,const fixture& src,unsigned index,unsigned seq){
+    const auto at=record_offset(src,index);
+    record(&dst,src.bytes[at+3],seq,src.bytes+at+8,body_size(src,at));
+}
+static void legacy_replay_regression(){
+    const auto original=portable_fixture();
+    cl1_result r{};char err[256]{};
+    auto reject_complete=[&](const fixture& x,size_t len){
+        assert(cl1_inspect_complete(x.bytes,len,vin,&r,err,sizeof(err))!=0);
+        assert(!r.capture_integrity_verified);
+    };
+    auto reject_prefix=[&](const fixture& x,size_t len){
+        assert(cl1_inspect_prefix(x.bytes,len,vin,&r,err,sizeof(err))!=0);
+        assert(!r.prefix_integrity_verified);
+    };
+    struct Edit { unsigned index,offset,value; };
+    for(const auto edit:std::array<Edit,7>{{{3,25,6},{4,6,5},{5,8,20},
+                                            {8,12,5},{1,3,1},{2,28,0},{7,27,0}}}){
+        auto x=original;const auto at=record_offset(x,edit.index);
+        const auto n=body_size(x,at);assert(edit.offset<n);
+        x.bytes[at+8+edit.offset]=uint8_t(edit.value);
+        le32(x.bytes+at+8+n,cf1_crc32(x.bytes+at,8+n));
+        reject_complete(x,x.used);
+    }
+    for(size_t n:{size_t(0),size_t(8),size_t(100),original.used-1})
+        reject_complete(original,n);
+    auto x=original;x.bytes[x.used++]=0;reject_complete(x,x.used);
+    x=original;x.bytes[12]^=1;reject_complete(x,x.used);
+    fixture omitted{};
+    for(unsigned i=0;i<7;++i)copy_record(omitted,original,i,i);
+    copy_record(omitted,original,8,7);reject_complete(omitted,omitted.used);
+    const auto prefix=record_offset(original,8);
+    reject_prefix(original,0);reject_prefix(original,2);
+    reject_prefix(original,original.used);
+    x=original;x.bytes[x.used++]=0;reject_prefix(x,x.used);
+    x=original;x.bytes[prefix-1]^=1;reject_prefix(x,prefix);
+    fixture reordered{};
+    for(unsigned i=0;i<8;++i)
+        copy_record(reordered,original,i==3?4:i==4?3:i,i);
+    reject_prefix(reordered,reordered.used);
+    for(const auto tail:{std::string_view("X"),std::string_view("CL\x02",3),
+                         std::string_view("CL\x01\x01",4),std::string_view("CL\x01\x03\x00",5)}){
+        x=original;memcpy(x.bytes+prefix,tail.data(),tail.size());
+        reject_prefix(x,prefix+tail.size());
+    }
+    assert(cl1_inspect_prefix(original.bytes,prefix,"2G1FA1RXXR0123456",&r,err,sizeof(err))!=0);
+    // A plausible but premature capacity receipt cannot stop a campaign.
+    fixture early{};
+    for(unsigned i=0;i<5;++i)copy_record(early,original,i,i);
+    uint8_t terminal[CL1_TERMINAL_SIZE]{};
+    terminal[0]=11;terminal[1]=5;le16(terminal+2,1);
+    le32(terminal+4,4);le32(terminal+8,2);le32(terminal+12,2);
+    le32(terminal+24,135);le32(terminal+28,33);
+    terminal[32]=32;terminal[33]=16;
+    le16(terminal+64,1);le16(terminal+66,1);
+    record(&early,3,5,terminal,sizeof(terminal));
+    reject_complete(early,early.used);
+}
+static void capacity_regression(){
+    // Exercise the real 16 MiB response limit, not a smaller test-only engine.
+    constexpr unsigned limit=16u*1024u*1024u;
+    std::vector<uint8_t> bytes;bytes.reserve(CL1_MAX_CAPTURE);
+    unsigned seq=0;
+    auto push=[&](unsigned kind,const uint8_t* body,size_t n){
+        const auto at=bytes.size();bytes.resize(at+n+12);
+        auto* h=bytes.data()+at;h[0]='C';h[1]='L';h[2]=1;h[3]=uint8_t(kind);
+        le16(h+4,seq++);le16(h+6,unsigned(n));memcpy(h+8,body,n);
+        le32(h+8+n,cf1_crc32(h,8+n));
+    };
+    uint8_t plan[CL1_PLAN_SIZE]{};
+    le32(plan,0x7e0);le32(plan+4,0x7e8);memcpy(plan+9,vin,17);
+    plan[26]=31;for(unsigned i=0;i<31;++i)plan[27+i]=uint8_t(i+1);
+    le16(plan+59,200);le16(plan+61,100);le32(plan+63,600000);
+    push(1,plan,sizeof(plan));
+    std::array<uint8_t,CL1_EVENT_SIZE+4095> event{};
+    unsigned at=0,raw=0;
+    auto add=[&](unsigned phase,unsigned state,unsigned cycle,unsigned pid,
+                 unsigned mode,unsigned id,const uint8_t* response,unsigned n){
+        event[0]=uint8_t(phase);event[1]=uint8_t(state);event[2]=1;
+        le16(event.data()+4,cycle);event[6]=uint8_t(pid);
+        le32(event.data()+8,at);le32(event.data()+12,at+5);
+        le16(event.data()+16,100);le16(event.data()+18,n);le32(event.data()+20,5);
+        event[24]=uint8_t(mode);event[25]=uint8_t(id);
+        memcpy(event.data()+CL1_EVENT_SIZE,response,n);
+        push(2,event.data(),CL1_EVENT_SIZE+n);at+=5;raw+=n;
+    };
+    uint8_t identity[20]{0x49,2,1};memcpy(identity+3,vin,17);
+    const uint8_t inventory[]{0x41,0,0xff,0xff,0xff,0xfe};
+    add(1,1,0,0,9,2,identity,sizeof(identity));
+    add(2,1,0,0,1,0,inventory,sizeof(inventory));
+    std::array<uint8_t,4095> sample{};sample[0]=0x41;
+    std::array<unsigned,31> per_pid{};unsigned samples=0;
+    while(raw+sample.size()<=limit){
+        const unsigned index=samples%31;
+        sample[1]=uint8_t(index+1);
+        add(4,2,samples/31+1,index+1,1,index+1,sample.data(),sample.size());
+        ++per_pid[index];++samples;
+    }
+    assert(samples%31!=0&&at<29000&&raw+sample.size()>limit);
+    uint8_t terminal[CL1_TERMINAL_SIZE]{};
+    terminal[0]=11;terminal[1]=5;le16(terminal+2,samples/31);
+    le32(terminal+4,samples+2);le32(terminal+8,samples);le32(terminal+12,samples);
+    le32(terminal+24,at);le32(terminal+28,raw);
+    terminal[32]=0xfe;terminal[33]=terminal[34]=terminal[35]=0xff;
+    for(unsigned i=0;i<31;++i)le16(terminal+64+2*i,per_pid[i]);
+    push(3,terminal,sizeof(terminal));
+    cl1_result r{};char err[256]{};
+    assert(cl1_inspect_complete(bytes.data(),bytes.size(),vin,&r,err,sizeof(err))==0);
+    assert(r.capture_integrity_verified&&r.terminal_present&&!r.completed&&r.stop==11);
+    assert(r.raw_bytes==raw&&r.raw_samples==samples&&r.completed_cycles==samples/31);
+    for(unsigned i=0;i<31;++i)assert(r.raw_per_pid[i]==per_pid[i]);
+}
+
 int main(int argc,char** argv) {
     if(argc==4&&std::string_view(argv[1])=="--write-live-cli-fixture"){
         const std::string_view kind(argv[2]);
@@ -151,6 +277,7 @@ int main(int argc,char** argv) {
         return ok&&closed?0:2;
     }
     if(argc!=1)return 2;
+    legacy_replay_regression();capacity_regression();
     fixture f=complete();
     cl1_result result{};char error[256]={0};
     assert(cl1_inspect_complete(f.bytes,f.used,vin,&result,error,sizeof(error))==0);
