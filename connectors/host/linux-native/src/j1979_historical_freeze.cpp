@@ -144,19 +144,19 @@ Row classify(const Value& v,const Bytes& request,bool claimed=true){
     }
     r.evidence=obj(std::move(evidence));return r;
 }
-bool equal(const Value& a,const Value& b,std::string_view field={}){
+bool historical_value_equal(const Value& a,const Value& b,std::string_view field={}){
     if(field=="number"&&numeric(a)&&numeric(b)){
         const auto v=b.finite_number();return std::abs(a.finite_number()-v)<=std::max(1e-12,1e-12*std::abs(v));
     }
     if(a.data.index()!=b.data.index())return false;
     if(const auto* p=std::get_if<Array>(&b.data)){
         if(a.array().size()!=p->size())return false;
-        for(std::size_t i=0;i<p->size();++i)if(!equal(a.array()[i],p->at(i)))return false;
+        for(std::size_t i=0;i<p->size();++i)if(!historical_value_equal(a.array()[i],p->at(i)))return false;
         return true;
     }
     if(const auto* p=std::get_if<Object>(&b.data)){
         if(a.object().size()!=p->size())return false;
-        for(const auto& [k,v]:*p){const auto* x=a.find(k);if(!x||!equal(*x,v,k))return false;}
+        for(const auto& [k,v]:*p){const auto* x=a.find(k);if(!x||!historical_value_equal(*x,v,k))return false;}
         return true;
     }
     return compare(a,b,field);
@@ -174,7 +174,7 @@ class Replay{
         const auto& original=saved_[steps_.size()];
         auto r=classify(original,q,claimed_);
         auto rebuilt=r.value();
-        require(!claimed_||equal(original,rebuilt),"Historical freeze step claim differs from raw evidence");
+        require(!claimed_||historical_value_equal(original,rebuilt),"Historical freeze step claim differs from raw evidence");
         elapsed_+=r.duration;steps_.push_back(std::move(rebuilt));
         if(r.outcome=="BUDGET"||r.outcome=="LATE_RESPONSE")stop_="BUDGET_EXHAUSTED";
         else if(r.outcome=="TRANSPORT_ERROR"||r.outcome=="CANCELLED"||r.outcome=="CONTEXT_CHANGED")stop_=r.outcome;
@@ -231,7 +231,7 @@ class Replay{
         if(!stop_.empty()){status="PARTIAL";reason=stop_;return result();}
         const auto final=accepted(request(2));
         if(final)final_trigger=final->at("trigger_dtc");
-        stable=final&&equal(final_trigger,trigger);
+        stable=final&&historical_value_equal(final_trigger,trigger);
         if(!stable){status=final?"CHANGED":"PARTIAL";reason=final?"TRIGGER_CHANGED":"FINAL_TRIGGER_UNVERIFIED";}
         else if(!complete||failures||read_ids.size()!=candidates.size()){status="PARTIAL";reason="INCOMPLETE_INVENTORY_OR_VALUES";}
         else status="COMPLETE";
@@ -246,7 +246,7 @@ public:
         for(auto n:plan_.frames){if(!stop_.empty())break;frames_.push_back(frame(n));}
         if(stop_.empty()){
             if(const auto r=accepted({9,2}))final=r->at("vin");
-            if(stop_.empty()&&(final.null()||!equal(initial,final)))stop_=final.null()?"FINAL_VIN_UNVERIFIED":"FINAL_VIN_MISMATCH";
+            if(stop_.empty()&&(final.null()||!historical_value_equal(initial,final)))stop_=final.null()?"FINAL_VIN_UNVERIFIED":"FINAL_VIN_MISMATCH";
         }
         require(steps_.size()==saved_.size()&&elapsed_<=duration+saved_.size(),"Extra freeze exchanges or inconsistent duration");
         const bool complete=stop_.empty()&&frames_.size()==plan_.frames.size();
@@ -255,7 +255,7 @@ public:
         });
         std::vector<unsigned> unvisited(plan_.frames.begin()+static_cast<std::ptrdiff_t>(frames_.size()),plan_.frames.end());
         return obj({{"plan",plan_json},{"initial_vin",initial},{"final_vin",final},{"completed",flag(complete)},
-            {"stop_reason",text_or_null(stop_)},{"identity_rechecked",flag(complete&&equal(initial,final))},
+            {"stop_reason",text_or_null(stop_)},{"identity_rechecked",flag(complete&&historical_value_equal(initial,final))},
             {"frames",arr(std::move(frames_))},{"steps",arr(std::move(steps_))},{"unvisited_frames",numbers(unvisited)},
             {"all_frames_stable",flag(stable)},{"physical_vehicle_verified",flag(false)},{"authenticated",flag(false)},
             {"whole_vehicle_coverage_verified",flag(false)},{"permits_programming",flag(false)},{"duration_ms",integer(duration)}});
@@ -269,7 +269,7 @@ HistoricalFreeze replay_historical_freeze(const Value& root,std::optional<std::s
     const auto& rows=root.at("steps").array();
     require(!rows.empty()&&rows.size()<=8*(8+2+247)+2,"Historical freeze step count");
     auto replayed=Replay(p,rows).run(bounded(root.at("duration_ms"),0,3600000),root.at("plan"));
-    require(equal(root,replayed),"Historical freeze report differs from application replay");
+    require(historical_value_equal(root,replayed),"Historical freeze report differs from application replay");
     const bool completed=replayed.at("completed").boolean(),stable=replayed.at("all_frames_stable").boolean();
     return {std::move(p),std::move(replayed),completed,stable};
 }
