@@ -304,6 +304,52 @@ void diagnostic_report_projection(){
     assert(!preparation.find("before_dtcs")&&!preparation.find("after_dtcs"));
     assert(preparation.at("reason").null()&&!preparation.at("monitor_completion_verified").boolean());
 }
+void baseline_sink_boundary(){
+    const cd::elmcan::Scope target{6,0x7e0,0x7e8};
+    for(bool clear:{true,false})for(unsigned scenario:{0u,1u,2u}){
+        auto p=scope();p.operation=clear?Scope::Operation::Clear:Scope::Operation::Evap;
+        Directory d;ElmFixture fake(d.path);const std::string header="7E8 ";
+        fake.setup(6);fake.admission(header,clear);
+        if(scenario==0){
+            fake.recheck(header,clear);
+            if(clear){fake.add("0104",header+"01 44");fake.snapshot(header);fake.identity(header);}
+            else fake.add("020801",header+"02 48 01");
+        }
+        unsigned exports=0;
+        const auto result=run_elm(p,target,fake,[]{return true;},d.path.c_str(),"session.cm",true,true,{},
+            [&](const Campaign::Evidence& evidence){
+                ++exports;
+                assert(fake.mutations==0&&!fake.closed);
+                assert(evidence.count==(clear?7u:4u));
+                const auto raw=read(d.path/"session.cm");
+                const auto open=cd::cm1::inspect(raw,"1G1FA1RXXR0123456",false);
+                assert(!open.baseline&&!open.intent&&!open.terminal);
+                const auto exported=cd::json::parse(baseline_report(evidence));
+                assert(exported.at("schema").string()=="camarodiag-j1979-native-maintenance-baseline-v1");
+                assert(exported.at("outcome").string()=="BASELINE_SAVED");
+                assert(!exported.at("command_attempted").boolean()&&!exported.at("intent_persisted").boolean());
+                assert(exported.at("observed_vin").string()=="1G1FA1RXXR0123456");
+                if(clear)assert(exported.at("before_dtcs").at("03").array()[0].string()=="P0133");
+                if(scenario==2)throw std::runtime_error("SIMULATED_EXPORT_FAILURE");
+                return scenario==0;
+            });
+        assert(exports==1&&fake.closed);
+        const auto& r=result.result;
+        if(scenario==0){
+            assert(r.evidence.summary.acknowledged&&r.evidence.summary.baselinePersisted);
+            assert(fake.mutations==1&&fake.rows.empty());
+        }else{
+            assert(fake.mutations==0&&fake.rows.empty());
+            assert(!r.evidence.summary.attempted&&!r.evidence.summary.baselinePersisted);
+            assert(r.evidence.summary.outcome==Campaign::Outcome::NotTested);
+            assert(r.evidence.summary.reason==Campaign::Reason::Journal);
+            const auto checked=cd::cm1::inspect(read(d.path/"session.cm"),"1G1FA1RXXR0123456",false);
+            assert(!checked.intent&&!checked.baseline&&checked.terminal);
+        }
+    }
+    Campaign::Evidence incomplete{};
+    rejected([&]{(void)baseline_report(incomplete);});
+}
 void approval_and_report(){
     Directory d;auto target=scope();
     volatile sig_atomic_t cancelled=1;
@@ -318,4 +364,4 @@ void approval_and_report(){
     assert(text.find("\"recovery_marker_requires_operator_review\":true")!=std::string::npos);
 }
 }
-int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();elm_maintenance();elm_failures();}
+int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();baseline_sink_boundary();elm_maintenance();elm_failures();}
