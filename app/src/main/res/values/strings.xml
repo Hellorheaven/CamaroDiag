@@ -1561,4 +1561,5 @@
     <string name="can_console_connection_snapshot">CAN connection: OBD command channel=%1$s; CAN headers=%2$s; passive monitor candidates=%3$s. No vehicle command sent.</string>
     <string name="can_console_connection_candidates_only">Candidate CAN profiles require adapter ATSP/ATDPN confirmation before monitoring. This log is not proof of ECU CAN traffic.</string>
     <string name="can_console_connection_no_probe">No physical ELM/STN negotiation log for the current adapter.</string>
+    <string name="can_sniffer_dlc_unavailable">Adapter rejected ATD1: raw monitor text is preserved, but CAN frames and DLC cannot be verified.</string>
 </resources>

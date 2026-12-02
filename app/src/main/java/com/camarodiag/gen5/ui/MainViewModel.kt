@@ -2984,8 +2984,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * arbitration-ID/DLC/data records are RX; prompts, status text and malformed
      * records remain SYSTEM entries instead of being presented as ECU traffic.
      */
-    private fun parseCanConsoleReceiveEvents(output: String): List<CanConsoleHistoryEntry> =
-        CanConsoleRecordParser.parse(output).map { record ->
+    private fun parseCanConsoleReceiveEvents(
+        output: String, dlcVerified: Boolean = true
+    ): List<CanConsoleHistoryEntry> =
+        CanConsoleRecordParser.parse(output, dlcVerified = dlcVerified).map { record ->
             CanConsoleHistoryEntry(
                 id = System.nanoTime(),
                 direction = record.direction,
@@ -3099,8 +3101,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         lateinit var monitorJob: Job
         monitorJob = viewModelScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             val framer = CanConsoleStreamFramer()
+            val unparsedDlc = java.util.concurrent.atomic.AtomicBoolean(false)
             fun framedEvents(batch: CanConsoleStreamFramer.Batch): List<CanConsoleHistoryEntry> {
-                val frames = parseCanConsoleReceiveEvents(batch.completeLines)
+                val frames = parseCanConsoleReceiveEvents(batch.completeLines, dlcVerified = !unparsedDlc.get())
                 if (batch.discardedLines == 0) return frames
                 return frames + CanConsoleHistoryEntry(
                     id = System.nanoTime(),
@@ -3135,6 +3138,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         onDiagnostic = { message, accepted ->
                             if (canMonitorJob === monitorJob)
                                 appendCanConsoleSystemEvent(message, succeeded = accepted)
+                        },
+                        onUnparsedMonitor = {
+                            unparsedDlc.set(true)
+                            if (canMonitorJob === monitorJob)
+                                appendCanConsoleSystemEvent(
+                                    localizedContext.getString(R.string.can_sniffer_dlc_unavailable),
+                                    succeeded = false
+                                )
                         }) { chunk ->
                     if (canMonitorJob === monitorJob) {
                         writer.append(chunk)
@@ -3172,7 +3183,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     recordConsoleEvents(trailingEvents)
                     val historyWithTrailing =
                         (currentBeforeReport.consoleHistory + trailingEvents).takeLast(300)
-                    val report = CanTraceAnalyzer.analyze(
+                    val report = if (unparsedDlc.get()) null else CanTraceAnalyzer.analyze(
                         raw.replace("\r\n", "\n").replace('\r', '\n'),
                         "live-can-monitor.txt"
                     )
@@ -3221,7 +3232,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         succeeded = !archiveFailed
                     )
                     recordConsoleEvents(trailingEvents + stoppedEvent)
-                    val report = runCatching {
+                    val report = if (unparsedDlc.get()) null else runCatching {
                         CanTraceAnalyzer.analyze(
                             raw.replace("\r\n", "\n").replace('\r', '\n'),
                             "live-can-monitor.txt"

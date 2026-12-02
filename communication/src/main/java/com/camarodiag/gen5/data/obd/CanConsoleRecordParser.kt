@@ -128,12 +128,13 @@ object CanConsoleAdapterRestorationPolicy {
 }
 
 object CanConsoleRecordParser {
-    fun parse(output: String): List<ParsedCanConsoleRecord> =
+    /** No DLC confirmation means raw lines are visible but can never count as ECU RX. */
+    fun parse(output: String, dlcVerified: Boolean = true): List<ParsedCanConsoleRecord> =
         output.lineSequence().mapNotNull { rawLine ->
             val line = rawLine.trim().removeSuffix(">").trim()
             if (line.isEmpty()) return@mapNotNull null
 
-            val frame = RawCanFrameParser.parseReceivedFrames(line).singleOrNull()
+            val frame = if (dlcVerified) RawCanFrameParser.parseReceivedFrames(line).singleOrNull() else null
             if (frame == null) {
                 ParsedCanConsoleRecord(
                     direction = "SYSTEM",
@@ -220,6 +221,9 @@ class CanMonitorErrorTracker {
 object CanConsoleDlcPolicy {
     const val SHOW = "ATD1"
     const val HIDE = "ATD0"
+
+    /** Passive ELM receive-only fallback, never raw CAN transmission or STN qualification. */
+    fun mayCaptureUnparsed(command: String, stn: Boolean): Boolean = !stn && command == SHOW
 }
 
 object CanMonitorProtocolPolicy {
@@ -251,11 +255,10 @@ object CanMonitorProtocolPolicy {
         }
     }
 
-    fun restoreCommands(stn: Boolean, protocol: Int = 6): List<String> = buildList {
+    fun restoreCommands(stn: Boolean, protocol: Int = 6, dlcWasEnabled: Boolean = true): List<String> = buildList {
         if (stn) add("ATAR")
-        // The raw monitor enabled DLC display explicitly. Restore the
-        // normal OBD display mode before reopening the diagnostic channel.
-        add(CanConsoleDlcPolicy.HIDE)
+        // Do not require ATD0 from an ELM clone that already rejected ATD1.
+        if (dlcWasEnabled) add(CanConsoleDlcPolicy.HIDE)
         addAll(ElmObdSessionProfile(protocol).restoreCommands())
     }
 }

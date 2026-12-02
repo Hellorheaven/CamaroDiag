@@ -1564,4 +1564,5 @@
     <string name="can_console_connection_snapshot">Liaison CAN : canal de commandes OBD=%1$s ; en-têtes CAN=%2$s ; profils candidats à l’écoute=%3$s. Aucune commande envoyée au véhicule.</string>
     <string name="can_console_connection_candidates_only">Les profils CAN candidats doivent encore être confirmés par ATSP/ATDPN avant toute écoute. Ce journal ne prouve pas la réception de trames ECU.</string>
     <string name="can_console_connection_no_probe">Aucun journal de négociation ELM/STN physique pour cet adaptateur.</string>
+    <string name="can_sniffer_dlc_unavailable">L’adaptateur refuse ATD1 : le texte CAN brut est conservé, sans validation des trames ni du DLC.</string>
 </resources>

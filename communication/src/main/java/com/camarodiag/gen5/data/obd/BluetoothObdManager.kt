@@ -1474,7 +1474,7 @@ class BluetoothObdManager(context: Context) {
         can29Bit: Boolean = false,
         bitrate: Int = 500_000,
         onChunk: (String) -> Unit
-    ): String = captureCanMonitor(durationMs, can29Bit, bitrate, { _, _ -> }, onChunk)
+    ): String = captureCanMonitor(durationMs, can29Bit, bitrate, { _, _ -> }, onChunk = onChunk)
 
     /** Setup diagnostics are separate from physical RX frames and their archive. */
     suspend fun captureCanMonitor(
@@ -1482,6 +1482,7 @@ class BluetoothObdManager(context: Context) {
         can29Bit: Boolean,
         bitrate: Int,
         onDiagnostic: (String, Boolean) -> Unit,
+        onUnparsedMonitor: () -> Unit = {},
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val requestedEpoch = transportSessionEpoch.capture()
@@ -1519,6 +1520,7 @@ class BluetoothObdManager(context: Context) {
             val captured = CanCaptureTextBuffer()
             val monitorErrors = CanMonitorErrorTracker()
             var monitorMayBeStreaming = false
+            var dlcConfirmed = false
             try {
                 // Configure one physical CAN format and clear STN receive filters.
                 // All steps require explicit adapter acknowledgement before streaming.
@@ -1528,9 +1530,16 @@ class BluetoothObdManager(context: Context) {
                     val answer = boundCommand(command, timeout)
                     val accepted = CanConsoleAdapterRestorationPolicy.accepted(answer)
                     onDiagnostic("< $command: ${answer.trim().take(256)}", accepted)
+                    if (!accepted && CanConsoleDlcPolicy.mayCaptureUnparsed(command, isStnAdapter)) {
+                        // Some ELM clones reject DLC display. Receive raw text only;
+                        // the caller must not parse, count or export inferred CAN RX.
+                        onUnparsedMonitor()
+                        continue
+                    }
                     check(accepted) {
                         "The connected adapter rejected CAN monitor setup: $command"
                     }
+                    if (command == CanConsoleDlcPolicy.SHOW) dlcConfirmed = true
                 }
                 if (bitrate != DiagnosticRouteSelector.SW_CAN_BITRATE) {
                     // A clone may answer OK to ATSP without switching buses.
@@ -1570,7 +1579,9 @@ class BluetoothObdManager(context: Context) {
                         onDiagnostic(if (restored) "< ESC: adapter prompt received"
                             else "< ESC: ${interrupt.exceptionOrNull()?.message.orEmpty().take(256)}", restored)
                     }
-                    val commands = CanMonitorProtocolPolicy.restoreCommands(isStnAdapter, originalProfile.protocol)
+                    val commands = CanMonitorProtocolPolicy.restoreCommands(
+                        isStnAdapter, originalProfile.protocol, dlcWasEnabled = dlcConfirmed
+                    )
                     // Record restoration as well as setup. A timeout or rejected
                     // restoration must remain visible after the adapter disconnects.
                     for (command in commands) {
