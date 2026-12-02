@@ -226,22 +226,18 @@ internal static class ObdJ1979CatalogueSelfTests
             Check(freezeDoc.RootElement.GetProperty("source_capture_sha256").GetString()==
                 ObdJ1979DocumentedCatalogue.Sha(freeze),"CF/1 original digest");
         }
-        var changedTrigger=ObdJ1979CatalogueProjection.Build(freezeCat,pin,AlterFreeze(freeze,true),freezeVin);
-        using(var changedDoc=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(changedTrigger)))
-        {
-            var changedRoot=changedDoc.RootElement;
-            var changedRows=changedRoot.GetProperty("rows");
-            Check(changedRoot.GetProperty("final_identity_verified").GetBoolean()&&
-                changedRoot.GetProperty("source_completed").GetBoolean(),"changed trigger retains independent VIN");
-            Check(changedRoot.GetProperty("frames")[0].GetProperty("source_status").GetString()=="CHANGED",
-                "CF/1 trigger change is diagnosed with valid framing CRC");
-            Check(changedRows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==0).All(row=>
-                row.GetProperty("projection_status").GetString()=="TRIGGER_NOT_STABLE"&&
-                row.GetProperty("signals").GetArrayLength()==0),"changed trigger blocks frame-zero values");
-            Check(changedRows.EnumerateArray().Where(row=>row.GetProperty("frame").GetInt32()==1).Any(row=>
-                row.GetProperty("projection_status").GetString()=="PROJECTED"),
-                "independent stable frame may still be projected");
-        }
+        // The fixture changes the frame-zero trigger but retains a terminal
+        // claiming completion and rechecked identity. The independent replay
+        // correctly returns FREEZE_FRAME_INCOMPLETE and rejects that terminal:
+        // a coherent CRC is not enough to authorize frame-one projections.
+        // Never weaken CF/1 integrity checks to accept a forged final verdict.
+        var forgedTrigger=AlterFreeze(freeze,true);
+        var invalidReplay=CamaroDiagConnectors.Windows.J1979FreezeNative.Decode(
+            new MemoryStream(forgedTrigger));
+        Check(!invalidReplay.CaptureIntegrityVerified && invalidReplay.Result is null,
+            "changed trigger cannot certify the original complete CF/1 terminal");
+        Reject(()=>ObdJ1979CatalogueProjection.Build(freezeCat,pin,forgedTrigger,freezeVin),
+            "forged complete CF/1 is rejected before any documented projection");
         var changedVin=ObdJ1979CatalogueProjection.Build(freezeCat,pin,AlterFreeze(freeze,false),freezeVin);
         using(var changedDoc=JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(changedVin)))
         {

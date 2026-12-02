@@ -49,6 +49,7 @@ internal object ObdScanJsonExport {
                             .put("raw", JSONArray(observation.bytes))
                             .put("eligibleForDecode", observation.eligibleForDecode)
                             .put("decodedValueCount", observation.decodedValueCount)
+                            .put("wireRecordCount", observation.wireRecordCount)
                     }))
             }))
             put("operatingContextsByResponder", JSONObject().apply {

@@ -1349,6 +1349,7 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf(0x80, 0x90), rows.single().bytes)
         assertFalse(rows.single().eligibleForDecode)
         assertEquals(0, rows.single().decodedValueCount)
+        assertEquals(2, rows.single().wireRecordCount)
         assertTrue(report.liveData.none { it.pid == 0x06 })
         assertTrue(report.operatingContextsByResponder["7E8"]?.fuelTrims.orEmpty().isEmpty())
     }

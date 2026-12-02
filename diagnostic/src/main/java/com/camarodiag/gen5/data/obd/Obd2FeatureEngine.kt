@@ -58,7 +58,9 @@ data class ObdMode01Observation(
     val responder: String?,
     val bytes: List<Int>,
     val eligibleForDecode: Boolean,
-    val decodedValueCount: Int
+    val decodedValueCount: Int,
+    /** Original count before display-oriented deduplication, for forensic parity. */
+    val wireRecordCount: Int = 1
 )
 
 data class ObdMode01Read(
@@ -419,7 +421,7 @@ class Obd2FeatureEngine(
                     ObdJ1979OperatingContext.isTrim(pid)
                 val eligible = (!contextual || rows.size == 1) && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
-                    !(responder == null && byResponder.isNotEmpty()) &&
+                    !(responder == null && byResponder.isNotEmpty() && physicalCanResponder == null) &&
                     !(responder != null && byResponder.isNotEmpty() && pid !in byResponder[responder].orEmpty()) &&
                     !(physicalCanResponder != null && responder != null && responder != physicalCanResponder)
                 for (data in dataRows) {
@@ -470,11 +472,10 @@ class Obd2FeatureEngine(
                             }
                         } else decode(pid,data).map { it.copy(responder=address) }
                     values += decoded
-                    evidence += ObdMode01Observation(address, data, eligible, decoded.size)
-                } else {
-                    // Keep parseable but untrusted bytes in the structured report.
-                    // They must never become measurements or ECU context.
-                    evidence += ObdMode01Observation(address, data, false, 0)
+                    // Preserve original wire multiplicity, even when identical
+                    // positive replies are not eligible as ECU context.
+                    evidence += ObdMode01Observation(address, data, eligible, decoded.size,
+                        rows.count { it.bytes == data })
                 }
             }
             reads += ObdMode01Read(pid, response, evidence)

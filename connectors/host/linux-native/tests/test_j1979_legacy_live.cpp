@@ -33,9 +33,9 @@ std::string vin_rows(Protocol p,std::string_view vin){
     return rows;
 }
 using Trace=std::vector<LiveExchange>;
-unsigned end(const Trace& t){return t.empty()?0:t.back().ended_ms;}
+unsigned trace_end_ms(const Trace& t){return t.empty()?0:t.back().ended_ms;}
 void add(Trace& t,LivePhase phase,unsigned cycle,std::string command,std::string raw,unsigned duration=10){
-    auto start=end(t);bool attempted=command!="WAIT";
+    auto start=trace_end_ms(t);bool attempted=command!="WAIT";
     t.push_back({{std::move(command),std::move(raw),FreezeOutcome::received,duration,attempted},
         phase,cycle,start,start+duration});
 }
