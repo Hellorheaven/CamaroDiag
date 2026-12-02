@@ -120,6 +120,38 @@ data class ObdScanReport(
      * Derived from the original scan, never by joining anonymous ECU responses. */
     val operatingContextsByResponder: Map<String, ObdJ1979OperatingContext.Projection>
         get() = ObdJ1979OperatingContext.projectByResponder(mode01Reads,supportedPidsByResponder)
+
+    /** Decode selected Mode 02 frame-00 fuel trims without trusting another ECU's
+     * layout or interpreting an anonymous functional response as a physical ECU.
+     * The Mode 02 PID bitmap is independent of the Mode 01 support inventory.
+     * This is a read-only projection of previously captured, correlated bytes.
+     */
+    val freezeFrameFuelTrims: List<ObdJ1979OperatingContext.Trim> get() {
+        val source=freezeFrameResponder ?: return emptyList()
+        val support=supportedPidsByResponder[source].orEmpty()
+        val layout=if(0x1D in support) {
+            mode01Reads.filter { it.pid==0x1D }.flatMap { read ->
+                CamaroUdsProtocol.parsePidObservations(read.rawResponse,"1D")
+                    .filter { it.responder==source && it.bytes.size==1 &&
+                        read.observations.count { row ->
+                            row.responder==source && row.eligibleForDecode &&
+                                row.bytes==it.bytes
+                        }==1 }
+            }.singleOrNull()?.bytes?.singleOrNull()
+        } else null
+        return freezeFrameReads.mapNotNull { read ->
+            if(!ObdJ1979OperatingContext.isTrim(read.pid) ||
+                read.pid !in freezeFrameSupportedPids)return@mapNotNull null
+            val data=read.verifiedBytes ?: return@mapNotNull null
+            val frames=CamaroUdsProtocol.parseFreezeFrameObservations(read.rawResponse,read.pid)
+            val correlated=frames.singleOrNull()?.let {
+                it.bytes==data && (it.responder==source ||
+                    (it.responder==null && physicalCanResponder==source))
+            }==true
+            if(!correlated)return@mapNotNull null
+            ObdJ1979OperatingContext.decodeTrim(listOf(2,read.pid,0),data,layout)
+        }
+    }
 }
 
 /**

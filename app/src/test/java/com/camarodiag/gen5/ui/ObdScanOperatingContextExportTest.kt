@@ -1,5 +1,6 @@
 package com.camarodiag.gen5.ui
 
+import com.camarodiag.gen5.data.obd.ObdFreezeFrameRead
 import com.camarodiag.gen5.data.obd.ObdMode01Observation
 import com.camarodiag.gen5.data.obd.ObdMode01Read
 import com.camarodiag.gen5.data.obd.ObdScanReport
@@ -12,7 +13,9 @@ class ObdScanOperatingContextExportTest {
     private fun read(pid:Int,raw:String,source:String,data:List<Int>) =
         ObdMode01Read(pid,raw,listOf(ObdMode01Observation(source,data,true,1)))
 
-    private fun report(reads:List<ObdMode01Read>,support:Map<String,Set<Int>>) =
+    private fun report(reads:List<ObdMode01Read>,support:Map<String,Set<Int>>,
+        freezeSource:String?=null, freezeReads:List<ObdFreezeFrameRead> = emptyList(),
+        freezeSupported:Set<Int> = emptySet()) =
         ObdScanReport(
             supportedPids=support.values.flatten().toSet(),
             liveData=emptyList(),
@@ -30,7 +33,10 @@ class ObdScanOperatingContextExportTest {
             respondingEcuAddresses=support.keys.toList(),
             rawLog=listOf("> 0106"),
             supportedPidsByResponder=support,
-            mode01Reads=reads
+            mode01Reads=reads,
+            freezeFrameResponder=freezeSource,
+            freezeFrameSupportedPids=freezeSupported,
+            freezeFrameReads=freezeReads
         )
 
     @Test fun exportRetainsSourceScopedCycleAndUnverifiedUpperBank() {
@@ -61,6 +67,42 @@ class ObdScanOperatingContextExportTest {
             .getJSONArray("fuel_trims").getJSONObject(0)
         assertTrue(unsupported.isNull("layout_1d"))
         assertTrue(unsupported.getJSONArray("signals").getJSONObject(1).isNull("number"))
+    }
+
+    @Test fun freezeFrameFuelTrimKeepsMode02IdentityAndRequiresSameEcuLayout() {
+        val layout=read(0x1D,"7E8 03 41 1D 30","7E8",listOf(48))
+        val frozen=ObdFreezeFrameRead(0x06,
+            "7E8 05 42 06 00 80 90",listOf(128,144))
+        val report=report(listOf(layout),mapOf("7E8" to setOf(0x1D,0x06)),
+            freezeSource="7E8",freezeReads=listOf(frozen),freezeSupported=setOf(0x06))
+        val json=JSONObject(ObdScanJsonExport.encode(report,42))
+        val trim=json.getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertEquals("020600",trim.getString("request_hex"))
+        assertEquals(0,trim.getInt("frame"))
+        assertTrue(trim.getBoolean("upper_bank_verified"))
+        assertEquals(12.5,trim.getJSONArray("signals").getJSONObject(1).getDouble("number"),0.0)
+
+        val unsupported=report.copy(supportedPidsByResponder=mapOf("7E8" to setOf(0x06)))
+        val incomplete=JSONObject(ObdScanJsonExport.encode(unsupported,42))
+            .getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertTrue(incomplete.getJSONArray("signals").getJSONObject(1).isNull("number"))
+        assertTrue(incomplete.isNull("layout_1d"))
+        assertEquals(0,report.copy(freezeFrameResponder=null).freezeFrameFuelTrims.size)
+        assertEquals(0,report.copy(freezeFrameSupportedPids=emptySet()).freezeFrameFuelTrims.size)
+    }
+
+    @Test fun unrelatedOrConflictingFreezeResponsesAreNeverAccepted() {
+        val layout=read(0x1D,"7E8 03 41 1D 30","7E8",listOf(48))
+        val support=mapOf("7E8" to setOf(0x1D,0x06))
+        fun scan(raw:String,data:List<Int> = listOf(128,144))=report(listOf(layout),support,
+            freezeSource="7E8",freezeReads=listOf(ObdFreezeFrameRead(0x06,raw,data)),
+            freezeSupported=setOf(0x06))
+        assertTrue(scan("7E9 05 42 06 00 80 90").freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 00 80 90\r7E8 05 42 06 00 80 90")
+            .freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 00 80 90",listOf(128,145))
+            .freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 01 80 90").freezeFrameFuelTrims.isEmpty())
     }
 
     @Test fun unaddressedOrUnverifiedEvidenceNeverCreatesAnEcuProjection() {

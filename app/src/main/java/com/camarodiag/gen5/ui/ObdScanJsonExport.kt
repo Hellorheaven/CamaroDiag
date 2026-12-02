@@ -56,6 +56,9 @@ internal object ObdScanJsonExport {
                     put(responder, J1979OperatingContextJson.encode(projection))
                 }
             })
+            put("freezeFrameFuelTrims", JSONArray(report.freezeFrameFuelTrims.map(
+                J1979OperatingContextJson::encodeTrim
+            )))
             put("confirmedDtcs", dtcs(report.confirmedDtcs))
             put("pendingDtcs", dtcs(report.pendingDtcs))
             put("permanentDtcs", dtcs(report.permanentDtcs))
