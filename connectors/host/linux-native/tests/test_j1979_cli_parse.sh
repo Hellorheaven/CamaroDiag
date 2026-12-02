@@ -1512,6 +1512,50 @@ CD_DOIP_SCOPE
 echo "Native DoIP network admission and exclusive trace checks passed"
 
 
+# Native Mode 04/08 independent pre-command export: no vehicle access.
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    mkdir -m 700 "$workspace/journal"
+    reject_maintenance(){
+        expected=$1; shift
+        status=0
+        printf 'AUTHORIZE MAINTENANCE\n' | "$binary" "$@" > "$workspace/stdout" 2> "$workspace/stderr" || status=$?
+        test "$status" -eq 2
+        grep -q "$expected" "$workspace/stderr"
+        test ! -s "$workspace/stdout"
+    }
+    for operation in clear evap; do
+        set -- --j1979-maintenance-can --operation "$operation" --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --budget-ms 60000 --journal-directory "$workspace/journal" --journal-name session.cm --output "$workspace/report.json" --confirm-physical-channel --acknowledge-maintenance-warning
+        reject_maintenance 'Interactive local approval required' "$@" --baseline-output "$workspace/baseline.json"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/report.json"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/journal/../report.json"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/journal/session.cm"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/journal/RECOVERY_REQUIRED"
+        reject_maintenance 'Dedicated primary ECM' "$@" --baseline-output "$workspace/baseline.json" --baseline-output "$workspace/other.json"
+        printf 'original\n' > "$workspace/existing.json"
+        ln -s "$workspace/absent.json" "$workspace/link.json"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/existing.json"
+        reject_maintenance 'Separate new baseline export required' "$@" --baseline-output "$workspace/link.json"
+        grep -qx original "$workspace/existing.json"
+        rm "$workspace/existing.json" "$workspace/link.json"
+        test ! -e "$workspace/report.json"
+        test ! -e "$workspace/baseline.json"
+        test ! -e "$workspace/journal/session.cm"
+        test ! -e "$workspace/journal/RECOVERY_REQUIRED"
+    done
+    set -- --j1979-elm-can-maintenance --operation clear --profile 6 --port /dev/ttyUSB0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --budget-ms 60000 --journal-directory "$workspace/journal" --journal-name session.cm --output "$workspace/report.json" --confirm-physical-channel --acknowledge-maintenance-warning
+    reject_maintenance 'Interactive local approval required' "$@" --baseline-output "$workspace/baseline.json"
+    reject_maintenance 'Separate new baseline export required' "$@" --adapter-capture "$workspace/trace.ecr" --baseline-output "$workspace/trace.ecr"
+    reject_maintenance 'Separate new baseline export required' "$@" --adapter-journal "$workspace/trace.ejr" --baseline-output "$workspace/trace.ejr"
+    test ! -e "$workspace/report.json"
+    test ! -e "$workspace/baseline.json"
+    test ! -e "$workspace/trace.ecr"
+    test ! -e "$workspace/trace.ejr"
+)
+echo "Native Mode 04/08 baseline export admission checks passed"
+
+
 # Historical CM/1 compatibility, offline only.
 (
     workspace=$(mktemp -d)
