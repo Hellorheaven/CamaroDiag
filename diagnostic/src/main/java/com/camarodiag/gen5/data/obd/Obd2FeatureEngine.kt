@@ -119,7 +119,9 @@ data class ObdScanReport(
     /** Per-ECU SAE J1979 Mode 01 operating context, available to GUI and exports.
      * Derived from the original scan, never by joining anonymous ECU responses. */
     val operatingContextsByResponder: Map<String, ObdJ1979OperatingContext.Projection>
-        get() = ObdJ1979OperatingContext.projectByResponder(mode01Reads,supportedPidsByResponder)
+        get() = ObdJ1979OperatingContext.projectByResponder(
+            mode01Reads,supportedPidsByResponder,physicalCanResponder
+        )
 
     /** Decode selected Mode 02 frame-00 fuel trims without trusting another ECU's
      * layout or interpreting an anonymous functional response as a physical ECU.

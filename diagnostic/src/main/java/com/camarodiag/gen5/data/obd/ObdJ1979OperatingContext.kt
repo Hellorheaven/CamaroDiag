@@ -135,16 +135,30 @@ object ObdJ1979OperatingContext {
      */
     fun projectByResponder(
         reads:List<ObdMode01Read>,
-        supportedByResponder:Map<String,Set<Int>>
+        supportedByResponder:Map<String,Set<Int>>,
+        physicallySelectedResponder:String?=null
     ):Map<String,Projection> {
         if(supportedByResponder.isEmpty())return emptyMap()
         val rows=linkedMapOf<String,MutableList<Observation>>()
         for(read in reads) {
             val pid=read.pid
             if(pid!=1&&pid!=0x1D&&pid!=0x41&&!isTrim(pid))continue
-            val perSource=CamaroUdsProtocol.parsePidObservations(
+            val parsed=CamaroUdsProtocol.parsePidObservations(
                 read.rawResponse,"%02X".format(Locale.ROOT,pid)
-            ).filter { it.responder!=null }.groupBy { requireNotNull(it.responder) }
+            )
+            // A physical-only connector may omit its already selected CAN
+            // header. A functional/anonymous ELM scan MUST NOT inherit a
+            // responder. Never mix anonymous and explicitly addressed rows.
+            val addressed=parsed.any { it.responder!=null }
+            val wrongPhysical=physicallySelectedResponder!=null &&
+                parsed.any { it.responder!=null &&
+                    it.responder!=physicallySelectedResponder }
+            if(wrongPhysical)continue
+            val perSource=parsed.mapNotNull { record ->
+                val source=record.responder ?:
+                    physicallySelectedResponder?.takeUnless { addressed }
+                source?.let { it to record }
+            }.groupBy({ it.first },{ it.second })
             for((source,observations) in perSource) {
                 if(pid !in supportedByResponder[source].orEmpty())continue
                 // One physical positive record, including duplicate detection

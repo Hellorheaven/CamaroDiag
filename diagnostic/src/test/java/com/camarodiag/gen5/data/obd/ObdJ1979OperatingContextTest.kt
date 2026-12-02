@@ -55,6 +55,36 @@ class ObdJ1979OperatingContextTest {
         assertTrue(c.projectByResponder(listOf(ineligible),support).isEmpty())
     }
 
+    @Test fun explicitlySelectedPhysicalConnectorCanUseHeaderlessNativeRecords() {
+        // The channel is already pinned to 7E8 by the physical transport;
+        // the application must not require an additional ELM CAN header.
+        val support=mapOf("7E8" to setOf(0x01,0x1D,0x41,0x06))
+        fun row(pid:Int,raw:String,bytes:List<Int>)=ObdMode01Read(pid,raw,
+            listOf(ObdMode01Observation("7E8",bytes,true,1)))
+        val rows=listOf(
+            row(0x01,"410180070100",listOf(128,7,1,0)),
+            row(0x1D,"411D30",listOf(48)),
+            row(0x41,"414100110101",listOf(0,17,1,1)),
+            row(0x06,"41068090",listOf(128,144))
+        )
+        assertTrue(c.projectByResponder(rows,support).isEmpty())
+        val pinned=c.projectByResponder(rows,support,physicallySelectedResponder="7E8")
+        assertEquals(setOf("7E8"),pinned.keys)
+        assertEquals(true,pinned.getValue("7E8").driveCycle?.supportVerified)
+        assertEquals(12.5,pinned.getValue("7E8").fuelTrims.single().signals[1].number!!,0.0)
+
+        // A contradictory physical header invalidates that entire observation;
+        // no row or payload may be borrowed from an unrelated ECU.
+        val conflicted=rows.dropLast(1)+row(0x06,
+            "7E9 04 41 06 80 90",listOf(128,144))
+        val checked=c.projectByResponder(conflicted,support,physicallySelectedResponder="7E8")
+        assertTrue(checked.getValue("7E8").fuelTrims.isEmpty())
+        val mixed=rows.dropLast(1)+row(0x06,
+            "41068090\r7E9 04 41 06 80 90",listOf(128,144))
+        val mixedResult=c.projectByResponder(mixed,support,physicallySelectedResponder="7E8")
+        assertTrue(mixedResult.getValue("7E8").fuelTrims.isEmpty())
+    }
+
     @Test fun trimBanksAndFrameIdentity(){
         for(pid in (6..9).toList()+(0x55..0x58)){
             val bank=if(pid in setOf(6,7,0x55,0x56))1 else 2
