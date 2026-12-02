@@ -43,6 +43,26 @@ internal static class ObdJ1979LegacyLiveSelfTests
         bool rejected=false;
         try{wrong.Query([9,2],1000);}catch(InvalidDataException){rejected=true;}
         Check(rejected&&wrong.Traces.Single().Detail=="RESPONSE_SOURCE_CHANGED","source change rejected");
+        // A functional legacy read can contain other ECU responses, but only
+        // the pinned source may supply application data and decoded values.
+        var mixed=new ObdJ1979LegacyLiveLink(0x10,(_,_)=>new("010C",[
+            new(0x11,"486B11410C1F40",new byte[]{0x41,0x0C,0x1F,0x40},1),
+            new(0x10,"486B10410C0FA0",new byte[]{0x41,0x0C,0x0F,0xA0},2),
+            new(0x12,"486B12410C2000",new byte[]{0x41,0x0C,0x20,0x00},3)
+        ]),()=>{});
+        Check(mixed.Query([1,0x0C],1000).SequenceEqual(new byte[]{0x41,0x0C,0x0F,0xA0}),
+            "selected source wins regardless of other response order");
+        Check(mixed.Traces.Single().Frames.Count==3&&
+            mixed.Traces.Single().Frames.Select(x=>x.Source).SequenceEqual(["11","10","12"]),
+            "other ECU frames remain auditable and are not decoded as selected");
+        var duplicate=new ObdJ1979LegacyLiveLink(0x10,(_,_)=>new("010C",[
+            new(0x10,"486B10410C0FA0",new byte[]{0x41,0x0C,0x0F,0xA0},1),
+            new(0x10,"486B10410C0FA0",new byte[]{0x41,0x0C,0x0F,0xA0},2)
+        ]),()=>{});
+        rejected=false;
+        try{duplicate.Query([1,0x0C],1000);}catch(InvalidDataException){rejected=true;}
+        Check(rejected&&duplicate.Traces.Single().Detail=="AMBIGUOUS_SELECTED_SOURCE",
+            "duplicate selected-source records remain ambiguous");
         var args=new[]{"--j1979-legacy-live","--adapter-index","0","--variant","2","--source","10",
             "--vin",Vin,"--pid","05","--confirm-legacy-profile","--confirm-functional-scope","--output","new.json"};
         var parsed=ObdJ1979LiveCli.Parse(args);

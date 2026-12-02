@@ -64,11 +64,16 @@ internal sealed class ObdJ1979LegacyLiveLink
             if(result.Replies.Count==0){
                 Mark("TIMEOUT","NO_SELECTED_RESPONSE");throw new TimeoutException("Selected legacy source silent.");
             }
-            if(result.Replies.Any(packet=>packet.Source!=source)){
-                Mark("FAILED","RESPONSE_SOURCE_CHANGED");throw new InvalidDataException("Legacy response source changed.");
+            // Legacy functional requests may elicit *multiple* ECUs.
+            // Keep every decoded frame in the audit trace but correlate only
+            // the explicitly chosen source to this logical request. Other
+            // sources are observations, not a reason to discard a valid ECU RX.
+            var selected=result.Replies.Where(packet=>packet.Source==source).ToArray();
+            if(selected.Length==0){
+                Mark("FAILED","RESPONSE_SOURCE_CHANGED");throw new InvalidDataException("Selected legacy ECU did not reply.");
             }
             Mark("CORRELATED");
-            return result.Replies.Select(x=>x.Payload).ToArray();
+            return selected.Select(x=>x.Payload).ToArray();
         }catch(OperationCanceledException){Mark("NOT_TESTED","CANCELLED");throw;}
         catch(TimeoutException){
             if(traces[^1].Detail is null)Mark("TIMEOUT","TIMEOUT");
