@@ -281,6 +281,47 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun extendedMode09ReadOnlyInfoTypesUseNativeBoundedDecoder() {
+        val allowed=listOf(0x08,0x0B,0x0D,0x0F)
+        for (type in allowed) {
+            assertEquals("09%02X".format(java.util.Locale.ROOT,type),
+                SafeObdRequestPolicy.parse("09%02X".format(java.util.Locale.ROOT,type))?.elmCommand)
+        }
+        fun hex(data:List<Int>)=data.joinToString("") { "%02X".format(java.util.Locale.ROOT,it) }
+        fun vector(type:Int,count:Int)=listOf(0x49,type,count)+List(count*2){0}
+        val spark=requireNotNull(SafeObdRequestPolicy.parse("0908"))
+        val diesel=requireNotNull(SafeObdRequestPolicy.parse("090B"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,16))))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            diesel,hex(vector(11,18))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,18))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            diesel,hex(vector(11,20))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,16).dropLast(1))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(11,16))))
+
+        val id=listOf(0x49,0x0D,1)+List(11){0}+"SER123".map(Char::code)
+        val serial=requireNotNull(SafeObdRequestPolicy.parse("090D"))
+        val other=requireNotNull(SafeObdRequestPolicy.parse("090F"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(serial,hex(id)))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            other,hex(id.toMutableList().also { it[1]=0x0F })))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.dropLast(1))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.toMutableList().also { it[2]=2 })))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.toMutableList().also { it[4]=0x1F })))
+        assertNull(SafeObdRequestPolicy.parse("0909"))
+        assertNull(SafeObdRequestPolicy.parse("04"))
+        assertNull(SafeObdRequestPolicy.parse("08"))
+    }
+
+    @Test
     fun mode09CalibrationAndCvnRequireFullDeclaredRecords() {
         val calibration = requireNotNull(SafeObdRequestPolicy.parse("0904"))
         val cvn = requireNotNull(SafeObdRequestPolicy.parse("0906"))

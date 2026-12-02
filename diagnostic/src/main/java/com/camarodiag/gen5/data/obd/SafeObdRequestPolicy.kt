@@ -43,8 +43,9 @@ object SafeObdRequestPolicy {
             0x60, 0x70, 0x71, 0x7D, 0x7E, 0x80, 0x8B, 0x8F,
             0x90, 0x91, 0x92, 0x94, 0xA0, 0xC0, 0xE0
         ),
-        // SAE J1979 vehicle information: VIN, calibration IDs and CVNs.
-        0x09 to setOf(0x02, 0x04, 0x06, 0x0A)
+        // SAE J1979 Mode 09 read-only VIN/calibration and documented
+        // extended InfoTypes. Never grant a Mode 08 command or OEM write.
+        0x09 to setOf(0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F)
     )
     // Standard diagnostic trouble-code retrieval modes; these have no PID parameter.
     private val parameterlessReadOnlyServices = setOf(0x03, 0x07, 0x0A)
@@ -173,6 +174,16 @@ object SafeObdRequestPolicy {
                 }
                 if (request.service == 0x09) {
                     val pid = requireNotNull(request.parameter)
+                    if (pid in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
+                        // Port of j1979_vehicle_info.py: exact signed-free IPT
+                        // vectors and fixed-width identifiers. Reuse the
+                        // native CAN decoder; do not infer monitor PASS/FAIL
+                        // or vehicle authenticity from a positive Mode 09.
+                        val record = bytes.chunked(2).map { it.toInt(16) }
+                        if (ObdJ1979ExtendedVehicleInfo.can(pid,record)==null)
+                            continue
+                        return true
+                    }
                     val width = when (pid) {
                         0x02 -> 17 // VIN, exactly one record
                         0x04 -> 16 // Calibration identifier
