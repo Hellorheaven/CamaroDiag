@@ -1,6 +1,8 @@
 #include <algorithm>
 #include "j1979_host_maintenance.hpp"
 #include "j1979_cm1.hpp"
+#include "native_json.hpp"
+#include <initializer_list>
 #include "j1979_elm_can_trace.hpp"
 #include <cassert>
 #include <cstdlib>
@@ -245,6 +247,63 @@ void elm_failures(){
         assert(r.result.recovery_latched&&fake.mutations==1);
     }
 }
+void diagnostic_report_projection(){
+    using cd::json::parse;
+    using Stage=Campaign::Stage;
+    using Status=Campaign::Status;
+    Result r{};r.evidence.scope=scope();
+    auto& e=r.evidence;
+    const auto add=[&](Stage stage,std::initializer_list<uint8_t> request,
+        Status status,std::vector<uint8_t> response){
+        Campaign::Sequence::Request q{};q.stage=stage;
+        q.size=static_cast<uint8_t>(request.size());
+        std::copy(request.begin(),request.end(),q.bytes);
+        assert(e.record(q,status,response.data(),response.size(),0,1,100));
+    };
+    std::vector<uint8_t> vin{0x49,2,1};
+    vin.insert(vin.end(),e.scope.vin,e.scope.vin+17);
+    add(Stage::Initial,{9,2},Status::Positive,vin);
+    add(Stage::Baseline,{3},Status::Positive,{0x43,2,0x01,0x23,0xc1,0x23});
+    add(Stage::Baseline,{7},Status::Positive,{0x47,0});
+    add(Stage::Baseline,{10},Status::Timeout,{});
+    add(Stage::Baseline,{1,1},Status::Positive,{0x41,1,0x82,0x07,0x65,0x43});
+    add(Stage::Recheck,{9,2},Status::Positive,vin);
+    add(Stage::Command,{4},Status::Positive,{0x44});
+    add(Stage::Readback,{3},Status::Positive,{0x43,0});
+    add(Stage::Readback,{7},Status::Negative,{0x7f,7,0x22});
+    add(Stage::Readback,{10},Status::Positive,{0x4a,1,0x81,0x23});
+    add(Stage::Readback,{1,1},Status::Positive,{0x41,1,0,0x01,0x02,0x03});
+    add(Stage::Readback,{9,2},Status::Positive,vin);
+    e.summary.reason=Campaign::Reason::Readback;
+    e.summary.outcome=Campaign::Outcome::AcknowledgedPartial;
+    auto json=parse(report(r,"",{}));
+    assert(json.at("observed_vin").string()=="1G1FA1RXXR0123456");
+    assert(json.at("final_observed_vin").string()==json.at("rechecked_vin").string());
+    const auto& before=json.at("before_dtcs");
+    assert(before.at("03").array().size()==2&&before.at("03").array()[0].string()=="P0123");
+    assert(before.at("03").array()[1].string()=="U0123");
+    assert(before.at("07").array().empty()&&before.at("0A").null());
+    const auto& after=json.at("after_dtcs");
+    assert(after.at("03").array().empty()&&after.at("07").null());
+    assert(after.at("0A").array()[0].string()=="B0123");
+    const auto& ready=json.at("before_readiness");
+    assert(ready.at("mil_on").boolean()&&ready.at("confirmed_dtc_count").unsigned_integer()==2);
+    assert(ready.at("readiness_bcd").string()=="076543");
+    assert(json.at("after_readiness").at("readiness_bcd").string()=="010203");
+    assert(json.at("reason").string()=="READBACK_UNAVAILABLE");
+    // A malformed or ambiguous observation must never become an empty DTC list.
+    e.rows[1].response[1]=3;
+    add(Stage::Readback,{3},Status::Positive,{0x43,0});
+    json=parse(report(r,"",{}));
+    assert(json.at("before_dtcs").at("03").null()&&json.at("after_dtcs").at("03").null());
+    Result evap{};evap.evidence.scope=scope();
+    evap.evidence.scope.operation=Scope::Operation::Evap;
+    evap.evidence.summary.outcome=Campaign::Outcome::AcknowledgedEvap;
+    evap.evidence.summary.reason=Campaign::Reason::None;
+    const auto preparation=parse(report(evap,"",{}));
+    assert(!preparation.find("before_dtcs")&&!preparation.find("after_dtcs"));
+    assert(preparation.at("reason").null()&&!preparation.at("monitor_completion_verified").boolean());
+}
 void approval_and_report(){
     Directory d;auto target=scope();
     volatile sig_atomic_t cancelled=1;
@@ -259,4 +318,4 @@ void approval_and_report(){
     assert(text.find("\"recovery_marker_requires_operator_review\":true")!=std::string::npos);
 }
 }
-int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();elm_maintenance();elm_failures();}
+int main(){durable_open();unsafe_paths();changed_storage();approval_and_report();diagnostic_report_projection();elm_maintenance();elm_failures();}
