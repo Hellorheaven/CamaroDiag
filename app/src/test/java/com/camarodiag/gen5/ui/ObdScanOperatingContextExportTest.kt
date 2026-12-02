@@ -105,6 +105,27 @@ class ObdScanOperatingContextExportTest {
         assertTrue(scan("7E8 05 42 06 01 80 90").freezeFrameFuelTrims.isEmpty())
     }
 
+    @Test fun pinnedPhysicalUsbProviderExportsHeaderlessJ1979Context() {
+        val records=listOf(
+            read(0x01,"410180070100","7E8",listOf(128,7,1,0)),
+            read(0x1D,"411D30","7E8",listOf(48)),
+            read(0x41,"414100110101","7E8",listOf(0,17,1,1)),
+            read(0x06,"41068090","7E8",listOf(128,144))
+        )
+        val support=mapOf("7E8" to setOf(0x01,0x1D,0x41,0x06))
+        // Functional anonymous responses cannot be assigned a physical ECU;
+        // J2534/USB can only when its transport has selected a physical ECU.
+        val ordinary=JSONObject(ObdScanJsonExport.encode(report(records,support),42))
+        assertEquals(0,ordinary.getJSONObject("operatingContextsByResponder").length())
+        val pinned=report(records,support).copy(physicalCanResponder="7E8")
+        val json=JSONObject(ObdScanJsonExport.encode(pinned,42))
+            .getJSONObject("operatingContextsByResponder").getJSONObject("7E8")
+        assertTrue(json.getJSONObject("drive_cycle").getBoolean("support_verified"))
+        val trim=json.getJSONArray("fuel_trims").getJSONObject(0)
+        assertEquals("0106",trim.getString("request_hex"))
+        assertEquals(12.5,trim.getJSONArray("signals").getJSONObject(1).getDouble("number"),0.0)
+    }
+
     @Test fun unaddressedOrUnverifiedEvidenceNeverCreatesAnEcuProjection() {
         val anonymous=ObdMode01Read(0x06,"41 06 80 90",
             listOf(ObdMode01Observation(null,listOf(128,144),true,1)))
