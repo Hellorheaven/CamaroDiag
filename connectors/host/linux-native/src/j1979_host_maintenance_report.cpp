@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include "j1979_host_maintenance.hpp"
+#include "j1979_policy.h"
 #include <iomanip>
 #include <locale>
 #include <sstream>
@@ -84,11 +85,9 @@ void dtc_snapshot(std::ostream& out,const Campaign::Evidence& e,Campaign::Stage 
         out<<'[';
         for(size_t i=2;i<row->responseSize;i+=2){
             if(i!=2)out<<',';
-            const auto high=row->response[i],low=row->response[i+1];
-            constexpr char categories[]="PCBU",digits[]="0123456789ABCDEF";
-            const char code[]{categories[high>>6],digits[(high>>4)&3],digits[high&15],
-                digits[low>>4],digits[low&15]};
-            quote(out,{code,sizeof(code)});
+            char code[6]{};
+            if(cd_j1979_native_dtc_code(row->response+i,code))quote(out,code);
+            else out<<"null";
         }
         out<<']';
     }
