@@ -250,10 +250,15 @@ object CamaroUdsProtocol {
                     ObdJ1979OperatingContext.isTrim(expectedPid)) &&
                 !SafeObdRequestPolicy.validMode01DataWidth(expectedPid, bytes.size - prefix))
                 return null
-            // Freeze-frame 00 uses the same standard trim A / A+B widths.
-            // Preserve exact frame echo; no nonzero frame is guessed or merged.
+            // Mode 02 PID 02/03 encode DTC identity in exactly two bytes,
+            // not a Mode 01 PID. Other Mode 02 PIDs retain exact widths, with
+            // the SAE fuel trims supporting A or A+B. Do not lose the
+            // triggering DTC or the freeze-frame inventory.
             if (frame != null && (expectedLength == null ||
-                    !SafeObdRequestPolicy.validMode01DataWidth(expectedPid,bytes.size - prefix)))
+                    (expectedPid in setOf(0x02,0x03) &&
+                        bytes.size - prefix != expectedLength) ||
+                    (expectedPid !in setOf(0x02,0x03) &&
+                        !SafeObdRequestPolicy.validMode01DataWidth(expectedPid,bytes.size - prefix))))
                 return null
             return PidObservation(responder, bytes.drop(prefix))
         }

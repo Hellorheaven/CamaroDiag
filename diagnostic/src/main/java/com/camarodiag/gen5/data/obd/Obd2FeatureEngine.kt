@@ -404,9 +404,13 @@ class Obd2FeatureEngine(
             for ((responder, rows) in groups) {
                 val dataRows = rows.map { it.bytes }.distinct()
                 val address = responder ?: physicalCanResponder
-                // Two physical positives from the same ECU (even identical) are
-                // ambiguous admission evidence; distinct() alone hides duplicates.
-                val eligible = rows.size == 1 && dataRows.size == 1 &&
+                // Ambiguous repeated context responses cannot authorize a
+                // second bank or a drive-cycle support baseline. For ordinary
+                // scalar/categorical telemetry, identical duplicate records
+                // remain eligible as before (a distinct value remains required).
+                val contextual = pid in setOf(0x01,0x1D,0x41) ||
+                    ObdJ1979OperatingContext.isTrim(pid)
+                val eligible = (!contextual || rows.size == 1) && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
                     !(responder == null && byResponder.isNotEmpty()) &&
                     !(responder != null && byResponder.isNotEmpty() && pid !in byResponder[responder].orEmpty()) &&

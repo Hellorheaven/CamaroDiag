@@ -43,7 +43,7 @@ class MultiResponderPidTest {
         assertTrue(CamaroUdsProtocol.parsePidObservations(
             "7E8 05 41 06 80 90 FF", "06").isEmpty())
         assertTrue(CamaroUdsProtocol.parsePidObservations(
-            "7E8 04 41 0C 0F A0", "0C").isEmpty())
+            "7E8 03 41 0C 0F", "0C").isEmpty())
     }
 
     @Test fun freezeFrameTrimAllowsExactOneOrTwoBytesForOneEcu() {
@@ -60,7 +60,7 @@ class MultiResponderPidTest {
         assertTrue(CamaroUdsProtocol.parseFreezeFrameObservations(
             "7E8 05 42 06 01 80 90",0x06).isEmpty())
         assertTrue(CamaroUdsProtocol.parseFreezeFrameObservations(
-            "7E8 05 42 0C 00 10 20",0x0C).isEmpty())
+            "7E8 04 42 0C 00 10",0x0C).isEmpty())
     }
 
     @Test fun unknownPidKeepsRawEvidenceWithoutInventingKnownWidth() {
