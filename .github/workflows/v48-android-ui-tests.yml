@@ -83,6 +83,15 @@ jobs:
             --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' \
             --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' \
             --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' \
+            --tests 'com.camarodiag.gen5.data.obd.MultiResponderPidTest' \
+            --tests 'com.camarodiag.gen5.data.obd.Obd2FeatureEngineTest' \
+            --tests 'com.camarodiag.gen5.ui.ObdScanOperatingContextExportTest' \
+            --stacktrace --warning-mode=fail
+      - name: Validate J1979 operating-context and one/two-byte trim decoder contracts
+        run: |
+          ./gradlew -PreleasePatch=48 :diagnostic:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
             --stacktrace --warning-mode=fail
       - name: Retain targeted test reports
         if: always()
@@ -92,5 +101,7 @@ jobs:
           path: |
             app/build/reports/tests/testDebugUnitTest/**
             app/build/test-results/testDebugUnitTest/**
+            diagnostic/build/reports/tests/testDebugUnitTest/**
+            diagnostic/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 14

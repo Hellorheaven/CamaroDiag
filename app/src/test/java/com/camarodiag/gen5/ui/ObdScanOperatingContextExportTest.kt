@@ -43,7 +43,7 @@ class ObdScanOperatingContextExportTest {
         val support=mapOf("7E8" to setOf(0x01,0x06,0x1D,0x41))
         val root=JSONObject(ObdScanJsonExport.encode(report(reads,support),42))
         assertEquals("camarodiag-obd-scan-v1",root.getString("schema"))
-        assertEquals(42,root.getLong("exportedAtMillis"))
+        assertEquals(42L,root.getLong("exportedAtMillis"))
         assertEquals(4,root.getJSONArray("mode01Reads").length())
         val context=root.getJSONObject("operatingContextsByResponder").getJSONObject("7E8")
         val cycle=context.getJSONObject("drive_cycle")
