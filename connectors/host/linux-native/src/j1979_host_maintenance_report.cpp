@@ -73,6 +73,62 @@ const Campaign::Observation* observation(const Campaign::Evidence& evidence,Camp
             found->response,found->responseSize)!=Scope::Shape::Positive)return nullptr;
     return found;
 }
+void dtc_codes(std::ostream& out,const Campaign::Observation& row){
+    out<<'[';
+    for(size_t i=2;i<row.responseSize;i+=2){
+        if(i!=2)out<<',';
+        char code[6]{};
+        if(cd_j1979_native_dtc_code(row.response+i,code))quote(out,code);
+        else out<<"null";
+    }
+    out<<']';
+}
+void readiness_value(std::ostream& out,const Campaign::Observation& row){
+    out<<"{\"mil_on\":"<<tf((row.response[2]&0x80)!=0)
+       <<",\"confirmed_dtc_count\":"<<unsigned(row.response[2]&0x7f)
+       <<",\"readiness_bcd\":";
+    bytes(out,row.response+3,3);out<<'}';
+}
+const char* stage_name(const Campaign::Observation& row){
+    using S=Campaign::Stage;
+    switch(row.stage){
+    case S::Initial:return "PRECONDITION";
+    case S::Baseline:
+        return row.requestSize==2&&row.request[0]==1&&
+            (row.request[1]==0x0c||row.request[1]==0x0d)?"PRECONDITION":"BEFORE";
+    case S::Recheck:return "RECHECK";
+    case S::Command:return row.requestSize==1&&row.request[0]==4?"RESET":"COMMAND";
+    case S::Readback:return "AFTER";
+    default:return "INVALID_STAGE";
+    }
+}
+const char* observation_error(const Scope& scope,const Campaign::Observation& row){
+    using S=Campaign::Status;
+    if(!row.requestSize||row.requestSize>2||row.responseSize>Campaign::MaxReply)
+        return "INVALID_OBSERVATION";
+    if(row.status==S::Timeout)return row.responseSize?"INVALID_OBSERVATION":"TIMEOUT";
+    if(row.status==S::Fault)return "TRANSPORT_FAULT";
+    const auto shape=scope.classify(row.request,row.requestSize,row.response,row.responseSize);
+    if((row.status==S::Positive&&shape==Scope::Shape::Positive)||
+       (row.status==S::Negative&&shape==Scope::Shape::Negative))return nullptr;
+    return "INVALID_OBSERVATION";
+}
+void interpretation(std::ostream& out,const Scope& scope,const Campaign::Observation& row){
+    if(observation_error(scope,row)){out<<"null";return;}
+    if(row.status==Campaign::Status::Negative){
+        constexpr char hex[]="0123456789ABCDEF";
+        const char nrc[]={'N','R','C','_',hex[row.response[2]>>4],hex[row.response[2]&15]};
+        quote(out,{nrc,sizeof(nrc)});return;
+    }
+    if(row.requestSize==1&&(row.request[0]==3||row.request[0]==7||row.request[0]==10)){
+        dtc_codes(out,row);return;
+    }
+    if(row.requestSize==2&&row.request[0]==1&&row.request[1]==1&&row.responseSize==6){
+        readiness_value(out,row);return;
+    }
+    // Raw evidence is retained; an ACK does not prove monitor completion.
+    out<<"null";
+}
 void dtc_snapshot(std::ostream& out,const Campaign::Evidence& e,Campaign::Stage stage){
     out<<'{';
     bool first=true;
@@ -83,24 +139,14 @@ void dtc_snapshot(std::ostream& out,const Campaign::Evidence& e,Campaign::Stage 
         if(!row){out<<"null";continue;}
         // The shared response classifier has already checked the count,
         // frame size and individual nonzero DTC words.
-        out<<'[';
-        for(size_t i=2;i<row->responseSize;i+=2){
-            if(i!=2)out<<',';
-            char code[6]{};
-            if(cd_j1979_native_dtc_code(row->response+i,code))quote(out,code);
-            else out<<"null";
-        }
-        out<<']';
+        dtc_codes(out,*row);
     }
     out<<'}';
 }
 void readiness(std::ostream& out,const Campaign::Evidence& e,Campaign::Stage stage){
     const auto* row=observation(e,stage,{1,1});
     if(!row||row->responseSize!=6){out<<"null";return;}
-    out<<"{\"mil_on\":"<<tf((row->response[2]&0x80)!=0)
-       <<",\"confirmed_dtc_count\":"<<unsigned(row->response[2]&0x7f)
-       <<",\"readiness_bcd\":";
-    bytes(out,row->response+3,3);out<<'}';
+    readiness_value(out,*row);
 }
 void identity(std::ostream& out,const Campaign::Evidence& e,Campaign::Stage stage){
     const auto* row=observation(e,stage,{9,2});
@@ -147,7 +193,13 @@ std::string report(const Result& r,std::string_view digest,std::string_view repl
         o<<"{\"stage\":"<<unsigned(row.stage)<<",\"status\":"<<unsigned(row.status)
           <<",\"request_hex\":";bytes(o,row.request,std::min<size_t>(row.requestSize,2));
         o<<",\"response_hex\":";bytes(o,row.response,std::min<size_t>(row.responseSize,Campaign::MaxReply));
-        o<<",\"start_ms\":"<<row.startMs<<",\"end_ms\":"<<row.endMs<<",\"timeout_ms\":"<<row.timeoutMs<<'}';
+        o<<",\"start_ms\":"<<row.startMs<<",\"end_ms\":"<<row.endMs<<",\"timeout_ms\":"<<row.timeoutMs
+         <<",\"legacy_stage\":";
+        quote(o,stage_name(row));
+        o<<",\"interpretation\":";interpretation(o,e.scope,row);
+        o<<",\"error\":";
+        if(const auto* error=observation_error(e.scope,row))quote(o,error);else o<<"null";
+        o<<'}';
     }
     o<<"],\"reason\":";
     if(const auto* reason=reason_name(s.reason))quote(o,reason);else o<<"null";
