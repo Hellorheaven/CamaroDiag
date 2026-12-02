@@ -434,9 +434,11 @@ Android et Windows contrôlent la structure des preuves applicatives, la séquen
 | --- | --- | --- |
 | Android | Tests fonctionnels J1979 → Connecteur USB natif → Enregistrement USB natif ; choisir périphérique, CAN TX/RX, VIN du véhicule, PID, cadence, nombre de cycles et budget ; sélectionner credential et confirmer. | Export JSON et capture CL/1, CSV des échantillons bruts ; projection documentée depuis le fichier CL/1. |
 | Windows | Tests fonctionnels privés → Enregistrement USB natif ; arrêter le pont et la console, sélectionner port COM, adresse physique, VIN, PID, cadence, credential, dossier et confirmer. | Inspecter CL/1, exporter CL/1 en CSV, projection catalogue hors ligne. |
-| Linux | `camarodiagconnectors-j1979-live-native capture` sur port série explicitement choisi. | `inspect`, `verify`, `export-csv`; projection catalogue `project-native-live` et `verify-native-projection`. |
+| Linux | `camarodiag-native live-native capture` (alias installé `camarodiagconnectors-j1979-live-native capture`) sur port série explicitement choisi. | `inspect`, `verify`, `export-csv`; projection catalogue `project-native-live` et `verify-native-projection`. |
 
 Le VIN attendu doit être obtenu indépendamment du fichier inspecté. Les chemins de sortie doivent être nouveaux. Une absence de réponse, un résultat partiel, une annulation ou un changement de contexte ne devient jamais une mesure numérique. Les données du VIN, de l'inventaire et des PID sont des réponses applicatives enregistrées, non une attestation du véhicule ni une trace CAN physique.
+
+Les six actions Linux sont désormais natives C++20, sans dépendance d’exécution Python. `make install` et les paquets Debian conservent le nom de commande historique. Les sorties portables conservent les observations CL/1 et les empreintes des originaux ; un rapport d’échec reste distinct d’un préfixe cohérent. Les messages d’erreur natifs peuvent différer de l’ancien texte Python.
 
 ### Exemples de commandes (adresses et fichiers illustratifs)
 

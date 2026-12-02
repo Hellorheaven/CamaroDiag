@@ -222,6 +222,19 @@ int main(int argc,char** argv) {
     try{(void)verify_portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest,
         cd::json::Value{bad_prefix},report_digest);}catch(const std::invalid_argument&){prefix_refused=true;}
     assert(prefix_refused);
+    using V=cd::json::Value;
+    const auto reject_prefix_field=[&](const char* key,V value){
+        auto bad=prefix.object();bad[key]=std::move(value);
+        bool refused=false;
+        try{(void)verify_portable_cl1_prefix({cross.bytes,prefix_length},vin,capture_digest,V{std::move(bad)},report_digest);}
+        catch(const std::invalid_argument&){refused=true;}
+        assert(refused);
+    };
+    reject_prefix_field("last_complete_offset",V{cd::json::Integer{"1"}});
+    reject_prefix_field("discarded_tail_bytes",V{cd::json::Integer{"9"}});
+    reject_prefix_field("raw_samples_in_prefix",V{cd::json::Integer{"999"}});
+    reject_prefix_field("capture_sha256",V{std::string(64,'f')});
+    reject_prefix_field("observations",V{V::Array{}});
     prefix_refused=false;
     try{(void)portable_cl1_prefix({cross.bytes,cross.used},vin,capture_digest);}
     catch(const std::invalid_argument&){prefix_refused=true;}assert(prefix_refused);
@@ -250,6 +263,17 @@ int main(int argc,char** argv) {
     const auto complete_proof=verify_portable_cl1_complete({cross.bytes,cross.used},vin,capture_digest,
         cd::json::parse(cd::json::serialize(complete_portable)),report_digest);
     assert(complete_proof.at("verified").boolean()&&complete_proof.at("execution_completed").boolean());
+    const auto failed_original=portable_cl1_complete({cross.bytes,prefix_length},vin,capture_digest,true);
+    assert(!failed_original.at("capture_integrity_verified").boolean()&&failed_original.at("summary").null());
+    assert(failed_original.at("result").null()&&failed_original.at("observations_received").unsigned_integer()==7);
+    const auto failed_receipt=verify_portable_cl1_complete({cross.bytes,prefix_length},vin,capture_digest,failed_original,report_digest,true);
+    assert(failed_receipt.at("consistent").boolean()&&!failed_receipt.at("verified").boolean());
+    assert(!failed_receipt.at("original_terminal_completed").boolean());
+    rejects_comparison([&]{(void)portable_cl1_complete({cross.bytes,prefix_length},vin,capture_digest);});
+    auto forged_failed=failed_original.object();forged_failed["capture_integrity_verified"]=V{true};
+    rejects_comparison([&]{(void)verify_portable_cl1_complete({cross.bytes,prefix_length},vin,capture_digest,V{forged_failed},report_digest,true);});
+    forged_failed=failed_original.object();forged_failed["error"]=V{std::string("fabricated failure")};
+    rejects_comparison([&]{(void)verify_portable_cl1_complete({cross.bytes,prefix_length},vin,capture_digest,V{forged_failed},report_digest,true);});
     auto live=complete_portable.object();live["source"]=cd::json::Value{std::string("LIVE_USB_CU3")};
     live["device_credential_authenticated"]=cd::json::Value{true};
     live["client_proof_sent"]=cd::json::Value{true};live["cancelled"]=cd::json::Value{false};

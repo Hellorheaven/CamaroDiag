@@ -994,11 +994,21 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
     // Reserve the independent report before the USB handshake. A destination
     // collision must never trigger an otherwise unnecessary vehicle read.
     std::unique_ptr<cd::liveexport::Destination> output,projection,csv;
+    std::unique_ptr<cd::evidenceio::ReservedOutput> historical_output;
     try{
-        output=std::make_unique<cd::liveexport::Destination>(o.output);
+        if(historical)historical_output=std::make_unique<cd::evidenceio::ReservedOutput>(o.output);
+        else output=std::make_unique<cd::liveexport::Destination>(o.output);
         projection=std::make_unique<cd::liveexport::Destination>(o.projection);
         csv=std::make_unique<cd::liveexport::Destination>(o.csv);
     }catch(const std::exception& e){return error(e.what());}
+    constexpr std::size_t historical_report_limit=128u*1024u*1024u;
+    const auto persist_output=[&](std::string_view data){
+        if(!historical){output->persist(data);return;}
+        if(data.empty()||data.size()>historical_report_limit||
+           !historical_output->persist({reinterpret_cast<const unsigned char*>(data.data()),data.size()})||
+           !historical_output->finish())
+            throw std::runtime_error("Historical CU/3 report could not be durably published");
+    };
     struct sigaction action{},oldint{},oldterm{};
     action.sa_handler=cancel_handler;
     sigemptyset(&action.sa_mask);
@@ -1071,11 +1081,11 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
                 using V=cd::json::Value;
                 auto fields=cd::network::history::portable_cl1_complete(
                     {capture.bytes.get(),capture.length},o.plan.vin,capture.digest).object();
-                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),true)},64u*1024u*1024u)+"\n";
+                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),true)},historical_report_limit-1)+"\n";
                 if(!load_regular(o.capture,CL1_MAX_CAPTURE,&again)||!same_input(&capture,&again))
                     return error("CL/1 source changed before historical publication");
-                output->persist(data);
-            }else output->persist(std::string_view(report.get(),size));
+                persist_output(data);
+            }else persist_output(std::string_view(report.get(),size));
         }
         catch(const std::exception& e){
             // Do not replace a partial report or retry the physical operation.
@@ -1111,10 +1121,10 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
                 fields["summary"]=V{};fields["result"]=V{};
                 fields["error"]=V{std::string(transport.operator_cancelled?"Cancelled":
                     received!=0?"USB_CAPTURE_INCOMPLETE":"INDEPENDENT_CL1_REPLAY_FAILED")};
-                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),false)})+"\n";
+                const auto data=cd::json::serialize(V{live_metadata(std::move(fields),false)},historical_report_limit-1)+"\n";
                 if(!load_regular(o.capture,CL1_MAX_CAPTURE,&checked)||!same_input(&retained,&checked))
                     return error("CL/1 failure evidence changed before publication");
-                output->persist(data);historical_failure_written=true;
+                persist_output(data);historical_failure_written=true;
             }
         }catch(const std::invalid_argument&){
             // No bound valid plan: keep the existing forensic failure envelope.
@@ -1143,7 +1153,7 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
             int written=snprintf(failed_report+position,
                 sizeof(failed_report)-position,"\"%s\"}\n",reason);
             if (written>0 && (size_t)written<sizeof(failed_report)-position){
-                try{output->persist(std::string_view(failed_report,position+(size_t)written));}
+                try{persist_output(std::string_view(failed_report,position+(size_t)written));}
                 catch(const std::exception& e){return error(e.what());}
             }
         }
@@ -5020,7 +5030,7 @@ static int cl1_scalar_compat_cli(int argc,char** argv,std::string_view op){
 static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=true,bool historical=false){
     if(argc!=(verify?6:5))return error("Expected original CL/1 prefix, independent VIN, saved report when verifying and new output");
     const char* original=argv[2];const char* vin=argv[3];const char* destination=argv[argc-1];
-    constexpr std::size_t max_report=64u*1024u*1024u;
+    const std::size_t max_report=(historical?128u:64u)*1024u*1024u;
     try{
         input capture{},saved{};
         if(!cf1_valid_vin(vin)||!load_regular(original,CL1_MAX_CAPTURE,&capture))
@@ -5040,7 +5050,7 @@ static int portable_cl1_prefix_cli(int argc,char** argv,bool verify,bool prefix=
             }
         }else report=prefix?cd::network::history::portable_cl1_prefix(bytes,vin,capture.digest):
             cd::network::history::portable_cl1_complete(bytes,vin,capture.digest,historical);
-        const auto output=cd::json::serialize(report,max_report)+"\n";
+        const auto output=cd::json::serialize(report,max_report-1)+"\n";
         if(output.size()>max_report||!recheck_input(original,CL1_MAX_CAPTURE,capture)||
             (verify&&!recheck_input(argv[4],max_report,saved)))
             return error("CL/1 prefix or report changed before publication");

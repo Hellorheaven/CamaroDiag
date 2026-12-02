@@ -279,7 +279,7 @@ public:
 };
 }
 std::string serialize(const Value& v,std::size_t max_bytes){
-    require(max_bytes>0&&max_bytes<=64u*1024u*1024u,"Invalid JSON output bound");
+    require(max_bytes>0&&max_bytes<=128u*1024u*1024u,"Invalid JSON output bound");
     return Encoder(max_bytes).run(v);
 }
 }
