@@ -345,22 +345,20 @@ int cf1_usb_capture(const char *port_path,const cf1_plan *plan,
  * are deliberately shared with the CU/2 implementation above. This
  * cannot silently fall back to CU/1, CU/2, Python, or another ECU.
  */
-int cl1_usb_capture(const char *port_path,const cl1_plan *plan,
-                    const uint8_t key[32],const char *capture_path,
-                    cf1_usb_capture_result *out,char *err,size_t cap) {
-    if (!out) return failed(err,cap,"Missing native CU/3 capture state");
-    memset(out,0,sizeof(*out));
-    cancelled=0;
-    if (!tty_name(port_path) || !cl1_valid_plan(plan) || !key || !capture_path)
-        return failed(err,cap,"Selected USB CDC, approved VIN and CU/3 scope required");
+namespace cd::cu3 {
+int record_stream(int serial,int file,const cl1_plan& plan_value,const uint8_t key[32],
+    cf1_usb_capture_result& state,char* err,size_t cap){
+    auto* out=&state;
+    const auto* plan=&plan_value;
+    if(serial<0||file<0||!cl1_valid_plan(plan)||!key||out->raw_bytes_received||
+       out->authenticated||out->client_proof_sent||out->terminal_received)
+        return failed(err,cap,"Invalid admitted CU/3 stream");
     uint8_t nonce[32]={0};
     uint8_t hello[CL1_CU3_HELLO_SIZE]={0};
     uint8_t challenge[CL1_CU3_CHALLENGE_SIZE]={0};
     uint8_t proof[CL1_CU3_PROOF_SIZE]={0};
     uint8_t canonical[CL1_PLAN_SIZE]={0};
-    int serial=-1,file=-1,result=-1;
-    struct termios previous{};
-    bool has_previous=false;
+    int result=-1;
     std::unique_ptr<uint8_t[]> raw;
     const char *why="CU/3 CL/1 recording interrupted";
     {
@@ -370,18 +368,6 @@ int cl1_usb_capture(const char *port_path,const cl1_plan *plan,
         why="Cannot prepare canonical CU/3 authorization";
         goto cleanup;
     }
-    serial=open(port_path,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
-    if (serial<0 || !configure_serial(serial,&previous)) {
-        why="Selected native USB CDC port cannot be configured";
-        goto cleanup;
-    }
-    has_previous=true;
-    file=open(capture_path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
-    if (file<0) {
-        why="CL/1 evidence destination already exists or is unsafe";
-        goto cleanup;
-    }
-    out->capture_file_created=true;
     raw.reset(new (std::nothrow) uint8_t[CL1_MAX_CAPTURE]);
     if (!raw) {
         why="CL/1 bounded capture allocation unavailable";
@@ -459,8 +445,22 @@ int cl1_usb_capture(const char *port_path,const cl1_plan *plan,
             int extra;
             do {extra=poll(&poller,1,100);}
             while (extra<0 && errno==EINTR && !cancelled);
+            if(extra>0&&(poller.revents&POLLIN)&&!cancelled){
+                // The old Python recorder persisted the unexpected byte.
+                // Keep it in the original rather than silently accepting
+                // a clean terminal after a transport protocol violation.
+                uint8_t trailing{};
+                const auto count=read(serial,&trailing,1);
+                if(count==1){
+                    if(out->raw_bytes_received>=CL1_MAX_CAPTURE||write_capture(file,&trailing,1)){
+                        why="Cannot retain trailing CL/1 evidence";goto cleanup;
+                    }
+                    raw[out->raw_bytes_received++]=trailing;
+                }
+                why="Trailing live CL/1 bytes";goto cleanup;
+            }
             if (extra<0 || cancelled ||
-                (extra>0 && (poller.revents&(POLLIN|POLLERR|POLLHUP|POLLNVAL)))) {
+                (extra>0 && (poller.revents&(POLLERR|POLLHUP|POLLNVAL)))) {
                 why="CU/3 trailing data or channel failure after CL/1 terminal";
                 goto cleanup;
             }
@@ -480,27 +480,59 @@ int cl1_usb_capture(const char *port_path,const cl1_plan *plan,
         why=cancelled?"CU/3 operator cancelled":"CL/1 sequence bound reached without terminal";
     }
 cleanup:
-    if (file>=0) {
-        if (result!=0) fsync(file); /* Persist partial evidence if possible. */
-        close(file);
+    if(result!=0)(void)fsync(file);
+    const unsigned char empty=0;
+    const auto* bytes=raw?raw.get():&empty;
+    if(!cd::evidenceio::sha256({bytes,out->raw_bytes_received},out->capture_sha256)&&result==0){
+        result=-1;why="CU/3 capture digest unavailable";
     }
-    if (serial>=0) {
-        if (has_previous) tcsetattr(serial,TCSANOW,&previous);
-        close(serial);
-    }
-    if (raw) {
-        OPENSSL_cleanse(raw.get(), out->raw_bytes_received);
-    }
+    if(raw)OPENSSL_cleanse(raw.get(),out->raw_bytes_received);
     OPENSSL_cleanse(nonce,sizeof(nonce));
     OPENSSL_cleanse(hello,sizeof(hello));
     OPENSSL_cleanse(challenge,sizeof(challenge));
     OPENSSL_cleanse(proof,sizeof(proof));
     OPENSSL_cleanse(canonical,sizeof(canonical));
-    if (result!=0) {
-        failed(err,cap,why);
-        return -1;
+    out->operator_cancelled=cancelled!=0;
+    if(out->operator_cancelled&&result==0){result=-1;why="Operator cancelled CU/3 capture";}
+    return result==0?0:failed(err,cap,why);
+}
+}
+
+int cl1_usb_capture(const char *port_path,const cl1_plan *plan,
+                    const uint8_t key[32],const char *capture_path,
+                    cf1_usb_capture_result *out,char *err,size_t cap){
+    if(!out)return failed(err,cap,"Missing native CU/3 capture state");
+    *out={};
+    const auto started=monotonic_ms();
+    cancelled=0;
+    if(!tty_name(port_path)||!cl1_valid_plan(plan)||!key||!capture_path)
+        return failed(err,cap,"Selected USB CDC, approved VIN and CU/3 scope required");
+    // Reserve evidence before claiming any device, as CU/1 and CU/2 do.
+    const int file=open(capture_path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(file<0)return failed(err,cap,"CL/1 evidence destination already exists or is unsafe");
+    out->capture_file_created=true;
+    const int serial=open(port_path,O_RDWR|O_NOCTTY|O_NONBLOCK|O_NOFOLLOW|O_CLOEXEC);
+    termios previous{};
+    const bool configured=serial>=0&&ioctl(serial,TIOCEXCL)==0&&configure_serial(serial,&previous);
+    int result=-1;
+    if(configured)result=cd::cu3::record_stream(serial,file,*plan,key,*out,err,cap);
+    else{
+        const unsigned char empty=0;
+        (void)cd::evidenceio::sha256({&empty,0},out->capture_sha256);
+        (void)fsync(file);
+        (void)failed(err,cap,"Cannot claim/configure selected CU/3 serial port");
     }
-    return 0;
+    if(close(file)!=0&&result==0)result=failed(err,cap,"CL/1 evidence close failed");
+    if(serial>=0){
+        const bool restored=!configured||tcsetattr(serial,TCSANOW,&previous)==0;
+        const bool closed=close(serial)==0;
+        if((!restored||!closed)&&result==0)result=failed(err,cap,"CU/3 local serial retirement failed");
+    }
+    out->operator_cancelled=cancelled!=0;
+    const auto finished=monotonic_ms();
+    if(started&&finished>=started)out->host_elapsed_ms=finished-started;
+    if(out->operator_cancelled&&result==0)result=failed(err,cap,"Operator cancelled CU/3 capture");
+    return result;
 }
 
 namespace cd::cu1 {

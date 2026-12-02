@@ -1042,9 +1042,10 @@ static int capture_cl1_native(int argc,char **argv,bool historical=false) {
     // Keep a valid negative terminal as a canonical report, with a nonzero
     // process exit code; only a rejected capture gets a failure envelope.
     const bool canonical=captured&&load_regular(o.capture,CL1_MAX_CAPTURE,&again)&&
-        same_input(&capture,&again)&&(!historical||
-            (transport.authenticated&&transport.client_proof_sent&&!transport.operator_cancelled&&
-             !strcmp(transport.capture_sha256,capture.digest)));
+        same_input(&capture,&again)&&transport.capture_file_created&&
+        transport.authenticated&&transport.client_proof_sent&&!transport.operator_cancelled&&
+        transport.terminal_received&&transport.raw_bytes_received==capture.length&&
+        !strcmp(transport.capture_sha256,capture.digest);
     complete=complete&&canonical;
     if (canonical) {
         try{
