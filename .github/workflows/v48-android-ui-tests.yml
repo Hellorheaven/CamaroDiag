@@ -92,6 +92,7 @@ jobs:
           ./gradlew -PreleasePatch=48 :diagnostic:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
             --stacktrace --warning-mode=fail
       - name: Retain targeted test reports
         if: always()
