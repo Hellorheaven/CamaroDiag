@@ -46,6 +46,23 @@ class MultiResponderPidTest {
             "7E8 04 41 0C 0F A0", "0C").isEmpty())
     }
 
+    @Test fun freezeFrameTrimAllowsExactOneOrTwoBytesForOneEcu() {
+        val single=CamaroUdsProtocol.parseFreezeFrameObservations(
+            "7E8 04 42 06 00 80",0x06)
+        assertEquals(1,single.size)
+        assertEquals("7E8",single.single().responder)
+        assertEquals(listOf(0x80),single.single().bytes)
+        val two=CamaroUdsProtocol.parseFreezeFrameObservations(
+            "7E8 05 42 06 00 80 90",0x06)
+        assertEquals(listOf(0x80,0x90),two.single().bytes)
+        assertTrue(CamaroUdsProtocol.parseFreezeFrameObservations(
+            "7E8 06 42 06 00 80 90 A0",0x06).isEmpty())
+        assertTrue(CamaroUdsProtocol.parseFreezeFrameObservations(
+            "7E8 05 42 06 01 80 90",0x06).isEmpty())
+        assertTrue(CamaroUdsProtocol.parseFreezeFrameObservations(
+            "7E8 05 42 0C 00 10 20",0x0C).isEmpty())
+    }
+
     @Test fun unknownPidKeepsRawEvidenceWithoutInventingKnownWidth() {
         // Unknown mode-01 PID width remains raw until a normative definition exists.
         val unknown = CamaroUdsProtocol.parsePidObservations(

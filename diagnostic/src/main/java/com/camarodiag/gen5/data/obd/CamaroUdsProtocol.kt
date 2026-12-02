@@ -250,7 +250,10 @@ object CamaroUdsProtocol {
                     ObdJ1979OperatingContext.isTrim(expectedPid)) &&
                 !SafeObdRequestPolicy.validMode01DataWidth(expectedPid, bytes.size - prefix))
                 return null
-            if (frame != null && expectedLength != null && bytes.size != expectedLength + prefix)
+            // Freeze-frame 00 uses the same standard trim A / A+B widths.
+            // Preserve exact frame echo; no nonzero frame is guessed or merged.
+            if (frame != null && (expectedLength == null ||
+                    !SafeObdRequestPolicy.validMode01DataWidth(expectedPid,bytes.size - prefix)))
                 return null
             return PidObservation(responder, bytes.drop(prefix))
         }
