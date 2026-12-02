@@ -1334,6 +1334,26 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun duplicatedContextRowsRemainEvidenceButCannotBecomeMeasurements() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 04 00 00 00"
+                "0106" -> "7E8 04 41 06 80 90\r7E8 04 41 06 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        val rows = report.mode01Reads.single { it.pid == 0x06 }.observations
+        assertEquals(1, rows.size)
+        assertEquals("7E8", rows.single().responder)
+        assertEquals(listOf(0x80, 0x90), rows.single().bytes)
+        assertFalse(rows.single().eligibleForDecode)
+        assertEquals(0, rows.single().decodedValueCount)
+        assertTrue(report.liveData.none { it.pid == 0x06 })
+        assertTrue(report.operatingContextsByResponder["7E8"]?.fuelTrims.orEmpty().isEmpty())
+    }
+
+    @Test
     fun conflictingRawResponsesRemainSeparateAndNeverBecomeValues() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {

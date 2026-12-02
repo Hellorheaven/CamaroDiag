@@ -133,12 +133,17 @@ data class ObdScanReport(
         val support=supportedPidsByResponder[source].orEmpty()
         val layout=if(0x1D in support) {
             mode01Reads.filter { it.pid==0x1D }.flatMap { read ->
-                CamaroUdsProtocol.parsePidObservations(read.rawResponse,"1D")
-                    .filter { it.responder==source && it.bytes.size==1 &&
+                val parsed=CamaroUdsProtocol.parsePidObservations(read.rawResponse,"1D")
+                val addressed=parsed.any { it.responder!=null }
+                parsed.filter {
+                    (it.responder==source ||
+                        (it.responder==null && !addressed && physicalCanResponder==source)) &&
+                        it.bytes.size==1 &&
                         read.observations.count { row ->
                             row.responder==source && row.eligibleForDecode &&
                                 row.bytes==it.bytes
-                        }==1 }
+                        }==1
+                }
             }.singleOrNull()?.bytes?.singleOrNull()
         } else null
         return freezeFrameReads.mapNotNull { read ->
@@ -466,6 +471,10 @@ class Obd2FeatureEngine(
                         } else decode(pid,data).map { it.copy(responder=address) }
                     values += decoded
                     evidence += ObdMode01Observation(address, data, eligible, decoded.size)
+                } else {
+                    // Keep parseable but untrusted bytes in the structured report.
+                    // They must never become measurements or ECU context.
+                    evidence += ObdMode01Observation(address, data, false, 0)
                 }
             }
             reads += ObdMode01Read(pid, response, evidence)

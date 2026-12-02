@@ -89,6 +89,20 @@ class ObdScanOperatingContextExportTest {
         assertTrue(incomplete.isNull("layout_1d"))
         assertEquals(0,report.copy(freezeFrameResponder=null).freezeFrameFuelTrims.size)
         assertEquals(0,report.copy(freezeFrameSupportedPids=emptySet()).freezeFrameFuelTrims.size)
+
+        // A physically pinned USB/J2534 ECU may emit headerless records.
+        // Its Mode 01 layout and Mode 02 freeze data must correlate to that
+        // selected transport, not be silently discarded or borrowed.
+        val physical=report.copy(
+            physicalCanResponder="7E8",
+            mode01Reads=listOf(read(0x1D,"411D30","7E8",listOf(48))),
+            freezeFrameReads=listOf(ObdFreezeFrameRead(0x06,"4206008090",listOf(128,144)))
+        )
+        val physicalTrim=JSONObject(ObdScanJsonExport.encode(physical,43))
+            .getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertTrue(physicalTrim.getBoolean("upper_bank_verified"))
+        assertEquals(12.5,physicalTrim.getJSONArray("signals")
+            .getJSONObject(1).getDouble("number"),0.0)
     }
 
     @Test fun unrelatedOrConflictingFreezeResponsesAreNeverAccepted() {
