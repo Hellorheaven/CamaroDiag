@@ -43,6 +43,8 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Compile Windows bridge and UI
         run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
+      - name: Run existing Windows bridge self-tests including multi-responder legacy J1979
+        run: dotnet run --project pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test
       - name: Reject incomplete and non-native ROM CLI invocations without signing in
         shell: pwsh
         run: |
