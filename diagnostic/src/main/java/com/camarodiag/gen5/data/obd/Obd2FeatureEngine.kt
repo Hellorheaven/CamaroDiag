@@ -115,6 +115,11 @@ data class ObdScanReport(
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
         it !in verifiedDtcModes || it in unavailableDtcModes
     }
+
+    /** Per-ECU SAE J1979 Mode 01 operating context, available to GUI and exports.
+     * Derived from the original scan, never by joining anonymous ECU responses. */
+    val operatingContextsByResponder: Map<String, ObdJ1979OperatingContext.Projection>
+        get() = ObdJ1979OperatingContext.projectByResponder(mode01Reads,supportedPidsByResponder)
 }
 
 /**

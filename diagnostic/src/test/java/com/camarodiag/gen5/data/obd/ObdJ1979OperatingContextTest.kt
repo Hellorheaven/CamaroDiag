@@ -5,6 +5,56 @@ import org.junit.Test
 
 class ObdJ1979OperatingContextTest {
     private val c=ObdJ1979OperatingContext
+    @Test fun physicalScanOperatingContextNeverBorrowsAnotherEcusBankLayout() {
+        fun read(pid:Int,raw:String,vararg rows:Pair<String,List<Int>>) =
+            ObdMode01Read(pid,raw,rows.map { (source,bytes) ->
+                ObdMode01Observation(source,bytes,true,1)
+            })
+        val scan=listOf(
+            read(0x01,"7E8 06 41 01 80 07 01 00\r7E9 06 41 01 80 00 00 00",
+                "7E8" to listOf(128,7,1,0), "7E9" to listOf(128,0,0,0)),
+            read(0x1D,"7E8 03 41 1D 30\r7E9 03 41 1D 30",
+                "7E8" to listOf(48), "7E9" to listOf(48)),
+            read(0x41,"7E8 06 41 41 00 11 01 01\r7E9 06 41 41 00 00 01 00",
+                "7E8" to listOf(0,17,1,1), "7E9" to listOf(0,0,1,0)),
+            read(0x06,"7E8 04 41 06 80 90\r7E9 04 41 06 A0 B0",
+                "7E8" to listOf(128,144), "7E9" to listOf(160,176))
+        )
+        val support=mapOf(
+            "7E8" to setOf(0x01,0x1D,0x41,0x06),
+            "7E9" to setOf(0x01,0x41,0x06)
+        )
+        val result=c.projectByResponder(scan,support)
+        assertEquals(setOf("7E8","7E9"),result.keys)
+        assertEquals(true,result.getValue("7E8").driveCycle?.supportVerified)
+        assertEquals(true,result.getValue("7E8").driveCycle?.monitors?.first { it.name=="misfire" }?.enabled)
+        assertEquals(12.5,result.getValue("7E8").fuelTrims.single().signals[1].number!!,0.0)
+        // PID 1D was returned by 7E9 but not advertised by 7E9.
+        assertNull(result.getValue("7E9").fuelTrims.single().signals[1].number)
+        assertNull(result.getValue("7E9").fuelTrims.single().layout1d)
+        assertEquals(25.0,result.getValue("7E9").fuelTrims.single().signals[0].number!!,0.0)
+        assertEquals(emptyMap<String,ObdJ1979OperatingContext.Projection>(),
+            c.projectByResponder(scan,emptyMap()))
+    }
+
+    @Test fun duplicateUncorrelatedAndUnverifiedScanRowsAreNotProjected() {
+        val duplicate=ObdMode01Read(0x1D,"7E8 03 41 1D 30\r7E8 03 41 1D 30",
+            listOf(ObdMode01Observation("7E8",listOf(48),true,1)))
+        val trim=ObdMode01Read(0x06,"7E8 04 41 06 80 90",
+            listOf(ObdMode01Observation("7E8",listOf(128,144),true,1)))
+        val anonymous=ObdMode01Read(0x01,"41 01 80 07 01 00",
+            listOf(ObdMode01Observation(null,listOf(128,7,1,0),true,0)))
+        val support=mapOf("7E8" to setOf(0x01,0x1D,0x06))
+        val result=c.projectByResponder(listOf(duplicate,trim,anonymous),support)
+        assertEquals(setOf("7E8"),result.keys)
+        assertNull(result.getValue("7E8").fuelTrims.single().signals[1].number)
+        assertNull(result.getValue("7E8").driveCycle)
+        val ineligible=trim.copy(observations=listOf(ObdMode01Observation(
+            "7E8",listOf(128,144),false,0
+        )))
+        assertTrue(c.projectByResponder(listOf(ineligible),support).isEmpty())
+    }
+
     @Test fun trimBanksAndFrameIdentity(){
         for(pid in (6..9).toList()+(0x55..0x58)){
             val bank=if(pid in setOf(6,7,0x55,0x56))1 else 2

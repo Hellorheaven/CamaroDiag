@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.J1979OperatingContextJson
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -50,6 +51,11 @@ internal object ObdScanJsonExport {
                             .put("decodedValueCount", observation.decodedValueCount)
                     }))
             }))
+            put("operatingContextsByResponder", JSONObject().apply {
+                report.operatingContextsByResponder.toSortedMap().forEach { (responder, projection) ->
+                    put(responder, J1979OperatingContextJson.encode(projection))
+                }
+            })
             put("confirmedDtcs", dtcs(report.confirmedDtcs))
             put("pendingDtcs", dtcs(report.pendingDtcs))
             put("permanentDtcs", dtcs(report.permanentDtcs))

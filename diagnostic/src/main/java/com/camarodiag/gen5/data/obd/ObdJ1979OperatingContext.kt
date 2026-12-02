@@ -121,6 +121,50 @@ object ObdJ1979OperatingContext {
         }
     }
 
+    /**
+     * Native report adapter for a real headered SAE J1979 scan.
+     * Resolve each ECU independently from the original ELM records. A decoded
+     * value in another ECU's row, an anonymous reply, or a duplicate positive
+     * response must never promote the selected ECU's PID 1D / 01 / 41 context.
+     * No additional ECU command is sent by this projection.
+     *
+     * The per-responder supported-PID inventory is necessary: a Mode 01 PID 1D
+     * payload is NOT a valid fuel-trim bank layout unless that same ECU
+     * positively advertised PID 1D. A partial inventory is still useful if
+     * its page containing the requested PID was received from this responder.
+     */
+    fun projectByResponder(
+        reads:List<ObdMode01Read>,
+        supportedByResponder:Map<String,Set<Int>>
+    ):Map<String,Projection> {
+        if(supportedByResponder.isEmpty())return emptyMap()
+        val rows=linkedMapOf<String,MutableList<Observation>>()
+        for(read in reads) {
+            val pid=read.pid
+            if(pid!=1&&pid!=0x1D&&pid!=0x41&&!isTrim(pid))continue
+            val perSource=CamaroUdsProtocol.parsePidObservations(
+                read.rawResponse,"%02X".format(Locale.ROOT,pid)
+            ).filter { it.responder!=null }.groupBy { requireNotNull(it.responder) }
+            for((source,observations) in perSource) {
+                if(pid !in supportedByResponder[source].orEmpty())continue
+                // One physical positive record, including duplicate detection
+                // before the scan's display-oriented distinct() projection.
+                if(observations.size!=1)continue
+                val raw=observations.single().bytes
+                val scanRow=read.observations.singleOrNull {
+                    it.responder==source&&it.eligibleForDecode
+                } ?: continue
+                if(scanRow.bytes!=raw)continue
+                val request=listOf(1,pid)
+                val response=listOf(0x41,pid)+raw
+                rows.getOrPut(source){mutableListOf()}.add(
+                    Observation(hex(request),hex(response),"PASSED")
+                )
+            }
+        }
+        return rows.toSortedMap().mapValues { (_,observations)->project(observations) }
+    }
+
     fun project(observations:List<Observation>):Projection {
         val rows=correlated(observations)
         val layout=rows.filter { it.first==listOf(1,0x1D) }
