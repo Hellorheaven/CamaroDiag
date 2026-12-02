@@ -244,7 +244,10 @@ object CamaroUdsProtocol {
             if (bytes.size <= prefix || bytes[0] != service || bytes[1] != expectedPid ||
                 (frame != null && bytes[2] != frame)) return null
             if (frame != null && expectedLength == null) return null
-            if (expectedLength != null && bytes.size != expectedLength + prefix) return null
+            if (frame == null && !SafeObdRequestPolicy.validMode01DataWidth(expectedPid, bytes.size - prefix))
+                return null
+            if (frame != null && expectedLength != null && bytes.size != expectedLength + prefix)
+                return null
             return PidObservation(responder, bytes.drop(prefix))
         }
         val request = "%02X%02X".format(Locale.ROOT, service - 0x40, expectedPid) +

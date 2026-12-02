@@ -88,6 +88,12 @@ object SafeObdRequestPolicy {
      * A short RPM/MAF reading is no more reliable than a malformed ethanol value.
      * This is a check on the returned bytes, not a claim that the ECU supports the PID.
      */
+    /** J1979 fuel-trim PIDs may return A alone or A+B. Do not truncate
+     * the second encoded bank or assume its attribution without PID 1D. */
+    internal fun validMode01DataWidth(pid: Int, count: Int): Boolean =
+        if (pid in 0x06..0x09 || pid in 0x55..0x58) count in 1..2
+        else expectedMode01DataBytes(pid) == count
+
     internal fun expectedMode01DataBytes(pid: Int): Int? = when (pid) {
         0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0, 0x01 -> 4
         0x0C, 0x10, 0x14, 0x15, 0x16, 0x17, 0x1F, 0x42, 0x43, 0x44 -> 2
@@ -156,9 +162,9 @@ object SafeObdRequestPolicy {
                 // Do not accept plausible prefixes with truncated or padded
                 // payloads, particularly for engine RPM and ethanol PID 0x52.
                 if (request.service == 0x01) {
-                    val expectedBytes = expectedMode01DataBytes(requireNotNull(request.parameter))
-                        ?: continue
-                    if (bytes.length != expected.length + 2 * expectedBytes) continue
+                    val pid = requireNotNull(request.parameter)
+                    val valueBytes = (bytes.length - expected.length) / 2
+                    if (!validMode01DataWidth(pid, valueBytes)) continue
                 }
                 if (request.service == 0x09) {
                     val pid = requireNotNull(request.parameter)

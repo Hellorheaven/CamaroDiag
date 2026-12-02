@@ -32,6 +32,20 @@ class MultiResponderPidTest {
         assertEquals(0x21, result.firstUnresolvedPid)
     }
 
+    @Test fun trimWidthParsesBothBanksWithoutLosingResponderIdentity() {
+        val response = "7E8 04 41 06 80 90\r7E9 03 41 06 A0"
+        val observations = CamaroUdsProtocol.parsePidObservations(response, "06")
+        assertEquals(2, observations.size)
+        assertEquals("7E8", observations[0].responder)
+        assertEquals(listOf(0x80,0x90), observations[0].bytes)
+        assertEquals("7E9", observations[1].responder)
+        assertEquals(listOf(0xA0), observations[1].bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations(
+            "7E8 05 41 06 80 90 FF", "06").isEmpty())
+        assertTrue(CamaroUdsProtocol.parsePidObservations(
+            "7E8 04 41 0C 0F A0", "0C").isEmpty())
+    }
+
     @Test fun genericLiveSourceStaysStableAcrossResponseOrderAndMissingReplies() {
         val sources = StableLivePidSources()
         val first = CamaroUdsProtocol.parsePidObservations("7E9 03 41 0D 32", "0D")

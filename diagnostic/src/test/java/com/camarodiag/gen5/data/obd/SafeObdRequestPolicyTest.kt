@@ -177,6 +177,31 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun fuelTrimAcceptsOneOrTwoBytesButNeverPromotesExtraOrTruncatedRecords() {
+        for (pid in listOf(0x06, 0x07, 0x08, 0x09, 0x55, 0x56, 0x57, 0x58)) {
+            val command = "01%02X".format(java.util.Locale.ROOT, pid)
+            val echo = "41%02X".format(java.util.Locale.ROOT, pid)
+            val request = SafeObdRequestPolicy.parse(command)
+            if (request != null) {
+                assertEquals(command, true,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "80"))
+                assertEquals(command, true,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "8090"))
+                assertEquals(command, false,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "809001"))
+                assertEquals(command, false,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo))
+            }
+            assertEquals(command, true, SafeObdRequestPolicy.validMode01DataWidth(pid, 1))
+            assertEquals(command, true, SafeObdRequestPolicy.validMode01DataWidth(pid, 2))
+            assertEquals(command, false, SafeObdRequestPolicy.validMode01DataWidth(pid, 3))
+        }
+        assertEquals(false, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 1))
+        assertEquals(true, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 2))
+        assertEquals(false, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 3))
+    }
+
+    @Test
     fun liveMode01ReadRequiresTheExactSaePayloadLength() {
         val cases = listOf(
             Triple("010C", "41 0C 1A F8", "41 0C 1A"),
