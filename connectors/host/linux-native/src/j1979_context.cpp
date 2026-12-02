@@ -291,6 +291,27 @@ std::optional<DriveCycle> drive_cycle(Bytes data,std::optional<Bytes> baseline) 
     return result;
 }
 
+LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> records,
+                                       unsigned selected_source) {
+    LegacyProjection result{};
+    // The source is an observed legacy ECU address, not a physical CAN ID.
+    // 0 and F1 are not ECUs; keep all other sources out of this projection.
+    if (!selected_source || selected_source > 0xfe || selected_source == 0xf1)
+        return result;
+    std::vector<Observation> selected;
+    selected.reserve(records.size());
+    for (const auto& record : records) {
+        if (record.selected_response_source != selected_source || record.record_count != 1)
+            continue;
+        selected.push_back({record.request,record.response,record.accepted,record.admission});
+    }
+    result.context = derive_context(selected);
+    for (const auto& observation : selected)
+        if (const auto trim = trims(observation,result.context.layout))
+            result.fuel_trims.push_back(*trim);
+    return result;
+}
+
 bool write_context_json(std::FILE* f,std::span<const Observation> observations,bool identity_rechecked) {
     if (!f) return false;
     // Unverified identity cannot promote historic data to attributed engineering values.

@@ -104,6 +104,25 @@ std::optional<ScalingRecord> scale(const Observation& observation, const Scaling
 std::optional<TrimRecord> trims(const Observation& observation, const Layout& layout);
 std::optional<DriveCycle> drive_cycle(Bytes data, std::optional<Bytes> baseline);
 
+/* Native equivalent of Python legacy_project: the input carries the source
+ * observed by the ELM headered legacy parser, not a guessed ECU address.
+ * Exactly one application record is required per selected read. All spans
+ * reference the caller-owned journal and must outlive the projection call. */
+struct LegacySourceObservation {
+    Bytes request;
+    Bytes response;
+    unsigned selected_response_source{};
+    unsigned record_count{};
+    bool accepted{};
+    bool admission{true};
+};
+struct LegacyProjection {
+    Context context;
+    std::vector<TrimRecord> fuel_trims;
+};
+LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> records,
+                                       unsigned selected_source);
+
 /* Write a JSON object (without leading separator). It supplements raw data,
  * never replaces it and never asserts physical ECU provenance. */
 bool write_context_json(std::FILE* stream, std::span<const Observation> observations, bool identity_rechecked);

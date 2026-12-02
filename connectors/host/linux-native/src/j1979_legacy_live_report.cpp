@@ -115,10 +115,13 @@ std::string live_report(const LiveResult& r){
     o<<",\"physical_vehicle_verified\":false,\"whole_vehicle_coverage_verified\":false,"
         "\"authenticated\":false,\"permits_programming\":false,\"stop_reason\":";
     nullable(o,r.error);
-    std::vector<cd::j1979::Observation> admission;
+    // The original legacy ELM reads were pinned to r.source by the transport.
+    // Reuse the native source-scoped projector shared with historical replays.
+    std::vector<cd::j1979::LegacySourceObservation> admission;
     for(std::size_t i=0;i<r.context_requests.size()&&i<r.context_responses.size();++i)
-        admission.push_back({r.context_requests[i],r.context_responses[i],!r.context_responses[i].empty(),true});
-    const auto context=cd::j1979::derive_context(admission);
+        admission.push_back({r.context_requests[i],r.context_responses[i],r.source,1,
+                             !r.context_responses[i].empty(),true});
+    const auto context=cd::j1979::project_legacy_source(admission,r.source).context;
     using Key=std::tuple<unsigned,std::string,std::string>;
     std::map<Key,Statistics> stats;
     std::map<unsigned,std::map<std::string,unsigned>> attempts;

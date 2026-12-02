@@ -200,6 +200,40 @@ void operating_context_boundaries(){
     Campaign duplicate{{row("0101","410100010100"),row("0141","414100010100"),row("0141","414100010100")}};
     assert(!duplicate.context().cycle);
 }
+void legacy_selected_projection() {
+    Campaign c{{row("0100","410004000008"),row("011D","411D30"),
+        row("0101","410180070100"),row("0141","414100110101"),
+        row("0106","41068090")}};
+    std::vector<LegacySourceObservation> records;
+    for (const auto& e:c.rows)
+        records.push_back({e.request,e.response,0x10,1,e.good,e.admission});
+    const auto first=project_legacy_source(records,0x10);
+    assert(first.context.layout.state==LayoutState::verified);
+    assert(first.context.cycle && first.context.cycle->support_verified);
+    assert(first.fuel_trims.size()==1);
+    near(first.fuel_trims[0].signals[1].number,12.5);
+
+    // Another physical source's layout must not authorize the selected ECU.
+    records[1].selected_response_source=0x18;
+    const auto isolated=project_legacy_source(records,0x10);
+    assert(isolated.context.layout.state==LayoutState::unverified);
+    assert(isolated.fuel_trims.size()==1);
+    assert(!isolated.fuel_trims[0].signals[1].number);
+
+    // Retain original response count, not the number of distinct byte strings.
+    records[1].selected_response_source=0x10;
+    records[1].record_count=2;
+    assert(project_legacy_source(records,0x10).context.layout.state==LayoutState::unverified);
+    records[1].record_count=1;
+    records[1].accepted=false;
+    assert(project_legacy_source(records,0x10).context.layout.state==LayoutState::unverified);
+
+    // An unsolicited other ECU trim must not be joined to selected source.
+    records[4].selected_response_source=0x18;
+    assert(project_legacy_source(records,0x10).fuel_trims.empty());
+    assert(project_legacy_source(records,0xf1).fuel_trims.empty());
+    assert(project_legacy_source(records,0x00).fuel_trims.empty());
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -226,6 +260,7 @@ int main() {
     fuel_trim_context();
     drive_cycle_context();
     operating_context_boundaries();
+    legacy_selected_projection();
     report();
     std::puts("J1979 C++20 scoped configuration, fuel trims and monitor context: synthetic tests");
 }
