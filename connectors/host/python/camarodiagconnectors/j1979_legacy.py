@@ -109,29 +109,6 @@ class LegacyElmSerial:
             raise ValueError("Unsupported legacy read")
         return self._command(command, timeout)
 
-    def run_vehicle_mutation(self, operation, *, expected_vin, engine_source, documented_sources,
-                             warning_acknowledged, confirmed_yes, save_baseline,
-                             require_current=lambda: None):
-        if not self._ready or not self.headered:
-            raise ValueError("Dedicated headered legacy session required")
-        from .j1979_legacy_mutation import mutation_recipe
-        attempted = False
-
-        def transmit():
-            nonlocal attempted
-            if attempted or not self._ready:
-                raise RuntimeError("One authorized legacy request only")
-            command = {"clear": "04", "evap": "08010000000000"}[operation]
-            require_current()
-            attempted = True
-            return self._command(command, 4.0)
-
-        return mutation_recipe(self.protocol, self.exchange, self.observed_protocol, transmit,
-                               operation=operation, expected_vin=expected_vin,
-                               engine_source=engine_source, documented_sources=documented_sources,
-                               warning_acknowledged=warning_acknowledged, confirmed_yes=confirmed_yes,
-                               save_baseline=save_baseline, require_current=require_current)
-
     def observed_protocol(self, timeout: float = 2.0) -> int:
         if not self._ready:
             raise RuntimeError("No synchronized ELM session")

@@ -34,6 +34,7 @@ install -m 0755 "$binary" "$root/usr/bin/camarodiag-native"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-clear"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-live-native"
+ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-legacy-mutation"
 install -m 0644 README.md "$root/usr/share/doc/$name/README.md"
 if [ -n "$desktop" ]; then
     install -m 0755 "$desktop" "$root/usr/bin/camarodiag-j1979-desktop"

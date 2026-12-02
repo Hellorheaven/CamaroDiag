@@ -295,6 +295,7 @@ install: $(TARGET)
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-clear"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-evap"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-live-native"
+	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-legacy-mutation"
 
 deb: $(TARGET)
 	sh packaging/build-deb.sh "$(TARGET)"

@@ -228,6 +228,15 @@ int main(){
     history["baseline"]=second;history["intent"]=capture;
     assert((prepare(find("inspect-legacy-maintenance-evidence"),history).args==std::vector<std::string>{
         "--inspect-j1979-legacy-maintenance",values["vin"],report,second,capture,proof}));
+    const auto compatible_legacy=prepare(find("verify-legacy-mutation"),history);
+    assert(!compatible_legacy.physical&&
+        (compatible_legacy.args==std::vector<std::string>{"verify-legacy-mutation","--report",report,
+            "--baseline",second,"--intent",capture,"--vin",values["vin"],"--output",proof}));
+    auto old_legacy=history;old_legacy.erase("intent");
+    assert((prepare(find("verify-legacy-mutation"),old_legacy).args==std::vector<std::string>{
+        "verify-legacy-mutation","--report",report,"--baseline",second,"--vin",values["vin"],"--output",proof}));
+    auto duplicated=history;duplicated["intent"]=second;
+    rejects([&]{(void)prepare(find("verify-legacy-mutation"),duplicated);});
     history["intent"]=second;rejects([&]{(void)prepare(find("inspect-legacy-maintenance-evidence"),history);});
     history["intent"]=capture;history.erase("baseline");
     assert(prepare(find("inspect-legacy-maintenance-evidence"),history).args[3]=="-");
