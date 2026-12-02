@@ -83,7 +83,7 @@ const Value& unwrap(const Value& v){
     }
     require(found,"Missing historical live report schema");return *found;
 }
-void no_claims(const Value& v){
+void reject_historical_claims(const Value& v){
     for(auto k:{"physical_vehicle_verified","whole_vehicle_coverage_verified","authenticated","permits_programming"})
         require(!boolean(v,k),"Unsupported historical live provenance assertion");
 }
@@ -476,9 +476,9 @@ public:
 };
 }
 HistoricalLive inspect_historical_live(const json::Value& source,std::optional<std::string> expected){
-    no_claims(source);
-    const auto& root=unwrap(source);no_claims(root);
-    const auto* inner=property(root,"result");const auto& body=inner?*inner:root;no_claims(body);
+    reject_historical_claims(source);
+    const auto& root=unwrap(source);reject_historical_claims(root);
+    const auto* inner=property(root,"result");const auto& body=inner?*inner:root;reject_historical_claims(body);
     if(const auto* kind=property(root,"source_kind");kind&&kind->string()=="LOCAL_STARTUP_FAILURE"){
         require(!boolean(root,"native_capture_replayed")&&optional(root,"source_capture_sha256").null()&&
             optional(root,"source_report_sha256").null()&&!field(body,"completed").boolean()&&
