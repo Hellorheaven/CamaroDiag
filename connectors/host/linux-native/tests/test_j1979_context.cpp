@@ -211,7 +211,14 @@ void legacy_selected_projection() {
     assert(first.context.layout.state==LayoutState::verified);
     assert(first.context.cycle && first.context.cycle->support_verified);
     assert(first.fuel_trims.size()==1);
+    assert(first.selected_observations.size()==5);
     near(first.fuel_trims[0].signals[1].number,12.5);
+    const auto json=context_json(first.selected_observations,true);
+    assert(json.find("\"support_verified\":true")!=std::string::npos);
+    assert(json.find("\"number\":12.5")!=std::string::npos);
+    const auto not_verified=context_json(first.selected_observations,false);
+    assert(not_verified.find("\"identity_rechecked\":false")!=std::string::npos);
+    assert(not_verified.find("\"number\":12.5")==std::string::npos);
 
     // Another physical source's layout must not authorize the selected ECU.
     records[1].selected_response_source=0x18;

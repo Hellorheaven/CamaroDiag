@@ -119,6 +119,8 @@ struct LegacySourceObservation {
 struct LegacyProjection {
     Context context;
     std::vector<TrimRecord> fuel_trims;
+    // Non-owning byte views; the original legacy journal must outlive usage.
+    std::vector<Observation> selected_observations;
 };
 LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> records,
                                        unsigned selected_source);
@@ -126,5 +128,7 @@ LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> 
 /* Write a JSON object (without leading separator). It supplements raw data,
  * never replaces it and never asserts physical ECU provenance. */
 bool write_context_json(std::FILE* stream, std::span<const Observation> observations, bool identity_rechecked);
+// In-memory adapter of the same serializer for Linux CLI, GUI, and exports.
+std::string context_json(std::span<const Observation> observations, bool identity_rechecked);
 }
 #endif

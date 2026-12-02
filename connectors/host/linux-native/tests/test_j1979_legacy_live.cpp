@@ -418,6 +418,10 @@ int main(int argc,char** argv){
             assert(report.at("source_report_sha256").string()==cd::socketcampaign::sha256(live_report(original)));
             assert(!report.at("physically_addressed").boolean()&&!report.at("physical_vehicle_verified").boolean());
             assert(report.at("other_response_sources").array().at(0).string()=="20");
+            const auto& operating=report.at("operating_context");
+            assert(operating.at("identity_rechecked").boolean()==!raw);
+            assert(!operating.at("physical_vehicle_verified").boolean());
+            assert(operating.at("fuel_trims").array().empty());
             const auto& summary=report.at("summary").array().front();
             if(raw)assert(summary.at("mean").null());
             else assert(summary.at("mean").finite_number()==2050);

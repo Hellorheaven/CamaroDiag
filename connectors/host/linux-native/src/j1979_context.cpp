@@ -1,8 +1,12 @@
+#define _POSIX_C_SOURCE 200809L
 #include "j1979_context.hpp"
 #include <algorithm>
 #include <array>
 #include <bitset>
 #include <utility>
+#include <cstdlib>
+#include <memory>
+#include <stdexcept>
 
 namespace cd::j1979 {
 namespace {
@@ -309,6 +313,7 @@ LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> 
     for (const auto& observation : selected)
         if (const auto trim = trims(observation,result.context.layout))
             result.fuel_trims.push_back(*trim);
+    result.selected_observations=std::move(selected);
     return result;
 }
 
@@ -353,5 +358,19 @@ bool write_context_json(std::FILE* f,std::span<const Observation> observations,b
         if (!literal(f,"]}")) return false;
     }
     return literal(f,"]}");
+}
+
+std::string context_json(std::span<const Observation> observations,bool identity_rechecked) {
+    char* output=nullptr;
+    std::size_t length=0;
+    std::FILE* stream=::open_memstream(&output,&length);
+    if (!stream) throw std::runtime_error("Cannot initialize J1979 context export");
+    const bool encoded=write_context_json(stream,observations,identity_rechecked);
+    const int closed=std::fclose(stream);
+    std::unique_ptr<char,void(*)(void*)> cleanup(output,std::free);
+    // Size is bounded independently of the caller's raw journal and trace.
+    if (!encoded||closed!=0||!output||length>16u*1024u*1024u)
+        throw std::runtime_error("J1979 operating-context export failed or exceeded bound");
+    return std::string(output,length);
 }
 }

@@ -121,7 +121,20 @@ std::string live_report(const LiveResult& r){
     for(std::size_t i=0;i<r.context_requests.size()&&i<r.context_responses.size();++i)
         admission.push_back({r.context_requests[i],r.context_responses[i],r.source,1,
                              !r.context_responses[i].empty(),true});
-    const auto context=cd::j1979::project_legacy_source(admission,r.source).context;
+    // Sample buffers remain owned by r, and the request arrays are stable.
+    // Reuse the same selected-source records for numeric export and contextual
+    // JSON; no functional broadcast response may be borrowed from another ECU.
+    std::vector<std::array<std::uint8_t,2>> sample_requests;
+    sample_requests.reserve(r.samples.size());
+    admission.reserve(admission.size()+r.samples.size());
+    for(const auto& sample:r.samples){
+        if(sample.pid>255)continue;
+        sample_requests.push_back({1,static_cast<std::uint8_t>(sample.pid)});
+        const bool received=sample.status=="PASSED"||sample.status=="RAW";
+        admission.push_back({sample_requests.back(),sample.response,r.source,1,received,false});
+    }
+    const auto projected=cd::j1979::project_legacy_source(admission,r.source);
+    const auto& context=projected.context;
     using Key=std::tuple<unsigned,std::string,std::string>;
     std::map<Key,Statistics> stats;
     std::map<unsigned,std::map<std::string,unsigned>> attempts;
@@ -162,6 +175,8 @@ std::string live_report(const LiveResult& r){
             <<",\"minimum\":"<<s.minimum<<",\"maximum\":"<<s.maximum<<",\"mean\":"<<s.mean
             <<",\"last_verified_value\":"<<s.last<<",\"last_verified_elapsed_ms\":"<<s.last_time<<'}';
     });
+    o<<",\"operating_context\":"<<cd::j1979::context_json(
+        projected.selected_observations,r.identity_rechecked&&!r.plan.raw_only);
     o<<",\"transport_exchanges\":";
     array(o,r.trace,[&](const LiveExchange& x){
         o<<"{\"phase\":";quote(o,phase(x.phase));o<<",\"cycle\":"<<x.cycle
