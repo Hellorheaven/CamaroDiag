@@ -2628,7 +2628,7 @@ struct LegacyMaintenanceOptions{
     cd::legacy::MutationPlan plan;
     const char* port{},*baseline{},*intent{},*output{};
     uint32_t baud{38400};
-    bool protocol{},operation{},engine{},baud_set{},budget_set{},confirmed{},warning{};
+    bool protocol{},operation{},engine{},baud_set{},budget_set{},confirmed{},warning{},historical{},french{};
 };
 static bool parse_legacy_maintenance(int argc,char** argv,LegacyMaintenanceOptions& o){
     for(int i=2;i<argc;++i){
@@ -2684,39 +2684,79 @@ static bool sync_parent(const char* path){
     if(fd<0)return false;
     const bool synced=fsync(fd)==0;const bool closed=close(fd)==0;return synced&&closed;
 }
-static int legacy_maintenance_cli(int argc,char** argv){
-    LegacyMaintenanceOptions o;
-    if(!parse_legacy_maintenance(argc,argv,o))return error("Explicit functional scope, documented ECU set, VIN, separate journals and warnings required");
-    if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
-    fputs("WARNING: functional legacy requests may affect ECUs outside the observed set. "
-        "Clearing DTCs can erase diagnostic and readiness data; EVAP is an active test. "
-        "Verify manufacturer safety conditions and authorized stationary vehicle. "
-        "No automatic retry. Type AUTHORIZE VEHICLE WIDE: ",stderr);
+static bool legacy_consent(std::string_view expected){
     char answer[64]{};
-    if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"AUTHORIZE VEHICLE WIDE\n"))return error("Consent refused");
-    struct File{
-        const char* path;
-        int fd{-1};
-        explicit File(const char* p):path(p),fd(open(p,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600)){}
-        ~File(){if(fd>=0)close(fd);}
-        input saved{};
-        bool unchanged() const {
-            input fresh{};
-            return saved.length&&load_regular(path,saved.length,&fresh)&&same_input(&saved,&fresh);
+    if(!fgets(answer,sizeof(answer),stdin)||!strchr(answer,'\n'))return false;
+    std::string_view value(answer);
+    const auto first=value.find_first_not_of(" \t\r\n");
+    if(first==value.npos)return false;
+    value=value.substr(first,value.find_last_not_of(" \t\r\n")-first+1);
+    std::string normalized(value);
+    for(char& c:normalized)if(c>='a'&&c<='z')c=static_cast<char>(c-'a'+'A');
+    return normalized==expected;
+}
+static int execute_legacy_maintenance(const LegacyMaintenanceOptions& o){
+    if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
+    try{
+        namespace fs=std::filesystem;
+        const std::array<fs::path,3> destinations{o.baseline,o.intent,o.output};
+        for(std::size_t i=0;i<destinations.size();++i){
+            if(fs::symlink_status(destinations[i]).type()!=fs::file_type::not_found)
+                return error("New maintenance report, baseline and intent required");
+            for(std::size_t j=0;j<i;++j)
+                if(fs::weakly_canonical(destinations[i])==fs::weakly_canonical(destinations[j]))
+                    return error("Distinct maintenance journal paths required");
+            if(fs::weakly_canonical(destinations[i])==fs::weakly_canonical(o.port))
+                return error("Maintenance evidence must be distinct from the adapter");
         }
-        bool persist(std::string_view text){
-            struct stat identity{};
-            if(fd<0||text.empty()||fstat(fd,&identity)||!S_ISREG(identity.st_mode)||
-                !write_owned_file(fd,text.data(),text.size())||!sync_parent(path))return false;
-            if(!load_regular(path,text.size(),&saved)||saved.length!=text.size()||
-                saved.device!=identity.st_dev||saved.inode!=identity.st_ino||
-                memcmp(saved.bytes.get(),text.data(),text.size()))return false;
-            return unchanged();
+    }catch(const std::exception& e){return error(e.what());}
+    if(o.historical){
+        const bool clear=o.plan.operation==cd::legacy::MutationOperation::clear;
+        if(o.french){
+            fputs("Requête fonctionnelle véhicule : même les calculateurs silencieux peuvent être affectés. "
+                "Respectez la procédure constructeur, moteur arrêté, véhicule immobilisé. ",stderr);
+            fputs(clear?"Exportez d’abord le diagnostic complet ; défauts, trames figées et états de préparation peuvent être effacés. ":
+                "La préparation des conditions EVAP ne réalise pas le test de fuite. ",stderr);
+            fputs("Aucune répétition automatique. Tapez OK : ",stderr);
+        }else{
+            fputs("Functional vehicle-wide request: silent ECUs may also be affected. "
+                "Follow manufacturer procedure, engine stopped and vehicle stationary. ",stderr);
+            fputs(clear?"Export original full scan first; emissions DTCs, freeze frames and readiness may be erased. ":
+                "Preparing EVAP leak-test conditions does not perform a leak test. ",stderr);
+            fputs("No automatic retry. Type OK: ",stderr);
+        }
+        if(!legacy_consent("OK"))return error("Consent refused");
+        fprintf(stderr,o.french?"Confirmer UNE demande fonctionnelle véhicule %s (protocole %u) ? OUI/NON : ":
+            "Confirm ONE vehicle-wide request on %s (protocol %u)? YES/NO: ",
+            o.plan.vin.c_str(),static_cast<unsigned>(o.plan.protocol));
+        if(!legacy_consent(o.french?"OUI":"YES"))return error("Consent refused");
+    }else{
+        fputs("WARNING: functional legacy requests may affect ECUs outside the observed set. "
+            "Clearing DTCs can erase diagnostic and readiness data; EVAP prepares leak-test conditions only. "
+            "Verify manufacturer safety conditions and authorized stationary vehicle. "
+            "No automatic retry. Type AUTHORIZE VEHICLE WIDE: ",stderr);
+        if(!legacy_consent("AUTHORIZE VEHICLE WIDE"))return error("Consent refused");
+    }
+    struct File{
+        cd::evidenceio::ReservedOutput reserved;
+        std::string saved;
+        explicit File(const char* path):reserved(path){}
+        bool unchanged()const{
+            return !saved.empty()&&reserved.preserved(
+                {reinterpret_cast<const unsigned char*>(saved.data()),saved.size()});
+        }
+        bool persist(std::string text){
+            if(!saved.empty()||!reserved.persist(
+                {reinterpret_cast<const unsigned char*>(text.data()),text.size()}))return false;
+            saved=std::move(text);return unchanged();
         }
     };
-    // All three unique destinations must be reserved before adapter access.
+    // Each private file and its parent directory are synchronized before I/O.
+    // Keep ownership of all three descriptors until the final report is sealed.
+    try{
     File baseline(o.baseline),intent(o.intent),output(o.output);
-    if(baseline.fd<0||intent.fd<0||output.fd<0)return error("Maintenance journal paths unavailable");
+    if(!baseline.reserved.empty()||!intent.reserved.empty()||!output.reserved.empty())
+        return error("Maintenance journal paths unavailable");
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -2741,15 +2781,100 @@ static int legacy_maintenance_cli(int argc,char** argv){
                 auto& file=stage=="BASELINE"?baseline:intent;
                 if((stage!="BASELINE"&&!baseline.unchanged())||
                     !file.persist(cd::legacy::mutation_report(snapshot))||
-                    (stage!="BASELINE"&&!baseline.unchanged()))
+                    (stage!="BASELINE"&&!baseline.unchanged())||
+                    !output.reserved.empty())
                     throw cd::legacy::TransportError("DURABLE_JOURNAL_WRITE_FAILED");
             });
+        if(!link->finish()){
+            r.reason="SERIAL_RETIREMENT_UNVERIFIED";
+            if(r.attempted)r.outcome=r.complete_ack?"ACKNOWLEDGED_PARTIAL":"UNCERTAIN";
+        }
     }catch(const std::exception& e){r.reason=e.what();}
-    try{
-        const auto report=cd::legacy::mutation_report(r);
-        if(!output.persist(report))return error("Final maintenance report failed; retain intent and never retry automatically");
-        return (r.outcome=="ACKNOWLEDGED_READBACK"&&r.reason.empty())||r.outcome=="ACKNOWLEDGED"?0:2;
+    if((r.baseline_saved&&!baseline.unchanged())||(r.intent_saved&&!intent.unchanged())){
+        r.reason="MAINTENANCE_EVIDENCE_CHANGED";
+        r.outcome=r.attempted?(r.complete_ack?"ACKNOWLEDGED_PARTIAL":"UNCERTAIN"):"NOT_TESTED";
+    }
+    const auto report=cd::legacy::mutation_report(r);
+    if(!output.persist(report)||!output.reserved.finish())
+        return error("Final maintenance report failed; retain intent and never retry automatically");
+    if(o.historical){
+        const auto summary=std::string("{\"outcome\":")+cd::json::quote(r.outcome)+
+            ",\"reason\":"+(r.reason.empty()?std::string("null"):cd::json::quote(r.reason))+"}\n";
+        if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout))
+            return error("Maintenance report persisted but stdout failed");
+    }
+    return (r.outcome=="ACKNOWLEDGED_READBACK"&&r.reason.empty())||r.outcome=="ACKNOWLEDGED"?0:2;
     }catch(const std::exception& e){return error(e.what());}
+}
+
+static int legacy_maintenance_cli(int argc,char** argv){
+    LegacyMaintenanceOptions o;
+    if(!parse_legacy_maintenance(argc,argv,o))return error("Explicit functional scope, documented ECU set, VIN, separate journals and warnings required");
+    return execute_legacy_maintenance(o);
+}
+
+static int historical_legacy_maintenance_cli(int argc,char** argv,int first=2){
+    LegacyMaintenanceOptions o;
+    o.historical=true;
+    if(argc==first||(argc==first+1&&(!strcmp(argv[first],"--help")||!strcmp(argv[first],"-h")))){
+        puts("J1979 legacy functional maintenance (native C++20)\n"
+             "  --port PORT [--baud 38400] --protocol 1..5 --operation clear|evap\n"
+             "  --vin VIN --engine-source HH --sources HH,HH --output NEW.json\n"
+             "  --confirm-dedicated-adapter [--fr]\n"
+             "Two local confirmations: OK then YES/OUI. Native report, NEW.json.baseline.json\n"
+             "and NEW.json.intent.json are exclusive; preserve all three. No automatic retry.");
+        return 0;
+    }
+    bool sources_seen=false;
+    for(int i=first;i<argc;++i){
+        const std::string_view flag(argv[i]);
+        if(flag=="--confirm-dedicated-adapter"){
+            if(o.confirmed)return error("Duplicate dedicated adapter confirmation");
+            o.confirmed=true;continue;
+        }
+        if(flag=="--fr"){if(o.french)return error("Duplicate language option");o.french=true;continue;}
+        if(i+1>=argc||!*argv[i+1]||argv[i+1][0]=='-')return error("Missing legacy maintenance option value");
+        const char* value=argv[++i];
+        if(flag=="--port"&&!o.port)o.port=value;
+        else if(flag=="--output"&&!o.output)o.output=value;
+        else if(flag=="--vin"&&o.plan.vin.empty())o.plan.vin=value;
+        else if(flag=="--protocol"&&!o.protocol){
+            uint32_t n=0;if(!decimal_uint32(value,&n)||n<1||n>5)return error("Invalid legacy protocol");
+            o.protocol=true;o.plan.protocol=static_cast<cd::legacy::Protocol>(n);
+        }else if(flag=="--baud"&&!o.baud_set){
+            if(!decimal_uint32(value,&o.baud)||!o.baud)return error("Invalid legacy baud");
+            o.baud_set=true;
+        }else if(flag=="--operation"&&!o.operation){
+            if(!strcmp(value,"clear"))o.plan.operation=cd::legacy::MutationOperation::clear;
+            else if(!strcmp(value,"evap"))o.plan.operation=cd::legacy::MutationOperation::evap;
+            else return error("Invalid legacy operation");
+            o.operation=true;
+        }else if(flag=="--engine-source"&&!o.engine){
+            uint32_t n=0;if(strlen(value)!=2||!hex_uint32(value,&n)||!cd::legacy::valid_source(n))
+                return error("Invalid engine source");
+            o.engine=true;o.plan.engine=n;
+        }else if(flag=="--sources"&&!sources_seen){
+            sources_seen=true;std::string_view remaining(value);
+            while(true){
+                const auto comma=remaining.find(',');
+                auto item=remaining.substr(0,comma);
+                const auto start=item.find_first_not_of(" \t");
+                if(start==item.npos)return error("Invalid documented source");
+                item=item.substr(start,item.find_last_not_of(" \t")-start+1);
+                const std::string code(item);uint32_t n=0;
+                if(code.size()!=2||!hex_uint32(code.c_str(),&n)||!cd::legacy::valid_source(n)||
+                    o.plan.sources.size()>=32||!o.plan.sources.insert(n).second)
+                    return error("Expected unique documented ECU sources");
+                if(comma==remaining.npos)break;
+                remaining.remove_prefix(comma+1);
+            }
+        }else return error("Unexpected or duplicate legacy maintenance option");
+    }
+    if(!o.confirmed||!o.protocol||!o.operation||!o.engine||!sources_seen||!o.port||!o.output||!o.plan.valid())
+        return error("Documented VIN, engine response source, dedicated adapter and legacy scope required");
+    const auto baseline=std::string(o.output)+".baseline.json",intent=std::string(o.output)+".intent.json";
+    o.baseline=baseline.c_str();o.intent=intent.c_str();
+    return execute_legacy_maintenance(o);
 }
 
 struct NetworkOptions{
@@ -4626,6 +4751,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-legacy-scan PROTOCOL SOURCE VIN CAPTURE.lsr REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-historical-can-maintenance VIN REPORT.json BASELINE.json|- PROOF.json\n"
         "  camarodiag-native --inspect-j1979-legacy-maintenance VIN FINAL.json BASELINE.json INTENT.json PROOF.json\n"
+        "  camarodiag-native legacy-mutation --help\n"
         "  camarodiag-native --j1979-legacy-maintenance --operation clear --port /dev/ttyUSB0 --protocol 2 --engine-source 10 --source 10 --vin VIN --baseline baseline.json --intent intent.json --output result.json --confirm-functional-scope --acknowledge-maintenance-warning\n"
         "  camarodiag-native --inspect-j1979-legacy-discovery PROTOCOL RAW_RESPONSE RAW_ATDPN REPORT.json\n"
         "  camarodiag-native inspect-socketcan-journal --journal CAPTURE.scj --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
@@ -5957,10 +6083,12 @@ int main(int argc, char **argv) {
         const std::string_view invoked(argv[0]);
         const auto name=invoked.substr(invoked.find_last_of('/')==invoked.npos?0:invoked.find_last_of('/')+1);
         if(name=="camarodiagconnectors-j1979-live-native")return historical_live_native_cli(argc,argv,1);
+        if(name=="camarodiagconnectors-j1979-legacy-mutation")return historical_legacy_maintenance_cli(argc,argv,1);
         if(name=="camarodiagconnectors-j1979-clear"||name=="camarodiagconnectors-j1979-evap")
             return historical_direct_maintenance_cli(argc,argv,name=="camarodiagconnectors-j1979-clear",1);
     }
     if(argc>=2&&!strcmp(argv[1],"live-native"))return historical_live_native_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"legacy-mutation"))return historical_legacy_maintenance_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"maintenance-journal")&&
         (argc==2||!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
         puts("Native CM/1 maintenance journal (historical CLI compatibility)\n"
