@@ -1,12 +1,7 @@
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from camarodiagconnectors.j1979_clear import clear_recipe
 from camarodiagconnectors.j1979 import LinuxIsoTp
-from camarodiagconnectors import j1979_clear_cli
 
 VIN = "1G1FA1RXXR0123456"
 BEFORE = {"0902": bytes.fromhex("490201") + VIN.encode("ascii"),
@@ -102,23 +97,3 @@ class ClearRecipeTests(unittest.TestCase):
     def test_read_only_transport_stays_read_only(self):
         with self.assertRaises(ValueError):
             LinuxIsoTp.__new__(LinuxIsoTp).exchange(b"\x04", 2.5)
-
-    def test_cancel_and_exclusive_report(self):
-        with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder) / "clear.json"
-            args = ["--interface", "can0", "--tx", "7E0", "--rx", "7E8",
-                    "--vin", VIN, "--output", str(output)]
-            with patch.object(j1979_clear_cli, "LinuxIsoTp") as factory:
-                replies = iter(["OK", "NO"])
-                result = j1979_clear_cli.run(args, prompt=lambda _: next(replies))
-                self.assertEqual("CANCELLED", result["reason"])
-                factory.assert_not_called()
-                report, _ = self.recipe()
-                factory.return_value.__enter__.return_value.run_clear.return_value = report
-                replies = iter(["OK", "YES"])
-                exported = j1979_clear_cli.run(args, prompt=lambda _: next(replies))
-                self.assertEqual(exported, json.loads(output.read_text()))
-                replies = iter(["OK", "YES"])
-                with self.assertRaises(FileExistsError):
-                    j1979_clear_cli.run(args, prompt=lambda _: next(replies))
-                self.assertEqual(1, factory.call_count)

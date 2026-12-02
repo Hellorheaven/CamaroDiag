@@ -1,11 +1,6 @@
-import json
-from pathlib import Path
-import tempfile
 import unittest
-from unittest.mock import patch
 
 from camarodiagconnectors.j1979 import evap_recipe, LinuxIsoTp
-from camarodiagconnectors import j1979_evap_cli
 
 VIN = "1G1FA1RXXR0123456"
 REPLIES = {"0902": bytes.fromhex("490201") + VIN.encode("ascii"),
@@ -63,25 +58,3 @@ class EvapRecipeTests(unittest.TestCase):
         channel = LinuxIsoTp.__new__(LinuxIsoTp)
         with self.assertRaises(ValueError):
             channel.exchange(b"\x08\x01", 2.5)
-
-    def test_cli_cancellation_and_exclusive_export(self):
-        with tempfile.TemporaryDirectory() as folder:
-            output = Path(folder) / "evap.json"
-            args = ["--interface", "can0", "--tx", "7E0", "--rx", "7E8",
-                    "--vin", VIN, "--output", str(output)]
-            with patch.object(j1979_evap_cli, "LinuxIsoTp") as factory:
-                answers = iter(["OK", "NO"])
-                result = j1979_evap_cli.run(args, prompt=lambda _: next(answers))
-                self.assertEqual("CANCELLED", result["reason"])
-                factory.assert_not_called()
-                self.assertFalse(output.exists())
-                factory.return_value.__enter__.return_value.run_evap.return_value = {
-                    "outcome": "ACKNOWLEDGED", "observed_vin": VIN,
-                    "command_attempted": True, "exchanges": []}
-                answers = iter(["OK", "YES"])
-                report = j1979_evap_cli.run(args, prompt=lambda _: next(answers))
-                self.assertEqual(report, json.loads(output.read_text()))
-                answers = iter(["OK", "YES"])
-                with self.assertRaises(FileExistsError):
-                    j1979_evap_cli.run(args, prompt=lambda _: next(answers))
-                self.assertEqual(1, factory.call_count)

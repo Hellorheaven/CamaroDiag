@@ -1265,3 +1265,7 @@ Les rapports de compatibilité conservent le schéma historique, et les
 commandes natives existantes conservent leur schéma Linux. Un préfixe
 déchiré CU/5 reste récupérable avec la commande native dédiée.
 Aucun test ni qualification physique n'est déclaré réussi à ce stade.
+
+### Native replacements for the historical physical Mode 04/08 commands
+
+`make install` and both Debian packages install `camarodiagconnectors-j1979-clear` and `camarodiagconnectors-j1979-evap` as aliases of `camarodiag-native`. The same commands are available as `camarodiag-native j1979-clear` and `camarodiag-native j1979-evap`. All paths require a real interactive terminal and two affirmative answers (`OK`, then `YES` or `OUI` with `--fr`). Existing evidence paths are rejected. The result uses the native schema, not a byte-identical reproduction of the historical Python report. Mode 04 writes the independent baseline to `OUTPUT.baseline.json`; both commands reserve `.camarodiag-maintenance/session.cm` in the output parent with a durable recovery marker. Review the existing journal before any new operation; there is no automatic retry or cleanup. Historical reports remain readable through the historical inspectors. The existing explicit-directory native CLI remains available.
