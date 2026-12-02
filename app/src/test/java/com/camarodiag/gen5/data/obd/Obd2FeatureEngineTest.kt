@@ -10,6 +10,39 @@ import org.junit.Test
 class Obd2FeatureEngineTest {
 
     @Test
+    fun duplicatedPid1dCannotAuthorizeASecondFuelTrimBank() = runBlocking {
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when(command) {
+                "011D" -> "7E8 03 41 1D 30\r7E8 03 41 1D 30"
+                "0106" -> "7E8 04 41 06 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val values=engine.readLiveData(setOf(0x1D,0x06),
+            mapOf("7E8" to setOf(0x1D,0x06)))
+        val trims=values.filter { it.pid==0x06 }
+        assertEquals(1,trims.size)
+        assertEquals("short-term-fuel-trim-bank-1",trims.single().name)
+        assertEquals("0.0",trims.single().value)
+    }
+
+    @Test
+    fun disabledCycleMonitorIsNotReportedAsComplete() = runBlocking {
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when(command) {
+                "0101" -> "7E8 06 41 01 80 01 01 00"
+                "0141" -> "7E8 06 41 41 00 00 01 00"
+                else -> "NO DATA"
+            }
+        })
+        val values=engine.readLiveData(setOf(0x01,0x41),
+            mapOf("7E8" to setOf(0x01,0x41)))
+        val monitor=values.single { it.pid==0x41&&it.name=="misfire" }
+        assertEquals("NOT_ENABLED",monitor.value)
+        assertEquals("7E8",monitor.responder)
+    }
+
+    @Test
     fun machEPartialCalibrationKeepsOnlyCompletePhysicalResponders() = runBlocking {
         val physical = """
             7EE1023490402504847

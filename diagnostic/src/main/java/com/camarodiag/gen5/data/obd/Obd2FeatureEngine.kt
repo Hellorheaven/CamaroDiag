@@ -372,7 +372,9 @@ class Obd2FeatureEngine(
             for ((responder, rows) in groups) {
                 val dataRows = rows.map { it.bytes }.distinct()
                 val address = responder ?: physicalCanResponder
-                val eligible = dataRows.size == 1 &&
+                // Two physical positives from the same ECU (even identical) are
+                // ambiguous admission evidence; distinct() alone hides duplicates.
+                val eligible = rows.size == 1 && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
                     !(responder == null && byResponder.isNotEmpty()) &&
                     !(responder != null && byResponder.isNotEmpty() && pid !in byResponder[responder].orEmpty()) &&
@@ -384,7 +386,16 @@ class Obd2FeatureEngine(
                             if(eligible && ObdJ1979ScalingContext.validConfiguration(pid,data))listOf(0x41,pid)+data else null)
                     }
                     if(eligible&&address!=null){
-                        if(pid==0x1D&&data.size==1)layoutByAddress[address]=data[0]
+                        // PID 1D is layout evidence only when advertised by
+                        // this ECU; a union bitmap cannot authorize upper banks.
+                        val layoutAdvertised = when {
+                            byResponder.isNotEmpty() -> pid in byResponder[address].orEmpty()
+                            physicalCanResponder == address && inventoryVerified ->
+                                pid in supportedPids
+                            else -> false
+                        }
+                        if(pid==0x1D&&data.size==1&&layoutAdvertised)
+                            layoutByAddress[address]=data[0]
                         if(pid==1&&data.size==4)readinessByAddress[address]=data.toList()
                     }
                     val decoded = if (!eligible || ObdJ1979ScalingContext.isConfiguration(pid))emptyList()
@@ -395,7 +406,12 @@ class Obd2FeatureEngine(
                         } else if(pid==0x41){
                             ObdJ1979OperatingContext.decodeCycle(data,address?.let(readinessByAddress::get))?.monitors.orEmpty()
                                 .filter { it.supported==true }.map { monitor ->
-                                    ObdValue(pid,monitor.name,if(monitor.complete==true)"COMPLETE" else "INCOMPLETE","",data,address)
+                                    val state=when(monitor.enabled){
+                                        true -> if(monitor.complete==true)"COMPLETE" else "INCOMPLETE"
+                                        false -> "NOT_ENABLED"
+                                        null -> "UNVERIFIED"
+                                    }
+                                    ObdValue(pid,monitor.name,state,"",data,address)
                                 }
                         }
                         else if (ObdJ1979ScalingContext.dependency(pid)!=null && address!=null) {
