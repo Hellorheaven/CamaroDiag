@@ -79,7 +79,7 @@ public:
     const auto& observations()const{return session_.evidence();}
 };
 ElmResult run_elm(const Scope& scope,elmcan::Scope target,legacy::Link& link,Current current,
-                  const char* directory,const char* name,bool warning,bool approved,elmcan::EvidenceSink sink){
+                  const char* directory,const char* name,bool warning,bool approved,elmcan::EvidenceSink sink,BaselineSink baseline){
     if(!scope.valid()||!target.valid()||target.tx!=scope.tx||target.rx!=scope.rx||
         target.extended()!=scope.extended||!warning||!approved||!current||!current())
         throw std::invalid_argument("Explicit fixed ELM primary maintenance approval required");
@@ -89,7 +89,8 @@ ElmResult run_elm(const Scope& scope,elmcan::Scope target,legacy::Link& link,Cur
     Journal journal(storage,scratch);
     ElmOwner owner(scope,target,link,journal,current,approved,std::move(sink));
     Scratch exchange{};
-    Campaign::run(owner,journal,owner,scope,r.evidence,exchange);
+    ExportingStore store(journal,std::move(baseline));
+    Campaign::run(owner,store,owner,scope,r.evidence,exchange);
     r.elm_transport=true;r.local_serial_closed=r.evidence.physicalStopVerified;
     r.recovery_latched=storage.latched()||owner.latched()||r.evidence.recoveryRequired;
     if(!r.evidence.terminalPersisted)r.error="TERMINAL_NOT_PERSISTED";
