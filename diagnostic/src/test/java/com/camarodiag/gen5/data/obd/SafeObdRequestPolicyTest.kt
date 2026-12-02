@@ -221,6 +221,43 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun allNativeCategoricalJ1979DefinitionsAreReachableFromReadOnlyConsole() {
+        val categorical=listOf(
+            0x03,0x12,0x13,0x1C,0x1D,0x1E,0x51,0x70,0x71,
+            0x7D,0x7E,0x8B,0x8F,0x90,0x91,0x92,0x94
+        )
+        for (pid in categorical) {
+            val command="01%02X".format(java.util.Locale.ROOT,pid)
+            val request=SafeObdRequestPolicy.parse(command)
+            assertEquals(command,command,request?.elmCommand)
+            assertEquals(command,ObdJ1979Status.width(pid),
+                SafeObdRequestPolicy.expectedMode01DataBytes(pid))
+        }
+        // Already native decoded, now a positive console read can be verified.
+        val obd=requireNotNull(SafeObdRequestPolicy.parse("011C"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(obd,"41 1C 03"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(obd,"41 1C 03 04"))
+        val fuel=requireNotNull(SafeObdRequestPolicy.parse("0103"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(fuel,"41 03 02 04"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(fuel,"41 03 02"))
+        assertNull(SafeObdRequestPolicy.parse("04"))
+        assertNull(SafeObdRequestPolicy.parse("08"))
+        assertNull(SafeObdRequestPolicy.parse("2E F190"))
+    }
+
+    @Test
+    fun secondaryFuelTrimsAreAccessibleButNeverAuthorizeMutatingServices() {
+        for (pid in 0x55..0x58) {
+            val request=requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(java.util.Locale.ROOT,pid)))
+            val echo="41%02X".format(java.util.Locale.ROOT,pid)
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"80"))
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"8090"))
+            assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"8090FF"))
+        }
+        assertNull(SafeObdRequestPolicy.parse("04"))
+    }
+
+    @Test
     fun allWhitelistedMode01PidsHaveAnExplicitPayloadLength() {
         for (pid in 0..255) {
             val command = "01%02X".format(java.util.Locale.ROOT, pid)
