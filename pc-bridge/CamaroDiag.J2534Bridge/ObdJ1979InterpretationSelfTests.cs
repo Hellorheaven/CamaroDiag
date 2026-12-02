@@ -166,11 +166,21 @@ internal static class ObdJ1979InterpretationSelfTests
             [0x01, 0x0C], [0x41, 0x0C, 0x2E, 0xE0]);
         Check(raw.Positive && raw.Description.Contains("engine-rpm=3000 rpm"),
             "Known SAE J1979 RPM signal is scaled from A/B bytes.");
+        // PID 0x90 is now a defined three-byte categorical emissions status.
+        // A one-byte fixture is malformed and must not be classified as raw.
+        var emissions = ObdJ1979Interpretation.Interpret(
+            [0x01, 0x90], [0x41, 0x90, 0x00, 0x00, 0x00]);
+        Check(emissions.Positive && emissions.Description.Contains("vehicle-mi=OFF") &&
+            emissions.Description.Contains("emissions-readiness=COMPLETE"),
+            "Known PID 90 is decoded as exact-width categorical status.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Interpretation.Interpret([0x01, 0x90], [0x41, 0x90, 0x22]),
+            "Truncated known categorical PID is never silently promoted as raw.");
         var unknown = ObdJ1979Interpretation.Interpret(
-            [0x01, 0x90], [0x41, 0x90, 0x22]);
-        Check(unknown.Positive && unknown.Description.Contains("data=9022") &&
+            [0x01, 0xFE], [0x41, 0xFE, 0x22]);
+        Check(unknown.Positive && unknown.Description.Contains("data=FE22") &&
             !unknown.Description.Contains("rpm="),
-            "Unknown PID remains raw without invented scale.");
+            "Truly unknown PID remains raw without invented scale.");
 
         Reject<InvalidDataException>(() =>
             ObdJ1979Interpretation.Interpret([0x01, 0x0C],
