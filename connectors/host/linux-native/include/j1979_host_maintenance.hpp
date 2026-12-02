@@ -3,6 +3,7 @@
 #include "j1979_maintenance_journal.h"
 #include "j1979_elm_can.hpp"
 #include <functional>
+#include <utility>
 #include <string>
 #include <string_view>
 #include <signal.h>
@@ -16,10 +17,29 @@ struct Result{
     bool journal_created{},recovery_latched{},local_socket_closed{},local_serial_closed{},elm_transport{};
     std::string error;
 };
+// Optional independent export of the exact pre-command evidence. The sink
+// must return true only after durable publication and readback. A failure
+// blocks the operation before CM/1 baseline/intent can authorize transmission.
+using BaselineSink=std::function<bool(const Campaign::Evidence&)>;
+class ExportingStore final:public Campaign::Store {
+    Journal& journal_;
+    BaselineSink sink_;
+public:
+    ExportingStore(Journal& journal,BaselineSink sink):journal_(journal),sink_(std::move(sink)){}
+    bool begin(const Scope& s)override{return journal_.begin(s);}
+    bool baseline(const Campaign::Evidence& e)override{
+        try{if(sink_&&!sink_(e))return false;}catch(...){return false;}
+        return journal_.baseline(e);
+    }
+    bool intent(const Campaign::Evidence& e)override{return journal_.intent(e);}
+    bool finish(const Campaign::Evidence& e)override{return journal_.finish(e);}
+    void uncertain()override{journal_.uncertain();}
+};
 Result run_socket(const Scope&,const char* interface,const char* directory,const char* journal_name,
-    bool warning,bool approved,const volatile sig_atomic_t* cancel);
+    bool warning,bool approved,const volatile sig_atomic_t* cancel,BaselineSink={});
 struct ElmResult{Result result;std::vector<elmcan::Observation> observations;};
-ElmResult run_elm(const Scope&,elmcan::Scope,legacy::Link&,Current,const char* directory,const char* journal_name,bool warning,bool approved,elmcan::EvidenceSink={});
+ElmResult run_elm(const Scope&,elmcan::Scope,legacy::Link&,Current,const char* directory,const char* journal_name,bool warning,bool approved,elmcan::EvidenceSink={},BaselineSink={});
+std::string baseline_report(const Campaign::Evidence&);
 std::string report(const Result&,std::string_view digest,std::string_view independent_journal_report);
 class FileStorage final:public Journal::Storage{
     int dir_{-1},fd_{-1},marker_{-1};
