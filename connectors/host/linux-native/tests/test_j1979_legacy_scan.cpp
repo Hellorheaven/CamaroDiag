@@ -144,6 +144,18 @@ void selected_protocol_parity(){
                modes[1].at("codes").array().empty());
         assert(modes[2].at("mode").unsigned_integer()==10&&
                modes[2].at("codes").null());
+        const auto& selected_trigger=report.at("freeze_triggers").array();
+        assert(selected_trigger.size()==1&&
+               !selected_trigger[0].at("present").boolean()&&
+               selected_trigger[0].at("dtc").null()&&
+               selected_trigger[0].at("source").string()=="10");
+        const auto& selected_monitors=report.at("monitor_records").array();
+        assert(selected_monitors.size()==1&&
+               selected_monitors[0].at("mode").unsigned_integer()==6&&
+               selected_monitors[0].at("component_and_limit_encoded").unsigned_integer()==129&&
+               selected_monitors[0].at("value_encoded").unsigned_integer()==1&&
+               selected_monitors[0].at("limit_encoded").unsigned_integer()==2&&
+               selected_monitors[0].at("source").string()=="10");
         bool found_dtc=false,found_rpm=false,found_negative=false;
         bool found_coolant=false,found_readiness=false,found_monitor=false;
         for(const auto& step:report.at("steps").array()){
@@ -354,6 +366,22 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     assert(dtc_modes[1].at("anonymous_records").array().size()==1&&
            dtc_modes[1].at("anonymous_records").array()[0].array().empty());
     assert(dtc_modes[2].at("anonymous_records").null());
+    const auto& anonymous_triggers=json.at("freeze_triggers").array();
+    assert(anonymous_triggers.size()==2&&
+           !anonymous_triggers[0].at("present").boolean()&&
+           anonymous_triggers[1].at("present").boolean()&&
+           anonymous_triggers[1].at("dtc").string()=="P0133"&&
+           anonymous_triggers[1].at("source").null());
+    const auto& anonymous_monitors=json.at("monitor_records").array();
+    assert(anonymous_monitors.size()==3);
+    assert(anonymous_monitors[0].at("mode").unsigned_integer()==5&&
+           anonymous_monitors[0].at("encoded_data_hex").string()=="320064"&&
+           anonymous_monitors[0].at("source").null());
+    assert(anonymous_monitors[1].at("encoded_data_hex").string()=="330064"&&
+           anonymous_monitors[1].at("response_index").unsigned_integer()==1);
+    assert(anonymous_monitors[2].at("mode").unsigned_integer()==6&&
+           anonymous_monitors[2].at("component_and_limit_encoded").unsigned_integer()==129&&
+           anonymous_monitors[2].at("source").null());
 
     assert(json.at("observed_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
            !json.at("physical_vehicle_verified").boolean());
@@ -554,6 +582,8 @@ int main(int argc,char** argv){
     const auto failed_identity=cd::json::parse_report(scan_report(invalid));
     assert(failed_identity.at("vin_match").string()=="MISMATCH");
     assert(failed_identity.at("readiness").null());
+    assert(failed_identity.at("monitor_records").array().empty()&&
+           failed_identity.at("freeze_triggers").null());
     assert(failed_identity.at("dtc_modes").array()[0].at("codes").null());
 
     assert(scan_report(invalid).find("\"number\":2000")==std::string::npos);
