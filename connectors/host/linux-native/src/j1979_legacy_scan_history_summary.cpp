@@ -169,12 +169,9 @@ Value monitor_rows(const HistoricalScan& s){
         const auto decoded=decode_monitor_batch(step.request,step.accepted);
         require(decoded.has_value(),"Invalid legacy monitor batch");
         for(std::size_t i=0;i<decoded->size();++i){
-            std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);write_monitor(o,(*decoded)[i]);
-            auto fields=json::parse_report(o.str()).object();
-            fields.erase("scale_verified");fields.erase("diagnostic_verdict");
-            fields.emplace("request_hex",Value{hex(step.request)});
-            fields.emplace("record_index",Value{json::Integer{std::to_string(i)}});
-            rows.push_back(Value{std::move(fields)});
+            std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);
+            write_monitor_projection(o,(*decoded)[i],step.request,i);
+            rows.push_back(json::parse_report(o.str()));
         }
     }
     return Value{std::move(rows)};
