@@ -288,6 +288,51 @@ void legacy_scaling_projection() {
     assert(json.find("\"raw_encoded\":255,\"number\":null")!=std::string::npos);
     assert(project_legacy_source(observations,0).selected_observations.empty());
 }
+void readiness_typed_projection() {
+    const auto spark=unhex("FF577121");
+    const auto result=readiness(spark);
+    assert(result && result->mil_on && result->confirmed_dtc_count==127);
+    assert(!result->compression_ignition);
+    const auto find_readiness=[](const Readiness& value,std::string_view name)->std::optional<bool>{
+        for(const auto& monitor:value.monitors)
+            if(monitor.name==name)return monitor.complete;
+        return {};
+    };
+    assert(find_readiness(*result,"misfire")==false);
+    assert(find_readiness(*result,"fuel-system")==true);
+    assert(find_readiness(*result,"components")==false);
+    assert(find_readiness(*result,"catalyst")==false);
+    assert(find_readiness(*result,"oxygen-sensor")==false);
+    assert(find_readiness(*result,"oxygen-sensor-heater")==true);
+    assert(!find_readiness(*result,"heated-catalyst"));
+    // Byte A may contain the MIL and DTC count in a PID 01 baseline.
+    const auto cycle=drive_cycle(unhex("00577121"),Bytes(spark));
+    assert(cycle && cycle->support_verified);
+    for(const auto& monitor:result->monitors)
+        assert(find(*cycle,monitor.name).complete==monitor.complete);
+
+    const auto diesel=unhex("0009EB82");
+    const auto compression=readiness(diesel);
+    assert(compression && compression->compression_ignition && !compression->mil_on);
+    assert(find_readiness(*compression,"nmhc-catalyst")==true);
+    assert(find_readiness(*compression,"nox-aftertreatment")==false);
+    assert(find_readiness(*compression,"boost-pressure")==true);
+    assert(find_readiness(*compression,"egr-vvt")==false);
+    assert(!find_readiness(*compression,"oxygen-sensor"));
+    assert(!drive_cycle(unhex("00010100"),Bytes(diesel))->support_verified);
+    const auto projected=row("0101","41010009EB82");
+    const auto json=readiness_json(projected.view());
+    assert(json.find("\"compression_ignition\":true")!=std::string::npos);
+    assert(json.find("\"nox-aftertreatment\":false")!=std::string::npos);
+    assert(json.find("\"egr-vvt\":false")!=std::string::npos);
+    assert(json.find("\"oxygen-sensor\"")==std::string::npos);
+
+    const auto empty=readiness(unhex("00000000"));
+    assert(empty && empty->monitors.empty());
+    for(const auto raw:{"","000000","0000000000","00800000","00001000",
+                        "00000010","00080400","00080004","00081000","00080010"})
+        assert(!readiness(unhex(raw)));
+}
 void readiness_reserved_bits() {
     // Native JSON readiness must reject the same reserved-bit payloads as
     // drive_cycle(); a malformed response cannot imply a passed monitor.
@@ -328,6 +373,7 @@ int main() {
     unverified_and_absent();
     fuel_trim_context();
     drive_cycle_context();
+    readiness_typed_projection();
     readiness_reserved_bits();
     operating_context_boundaries();
     legacy_selected_projection();
