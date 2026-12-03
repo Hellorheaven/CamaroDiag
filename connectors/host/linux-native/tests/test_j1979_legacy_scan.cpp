@@ -1,5 +1,6 @@
 #include "j1979_legacy_scan_wire.hpp"
 #include "j1979_legacy_discovery_binding.hpp"
+#include <algorithm>
 #include <cassert>
 #include <deque>
 #include <iostream>
@@ -75,8 +76,8 @@ Scan run(Fake& f){
     std::uint64_t tick=100;
     return scan_selected(elm,0x10,vin,180000,[&]{return tick++;},[]{return true;});
 }
-Scan anonymous(Fake& f,unsigned budget=180000){
-    Elm elm(f,Protocol::vpw,false,[]{return true;});
+Scan anonymous(Fake& f,unsigned budget=180000,Protocol protocol=Protocol::vpw){
+    Elm elm(f,protocol,false,[]{return true;});
     elm.configure();
     std::uint64_t tick=100;
     return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
@@ -223,10 +224,10 @@ void legacy_boundary_parity(){
     }
     assert(found_coolant&&found_bad_rpm);
 }
-void anonymous_campaign(bool report_only=false){
-    Fake f;f.config(false);
+void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
+    Fake f;f.config(false,protocol);
     f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
-    f.add("ATDPN","2");
+    f.add("ATDPN",std::to_string(static_cast<unsigned>(protocol)));
     f.add("03","43013300000000\r43000000000000\r");
     f.add("07","47000000000000");
     f.add("0A","NO DATA");
@@ -249,7 +250,7 @@ void anonymous_campaign(bool report_only=false){
         row.insert(row.end(),value.begin()+4*i,value.begin()+4*(i+1));vin_records+=hex(row)+"\r";
     }
     f.add("0902",vin_records);
-    const auto got=anonymous(f);
+    const auto got=anonymous(f,180000,protocol);
     if(report_only){std::cout<<scan_report(got);return;}
     assert(f.script.empty()&&got.completed&&got.source==0&&got.other_sources.empty());
     assert(got.anonymous_vin_candidate==vin&&!got.identity_rechecked&&got.initial_vin.empty()&&got.final_vin.empty());
@@ -258,7 +259,10 @@ void anonymous_campaign(bool report_only=false){
     assert(scan_report(got).find("camarodiag-j1979-legacy-anonymous-linux-v1")!=std::string::npos);
     const auto json=cd::json::parse_report(scan_report(got));
     assert(json.at("selected_response_source").null()&&json.at("observed_initial_vin").null());
-    assert(json.at("observed_protocol").unsigned_integer()==2&&!json.at("physical_vehicle_verified").boolean());
+    assert(json.at("observed_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
+           !json.at("physical_vehicle_verified").boolean());
+    assert(std::find(f.sent.begin(),f.sent.end(),"04")==f.sent.end());
+    assert(std::find(f.sent.begin(),f.sent.end(),"08010000000000")==f.sent.end());
     const auto& steps=json.at("steps").array();
     const auto& dtc=steps[1].at("anonymous_records").array();
     assert(dtc.size()==2&&dtc[0].at("dtc_codes").array().front().string()=="P0133");
@@ -312,7 +316,10 @@ void anonymous_campaign(bool report_only=false){
 int main(int argc,char** argv){
     if(argc==2&&std::string_view(argv[1])=="--anonymous-fixture"){anonymous_campaign(true);return 0;}
     assert(argc==1);
-    anonymous_campaign();
+    // Exercise the same anonymous Mode 01/02/03/05/06/07/09 recipe on all
+    // five legacy physical transports; headerless bytes cannot imply ECU identity.
+    for(unsigned id=1;id<=5;++id)
+        anonymous_campaign(false,static_cast<Protocol>(id));
     legacy_boundary_parity();
     selected_protocol_parity();
     Fake ok;beginning(ok);end(ok);
