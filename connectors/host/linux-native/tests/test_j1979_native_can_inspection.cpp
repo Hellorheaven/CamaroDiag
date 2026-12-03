@@ -16,7 +16,7 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
-    bool close_fault{};
+    bool close_fault{},classic_info{};
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
@@ -38,7 +38,15 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     else if(q[0]==2)out={0x42,2,0,0,0};
     else if(q[1]==0){
         if(q[0]==6&&f.partial)return 1;
-        out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:0),0,0,0};
+        out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:0),
+            static_cast<std::uint8_t>(q[0]==9&&f.classic_info?0x40:0),0,0};
+    }else if(q[0]==9&&f.classic_info&&q[1]==4){
+        out={0x49,4,1};const std::string_view id="CAL-A";
+        out.insert(out.end(),id.begin(),id.end());out.resize(19,0);
+    }else if(q[0]==9&&f.classic_info&&q[1]==6)out={0x49,6,1,0x12,0x34,0x56,0x78};
+    else if(q[0]==9&&f.classic_info&&q[1]==10){
+        out={0x49,10,1};const std::string_view name="ECM1-Powertrain";
+        out.insert(out.end(),name.begin(),name.end());out.resize(23,0);
     }else if(q[0]==1&&q[1]==5)out={0x41,5,100};
     else assert(false);
     assert(out.size()<=*size);std::copy(out.begin(),out.end(),r);*size=out.size();return 0;
@@ -69,6 +77,31 @@ int main(){
     const auto raw=fixture({});
     const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
     assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
+    Fake classic{};classic.classic_info=true;
+    const auto classic_report=fixture(classic);
+    const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);
+    assert(classic_verified.completed&&classic_verified.steps==14);
+    auto classic_json=cd::json::parse_report(classic_verified.canonical);
+    auto old=classic_json;
+    auto& rows=std::get<cd::json::Value::Array>(
+        std::get<cd::json::Value::Object>(old.data).at("steps").data);
+    unsigned identities=0;
+    for(auto& row:rows){
+        const auto& req=row.at("request_hex").string();
+        if(req!="0902"&&req!="0904"&&req!="0906"&&req!="090A")continue;
+        const auto& info=row.at("vehicle_info");
+        assert(info.at("values").array().size()==1);
+        const auto wanted=req=="0902"?vin:req=="0904"?"CAL-A":req=="0906"?"12345678":"ECM1-Powertrain";
+        assert(info.at("values").array().front().string()==wanted);
+        assert(!info.at("physical_ecu_verified").boolean());
+        ++identities;
+        std::get<cd::json::Value::Object>(row.data).at("vehicle_info")=cd::json::Value{};
+    }
+    assert(identities==5);
+    const auto old_verified=history::inspect_native_plan(old,pair,vin);
+    assert(old_verified.canonical==classic_verified.canonical);
+    rejects(replace(classic_report,"CAL-A","CAL-Z"));
+    rejects(replace(classic_report,"12345678","12345679"));
     Fake closing{};closing.close_fault=true;
     const auto close_report=fixture(closing);
     const auto closed=history::inspect_native_plan(cd::json::parse_report(close_report),pair,vin);
