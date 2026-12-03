@@ -42,7 +42,7 @@ Discovery replay_discovery(Protocol protocol,std::string_view response,std::stri
     return d;
 }
 Discovery discover(Elm& elm,unsigned budget,Clock clock,Current current){
-    if(!elm.headered()||!elm.ready()||!clock||!current||budget==0||budget>60000)
+    if(!elm.headered()||!elm.ready()||!clock||!current||budget==0||budget>600000)
         throw std::invalid_argument("Discovery requires a configured headered adapter and explicit budget");
     Discovery d{};d.protocol=elm.protocol();const auto begin=clock();
     const auto remaining=[&](){

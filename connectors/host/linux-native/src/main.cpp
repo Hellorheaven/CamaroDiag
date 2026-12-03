@@ -1678,7 +1678,7 @@ struct LegacyOptions {
     const char* port{};
     const char* output{},*capture{};
     cd::legacy::Protocol protocol{};
-    uint32_t baud{38400},budget{8000},source{};
+    uint32_t baud{38400},budget{15000},source{};
     const char* vin{};bool source_set{};
     bool confirmed{},protocol_set{},baud_set{},budget_set{};
 };
@@ -1686,7 +1686,7 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
     if(scan)o.budget=180000;
     for(int i=2;i<argc;++i){
         std::string_view flag=argv[i];
-        if(flag=="--confirm-physical-channel"){
+        if(flag=="--confirm-physical-channel"||flag=="--confirm-dedicated-adapter"){
             if(o.confirmed)return false;
             o.confirmed=true;continue;
         }
@@ -1698,8 +1698,11 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
         else if(flag=="--protocol"){
             uint32_t n=0;if(o.protocol_set||!decimal_uint32(value,&n))return false;
             o.protocol=static_cast<cd::legacy::Protocol>(n);o.protocol_set=true;
-        }else if(flag=="--source"&&scan){
-            if(o.source_set||strlen(value)!=2||!hex_uint32(value,&o.source)||!cd::legacy::valid_source(o.source))return false;
+        }else if(flag=="--source"){
+            if(o.source_set)return false;
+            if(scan){
+                if(strlen(value)!=2||!hex_uint32(value,&o.source)||!cd::legacy::valid_source(o.source))return false;
+            }else if(std::string_view(value)!="discover")return false;
             o.source_set=true;
         }else if(flag=="--vin"&&scan){
             if(o.vin||!cf1_valid_vin(value))return false;
@@ -1707,13 +1710,15 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
         }else if(flag=="--baud"){
             if(o.baud_set||!decimal_uint32(value,&o.baud))return false;
             o.baud_set=true;
-        }else if(flag=="--budget-ms"){
-            if(o.budget_set||!decimal_uint32(value,&o.budget))return false;
+        }else if(flag=="--budget-ms"||flag=="--budget"){
+            if(o.budget_set||(flag=="--budget"
+                ?!cd::liveoptions::seconds_ms(value,o.budget)
+                :!decimal_uint32(value,&o.budget)))return false;
             o.budget_set=true;
         }else return false;
     }
     return o.port&&o.output&&o.confirmed&&o.protocol_set&&cd::legacy::valid_protocol(o.protocol)
-        &&o.budget>0&&o.budget<=(scan?600000u:60000u)&&(!scan||(o.source_set&&o.vin&&(!o.capture||strcmp(o.capture,o.output))));
+        &&o.budget>0&&o.budget<=600000u&&(!scan||(o.source_set&&o.vin&&(!o.capture||strcmp(o.capture,o.output))));
 }
 static bool journal_matches(const std::string& path,cd::legacy::Protocol protocol,unsigned source,
     std::string_view vin,cd::legacy::Bytes raw){
@@ -6317,7 +6322,14 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--inspect-j1979-historical-can-maintenance"))return historical_can_mutation_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--inspect-j1979-legacy-maintenance"))return legacy_mutation_inspect_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-maintenance"))return legacy_maintenance_cli(argc,argv);
-    if (argc>=3 && !strcmp(argv[1],"--j1979-legacy"))return legacy_discovery_cli(argc,argv,true);
+    if (argc>=3 && !strcmp(argv[1],"--j1979-legacy")){
+        // Historical --source discover is a one-PID read-only discovery,
+        // never an implicit selection of the first responding ECU.
+        bool discovery=false;
+        for(int i=2;i+1<argc;++i)
+            if(!strcmp(argv[i],"--source")&&!strcmp(argv[i+1],"discover"))discovery=true;
+        return legacy_discovery_cli(argc,argv,!discovery);
+    }
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-discover"))return legacy_discovery_cli(argc,argv);
     if (argc==6 && !strcmp(argv[1],"--inspect-j1979-legacy-discovery"))return replay_legacy_discovery(argv[2],argv[3],argv[4],argv[5]);
     if (argc>=3 && !strcmp(argv[1],"--j1979-usb"))return capture_cu1(argc,argv);
