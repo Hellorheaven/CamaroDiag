@@ -26,6 +26,8 @@ int j1979_isotp_exchange(void *context, const uint8_t *request,
                          size_t *response_size, unsigned timeout_ms);
 /* Dedicated read-only bitmap path, pinned to mode and freeze selector. */
 int j1979_isotp_exchange_pid_bitmap(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned,unsigned mode,unsigned frame);
+/* Consumes the descriptor even on error; never retry close on Linux. */
+bool j1979_isotp_close_checked(j1979_isotp_link *link);
 void j1979_isotp_close(j1979_isotp_link *link);
 #ifdef __cplusplus
 }

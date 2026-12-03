@@ -196,6 +196,13 @@ public:
         if(!stopped()&&!result_.freeze_trigger_verified)stop("FREEZE_TRIGGER_UNVERIFIED");
         if(!stopped()&&(result_.negative_responses||result_.timeout_responses||result_.failed_responses))
             stop("OBSERVATION_INCOMPLETE");
+        // A host close failure can turn a fully traversed scan into a
+        // failure without deleting its observations. It cannot explain
+        // missing requests, an earlier stop or the absence of a final VIN.
+        if(declared_stop_=="TRANSPORT_CLOSE_ERROR"){
+            require(!stopped()&&result_.final_vin_valid,"Close error requires a complete scan sequence");
+            j1979_can_note_transport_close_failure(&result_);
+        }
         require(declared_stop_==result_.stop_reason,"Native stop reason differs from replay");
         result_.step_count=index_;result_.duration_ms=duration;
         // The local signal itself is host metadata, not replay-proven.
@@ -242,6 +249,8 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
     const auto duration=root.at("duration_ms").unsigned_integer();
     require(duration<=3600000,"Native scan duration exceeds bound");
     const auto stop=nullable(root.at("stop_reason"),39);
+    require(stop!="TRANSPORT_CLOSE_ERROR"||transport=="LINUX_SOCKETCAN_ISOTP",
+        "Host close error requires a SocketCAN scan");
     const auto& steps=root.at("steps").array();
     require(steps.size()<=J1979_CAN_MAX_STEPS,"Native scan observation limit");
     std::vector<Recorded> recorded;recorded.reserve(steps.size());

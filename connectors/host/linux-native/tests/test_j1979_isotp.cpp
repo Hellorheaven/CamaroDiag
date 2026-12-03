@@ -98,6 +98,17 @@ int main(void) {
     assert(j1979_isotp_exchange(&link,request,1,response,&n,200)<0);
     j1979_isotp_close(&link);
 
+    // Local pipe only: test that close errors retire the descriptor and
+    // never retry it. No CAN interface or vehicle is needed.
+    int handles[2]{};
+    assert(pipe(handles)==0);
+    link.socket_fd=handles[0];link.interface_index=1;
+    assert(close(handles[0])==0);
+    assert(!j1979_isotp_close_checked(&link)&&link.socket_fd==-1&&link.interface_index==0);
+    assert(j1979_isotp_close_checked(&link));
+    link.socket_fd=handles[1];
+    assert(j1979_isotp_close_checked(&link)&&link.socket_fd==-1);
+
     /* A matching answer and a matching negative response reach the decoder. */
     uint8_t output[32]{};
     size_t length=sizeof(output);

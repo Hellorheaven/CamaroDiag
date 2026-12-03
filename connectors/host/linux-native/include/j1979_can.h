@@ -77,6 +77,8 @@ bool j1979_can_classify_read(const uint8_t *request,size_t request_size,
 int j1979_can_scan(const j1979_can_plan *plan, j1979_can_result *result);
 // Initialises an empty outcome for a scan whose engine did not start.
 void j1979_can_startup_failure(j1979_can_result* result,bool declared_vin,bool unavailable);
+/* Retain observations and earlier stop causes if the host cannot close the link. */
+void j1979_can_note_transport_close_failure(j1979_can_result* result);
 void j1979_can_result_free(j1979_can_result *result);
 /* Distinct schema: a raw observation is not a decoded/attested ECU value. */
 bool j1979_can_write_json(FILE *output, const j1979_can_plan *plan,

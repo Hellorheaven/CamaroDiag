@@ -205,9 +205,14 @@ int exchange(j1979_isotp_link& link,const J1979FreezeScope& scope,const uint8_t*
 }
 }
 
-void j1979_isotp_close(j1979_isotp_link *link) {
-    if (!link) return;
-    if (link->socket_fd >= 0) close(link->socket_fd);
+bool j1979_isotp_close_checked(j1979_isotp_link *link) {
+    if (!link) return false;
+    const int fd=link->socket_fd;
     *link = {};
     link->socket_fd = -1;
+    return fd<0||close(fd)==0;
+}
+
+void j1979_isotp_close(j1979_isotp_link *link) {
+    (void)j1979_isotp_close_checked(link);
 }

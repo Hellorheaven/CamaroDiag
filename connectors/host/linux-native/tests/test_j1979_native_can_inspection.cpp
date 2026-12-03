@@ -16,6 +16,7 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
+    bool close_fault{};
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
@@ -45,6 +46,7 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
 std::string fixture(Fake f,const char* expected=vin,Pair channel=pair){
     j1979_can_plan plan{exchange,clock,current,&f,channel.tx,channel.rx,10000,expected};
     j1979_can_result result{};assert(j1979_can_scan(&plan,&result)==0);
+    if(f.close_fault)j1979_can_note_transport_close_failure(&result);
     char* buffer=nullptr;std::size_t count=0;
     auto* file=open_memstream(&buffer,&count);assert(file);
     assert(j1979_can_write_json(file,&plan,&result,"vcan0"));
@@ -67,6 +69,19 @@ int main(){
     const auto raw=fixture({});
     const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
     assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
+    Fake closing{};closing.close_fault=true;
+    const auto close_report=fixture(closing);
+    const auto closed=history::inspect_native_plan(cd::json::parse_report(close_report),pair,vin);
+    assert(!closed.completed&&closed.steps==ok.steps&&closed.stop_reason=="TRANSPORT_CLOSE_ERROR");
+    const auto closed_data=cd::json::parse_report(closed.canonical);
+    assert(closed_data.at("observed_vin").string()==vin&&closed_data.at("final_vin_match").string()=="MATCH");
+    assert(closed_data.at("steps").array().size()==ok.steps);
+    assert(!cd::json::parse_report(history::native_plan_report(closed)).at("transport_provenance_verified").boolean());
+    closing.transport_fault=true;
+    const auto earlier=history::inspect_native_plan(cd::json::parse_report(fixture(closing)),pair,vin);
+    assert(!earlier.completed&&earlier.steps==2&&earlier.stop_reason=="TRANSPORT_ERROR");
+    rejects(replace(earlier.canonical,R"("stop_reason":"TRANSPORT_ERROR")",R"("stop_reason":"TRANSPORT_CLOSE_ERROR")"));
+    rejects(replace(close_report,"LINUX_SOCKETCAN_ISOTP","ELM_SERIAL_CLASSIC_ISOTP"));
     const auto proof=cd::json::parse_report(history::native_plan_report(ok));
     assert(!proof.at("physical_vehicle_verified").boolean()&&!proof.at("transport_provenance_verified").boolean());
     rejects(replace(raw,"\"number\":60","\"number\":61"));

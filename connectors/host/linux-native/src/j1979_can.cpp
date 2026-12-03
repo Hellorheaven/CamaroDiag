@@ -420,6 +420,11 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     r->completed = !r->stop_reason[0] && r->final_vin_valid;
     return 0;
 }
+void j1979_can_note_transport_close_failure(j1979_can_result* r){
+    if(!r)return;
+    r->completed=false;
+    stop(r,"TRANSPORT_CLOSE_ERROR");
+}
 void j1979_can_startup_failure(j1979_can_result* r,bool declared_vin,bool unavailable){
     // No read was attempted. Initialise the same identity and scope fields
     // as a real scan without manufacturing an observation or a terminal ACK.

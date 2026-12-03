@@ -434,7 +434,11 @@ int j1979_can_cli(int argc, char **argv) {
                      !opened ? "TRANSPORT_UNAVAILABLE":"CAMPAIGN_FAILED");
         }
     }
-    j1979_isotp_close(&link);
+    const bool closed=j1979_isotp_close_checked(&link);
+    if (opened&&!o.live&&!closed){
+        j1979_can_note_transport_close_failure(&result);
+        fputs("Native J1979: closing SocketCAN failed; retaining scan observations\n",stderr);
+    }
     if (restored_handlers) {
         sigaction(SIGINT,&old_int,NULL);
         sigaction(SIGTERM,&old_term,NULL);
