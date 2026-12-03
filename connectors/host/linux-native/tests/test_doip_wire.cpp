@@ -3,6 +3,8 @@
 #include <arpa/inet.h>
 #include <cassert>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <exception>
 #include <poll.h>
 #include <sys/socket.h>
@@ -229,6 +231,10 @@ struct StreamFixture {
     unsigned memory_reads{},identity_reads{};
     std::vector<unsigned> memory_addresses;
     bool corrupt_second{},short_memory{},changed_identity_after_first{};
+    bool close_error{},wrong_ack_echo{},wrong_ack_address{},negative_ack{},wrong_version{};
+    unsigned close_calls{};
+    std::optional<std::uint8_t> nrc;
+    std::function<void()> before_diagnostic;
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
@@ -236,7 +242,7 @@ class FakeStream final:public Stream {
     void diag(View payload){
         Bytes body{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0x00};
         body.insert(body.end(),payload.begin(),payload.end());
-        append(encode(2,0x8001,body));
+        append(encode(fixture_.wrong_version?3:2,0x8001,body));
     }
 public:
     explicit FakeStream(StreamFixture& f):fixture_(f){}
@@ -255,7 +261,12 @@ public:
         assert(request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23);
         Bytes ack{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
         ack.insert(ack.end(),request.begin(),request.end());
-        append(encode(2,0x8002,ack));
+        if(fixture_.wrong_ack_echo)ack.back()^=1;
+        if(fixture_.wrong_ack_address)ack[0]^=1;
+        if(fixture_.negative_ack)ack[4]=3;
+        append(encode(2,fixture_.negative_ack?0x8003:0x8002,ack));
+        if(fixture_.before_diagnostic)fixture_.before_diagnostic();
+        if(fixture_.nrc){diag(Bytes{0x7f,request[0],*fixture_.nrc});return;}
         if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
         if(fixture_.pending_nrc)diag(Bytes{0x7f,request[0],0x78});
         if(request[0]==0x19){++fixture_.dtc_reads;diag(fixture_.dtc_reply);return;}
@@ -295,7 +306,10 @@ public:
         fixture_.queue.erase(fixture_.queue.begin(),fixture_.queue.begin()+static_cast<std::ptrdiff_t>(count));return count;
     }
     bool pending(Deadline)override{return !fixture_.queue.empty()||fixture_.stale;}
-    void finish()override{fixture_.closed=true;}
+    void finish()override{
+        ++fixture_.close_calls;fixture_.closed=true;
+        if(fixture_.close_error)throw Error("fixture close failed");
+    }
 };
 Route route(){
     Route result;result.gateway=parse_identity("127.0.0.1",identity(),std::string(vin));
@@ -648,6 +662,150 @@ void routed(){
     }
 }
 
+void session_retirement_and_isolation(){
+    // Port the Python stale-PDU, wire-refusal and close-failure regressions.
+    for(unsigned kind=0;kind<6;++kind){
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        if(kind==0)f.wrong_ack_echo=true;
+        if(kind==1)f.wrong_ack_address=true;
+        if(kind==2)f.negative_ack=true;
+        if(kind==3)f.wrong_version=true;
+        if(kind==4)f.nrc=0;
+        if(kind==5)f.nrc=0x31;
+        bool rejected=false;
+        try{(void)session.verify_vin(vin);}
+        catch(const NegativeResponse& e){
+            assert(kind==5&&e.service==0x22&&e.code==0x31);
+            rejected=true;
+        }catch(const Refusal& e){
+            assert(kind==2&&e.layer=="diagnostic_nack"&&e.code==3);
+            rejected=true;
+        }catch(const Error&){assert(kind!=2&&kind!=5);rejected=true;}
+        assert(rejected&&session.closed()&&f.closed&&f.close_calls==1);
+        const auto sent=f.sent.size();
+        rejects([&]{session.verify_vin(vin);});
+        session.finish();
+        assert(f.sent.size()==sent&&f.close_calls==1);
+    }
+    {
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        f.close_error=true;
+        rejects([&]{session.finish();});
+        assert(session.closed()&&f.close_calls==1);
+        session.finish();
+        rejects([&]{session.verify_vin(vin);});
+        assert(f.close_calls==1);
+    }
+    {
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        f.queue=encode(2,7);
+        const auto count=f.sent.size();
+        assert(session.verify_vin(vin)==vin);
+        assert(f.sent.size()==count+2);
+        assert(decode(f.sent[count]).header.kind==8);
+        assert(decode(f.sent[count+1]).header.kind==0x8001);
+        session.finish();
+    }
+    for(const auto& unsolicited:{encode(2,0x8001,Bytes{0x12,0x35,0x0e,0,0x62,0xf1,0x90}),
+                               encode(2,0x8002,Bytes{0x12,0x35,0x0e,0,0}),
+                               encode(3,0,Bytes{1})}){
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        f.queue=unsolicited;
+        const auto count=f.sent.size();
+        rejects([&]{session.verify_vin(vin);});
+        assert(f.sent.size()==count&&session.closed()&&f.close_calls==1);
+    }
+    {
+        // Other callers cannot close, transmit or steal the stream while
+        // the owner waits for a diagnostic response. The atomic accessor
+        // remains usable during the exclusive operation.
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        std::mutex m;
+        std::condition_variable cv;
+        bool entered=false,release=false;
+        f.before_diagnostic=[&]{
+            std::unique_lock lock(m);
+            entered=true;cv.notify_all();
+            cv.wait(lock,[&]{return release;});
+        };
+        std::exception_ptr failure;
+        std::jthread owner([&]{
+            try{assert(session.verify_vin(vin)==vin);}
+            catch(...){failure=std::current_exception();}
+        });
+        {
+            std::unique_lock lock(m);
+            cv.wait(lock,[&]{return entered;});
+        }
+        assert(!session.closed());
+        rejects([&]{session.finish();});
+        rejects([&]{session.verify_vin(vin);});
+        assert(!session.closed());
+        {
+            std::lock_guard lock(m);release=true;
+        }
+        cv.notify_all();owner.join();
+        assert(!failure&&!session.closed());
+        session.finish();assert(session.closed()&&f.close_calls==1);
+    }
+    {
+        // Detached callback snapshots cannot replace an accepted sample.
+        StreamFixture f;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        const auto report=session.monitor(vin,0xf40d,{},1,250,false,[&](const cd::json::Value& row){
+            auto& snapshot=const_cast<cd::json::Value&>(row);
+            snapshot=cd::json::Value{};
+            rejects([&]{session.finish();});
+        });
+        assert(report.at("samples").array().front().at("data").string()=="2A");
+        assert(!session.closed());
+        session.finish();
+    }
+    {
+        // Cancellation in the last callback may not publish a completed
+        // monitor result even if there is no further interval or read.
+        StreamFixture f;bool active=true;
+        auto r=route();r.current=[&]{return active;};
+        Session session(r,std::make_unique<FakeStream>(f));
+        unsigned callbacks=0;
+        rejects([&]{session.monitor(vin,0xf40d,{},1,250,false,[&](const auto&){++callbacks;active=false;});});
+        assert(callbacks==1&&session.closed()&&f.close_calls==1);
+    }
+}
+void inventory_callback_isolation(){
+    auto base=route();
+    const auto request=discovery_request(std::string(vin));
+    const auto response=identity();
+    std::array<std::uint16_t,2> targets{0x1235,0x1236};
+    Server server;
+    Discovery d;d.host=base.gateway.host;d.vin=std::string(vin);d.port=server.port();d.timeout_ms=1000;
+    std::jthread peer([&]{for(unsigned i=0;i<5;++i)server.respond(request,response);});
+    StreamFixture first,second;second.ecu=0x1236;
+    unsigned factory_calls=0,progress=0;
+    const StreamFactory factory=[&](const Route& selected,std::uint16_t port)->std::unique_ptr<Stream>{
+        assert(port==13400&&selected.tester==0x0e00);
+        assert(selected.ecu==(factory_calls==0?0x1235:0x1236));
+        return std::make_unique<FakeStream>(factory_calls++==0?first:second);
+    };
+    const auto result=inventory_ecus(base,targets,d,factory,false,{},
+        [&](const cd::json::Value::Array& snapshot,std::size_t total){
+            assert(total==2&&snapshot.size()==++progress);
+            // Simulate an observer that edits external UI scope and its
+            // detached progress value. Neither may change the report.
+            targets[1]=0x9999;base.tester=0x9998;d.host="invalid";
+            const_cast<cd::json::Value::Array&>(snapshot).clear();
+        });
+    assert(factory_calls==2&&progress==2&&first.closed&&second.closed);
+    assert(result.at("verified_count").unsigned_integer()==2);
+    assert(result.at("targets").array().size()==2);
+    assert(result.at("targets").array()[1].at("ecu").string()=="1236");
+    peer.join();
+}
 class TcpServer {
     int fd_;
     std::uint16_t port_{};
@@ -721,4 +879,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();}
