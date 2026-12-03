@@ -138,6 +138,7 @@ jobs:
           grep -q '"selected_response_source":"10"' "$scratch/transport-failed.json"
           grep -q '"declared_vin":null' "$scratch/transport-failed.json"
           grep -q '"vin_match":"NOT_REQUESTED"' "$scratch/transport-failed.json"
+          grep -q '"budget_ms":180000' "$scratch/transport-failed.json"
           grep -q '"completed":false' "$scratch/transport-failed.json"
           grep -q '"physical_vehicle_verified":false' "$scratch/transport-failed.json"
           test ! -e "$scratch/transport-failed.json.lj"
