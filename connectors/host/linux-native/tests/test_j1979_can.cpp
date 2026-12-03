@@ -619,6 +619,72 @@ int main(void) {
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(!r.completed && !strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
     assert(r.negative_responses==1);j1979_can_result_free(&r);
+    // Remaining Python J1979 regression: do not turn malformed VIN/DTC,
+    // pending-only NRCs or a PID-swapped RPM into verified observations.
+    s=stub{};s.current=true;s.truncate_vin=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!r.vin_valid&&
+           !strcmp(r.stop_reason,"VIN_UNVERIFIED")&&s.count==1);
+    assert(r.step_count==1&&r.steps[0].response_size==3&&
+           !strcmp(r.steps[0].status,"FAILED"));
+    j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.truncate_dtc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(r.step_count==11&&r.steps[1].request[0]==3&&
+           !strcmp(r.steps[1].status,"FAILED")&&
+           !strcmp(r.steps[1].detail,"INVALID_DTC_RECORDS"));
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"response_hex\":\"43010000\""));
+    assert(!strstr(text,"\"dtc_codes\":[\"P0000\"]"));
+    fclose(output);j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.pending_nrc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(r.steps[2].request[0]==7&&
+           !strcmp(r.steps[2].status,"FAILED")&&
+           !strcmp(r.steps[2].detail,"INVALID_NEGATIVE_RESPONSE"));
+    assert(r.steps[2].response_size==3&&r.steps[2].response[2]==0x78);
+    j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.force_measurement=true;s.wrong_rpm_pid=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    bool saw_wrong_pid=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request_size==2&&step.request[0]==1&&step.request[1]==0x0c){
+            assert(!strcmp(step.status,"FAILED")&&
+                   !strcmp(step.detail,"WRONG_ECU_SERVICE_OR_PID"));
+            saw_wrong_pid=true;
+        }
+    }
+    assert(saw_wrong_pid);
+    j1979_can_result_free(&r);
+
+    // Python interrupt-after-VIN parity: preserve the first valid reply and
+    // stop before any Mode03, Mode01 inventory or other new ECU request.
+    s=stub{};s.current=true;s.cancel_after_vin=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"CONTEXT_CHANGED")&&
+           s.count==1&&r.step_count==1&&
+           r.vin_valid&&!strcmp(r.observed_vin,vin));
+    assert(!strcmp(r.steps[0].status,"PASSED")&&
+           r.steps[0].response_size==20);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"observed_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"stop_reason\":\"CONTEXT_CHANGED\"")&&
+           strstr(text,"\"readiness\":null"));
+    assert(!strstr(text,"\"request_hex\":\"03\""));
+    fclose(output);j1979_can_result_free(&r);
     s = stub{}; s.current=true; s.force_transport=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(!r.completed && !strcmp(r.stop_reason,"TRANSPORT_ERROR"));
