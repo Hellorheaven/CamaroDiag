@@ -156,6 +156,17 @@ void selected_protocol_parity(){
                selected_monitors[0].at("value_encoded").unsigned_integer()==1&&
                selected_monitors[0].at("limit_encoded").unsigned_integer()==2&&
                selected_monitors[0].at("source").string()=="10");
+        const auto& measurements=report.at("measurements").array();
+        bool has_coolant=false,has_rpm=false;
+        for(const auto& m:measurements){
+            assert(m.at("mode").unsigned_integer()==1&&
+                   m.at("source").string()=="10"&&
+                   m.at("responder_attribution").string()=="SELECTED_RESPONSE_HEADER");
+            const auto pid=m.at("pid").unsigned_integer();
+            if(pid==5){assert(m.at("number").unsigned_integer()==50);has_coolant=true;}
+            if(pid==12){assert(m.at("number").unsigned_integer()==1000);has_rpm=true;}
+        }
+        assert(has_coolant&&has_rpm);
         bool found_dtc=false,found_rpm=false,found_negative=false;
         bool found_coolant=false,found_readiness=false,found_monitor=false;
         for(const auto& step:report.at("steps").array()){
@@ -382,6 +393,15 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     assert(anonymous_monitors[2].at("mode").unsigned_integer()==6&&
            anonymous_monitors[2].at("component_and_limit_encoded").unsigned_integer()==129&&
            anonymous_monitors[2].at("source").null());
+    const auto& anonymous_measurements=json.at("measurements").array();
+    assert(anonymous_measurements.size()==2);
+    assert(anonymous_measurements[0].at("number").unsigned_integer()==2000&&
+           anonymous_measurements[1].at("number").unsigned_integer()==1000);
+    for(unsigned index=0;index<2;++index){
+        assert(anonymous_measurements[index].at("source").null()&&
+               anonymous_measurements[index].at("response_index").unsigned_integer()==index&&
+               anonymous_measurements[index].at("pid").unsigned_integer()==12);
+    }
 
     assert(json.at("observed_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
            !json.at("physical_vehicle_verified").boolean());
@@ -584,6 +604,7 @@ int main(int argc,char** argv){
     assert(failed_identity.at("readiness").null());
     assert(failed_identity.at("monitor_records").array().empty()&&
            failed_identity.at("freeze_triggers").null());
+    assert(failed_identity.at("measurements").array().empty());
     assert(failed_identity.at("dtc_modes").array()[0].at("codes").null());
 
     assert(scan_report(invalid).find("\"number\":2000")==std::string::npos);
