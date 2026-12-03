@@ -31,6 +31,12 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-connector-discovery CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-connector-discovery
+      - name: Validate migrated legacy SAE J1979 Mode 05/06 monitor semantics and export
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-j1979-legacy-decoding test-j1979-legacy-scan CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-j1979-legacy-decoding
+          connectors/host/linux-native/test-j1979-legacy-scan
       - name: Validate scoped native J1979 legacy projection and its report integration
         run: |
           set -euo pipefail
