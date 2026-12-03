@@ -609,3 +609,10 @@ désormais qu'un timeout revendique une réponse applicative ; les réponses
 tardives peuvent toujours être conservées comme non testées. Le format
 CSV historique continue de distinguer l'absence de mesure d'un zéro.
 Aucun changement du chemin USB Live.
+
+
+### 03/12/2026 — Contrôle du PID 50 et inventaire Python restant
+
+- Alignement de l'admission native J1979 Mode 01 PID `0x50` sur la référence Python `j1979_scaling_context.config_data` : les quatre octets de configuration sont requis, mais les octets B, C et D doivent rester nuls. Le contrôle commun `j1979_projection.cpp` s'applique au décodage CAN et le scan ELM legacy le réutilise via `j1979_legacy_shape.cpp`, sans nouvelle implémentation parallèle. PID `0x4F` conserve ses quatre octets configurables. Tests synthétiques ajoutés aux suites `test_j1979_projection.cpp` et `test_j1979_legacy_decoding.cpp` (valides, réservés et troncatures).
+- Inventaire de l'arbre Git **non tronqué** au commit `26de9b149bcd48fcf9f6cc6690e1efe0e5aea0ee` : **29 fichiers .py** restant dans le dépôt, dont 20 modules (`15` J1979, `4` DoIP, `__init__.py`) et 9 tests (`6` J1979, `3` DoIP). Les trois points d'entrée Python du `pyproject.toml` (DoIP, J1979 CAN et J1979 legacy) sont encore déclarés ; ni la clôture J1979 ni la migration globale ne sont acquises.
+- Le retrait des points d'entrée doit attendre la parité de leurs rapports historiques, des consommateurs externes, des refus d'admission et des parcours réels. Les fonctions USB Live et les moteurs natifs existants sont conservés. **Aucune compilation, suite native, CI, validation véhicule, fusion ou publication exécutée durant ce contrôle.**
