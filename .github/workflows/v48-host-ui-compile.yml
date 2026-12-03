@@ -36,6 +36,11 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-connector-tls-reference CXXFLAGS="-O0 -g0"
           sh connectors/host/linux-native/tests/test_connector_tls_reference.sh connectors/host/linux-native/test-connector-tls-reference
+      - name: Validate native DoIP double-read capture, immutable scoped profile and ECU identity
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-doip-wire CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-doip-wire
       - name: Validate native offline backup creation, strict manifest and symlink-safe verification
         run: |
           set -euo pipefail
