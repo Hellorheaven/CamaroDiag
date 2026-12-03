@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cassert>
 #include <cerrno>
+#include <cctype>
 #include <fcntl.h>
 #include <fstream>
 #include <initializer_list>
@@ -193,6 +194,23 @@ void bundle_cases(){
     const auto mismatch=inspect_bundle(journal,options);
     assert(!mismatch.at("verified").boolean()&&!mismatch.at("snapshot_matches").boolean());safe_report(mismatch);
     options.expected_snapshot.reset();
+    auto wrong_vin=options;wrong_vin.expected_vin="1G1FA1RXXR0123457";
+    const auto mismatch_vin=inspect_bundle(journal,wrong_vin);
+    assert(!mismatch_vin.at("verified").boolean());safe_report(mismatch_vin);
+    // Change a sector after its first read, before the closing snapshot check.
+    auto changing=options;unsigned reads=0;
+    changing.current=[&]{
+        if(++reads==16){
+            auto payload=envelope();payload.back()^=1;
+            std::ofstream out(file,std::ios::binary|std::ios::trunc);
+            out.write(reinterpret_cast<const char*>(payload.data()),payload.size());
+            assert(out.good());
+        }
+        return true;
+    };
+    const auto changed_bundle=inspect_bundle(journal,changing);
+    assert(reads>=16&&!changed_bundle.at("verified").boolean());safe_report(changed_bundle);
+    remove(file);save(file,envelope());
     save(blocks/"extra","unexpected");
     assert(!inspect_bundle(journal,options).at("verified").boolean());
     remove(blocks/"extra");
@@ -345,6 +363,17 @@ void history_cases(const Path& binary){
     const auto history_report=tmp.root/"history.json";
     save(history_report,cd::json::serialize(result));
     assert(verify_history_report(history_report,ordered,options).at("report_matches").boolean());
+    auto modified_during_replay=options;unsigned replay_calls=0;
+    modified_during_replay.current=[&]{
+        if(++replay_calls==10)std::ofstream(history_report,std::ios::app)<<' ';
+        return true;
+    };
+    bool change_rejected=false;
+    try{(void)verify_history_report(history_report,ordered,modified_during_replay);}
+    catch(const std::invalid_argument& e){
+        change_rejected=std::string_view(e.what())=="History report changed during replay";
+    }
+    assert(change_rejected&&replay_calls>=10);
     auto historical=result.object();
     historical.at("schema")=s("camaradiag-offline-recovery-history-v1");
     const auto python_report=tmp.root/"historic-python.json";
@@ -529,27 +558,120 @@ void windows_report_cases(const Path& binary){
     rejects([&]{verify_recovery_report(forged_image_path,image_journal,image_path);});
     const auto history=inspect_history(ordered,options);
     assert(history.at("verified").boolean()&&history.at("latest_recorded_disposition").string()=="RECOVERY_REQUIRED");
-    // Build the historical native desktop export independently from the two
-    // inspected snapshots; zero counters after RecoveryRequired are preserved.
-    Array rows;
-    for(std::size_t i=0;i<ordered.size();++i){
-        auto bundle=inspect_bundle(ordered[i],options);
-        const auto audit=windows_export(bundle);
-        rows.push_back(V{Object{{"ordinal",n(i+1)},{"journalName",s(ordered[i].filename().string())},
-            {"journalBytes",n(file_size(ordered[i]))},{"records",bundle.at("journal_audit").at("records")},
-            {"journal",audit.at("journal")},{"target",audit.at("target")},{"backup",audit.at("backup")}}});
-    }
-    const auto& transition=history.at("transitions").array().front();
-    Object native{{"schema",s("camarodiag-windows-recovery-history-v1")},{"verified",b(true)},
-        {"orderedPrefixVerified",b(true)},{"inspectedAtUtc",s("2026-11-27T12:00:00Z")},{"snapshots",V{std::move(rows)}},
+    const auto duplicate=fixture("duplicate.jsonl",raw);
+    const auto fork=fixture("fork.jsonl",raw+windows_row("TestWriteAccepted","different")+windows_row("EraseStarted",""));
+    auto verify_bad_prefix=[&](const path& a,const path& b){
+        const std::array<path,2> pair{a,b};
+        const auto refused=inspect_history(pair,options);
+        assert(!refused.at("verified").boolean()&&!refused.at("ordered_prefix_verified").boolean());
+        assert(refused.at("latest_recorded_disposition").null());safe_report(refused);
+    };
+    verify_bad_prefix(first,duplicate);
+    const auto middle=fixture("middle.jsonl",active);
+    verify_bad_prefix(middle,fork);
+    const auto middle_meta=path(middle.string()+".meta.json");
+    auto changed_metadata=cd::json::parse(metadata).object();
+    changed_metadata.at("DriverSha256")=s(std::string(64,'f'));
+    remove(middle_meta);save(middle_meta,cd::json::serialize(V{changed_metadata}));
+    verify_bad_prefix(first,middle);
+    remove(middle_meta);save(middle_meta,metadata);
+    const auto middle_block=path(middle.string()+".blocks")/"00001000-8.ecu-block";
+    {std::ofstream out(middle_block,std::ios::binary|std::ios::app);out<<'x';}
+    verify_bad_prefix(first,middle);
+    // Build the historical desktop export independently; zero counters
+    // after RecoveryRequired are preserved.
+    auto desktop_report=[&](const std::array<path,2>& snapshots,const V& source,bool geometry){
+        Array rows;
+        for(std::size_t i=0;i<snapshots.size();++i){
+            const auto bundle=inspect_bundle(snapshots[i],options);
+            auto audit=windows_export(bundle).object();
+            std::get<Object>(audit.at("backup").data).at("siliconGeometryMatches")=b(geometry);
+            rows.push_back(V{Object{{"ordinal",n(i+1)},{"journalName",s(snapshots[i].filename().string())},
+                {"journalBytes",n(file_size(snapshots[i]))},{"records",bundle.at("journal_audit").at("records")},
+                {"journal",audit.at("journal")},{"target",audit.at("target")},{"backup",audit.at("backup")}}});
+        }
+        const auto& transition=source.at("transitions").array().front();
+        return Object{{"schema",s("camarodiag-windows-recovery-history-v1")},{"verified",b(true)},
+        {"orderedPrefixVerified",b(true)},{"inspectedAtUtc",s("2026-11-27T12:00:00.1234567+00:00")},{"snapshots",V{std::move(rows)}},
         {"transitions",V{Array{V{Object{{"fromOrdinal",n(1)},{"toOrdinal",n(2)},
             {"addedBytes",transition.at("added_bytes")},{"addedRecords",transition.at("added_records")},
             {"originalEnvelopesUnchanged",b(true)},{"previousState",s("Interrupted")},{"recordedState",s("RecoveryRequired")}}}}}},
-        {"latestRecordedState",s("RecoveryRequired")},{"latestRecordedUncertainAddress",n(4096)},
+        {"latestRecordedState",s("RecoveryRequired")},{"latestRecordedUncertainAddress",source.at("latest_recorded_uncertain_address")},
         {"problemCode",V{}},{"failedOrdinal",V{}},{"authenticated",b(false)},{"physicalVehicleVerified",b(false)},
         {"currentEcuStateVerified",b(false)},{"physicalRestoreQualified",b(false)},{"restoreAuthorized",b(false)}};
+    };
+    auto native=desktop_report(ordered,history,false);
     const auto native_report=tmp.root/"native-history.json";save(native_report,cd::json::serialize(V{native}));
-    assert(verify_history_report(native_report,ordered,options).at("report_matches").boolean());
+    const auto native_proof=verify_history_report(native_report,ordered,options);
+    assert(native_proof.at("report_matches").boolean());
+    assert(native_proof.at("expected_osid_independently_supplied").boolean());safe_report(native_proof);
+    auto wrong_os=options;wrong_os.expected_osid=124;
+    rejects([&]{verify_history_report(native_report,ordered,wrong_os);});
+    Options android_options;android_options.platform="android";android_options.android=target;
+    rejects([&]{verify_history_report(native_report,ordered,android_options);});
+    auto portable=native;
+    for(auto& row:std::get<Array>(portable.at("snapshots").data)){
+        auto& obj=std::get<Object>(row.data);
+        obj.at("journalName")=s("renamed.jsonl");
+        for(const auto& [group,key]:{std::pair{"journal","sha256"},std::pair{"target","metadataSnapshotSha256"}}){
+            auto& hash=std::get<Object>(obj.at(group).data).at(key);
+            auto upper=hash.string();
+            for(auto& c:upper)c=static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            hash=s(upper);
+        }
+    }
+    const auto renamed=tmp.root/"native-renamed.json";
+    save(renamed,cd::json::serialize(V{portable}));
+    assert(verify_history_report(renamed,ordered,options).at("report_matches").boolean());
+    const std::array<std::pair<const char*,V>,6> invalid_top{{
+        {"verified",b(false)},{"unexpected",b(true)},{"authenticated",V{}},
+        {"inspectedAtUtc",s("2026-11-27T12:00:00")},{"inspectedAtUtc",V{}},{"latestRecordedState",s("Completed")}}};
+    unsigned variant=0;
+    auto denied=[&](const Object& altered){
+        const auto file=tmp.root/("invalid-native-"+std::to_string(++variant)+".json");
+        save(file,cd::json::serialize(V{altered}));
+        rejects([&]{verify_history_report(file,ordered,options);});
+    };
+    for(const auto& [key,value]:invalid_top){
+        auto invalid=native;invalid[key]=value;denied(invalid);
+    }
+    for(bool missing:{false,true}){
+        auto invalid=native;
+        auto& row=std::get<Object>(std::get<Array>(invalid.at("snapshots").data).front().data);
+        auto& backup=std::get<Object>(row.at("backup").data);
+        if(missing)backup.erase("sectors");
+        else backup.at("siliconGeometryMatches")=b(true);
+        denied(invalid);
+    }
+    // Two known valid, non-contiguous regions also match silicon geometry.
+    const std::array<std::pair<std::uint64_t,std::size_t>,2> ranges{{{0x20000,0x10000},{0x2e0000,0x20000}}};
+    auto geometry_fixture=[&](const path& journal,bool recovery){
+        save(journal.string()+".meta.json",metadata);
+        const auto blocks=path(journal.string()+".blocks");create_directory(blocks);
+        std::string records,receipts,test_writes;
+        const std::array<const char*,2> names{"00020000-65536.ecu-block","002E0000-131072.ecu-block"};
+        for(std::size_t i=0;i<ranges.size();++i){
+            const auto [address,length]=ranges[i];
+            const std::string payload(length,'x');
+            const auto hash=sha256(bytes(payload));
+            records+=windows_row("Prepared",hash,address);
+            receipts+=windows_row("OriginalCrcVerified","1234ABCD",address)+windows_row("OriginalBytesVerified",hash,address);
+            test_writes+=windows_row("TestWriteAccepted","ok",address);
+            save(blocks/names[i],"{\"Schema\":1,\"Region\":\"E39_MAIN_FLASH\",\"Address\":"+std::to_string(address)+
+                ",\"Length\":"+std::to_string(length)+",\"OriginalSha256\":\""+hash+"\"}\n"+payload);
+        }
+        records+=receipts;
+        if(recovery)records+=test_writes+
+            windows_row("EraseStarted","",ranges.front().first)+windows_row("RecoveryRequired","fault",ranges.front().first);
+        save(journal,records);
+    };
+    const std::array<path,2> geometry_paths{tmp.root/"geometry-a.jsonl",tmp.root/"geometry-b.jsonl"};
+    geometry_fixture(geometry_paths[0],false);geometry_fixture(geometry_paths[1],true);
+    const auto geometry_history=inspect_history(geometry_paths,options);
+    assert(geometry_history.at("verified").boolean());
+    const auto geometry_report=tmp.root/"native-geometry.json";
+    save(geometry_report,cd::json::serialize(V{desktop_report(geometry_paths,geometry_history,true)}));
+    assert(verify_history_report(geometry_report,geometry_paths,options).at("report_matches").boolean());
     if(!binary.empty()){
         const Cli cli{binary,tmp.root};
         const auto initial_history=load(native_report);
@@ -598,7 +720,7 @@ void windows_report_cases(const Path& binary){
         const auto assessment_proof=cli.publish(assessment,tmp.root/"cli-windows-proof.json");
         assert(assessment_proof.at("report_matches").boolean());
         assert(!assessment_proof.at("expected_vin_independently_supplied").boolean());
-        const auto bin=tmp.root/"original.bin";
+        const auto bin=tmp.root/"output-collision.bin";
         save(bin,original);
         auto compare_image=assessment;
         compare_image.insert(compare_image.end(),{"--original-bin",bin.string()});

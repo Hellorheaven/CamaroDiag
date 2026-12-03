@@ -1,8 +1,12 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Bundles et historiques de récupération hors ligne — retrait des références Python (03/12/2026)
+
+Les commandes Linux natives `verify-recovery`, `verify-recovery-history` et `verify-recovery-history-report` remplacent les trois derniers modules Python de récupération hors ligne. Les vérifications regroupées couvrent les historiques Android et Windows, les rapports historiques Python (dont l'ancien identifiant `camaradiag-offline-recovery-history-v1`) et Windows, ainsi que la comparaison d'une image originale indépendante. Les cas de rejet incluent les préfixes dupliqués ou divergents, les données modifiées pendant la lecture et les rapports incomplets. Les protections et les fonctions USB Live sont conservées ; aucune opération sur un calculateur n'est exécutée.
+
 ## Vérification des rapports de récupération — retrait de la référence Python (03/12/2026)
 
-Le module applicatif `recovery_report_inspection.py` était encore invoqué par deux tests Python historiques, mais plus par les autres modules applicatifs. Son moteur natif `recovery_report_inspection.cpp` prend en charge les rapports d'évaluation Android et Windows, recontrôle les journaux et les enveloppes d'origine, lie les empreintes SHA-256 et refuse toute assertion de provenance physique ou d'autorisation de restauration. Les cas Python restants sont repris dans `test_recovery_journal.cpp`, notamment l'altération de l'adresse incertaine et du SHA journal, l'exigence d'un original BIN indépendant lors d'un rapport Windows avec comparaison, et le refus d'un nombre de secteurs falsifié. La suite native est ajoutée au lot CI Linux ; le module et l'ancienne classe de tests Python sont retirés. Le fichier Python `test_recovery_bundle.py` conserve ses tests des composants encore actifs.
+Le module applicatif `recovery_report_inspection.py` était encore invoqué par deux tests Python historiques, mais plus par les autres modules applicatifs. Son moteur natif `recovery_report_inspection.cpp` prend en charge les rapports d'évaluation Android et Windows, recontrôle les journaux et les enveloppes d'origine, lie les empreintes SHA-256 et refuse toute assertion de provenance physique ou d'autorisation de restauration. Les cas Python restants sont repris dans `test_recovery_journal.cpp`, notamment l'altération de l'adresse incertaine et du SHA journal, l'exigence d'un original BIN indépendant lors d'un rapport Windows avec comparaison, et le refus d'un nombre de secteurs falsifié. La suite native est ajoutée au lot CI Linux ; le module et l'ancienne classe de tests Python sont retirés.
 
 
 ## J1979 legacy : options CLI Python traduites et arrêt anticipé de découverte — 03/12/2026

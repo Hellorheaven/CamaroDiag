@@ -127,20 +127,30 @@ void normalize_native_hashes(V& v){
         }
     }else if(auto* array=std::get_if<Array>(&v.data))for(auto& x:*array)normalize_native_hashes(x);
 }
+template<typename T> T& report_value(V& value){
+    auto* typed=std::get_if<T>(&value.data);
+    require(typed!=nullptr,"Invalid recovery history field type");
+    return *typed;
+}
+V& report_field(Object& object,const char* key){
+    auto item=object.find(key);
+    require(item!=object.end(),"Missing recovery history field");
+    return item->second;
+}
 V portable_native(V v,bool imported){
-    auto& o=std::get<Object>(v.data);
+    auto& o=report_value<Object>(v);
     if(imported){
         const auto& stamp=v.at("inspectedAtUtc").string();doip_archive::validate_timestamp(stamp);
         o.erase("inspectedAtUtc");
     }
-    auto& rows=std::get<Array>(o.at("snapshots").data);
+    auto& rows=report_value<Array>(report_field(o,"snapshots"));
     require(rows.size()>=2&&rows.size()<=8,"Invalid native history snapshots");
     for(auto& row:rows){
-        auto& snapshot=std::get<Object>(row.data);
+        auto& snapshot=report_value<Object>(row);
         const auto& name=row.at("journalName").string();
         require(!name.empty()&&name.size()<=4096,"Missing native journal name");snapshot.erase("journalName");
-        auto& backup=std::get<Object>(snapshot.at("backup").data);
-        auto& sectors=std::get<Array>(backup.at("sectors").data);
+        auto& backup=report_value<Object>(report_field(snapshot,"backup"));
+        auto& sectors=report_value<Array>(report_field(backup,"sectors"));
         require(!sectors.empty()&&sectors.size()<=max_sectors,"Invalid native sector inventory");
         for(const auto& sector:sectors)(void)sector.at("address").unsigned_integer();
         std::sort(sectors.begin(),sectors.end(),[](const V& a,const V& b){
@@ -150,21 +160,21 @@ V portable_native(V v,bool imported){
     normalize_native_hashes(v);return v;
 }
 void portable_identity(V& value){
-    auto& o=std::get<Object>(value.data);
+    auto& o=report_value<Object>(value);
     if(auto i=o.find("declared_identity_matches");i!=o.end()){
         require(i->second.null()||i->second.boolean(),"Invalid declared identity comparison");o.erase(i);
     }
 }
 V portable_history(V v){
-    auto& o=std::get<Object>(v.data);portable_identity(o.at("identity"));
+    auto& o=report_value<Object>(v);portable_identity(report_field(o,"identity"));
     // The caller already validated the exact supported schema identifier. No
     // other report field is normalized to a newly computed value.
     o.at("schema")=str(offline_history_schema);
-    auto& rows=std::get<Array>(o.at("snapshots").data);
+    auto& rows=report_value<Array>(report_field(o,"snapshots"));
     for(auto& row:rows){
-        auto& r=std::get<Object>(row.data);
-        require(!r.at("journal_name").string().empty(),"Missing snapshot journal name");r.erase("journal_name");
-        portable_identity(r.at("identity"));
+        auto& r=report_value<Object>(row);
+        require(!row.at("journal_name").string().empty(),"Missing snapshot journal name");r.erase("journal_name");
+        portable_identity(report_field(r,"identity"));
     }
     return v;
 }
