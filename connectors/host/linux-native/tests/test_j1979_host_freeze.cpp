@@ -7,6 +7,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -35,8 +36,10 @@ void no_hardware(){
     Temporary file;
     const auto p=plan();
     volatile sig_atomic_t cancelled=1;
-    rejects([&]{cd::hostfreeze::run_socket(p,"can0",file.fd,&cancelled);});
-    assert(file.data().empty());
+    Temporary stopped;
+    const auto early=cd::hostfreeze::run_socket(p,"cdnoif987654321",stopped.fd,&cancelled);
+    assert(early.capture_started&&!early.transport_opened&&!early.terminal_written);
+    assert(stopped.data().size()==CF1_PLAN_SIZE+12);
     auto invalid=p;invalid.tx=0x7df;
     rejects([&]{cd::hostfreeze::run_socket(invalid,"can0",file.fd,nullptr);});
     assert(file.data().empty());
@@ -62,10 +65,13 @@ void no_hardware(){
 struct ElmFixture:cd::legacy::Link{
     std::deque<std::pair<std::string,std::string>> rows;
     unsigned count{};
+    std::function<void(std::string_view)> after_command;
     void add(std::string q,std::string r){rows.emplace_back(std::move(q),std::move(r));}
     std::string command(std::string_view q,unsigned timeout)override{
         assert(timeout&&timeout<=4000&&!rows.empty()&&rows.front().first==q);
-        ++count;auto r=std::move(rows.front().second);rows.pop_front();return r;
+        ++count;auto r=std::move(rows.front().second);rows.pop_front();
+        if(after_command)after_command(q);
+        return r;
     }
     void configure(unsigned profile){
         const bool extended=profile==7||profile==9;
@@ -160,5 +166,28 @@ void scoped_requests(){
     size_t size=sizeof(response);
     assert(j1979_isotp_exchange(&link,blocked,3,response,&size,100)<0&&size==0);
 }
+void revoke_during_read(){
+    for(bool timeout:{false,true}){
+        Temporary out;ElmFixture fake;fake.configure(6);fake.identity("7E8 ");
+        bool active=true;
+        fake.after_command=[&](std::string_view command){
+            if(command=="020902"){
+                active=false;
+                if(timeout)throw cd::legacy::TransportError("response timeout after loss of context");
+            }
+        };
+        const auto p=plan();
+        const auto result=cd::hostfreeze::run_elm(p,{6,p.tx,p.rx},fake,[&]{return active;},out.fd);
+        assert(result.capture.capture_started&&!result.capture.summary.completed);
+        assert(!result.capture.summary.identityRechecked&&result.capture.summary.steps==1);
+        assert(fake.rows.empty());
+        auto raw=out.data();cf1_evidence inspected{};char error[256]{};
+        const auto parse=result.capture.terminal_written?cf1_inspect_complete:cf1_inspect_prefix;
+        assert(parse(raw.data(),raw.size(),p.vin,&inspected,error,sizeof(error))==0);
+        assert(inspected.observation_count==1&&!inspected.execution_completed);
+        assert(inspected.observations[0].attempted&&!inspected.observations[0].response_length);
+        cf1_evidence_free(&inspected);
+    }
 }
-int main(){no_hardware();scoped_requests();elm_capture();}
+}
+int main(){no_hardware();scoped_requests();elm_capture();revoke_during_read();}

@@ -1,5 +1,9 @@
 # Remplacement des composants Python — CamaroDiag
 
+## J1979 Mode 02 SocketCAN : moteur Python retiré (03/12/2026)
+
+La commande native `record-freeze` reprend l'acquisition Mode 02 explicitement limitée aux numéros de trame demandés. Elle conserve la capture CF/1, la relecture des VIN initial et final, les DTC déclencheurs et l'export de rapport historique. `verify-freeze` rejoue 14 rapports synthétiques issus du moteur Python, y compris les rapports incomplets, sans convertir un refus en succès. Les régressions C++ couvrent aussi la perte du contexte pendant l'échange : la tentative reste tracée mais la réponse n'est pas retenue et la lecture n'est pas relancée. Le module `j1979_freeze.py`, son test et le point d'appel Python sans consommateur restant sont retirés. Le scan CAN historique de la trame zéro et USB Live restent en place.
+
 ## J1979 legacy : acquisition anonyme en mode natif (03/12/2026)
 
 Sans `--source` ni `--vin`, la commande Linux `--j1979-legacy` réutilise le moteur de scan C++ avec les en-têtes ELM désactivés et la confirmation locale. Les réponses restent indexées séparément, sans attribution par ECU : un VIN éventuel est seulement un candidat anonyme, et les valeurs ne réutilisent pas le contexte d'autres réponses. Les fonctions mutatrices restent hors périmètre. Le rapport natif utilise un schéma distinct ; le CLI Python est conservé pour la compatibilité du rapport historique et les autres variantes non couvertes. Le format LSR/1, lié à une source et à un VIN, n'est pas utilisé pour cette acquisition. USB Live n'est pas modifié.

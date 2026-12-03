@@ -166,6 +166,67 @@ template<class Inspector>void rejects(const std::string& raw,Inspector inspect){
     try{inspect(cd::json::parse_report(raw));}catch(const std::exception&){failed=true;}
     assert(failed);
 }
+void migrated_python_recipes(){
+    using namespace cd::network::history;
+    using V=cd::json::Value;
+    using Array=V::Array;
+    const auto check=[&](cd::legacy::FreezePlan plan,
+        std::initializer_list<std::pair<const char*,const char*>> exchanges){
+        Array rows;
+        for(const auto& [command,response]:exchanges){
+            V row{V::Object{{"request_hex",V{std::string(command)}},
+                {"response_hex",response?V{std::string(response)}:V{}},
+                {"transport_outcome",V{std::string(response?"RECEIVED":"TIMEOUT")}},
+                {"duration_ms",V{cd::json::Integer{"1"}}},{"transmission_attempted",V{true}}}};
+            rows.push_back(row);
+        }
+        return rebuild_historical_freeze(historical_freeze_plan(plan),rows,rows.size());
+    };
+    const auto complete=check({std::string(vin),{0,1},{},60000},{
+        {"0902",vin_reply.c_str()},{"020000","42000040180001"},{"020200","4202000301"},
+        {"022000","42200080000000"},{"020C00","420C001F40"},{"020D00","420D0050"},
+        {"022100","4221000002"},{"020200","4202000301"},{"020001","42000140080000"},
+        {"020201","4202010102"},{"020D01","420D01FF00"},{"020201","4202010102"},{"0902",vin_reply.c_str()}
+    });
+    assert(complete.all_frames_stable&&complete.completed);
+    const auto& complete_steps=complete.replayed.at("steps").array();
+    assert(complete_steps[10].at("status").string()=="RAW");
+    assert(complete_steps[10].at("evidence").at("data_hex").string()=="FF00");
+    assert(!complete_steps[10].at("evidence").find("measurement"));
+    assert(!complete.replayed.at("permits_programming").boolean());
+    const auto only=check({std::string(vin),{1},{12,13,42},60000},{
+        {"0902",vin_reply.c_str()},{"020001","42000140080000"},{"020201","4202010102"},
+        {"020D01","420D0150"},{"020201","4202010102"},{"0902",vin_reply.c_str()}
+    });
+    const auto& absent=only.replayed.at("frames").array()[0].at("unadvertised_selected_pids").array();
+    assert(only.all_frames_stable&&absent.size()==2);
+    assert(absent[0].unsigned_integer()==12&&absent[1].unsigned_integer()==42);
+    const auto wrong=check({std::string(vin),{1},{13},60000},{
+        {"0902",vin_reply.c_str()},{"020001","42000140080000"},{"020201","4202010102"},
+        {"020D01","420D0050"},{"020201","4202010102"},{"0902",vin_reply.c_str()}
+    });
+    assert(!wrong.all_frames_stable&&wrong.completed);
+    const auto& bad_echo=wrong.replayed.at("steps").array()[3];
+    assert(bad_echo.at("detail").string()=="WRONG_SERVICE_PID_OR_FRAME"&&bad_echo.at("evidence").null());
+    const auto timeout=check({std::string(vin),{0,1},{13},60000},{
+        {"0902",vin_reply.c_str()},{"020000",nullptr},{"020001","42000140080000"},
+        {"020201","4202010102"},{"020D01","420D0150"},{"020201","4202010102"},{"0902",vin_reply.c_str()}
+    });
+    const auto& frames=timeout.replayed.at("frames").array();
+    assert(!timeout.all_frames_stable&&frames[0].at("status").string()=="UNAVAILABLE"&&
+        frames[1].at("status").string()=="COMPLETE");
+    for(const auto& [outcome,attempted]:{std::pair{"BUDGET",false},std::pair{"CANCELLED",true},
+            std::pair{"CONTEXT_CHANGED",false},std::pair{"CONTEXT_CHANGED",true}}){
+        const auto scope=historical_freeze_plan({std::string(vin),{0},{12},60000});
+        const V row{V::Object{{"request_hex",V{std::string("0902")}},{"response_hex",V{}},
+            {"transport_outcome",V{std::string(outcome)}},{"duration_ms",V{cd::json::Integer{"1"}}},
+            {"transmission_attempted",V{attempted}}}};
+        const auto stopped=rebuild_historical_freeze(scope,{row},1);
+        assert(!stopped.completed&&stopped.replayed.at("initial_vin").null());
+        assert(stopped.replayed.at("steps").array()[0].at("transmission_attempted").boolean()==attempted);
+        assert(!stopped.replayed.at("identity_rechecked").boolean());
+    }
+}
 }
 int main(int argc,char** argv){
     if(argc==3&&std::string_view(argv[1])=="--write-cli-fixture"){
@@ -177,6 +238,7 @@ int main(int argc,char** argv){
         out<<can_report("ANDROID_ELM_ISOTP",true,true);out.close();return out?0:2;
     }
     if(argc!=1)return 2;
+    migrated_python_recipes();
     namespace net=cd::network::history;
     namespace old=cd::legacy::history;
     const auto inspect_can=[](const cd::json::Value& v){return net::inspect_historical_can_freeze(v,std::string(vin));};

@@ -66,7 +66,7 @@ class LinuxIsoTp:
             raise ValueError("Unsupported read request")
         return self._exchange(request, timeout)
 
-    def _exchange(self, request: bytes, timeout: float, before_send=lambda: None) -> bytes:
+    def _exchange(self, request: bytes, timeout: float) -> bytes:
         if not 0 < timeout <= 2.5:
             raise ValueError("Unsupported timeout")
         deadline = time.monotonic() + timeout
@@ -86,7 +86,6 @@ class LinuxIsoTp:
         if remaining <= 0:
             raise OSError("No time remains for a fresh ISO-TP exchange")
         self._socket.settimeout(remaining)
-        before_send()
         if self._socket.send(request) != len(request):
             raise OSError("Incomplete ISO-TP request")
         pending = 0
@@ -109,24 +108,6 @@ class LinuxIsoTp:
                     raise OSError("Too many pending responses")
                 continue
             return response
-
-
-    def run_freeze(self, plan, *, require_current=lambda: None) -> dict:
-        """An explicitly scoped Mode 02 campaign, separate from the CJ/1 scan.
-
-        The ordinary exchange method remains restricted to frame zero. This
-        read-only path admits exactly the frame numbers selected in the plan.
-        """
-        from .j1979_freeze import allowed_request, scan_freeze
-        plan.validate()
-
-        def exchange(request, timeout):
-            if not allowed_request(request, plan.frames):
-                raise ValueError("Request outside the selected freeze-frame plan")
-            require_current()
-            return self._exchange(request, timeout, require_current)
-
-        return scan_freeze(exchange, plan, require_current=require_current)
 
 
 def _validate(request: bytes, response: bytes) -> str | None:
