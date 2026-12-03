@@ -1,13 +1,63 @@
 #include "j1979_desktop_process.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <thread>
 #include <unistd.h>
 using namespace cd::desktop;
+namespace {
+void legacy_startup_roundtrip(const std::string& binary){
+    namespace fs=std::filesystem;
+    char temp[]="/tmp/cd-desktop-legacy-XXXXXX";
+    assert(mkdtemp(temp));
+    const auto directory=fs::path(temp);
+    const std::string port="/dev/cd-desktop-legacy-no-adapter";
+    std::error_code ec;
+    const auto port_status=fs::symlink_status(port,ec);
+    assert(port_status.type()==fs::file_type::not_found&&ec==std::errc::no_such_file_or_directory);
+    const auto& list=operations();
+    const auto op=std::find_if(list.begin(),list.end(),[](const auto& x){return x.id=="legacy-scan";});
+    assert(op!=list.end());
+    for(const bool anonymous:{false,true}){
+        const auto report=directory/(anonymous?"anonymous.json":"selected.json");
+        Values args{{"port",port},{"protocol","2"},{"output",report.string()}};
+        if(anonymous)args["anonymous"]="true";
+        else{args["source"]="10";args["without-vin"]="true";}
+        const auto inv=prepare(*op,args);
+        Process process;process.start(binary,inv);
+        assert(!process.approve());
+        for(unsigned i=0;i<400&&!process.awaiting_consent()&&process.running();++i){
+            (void)process.drain();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        assert(process.awaiting_consent()&&!fs::exists(report)&&process.approve());
+        int code=-1;
+        for(unsigned i=0;i<400&&process.running();++i){
+            (void)process.drain();(void)process.poll(code);
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        assert(!process.running()&&code==2);
+        std::ifstream in(report);
+        const std::string result{std::istreambuf_iterator<char>(in),{}};
+        for(const auto* text:{R"("completed":false)",R"("physical_vehicle_verified":false)",
+            R"("declared_vin":null)"})
+            assert(result.find(text)!=std::string::npos);
+        assert(result.find(anonymous?"camarodiag-j1979-legacy-anonymous":
+            "camarodiag-j1979-legacy-selected-linux-v1")!=std::string::npos);
+        assert(fs::remove(report));
+    }
+    assert(fs::remove(directory));
+}
+}
 int main(int argc,char** argv){
+    if(argc==3&&std::string_view(argv[1])=="--legacy-startup"){
+        legacy_startup_roundtrip(std::filesystem::absolute(argv[2]).string());return 0;
+    }
     // The self-executable is the synthetic CLI. It never opens a vehicle.
     if(argc>1){
         if(std::string_view(argv[1])=="--j1979-can"){

@@ -48,6 +48,7 @@ test: test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-
 	./test-j1979-mode09-availability
 	./test-native-evidence-io
 	./test-j1979-desktop-process
+	./test-j1979-desktop-process --legacy-startup ./$(TARGET)
 	./test-j1979-desktop-commands
 	./test-j1979-network-journal
 	./test-j1979-socket-campaign
