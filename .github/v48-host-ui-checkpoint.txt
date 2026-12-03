@@ -59,3 +59,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Grouped C++20 legacy J1979 CLI Python compatibility: --budget seconds (to 600 s), source discover, six serial baud allowlist, dedicated adapter confirmation alias, 15 s discovery default, no ATDPN probe after NO DATA / malformed PID00, five protocols unit tests; USB live preserved. Source 8162e8c45c15c5b0907b97a28bca9c79d20233aa.
 
 2026-12-03 — Port the last Python recovery_report_inspection.py-only Android/Windows report scenarios to existing C++ test_recovery_journal: uncertain address, journal SHA, original BIN independent binding, forged verified sector count; retire standalone Python report inspector + exclusively its test class, keep Python recovery bundle other tests and USB live. Source 4bf08d7199da3a1d4d39a484b20eafe2dc869083.
+
+2026-12-03 — Group final native recovery verifier suite after original-BIN fixture correction: baseline journal (not later RecoveryRequired journal) for independent image comparison. Target Linux C++20 test-recovery-journal, legacy J1979 early-stop and Windows C# self-tests; source 57f02f201d328b1efd5ea35c5a3a085fd69db477.
