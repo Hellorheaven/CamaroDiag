@@ -588,3 +588,16 @@ prend jamais une réponse d'une autre source pour un échantillon du
 calculateur sélectionné. Les cas Python sont portés dans les tests natifs
 (les cinq protocoles, le VIN fragmenté, les trames invalides, les silences,
 le brut et la largeur admissible). L'USB Live n'est pas modifié.
+
+
+### Retrait du moteur d'enregistrement live SocketCAN Python
+
+Le chemin de production `record-live` et les exports `verify-live` /
+`export-live-csv` utilisent le moteur C++20. La référence Python et ses
+tests d'acquisition sont remplacés par les suites natives (cadence et
+progression, mesures multicanaux, délais et réponses négatives, identité
+finale et maintien des échantillons bruts). Le rejeu historique refuse
+désormais qu'un timeout revendique une réponse applicative ; les réponses
+tardives peuvent toujours être conservées comme non testées. Le format
+CSV historique continue de distinguer l'absence de mesure d'un zéro.
+Aucun changement du chemin USB Live.

@@ -126,6 +126,10 @@ HistoricalLiveRow row(const Value& v,bool sample){
     if(!response.null()){
         r.response=bytes(response,4095);require(!r.response.empty(),"Empty historical live response");
     }
+    // An observation that timed out has no application payload. A late
+    // payload can be kept on a NOT_TESTED row, never as a successful value
+    // or as a purported timeout with a correlated response.
+    require(r.status!="TIMEOUT"||r.response.empty(),"Historical timeout claims a response payload");
     if(sample){
         r.cycle=bounded(field(v,"cycle"),1,1000);
         r.pid=bounded(field(v,"pid"),1,255);

@@ -19,7 +19,7 @@ typedef struct {
     uint8_t pressure_range{};
     bool scaling_fixture{};
     bool trim_fixture{},trim_layout_advertised{};
-    unsigned trim_reads{};
+    unsigned trim_reads{},sample_duration{};
     bool boundary_sample{},stalled_wait{},continuation{},higher_page_timeout{};
     bool raw_high_pid{};unsigned raw_variant{};
     uint8_t emitted[64][2];
@@ -46,7 +46,9 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
     assert(request[0]==1 || request[0]==9);
     assert(f->requests<sizeof(f->emitted)/sizeof(f->emitted[0]));
     memcpy(f->emitted[f->requests++],request,2);
-    f->clock+=(f->boundary_sample&&request[0]==1&&request[1]==0x0c)?timeout:9;
+    const bool sample=request[0]==1&&(request[1]==0x0c||request[1]==0x0d);
+    f->clock+=(f->boundary_sample&&sample&&request[1]==0x0c)?timeout:
+        sample&&f->sample_duration?f->sample_duration:9;
     if (request[0]==9 && request[1]==2) {
         ++f->vin_requests;
         assert(*length>=20);
@@ -210,6 +212,25 @@ int main(void) {
         assert(channels[1].at("missing").unsigned_integer()==(advertised?1u:2u));
         assert(advertised?channels[1].at("mean").finite_number()==12.5:channels[1].at("mean").null());
         j1979_live_free(&result);
+    }
+    // A cycle taking longer than its interval cannot be followed by a
+    // burst of catch-up observations. Progress follows each actual sample.
+    {
+        fake fixture{};fixture.clock=1000;fixture.sample_duration=300;
+        auto scope=plan(&fixture);scope.interval_ms=100;scope.cycles=3;
+        std::vector<std::pair<unsigned,std::uint64_t>> progress;
+        const auto observe=[](void* data,const j1979_live_step* step){
+            assert(step&&std::string_view(step->phase)=="SAMPLE");
+            static_cast<decltype(progress)*>(data)->emplace_back(step->cycle,step->started_ms);
+        };
+        j1979_live_result result{};
+        assert(j1979_live_record_observed(&scope,&result,observe,&progress)==0&&result.completed);
+        assert(progress.size()==6&&fixture.requests==9);
+        for(unsigned i=0;i<progress.size();++i){
+            assert(progress[i].first==i/2+1);
+            if(i>=2)assert(progress[i].second-progress[i-2].second>=600);
+        }
+        check_replay(scope,result);j1979_live_free(&result);
     }
     // A scaling dependency on page 40 must still be examined even
     // though its selected data PID has already appeared on page 00.

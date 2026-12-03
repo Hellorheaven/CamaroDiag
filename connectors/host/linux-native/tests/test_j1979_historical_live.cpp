@@ -129,6 +129,50 @@ std::string legacy_report(bool raw_only=true){
     exchange(4,"0105",{{0x41,5,100}});exchange(5,"010C",{{0x41,12,0x1f,0x40}});
     identify(6);source+="]}";return source;
 }
+void historical_gap_regressions(){
+    using namespace cd::network::history;
+    using Object=Value::Object;
+    const auto number=[](unsigned n){return Value{cd::json::Integer{std::to_string(n)}};};
+    const auto word=[](std::string s){return Value{std::move(s)};};
+    auto archive=cd::json::parse_report(report()).object();
+    auto rows=archive.at("observations").array();
+    auto row=rows[2].object();
+    row["status"]=word("TIMEOUT");row["detail"]=word("TIMEOUT");
+    row["response_hex"]=Value{};row["measurement"]=Value{};
+    rows[2]=Value{row};
+    row=rows[3].object();
+    row["status"]=word("NEGATIVE");row["detail"]=word("NRC_11");
+    row["response_hex"]=word("7F0111");row["measurement"]=Value{};
+    rows[3]=Value{row};
+    archive["observations"]=Value{rows};
+    auto summaries=archive.at("summary").array();
+    for(unsigned i=0;i<2;++i){
+        auto stats=summaries[i].object();
+        stats["status_counts"]=Value{Object{{"PASSED",number(1)},{i==0?"TIMEOUT":"NEGATIVE",number(1)}}};
+        stats["last_verified_elapsed_ms"]=number(3+i);
+        summaries[i]=Value{std::move(stats)};
+    }
+    archive["summary"]=Value{summaries};
+    const Value archived{archive};
+    const auto checked=inspect_historical_live(archived,std::string(vin));
+    assert(checked.completed&&checked.final_identity);
+    const auto& values=checked.proof.at("summary").array();
+    assert(values[0].at("mean").finite_number()==60&&values[1].at("mean").finite_number()==2000);
+    const auto csv=historical_live_csv(archived,std::string(vin));
+    assert(csv.find("2,05,102,103,1,TIMEOUT,,,0105,,TIMEOUT\r\n")!=std::string::npos);
+    assert(csv.find("2,0C,103,104,1,NEGATIVE,,,010C,7F0111,NRC_11\r\n")!=std::string::npos);
+    const auto deny=[&](const Value& v){bool caught=false;try{(void)inspect_historical_live(v);}
+        catch(const std::invalid_argument&){caught=true;}assert(caught);};
+    {
+        auto missed=rows[2].object();missed["measurement"]=rows[0].at("measurement");
+        auto forged=rows;forged[2]=Value{missed};
+        auto copy=archive;copy["observations"]=Value{forged};
+        deny(Value{copy});
+        missed["measurement"]=Value{};missed["response_hex"]=word("410564");
+        forged[2]=Value{missed};copy["observations"]=Value{forged};
+        deny(Value{copy});
+    }
+}
 // Independent historical fixture for numeric multi-signal and trim archives.
 // Each signal's summary includes its own sample count and missing count.
 std::string signal(unsigned pid,std::string_view name,std::string_view unit,unsigned encoded,double value){
@@ -409,6 +453,7 @@ int main(int argc,char** argv){
     }
     catalogue_projection();
     historical_catalogue_exact_projection();
+    historical_gap_regressions();
     const auto trim=channel_report(true),trim_missing=channel_report(true,false),coolant=channel_report(false);
     const auto checked_trim=inspect_historical_live(cd::json::parse_report(trim));
     const auto checked_missing=inspect_historical_live(cd::json::parse_report(trim_missing));

@@ -3,7 +3,6 @@ import unittest
 from camarodiagconnectors.j1979_multi_signal import (
     DEFINITIONS, decode_data, decode_response, width, from_steps,
 )
-from camarodiagconnectors.j1979_live import Plan, record, csv_rows
 from camarodiagconnectors.j1979 import scan
 from test_j1979 import REPLIES, VIN
 
@@ -80,39 +79,6 @@ class MultiSignalTests(unittest.TestCase):
         report=scan(lambda req,_:replies[req.hex().upper()])
         self.assertEqual([],report["multi_signal_records"])
         self.assertEqual("FAILED",next(s for s in report["steps"] if s["request_hex"]=="0167")["status"])
-
-    def live_report(self,empty=False):
-        now=[0.0]
-        count=[0]
-        def exchange(req,timeout):
-            now[0]+=.01
-            key=req.hex().upper()
-            if key=="0902":return bytes.fromhex("490201")+VIN.encode("ascii")
-            if key=="0100":return bytes.fromhex("410000000001")
-            if key=="0120":return bytes.fromhex("412000000001")
-            if key=="0140":return bytes.fromhex("414000000001")
-            if key=="0160":return bytes.fromhex("416002000000")
-            if key=="0167":
-                count[0]+=1
-                return bytes.fromhex("416700FFFF" if empty else "4167035A28" if count[0]==1 else "4167016428")
-            raise AssertionError(key)
-        result=record(exchange,Plan((0x67,),VIN,2,.1,30),
-                      clock=lambda:now[0],sleep=lambda t:now.__setitem__(0,now[0]+t))
-        return {"schema":"camarodiag-j1979-live-v1","tx_can_id":"7E0","rx_can_id":"7E8",**result}
-
-    def test_live_statistics_and_csv_do_not_mix_channels(self):
-        report=self.live_report()
-        self.assertTrue(report["completed"])
-        a,b=report["multi_signal_summary"]
-        self.assertEqual((2,0,55.0),(a["count"],a["missing"],a["mean"]))
-        self.assertEqual((1,1,0.0),(b["count"],b["missing"],b["mean"]))
-        self.assertIsNone(report["summary"][0]["mean"])
-        rows=list(csv_rows(report))
-        self.assertEqual(("signal_name","raw_encoded"),rows[0][-2:])
-        self.assertEqual(4,len(rows))
-        self.assertEqual("coolant-2",rows[2][-2])
-        self.assertEqual(40,rows[2][-1])
-        self.assertFalse(self.live_report(True)["completed"])
 
     def test_aecd_unsigned_pairs_and_slot_isolation(self):
         for pid, first in ((0x81,1),(0x82,6),(0x89,11),(0x8A,16)):
