@@ -7,8 +7,14 @@ void require(bool ok,const char* why){if(!ok)throw Error(why);}
 V str(std::string_view s){return V{std::string(s)};}
 V num(std::uint64_t n){return V{json::Integer{std::to_string(n)}};}
 }
-V inventory_ecus(const Route& base,std::span<const std::uint16_t> targets,const Discovery& discovery,
+V inventory_ecus(const Route& input,std::span<const std::uint16_t> requested,const Discovery& discovery_input,
     const StreamFactory& factory,bool obd,InventoryTrace target_trace,InventoryProgress progress){
+    // Freeze the scope before callbacks: progress and trace observers may
+    // update their UI state, but not the selected targets or route.
+    require(requested.size()>=1&&requested.size()<=16,"Invalid ECU inventory scope");
+    const Route base=input;
+    const Discovery discovery=discovery_input;
+    const std::vector<std::uint16_t> targets(requested.begin(),requested.end());
     require(base.gateway.vin&&valid_vin(*base.gateway.vin)&&base.tester!=base.gateway.logical_address&&
         targets.size()>=1&&targets.size()<=16&&factory,"Invalid ECU inventory scope");
     std::set<std::uint16_t> unique;
@@ -66,7 +72,11 @@ V inventory_ecus(const Route& base,std::span<const std::uint16_t> targets,const 
         revalidate(sink);
         if(verified){++verified_count;if(obd_verified)++obd_count;}
         rows.push_back(V{std::move(row)});
-        if(progress)progress(rows,targets.size());
+        if(progress){
+            auto snapshot=rows;
+            progress(snapshot,targets.size());
+        }
+        require(current(),"CANCELLED");
     }
     revalidate(discovery.trace);
     Object report{{"vin",str(expected)},{"complete",V{true}},{"targets",V{std::move(rows)}},
