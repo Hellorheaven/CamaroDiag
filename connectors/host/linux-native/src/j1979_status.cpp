@@ -2,6 +2,7 @@
 #include <array>
 #include <span>
 #include <utility>
+#include <sstream>
 
 namespace cd::j1979 {
 namespace {
@@ -157,4 +158,37 @@ void write_status_json(std::ostream& out,std::span<const Observation> rows) {
     }
     out<<']';
 }
+std::string readiness_json(const Observation& row) {
+    // Decode only a correlated, exact-width Mode 01 PID 01 response.
+    // A failed, unknown or anonymous ECU is never promoted to readiness.
+    if(!row.valid||row.request.size()!=2||row.request[0]!=1||row.request[1]!=1)
+        return "null";
+    const auto data=payload(row);
+    if(!data||data->size()!=4)return "null";
+    const unsigned a=(*data)[0],b=(*data)[1],c=(*data)[2],d=(*data)[3];
+    const bool compression=(b&8)!=0;
+    constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
+    constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst",
+        "evaporative-system","secondary-air","","oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
+    constexpr std::array<std::string_view,8> diesel{"nmhc-catalyst","nox-aftertreatment",
+        "","boost-pressure","","exhaust-gas-sensor","particulate-filter","egr-vvt"};
+    std::ostringstream out;
+    out<<"{\"mil_on\":"<<((a&128)?"true":"false")<<",\"confirmed_dtc_count\":"<<(a&127)
+       <<",\"compression_ignition\":"<<(compression?"true":"false")<<",\"byte_b\":"<<b
+       <<",\"byte_c\":"<<c<<",\"byte_d\":"<<d<<",\"supported_monitors\":{";
+    bool first=true;
+    const auto emit=[&](auto names,unsigned support,unsigned incomplete){
+        for(unsigned i=0;i<names.size();++i)if(!names[i].empty()&&(support&(1u<<i))){
+            if(!first)out<<',';
+            first=false;
+            write_json_string(out,names[i]);
+            out<<':'<<((incomplete&(1u<<i))?"false":"true");
+        }
+    };
+    emit(continuous,b,b>>4);
+    emit(compression?diesel:spark,c,d);
+    out<<"}}";
+    return out.str();
+}
+
 }
