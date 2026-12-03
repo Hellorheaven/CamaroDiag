@@ -382,14 +382,15 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --Werr \
             app/build/outputs/apk/debug/CamaroDiag-debug.apk
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          python3 - <<'PY'
-          import pathlib
-          import sys
-          reports = list(pathlib.Path(".").glob("*/build/test-results/testDebugUnitTest/TEST-*.xml"))
-          if not reports:
-              sys.exit("No Android unit test result reports found.")
-          print(f"Verified {len(reports)} Android unit-test result files.")
-          PY
+          # Match the historical Python glob exactly; nullglob rejects an
+          # empty result instead of treating the literal wildcard as a file.
+          shopt -s nullglob
+          reports=(*/build/test-results/testDebugUnitTest/TEST-*.xml)
+          if ((${#reports[@]} == 0)); then
+            echo "No Android unit test result reports found." >&2
+            exit 1
+          fi
+          printf 'Verified %d Android unit-test result files.\n' "${#reports[@]}"
 
       - name: Upload debug APK for this PR commit
         uses: actions/upload-artifact@v7
