@@ -279,6 +279,30 @@ Route route(){
     result.tester=0x0e00;result.ecu=0x1235;result.tls=false;return result;
 }
 void dtc_codecs(){
+    // Port the Python DoIP DTC-mask and observed-flag tests without
+    // implying that an ECU implements a filter absent from its report.
+    DtcRead observed;observed.sub=2;observed.mask=0x05;
+    assert(observed.request()==Bytes({0x19,2,0x05}));
+    const auto flags=observed.decode(Bytes{0x59,2,0x0f,0x12,0x34,0x56,0x0d});
+    assert(flags.at("effective_mask").unsigned_integer()==5&&
+           flags.at("filter_available").boolean());
+    const auto& flagged=flags.at("records").array();
+    assert(flagged.size()==1&&flagged[0].at("dtc").string()=="123456"&&
+           flagged[0].at("status").unsigned_integer()==13);
+    const auto& status=flagged[0].at("status_flags").array();
+    assert(status.size()==3&&status[0].string()=="test_failed"&&
+           status[1].string()=="pending_dtc"&&
+           status[2].string()=="confirmed_dtc");
+    DtcRead not_supported;not_supported.sub=2;not_supported.mask=0x80;
+    const auto unavailable=not_supported.decode(Bytes{0x59,2,1});
+    assert(!unavailable.at("filter_available").boolean()&&
+           unavailable.at("effective_mask").unsigned_integer()==0&&
+           unavailable.at("records").array().empty());
+    DtcRead zero_count;zero_count.sub=1;zero_count.mask=0x80;
+    const auto no_count=zero_count.decode(Bytes{0x59,1,1,4,0,0});
+    assert(!no_count.at("filter_available").boolean()&&
+           no_count.at("count").unsigned_integer()==0);
+    rejects([&]{(void)not_supported.decode(Bytes{0x59,2,1,0x12,0x34,0x56,0x81});});
     DtcRead d;d.sub=2;d.mask=9;
     assert(d.request()==Bytes({0x19,2,9}));
     const auto report=d.decode(Bytes{0x59,2,0xff,0x12,0x34,0x56,9});
