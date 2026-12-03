@@ -116,6 +116,9 @@ struct Readiness {
     std::vector<ReadinessMonitor> monitors;
 };
 std::optional<Readiness> readiness(Bytes data);
+// Archive-only compatibility: retain reserved bits in raw historical evidence;
+// reserved positions are never exposed as monitors. Do not use for live scans.
+std::optional<Readiness> historical_readiness(Bytes data);
 std::optional<DriveCycle> drive_cycle(Bytes data, std::optional<Bytes> baseline);
 
 /* Native equivalent of Python legacy_project: the input carries the source
