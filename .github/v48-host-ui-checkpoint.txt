@@ -47,3 +47,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Native J1979 Mode01/Mode02 secondary O2 trim end-to-end CAN classifier regression for PID55–58: exact 1/2-byte widths, broken width, explicit frame echo; paired with measurement C++ API tests and host bridge self-tests. Source 0ce2657a94e9af2d3af303ee425a6c5747512c8f.
 
 2026-12-03 — Grouped final native J1979 trim fixture pass at 0966089c818dc924a1f86c6013e10fdddc3477e3: selected legacy Mode 01/02 PID55-58 shape, CAN physical classifier, C++ measurement direct projection, Linux native context and Windows bridge; no ECU hardware claims and preserve USB live.
+
+2026-12-03 — Complete the Python-only secure_transport TLS 1.3 reference retirement: native OpenSSL C++20 client/server mutual-auth, exact certificate SHA256 pin authorization, strict ALPN, TLS1.3-only, timeout and closed socket on failure, plus native Windows TLS discovery self-tests. Run native dedicated synthetic certificate regression. Retain USB transport unchanged, source c69d9011aaff354c543893e4cb9c47182123c5bb.

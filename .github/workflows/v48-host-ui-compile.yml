@@ -31,6 +31,11 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-connector-discovery CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-connector-discovery
+      - name: Validate native TLS 1.3 mutual authentication replacing Python secure_transport
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-connector-tls-reference CXXFLAGS="-O0 -g0"
+          sh connectors/host/linux-native/tests/test_connector_tls_reference.sh connectors/host/linux-native/test-connector-tls-reference
       - name: Validate migrated legacy SAE J1979 Mode 05/06 monitor semantics and export
         run: |
           set -euo pipefail
