@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <clocale>
+#include <limits>
 #include <cstdio>
 #include <source_location>
 #include <string>
@@ -381,6 +383,30 @@ void selected_readiness_admission() {
     assert(!historical_readiness(unhex("000000")));
     assert(!historical_readiness(unhex("0000000000")));
 }
+void numeric_report_encoding() {
+    const char* current=std::setlocale(LC_NUMERIC,nullptr);
+    const std::string previous=current?current:"C";
+    for(const char* locale:{"C","fr_FR.UTF-8","de_DE.UTF-8"}) {
+        if(!std::setlocale(LC_NUMERIC,locale))continue;
+        std::FILE* f=std::tmpfile();
+        assert(f);
+        assert(write_json_number(f,1.25));
+        assert(std::fputc(',',f)!=EOF);
+        assert(write_json_number(f,-0.125));
+        assert(std::fputc(',',f)!=EOF);
+        assert(write_json_number(f,0));
+        assert(!write_json_number(f,std::numeric_limits<double>::infinity()));
+        assert(!write_json_number(f,-std::numeric_limits<double>::infinity()));
+        assert(!write_json_number(f,std::numeric_limits<double>::quiet_NaN()));
+        std::rewind(f);
+        char buffer[128]{};
+        assert(std::fread(buffer,1,sizeof(buffer)-1,f)==13);
+        assert(std::string(buffer)=="1.25,-0.125,0");
+        assert(std::fclose(f)==0);
+    }
+    assert(std::setlocale(LC_NUMERIC,previous.c_str()));
+    assert(!write_json_number(nullptr,1.25));
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -412,6 +438,7 @@ int main() {
     operating_context_boundaries();
     legacy_selected_projection();
     legacy_scaling_projection();
+    numeric_report_encoding();
     report();
     std::puts("J1979 C++20 scoped configuration, fuel trims and monitor context: synthetic tests");
 }
