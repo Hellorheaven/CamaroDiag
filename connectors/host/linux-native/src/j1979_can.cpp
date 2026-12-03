@@ -5,6 +5,7 @@
 #include "j1979_vehicle_info.h"
 #include "j1979_measurement.h"
 #include "j1979_context.hpp"
+#include "j1979_status.hpp"
 #include "j1979_projection.hpp"
 #include <ctype.h>
 #include <errno.h>
@@ -678,6 +679,19 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     }
     if (!cd::j1979::write_context_json(f,observations,identity) ||
         !cd::j1979::write_projections(f,observations,identity)) return false;
+    // SAE J1979 Mode01/PID01 readiness uses the same tested parser as ELM
+    // legacy and historical replay. A CAN payload cannot establish an ECU's
+    // readiness unless the pinned physical identity survived final recheck.
+    if(fputs(",\"readiness\":",f)==EOF)return false;
+    std::string readiness="null";
+    if(identity){
+        const auto it=std::find_if(observations.begin(),observations.end(),
+            [](const cd::j1979::Observation& row){
+                return row.request.size()==2&&row.request[0]==1&&row.request[1]==1&&row.accepted;
+            });
+        if(it!=observations.end())readiness=cd::j1979::readiness_json(*it);
+    }
+    if(fwrite(readiness.data(),1,readiness.size(),f)!=readiness.size())return false;
     return fputs("}\n",f)!=EOF;
 }
 
