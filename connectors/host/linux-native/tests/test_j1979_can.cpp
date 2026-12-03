@@ -150,6 +150,25 @@ int main(void) {
     assert(j1979_can_classify_read(q21,2,r21,sizeof(r21),&check));
     assert(!j1979_can_classify_read(q21,2,r21,3,&check));
     assert(!strcmp(check.detail,"INVALID_PID_WIDTH"));
+    // Classification is the path used by live CAN scans and journals, not
+    // just the standalone C++ measurement decoder. The four secondary O2
+    // trims must retain exact widths and the selected freeze-frame echo.
+    for (unsigned i=0;i<4;++i) {
+        const uint8_t pid=static_cast<uint8_t>(0x55+i);
+        const uint8_t q[2]={1,pid}, single[3]={0x41,pid,128};
+        const uint8_t dual[4]={0x41,pid,128,144};
+        assert(j1979_can_classify_read(q,2,single,sizeof(single),&check));
+        assert(!strcmp(check.status,"RAW"));
+        assert(j1979_can_classify_read(q,2,dual,sizeof(dual),&check));
+        assert(!strcmp(check.status,"RAW"));
+        const uint8_t bad[5]={0x41,pid,128,144,128};
+        assert(!j1979_can_classify_read(q,2,bad,sizeof(bad),&check));
+        assert(!strcmp(check.detail,"INVALID_PID_WIDTH"));
+        const uint8_t fq[3]={2,pid,0}, fr[5]={0x42,pid,0,128,144};
+        assert(j1979_can_classify_read(fq,3,fr,sizeof(fr),&check));
+        const uint8_t wrong_frame[5]={0x42,pid,1,128,144};
+        assert(!j1979_can_classify_read(fq,3,wrong_frame,sizeof(wrong_frame),&check));
+    }
     const uint8_t qfreeze[]{2,0x21,0},rfreeze[]{0x42,0x21,0,0x01,0x02};
     assert(j1979_can_classify_read(qfreeze,3,rfreeze,sizeof(rfreeze),&check));
     assert(!j1979_can_classify_read(qfreeze,3,rfreeze,4,&check));
