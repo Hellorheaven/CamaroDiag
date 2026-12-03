@@ -58,6 +58,35 @@ int main(){
         assert(sources[0].status=="PASSED"&&sources[0].supported==std::vector<unsigned>{1}&&sources[0].next==true);
         assert(sources[1].supported==std::vector<unsigned>{31}&&sources[1].next==false);
         assert(sources[2].status=="NOT_TESTED"&&sources[2].detail=="NRC_11");
+        // Exact native port of Python test_j1979_legacy_source.py discovery:
+        // one unambiguous ECU, another ECU with contradictory PID00 rows,
+        // and a third ECU reporting a negative response; no auto-select.
+        const auto source_ok=wire(protocol,0x10,{0x41,0,0x80,0,0,0});
+        const auto source_bad1=wire(protocol,0x11,{0x41,0,0x40,0,0,0});
+        const auto source_bad2=wire(protocol,0x11,{0x41,0,0x20,0,0,0});
+        const auto source_negative=wire(protocol,0x12,{0x7f,1,0x11});
+        const auto conflict=source_ok+source_bad1+source_bad2+source_negative;
+        const auto decoded=classify(frames(protocol,"0100",conflict));
+        assert(decoded.size()==3&&decoded[0].source==0x10&&
+               decoded[0].status=="PASSED"&&decoded[0].supported==std::vector<unsigned>{1});
+        assert(decoded[1].source==0x11&&decoded[1].status=="FAILED"&&
+               decoded[1].supported.empty()&&decoded[1].observations.size()==2);
+        assert(decoded[2].source==0x12&&decoded[2].status=="NOT_TESTED"&&
+               decoded[2].detail=="NRC_11");
+        const auto mixed=replay_discovery(protocol,conflict,std::to_string(n));
+        assert(mixed.complete&&mixed.responders.size()==3&&mixed.error.empty());
+        const auto proof=discovery_report(mixed);
+        assert(proof.find("\"automatic_selection\":false")!=std::string::npos);
+        assert(proof.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+        const auto different=replay_discovery(protocol,conflict,
+            std::to_string(n==5?1:n+1));
+        assert(!different.complete&&different.error=="FIXED_PROTOCOL_NOT_VERIFIED");
+        const auto broken=source_ok.substr(0,source_ok.size()-3)+"00\r";
+        if(broken!=source_ok){
+            const auto malformed=replay_discovery(protocol,broken,std::to_string(n));
+            assert(!malformed.complete&&malformed.responders.empty()&&
+                   malformed.error=="MALFORMED_PID00_EVIDENCE");
+        }
         const auto duplicate=classify(frames(protocol,"0100",first+first));
         assert(duplicate.size()==1&&duplicate[0].status=="FAILED");
         const auto corrupt=first.substr(0,first.size()-3)+"00\r";
