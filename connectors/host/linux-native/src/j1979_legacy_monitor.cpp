@@ -82,15 +82,14 @@ void write_monitor_fields(std::ostream& out,const MonitorValue& m){
         if(m.maximum)out<<*m.maximum*s.factor;else out<<"null";
         out<<",\"numeric_relation\":\""<<s.relation<<"\"}";
     }else out<<"null";
-    out<<",\"monitor_verdict\":null";
 }
 }
 void write_monitor(std::ostream& out,const MonitorValue& m){
     write_monitor_fields(out,m);
-    out<<",\"scale_verified\":"<<(m.scaled?"true":"false")<<",\"diagnostic_verdict\":null}";
+    out<<",\"scale_verified\":"<<(m.scaled?"true":"false")<<",\"monitor_verdict\":null,\"diagnostic_verdict\":null}";
 }
 void write_monitor_projection(std::ostream& out,const MonitorValue& m,Bytes request,std::size_t index){
     write_monitor_fields(out,m);
-    out<<",\"request_hex\":\""<<hex(request)<<"\",\"record_index\":"<<index<<'}';
+    out<<",\"monitor_verdict\":null,\"request_hex\":\""<<hex(request)<<"\",\"record_index\":"<<index<<'}';
 }
 }
