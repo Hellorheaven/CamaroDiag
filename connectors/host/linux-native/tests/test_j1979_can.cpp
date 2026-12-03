@@ -17,9 +17,13 @@ typedef struct {
     bool boundary_reply, late_timeout, exact_timeout, truncate_info, fuel_status, truncate_status;
     bool coolant_pair, bad_coolant_mask;
     bool odometer_pages, advertise_odometer, truncate_odometer;
+    bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
-static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
+static bool current_fake(void *ctx) {
+    const auto* s=static_cast<stub *>(ctx);
+    return s->current&&!(s->cancel_after_vin&&s->count>=1);
+}
 static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
                         uint8_t *reply, size_t *length, unsigned timeout) {
     auto *s = static_cast<stub *>(ctx);
@@ -48,9 +52,15 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
             s->force_bad_vin?"1FA6P8TH0L5100000":
             s->force_final_vin_mismatch && s->count > 1 ?
             "2G1FA1RXXR0123456" : vin,17);
-        bytes=v;size=20;
+        bytes=v;size=s->truncate_vin?3u:20u;
     } else if (n == 1 && (req[0] == 3 || req[0] == 7 || req[0] == 10)) {
-        if (s->force_nrc && req[0] == 7) {
+        if (s->pending_nrc && req[0] == 7) {
+            static const uint8_t pending[3]={0x7f,7,0x78};
+            bytes=pending;size=sizeof(pending);
+        } else if (s->truncate_dtc && req[0] == 3) {
+            static const uint8_t missing[4]={0x43,1,0,0};
+            bytes=missing;size=sizeof(missing);
+        } else if (s->force_nrc && req[0] == 7) {
             static const uint8_t negative[3] = {0x7f,7,0x11};
             bytes=negative;size=sizeof(negative);
         } else if (s->force_dtc && req[0] == 3) {
@@ -124,7 +134,9 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
     } else if (n==2 && req[0]==1 && req[1]==0x0c &&
                s->force_measurement) {
         static const uint8_t rpm[4]={0x41,0x0c,0x1a,0xf8};
-        bytes=rpm;size=sizeof(rpm);
+        static const uint8_t different_pid[3]={0x41,0x0d,0x00};
+        bytes=s->wrong_rpm_pid?different_pid:rpm;
+        size=s->wrong_rpm_pid?sizeof(different_pid):sizeof(rpm);
     } else if (n == 2 && req[0] == 1 && req[1] == 1) {
         static const uint8_t status[6]={0x41,1,0,0,0,0};
         bytes=status;size=6;
