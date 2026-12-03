@@ -31,6 +31,7 @@ unsigned j1979_measurement_width(uint8_t pid){
         case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d:
         case 0x4e: case 0x53: case 0x54: case 0x59: case 0x5a:
         case 0x5b: case 0x5d: case 0x61: case 0x62: case 0x63:
+        case 0x55: case 0x56: case 0x57: case 0x58:
         case 0xa6:
             return known_width(pid);
         default:return 0;
@@ -52,7 +53,8 @@ bool j1979_measurement_decode(const uint8_t *req,size_t qlen,
         return false;
     unsigned width=j1979_measurement_width(req[1]);
     if(!width)return false;
-    bool trim=req[1]>=6 && req[1]<=9;
+    const bool trim=(req[1]>=6 && req[1]<=9) ||
+                    (req[1]>=0x55 && req[1]<=0x58);
     if (n!=offset+width && !(trim && n==offset+2)) return false;
     const std::span<const uint8_t> bytes=response.subspan(offset);
     const double a=bytes[0];
@@ -77,6 +79,10 @@ bool j1979_measurement_decode(const uint8_t *req,size_t qlen,
         case 0x07:out->name="long-term-fuel-trim-bank-1";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
         case 0x08:out->name="short-term-fuel-trim-bank-2";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
         case 0x09:out->name="long-term-fuel-trim-bank-2";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
+        case 0x55:out->name="short-term-secondary-o2-fuel-trim-bank-1";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
+        case 0x56:out->name="long-term-secondary-o2-fuel-trim-bank-1";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
+        case 0x57:out->name="short-term-secondary-o2-fuel-trim-bank-2";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
+        case 0x58:out->name="long-term-secondary-o2-fuel-trim-bank-2";out->unit="%";out->number=a * 100.0 / 128 - 100;break;
         case 0x0c:out->name="engine-rpm";out->unit="rpm";out->number=(a * 256.0 + b) / 4;break;
         case 0x0d:out->name="vehicle-speed";out->unit="km/h";out->number=a;break;
         case 0x0e:out->name="timing-advance";out->unit="degBTDC";out->number=a / 2.0 - 64;break;
