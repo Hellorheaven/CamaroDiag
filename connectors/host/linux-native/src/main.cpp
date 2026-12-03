@@ -1772,7 +1772,7 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     } signals;
     cd::legacy::Discovery d{};d.protocol=o.protocol;
     cd::legacy::Scan s{};s.protocol=o.protocol;s.source=o.source;
-    if(anonymous)s.budget_ms=o.budget;
+    if(scan)s.budget_ms=o.budget;
     if(o.vin)s.expected_vin=o.vin;
     try{
         if(!signals.terminate)throw cd::legacy::TransportError("Signal handlers unavailable");
