@@ -126,6 +126,10 @@ void selected_protocol_parity(){
         assert(report.at("selected_response_source").string()=="10");
         assert(report.at("responder_attribution").string()=="SELECTED_RESPONSE_HEADER");
         assert(report.at("scope").string()=="FUNCTIONAL_SELECTED_RESPONSE");
+        assert(report.at("expected_protocol").unsigned_integer()==n&&
+               report.at("observed_protocol").unsigned_integer()==n);
+        assert(report.at("stop_reason").null()&&!report.at("cancelled").boolean()&&
+               report.at("duration_ms").unsigned_integer()>0);
         assert(report.at("declared_vin").string()==vin&&report.at("observed_vin").string()==vin);
         assert(report.at("vin_match").string()=="MATCH");
         assert(report.at("readiness").at("mil_on").boolean()==false);
@@ -366,6 +370,8 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     assert(json.at("scope").string()=="FUNCTIONAL_ANONYMOUS");
     assert(json.at("responder_attribution").string()=="ANONYMOUS"&&
            json.at("vin_match").string()=="NOT_REQUESTED"&&json.at("observed_vin").null());
+    assert(json.at("expected_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
+           json.at("stop_reason").null()&&!json.at("cancelled").boolean());
     assert(json.at("advertised_control_tests").array().empty());
     assert(json.at("readiness").null());
     const auto& dtc_modes=json.at("dtc_modes").array();
@@ -601,6 +607,8 @@ int main(int argc,char** argv){
     assert(!invalid.completed&&!invalid.identity_rechecked&&changed.script.empty());
     const auto failed_identity=cd::json::parse_report(scan_report(invalid));
     assert(failed_identity.at("vin_match").string()=="MISMATCH");
+    assert(failed_identity.at("stop_reason").string()=="FINAL_VIN_UNVERIFIED_OR_CHANGED");
+    assert(!failed_identity.at("cancelled").boolean());
     assert(failed_identity.at("readiness").null());
     assert(failed_identity.at("monitor_records").array().empty()&&
            failed_identity.at("freeze_triggers").null());
