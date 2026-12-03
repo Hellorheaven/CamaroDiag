@@ -699,14 +699,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     // legacy and historical replay. A CAN payload cannot establish an ECU's
     // readiness unless the pinned physical identity survived final recheck.
     if(fputs(",\"readiness\":",f)==EOF)return false;
-    std::string readiness="null";
-    if(identity){
-        const auto it=std::find_if(observations.begin(),observations.end(),
-            [](const cd::j1979::Observation& row){
-                return row.request.size()==2&&row.request[0]==1&&row.request[1]==1&&row.accepted;
-            });
-        if(it!=observations.end())readiness=cd::j1979::readiness_json(*it);
-    }
+    const auto readiness=cd::j1979::selected_readiness_json(observations,identity);
     if(fwrite(readiness.data(),1,readiness.size(),f)!=readiness.size())return false;
     return fputs("}\n",f)!=EOF;
 }
