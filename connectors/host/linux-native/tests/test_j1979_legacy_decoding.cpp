@@ -103,6 +103,16 @@ void shape(){
         assert(pid_shape(Data{2,pid,0},Data{0x42,pid,0,128,144})==S::raw);
         assert(pid_shape(Data{2,pid,0},Data{0x42,pid,1,128,144})==S::invalid);
     }
+    // Both classic CAN and ELM legacy PID admissions must reject an
+    // inconsistent configuration rather than publishing unverified scaling.
+    assert(pid_shape(Data{1,0x4f},Data{0x41,0x4f,0x24,1,2,3})==S::positive);
+    assert(pid_shape(Data{1,0x50},Data{0x41,0x50,0x24,0,0,0})==S::positive);
+    for(unsigned bad=1;bad<=3;++bad){
+        Data malformed{0x41,0x50,0x24,0,0,0};
+        malformed[2+bad]=1;
+        assert(pid_shape(Data{1,0x50},malformed)==S::invalid);
+    }
+    assert(pid_shape(Data{1,0x50},Data{0x41,0x50,0x24,0,0})==S::invalid);
     assert(pid_shape(Data{1,0xef},Data{0x41,0xef,1})==S::raw);
     assert(pid_shape(Data{2,0xef,7},Data{0x42,0xef,7,1})==S::raw);
     assert(pid_shape(Data{4},Data{0x44})==S::invalid);
