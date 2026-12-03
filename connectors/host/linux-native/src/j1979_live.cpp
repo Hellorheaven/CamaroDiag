@@ -418,7 +418,7 @@ bool j1979_live_write_json_transport(FILE *f,const j1979_live_plan *p,
                           m.upper_trim_unverified?"true":"false")<0)
                 return false;
             if (m.interpreted) {
-                if (fprintf(f,"%.12g",m.number)<0) return false;
+                if (!cd::j1979::write_json_number(f,m.number)) return false;
             } else if (fputs("null",f)==EOF) return false;
             if (fputc('}',f)==EOF) return false;
         } else if (fputs("null",f)==EOF) return false;
