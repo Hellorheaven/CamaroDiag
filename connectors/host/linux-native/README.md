@@ -1074,7 +1074,7 @@ communication avec un calculateur ni autorisation de programmation.
 ```sh
 camarodiag-native backup --target local-eeprom --capacity 8 --input image.bin --second-read second.bin --output-prefix saved
 camarodiag-native verify --prefix saved
-camarodiag-native verify-doip --archive scoped.zip --profile ecu-profile.json
+camarodiag-native verify-doip --archive scoped.zip --profile ecu-profile.json --output doip-proof.json
 camarodiag-native plan --target local-eeprom --technology spi_eeprom --page-size 4 --input image.bin --patch 1:AABB --protected 4:8 --proposed-output preview.bin
 camarodiag-native inspect-checkpoint --input original.cdj --output checkpoint.json
 camarodiag-native inspect-checkpoint-history --input before.cdj --input after.cdj --output history.json
@@ -1083,7 +1083,7 @@ camarodiag-native verify-checkpoint-report --input original.cdj --report checkpo
 
 Chaque commande accepte --help. Les options inconnues ou simples répétées
 sont refusées. Les rapports JSON sont écrits sur stdout et, pour les
-checkpoints, dans une nouvelle destination. Code 2 : erreur d'admission,
+checkpoints ou une vérification DoIP avec `--output`, dans une nouvelle destination. Code 2 : erreur d'admission,
 d'intégrité ou d'E/S ; code 8 : checkpoint ou historique non SAFE_BUT_BLOCKED ;
 code 0 : traitement local réussi, pas une autorisation de reprise.
 Les images chargées par backup et plan sont limitées à 64 Mio, les

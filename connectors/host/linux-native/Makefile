@@ -87,7 +87,7 @@ test: test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-
 	./test-j1979-native-c
 	./test-cf1
 	./test-doip-wire
-	./test-doip-archive
+	./test-doip-archive ./$(TARGET)
 	sh tests/test_connector_tls_reference.sh ./test-connector-tls-reference
 	./test-programming-journal
 	./test-offline-backup

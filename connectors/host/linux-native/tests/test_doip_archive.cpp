@@ -5,8 +5,12 @@
 #include <array>
 #include <cassert>
 #include <cstdlib>
+#include <fcntl.h>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
+#include <sys/wait.h>
+#include <unistd.h>
 using namespace cd::doip_archive;
 namespace {
 using Bytes=std::vector<std::uint8_t>;
@@ -176,5 +180,53 @@ void chunked_and_reverse(){
     files.front().data.back()='Y';raw(a,make_zip(files,true).wire);
     rejects([&]{(void)verify_archive(a,p);});
 }
+std::string load(const std::filesystem::path& file){
+    std::ifstream in(file,std::ios::binary);assert(in);
+    return {std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>()};
 }
-int main(){scopes();archives();publication();chunked_and_reverse();}
+void cli_publication(const char* binary){
+    namespace fs=std::filesystem;
+    Temp t;
+    const auto profile_path=t.root/"profile.json",archive=t.root/"input.zip",output=t.root/"proof.json";
+    const auto bad=t.root/"bad.zip",rejected=t.root/"must-not-exist.json",console=t.root/"stdout";
+    const auto image=bytes("ABCD");save_json(profile_path,profile());
+    const auto m=manifest(load_scope(profile_path),image);
+    raw(archive,make_zip(entries(m,image,image),true,true).wire);
+    raw(bad,make_zip(entries(m,image,bytes("ABCE")),true,true).wire);
+    const auto initial_archive=load(archive),initial_profile=load(profile_path);
+    const auto invoke=[&](const fs::path& input,const fs::path* dest){
+        const auto child=fork();assert(child>=0);
+        if(child==0){
+            const auto fd=open(console.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
+            const auto sink=open("/dev/null",O_WRONLY);
+            if(fd<0||sink<0||dup2(fd,STDOUT_FILENO)<0||dup2(sink,STDERR_FILENO)<0)_exit(126);
+            close(fd);close(sink);
+            if(dest)execl(binary,binary,"verify-doip","--archive",input.c_str(),"--profile",profile_path.c_str(),
+                "--output",dest->c_str(),static_cast<char*>(nullptr));
+            else execl(binary,binary,"verify-doip","--archive",input.c_str(),"--profile",profile_path.c_str(),
+                static_cast<char*>(nullptr));
+            _exit(127);
+        }
+        int status=0;assert(waitpid(child,&status,0)==child&&WIFEXITED(status));
+        return WEXITSTATUS(status);
+    };
+    assert(invoke(archive,nullptr)==0);
+    const auto historical=load(console);
+    assert(invoke(archive,&output)==0&&load(output)==historical&&load(console)==historical);
+    const auto proof=cd::json::parse(historical);
+    assert(proof.at("archive_integrity_verified").boolean()&&!proof.at("physical_read_verified").boolean());
+    assert(!proof.at("write_authorized").boolean());
+    assert(invoke(archive,&output)==2&&load(output)==historical);
+    assert(invoke(archive,&archive)==2&&invoke(archive,&profile_path)==2);
+    const auto link=t.root/"output-link.json";fs::create_symlink(output,link);
+    assert(invoke(archive,&link)==2&&fs::is_symlink(link)&&load(output)==historical);
+    assert(invoke(bad,&rejected)==2&&!fs::exists(rejected)&&load(console).empty());
+    assert(invoke(t.root/"missing.zip",&rejected)==2&&!fs::exists(rejected));
+    assert(load(archive)==initial_archive&&load(profile_path)==initial_profile);
+}
+}
+int main(int argc,char** argv){
+    assert(argc<=2);
+    scopes();archives();publication();chunked_and_reverse();
+    if(argc==2)cli_publication(argv[1]);
+}

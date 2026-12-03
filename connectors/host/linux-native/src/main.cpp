@@ -4662,7 +4662,7 @@ void offline_usage(FILE* stream){
         "  camarodiag-native backup --target CHIP --capacity N [--offset N] --input FILE [--second-read FILE] --output-prefix PREFIX\n"
         "  camarodiag-native verify --prefix PREFIX\n"
         "  camarodiag-native plan --target CHIP --technology i2c_eeprom|spi_eeprom|microwire_eeprom|spi_nor --page-size N [--erase-size N] --input FILE --patch OFFSET:HEX [--patch OFFSET:HEX] [--protected START:END] [--proposed-output FILE]\n"
-        "  camarodiag-native verify-doip --archive ZIP --profile JSON\n"
+        "  camarodiag-native verify-doip --archive ZIP --profile JSON [--output NEW.json]\n"
         "  camarodiag-native inspect-programming-journal --input CLOSED.sqlite (read-only JSON on stdout)\n"
         "  camarodiag-native inspect-checkpoint --input CDJ [--transaction HEX] [--manifest SHA256] --output JSON\n"
         "  camarodiag-native inspect-checkpoint-history --input CDJ [--input CDJ] [--transaction HEX] [--manifest SHA256] --output JSON\n"
@@ -4690,8 +4690,20 @@ int offline_cli(int argc,char** argv){
             result=offline_recovery_command(argc,argv);
             if(!result.at("verified").boolean())status=2;
         }else if(command=="verify-doip"){
-            const auto opts=offline_options(argc,argv,{"--archive","--profile"});
-            result=cd::doip_archive::verify_archive(offline_required(opts,"--archive"),offline_required(opts,"--profile"));
+            const auto opts=offline_options(argc,argv,{"--archive","--profile","--output"});
+            const auto archive=offline_required(opts,"--archive"),profile=offline_required(opts,"--profile");
+            const auto output=offline_optional(opts,"--output");
+            const auto validate_output=[&](){
+                if(!output)return;
+                const auto normalize=[](const auto& path){
+                    return std::filesystem::weakly_canonical(std::filesystem::absolute(path));
+                };
+                const auto dest=normalize(*output);
+                offline_require(dest!=normalize(archive)&&dest!=normalize(profile),"Output aliases DoIP evidence");
+            };
+            validate_output();
+            result=cd::doip_archive::verify_archive(archive,profile);
+            if(output){validate_output();offline_publish_json(*output,result);}
         }else{
             const bool history=command=="inspect-checkpoint-history",verify=command=="verify-checkpoint-report";
             const auto opts=history?offline_options(argc,argv,{"--transaction","--manifest","--output"},{"--input"}):

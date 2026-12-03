@@ -1,5 +1,9 @@
 # Remplacement des composants Python — CamaroDiag
 
+## DoIP : preuve d'archive hors ligne et retrait de la suite Python (03/12/2026)
+
+`verify-doip` peut désormais enregistrer la preuve JSON avec `--output`, sans changer la sortie standard historique. Le chemin doit désigner un nouveau fichier distinct de l'archive et du profil. En cas d'archive incohérente, aucune preuve n'est publiée. Les tests natifs couvrent le chemin CLI, les formats ZIP stockés ou compressés, les descripteurs, la lecture par blocs et les corruptions historiquement testées en Python. `test_doip_archive.py` est remplacé ; le module Python reste utilisé par l'ancien parcours de capture et de sauvegarde. Le traitement est hors ligne, sans attestation physique ni autorisation d'écriture.
+
 ## J1979 : projections multi-capteurs et moniteurs legacy anonymes (03/12/2026)
 
 Le pont Linux expose les champs encodés des moniteurs Mode 05/06 dans le rapport anonyme, par réponse, sans échelle physique ni verdict attribué à un calculateur. Les trois enregistrements simulés correspondent à la projection brute Python. Les régressions du catalogue multi-capteurs passent en C++ : 368 jeux d'octets sur 67 PID comparés avec le décodeur historique, notamment masques interdits, valeurs signées et compteurs 32 bits. Le scan natif vérifie aussi la découverte et le rejet d'un PID 67 mal formé. Le fichier de tests Python multi-capteurs est retiré ; le module Python reste importé par les deux anciens CLI. La suite de projection rejoint la validation groupée Linux. USB Live n'est pas modifié.
