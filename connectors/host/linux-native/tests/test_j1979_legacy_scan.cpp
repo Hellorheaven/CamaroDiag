@@ -250,6 +250,16 @@ void selected_protocol_parity(){
     const auto rejected=scan_selected(restricted,0x10,vin,180000,[&]{return clock++;},[]{return true;});
     assert(!rejected.completed&&!rejected.identity_rechecked&&missing.script.empty());
     assert(rejected.error=="VIN_UNVERIFIED_OR_MISMATCH"&&rejected.steps.back().status=="FAILED");
+    // Keep the exact internal replay error, but the exported historical
+    // stop_reason must distinguish no selected VIN from a different VIN.
+    const auto unverifiable=cd::json::parse_report(scan_report(rejected));
+    assert(unverifiable.at("stop_reason").string()=="VIN_UNVERIFIED");
+    assert(unverifiable.at("error").string()=="VIN_UNVERIFIED_OR_MISMATCH");
+    assert(unverifiable.at("vin_match").string()=="UNVERIFIED"&&
+           unverifiable.at("observed_vin").null()&&
+           unverifiable.at("measurements").array().empty());
+    assert(unverifiable.at("dtc_modes").array()[0].at("codes").null());
+    assert(std::find(missing.sent.begin(),missing.sent.end(),"03")==missing.sent.end());
 }
 void legacy_boundary_parity(){
     // Port of Python test_j1979_legacy_boundaries: a cancellation stops
@@ -602,6 +612,14 @@ int main(int argc,char** argv){
     const auto refused=run(wrong);
     assert(!refused.completed&&!refused.identity_rechecked&&wrong.script.empty());
     assert(refused.error=="VIN_UNVERIFIED_OR_MISMATCH");
+    const auto mismatched=cd::json::parse_report(scan_report(refused));
+    assert(mismatched.at("stop_reason").string()=="VIN_MISMATCH"&&
+           mismatched.at("error").string()=="VIN_UNVERIFIED_OR_MISMATCH");
+    assert(mismatched.at("vin_match").string()=="MISMATCH"&&
+           mismatched.at("observed_vin").string()=="1G1YY22G965109877");
+    assert(mismatched.at("measurements").array().empty()&&
+           mismatched.at("dtc_modes").array()[0].at("codes").null());
+    assert(std::find(wrong.sent.begin(),wrong.sent.end(),"03")==wrong.sent.end());
     Fake changed;beginning(changed);end(changed,"1G1YY22G965109877");
     const auto invalid=run(changed);
     assert(!invalid.completed&&!invalid.identity_rechecked&&changed.script.empty());
