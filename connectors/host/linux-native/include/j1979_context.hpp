@@ -144,6 +144,7 @@ LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> 
 
 /* Write a JSON object (without leading separator). It supplements raw data,
  * never replaces it and never asserts physical ECU provenance. */
+bool write_json_number(std::FILE* stream, double value);
 bool write_context_json(std::FILE* stream, std::span<const Observation> observations, bool identity_rechecked);
 // In-memory adapter of the same serializer for Linux CLI, GUI, and exports.
 std::string context_json(std::span<const Observation> observations, bool identity_rechecked);
