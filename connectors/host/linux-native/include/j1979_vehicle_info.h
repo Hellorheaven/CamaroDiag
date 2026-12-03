@@ -31,5 +31,17 @@ bool j1979_vehicle_info_decode(uint8_t info_type,const uint8_t *response,
                                size_t response_size,j1979_vehicle_info *out);
 #ifdef __cplusplus
 }
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+namespace cd::j1979 {
+// Preserve the historical Python record-count contract only during replay.
+// Live acquisition retains its existing conservative limits.
+enum class IdentificationScope { live, historical };
+std::optional<std::vector<std::string>> basic_vehicle_info(
+    std::uint8_t kind,std::span<const std::uint8_t> response,
+    IdentificationScope scope=IdentificationScope::live);
+}
 #endif
 #endif
