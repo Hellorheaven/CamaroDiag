@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Portage des régressions d’échelle J1979 — 03/12/2026
+
+- Les neuf scénarios de `test_j1979_scaling_context.py` passent sur la référence historique et sont couverts par le test C++20 `test-j1979-context` : plages ECU, courant signé, inventaire incomplet, configurations absentes ou invalides, doublons, corrélation Mode 02, séparation des sources et conservation des octets bruts. Le fichier de tests Python correspondant est retiré, pas le module Python ni ses appelants.
+- Le même contexte natif est exporté dans les rapports historiques Linux LLR/1 et LJ/1 après rejeu, sans interpréter un autre ECU ni attribuer des valeurs non vérifiées. Les fonctions USB Live ne sont pas modifiées.
+- Inventaire après ce lot : **66 fichiers Python** (36 modules, 30 tests), dont **17 modules et 14 tests J1979**. Les cinq points d’entrée Python restent en place. La clôture n’est pas acquise.
+
 ## Audit reproductible de migration — 02/12/2026 (PR #117)
 
 Inventaire Git suivi sur `6221e6fcea518b31a590b842af46887c33295670` : **67 fichiers Python** dans le dépôt, dont **36 modules applicatifs** (17 J1979, 19 autres) et **31 tests** (15 J1979, 16 autres). Le fichier `connectors/host/python/pyproject.toml` déclare encore **5 points d'entrée console Python**, y compris J1979 et J1979 legacy. Ces fichiers ne sont pas présumés remplacés simplement parce que des moteurs C++20, Kotlin ou C# similaires existent.

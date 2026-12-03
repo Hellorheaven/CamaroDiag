@@ -19,3 +19,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-02 — Linux C++20 native J1979 live diagnostic detail bounded-copy -Werror fix at source d08afb2a8228e55cbe5c4d9a93c21a787ce97960; rerun scoped Linux legacy context/USB live regression plus Windows Debug bridge self-tests. Native-only source closure still blocked.
 
 2026-12-02 — remove duplicated native MutationPlan::valid definition from legacy identity module (ODR linker fix) at fcb4105992b15c924e7c3fa759cb9c8b66192565. Rerun Linux J1979 legacy-live strict link and tests; Windows Debug self-test unchanged. No Python source removal or final gate.
+
+2026-12-03 — Validate signed J1979 wideband current, legacy historical operating context, and native scaling parity regressions in targeted host CI. No final gate or release.
