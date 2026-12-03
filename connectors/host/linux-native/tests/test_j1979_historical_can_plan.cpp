@@ -34,6 +34,57 @@ int main(){
     assert(r.inventories[3].ids==std::vector<unsigned>{1});
     assert(r.basic_summary_checked&&r.measurements.size()==1&&r.measurements[0].number==60);
     assert(r.dtcs[0].codes&&r.dtcs[0].codes->empty());
+    // Former Python application_evidence is now reconstructed from the
+    // inspected wire bytes, including absent and empty values.
+    const auto projected=cd::json::parse_report(plan_report(r));
+    const auto& projection=projected.at("steps").array();
+    assert(projection.size()==steps.size());
+    const auto& initial=projection[0].at("application_evidence");
+    assert(initial.at("shape").string()=="PASSED");
+    assert(initial.at("observed_vin").string()==vin);
+    assert(initial.at("vehicle_info").at("values").array().front().string()==vin);
+    assert(initial.at("measurement").null());
+    for(unsigned i=1;i<=3;++i)
+        assert(projection[i].at("application_evidence").at("dtc_codes").array().empty());
+    const auto& page=projection[4].at("application_evidence").at("supported_page");
+    assert(page.at("mode").unsigned_integer()==1&&page.at("base").unsigned_integer()==0);
+    assert(page.at("supported_ids").array().front().unsigned_integer()==5);
+    assert(!page.at("has_next_page").boolean());
+    const auto& measurement=projection[5].at("application_evidence").at("measurement");
+    assert(measurement.at("name").string()=="coolant-temperature");
+    assert(measurement.at("number").finite_number()==60);
+    const auto& freeze=projection[6].at("application_evidence").at("freeze_trigger");
+    assert(!freeze.at("present").boolean()&&freeze.at("dtc").null());
+    auto roundtrip=steps;
+    for(std::size_t i=0;i<roundtrip.size();++i){
+        roundtrip[i].pop_back();
+        roundtrip[i]+=",\"application_evidence\":"+historical_application_json(r.steps[i])+"}";
+    }
+    assert(inspect_plan(cd::json::parse_report(wrap(roundtrip)),PlanOrder::historical,std::string(vin))
+        .application_evidence_checked==steps.size());
+    const auto evidence=[](Step s){return cd::json::parse_report(historical_application_json(s));};
+    const auto nrc=evidence({{3},Bytes{0x7f,3,0x11},"NOT_TESTED","NRC_11",1});
+    assert(nrc.at("shape").string()=="NEGATIVE"&&nrc.at("negative_response_code").unsigned_integer()==17);
+    assert(evidence({{3},Bytes{0x7f,3,0x78},"NOT_TESTED","NRC_78",1}).null());
+    assert(evidence({{1,5},Bytes{0x41,5,100},"NOT_TESTED","LATE_RESPONSE",1}).null());
+    assert(evidence({{1,5},std::nullopt,"TIMEOUT","",1}).null());
+    assert(evidence({{1,3},Bytes{0x41,3,2,4},"RAW","",1}).at("shape").string()=="RAW");
+    const auto readiness=evidence({{1,1},Bytes{0x41,1,0x82,0x11,1,1},"PASSED","",1});
+    assert(readiness.at("readiness").at("mil_on").boolean());
+    assert(readiness.at("readiness").at("confirmed_dtc_count").unsigned_integer()==2);
+    assert(!readiness.at("readiness").at("supported_monitors").at("misfire").boolean());
+    assert(!readiness.at("readiness").at("supported_monitors").at("catalyst").boolean());
+    const auto monitor=evidence({{6,1},Bytes{0x46,1,2,7,0xff,0xff,0,1,0x12,0x34},"PASSED","",1});
+    const auto& record=monitor.at("monitor_records").array().front();
+    assert(record.at("test_id").unsigned_integer()==2&&record.at("value_encoded").unsigned_integer()==65535);
+    assert(record.at("minimum_encoded").unsigned_integer()==1&&record.at("maximum_encoded").unsigned_integer()==0x1234);
+    const auto stored=evidence({{3},Bytes{0x43,2,1,0x23,0xc1,0x11},"PASSED","",1});
+    assert(stored.at("dtc_codes").array()[0].string()=="P0123");
+    assert(stored.at("dtc_codes").array()[1].string()=="U0111");
+    const auto trigger_present=evidence({{2,2,0},Bytes{0x42,2,0,1,0x23},"PASSED","",1});
+    assert(trigger_present.at("freeze_trigger").at("present").boolean());
+    assert(trigger_present.at("freeze_trigger").at("dtc").string()=="P0123");
+
     const std::string envelope=R"({"schema":"camarodiag-functional-j1979-can-v1","protocol":"SAE-J1979","transport":"LINUX_SOCKETCAN_ISOTP","interface":"can0","tx_can_id":"7E0","rx_can_id":"7E8","physical_channel_confirmed_by_operator":true,"physical_vehicle_verified":false,)";
     const auto flat=envelope+wrap(steps).substr(1);
     const auto archived=inspect_socketcan_export(cd::json::parse_report(flat),std::string(vin));
