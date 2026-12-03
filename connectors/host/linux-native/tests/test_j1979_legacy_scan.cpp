@@ -88,7 +88,7 @@ void selected_protocol_parity(){
     for(unsigned n=1;n<=5;++n){
         const auto protocol=static_cast<Protocol>(n);
         Fake f;f.config(true,protocol);
-        f.add("0100",wire(protocol,{0x41,0,0,0x10,0,0})+
+        f.add("0100",wire(protocol,{0x41,0,0x88,0x10,0,0})+
             wire(protocol,{0x41,0,0,0x08,0,0},0x11));
         f.add("ATDPN",std::to_string(n));
         f.add("0900",wire(protocol,{0x49,0,1,0xc0,0,0,0}));
@@ -99,10 +99,13 @@ void selected_protocol_parity(){
             wire(protocol,{0x43,0x04,0x56,0,0,0,0},0x11));
         f.add("07",wire(protocol,{0x47,0,0,0,0,0,0}));
         f.add("0A",wire(protocol,{0x7f,0x0a,0x11}));
+        f.add("0101",wire(protocol,{0x41,1,0,0,0,0}));
+        f.add("0105",wire(protocol,{0x41,5,0x5a}));
         f.add("010C",wire(protocol,{0x41,0x0c,0x0f,0xa0}));
         f.add("020200",wire(protocol,{0x42,2,0,0,0}));
-        f.add("0600","NO DATA");
-        f.add("08000000000000","NO DATA");
+        f.add("0600",wire(protocol,{0x46,0,0xff,0x80,0,0,0}));
+        f.add("0601",wire(protocol,{0x46,1,0x81,0,1,0,2}));
+        f.add("08000000000000",wire(protocol,{0x48,0,0,0x80,0,0,0}));
         f.add("ATDPN",std::to_string(n));
         f.add("0901",wire(protocol,{0x49,1,5}));
         f.add("0902",vin_rows(protocol,vin));
@@ -111,10 +114,17 @@ void selected_protocol_parity(){
         const auto got=scan_selected(elm,0x10,vin,180000,[&]{return clock++;},[]{return true;});
         assert(got.completed&&got.identity_rechecked&&got.error.empty()&&f.script.empty());
         assert(got.initial_vin==vin&&got.final_vin==vin&&got.other_sources==std::set<unsigned>{0x11});
+        assert(std::find(f.sent.begin(),f.sent.end(),"010D")==f.sent.end());
+        assert(std::find(f.sent.begin(),f.sent.end(),"04")==f.sent.end());
+        assert(std::find(f.sent.begin(),f.sent.end(),"08010000000000")==f.sent.end());
+        assert(got.inventories.size()==4&&got.inventories[1].mode==1&&
+               got.inventories[2].mode==6&&got.inventories[3].mode==8);
+        assert(got.inventories[3].advertised==std::set<unsigned>{1});
         const auto report=cd::json::parse_report(scan_report(got));
         assert(report.at("whole_vehicle_coverage_verified").boolean()==false);
         assert(report.at("selected_response_source").string()=="10");
         bool found_dtc=false,found_rpm=false,found_negative=false;
+        bool found_coolant=false,found_readiness=false,found_monitor=false;
         for(const auto& step:report.at("steps").array()){
             const auto request=step.at("request_hex").string();
             if(request=="03"){
@@ -126,13 +136,26 @@ void selected_protocol_parity(){
             }else if(request=="010C"){
                 assert(step.at("measurement").at("number").unsigned_integer()==1000);
                 found_rpm=true;
+            }else if(request=="0105"){
+                assert(step.at("measurement").at("number").unsigned_integer()==50);
+                found_coolant=true;
+            }else if(request=="0101"){
+                assert(step.at("status").string()=="PASSED"&&
+                       step.at("selected_records").array().size()==1);
+                found_readiness=true;
+            }else if(request=="0601"){
+                const auto& records=step.at("monitor_records").array();
+                assert(records.size()==1&&records[0].at("component_id").unsigned_integer()==1);
+                assert(records[0].at("source").null()==false);
+                found_monitor=true;
             }else if(request=="0A"){
                 assert(step.at("status").string()=="NOT_TESTED"&&
                        step.at("detail").string()=="NRC_11");
                 found_negative=true;
             }
         }
-        assert(found_dtc&&found_rpm&&found_negative);
+        assert(found_dtc&&found_rpm&&found_negative&&found_coolant&&
+               found_readiness&&found_monitor);
     }
     // Python selected-source boundary: duplicates or a bad checksum in
     // PID00 must stop before any protocol probe or measurement acquisition.
