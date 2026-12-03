@@ -2,7 +2,7 @@
 
 ## Mesures natives SAE J1979 — PID 55–58 (03/12/2026)
 
-Le décodeur de mesures C++20 `j1979_measurement_decode` expose maintenant les quatre corrections carburant secondaires des sondes à oxygène (PID 55–58), déjà définies dans le module Python `j1979_drive_cycle.py` et dans `j1979_context.cpp`. Les mesures du premier octet sont disponibles via l'API existante ; le second octet reste indiqué comme banque haute non vérifiée sans contexte PID 1D du calculateur sélectionné. Les réponses Mode 02 restent dépendantes du contexte et de leur frame explicitement corrélée. Les tests `test-j1979-measurement` rejoignent le checkpoint CI hôte Linux. Aucun changement des fonctions USB Live ni ajout de fichiers fonctionnels parallèles.
+Le décodeur de mesures C++20 `j1979_measurement_decode` expose maintenant les quatre corrections carburant secondaires des sondes à oxygène (PID 55–58), déjà définies dans le module Python `j1979_drive_cycle.py` et dans `j1979_context.cpp`. Les mesures du premier octet sont disponibles via l'API existante ; le second octet reste indiqué comme banque haute non vérifiée sans contexte PID 1D du calculateur sélectionné. Les réponses Mode 02 restent dépendantes du contexte et de leur frame explicitement corrélée. Les tests `test-j1979-measurement` et `test-j1979-can` rejoignent le checkpoint CI hôte Linux, avec contrôle de la classification CAN (largeur valide/invalide et écho de frame Mode 02). Aucun changement des fonctions USB Live ni ajout de fichiers fonctionnels parallèles.
 
 
 ## Contrôle de suppression des points d'entrée Python — 03/12/2026

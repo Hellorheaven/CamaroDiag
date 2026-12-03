@@ -41,8 +41,9 @@ jobs:
       - name: Validate J1979 primary and secondary oxygen fuel trims via C++ measurement API
         run: |
           set -euo pipefail
-          make -C connectors/host/linux-native -j2 test-j1979-measurement CXXFLAGS="-O0 -g0"
+          make -C connectors/host/linux-native -j2 test-j1979-measurement test-j1979-can CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-measurement
+          connectors/host/linux-native/test-j1979-can
       - name: Validate scoped native J1979 legacy projection and its report integration
         run: |
           set -euo pipefail

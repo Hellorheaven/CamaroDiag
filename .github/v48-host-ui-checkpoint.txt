@@ -43,3 +43,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Final grouped targeted native migration reference audit: reject unrecognized first-party Python console entrypoint declarations (no false zero-script closure), validate retained package-level imports, and run Linux/Windows J1979 legacy native Debug suites at exact source ab2a7cb51446a73b2185cdcec4b44c09577bf53a. No full acceptance or physical ECU qualification.
 
 2026-12-03 — Grouped native SAE J1979 PID 55–58 primary-byte secondary O2 fuel-trim API parity; freeze-frame remains context-dependent, upper bank never inferred without selected ECU PID 1D; include test-j1979-measurement and existing host suites, source c94666a323a430b5772b3dbcd2869cdf70a44042.
+
+2026-12-03 — Native J1979 Mode01/Mode02 secondary O2 trim end-to-end CAN classifier regression for PID55–58: exact 1/2-byte widths, broken width, explicit frame echo; paired with measurement C++ API tests and host bridge self-tests. Source 0ce2657a94e9af2d3af303ee425a6c5747512c8f.
