@@ -302,10 +302,10 @@ void selected_protocol_parity(){
 void legacy_boundary_parity(){
     // Port the remaining Python test_j1979_legacy.py lexical scope and
     // ELM prompt parsing vectors into the existing read-only C++ parser.
-    for(const Data request:std::vector<Data>{{4},{8,1,0,0,0,0,0},{8,0},
+    for(const Data& request:std::vector<Data>{{4},{8,1,0,0,0,0,0},{8,0},
             {5,0,3},{2,2,1},{0x22,0xf1,0x90}})
         assert(!read_allowed(request));
-    for(const Data request:std::vector<Data>{{1,0},{5,0,1},{6,0},{8,0,0,0,0,0,0}})
+    for(const Data& request:std::vector<Data>{{1,0},{5,0,1},{6,0},{8,0,0,0,0,0,0}})
         assert(read_allowed(request));
     const Data padded{0x43,0,0,0,0,0,0};
     assert(anonymous_records("03","03\r43 00 00 00 00 00 00\r>")==
@@ -315,7 +315,7 @@ void legacy_boundary_parity(){
     // A parser-level empty response is mapped to a NOT_TESTED scan step,
     // not a fabricated positive DTC or a CAN-headered ECU record.
     assert(anonymous_records("03","NO DATA").empty());
-    for(const std::string raw:{"43000000000000\rCAN ERROR","7E8 43 00",
+    for(const std::string_view raw:{"43000000000000\rCAN ERROR","7E8 43 00",
                                "4300000000000","4300000000000000"}){
         bool invalid=false;
         try{(void)anonymous_records("03",raw);}
