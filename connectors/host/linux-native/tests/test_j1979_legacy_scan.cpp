@@ -83,7 +83,7 @@ int main(){
     monitor_step.status="PASSED";
     monitor_step.selected={{0x45,5,1,50,0,100},{0x45,5,1,51,0,100}};
     monitor_scan.steps={monitor_step};
-    const auto monitor_report=cd::json::parse(scan_report(monitor_scan));
+    const auto monitor_report=cd::json::parse_report(scan_report(monitor_scan));
     const auto& monitors=monitor_report.at("steps").array().front().at("monitor_records").array();
     assert(monitors.size()==2);
     assert(monitors[0].at("value_encoded").unsigned_integer()==50);
@@ -92,21 +92,21 @@ int main(){
     assert(monitors[0].at("monitor_verdict").null());
     assert(monitors[0].at("encoded_data_hex").string()=="320064");
     monitor_scan.steps[0].selected.push_back({0x45,5,1});
-    const auto malformed_monitor=cd::json::parse(scan_report(monitor_scan));
+    const auto malformed_monitor=cd::json::parse_report(scan_report(monitor_scan));
     assert(malformed_monitor.at("steps").array().front().at("monitor_records").null());
     monitor_scan.steps[0].selected.pop_back();
     monitor_scan.steps[0].status="FAILED";
-    assert(cd::json::parse(scan_report(monitor_scan)).at("steps").array().front()
+    assert(cd::json::parse_report(scan_report(monitor_scan)).at("steps").array().front()
         .at("monitor_records").null());
     monitor_scan.steps[0].status="PASSED";
     monitor_scan.identity_rechecked=false;
-    assert(cd::json::parse(scan_report(monitor_scan)).at("steps").array().front()
+    assert(cd::json::parse_report(scan_report(monitor_scan)).at("steps").array().front()
         .at("monitor_records").null());
     // Mode 06 legacy encodings are raw limits, not CAN UASID scalings.
     monitor_scan.identity_rechecked=true;
     monitor_scan.steps[0].request={6,1};
     monitor_scan.steps[0].selected={{0x46,1,0x81,0,1,0,2}};
-    const auto mode06=cd::json::parse(scan_report(monitor_scan)).at("steps")
+    const auto mode06=cd::json::parse_report(scan_report(monitor_scan)).at("steps")
         .array().front().at("monitor_records").array().front();
     assert(mode06.at("component_id").unsigned_integer()==1);
     assert(mode06.at("limit_type").string()=="MINIMUM");
