@@ -269,7 +269,22 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
     if(never_started)j1979_can_startup_failure(&startup,!discovery,stop=="TRANSPORT_UNAVAILABLE");
     const auto& result=never_started?startup:replay.run(duration);
     auto canonical=serialize(plan,result,interface,transport);
-    require(compare(root,json::parse_report(canonical,32u*1024u*1024u)),
+    auto expected=json::parse_report(canonical,32u*1024u*1024u);
+    // Older v1 native reports left classic InfoTypes null even when their
+    // raw record was valid. Accept only that exact omission, recomputing
+    // the identification in the returned canonical report. A non-null
+    // supplied value must still match the wire evidence field for field.
+    auto comparable=expected;
+    auto& expected_rows=std::get<Value::Array>(
+        std::get<Value::Object>(comparable.data).at("steps").data);
+    for(std::size_t i=0;i<recorded.size();++i){
+        const auto& q=recorded[i].request;
+        if(q.size()!=2||q[0]!=9||(q[1]!=2&&q[1]!=4&&q[1]!=6&&q[1]!=10))continue;
+        const auto& saved=steps[i].at("vehicle_info");
+        if(saved.null())
+            std::get<Value::Object>(expected_rows[i].data).at("vehicle_info")=Value{};
+    }
+    require(compare(root,comparable),
         "Native report fields or derived projections differ from replay");
     return {pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),std::move(canonical)};
 }
