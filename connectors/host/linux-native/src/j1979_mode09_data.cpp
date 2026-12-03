@@ -41,16 +41,6 @@ std::string as_hex(std::span<const std::uint8_t> bytes) {
     for(auto b:bytes){text+=alphabet[b>>4];text+=alphabet[b&15];}
     return text;
 }
-std::optional<std::string> padded_ascii(std::span<const std::uint8_t> field){
-    while(!field.empty()&&field.back()==0)field=field.first(field.size()-1);
-    if(field.empty()||std::any_of(field.begin(),field.end(),
-        [](auto c){return c<0x20||c>0x7e;}))return {};
-    return std::string(field.begin(),field.end());
-}
-bool vin_char(std::uint8_t c) noexcept {
-    return (c>='0'&&c<='9') ||
-        (c>='A'&&c<='Z'&&c!='I'&&c!='O'&&c!='Q');
-}
 std::string json_string(std::string_view value){
     std::string result="\"";
     for(char c:value){
@@ -71,35 +61,11 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
     candidate.info_type=tx[1];
     candidate.request_hex=as_hex(tx);
     candidate.response_hex=as_hex(rx);
-    const auto count=rx[2];
     switch(tx[1]){
-        case 2: {
-            if(rx.size()!=20||count!=1||!std::all_of(rx.begin()+3,
-                    rx.end(),vin_char))return false;
-            candidate.values.emplace_back(rx.begin()+3,rx.end());
-            break;
-        }
-        case 4: {
-            if(count<1||count>16||rx.size()!=3u+16u*count)return false;
-            for(std::size_t i=0;i<count;++i){
-                const auto value=padded_ascii({rx.data()+3+i*16,16});
-                if(!value)return false;
-                candidate.values.push_back(*value);
-            }
-            break;
-        }
-        case 6: {
-            if(count<1||count>64||rx.size()!=3u+4u*count)return false;
-            for(std::size_t i=0;i<count;++i)
-                candidate.values.push_back(as_hex({rx.data()+3+i*4,4}));
-            break;
-        }
-        case 10: {
-            if(count!=1||rx.size()!=23||rx[7]!='-')return false;
-            const auto acronym=padded_ascii({rx.data()+3,4});
-            const auto description=padded_ascii({rx.data()+8,15});
-            if(!acronym||!description)return false;
-            candidate.values.push_back(*acronym+"-"+*description);
+        case 2:case 4:case 6:case 10:{
+            auto decoded=basic_vehicle_info(tx[1],rx);
+            if(!decoded)return false;
+            candidate.values=std::move(*decoded);
             break;
         }
         case 8:
