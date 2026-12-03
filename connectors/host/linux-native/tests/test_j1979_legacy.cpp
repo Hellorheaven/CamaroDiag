@@ -47,6 +47,12 @@ int main(){
         const auto negative=wire(protocol,0x30,{0x7f,1,0x11});
         auto observations=frames(protocol,"0100","0100\rSEARCHING...\r"+first+second+negative+">");
         assert(observations.size()==3);
+        // The public parser admits lowercase request hex. Ignore an ELM
+        // echo independently of its case and spacing, for each transport.
+        const auto low_echo=frames(protocol,"0a","0A\r"+wire(protocol,0x10,{0x4a,0}));
+        assert(low_echo.size()==1&&low_echo.front().source==0x10);
+        const auto spaced_echo=frames(protocol,"0a","0 a\r"+wire(protocol,0x10,{0x4a,0}));
+        assert(spaced_echo.size()==1&&spaced_echo.front().payload==Data({0x4a,0}));
         auto sources=classify(observations);
         assert(sources.size()==3&&sources[0].source==0x10);
         assert(sources[0].status=="PASSED"&&sources[0].supported==std::vector<unsigned>{1}&&sources[0].next==true);

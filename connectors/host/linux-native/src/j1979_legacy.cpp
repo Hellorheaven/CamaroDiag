@@ -23,12 +23,16 @@ std::string compact(std::string_view line) {
 }
 std::vector<std::string> lines(std::string_view response,std::string_view command) {
     if(response.size()>max_response)throw std::invalid_argument("ELM response byte limit");
+    // ELM echoes are uppercase and may contain inter-byte spacing even when
+    // the accepted user request was lowercase. Normalize both sides before
+    // stripping only the echo, never an actual ECU response frame.
+    const std::string normalized_command=compact(command);
     std::vector<std::string> result;
     std::size_t begin=0;
     for(std::size_t i=0;i<=response.size();++i){
         if(i<response.size()&&response[i]!='\r'&&response[i]!='\n'&&response[i]!='>')continue;
         auto token=compact(response.substr(begin,i-begin));begin=i+1;
-        if(token.empty()||token==command||token=="SEARCHING...")continue;
+        if(token.empty()||token==normalized_command||token=="SEARCHING...")continue;
         if(result.size()==max_frames)throw std::invalid_argument("Too many ELM response lines");
         result.push_back(std::move(token));
     }
