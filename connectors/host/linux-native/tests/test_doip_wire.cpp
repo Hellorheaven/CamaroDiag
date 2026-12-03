@@ -52,6 +52,17 @@ void framing(){
     const auto bad=encode(2,0,Bytes{5});
     bool malformed=false;try{require_no_header_nack(decode(bad));}catch(const Refusal&){assert(false);}
     catch(const Error&){malformed=true;}assert(malformed);
+    // Python DoIP framing regression: a header NACK is an exact one-byte
+    // code only. Empty, overlong or reserved-code PDUs are malformed, not
+    // a correlated transport refusal with an invented failure code.
+    for(const Bytes body:{Bytes{},Bytes{5},Bytes{0,1}}){
+        const auto raw=encode(2,0,body);
+        bool invalid=false;
+        try{require_no_header_nack(decode(raw));}catch(const Refusal&){assert(false);}
+        catch(const Error&){invalid=true;}
+        assert(invalid);
+    }
+    require_no_header_nack(decode(encode(2,0x8001,Bytes{0x12,0x34})));
 }
 void identification(){
     const auto first=parse_identity("127.0.0.1",identity(),std::string(vin));
