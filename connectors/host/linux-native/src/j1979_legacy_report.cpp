@@ -266,8 +266,6 @@ std::string scan_report(const Scan& s){
     if(anonymous){
         o<<"null,\"anonymous_vin_candidate\":";
         nullable(o,s.anonymous_vin_candidate);
-        o<<",\"observed_protocol\":";
-        if(fixed_protocol(s.initial_probe)==s.protocol)o<<static_cast<unsigned>(s.protocol);else o<<"null";
     }else quote(o,s.expected_vin);
     // Project the historical Python scan's top-level identity/scope fields
     // without changing the existing native report schema or ELM engine.
@@ -285,6 +283,10 @@ std::string scan_report(const Scan& s){
     else if(s.initial_vin!=s.expected_vin||
             (!s.final_vin.empty()&&s.final_vin!=s.expected_vin))quote(o,"MISMATCH");
     else quote(o,"MATCH");
+    o<<",\"expected_protocol\":"<<static_cast<unsigned>(s.protocol)
+      <<",\"observed_protocol\":";
+    if(fixed_protocol(s.initial_probe)==s.protocol)o<<static_cast<unsigned>(s.protocol);
+    else o<<"null";
     o<<",\"budget_ms\":"<<s.budget_ms;
     o<<",\"observed_initial_vin\":";nullable(o,s.initial_vin);
     o<<",\"observed_final_vin\":";nullable(o,s.final_vin);
@@ -294,6 +296,9 @@ std::string scan_report(const Scan& s){
     o<<",\"completed\":";truth(o,s.completed);
     o<<",\"budget_expired\":";truth(o,s.budget_expired);
     o<<",\"error\":";nullable(o,s.error);
+    o<<",\"stop_reason\":";nullable(o,s.error);
+    o<<",\"cancelled\":";truth(o,s.error=="CANCELLED");
+    o<<",\"duration_ms\":"<<(s.trace.empty()?0u:s.trace.back().ended_ms);
     o<<",\"whole_vehicle_coverage_verified\":false,\"physical_vehicle_verified\":false,\"permits_programming\":false";
     o<<",\"other_response_sources\":";array(o,s.other_sources,[&](unsigned n){quote(o,source_hex(n));});
     o<<",\"inventory\":";
