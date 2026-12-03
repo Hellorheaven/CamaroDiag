@@ -66,6 +66,13 @@ int main(){
     const auto nrc=evidence({{3},Bytes{0x7f,3,0x11},"NOT_TESTED","NRC_11",1});
     assert(nrc.at("shape").string()=="NEGATIVE"&&nrc.at("negative_response_code").unsigned_integer()==17);
     assert(evidence({{3},Bytes{0x7f,3,0x78},"NOT_TESTED","NRC_78",1}).null());
+    assert(evidence({{3},Bytes{0x7f,3,0x11},"NOT_TESTED","NRC_12",1}).null());
+    assert(evidence({{4},Bytes{0x44},"PASSED","",1}).null());
+    assert(evidence({{1,5},Bytes{0x41,6,100},"PASSED","",1}).null());
+    assert(evidence({{1,5},Bytes{0x41,5},"PASSED","",1}).null());
+    assert(evidence({{1,5},Bytes{0x41,5,100},"RAW","",1}).null());
+    assert(evidence({{6,1},Bytes{0x46,2,2,7,0xff,0xff,0,1,0x12,0x34},"PASSED","",1}).null());
+    assert(evidence({{9,2},Bytes{0x49,2,1,0},"PASSED","",1}).null());
     assert(evidence({{1,5},Bytes{0x41,5,100},"NOT_TESTED","LATE_RESPONSE",1}).null());
     assert(evidence({{1,5},std::nullopt,"TIMEOUT","",1}).null());
     assert(evidence({{1,3},Bytes{0x41,3,2,4},"RAW","",1}).at("shape").string()=="RAW");
