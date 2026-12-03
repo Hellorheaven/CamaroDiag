@@ -22,4 +22,6 @@ void write_status_json(std::ostream&,std::span<const Observation>);
 // selected scans and historical native replay. Returns JSON null on invalid
 // or uncorrelated evidence; it never claims whole-vehicle readiness.
 std::string readiness_json(const Observation&);
+// Reject ambiguous baseline observations, including failed duplicate admissions.
+std::string selected_readiness_json(std::span<const Observation>,bool identity_rechecked);
 }
