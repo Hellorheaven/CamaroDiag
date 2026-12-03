@@ -121,6 +121,10 @@ if command -v script >/dev/null 2>&1; then
         "$native" --inspect-j1979-native-can-discovery 7E0 7E8 raw.json raw-proof.json
         grep -q '"verification_scope":"UNVERIFIED_EMPTY_STARTUP_OUTCOME"' raw-proof.json
         grep -q '"independent_plan_replay":false' raw-proof.json
+        "$native" verify-scan-can --tx 7E0 --rx 7E8 --report raw.json --output named-raw-proof.json
+        cmp raw-proof.json named-raw-proof.json
+        if "$native" verify-scan-can --report raw.json --output wrong-format.json; then exit 1; fi
+        test ! -e wrong-format.json
 
         run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --budget 3.5 --output pinned.json --confirm-physical-channel'
         grep -qx '{"completed":false,"steps":0,"stop_reason":"TRANSPORT_UNAVAILABLE"}' terminal-unix.txt
@@ -128,6 +132,10 @@ if command -v script >/dev/null 2>&1; then
         grep -q '"vin_match":"UNVERIFIED"' pinned.json
         "$native" --inspect-j1979-native-can-plan 7E0 7E8 1G1FA1RXXR0123456 pinned.json pinned-proof.json
         grep -q '"verification_scope":"UNVERIFIED_EMPTY_STARTUP_OUTCOME"' pinned-proof.json
+        "$native" verify-scan-can --report pinned.json --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output named-pinned-proof.json
+        cmp pinned-proof.json named-pinned-proof.json
+        if "$native" verify-scan-can --report pinned.json --tx 7E0 --rx 7E8 --output no-vin-proof.json; then exit 1; fi
+        test ! -e no-vin-proof.json
         sed 's/"completed":false/"completed":true/' pinned.json > forged.json
         if "$native" --inspect-j1979-native-can-plan 7E0 7E8 1G1FA1RXXR0123456 forged.json forged-proof.json; then exit 1; fi
         test ! -e forged-proof.json
@@ -136,6 +144,26 @@ else
     echo "Single-target startup test skipped: script(1) unavailable" >&2
 fi
 echo "Native single-target CAN scan CLI checks passed"
+(
+    workspace=$(mktemp -d)
+    trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+    # Legacy Python CLI report from failure to open SocketCAN. No traffic.
+    cat > "$workspace/old.json" <<'EOF'
+{"schema":"camarodiag-functional-j1979-can-v1","protocol":"SAE-J1979","transport":"LINUX_SOCKETCAN_ISOTP","interface":"can0","tx_can_id":"7E0","rx_can_id":"7E8","physical_channel_confirmed_by_operator":true,"physical_vehicle_verified":false,"declared_vin":null,"observed_vin":null,"vin_match":"NOT_REQUESTED","completed":false,"cancelled":false,"stop_reason":"OSError","transport_error":"OSError","steps":[]}
+EOF
+    "$binary" --inspect-j1979-historical-can-plan socketcan - "$workspace/old.json" "$workspace/old-proof.json"
+    "$binary" verify-scan-can --report "$workspace/old.json" --output "$workspace/named.json"
+    cmp "$workspace/old-proof.json" "$workspace/named.json"
+    if "$binary" verify-scan-can --report "$workspace/old.json" --tx 7E0 --output "$workspace/partial.json"; then exit 1; fi
+    test ! -e "$workspace/partial.json"
+    if "$binary" verify-scan-can --report "$workspace/old.json" --tx 7E0 --rx 7E8 --output "$workspace/wrong.json"; then exit 1; fi
+    test ! -e "$workspace/wrong.json"
+    if "$binary" verify-scan-can --report "$workspace/old.json" --vin - --output "$workspace/placeholder.json"; then exit 1; fi
+    test ! -e "$workspace/placeholder.json"
+    if "$binary" verify-scan-can --report "$workspace/old.json" --output "$workspace/named.json"; then exit 1; fi
+    cmp "$workspace/old-proof.json" "$workspace/named.json"
+)
+echo "Named verification of native and historical CAN scans passed"
 
 # Migration from the historical Python J1979 legacy CLI: accept its
 # seconds-based budget and dedicated-adapter consent spelling. Discovery is

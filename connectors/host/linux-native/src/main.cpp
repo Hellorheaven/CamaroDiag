@@ -4970,6 +4970,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-legacy --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-network-journals --report NETWORK.json --journal-directory DIR --interface can0 --vin VIN --output PROOF.json\n"
         "  camarodiag-native verify-network --report REPORT.json [--vin VIN] --output PROOF.json\n"
+        "  camarodiag-native verify-scan-can --report REPORT.json --output PROOF.json [--vin VIN] [--tx TX --rx RX]\n"
+        "    Supply independent TX/RX for a native scan; omit both for an original Python SocketCAN export.\n"
         "  camarodiag-native --inspect-j1979-historical-can-network VIN|- REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-historical-can-plan historical|android|socketcan VIN|- REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-can-discovery-report REPORT.json PROOF.json\n"
@@ -6027,6 +6029,28 @@ static int verify_legacy_compat_cli(int argc,char** argv,bool freeze=false,bool 
         return stable?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
+static int verify_scan_can_cli(int argc,char** argv){
+    const char *path=nullptr,*output=nullptr,*vin=nullptr,*tx=nullptr,*rx=nullptr;
+    for(int i=2;i<argc;){
+        const std::string_view key(argv[i++]);
+        if(i>=argc||!argv[i][0]||std::string_view(argv[i]).starts_with("--"))
+            return error("Missing verify-scan-can option value");
+        const char* value=argv[i++];
+        if(key=="--report"&&!path)path=value;
+        else if(key=="--output"&&!output)output=value;
+        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--tx"&&!tx)tx=value;
+        else if(key=="--rx"&&!rx)rx=value;
+        else return error("Unexpected or duplicate verify-scan-can option");
+    }
+    if(!path||!output)return error("verify-scan-can requires --report and --output");
+    if(bool(tx)!=bool(rx))return error("Both independent CAN identifiers are required for a native scan");
+    if(vin&&!j1979_can_valid_vin(vin))return error("Explicit VIN must be a VIN");
+    // The pair selects the verifier, not a fallback. Never let an invalid
+    // native report fall through to the historical verifier.
+    return tx?native_can_plan_cli(tx,rx,vin?vin:"",path,output,false,!vin):
+        historical_can_plan_cli("socketcan",vin?vin:"-",path,output);
+}
 static int verify_network_compat_cli(int argc,char** argv){
     const char* path=nullptr;const char* vin="-";const char* output=nullptr;
     bool vin_seen=false;
@@ -6323,6 +6347,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-freeze"))return verify_legacy_compat_cli(argc,argv,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy"))return verify_legacy_compat_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-network"))return verify_network_compat_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"verify-scan-can"))return verify_scan_can_cli(argc,argv);
     if(argc==5&&!strcmp(argv[1],"--inspect-j1979-historical-can-network"))return historical_can_network_cli(argv[2],argv[3],argv[4]);
     if(argc==6&&!strcmp(argv[1],"--inspect-j1979-historical-can-plan"))return historical_can_plan_cli(argv[2],argv[3],argv[4],argv[5]);
     if(argc==4&&!strcmp(argv[1],"--inspect-j1979-can-discovery-report"))return historical_can_discovery_cli(argv[2],argv[3]);
