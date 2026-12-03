@@ -14,7 +14,9 @@ struct Fake:Link{
         assert(timeout>=1&&timeout<=4000);
         sent.emplace_back(q);
         assert(!script.empty()&&script.front().first==q);
-        auto r=std::move(script.front().second);script.pop_front();return r;
+        auto r=std::move(script.front().second);script.pop_front();
+        if(r=="THROW_CANCELLED")throw Cancelled();
+        return r;
     }
     void add(std::string q,std::string r){script.emplace_back(std::move(q),std::move(r));}
     void config(bool headered=true){
@@ -47,7 +49,7 @@ void beginning(Fake& f,std::string_view initial=vin){
 }
 void end(Fake& f,std::string_view final=vin){
     f.add("03",wire({0x43,0x01,0x33,0,0,0,0}));
-    f.add("07","NO DATA");
+    f.add("07","47000000000000");
     f.add("0A","NO DATA");
     f.add("010C",wire({0x41,0x0c,0x1f,0x40}));
     f.add("020200",wire({0x42,2,0,0,0}));
@@ -68,6 +70,50 @@ Scan anonymous(Fake& f,unsigned budget=180000){
     elm.configure();
     std::uint64_t tick=100;
     return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
+}
+void legacy_boundary_parity(){
+    // Port of Python test_j1979_legacy_boundaries: a cancellation stops
+    // before another request, preserving the prior positive PID00 observation.
+    Fake interrupted;interrupted.config(false);
+    interrupted.add("0100","410000000000");
+    interrupted.add("ATDPN","2");
+    interrupted.add("03","THROW_CANCELLED");
+    const auto cancelled=anonymous(interrupted);
+    assert(!cancelled.completed&&cancelled.error=="CANCELLED"&&interrupted.script.empty());
+    assert(cancelled.trace.size()==3&&cancelled.trace.back().outcome==ScanOutcome::cancelled);
+    assert(cancelled.steps.size()==2&&cancelled.steps[0].status=="PASSED"&&
+           cancelled.steps[1].status=="NOT_TESTED"&&cancelled.steps[1].detail=="CANCELLED");
+
+    // Correlated but anonymous multiple coolant records must stay distinct.
+    // Malformed RPM width must never be treated as an engineering value.
+    Fake sensors;sensors.config(false);
+    for(const auto& [cmd,raw]:std::vector<std::pair<std::string,std::string>>{
+        {"0100","410008180000"},{"ATDPN","2"},{"03","NO DATA"},
+        {"07","NO DATA"},{"0A","NO DATA"},{"0105","41055A\\r410550"},
+        {"010C","410C12"},{"010D","410D00"},{"020200","NO DATA"},
+        {"0600","NO DATA"},{"08000000000000","NO DATA"},{"0900","NO DATA"}})
+        sensors.add(cmd,raw);
+    const auto observed=anonymous(sensors);
+    assert(observed.completed&&sensors.script.empty());
+    const auto report=cd::json::parse_report(scan_report(observed));
+    assert(report.at("selected_response_source").null()&&report.at("observed_initial_vin").null());
+    bool found_coolant=false,found_bad_rpm=false;
+    for(const auto& step:report.at("steps").array()){
+        const auto cmd=step.at("request_hex").string();
+        if(cmd=="0105"){
+            const auto& records=step.at("anonymous_records").array();
+            assert(records.size()==2&&step.at("status").string()=="PASSED");
+            assert(records[0].at("source").null()&&records[1].at("source").null());
+            assert(records[0].at("measurement").at("number").unsigned_integer()==50);
+            assert(records[1].at("measurement").at("number").unsigned_integer()==40);
+            found_coolant=true;
+        }else if(cmd=="010C"){
+            assert(step.at("status").string()!="PASSED"&&
+                   step.at("anonymous_records").array().empty());
+            found_bad_rpm=true;
+        }
+    }
+    assert(found_coolant&&found_bad_rpm);
 }
 void anonymous_campaign(bool report_only=false){
     Fake f;f.config(false);
@@ -109,6 +155,10 @@ void anonymous_campaign(bool report_only=false){
     const auto& dtc=steps[1].at("anonymous_records").array();
     assert(dtc.size()==2&&dtc[0].at("dtc_codes").array().front().string()=="P0133");
     assert(dtc[1].at("dtc_codes").array().empty());
+    assert(steps[2].at("anonymous_records").array().size()==1&&
+           steps[2].at("anonymous_records").array()[0].at("dtc_codes").array().empty());
+    assert(steps[3].at("status").string()=="NOT_TESTED"&&
+           steps[3].at("anonymous_records").array().empty());
     const auto& rpm=steps[4].at("anonymous_records").array();
     assert(rpm.size()==2&&rpm[0].at("source").null()&&rpm[1].at("response_index").unsigned_integer()==1);
     assert(rpm[0].at("measurement").at("number").unsigned_integer()==2000);
@@ -144,6 +194,8 @@ void anonymous_campaign(bool report_only=false){
     assert(!exhausted.completed&&exhausted.budget_expired&&exhausted.error=="BUDGET_EXHAUSTED"&&late.script.empty());
     assert(exhausted.trace.size()==1&&exhausted.trace[0].outcome==ScanOutcome::budget&&
            exhausted.trace[0].attempted&&exhausted.trace[0].raw=="410000000000");
+    assert(exhausted.steps.size()==1&&exhausted.steps[0].status=="NOT_TESTED"&&
+           exhausted.steps[0].detail=="LATE_RESPONSE"&&exhausted.steps[0].raw=="410000000000");
     const auto late_report=cd::json::parse_report(scan_report(exhausted));
     assert(late_report.at("exchange_trace").array()[0].at("raw_response").string()=="410000000000");
     assert(late_report.at("steps").array()[0].at("anonymous_records").array().empty());
@@ -153,6 +205,7 @@ int main(int argc,char** argv){
     if(argc==2&&std::string_view(argv[1])=="--anonymous-fixture"){anonymous_campaign(true);return 0;}
     assert(argc==1);
     anonymous_campaign();
+    legacy_boundary_parity();
     Fake ok;beginning(ok);end(ok);
     const auto s=run(ok);
     assert(s.completed&&s.identity_rechecked&&s.initial_vin==vin&&s.final_vin==vin);
@@ -260,6 +313,9 @@ int main(int argc,char** argv){
     assert(late_decoded.trace==ended.trace);
     const auto late_replay=inspect_scan_capture(late_capture,Protocol::vpw,0x10,vin);
     assert(scan_report(late_replay)==scan_report(ended));
+    assert(ended.steps.size()==1&&ended.steps[0].status=="NOT_TESTED"&&
+           ended.steps[0].detail=="LATE_RESPONSE"&&
+           ended.steps[0].raw==ended.trace.front().raw);
     auto forbidden_late=ended.trace;
     forbidden_late.front().ended_ms=1; // Raw would then claim to have arrived before expiry.
     rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});

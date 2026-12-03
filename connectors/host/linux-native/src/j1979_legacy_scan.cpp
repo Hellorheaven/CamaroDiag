@@ -78,11 +78,21 @@ class Campaign {
             if(!anonymous())step.status="FAILED";
             step.detail=anonymous()?"Malformed or unavailable legacy response":"MALFORMED_LEGACY_FRAME";
         }catch(const TransportError&){
-            step.status="FAILED";step.detail="TRANSPORT_CANCELLED_OR_LIMIT";
-            if(!result_.trace.empty())step.duration_ms=result_.trace.back().ended_ms-result_.trace.back().started_ms;
+            const bool late=!result_.trace.empty()&&
+                result_.trace.back().command==hex(step.request)&&
+                result_.trace.back().outcome==ScanOutcome::budget&&
+                !result_.trace.back().raw.empty();
+            // Python reported an unverified late response separately from
+            // a transport failure. Keep the same distinction and evidence.
+            step.status=late?"NOT_TESTED":"FAILED";
+            step.detail=late?"LATE_RESPONSE":"TRANSPORT_CANCELLED_OR_LIMIT";
+            if(!result_.trace.empty()){
+                step.duration_ms=result_.trace.back().ended_ms-result_.trace.back().started_ms;
+                if(late)step.raw=result_.trace.back().raw;
+            }
             result_.steps.push_back(std::move(step));throw;
         }catch(const Cancelled&){
-            step.status="FAILED";step.detail="TRANSPORT_CANCELLED_OR_LIMIT";
+            step.status="NOT_TESTED";step.detail="CANCELLED";
             if(!result_.trace.empty())step.duration_ms=result_.trace.back().ended_ms-result_.trace.back().started_ms;
             result_.steps.push_back(std::move(step));throw;
         }
