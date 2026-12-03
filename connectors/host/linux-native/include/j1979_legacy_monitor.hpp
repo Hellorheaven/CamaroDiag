@@ -16,5 +16,9 @@ struct MonitorValue{
     Data encoded;
 };
 std::optional<MonitorValue> decode_monitor(Bytes request,Bytes response);
+// A complete step is accepted atomically: malformed records never yield a
+// partially decoded batch. The caller retains source and identity context.
+std::optional<std::vector<MonitorValue>> decode_monitor_batch(
+    Bytes request,std::span<const Data> responses);
 void write_monitor(std::ostream&,const MonitorValue&);
 }
