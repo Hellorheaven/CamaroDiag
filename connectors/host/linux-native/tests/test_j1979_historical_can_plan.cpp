@@ -58,6 +58,34 @@ int main(){
         auto wrong=flat;wrong.replace(wrong.find(original),std::string_view(original).size(),change);
         reject_export(wrong,std::string(vin));
     }
+    // A late VIN stays in raw evidence without becoming an observation;
+    // Python may retain a finished sequence when closing the channel fails.
+    const auto interrupted=[&](std::string_view body){
+        return envelope+std::string(body.substr(1));
+    };
+    const auto late=interrupted(R"({"completed":false,"stop_reason":"BUDGET_EXHAUSTED","observed_vin":null,"steps":[{"request_hex":"0902","response_hex":"4902013147314646334433364339313034313939","status":"NOT_TESTED","detail":"LATE_RESPONSE","duration_ms":100,"application_evidence":null}]})");
+    auto timeout_scan=inspect_socketcan_export(cd::json::parse_report(late),{});
+    assert(!timeout_scan.completed&&!timeout_scan.initial_vin&&timeout_scan.steps.front().response);
+    auto late_claim=late;const auto late_status=late_claim.find("NOT_TESTED");
+    late_claim.replace(late_status,std::string_view("NOT_TESTED").size(),"PASSED");
+    const auto observed_null=late_claim.find(R"("observed_vin":null)");
+    late_claim.replace(observed_null,std::string_view(R"("observed_vin":null)").size(),
+        R"("observed_vin":"1G1FF3D36C9104199")");
+    const auto evidence_pos=late_claim.find(R"(,"application_evidence":null)");
+    late_claim.erase(evidence_pos,std::string_view(R"(,"application_evidence":null)").size());
+    reject_export(late_claim,{});
+    const auto cancel=interrupted(R"({"completed":false,"stop_reason":"CANCELLED","cancelled":true,"observed_vin":null,"steps":[{"request_hex":"0902","response_hex":null,"status":"NOT_TESTED","detail":"CANCELLED","duration_ms":5}]})");
+    assert(!inspect_socketcan_export(cd::json::parse_report(cancel),{}).completed);
+    const auto no_exchange=interrupted(R"({"completed":false,"stop_reason":"PermissionError","transport_error":"PermissionError","observed_vin":null,"steps":[]})");
+    assert(inspect_socketcan_export(cd::json::parse_report(no_exchange),{}).steps.empty());
+    auto forged=interrupted(R"({"completed":false,"stop_reason":"VIN_MISMATCH","observed_vin":null,"steps":[]})");
+    reject_export(forged,{});
+    forged=interrupted(R"({"completed":false,"stop_reason":"TRANSPORT_ERROR","observed_vin":null,"steps":[]})");
+    reject_export(forged,{});
+    auto closed=interrupted(wrap(steps,false,R"("OSError")"));
+    closed.pop_back();closed+=R"(,"transport_error":"OSError"})";
+    const auto close_error=inspect_socketcan_export(cd::json::parse_report(closed),std::string(vin));
+    assert(!close_error.completed&&close_error.sequence_exhausted&&close_error.initial_vin==vin);
     const auto metadata=[&](std::string_view fields){
         auto result=wrap(steps);result.pop_back();result+=fields;return result+"}";
     };

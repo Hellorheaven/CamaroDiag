@@ -267,6 +267,44 @@ void verify_historical_metadata(const Value& body,PlanInspection& p){
             "Historical campaign duration shorter than recorded exchanges");
     });
 }
+// Standalone Python SocketCAN exports have a known stop contract. Generic
+// J2534/Android reports have different status vocabularies.
+void verify_socketcan_stop(const Value& body,const PlanInspection& p){
+    const auto& reason=p.stop_reason;
+    const auto transport_error=text(body,"transport_error",128);
+    const auto* last=p.steps.empty()?nullptr:&p.steps.back();
+    for(const auto& step:p.steps){
+        if(step.detail=="LATE_RESPONSE"){
+            require(&step==last&&step.status=="NOT_TESTED"&&step.response&&
+                reason=="BUDGET_EXHAUSTED","Late SocketCAN response is not a successful read");
+        }else if(step.detail=="CANCELLED"){
+            require(&step==last&&step.status=="NOT_TESTED"&&reason=="CANCELLED",
+                "SocketCAN cancellation does not match the last observation");
+        }
+    }
+    if(!transport_error.empty())
+        require(!p.completed,"SocketCAN transport error cannot be a completed scan");
+    if(p.completed)return;
+    if(reason=="VIN_UNVERIFIED"||reason=="VIN_MISMATCH"){
+        require(p.declared_vin&&p.steps.size()==1&&(!p.initial_vin?
+            reason=="VIN_UNVERIFIED":reason=="VIN_MISMATCH"&&p.initial_vin!=p.declared_vin),
+            "SocketCAN VIN stop differs from the observed identification");
+    }else if(reason=="CANCELLED"){
+        require((last&&last->detail=="CANCELLED")||transport_error=="KeyboardInterrupt",
+            "SocketCAN cancellation lacks a terminal observation or transport interruption");
+    }else if(reason=="TRANSPORT_ERROR"){
+        require(last&&last->status=="FAILED"&&!last->response&&!last->detail.empty(),
+            "SocketCAN transport failure lacks its failed exchange");
+    }else if(reason=="BUDGET_EXHAUSTED"){
+        require(!p.sequence_exhausted,"SocketCAN deadline does not match the stopped scan");
+    }else{
+        // An open/close error comes from the CLI wrapper rather than a
+        // recorded exchange. It keeps any previous scan outcome and bytes.
+        require(!transport_error.empty()&&reason==transport_error,
+            "Unknown historical SocketCAN stop reason");
+        require(!last||p.sequence_exhausted,"SocketCAN close error lacks a finished sequence");
+    }
+}
 const char* tf(bool b){return b?"true":"false";}
 }
 PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin){
@@ -315,7 +353,9 @@ PlanInspection inspect_socketcan_export(const Value& body,std::optional<std::str
     const auto tx=read_address("tx_can_id"),rx=read_address("rx_can_id");
     require(cd_j1979_native_physical_pair(tx,rx,tx>0x7ffu),"Invalid historical CAN address pair");
     require(!text(body,"interface",15).empty(),"Missing historical SocketCAN interface");
-    return inspect_plan(body,PlanOrder::historical,std::move(vin));
+    auto inspected=inspect_plan(body,PlanOrder::historical,std::move(vin));
+    verify_socketcan_stop(body,inspected);
+    return inspected;
 }
 std::string plan_report(const PlanInspection& r,std::string_view digest){
     std::ostringstream out;
