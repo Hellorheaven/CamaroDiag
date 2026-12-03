@@ -183,7 +183,7 @@ std::string scan_report(const Scan& s){
     if(anonymous)o<<"null";else quote(o,source_hex(s.source));
     o<<",\"expected_vin\":";
     if(anonymous){
-        o<<"null,\"responder_attribution\":\"ANONYMOUS\",\"anonymous_vin_candidate\":";
+        o<<"null,\"anonymous_vin_candidate\":";
         nullable(o,s.anonymous_vin_candidate);
         o<<",\"observed_protocol\":";
         if(fixed_protocol(s.initial_probe)==s.protocol)o<<static_cast<unsigned>(s.protocol);else o<<"null";
