@@ -74,6 +74,45 @@ int main(){
     assert(report.find("\"number\":2000")!=std::string::npos);
     assert(report.find("\"operating_context\":{\"identity_rechecked\":true")!=std::string::npos);
     assert(report.find("\"scaling_context\":")!=std::string::npos);
+    // Native projection of the historical Python legacy-monitor fixtures.
+    // Independent identical-source replies retain ordering, raw bytes and
+    // distinct encoded values. One malformed row poisons the entire step.
+    Scan monitor_scan=s;
+    ScanStep monitor_step{};
+    monitor_step.request={5,5,1};
+    monitor_step.status="PASSED";
+    monitor_step.selected={{0x45,5,1,50,0,100},{0x45,5,1,51,0,100}};
+    monitor_scan.steps={monitor_step};
+    const auto monitor_report=cd::json::parse(scan_report(monitor_scan));
+    const auto& monitors=monitor_report.at("steps").array().front().at("monitor_records").array();
+    assert(monitors.size()==2);
+    assert(monitors[0].at("value_encoded").unsigned_integer()==50);
+    assert(monitors[1].at("value_encoded").unsigned_integer()==51);
+    assert(monitors[0].at("scaled").at("numeric_relation").string()=="WITHIN");
+    assert(monitors[0].at("monitor_verdict").null());
+    assert(monitors[0].at("encoded_data_hex").string()=="320064");
+    monitor_scan.steps[0].selected.push_back({0x45,5,1});
+    const auto malformed_monitor=cd::json::parse(scan_report(monitor_scan));
+    assert(malformed_monitor.at("steps").array().front().at("monitor_records").null());
+    monitor_scan.steps[0].selected.pop_back();
+    monitor_scan.steps[0].status="FAILED";
+    assert(cd::json::parse(scan_report(monitor_scan)).at("steps").array().front()
+        .at("monitor_records").null());
+    monitor_scan.steps[0].status="PASSED";
+    monitor_scan.identity_rechecked=false;
+    assert(cd::json::parse(scan_report(monitor_scan)).at("steps").array().front()
+        .at("monitor_records").null());
+    // Mode 06 legacy encodings are raw limits, not CAN UASID scalings.
+    monitor_scan.identity_rechecked=true;
+    monitor_scan.steps[0].request={6,1};
+    monitor_scan.steps[0].selected={{0x46,1,0x81,0,1,0,2}};
+    const auto mode06=cd::json::parse(scan_report(monitor_scan)).at("steps")
+        .array().front().at("monitor_records").array().front();
+    assert(mode06.at("component_id").unsigned_integer()==1);
+    assert(mode06.at("limit_type").string()=="MINIMUM");
+    assert(mode06.at("encoded_relation").string()=="BELOW");
+    assert(mode06.at("scaled").null()&&mode06.at("monitor_verdict").null());
+
     assert(report.find("\"trim_layout\":")!=std::string::npos);
     const auto capture=encode_scan_capture({s.protocol,s.source,s.budget_ms,s.expected_vin,s.trace});
     const auto parsed=decode_scan_capture(capture);

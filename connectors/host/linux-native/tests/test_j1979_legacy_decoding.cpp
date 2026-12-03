@@ -36,6 +36,14 @@ void monitor(){
                 const double factor=tid<=4||(tid>=7&&tid<=8)?.005:tid<=6?.004:.04;
                 assert(std::abs(s.factor-factor)<1e-12);
                 assert(s.relation==(tid<=4?"NOT_APPLICABLE":"WITHIN"));
+                assert(m->value==50);
+                if(tid<=4){assert(!m->minimum&&!m->maximum);}
+                else{
+                    assert(m->minimum==10&&m->maximum==100);
+                    assert(std::abs(m->value*s.factor-50*factor)<1e-12);
+                    assert(std::abs(*m->minimum*s.factor-10*factor)<1e-12);
+                    assert(std::abs(*m->maximum*s.factor-100*factor)<1e-12);
+                }
             }
             auto bad=r;bad[2]^=1;assert(!decode_monitor(q,bad));
             bad=r;bad.pop_back();assert(!decode_monitor(q,bad));
@@ -57,6 +65,16 @@ void monitor(){
         std::ostringstream out;write_monitor(out,*decoded);
         assert(out.str().find("\"scaled\":null")!=std::string::npos);
     }
+    // Historical Python Mode 05/06 malformed boundary vectors.
+    for(const auto& [request,response]:std::vector<std::pair<Data,Data>>{
+        {{5,1,1},{0x45,1,1,42,0,1}},
+        {{5,5,1},{0x45,5,1,42}},
+        {{5,1,3},{0x45,1,3,42}},
+        {{5,1,1},{0x45,2,1,42}},
+        {{5,0,1},{0x45,0,1,128,0,0}},
+        {{6,1},{0x45,1,1,42}},
+        {{6,1},{0x46,1,1,0,1,0,0,0,2}}
+    })assert(!decode_monitor(request,response));
     assert(!decode_monitor(Data{5,1,3},Data{0x45,1,3,0}));
     assert(!decode_monitor(Data{6,0},Data{0x46,0,0,0,0,0,0}));
 }
