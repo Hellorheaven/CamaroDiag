@@ -66,7 +66,7 @@ void end(Fake& f,std::string_view final=vin){
     f.add("010C",wire({0x41,0x0c,0x1f,0x40}));
     f.add("020200",wire({0x42,2,0,0,0}));
     f.add("0600","NO DATA");
-    f.add("08000000000000","NO DATA");
+    f.add("08000000000000",control_available?"48000080000000":"NO DATA");
     f.add("ATDPN","2");
     f.add("0901",wire({0x49,1,5}));
     f.add("0902",vin_rows(final));
@@ -402,7 +402,7 @@ void legacy_boundary_parity(){
            identity.steps.back().detail=="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE");
     assert(cd::json::parse_report(scan_report(identity)).at("anonymous_vin_candidate").null());
 }
-void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
+void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,bool control_available=false){
     Fake f;f.config(false,protocol);
     f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
     f.add("ATDPN",std::to_string(static_cast<unsigned>(protocol)));
@@ -442,7 +442,10 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
            json.at("vin_match").string()=="NOT_REQUESTED"&&json.at("observed_vin").null());
     assert(json.at("expected_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
            json.at("stop_reason").null()&&!json.at("cancelled").boolean());
-    assert(json.at("advertised_control_tests").array().empty());
+    const auto& controls=json.at("advertised_control_tests").array();
+    if(control_available){
+        assert(controls.size()==1&&controls[0].unsigned_integer()==1);
+    }else assert(controls.empty());
     assert(json.at("readiness").null());
     const auto& dtc_modes=json.at("dtc_modes").array();
     assert(dtc_modes.size()==3&&dtc_modes[0].at("codes").null());
@@ -538,8 +541,12 @@ int main(int argc,char** argv){
     assert(argc==1);
     // Exercise the same anonymous Mode 01/02/03/05/06/07/09 recipe on all
     // five legacy physical transports; headerless bytes cannot imply ECU identity.
-    for(unsigned id=1;id<=5;++id)
+    for(unsigned id=1;id<=5;++id){
         anonymous_campaign(false,static_cast<Protocol>(id));
+        // SAE J1979 Mode08 only inventories command capability; even a
+        // positive page response never permits an actuator command.
+        anonymous_campaign(false,static_cast<Protocol>(id),true);
+    }
     legacy_boundary_parity();
     selected_protocol_parity();
     Fake ok;beginning(ok);end(ok);
