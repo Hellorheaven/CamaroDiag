@@ -427,13 +427,13 @@ int main(int argc,char** argv){
            ended.steps[0].raw==ended.trace.front().raw);
     auto forbidden_late=ended.trace;
     forbidden_late.front().ended_ms=1; // Raw would then claim to have arrived before expiry.
-    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,ended.expected_vin,forbidden_late});});
     forbidden_late=ended.trace;forbidden_late.front().attempted=false;
-    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,ended.expected_vin,forbidden_late});});
     forbidden_late=ended.trace;forbidden_late.front().outcome=ScanOutcome::transport;
-    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,ended.expected_vin,forbidden_late});});
     forbidden_late=ended.trace;forbidden_late.front().outcome=ScanOutcome::received;
-    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,ended.expected_vin,forbidden_late});});
     auto trace=s.trace;trace.erase(trace.begin()+1);
     rejects([&]{replay_scan(s.protocol,s.source,vin,s.budget_ms,trace);});
     trace=s.trace;trace.push_back(trace.back());
