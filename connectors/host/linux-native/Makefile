@@ -16,7 +16,7 @@ CXX_SOURCES = src/recovery_history.cpp src/recovery_report_inspection.cpp src/re
 CXX_OBJECTS = $(patsubst src/%.cpp,build/%.o,$(CXX_SOURCES))
 DECODER_OBJECTS = build/j1979_projection.o build/j1979_status.o build/j1979_multi.o build/j1979_context.o build/j1979_monitor_scaling.o build/j1979_vehicle_info.o build/j1979_measurement.o
 
-.PHONY: all clean test test-j1979-cli-parse check-recovery-cli install deb gui install-gui deb-gui
+.PHONY: all clean test test-j1979-cli-parse check-recovery-cli install install-compat-cli deb gui install-gui deb-gui
 all: $(TARGET)
 
 build:
@@ -296,6 +296,20 @@ install: $(TARGET)
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-evap"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-live-native"
 	ln -sfn "$(TARGET)" "$(DESTDIR)$(PREFIX)/bin/camarodiagconnectors-j1979-legacy-mutation"
+
+# Opt-in while the Python package is still retained for parity verification.
+# Never replace an existing Python launcher or an unrelated symlink.
+install-compat-cli: install
+	@set -eu; dir="$(DESTDIR)$(PREFIX)/bin"; \
+	for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do \
+	    dest="$dir/$name"; \
+	    if test -L "$dest"; then \
+	        test "$(readlink "$dest")" = "$(TARGET)" || { echo "Existing launcher: $dest" >&2; exit 1; }; \
+	    elif test -e "$dest"; then echo "Existing launcher: $dest" >&2; exit 1; fi; \
+	done; \
+	for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do \
+	    dest="$dir/$name"; test -L "$dest" || ln -s "$(TARGET)" "$dest"; \
+	done
 
 deb: $(TARGET)
 	sh packaging/build-deb.sh "$(TARGET)"
