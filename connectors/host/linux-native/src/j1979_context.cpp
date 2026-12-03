@@ -259,12 +259,10 @@ std::optional<TrimRecord> trims(const Observation& o, const Layout& layout) {
     return result;
 }
 
-std::optional<Readiness> readiness(Bytes data) {
-    if (data.size()!=4 || (data[1]&0x80)) return {};
+std::optional<Readiness> historical_readiness(Bytes data) {
+    if (data.size()!=4) return {};
     const unsigned a=data[0],b=data[1],c=data[2],d=data[3];
     const bool compression=(b&8)!=0;
-    const unsigned reserved=compression?0x14u:0x10u;
-    if ((c|d)&reserved) return {};
     Readiness result{};
     std::copy(data.begin(),data.end(),result.raw.begin());
     result.mil_on=(a&0x80)!=0;
@@ -278,6 +276,13 @@ std::optional<Readiness> readiness(Bytes data) {
     add(continuous,b,b>>4);
     add(compression?diesel:spark,c,d);
     return result;
+}
+
+std::optional<Readiness> readiness(Bytes data) {
+    if(data.size()!=4||(data[1]&0x80))return {};
+    const unsigned reserved=(data[1]&8)?0x14u:0x10u;
+    if((data[2]|data[3])&reserved)return {};
+    return historical_readiness(data);
 }
 
 std::optional<DriveCycle> drive_cycle(Bytes data,std::optional<Bytes> baseline) {
