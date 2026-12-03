@@ -173,6 +173,59 @@ void dtc_summary(std::ostream& o,const Scan& scan){
     }
     o<<']';
 }
+void freeze_summary(std::ostream& o,const Scan& scan){
+    const bool anonymous=scan.source==0;
+    o<<",\"freeze_triggers\":";
+    if(!anonymous&&!scan.identity_rechecked){o<<"null";return;}
+    const auto found=std::find_if(scan.steps.begin(),scan.steps.end(),[](const ScanStep& step){
+        return step.request==Data{2,2,0}&&step.status=="PASSED"&&!step.selected.empty();
+    });
+    if(found==scan.steps.end()){o<<"null";return;}
+    unsigned index=0;
+    array(o,found->selected,[&](const Data& row){
+        const bool present=row.size()==5&&(row[3]||row[4]);
+        char code[6]{};
+        const bool decoded=present&&cd_j1979_native_dtc_code(row.data()+3,code);
+        o<<"{\"response_index\":"<<index++<<",\"present\":";
+        truth(o,present);o<<",\"dtc\":";
+        if(decoded)quote(o,code);else o<<"null";
+        o<<",\"responder_attribution\":";
+        quote(o,anonymous?"ANONYMOUS":"SELECTED_RESPONSE_HEADER");
+        o<<",\"source\":";
+        if(anonymous)o<<"null";else quote(o,source_hex(scan.source));
+        o<<'}';
+    });
+}
+void monitor_summary(std::ostream& o,const Scan& scan){
+    const bool anonymous=scan.source==0;
+    o<<",\"monitor_records\":[";
+    bool first=true;
+    if(anonymous||scan.identity_rechecked)for(const auto& step:scan.steps){
+        if(step.request.size()<2||step.request[1]%32==0||
+            (step.request[0]!=5&&step.request[0]!=6)||step.status!="PASSED")continue;
+        unsigned index=0;
+        for(const auto& row:step.selected){
+            const auto m=decode_monitor(step.request,row);
+            if(!m){++index;continue;} // malformed rows are never positive observations
+            if(!first)o<<',';
+            first=false;
+            o<<"{\"mode\":"<<m->mode<<",\"test_id\":"<<m->test_id
+              <<",\"sensor_mask\":";
+            if(m->mode==5)o<<m->sensor_mask;else o<<"null";
+            o<<",\"encoded_data_hex\":";quote(o,hex(m->encoded));
+            if(m->mode==6)
+                o<<",\"component_and_limit_encoded\":"<<m->component
+                 <<",\"value_encoded\":"<<m->value<<",\"limit_encoded\":"<<*m->limit;
+            o<<",\"response_index\":"<<index++;
+            o<<",\"responder_attribution\":";
+            quote(o,anonymous?"ANONYMOUS":"SELECTED_RESPONSE_HEADER");
+            o<<",\"source\":";
+            if(anonymous)o<<"null";else quote(o,source_hex(scan.source));
+            o<<'}';
+        }
+    }
+    o<<']';
+}
 }
 std::string scan_report(const Scan& s){
     const bool anonymous=s.source==0;
@@ -236,6 +289,8 @@ std::string scan_report(const Scan& s){
     // Read-only Modes 03/07/0A remain distinct; anonymous records cannot be
     // merged into a selected ECU's DTC list.
     dtc_summary(o,s);
+    freeze_summary(o,s);
+    monitor_summary(o,s);
     o<<",\"exchange_trace\":";
     array(o,s.trace,[&](const ScanExchange& e){
         o<<"{\"command\":";quote(o,e.command);
