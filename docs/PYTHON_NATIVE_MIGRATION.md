@@ -1,5 +1,12 @@
 # Remplacement des composants Python — CamaroDiag
 
+## J1979 legacy : options CLI Python traduites et arrêt anticipé de découverte — 03/12/2026
+
+- Le CLI Linux natif `--j1979-legacy` accepte maintenant `--budget SECONDES` avec une précision exacte au milliseconde, `--confirm-dedicated-adapter`, et `--source discover` pour déléguer la découverte read-only PID 00 à l'implémentation native existante, sans sélection implicite du premier ECU. `--j1979-legacy-discover` reconnaît également l'option explicite `--source discover`. Les anciens `--budget-ms` et `--confirm-physical-channel` sont maintenus. La validation de baud ELM se fait avant toute ouverture de port ou réservation du résultat, en accord avec les six valeurs permises par le Python historique.
+- Le budget de découverte natif passe de 8 s par défaut à 15 s (comme le Python) et sa borne supérieure de 60 s à 600 s. Une réponse PID 00 absente ou malformée est désormais refusée **avant** la commande supplémentaire ATDPN. Aucun accès ECU n'est effectué en cas d'échec de l'analyse de ce premier message. La validation du protocole reste obligatoire pour les réponses valides.
+- Les cas de régression sont ajoutés aux tests natifs déjà présents `test_j1979_legacy.cpp` et `test_j1979_cli_parse.sh`. Le module Python `j1979_legacy_cli.py` **reste présent** car les CLI historiques acceptent aussi le scan anonyme, non encore migré dans le nouveau CLI ; cette étape ne revendique pas le retrait de fichiers Python. Les fonctions USB Live n'ont pas été modifiées.
+
+
 ## Journal de programmation SQLite : retrait de la référence Python (03/12/2026)
 
 Le module `programming_journal.py` et ses tests sont remplacés par `connectors/host/linux-native/src/programming_journal.cpp`, déjà capable de rouvrir le schéma SQLite de l'ancienne implémentation Python. Le moteur C++ conserve toutes les étapes `prepared → erase_intent → program_intent → verify_intent → verified → restart_intent → postcheck → completed`, le passage irréversible à `recovery_required` en cas de reprise interrompue, le refus des transitions obsolètes, la création exclusive et la persistance `synchronous=FULL`. La suite native `test-programming-journal` rejoint le CI Linux ; le journal ne commande ni flash ni écriture physique sur un calculateur. Pas de suppression USB Live.

@@ -55,3 +55,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Batch validate retirement of Python TLS and offline backup against strict C++20 Linux native tests, including TLS fixture compiler diagnostic fix, manifest readback SHA256, secondary span exact length and native Windows self-tests; source fc64cd8d442dce5725600dae96516f9c51423a8a. Preserve USB live.
 
 2026-12-03 — Retire Python programming_journal and test: native C++20 SQLite intent journal validates historical Python schema, exclusive create, fsync, strict sequence, every in-flight recovery_required state, stale writes and forged schema; grouped Linux/Windows host CI at abbde21ef54751c80a0445e1e5a08b3f1711bd1f. No ECU programming authorization; USB live retained.
+
+2026-12-03 — Grouped C++20 legacy J1979 CLI Python compatibility: --budget seconds (to 600 s), source discover, six serial baud allowlist, dedicated adapter confirmation alias, 15 s discovery default, no ATDPN probe after NO DATA / malformed PID00, five protocols unit tests; USB live preserved. Source 8162e8c45c15c5b0907b97a28bca9c79d20233aa.
