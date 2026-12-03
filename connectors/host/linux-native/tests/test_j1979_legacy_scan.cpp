@@ -212,6 +212,37 @@ void selected_protocol_parity(){
         assert(found_dtc&&found_rpm&&found_negative&&found_coolant&&
                found_readiness&&found_monitor);
     }
+    // Historical Python selected-source mode also permits a responder
+    // without a declared VIN or advertised Mode09 identity. Keep that
+    // read-only path usable, but do not manufacture verified ECU identity.
+    Fake no_identity;no_identity.config(true);
+    no_identity.add("0100",wire({0x41,0,0,0,0,0}));
+    no_identity.add("ATDPN","2");
+    no_identity.add("0900",wire({0x49,0,1,0,0,0,0}));
+    no_identity.add("03",wire({0x43,0,0,0,0,0,0}));
+    no_identity.add("07",wire({0x47,0,0,0,0,0,0}));
+    no_identity.add("0A","NO DATA");
+    no_identity.add("020200",wire({0x42,2,0,0,0}));
+    no_identity.add("0600",wire({0x46,0,0xff,0,0,0,0}));
+    no_identity.add("08000000000000",wire({0x48,0,0,0,0,0,0}));
+    no_identity.add("ATDPN","2");
+    Elm unidentified(no_identity,Protocol::vpw,true,[]{return true;});
+    unidentified.configure();
+    std::uint64_t no_identity_clock=100;
+    const auto unverified_scan=scan_selected(unidentified,0x10,{},180000,
+        [&]{return no_identity_clock++;},[]{return true;});
+    assert(unverified_scan.completed&&!unverified_scan.identity_rechecked&&
+           unverified_scan.initial_vin.empty()&&unverified_scan.final_vin.empty()&&
+           no_identity.script.empty());
+    const auto unverifiable_report=cd::json::parse_report(scan_report(unverified_scan));
+    assert(unverifiable_report.at("vin_match").string()=="NOT_REQUESTED"&&
+           unverifiable_report.at("declared_vin").null()&&unverifiable_report.at("observed_vin").null());
+    assert(unverifiable_report.at("readiness").null()&&
+           unverifiable_report.at("measurements").array().empty()&&
+           unverifiable_report.at("physical_vehicle_verified").boolean()==false);
+    assert(std::find(no_identity.sent.begin(),no_identity.sent.end(),"0901")==no_identity.sent.end()&&
+           std::find(no_identity.sent.begin(),no_identity.sent.end(),"0902")==no_identity.sent.end()&&
+           std::find(no_identity.sent.begin(),no_identity.sent.end(),"04")==no_identity.sent.end());
     // Python selected-source boundary: duplicates or a bad checksum in
     // PID00 must stop before any protocol probe or measurement acquisition.
     for(unsigned n=1;n<=5;++n){
