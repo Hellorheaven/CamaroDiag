@@ -58,6 +58,9 @@ std::string basic_summary_json(const PlanInspection&);
 // Reconstruct the former Python application evidence from an inspected step.
 // Historical arithmetic is not qualified live data. Invalid steps return null.
 std::string historical_application_json(const Step&);
+// Validate a correlated historical step before exposing its application evidence.
+// This reuses the same read-only admission and shape rules as archive replay.
+bool historical_application_admitted(const Step&);
 // Common historical arithmetic projections, never an authorization for live values.
 struct HistoricalProjections {
     std::string status,multi,old_multi,context,operating;
