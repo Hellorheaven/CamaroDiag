@@ -1,11 +1,11 @@
 // Kernel rtnetlink fixtures. No physical CAN or intermediate test execution.
 #include "j1979_socketcan_bitrate.hpp"
 #include <linux/can/netlink.h>
-#include <linux/if_arp.h>
 #include <linux/if_link.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 #include <net/if.h>
+#include <net/if_arp.h>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>

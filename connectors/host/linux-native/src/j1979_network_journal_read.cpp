@@ -88,8 +88,8 @@ NetworkJournalInput load_network_journals(const char* path,std::span<const std::
         const auto fresh=read(fd.fd,snapshot.name,snapshot.bytes.size(),snapshot.bytes.size());
         require(same(snapshot.identity,fresh.identity)&&snapshot.bytes==fresh.bytes,"Network journal changed during verification");
     }
-    struct stat final{},named{};
-    require(!fstat(fd.fd,&final)&&!lstat(path,&named)&&same(initial,final)&&same(initial,named)&&listed==names(fd.fd),
+    struct stat last{},named{};
+    require(!fstat(fd.fd,&last)&&!lstat(path,&named)&&same(initial,last)&&same(initial,named)&&listed==names(fd.fd),
         "Network journal directory changed during verification");
     NetworkJournalInput result{};
     for(auto& snapshot:snapshots){

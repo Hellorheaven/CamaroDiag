@@ -84,7 +84,7 @@ std::string legacy_report(bool driver,unsigned variant=2,bool android=false,bool
     assert(valid_protocol(protocol)&&(!driver||!android)&&(!driver||!extra_sources));
     const bool kwp=variant>=4;
     std::ostringstream o;
-    o<<common("camaradiag-functional-j1979-legacy-freeze-v1",driver?"WINDOWS_J2534_LEGACY":android?"ANDROID_ELM_LEGACY_HEADERED":"ELM_SERIAL_LEGACY_HEADERED")
+    o<<common("camarodiag-functional-j1979-legacy-freeze-v1",driver?"WINDOWS_J2534_LEGACY":android?"ANDROID_ELM_LEGACY_HEADERED":"ELM_SERIAL_LEGACY_HEADERED")
         <<"\"scope\":\"FUNCTIONAL_SELECTED_RESPONSE_FREEZE\",\"physically_addressed\":false,"
           "\"functional_scope_confirmed_by_operator\":true,\"expected_protocol\":"<<variant<<",\"selected_response_source\":\"10\","
           "\"response_hex_representation\":\"NORMALIZED_APPLICATION_PAYLOAD\",\"response_attribution\":"
@@ -157,7 +157,9 @@ std::string legacy_report(bool driver,unsigned variant=2,bool android=false,bool
     o<<"],\"result\":"<<result()<<'}';return o.str();
 }
 std::string replace(std::string s,std::string_view a,std::string_view b){
-    const auto pos=s.find(a);assert(pos!=std::string::npos);s.replace(pos,a.size(),b);return s;
+    const auto pos=s.find(a);
+    if(pos==std::string::npos)throw std::logic_error("Missing fixture fragment: "+std::string(a));
+    s.replace(pos,a.size(),b);return s;
 }
 template<class Inspector>void rejects(const std::string& raw,Inspector inspect){
     bool failed=false;
@@ -247,10 +249,10 @@ int main(int argc,char** argv){
         rejects(replace(raw,"\"physically_addressed\":false","\"physically_addressed\":true"),inspect_legacy);
         rejects(replace(raw,"\"all_frames_stable\":true","\"all_frames_stable\":false"),inspect_legacy);
         if(!driver){
-            const auto probe="ATDPN\\r"+std::to_string(variant)+">";
-            const auto wrong="ATDPN\\r"+std::to_string(variant==5?1:variant+1)+">";
+            const auto probe=quote("ATDPN\r"+std::to_string(variant)+">");
+            const auto wrong=quote("ATDPN\r"+std::to_string(variant==5?1:variant+1)+">");
             rejects(replace(raw,probe,wrong),inspect_legacy);
-            assert(inspect_legacy(cd::json::parse_report(replace(raw,probe,"atdpn\\r"+std::to_string(variant)+">"))).all_frames_stable);
+            assert(inspect_legacy(cd::json::parse_report(replace(raw,probe,quote("atdpn\r"+std::to_string(variant)+">")))).all_frames_stable);
         }else{
             const std::string request=variant>=4?"C233F10100":variant==1?"616AF10100":"686AF10100";
             auto changed=request;changed[0]=changed[0]=='0'?'1':'0';

@@ -261,7 +261,7 @@ static void acquire_frame(replay *r, uint8_t frame) {
      * query all announced measurements, always sorted by PID. */
     bool failed_measurement = false;
     for (unsigned pid = 1; pid < 256 && !e->recipe_stopped; ++pid) {
-        if (!ids[pid] || pid == 2 || pid % 32) continue;
+        if (!ids[pid] || pid == 2 || pid % 32 == 0) continue;
         if (e->plan.pid_count) {
             bool selected = false;
             for (size_t k = 0; k < e->plan.pid_count; ++k)
@@ -295,7 +295,7 @@ static void acquire_frame(replay *r, uint8_t frame) {
     }
     size_t candidate_count = 0;
     for (unsigned pid = 1; pid < 256; ++pid) {
-        if (!ids[pid] || pid == 2 || pid % 32) continue;
+        if (!ids[pid] || pid == 2 || pid % 32 == 0) continue;
         if (!e->plan.pid_count) { ++candidate_count; continue; }
         for (size_t k = 0; k < e->plan.pid_count; ++k)
             if (e->plan.pids[k] == pid) { ++candidate_count; break; }

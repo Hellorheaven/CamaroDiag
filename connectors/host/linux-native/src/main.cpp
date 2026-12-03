@@ -4655,10 +4655,13 @@ int offline_cli(int argc,char** argv){
             }
             // Even a negative inspection must not create the previously missing
             // input, or publish a report over an input through a lexical alias.
-            const auto normalized=std::filesystem::weakly_canonical(output);
+            const auto normalize=[](const auto& path){
+                return std::filesystem::weakly_canonical(std::filesystem::absolute(path));
+            };
+            const auto normalized=normalize(output);
             for(const auto& source:files->second)
-                offline_require(normalized!=std::filesystem::weakly_canonical(source),"Output aliases checkpoint input");
-            if(verify)offline_require(normalized!=std::filesystem::weakly_canonical(offline_required(opts,"--report")),"Output aliases report");
+                offline_require(normalized!=normalize(source),"Output aliases checkpoint input");
+            if(verify)offline_require(normalized!=normalize(offline_required(opts,"--report")),"Output aliases report");
             offline_publish_json(output,result);
         }
         const auto json=cd::json::serialize(result);

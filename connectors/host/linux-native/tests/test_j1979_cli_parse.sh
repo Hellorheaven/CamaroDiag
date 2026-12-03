@@ -886,6 +886,12 @@ for protocol in 1 2 3 4 5; do
             grep -q '"physical_vehicle_verified":false' "$report"
             grep -q '"selected_response_source":"10"' "$report"
             grep -q '"other_response_sources":\["20"\]' "$report"
+            if test "$kind" = raw; then
+                identity=false
+            else
+                identity=true
+            fi
+            grep -q '"operating_context":{[^}]*"identity_rechecked":'"$identity" "$report"
             "$binary" export-live-csv --report "$report" --vin 1G1FA1E30D1234567 --output "$report.csv"
             case "$kind" in
                 numeric|journal) grep -q 'PASSED,2000.0,rpm,010C,410C1F40,' "$report.csv" ;;

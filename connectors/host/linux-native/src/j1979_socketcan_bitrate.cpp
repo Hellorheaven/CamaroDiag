@@ -5,11 +5,11 @@
 #include <cstdint>
 #include <cstring>
 #include <linux/can/netlink.h>
-#include <linux/if_arp.h>
 #include <linux/if_link.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 #include <net/if.h>
+#include <net/if_arp.h>
 #include <poll.h>
 #include <span>
 #include <string>

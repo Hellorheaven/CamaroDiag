@@ -177,7 +177,7 @@ test-j1979-legacy-live: build/test_j1979_legacy_live.o build/j1979_legacy_live_p
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-j1979-legacy-freeze: build/test_j1979_legacy_freeze.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_legacy_freeze.o build/j1979_legacy_shape.o build/j1979_legacy_freeze_acquire.o build/j1979_legacy_freeze_wire.o build/j1979_legacy_freeze_report.o build/j1979_legacy.o build/j1979_elm.o $(DECODER_OBJECTS) build/j1979_policy.o build/j1979_legacy_freeze_history.o build/j1979_historical_freeze.o build/j1979_can_freeze_history.o build/j1979_cf1_history.o build/cf1.o build/cf1_complete.o build/j1979_can.o build/j1979_legacy_scan_history.o build/j1979_legacy_scan_history_summary.o build/j1979_legacy_info.o build/j1979_legacy_monitor.o build/j1979_historical_can_derived.o build/native_json.o build/j1979_legacy_live_journal.o build/j1979_legacy_live_report.o build/j1979_legacy_journal.o build/j1979_legacy_scan.o build/j1979_legacy_scan_wire.o build/j1979_legacy_live.o build/j1979_legacy_live_wire.o build/j1979_legacy_live_plan.o build/j1979_legacy_report.o
-	$(CXX) $(LDFLAGS) $^ -o $@
+	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 test-j1979-legacy-scan: build/test_j1979_legacy_scan.o build/j1979_legacy_discovery_binding.o build/j1979_legacy_discovery_history.o build/native_json.o build/j1979_legacy_scan_wire.o build/j1979_legacy_scan.o build/j1979_legacy_shape.o build/j1979_legacy_info.o build/j1979_legacy_report.o build/j1979_legacy_monitor.o build/j1979_legacy.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_elm.o build/j1979_policy.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ -o $@

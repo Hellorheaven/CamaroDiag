@@ -472,7 +472,13 @@ static int write_cli_fixture(const char* capture_path,const char* report_path){
     put32(terminal+4,6);put32(terminal+8,100);terminal[12]=2;
     append(3,terminal,sizeof(terminal));
     const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
-    if(!decoded.at("capture_integrity_verified").boolean())return 2;
+    if(!decoded.at("capture_integrity_verified").boolean()){
+        cf1_evidence evidence{};char why[256]{};
+        cf1_inspect_complete(data,position,vin,&evidence,why,sizeof(why));
+        cf1_evidence_free(&evidence);
+        std::fprintf(stderr,"CF/1 fixture replay: %s\n",why);
+        return 2;
+    }
     const auto json=cd::json::serialize(decoded)+"\n";
     auto write=[](const char* path,const void* bytes,size_t length){
         FILE* file=fopen(path,"wbx");
@@ -531,7 +537,13 @@ static int write_catalogue_fixture(std::string_view variant,const char* path){
     append(3,terminal,sizeof(terminal));
     }
     const auto decoded=cd::cfhistory::decode(std::span<const uint8_t>(data,position));
-    if(!decoded.at("capture_integrity_verified").boolean())return 2;
+    if(!decoded.at("capture_integrity_verified").boolean()){
+        cf1_evidence evidence{};char why[256]{};
+        cf1_inspect_complete(data,position,vin,&evidence,why,sizeof(why));
+        cf1_evidence_free(&evidence);
+        std::fprintf(stderr,"CF/1 fixture replay: %s\n",why);
+        return 2;
+    }
     FILE* file=fopen(path,"wbx");
     if(!file)return 2;
     const bool ok=fwrite(data,1,position,file)==position;
@@ -572,7 +584,7 @@ static void historical_socket_checks(){
                     const auto input=invalid==0?bytes:invalid==1?bytes.first(prefix-1):
                         invalid==2?bytes.first(prefix+1):bytes.first(prefix);
                     (void)historical_socket_freeze_prefix(input,
-                        invalid==3?Pair{0x7e1,0x7e9}:Pair{0x7e0,0x7e8},
+                        invalid==3?cd::network::Pair{0x7e1,0x7e9}:cd::network::Pair{0x7e0,0x7e8},
                         invalid==4?"1G1FA1E30D7654321":vin,invalid==5?host:metadata);
                 }catch(const std::invalid_argument&){denied=true;}
                 assert(denied);
@@ -582,7 +594,7 @@ static void historical_socket_checks(){
             bool rejected=false;
             try{
                 (void)historical_socket_freeze(variant==0?bytes.first(prefix):bytes,
-                    variant==1?Pair{0x7e1,0x7e9}:Pair{0x7e0,0x7e8},
+                    variant==1?cd::network::Pair{0x7e1,0x7e9}:cd::network::Pair{0x7e0,0x7e8},
                     variant==2?"1G1FA1E30D7654321":vin,host);
             }catch(const std::invalid_argument&){rejected=true;}
             assert(rejected);

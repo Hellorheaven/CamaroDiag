@@ -182,7 +182,7 @@ std::string readiness(const HistoricalScan& s){
 Value monitor_rows(const HistoricalScan& s){
     Value::Array rows;
     for(const auto& step:s.steps){
-        if(step.status!="PASSED"||step.request.size()<2||step.request[1]%32||
+        if(step.status!="PASSED"||step.request.size()<2||step.request[1]%32==0||
             (step.request[0]!=5&&step.request[0]!=6))continue;
         for(std::size_t i=0;i<step.accepted.size();++i){
             auto record=decode_monitor(step.request,step.accepted[i]);
@@ -261,7 +261,7 @@ Value dtc_rows(const HistoricalScan& s){
 Value raw_monitors(const HistoricalScan& s){
     Value::Array records;
     for(const auto& step:s.steps){
-        if(step.request.size()<2||step.request[1]%32||(step.request[0]!=5&&step.request[0]!=6))continue;
+        if(step.request.size()<2||step.request[1]%32==0||(step.request[0]!=5&&step.request[0]!=6))continue;
         for(std::size_t i=0;i<step.accepted.size();++i){
             const auto value=decode_monitor(step.request,step.accepted[i]);
             require(value.has_value(),"Invalid historical monitor record");
