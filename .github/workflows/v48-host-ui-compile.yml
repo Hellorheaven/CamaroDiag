@@ -102,6 +102,22 @@ jobs:
           fi
           [[ "$output" == *"Local interactive consent required"* ]]
           test ! -e "$scratch/report.json" && test ! -e "$scratch/without-vin.lsr"
+          # Test the real interactive admission without attaching an ELM or ECU:
+          # an already-reserved destination must fail before serial_link().
+          command -v script >/dev/null
+          printf 'immutable historical evidence\n' > "$scratch/reserved.json"
+          cp "$scratch/reserved.json" "$scratch/expected.json"
+          ln -s reserved.json "$scratch/linked.json"
+          export binary scratch
+          for destination in reserved.json linked.json; do
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-legacy --port /dev/ttyUSB999 --protocol 2 --source 10 --output "$scratch/'"$destination"'" --confirm-dedicated-adapter' /dev/null 2>&1); then
+              echo "VIN-less legacy CLI overwrote a reserved destination" >&2; exit 1
+            fi
+            [[ "$output" == *"Report destination unavailable"* ]]
+          done
+          cmp "$scratch/expected.json" "$scratch/reserved.json"
+          test -L "$scratch/linked.json"
+          test ! -e "$scratch/reserved.json.lj" && test ! -e "$scratch/linked.json.lj"
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
