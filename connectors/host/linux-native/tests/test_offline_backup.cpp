@@ -36,6 +36,8 @@ void contracts(){
     rejects([&]{(void)backup_manifest(" ",4,0,image);});
     rejects([&]{(void)backup_manifest("ECU",4,0,{});});
     rejects([&]{(void)backup_manifest("ECU",4,0,image,std::span<const std::uint8_t>(image).first(3));});
+    auto longer=image;longer.push_back(5);
+    rejects([&]{(void)backup_manifest("ECU",4,0,image,std::span<const std::uint8_t>(longer));});
     auto bad=image;bad[3]^=1;
     rejects([&]{(void)backup_manifest("ECU",4,0,image,std::span<const std::uint8_t>(bad));});
 }

@@ -62,7 +62,11 @@ void Manifest::validate()const{
 }
 Manifest backup_manifest(std::string target,std::uint64_t capacity,std::uint64_t offset,
     std::span<const std::uint8_t> image,std::optional<std::span<const std::uint8_t>> secondary,std::string source){
-    if(secondary)require(std::equal(image.begin(),image.end(),secondary->begin(),secondary->end()),"Secondary read disagrees");
+    // A shorter verification span must never be accessed past its bound.
+    // Compare sizes first; equal-length comparisons remain byte-exact.
+    if(secondary)require(image.size()==secondary->size()&&
+        std::equal(image.begin(),image.end(),secondary->begin(),secondary->end()),
+        "Secondary read disagrees");
     Manifest m;
     m.target=std::move(target);m.declared_capacity=capacity;m.region_offset=offset;m.region_length=image.size();
     m.image_sha256=hash(image);m.secondary_read_matched=secondary?std::optional<bool>{true}:std::nullopt;
