@@ -34,6 +34,10 @@ struct Scan {
     std::set<unsigned> other_sources;
     bool completed{},identity_rechecked{},budget_expired{};
 };
+// Headered read-only scan for one explicitly selected ECU response address.
+// expected_vin may be empty (Python legacy source-only compatibility): a
+// stable observed VIN is then recorded without asserting a declared VIN match.
+// LSR/1 capture/replay still requires an explicit 17-character expected VIN.
 Scan scan_selected(Elm&,unsigned source,std::string_view expected_vin,unsigned budget_ms,Clock,Current,const std::function<void(const ScanExchange&)>& sink={});
 // Headerless read-only scan. A VIN candidate is never bound to a responder.
 Scan scan_anonymous(Elm&,unsigned budget_ms,Clock,Current);
