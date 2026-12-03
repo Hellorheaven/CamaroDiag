@@ -63,3 +63,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Group final native recovery verifier suite after original-BIN fixture correction: baseline journal (not later RecoveryRequired journal) for independent image comparison. Target Linux C++20 test-recovery-journal, legacy J1979 early-stop and Windows C# self-tests; source 57f02f201d328b1efd5ea35c5a3a085fd69db477.
 
 2026-12-03 — Validate complete 0x300000-byte E39 original BIN image fixture with 8-byte sector at 0x1000 and aligned SHA256 metadata. Group native recovery report and J1979 legacy regression suites, source 8cc2e247af18f844365f0dd38f03a57283978a1f.
+
+2026-12-03 — Re-run native recovery verifier following exclusive temporary metadata fixture regeneration, retaining production create-new semantics and original 0x300000 E39 BIN size. Source 6fc8394f9743cc9ec02c0537f6a4e0c57a969f9c.
