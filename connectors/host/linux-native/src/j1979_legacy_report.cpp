@@ -98,18 +98,12 @@ void dtcs(std::ostream& o,const ScanStep& step,bool identity_verified){
     array(o,codes,[&](const auto& code){quote(o,code);});
 }
 void monitors(std::ostream& o,const ScanStep& step,bool identity_verified){
-    const auto mode=step.request[0];
-    const auto pid=step.request.size()>1?step.request[1]:0;
-    if((mode!=5&&mode!=6)||pid%32==0||step.status!="PASSED"||!identity_verified||step.selected.empty()){
+    if(step.status!="PASSED"||!identity_verified||step.selected.empty()){
         o<<"null";return;
     }
-    std::vector<MonitorValue> decoded;
-    for(const auto& r:step.selected){
-        auto m=decode_monitor(step.request,r);
-        if(!m){o<<"null";return;}
-        decoded.push_back(std::move(*m));
-    }
-    array(o,decoded,[&](const auto& m){write_monitor(o,m);});
+    const auto decoded=decode_monitor_batch(step.request,step.selected);
+    if(!decoded){o<<"null";return;}
+    array(o,*decoded,[&](const auto& m){write_monitor(o,m);});
 }
 void anonymous_rows(std::ostream& o,const ScanStep& step){
     unsigned index=0;
@@ -231,10 +225,11 @@ void monitor_summary(std::ostream& o,const Scan& scan){
     if(anonymous||scan.identity_rechecked)for(const auto& step:scan.steps){
         if(step.request.size()<2||step.request[1]%32==0||
             (step.request[0]!=5&&step.request[0]!=6)||step.status!="PASSED")continue;
+        const auto decoded=decode_monitor_batch(step.request,step.selected);
+        if(!decoded)continue;
         unsigned index=0;
-        for(const auto& row:step.selected){
-            const auto m=decode_monitor(step.request,row);
-            if(!m){++index;continue;} // malformed rows are never positive observations
+        for(const auto& value:*decoded){
+            const auto* m=&value;
             if(!first)o<<',';
             first=false;
             o<<"{\"mode\":"<<m->mode<<",\"test_id\":"<<m->test_id
