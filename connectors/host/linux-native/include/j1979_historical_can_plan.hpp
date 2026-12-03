@@ -55,6 +55,9 @@ PlanInspection inspect_socketcan_export(const json::Value&,std::optional<std::st
 // configuration-dependent numerical claims. Compare saved basic summaries.
 void verify_basic_summary(const json::Value&,PlanInspection&);
 std::string basic_summary_json(const PlanInspection&);
+// Reconstruct the former Python application evidence from an inspected step.
+// Historical arithmetic is not qualified live data. Invalid steps return null.
+std::string historical_application_json(const Step&);
 // Common historical arithmetic projections, never an authorization for live values.
 struct HistoricalProjections {
     std::string status,multi,old_multi,context,operating;
