@@ -633,7 +633,18 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
          */
         if (fputs(",\"vehicle_info\":",f)==EOF) return false;
         j1979_vehicle_info info{};
-        if (s->request_size==2 && s->request[0]==9 &&
+        const bool info_response=s->request_size==2&&s->request[0]==9&&s->response&&
+            (!strcmp(s->status,"RAW")||!strcmp(s->status,"PASSED"));
+        const auto basic=info_response?cd::j1979::basic_vehicle_info(
+            s->request[1],{s->response,s->response_size}):std::nullopt;
+        if(basic){
+            if(fprintf(f,"{\"info_type\":%u,\"regulatory_verdict\":null,"
+                         "\"physical_ecu_verified\":false,\"values\":[",s->request[1])<0)return false;
+            for(std::size_t j=0;j<basic->size();++j){
+                if((j&&fputc(',',f)==EOF)||!quoted(f,basic->at(j).c_str()))return false;
+            }
+            if(fputs("]}",f)==EOF)return false;
+        } else if (s->request_size==2 && s->request[0]==9 &&
             !strcmp(s->status,"RAW") && s->response &&
             j1979_vehicle_info_decode(s->request[1],s->response,
                                       s->response_size,&info)) {
