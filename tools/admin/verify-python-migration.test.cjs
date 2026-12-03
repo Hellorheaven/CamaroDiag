@@ -60,6 +60,23 @@ test('removed Python modules cannot have retained internal import consumers', ()
   }]);
 });
 
+test('package imports cannot conceal removed Python modules', () => {
+  const root='connectors/host/python/';
+  const init=root+'camarodiagconnectors/__init__.py';
+  const consumer=root+'tests/test_j1979.py';
+  const goodModule=root+'camarodiagconnectors/j1979.py';
+  const data={
+    [init]:'__version__ = "1"\n',
+    [consumer]:'from camarodiagconnectors import j1979, removed as missing\nfrom camarodiagconnectors import __version__\nfrom . import disappeared\n',
+    [goodModule]:'def scan(): pass\n'
+  };
+  const audit=referenceAudit([init, consumer, goodModule],'',name=>data[name]);
+  assert.deepEqual(audit.missingReferences,[
+    {source:consumer,module:'disappeared',reason:'MISSING_PACKAGE_IMPORT'},
+    {source:consumer,module:'removed',reason:'MISSING_PACKAGE_IMPORT'}
+  ]);
+});
+
 test('Python entrypoints resolve to retained modules and callable definitions', () => {
   const root = 'connectors/host/python/';
   const files = [

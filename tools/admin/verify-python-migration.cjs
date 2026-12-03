@@ -90,6 +90,26 @@ function referenceAudit(trackedPaths, pyproject, readFile) {
       }
     }
   }
+  // Package-root imports do not look like "from .foo import bar".
+  // Check module removal without rejecting attributes defined in __init__.
+  const init = contents.get(root + '__init__.py') || '';
+  const packageImports = /^\s*from\s+(?:\.|camarodiagconnectors)\s+import\s+([^\r\n#]+)/gm;
+  for (const [filename, source] of contents) {
+    for (const match of source.matchAll(packageImports)) {
+      for (const entry of match[1].replace(/[()]/g, '').split(',')) {
+        const name = entry.trim().split(/\s+as\s+/)[0].trim();
+        if (!/^[A-Za-z_]\w*$/.test(name) || name === '*') continue;
+        if (present.has(root + name + '.py')) continue;
+        const defined = new RegExp('^\\s*(?:def|class)\\s+' + name +
+          '\\b|^\\s*' + name + '\\s*=', 'm');
+        const exported = new RegExp('^\\s*from\\s+\\S+\\s+import\\s+.*\\b' +
+          name + '\\b', 'm');
+        if (!defined.test(init) && !exported.test(init))
+          missing.push({source: filename, module: name,
+            reason: 'MISSING_PACKAGE_IMPORT'});
+      }
+    }
+  }
   for (const script of readProjectScripts(pyproject)) {
     const [moduleName, functionName] = script.target.split(':');
     if (!moduleName.startsWith('camarodiagconnectors.')) continue;
