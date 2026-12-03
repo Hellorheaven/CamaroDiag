@@ -79,6 +79,16 @@ int main(){
         std::uint64_t tick=100;
         const auto live=discover(elm,9000,[&]{return tick++;},[&]{return current;});
         assert(live.complete&&link.replies.empty());
+        // Python's discovery permits up to 600 seconds. Accept this upper
+        // bound without allowing the parser to relax its read-only scope.
+        Fake extended;extended.config(protocol);
+        extended.replies.emplace_back("0100",first);
+        extended.replies.emplace_back("ATDPN",std::to_string(n));
+        Elm bounded(extended,protocol,true,[]{return true;});bounded.configure();
+        std::uint64_t extended_tick=0;
+        const auto max_budget=discover(bounded,600000,[&]{return extended_tick++;},[]{return true;});
+        assert(max_budget.complete&&extended.replies.empty());
+        rejected([&]{discover(bounded,600001,[]{return std::uint64_t{0};},[]{return true;});});
         rejected([&]{elm.configure();});
         const auto count=link.sent.size();
         for(const auto& q:{Data{4},Data{8,1,0,0,0,0,0},Data{0x27,1},Data{0x34,0}})

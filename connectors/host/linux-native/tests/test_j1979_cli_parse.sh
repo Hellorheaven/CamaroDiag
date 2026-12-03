@@ -137,6 +137,47 @@ else
 fi
 echo "Native single-target CAN scan CLI checks passed"
 
+# Migration from the historical Python J1979 legacy CLI: accept its
+# seconds-based budget and dedicated-adapter consent spelling. Discovery is
+# an explicit PID00 read; never silently select the first responsive ECU.
+legacy_cli_accepted() {
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected successful legacy invocation: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Local interactive consent required"*) ;;
+        *) echo "Legacy CLI rejected valid arguments: $*; $message" >&2; exit 1 ;;
+    esac
+}
+legacy_cli_rejected() {
+    if message=$("$binary" "$@" </dev/null 2>&1); then
+        echo "Unexpected accepted legacy invocation: $*" >&2; exit 1
+    fi
+    case "$message" in
+        *"Legacy requires port, protocol"*) ;;
+        *) echo "Legacy CLI returned unexpected rejection: $*; $message" >&2; exit 1 ;;
+    esac
+}
+for protocol in 1 2 3 4 5; do
+    set -- --j1979-legacy --port /dev/ttyUSB0 --protocol "$protocol" --output untouched.json --confirm-dedicated-adapter
+    legacy_cli_accepted "$@" --source discover
+    legacy_cli_accepted "$@" --source discover --budget 600
+    legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 2.125
+    legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget-ms 180000
+    legacy_cli_rejected "$@" --source discover --vin 1G1FA1RXXR0123456
+    legacy_cli_rejected "$@" --source discover --source 10
+    legacy_cli_rejected "$@" --source 10 --budget 3
+    legacy_cli_rejected "$@" --source 10 --vin INVALID
+    legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 600.001
+    legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 0
+    legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 1 --budget-ms 1000
+done
+legacy_cli_accepted --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --confirm-physical-channel --budget 600
+legacy_cli_accepted --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --source discover --confirm-dedicated-adapter
+legacy_cli_rejected --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --source 10 --confirm-dedicated-adapter
+legacy_cli_rejected --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --confirm-dedicated-adapter --confirm-physical-channel
+echo "Native legacy Python CLI option compatibility checks passed"
+
 # No relaxation for live Mode 01, which still requires a VIN and PIDs.
 set -- --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output live.json --confirm-physical-channel --pid 0C
 accepted "$@" --vin 1G1FA1RXXR0123456
