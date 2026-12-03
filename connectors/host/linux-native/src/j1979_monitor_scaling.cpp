@@ -160,8 +160,11 @@ static uint16_t be16(const uint8_t *p) {
 }
 size_t j1979_monitor_count(const uint8_t request[2],
                            const uint8_t *response,size_t length) {
+    // Match the historic classic ISO-TP projection; larger payloads are
+    // outside this contract and must not produce a partial monitor report.
+    constexpr size_t maximum_response_bytes=4095;
     if (!request || !response || request[0]!=6 || request[1]%32u==0 ||
-        length<10 || (length-1u)%9u!=0 ||
+        length<10 || length>maximum_response_bytes || (length-1u)%9u!=0 ||
         response[0]!=0x46) return 0;
     for (size_t i=1;i<length;i+=9)
         if (response[i]!=request[1]) return 0;

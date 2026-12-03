@@ -1,10 +1,12 @@
-// Native C++20 regression fixture; executed only by the final gate.
+// Native C++20 regression fixture for CAN Mode 06.
 #include "j1979_monitor_scaling.h"
 #include "j1979_monitor_availability.hpp"
 #include <assert.h>
 #include <stdio.h>
 #include <cstring>
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <span>
 #include <vector>
 /* Synthetic engineering projection: no conclusion about monitor completion. */
@@ -80,7 +82,14 @@ int main(void) {
     unsigned defined=0;
     for(unsigned id=0;id<256;++id){
         j1979_monitor_record defined_record{};
-        if(j1979_monitor_scale(static_cast<std::uint8_t>(id),0,0,1,&defined_record)){
+        constexpr std::array extra{0x81u,0x82u,0x83u,0x84u,0x85u,0x86u,0x8au,
+            0x8bu,0x8cu,0x8du,0x8eu,0x90u,0x96u,0x9cu,0x9du,0xa8u,0xa9u,
+            0xafu,0xb0u,0xb1u,0xfdu,0xfeu};
+        const bool expected=(id>=1&&id<=0x39)||
+            std::find(extra.begin(),extra.end(),id)!=extra.end();
+        const bool scaled=j1979_monitor_scale(static_cast<std::uint8_t>(id),0,0,1,&defined_record);
+        assert(scaled==expected);
+        if(scaled){
             ++defined;
             assert(defined_record.scaled&&defined_record.unit);
         }else assert(!defined_record.scaled&&defined_record.unit==nullptr);
@@ -89,7 +98,14 @@ int main(void) {
     assert(j1979_monitor_scale(0x16,400,0,1000,&record));
     assert(record.value==0&&record.minimum==-40&&record.maximum==60);
     assert(j1979_monitor_scale(0x39,32768,0,65535,&record));
-    assert(record.value==0);
+    const auto near=[](double a,double b){return std::abs(a-b)<1e-9;};
+    assert(record.value==0&&near(record.minimum,-327.68)&&near(record.maximum,327.67));
+    assert(j1979_monitor_scale(0x90,65535,32768,0,&record));
+    assert(record.value==-1&&record.minimum==-32768&&record.maximum==0&&!strcmp(record.unit,"ms"));
+    assert(j1979_monitor_scale(0xfd,65535,32768,32767,&record));
+    assert(near(record.value,-.001)&&near(record.minimum,-32.768)&&near(record.maximum,32.767));
+    assert(j1979_monitor_scale(0x2c,100,0,200,&record));
+    assert(record.value==1&&record.minimum==0&&record.maximum==2&&!strcmp(record.unit,"g/cyl"));
     assert(!j1979_monitor_scale(0x99,0,0,1,&record));
     assert(!record.scaled);
 
@@ -120,6 +136,22 @@ int main(void) {
     assert(j1979_monitor_count(request,unknown,sizeof(unknown))==0);
     assert(!j1979_monitor_decode(request,payload,sizeof(payload)-1,0,&record));
     assert(!j1979_monitor_decode(request,payload,sizeof(payload),1,&record));
+    const uint8_t repeated[]={0x46,0x21,0x80,0x24,0,1,0,0,0,2,
+        0x21,0x80,0xff,0,2,0,1,0,3};
+    assert(j1979_monitor_count(request,repeated,sizeof(repeated))==2);
+    assert(j1979_monitor_decode(request,repeated,sizeof(repeated),0,&record)&&
+        record.test_id==0x80&&record.scaled&&record.value==1);
+    assert(j1979_monitor_decode(request,repeated,sizeof(repeated),1,&record)&&
+        record.test_id==0x80&&!record.scaled&&record.encoded_value==2);
+    const uint8_t inventory[2]={6,0};
+    assert(!j1979_monitor_count(inventory,repeated,sizeof(repeated)));
+    std::vector<uint8_t> max_payload(1+9*454,0);
+    max_payload[0]=0x46;
+    for(size_t pos=1;pos<max_payload.size();pos+=9)max_payload[pos]=request[1];
+    assert(j1979_monitor_count(request,max_payload.data(),max_payload.size())==454);
+    max_payload.resize(max_payload.size()+9);
+    max_payload[max_payload.size()-9]=request[1];
+    assert(!j1979_monitor_count(request,max_payload.data(),max_payload.size()));
     uint8_t wrong_service[2]={1,0x21};
     assert(!j1979_monitor_decode(wrong_service,payload,sizeof(payload),0,&record));
     puts("C++20 native SAE J1979 CAN Mode06 scaling/unknown record checks written");

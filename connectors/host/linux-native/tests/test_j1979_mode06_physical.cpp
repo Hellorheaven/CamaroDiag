@@ -26,38 +26,7 @@ int main() {
         assert(request[1]==(requests==0?0:requests==1?0x20:0x21));
         response=replies[requests++];
         now+=2;
-        // All advertised non-page MIDs share one support inventory and deadline.
-    requests=0;now=10000;
-    const std::vector<std::vector<std::uint8_t>> campaignReplies{
-        {0x46,0,0x80,0,0,1},{0x46,0x20,0x80,0,0,0},
-        {0x46,1,0x80,0x24,0,100,0,0,0,200},
-        {0x46,0x21,0x81,0x24,0,101,0,0,0,200}
-    };
-    auto all=[&](std::span<const std::uint8_t> request,
-        std::vector<std::uint8_t>& response,unsigned)->int{
-        assert(requests<campaignReplies.size()&&request.size()==2&&request[0]==6);
-        response=campaignReplies[requests++];
-        assert(request[1]==response[1]);now+=1;return 0;
-    };
-    const auto campaign=cd::j1979::mode06::discover_and_read_all(all,[&]{return current;},[&]{return now;},10000);
-    assert(requests==4&&campaign.observations.size()==2);
-    assert(campaign.observations[0].mid==1&&campaign.observations[1].mid==0x21);
-    const auto one=cd::j1979::mode06::select_observation(campaign,0x21);
-    assert(one.tests.size()==1&&one.tests[0].encoded_value==101);
-    const auto batch=cd::json::parse(cd::j1979::mode06::socket_campaign_report(campaign,0x7e0,0x7e8,500000,"can0"));
-    assert(batch.at("monitor_count").unsigned_integer()==2&&batch.at("record_count").unsigned_integer()==2);
-    auto invalid=campaign;invalid.observations.pop_back();rejected=false;
-    try{(void)cd::j1979::mode06::socket_campaign_report(invalid,0x7e0,0x7e8,500000,"can0");}
-    catch(const std::invalid_argument&){rejected=true;}
-    assert(rejected);
-    requests=0;now=10000;rejected=false;
-    auto revoked=[&](std::span<const std::uint8_t> request,std::vector<std::uint8_t>& response,unsigned timeout){
-        const auto rc=all(request,response,timeout);if(requests==3)current=false;return rc;
-    };
-    try{(void)cd::j1979::mode06::discover_and_read_all(revoked,[&]{return current;},[&]{return now;},10000);}
-    catch(const std::runtime_error&){rejected=true;}
-    assert(rejected&&requests==3);current=true;
-    return 0;
+        return 0;
     };
     auto capture=discover_and_read(exchange,[&]{return current;},
         [&]{return now;},10000,0x21);
@@ -159,5 +128,37 @@ int main() {
     try{(void)cd::j1979::mode06::discover_physical(lateExchange,[&]{return current;},[&]{return now;},10000);}
     catch(const std::runtime_error&){rejected=true;}
     assert(rejected&&requests==1);
+
+    // All advertised non-page MIDs share one support inventory and deadline.
+    requests=0;now=10000;
+    const std::vector<std::vector<std::uint8_t>> campaignReplies{
+        {0x46,0,0x80,0,0,1},{0x46,0x20,0x80,0,0,0},
+        {0x46,1,0x80,0x24,0,100,0,0,0,200},
+        {0x46,0x21,0x81,0x24,0,101,0,0,0,200}
+    };
+    auto all=[&](std::span<const std::uint8_t> request,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        assert(requests<campaignReplies.size()&&request.size()==2&&request[0]==6);
+        response=campaignReplies[requests++];
+        assert(request[1]==response[1]);now+=1;return 0;
+    };
+    const auto campaign=cd::j1979::mode06::discover_and_read_all(all,[&]{return current;},[&]{return now;},10000);
+    assert(requests==4&&campaign.observations.size()==2);
+    assert(campaign.observations[0].mid==1&&campaign.observations[1].mid==0x21);
+    const auto one=cd::j1979::mode06::select_observation(campaign,0x21);
+    assert(one.tests.size()==1&&one.tests[0].encoded_value==101);
+    const auto batch=cd::json::parse(cd::j1979::mode06::socket_campaign_report(campaign,0x7e0,0x7e8,500000,"can0"));
+    assert(batch.at("monitor_count").unsigned_integer()==2&&batch.at("record_count").unsigned_integer()==2);
+    auto invalid=campaign;invalid.observations.pop_back();rejected=false;
+    try{(void)cd::j1979::mode06::socket_campaign_report(invalid,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+    requests=0;now=10000;rejected=false;
+    auto revoked=[&](std::span<const std::uint8_t> request,std::vector<std::uint8_t>& response,unsigned timeout){
+        const auto rc=all(request,response,timeout);if(requests==3)current=false;return rc;
+    };
+    try{(void)cd::j1979::mode06::discover_and_read_all(revoked,[&]{return current;},[&]{return now;},10000);}
+    catch(const std::runtime_error&){rejected=true;}
+    assert(rejected&&requests==3);current=true;
     return 0;
 }
