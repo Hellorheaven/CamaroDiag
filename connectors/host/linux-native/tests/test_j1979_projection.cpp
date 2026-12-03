@@ -230,6 +230,32 @@ void statuses(){
     states(0x92,"8180",{"NOT_CLOSED_LOOP","CLOSED_LOOP"});
     states(0x94,"017300000000000000000000",{"ACTIVE","ENABLED","ACTIVE","UNSUPPORTED"});
 }
+void readiness_parity(){
+    // Python's historical Mode01 PID01 decoded readiness vocabulary.
+    const auto spark=readiness_json(sample(0x01,"8101A101").view());
+    assert(spark.find("\"mil_on\":true")!=std::string::npos);
+    assert(spark.find("\"confirmed_dtc_count\":1")!=std::string::npos);
+    assert(spark.find("\"compression_ignition\":false")!=std::string::npos);
+    assert(spark.find("\"misfire\":true")!=std::string::npos);
+    assert(spark.find("\"catalyst\":false")!=std::string::npos);
+    assert(spark.find("\"oxygen-sensor\":true")!=std::string::npos);
+    const auto diesel=readiness_json(sample(0x01,"00190101").view());
+    assert(diesel.find("\"compression_ignition\":true")!=std::string::npos);
+    assert(diesel.find("\"nmhc-catalyst\":false")!=std::string::npos);
+    assert(diesel.find("\"misfire\":false")!=std::string::npos);
+    assert(diesel.find("\"catalyst\"")==std::string::npos);
+    assert(readiness_json(sample(0x01,"00").view())=="null");
+    auto unrelated=sample(0x01,"00000000");
+    unrelated.response[1]=0x02;
+    assert(readiness_json(unrelated.view())=="null");
+    unrelated.response[1]=0x01;
+    unrelated.accepted=false;
+    assert(readiness_json(unrelated.view())=="null");
+    unrelated.accepted=true;
+    assert(readiness_json({unrelated.request,unrelated.response,true,false})=="null");
+    unrelated.request[0]=2;unrelated.request.push_back(0);
+    assert(readiness_json(unrelated.view())=="null");
+}
 void configuration_shapes(){
     // Python j1979_scaling_context.config_data parity: PID 50 octets B-D
     // are reserved, while all four bytes of PID 4F are configuration data.
@@ -256,4 +282,4 @@ void correlation(){
     assert(out.str().find("\"state\":\"DIESEL\"")!=std::string::npos);
 }
 }
-int main(){multi_catalogue();measurements();statuses();configuration_shapes();correlation();}
+int main(){multi_catalogue();measurements();statuses();readiness_parity();configuration_shapes();correlation();}
