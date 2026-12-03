@@ -687,6 +687,27 @@ int main(int argc,char** argv){
     assert(mismatched.at("measurements").array().empty()&&
            mismatched.at("dtc_modes").array()[0].at("codes").null());
     assert(std::find(wrong.sent.begin(),wrong.sent.end(),"03")==wrong.sent.end());
+    // An unrequested VIN can still be observed. If it changes, the
+    // selected read-only scan must stop and suppress source-bound values:
+    // "NOT_REQUESTED" does not mean final identity stability is optional.
+    Fake undeclared_changed;beginning(undeclared_changed);
+    end(undeclared_changed,"1G1YY22G965109877");
+    Elm undeclared_elm(undeclared_changed,Protocol::vpw,true,[]{return true;});
+    undeclared_elm.configure();
+    std::uint64_t time_without_vin=100;
+    const auto undeclared=scan_selected(undeclared_elm,0x10,{},180000,
+        [&]{return time_without_vin++;},[]{return true;});
+    assert(!undeclared.completed&&!undeclared.identity_rechecked&&
+           undeclared.error=="FINAL_VIN_UNVERIFIED_OR_CHANGED"&&
+           undeclared.initial_vin==vin&&undeclared.final_vin=="1G1YY22G965109877"&&
+           undeclared_changed.script.empty());
+    const auto undeclared_json=cd::json::parse_report(scan_report(undeclared));
+    assert(undeclared_json.at("vin_match").string()=="NOT_REQUESTED"&&
+           undeclared_json.at("declared_vin").null()&&
+           undeclared_json.at("stop_reason").string()=="FINAL_VIN_UNVERIFIED_OR_CHANGED");
+    assert(undeclared_json.at("readiness").null()&&
+           undeclared_json.at("measurements").array().empty()&&
+           undeclared_json.at("monitor_records").array().empty());
     Fake changed;beginning(changed);end(changed,"1G1YY22G965109877");
     const auto invalid=run(changed);
     assert(!invalid.completed&&!invalid.identity_rechecked&&changed.script.empty());
