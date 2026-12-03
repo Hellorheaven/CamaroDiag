@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Mesures natives SAE J1979 — PID 55–58 (03/12/2026)
+
+Le décodeur de mesures C++20 `j1979_measurement_decode` expose maintenant les quatre corrections carburant secondaires des sondes à oxygène (PID 55–58), déjà définies dans le module Python `j1979_drive_cycle.py` et dans `j1979_context.cpp`. Les mesures du premier octet sont disponibles via l'API existante ; le second octet reste indiqué comme banque haute non vérifiée sans contexte PID 1D du calculateur sélectionné. Les réponses Mode 02 restent dépendantes du contexte et de leur frame explicitement corrélée. Les tests `test-j1979-measurement` rejoignent le checkpoint CI hôte Linux. Aucun changement des fonctions USB Live ni ajout de fichiers fonctionnels parallèles.
+
+
 ## Contrôle de suppression des points d'entrée Python — 03/12/2026
 
 L'audit de migration échoue désormais explicitement en présence de déclarations `[project.scripts]` non reconnues, au lieu d'ignorer silencieusement les éventuelles commandes Python. Les imports de modules au niveau du paquet (`from camarodiagconnectors import ...` ou `from . import ...` dans le paquet) sont également contrôlés. Ces vérifications garantissent la cohérence des références avant suppression d'un module, **pas la parité des comportements natifs**. La validation groupée Debug cible le parseur legacy C++20 et les ponts hôtes ; l'acceptation finale reste bloquée tant que du Python subsiste.

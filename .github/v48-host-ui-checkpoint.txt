@@ -41,3 +41,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Grouped native migration verification at source e77c94cc15d8d4d533bbfb0edddedfafaa09e4b5: execute package-level stale import detection Node tests, remaining Python import/CLI reference integrity check, and native SAE J1979 legacy echo regression across all 5 bus protocols on Linux plus Windows Debug self-tests. Do not run full acceptance or Release.
 
 2026-12-03 — Final grouped targeted native migration reference audit: reject unrecognized first-party Python console entrypoint declarations (no false zero-script closure), validate retained package-level imports, and run Linux/Windows J1979 legacy native Debug suites at exact source ab2a7cb51446a73b2185cdcec4b44c09577bf53a. No full acceptance or physical ECU qualification.
+
+2026-12-03 — Grouped native SAE J1979 PID 55–58 primary-byte secondary O2 fuel-trim API parity; freeze-frame remains context-dependent, upper bank never inferred without selected ECU PID 1D; include test-j1979-measurement and existing host suites, source c94666a323a430b5772b3dbcd2869cdf70a44042.
