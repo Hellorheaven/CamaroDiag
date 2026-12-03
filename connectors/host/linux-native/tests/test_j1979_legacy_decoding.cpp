@@ -93,6 +93,16 @@ void shape(){
     assert(pid_shape(Data{2,12,7},Data{0x42,12,0,0x1f,0x40})==S::invalid);
     assert(pid_shape(Data{2,12,7},Data{0x42,12,7,0x1f})==S::invalid);
     assert(pid_shape(Data{2,2,7},Data{0x42,2,7,0,0})==S::positive);
+    // Legacy selected-source application projection also handles the four
+    // secondary O2 trims as bounded data rather than unknown vendor bytes.
+    for(unsigned i=0;i<4;++i){
+        const auto pid=static_cast<std::uint8_t>(0x55+i);
+        assert(pid_shape(Data{1,pid},Data{0x41,pid,128})==S::positive);
+        assert(pid_shape(Data{1,pid},Data{0x41,pid,128,144})==S::positive);
+        assert(pid_shape(Data{1,pid},Data{0x41,pid,128,144,7})==S::invalid);
+        assert(pid_shape(Data{2,pid,0},Data{0x42,pid,0,128,144})==S::raw);
+        assert(pid_shape(Data{2,pid,0},Data{0x42,pid,1,128,144})==S::invalid);
+    }
     assert(pid_shape(Data{1,0xef},Data{0x41,0xef,1})==S::raw);
     assert(pid_shape(Data{2,0xef,7},Data{0x42,0xef,7,1})==S::raw);
     assert(pid_shape(Data{4},Data{0x44})==S::invalid);
