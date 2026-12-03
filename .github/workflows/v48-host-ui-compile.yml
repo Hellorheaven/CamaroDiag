@@ -144,6 +144,35 @@ jobs:
           grep -q '"completed":false' "$scratch/transport-failed.json"
           grep -q '"physical_vehicle_verified":false' "$scratch/transport-failed.json"
           test ! -e "$scratch/transport-failed.json.lj"
+      - name: Verify physical-pair SocketCAN CLI exclusive JSON, symlinks and no-hardware failure
+        run: |
+          set -euo pipefail
+          binary="$(pwd)/connectors/host/linux-native/camarodiag-native"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          command -v script >/dev/null
+          test ! -e /sys/class/net/cdnoif0000
+          printf 'unchanged J1979 evidence\n' > "$scratch/existing.json"
+          cp "$scratch/existing.json" "$scratch/original.json"
+          ln -s existing.json "$scratch/linked.json"
+          for destination in existing.json linked.json; do
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-can --interface cdnoif0000 --tx 7E0 --rx 7E8 --discover-vin --output "$scratch/'"$destination"'" --confirm-physical-channel' /dev/null 2>&1); then
+              echo "SocketCAN output unexpectedly overwrote existing or linked evidence" >&2; exit 1
+            fi
+            [[ "$output" == *"output already exists or is not safe"* ]]
+          done
+          cmp "$scratch/original.json" "$scratch/existing.json"
+          test -L "$scratch/linked.json"
+          if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-can --interface cdnoif0000 --tx 7E0 --rx 7E8 --discover-vin --output "$scratch/unavailable.json" --confirm-physical-channel' /dev/null 2>&1); then
+            echo "Missing SocketCAN channel returned diagnostic success" >&2; exit 1
+          fi
+          [[ "$output" == *"ISO-TP unavailable"* ]]
+          test -f "$scratch/unavailable.json"
+          grep -q '"stop_reason":"TRANSPORT_UNAVAILABLE"' "$scratch/unavailable.json"
+          grep -q '"steps":\[\]' "$scratch/unavailable.json"
+          grep -q '"declared_vin":null' "$scratch/unavailable.json"
+          grep -q '"physical_vehicle_verified":false' "$scratch/unavailable.json"
+          test "$(stat -c '%a' "$scratch/unavailable.json")" = 600
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
