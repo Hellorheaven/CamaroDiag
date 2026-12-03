@@ -56,7 +56,7 @@ class LegacyLiveLink:
                 re.fullmatch(r"01[0-9A-F]{2}",command) is not None and
                 (int(command[2:],16)%32==0 or int(command[2:],16) in CONFIG_PIDS or
                  int(command[2:],16)==0x1D or legacy_numeric_pid(int(command[2:],16)) or
-                 self.raw_plan is not None and int(command[2:],16) in self.raw_plan.pids)))
+                 self.raw_plan is not None and int(command[2:],16) in self.raw_plan.pids))
 
     def _read(self, command, deadline, logical):
         if not self._allows_command(command):
