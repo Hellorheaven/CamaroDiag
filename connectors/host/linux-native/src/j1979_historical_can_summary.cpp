@@ -1,6 +1,7 @@
 #include "j1979_historical_can_plan.hpp"
 #include "j1979_measurement.h"
 #include "j1979_policy.h"
+#include "j1979_vehicle_info.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -150,37 +151,10 @@ void compare_monitors(const Value& v,const Step& s){
         compare_uint(a[j],"minimum_encoded",word(i+5));compare_uint(a[j],"maximum_encoded",word(i+7));
     }
 }
-std::optional<std::string> ascii(const Bytes& r,std::size_t begin,std::size_t count){
-    if(begin>r.size()||count>r.size()-begin)return {};
-    auto end=begin+count;
-    while(end>begin&&!r[end-1])--end;
-    if(end==begin)return {};
-    for(auto i=begin;i<end;++i)if(r[i]<32||r[i]>126)return {};
-    return std::string(r.begin()+static_cast<std::ptrdiff_t>(begin),r.begin()+static_cast<std::ptrdiff_t>(end));
-}
-std::string hex_bytes(std::span<const std::uint8_t> b){
-    constexpr char digits[]="0123456789ABCDEF";std::string o;
-    for(auto c:b){o+=digits[c>>4];o+=digits[c&15];}
-    return o;
-}
 std::optional<std::vector<std::string>> identification(const Step& s){
     if(!success(s)||s.request.size()!=2||s.request[0]!=9)return {};
-    const auto kind=s.request[1];const auto& r=*s.response;
-    std::vector<std::string> values;
-    if(kind==2)values.emplace_back(r.begin()+3,r.end());
-    else if(kind==4){
-        for(std::size_t i=3;i<r.size();i+=16){
-            auto v=ascii(r,i,16);if(!v)return {};values.push_back(std::move(*v));
-        }
-    }else if(kind==6){
-        for(std::size_t i=3;i<r.size();i+=4)values.push_back(hex_bytes(std::span(r).subspan(i,4)));
-    }else if(kind==10){
-        if(r.size()!=23||r[2]!=1||r[7]!='-')return {};
-        const auto a=ascii(r,3,4),b=ascii(r,8,15);
-        if(!a||!b)return {};
-        values.push_back(*a+"-"+*b);
-    }else return {};
-    return values;
+    return cd::j1979::basic_vehicle_info(s.request[1],*s.response,
+        cd::j1979::IdentificationScope::historical);
 }
 void compare_identity(const Value& v,const Step& s){
     const auto wanted=identification(s);
