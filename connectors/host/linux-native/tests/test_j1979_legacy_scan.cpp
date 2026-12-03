@@ -49,7 +49,7 @@ void beginning(Fake& f,std::string_view initial=vin){
 }
 void end(Fake& f,std::string_view final=vin){
     f.add("03",wire({0x43,0x01,0x33,0,0,0,0}));
-    f.add("07","47000000000000");
+    f.add("07","NO DATA");
     f.add("0A","NO DATA");
     f.add("010C",wire({0x41,0x0c,0x1f,0x40}));
     f.add("020200",wire({0x42,2,0,0,0}));
@@ -89,7 +89,7 @@ void legacy_boundary_parity(){
     Fake sensors;sensors.config(false);
     for(const auto& [cmd,raw]:std::vector<std::pair<std::string,std::string>>{
         {"0100","410008180000"},{"ATDPN","2"},{"03","NO DATA"},
-        {"07","NO DATA"},{"0A","NO DATA"},{"0105","41055A\\r410550"},
+        {"07","NO DATA"},{"0A","NO DATA"},{"0105","41055A\r410550"},
         {"010C","410C12"},{"010D","410D00"},{"020200","NO DATA"},
         {"0600","NO DATA"},{"08000000000000","NO DATA"},{"0900","NO DATA"}})
         sensors.add(cmd,raw);
@@ -120,7 +120,7 @@ void anonymous_campaign(bool report_only=false){
     f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
     f.add("ATDPN","2");
     f.add("03","43013300000000\r43000000000000\r");
-    f.add("07","NO DATA");
+    f.add("07","47000000000000");
     f.add("0A","NO DATA");
     f.add("010C","410C1F40\r410C0FA0");
     f.add("0113","411301\r411302");
