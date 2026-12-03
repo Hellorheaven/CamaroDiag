@@ -102,6 +102,20 @@ std::optional<Bytes> payload(const Observation& observation);
 Context derive_context(std::span<const Observation> observations);
 std::optional<ScalingRecord> scale(const Observation& observation, const ScalingContext& context);
 std::optional<TrimRecord> trims(const Observation& observation, const Layout& layout);
+// Mode 01 PID 01 baseline readiness, independent of PID 41 drive-cycle state.
+// Only advertised monitors are emitted; a reserved encoding is invalid.
+struct ReadinessMonitor {
+    std::string_view name;
+    bool complete{};
+};
+struct Readiness {
+    std::array<std::uint8_t,4> raw{};
+    bool mil_on{};
+    unsigned confirmed_dtc_count{};
+    bool compression_ignition{};
+    std::vector<ReadinessMonitor> monitors;
+};
+std::optional<Readiness> readiness(Bytes data);
 std::optional<DriveCycle> drive_cycle(Bytes data, std::optional<Bytes> baseline);
 
 /* Native equivalent of Python legacy_project: the input carries the source
