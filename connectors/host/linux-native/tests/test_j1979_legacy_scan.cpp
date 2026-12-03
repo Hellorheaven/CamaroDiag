@@ -146,7 +146,7 @@ void selected_protocol_parity(){
             }else if(request=="0601"){
                 const auto& records=step.at("monitor_records").array();
                 assert(records.size()==1&&records[0].at("component_id").unsigned_integer()==1);
-                assert(records[0].at("source").null()==false);
+                assert(records[0].at("encoded_data_hex").string()=="00010002");
                 found_monitor=true;
             }else if(request=="0A"){
                 assert(step.at("status").string()=="NOT_TESTED"&&
