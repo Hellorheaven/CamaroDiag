@@ -482,12 +482,24 @@ void windows_report_cases(const Path& binary){
     // Translate the original-BIN Python verifier: a positive exported
     // comparison requires an independent BIN supplied by the caller, and
     // any forged sector count is rejected by the native re-inspection.
+    // The original sector is eight bytes, but an independently supplied
+    // E39 image must contain the complete 0x300000-byte memory region.
+    // Do not weaken the verifier to accept a synthetic sector as a BIN.
+    Bytes full_image(e39_image_bytes,0xff);
+    std::copy(original.begin(),original.end(),full_image.begin()+4096);
+    const auto image_digest=sha256(std::span<const std::uint8_t>(full_image));
+    const auto image_journal=fixture("image-evidence.jsonl",raw);
+    auto image_metadata=metadata;
+    const auto original_field=std::string("\"OriginalSha256\":\"")+digest+"\"";
+    const auto position=image_metadata.find(original_field);
+    assert(position!=std::string::npos);
+    image_metadata.replace(position,original_field.size(),
+        std::string("\"OriginalSha256\":\"")+image_digest+"\"");
+    save(image_journal.string()+".meta.json",image_metadata);
     const auto image_path=tmp.root/"original.bin";
-    save(image_path,original);
+    save(image_path,std::span<const std::uint8_t>(full_image));
     auto with_image=options;with_image.original_bin=image_path;
-    // The independent original-BIN comparison belongs to the intact
-    // baseline journal, not the later RecoveryRequired transaction.
-    const auto fresh_image=inspect_bundle(first,with_image);
+    const auto fresh_image=inspect_bundle(image_journal,with_image);
     assert(fresh_image.at("verified").boolean());
     auto image_export=windows_export(fresh_image).object();
     const auto& original_proof=fresh_image.at("original_bin");
@@ -503,14 +515,14 @@ void windows_report_cases(const Path& binary){
     image_export["originalBinName"]=s(image_path.filename().string());
     const auto declared_image=tmp.root/"assessment-with-image.json";
     save(declared_image,cd::json::serialize(V{image_export}));
-    rejects([&]{verify_recovery_report(declared_image,first);});
-    assert(verify_recovery_report(declared_image,first,image_path,target.vin)
+    rejects([&]{verify_recovery_report(declared_image,image_journal);});
+    assert(verify_recovery_report(declared_image,image_journal,image_path,target.vin)
         .at("report_matches").boolean());
     auto forged_image=image_export;
     std::get<Object>(forged_image.at("originalBin").data)["verifiedSectors"]=n(2);
     const auto forged_image_path=tmp.root/"forged-original-bin.json";
     save(forged_image_path,cd::json::serialize(V{forged_image}));
-    rejects([&]{verify_recovery_report(forged_image_path,first,image_path);});
+    rejects([&]{verify_recovery_report(forged_image_path,image_journal,image_path);});
     const auto history=inspect_history(ordered,options);
     assert(history.at("verified").boolean()&&history.at("latest_recorded_disposition").string()=="RECOVERY_REQUIRED");
     // Build the historical native desktop export independently from the two
