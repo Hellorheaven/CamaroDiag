@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Vérification des rapports de récupération — retrait de la référence Python (03/12/2026)
+
+Le module applicatif `recovery_report_inspection.py` était encore invoqué par deux tests Python historiques, mais plus par les autres modules applicatifs. Son moteur natif `recovery_report_inspection.cpp` prend en charge les rapports d'évaluation Android et Windows, recontrôle les journaux et les enveloppes d'origine, lie les empreintes SHA-256 et refuse toute assertion de provenance physique ou d'autorisation de restauration. Les cas Python restants sont repris dans `test_recovery_journal.cpp`, notamment l'altération de l'adresse incertaine et du SHA journal, l'exigence d'un original BIN indépendant lors d'un rapport Windows avec comparaison, et le refus d'un nombre de secteurs falsifié. La suite native est ajoutée au lot CI Linux ; le module et l'ancienne classe de tests Python sont retirés. Le fichier Python `test_recovery_bundle.py` conserve ses tests des composants encore actifs.
+
+
 ## J1979 legacy : options CLI Python traduites et arrêt anticipé de découverte — 03/12/2026
 
 - Le CLI Linux natif `--j1979-legacy` accepte maintenant `--budget SECONDES` avec une précision exacte au milliseconde, `--confirm-dedicated-adapter`, et `--source discover` pour déléguer la découverte read-only PID 00 à l'implémentation native existante, sans sélection implicite du premier ECU. `--j1979-legacy-discover` reconnaît également l'option explicite `--source discover`. Les anciens `--budget-ms` et `--confirm-physical-channel` sont maintenus. La validation de baud ELM se fait avant toute ouverture de port ou réservation du résultat, en accord avec les six valeurs permises par le Python historique.

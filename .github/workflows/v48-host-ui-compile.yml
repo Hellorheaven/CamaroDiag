@@ -46,6 +46,11 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-programming-journal CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-programming-journal
+      - name: Validate native Android and Windows offline recovery report proof
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-recovery-journal CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-recovery-journal
       - name: Validate migrated legacy SAE J1979 Mode 05/06 monitor semantics and export
         run: |
           set -euo pipefail
