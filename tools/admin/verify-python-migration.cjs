@@ -203,13 +203,57 @@ function consumerAudit(trackedPaths, pyproject, readFile) {
   };
 }
 
+
+// An empty .py inventory alone cannot close migration: CI workflows may
+// execute inline first-party Python. Inspect tracked workflows separately.
+// PlatformIO's external Python toolchain is recorded but not first-party code.
+function embeddedPythonAudit(workflowPaths, readFile) {
+  const firstParty = [], externalToolchain = [], unreadable = [];
+  for (const filename of workflowPaths.filter(name =>
+    /^\.github\/workflows\/[^/]+\.ya?ml$/.test(name)).sort()) {
+    let source;
+    try { source = readFile(filename); }
+    catch (error) { unreadable.push(filename); continue; }
+    const lines = source.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const row = lines[i].trim();
+      if (row.startsWith('#')) continue;
+      if (/^(?:-\s*)?uses:\s*actions\/setup-python@/.test(row)) {
+        externalToolchain.push({file: filename, line: i+1, command: row});
+        continue;
+      }
+      const text = row.replace(/^(?:-\s*)?run:\s*/, '');
+      if (!/^python(?:3(?:\.\d+)?)?\s+(?:-\s+<<|-c\b|-m\b)/.test(text))
+        continue;
+      const record = {file: filename, line: i+1, command: text};
+      if (/^python(?:3(?:\.\d+)?)?\s+-m\s+(?:pip|platformio)\b/.test(text))
+        externalToolchain.push(record);
+      else firstParty.push(record);
+    }
+  }
+  return {
+    scope: 'TRACKED_GITHUB_WORKFLOW_PYTHON_COMMANDS_ONLY',
+    firstParty,
+    externalToolchain,
+    unreadable,
+    // Scripts outside GitHub workflows or invoked indirectly may still exist.
+    blindSpots: ['other_script_formats', 'indirect_invocations', 'external_consumers']
+  };
+}
+
+function trackedWorkflows(repo) {
+  return execFileSync('git',
+    ['-C', repo, 'ls-files', '-z', '--', '.github/workflows/*.yml', '.github/workflows/*.yaml'],
+    {encoding: 'utf8'}).split('\0').filter(Boolean);
+}
+
 function trackedFiles(repo) {
   return execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', '*.py'],
     {encoding: 'utf8'}).split('\0').filter(Boolean);
 }
 
 function run(argv = process.argv.slice(2)) {
-  const unexpected = argv.filter(x => !['--strict', '--json', '--check-references', '--consumers'].includes(x));
+  const unexpected = argv.filter(x => !['--strict', '--json', '--check-references', '--consumers', '--embedded'].includes(x));
   if (unexpected.length) throw new Error('Unknown options: ' + unexpected.join(', '));
   const repo = path.resolve(__dirname, '../..');
   const tomlPath = path.join(repo, 'connectors/host/python/pyproject.toml');
@@ -218,6 +262,11 @@ function run(argv = process.argv.slice(2)) {
   const report = classify(tracked, toml);
   report.referenceIntegrity = referenceAudit(tracked, toml,
     filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
+  report.embeddedPython = embeddedPythonAudit(trackedWorkflows(repo),
+    filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
+  report.firstPartyPythonRemovalComplete = report.sourceRemovalComplete &&
+    report.embeddedPython.firstParty.length === 0 &&
+    report.embeddedPython.unreadable.length === 0;
   if (argv.includes('--consumers')) {
     report.staticConsumers = consumerAudit(tracked, toml,
       filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
@@ -235,6 +284,13 @@ function run(argv = process.argv.slice(2)) {
     }
     process.stdout.write('Remaining Python import/CLI references: ' +
       report.referenceIntegrity.missingReferences.length + ' unresolved.\n');
+    process.stdout.write('Inline first-party Python workflow commands: ' +
+      report.embeddedPython.firstParty.length + '; external Python toolchain uses: ' +
+      report.embeddedPython.externalToolchain.length + '.\n');
+    if (argv.includes('--embedded')) {
+      for (const row of report.embeddedPython.firstParty)
+        process.stdout.write('  ' + row.file + ':' + row.line + ': ' + row.command + '\n');
+    }
     if (report.staticConsumers) {
       process.stdout.write('Static Python imports only (not native/dynamic consumers):\n');
       for (const row of report.staticConsumers.modules) {
@@ -253,12 +309,12 @@ function run(argv = process.argv.slice(2)) {
     process.stderr.write('Python migration reference check FAILED: stale import or console entrypoint.\n');
     process.exitCode = 1;
   }
-  if (argv.includes('--strict') && !report.sourceRemovalComplete) {
-    process.stderr.write('Python migration closure BLOCKED: source/CLI still present; native functional parity is not certified.\n');
+  if (argv.includes('--strict') && !report.firstPartyPythonRemovalComplete) {
+    process.stderr.write('Python migration closure BLOCKED: source, CLI or inline workflow Python remains; native functional parity is not certified.\n');
     process.exitCode = 1;
   }
   return report;
 }
 
-module.exports = {readProjectScripts, classify, referenceAudit, consumerAudit, trackedFiles, run};
+module.exports = {readProjectScripts, classify, referenceAudit, consumerAudit, embeddedPythonAudit, trackedFiles, trackedWorkflows, run};
 if (require.main === module) run();

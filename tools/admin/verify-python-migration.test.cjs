@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {readProjectScripts, classify, referenceAudit, consumerAudit} = require('./verify-python-migration.cjs');
+const {readProjectScripts, classify, referenceAudit, consumerAudit, embeddedPythonAudit} = require('./verify-python-migration.cjs');
 
 test('inventory keeps J1979, other host modules and all tests distinct', () => {
   const audit = classify([
@@ -153,4 +153,34 @@ test('static consumer graph makes unreadable sources and dynamic-call blind spot
   assert.deepEqual(audit.unreadableSources, [b]);
   assert.equal(audit.modules.find(x=>x.name==='j1979_status').importedBy.length,0);
   assert.ok(audit.excludes.includes('dynamic_imports'));
+});
+
+
+test('workflow scan detects embedded first-party Python without misclassifying PlatformIO toolchain', () => {
+  const a = '.github/workflows/android-ci.yml';
+  const b = '.github/workflows/connectors-ci.yml';
+  const c = '.github/workflows/other.yaml';
+  const sources = {
+    [a]: 'run: |\n  python3 - <<' + "'PY'" + '\n  print("test")\n  PY\n',
+    [b]: '- uses: actions/setup-python@v6\n' +
+      '- run: python -m pip install platformio==6.1.18\n' +
+      '- run: python -m unittest discover -s tests -v\n' +
+      '- run: python -m compileall -q camarodiagconnectors tests\n',
+    [c]: '- run: python -c "print(2)"\n' +
+      ' # python3 - <<PY  # a comment is not executable\n'
+  };
+  const report = embeddedPythonAudit([a,b,c,'docs/example.md'], name => sources[name]);
+  assert.equal(report.scope, 'TRACKED_GITHUB_WORKFLOW_PYTHON_COMMANDS_ONLY');
+  assert.deepEqual(report.unreadable, []);
+  assert.equal(report.firstParty.length, 4);
+  assert.equal(report.externalToolchain.length, 2);
+  assert.deepEqual(report.firstParty.map(row => row.file), [a,b,b,c]);
+  assert.ok(report.blindSpots.includes('other_script_formats'));
+});
+
+test('workflow migration scan fails closed for unreadable workflow sources', () => {
+  const a='.github/workflows/ci.yml';
+  const report=embeddedPythonAudit([a], () => { throw Error('unreadable'); });
+  assert.deepEqual(report.unreadable, [a]);
+  assert.equal(report.firstParty.length, 0);
 });
