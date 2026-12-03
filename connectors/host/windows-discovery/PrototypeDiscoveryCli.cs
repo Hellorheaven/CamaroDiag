@@ -99,7 +99,7 @@ internal static class PrototypeDiscoveryCli
             if (options.Help) { Help(); return 0; }
             if (options.List)
             {
-                foreach (var port in SerialPort.GetPortNames().Where(PortPattern.IsMatch)
+                foreach (var port in SerialPort.GetPortNames().Where(port => PortPattern.IsMatch(port))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     Console.WriteLine(PortJson(port));

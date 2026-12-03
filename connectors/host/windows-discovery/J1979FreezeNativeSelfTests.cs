@@ -128,16 +128,16 @@ internal static class J1979FreezeNativeSelfTests
             interrupted.Concat(new byte[]{(byte)'X'}).ToArray(),
             interrupted.Concat(new byte[]{(byte)'C',(byte)'F',1,3,8}).ToArray()})
         {
-            bool rejected=false;
+            bool prefixCorruptionRejected=false;
             try{J1979FreezeNative.InspectPrefix(invalid,Vin);}
-            catch(InvalidDataException){rejected=true;}
-            Require(rejected,"corrupted, forged or complete CF/1 cannot be accepted as interrupted");
+            catch(InvalidDataException){prefixCorruptionRejected=true;}
+            Require(prefixCorruptionRejected,"corrupted, forged or complete CF/1 cannot be accepted as interrupted");
         }
         {
-            bool denied=false;
+            bool independentVinDenied=false;
             try{J1979FreezeNative.InspectPrefix(interrupted,"1G1FA1E30D7654321");}
-            catch(InvalidDataException){denied=true;}
-            Require(denied,"independent VIN binds CF/1 prefix");
+            catch(InvalidDataException){independentVinDenied=true;}
+            Require(independentVinDenied,"independent VIN binds CF/1 prefix");
         }
         Require(J1979FreezeNativeCli.IsCommand(J1979FreezeNativeCli.PrefixCommand)&&
             J1979FreezeNativeCli.IsCommand(J1979FreezeNativeCli.VerifyPrefixCommand)&&
@@ -176,19 +176,19 @@ internal static class J1979FreezeNativeSelfTests
             string edited=originalReport.Replace("execution_completed","execution_COMPLETED",
                 StringComparison.Ordinal);
             File.WriteAllText(output,edited);
-            bool denied=false;
+            bool forgedReportDenied=false;
             try{J1979FreezeNativeCli.VerifyPrefix(source,output,Path.Combine(root,"bad.json"),Vin);}
-            catch(InvalidDataException){denied=true;}
-            Require(denied,"forged Windows CF/1 JSON result is rejected");
+            catch(InvalidDataException){forgedReportDenied=true;}
+            Require(forgedReportDenied,"forged Windows CF/1 JSON result is rejected");
             string repeated=originalReport.Replace(
                 "\"execution_completed\"",
                 "\"execution_completed\": false, \"execution_completed\"",
                 StringComparison.Ordinal);
             File.WriteAllText(output,repeated);
-            denied=false;
+            bool duplicateReportDenied=false;
             try{J1979FreezeNativeCli.VerifyPrefix(source,output,Path.Combine(root,"duplicate.json"),Vin);}
-            catch(InvalidDataException){denied=true;}
-            Require(denied,"ambiguous duplicate JSON assertion must not be accepted");
+            catch(InvalidDataException){duplicateReportDenied=true;}
+            Require(duplicateReportDenied,"ambiguous duplicate JSON assertion must not be accepted");
             File.WriteAllText(output,"{invalid json");
             string badJsonPath=Path.Combine(root,"malformed.json");
             int rejectedExit=J1979FreezeNativeCli.Run(new[]{
