@@ -86,6 +86,18 @@ void identification(){
     assert(parse_status(encode(2,0x4002,Bytes{1,1,0}),2,false).at("max_data_size").null());
     assert(parse_status(encode(2,0x4004,Bytes{2}),2,true).at("power_mode").unsigned_integer()==2);
     rejects([&]{parse_status(status,3,false);});
+    // A generic DoIP header refusal with an unexpected gateway version
+    // cannot be attributed to this version-pinned entity-status request.
+    // This is a framing/identity error, not a correlated header NACK.
+    bool wrong_version=false;
+    try{(void)parse_status(encode(3,0,Bytes{2}),2,false);}
+    catch(const Refusal&){assert(false);}
+    catch(const Error&){wrong_version=true;}
+    assert(wrong_version);
+    bool correlated=false;
+    try{(void)parse_status(encode(2,0,Bytes{2}),2,false);}
+    catch(const Refusal& e){correlated=e.layer=="header_nack"&&e.code==2;}
+    assert(correlated);
     rejects([]{parse_status(encode(2,0x4002,Bytes{0,1,2}),2,false);});
     rejects([]{parse_status(encode(2,0x4004,Bytes{3}),2,true);});
 }
