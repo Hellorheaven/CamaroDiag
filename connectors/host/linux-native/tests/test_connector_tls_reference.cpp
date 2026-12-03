@@ -23,8 +23,13 @@ std::filesystem::path key(std::string_view name){return root/(std::string(name)+
 Context server(){return Context::create(Role::server,crt("host-ca"),crt("connector"),key("connector"));}
 Context client(std::string_view who="host"){return Context::create(Role::client,crt("device-ca"),crt(who),key(who));}
 std::string pin(std::string_view who){
-    using File=std::unique_ptr<FILE,decltype(&fclose)>;
-    File input(fopen(crt(who).c_str(),"rb"),fclose);assert(input);
+    struct FileCloser {
+        void operator()(FILE* stream) const noexcept {
+            if(stream)(void)fclose(stream);
+        }
+    };
+    using File=std::unique_ptr<FILE,FileCloser>;
+    File input(fopen(crt(who).c_str(),"rb"));assert(input);
     using Cert=std::unique_ptr<X509,decltype(&X509_free)>;
     Cert certificate(PEM_read_X509(input.get(),nullptr,nullptr,nullptr),X509_free);assert(certificate);
     unsigned char hash[EVP_MAX_MD_SIZE]{};unsigned size=0;
