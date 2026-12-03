@@ -18,6 +18,7 @@ typedef struct {
     bool coolant_pair, bad_coolant_mask;
     bool odometer_pages, advertise_odometer, truncate_odometer;
     bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
+    bool info_count_available,mode08_control_available;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) {
@@ -88,6 +89,8 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         if (s->fuel_status && req[0]==1) bitmap[2]|=0x20;
         if (s->coolant_pair && req[0]==1) bitmap[5]=1;
         if (s->odometer_pages && req[0]==1) bitmap[5]=1;
+        if (s->info_count_available && req[0]==9) bitmap[2]=0x80;
+        if (s->mode08_control_available && req[0]==8) bitmap[2]=0x80;
         if (s->force_info && req[0]==9) {
             bitmap[2]=0x01; /* InfoType 08 */
             bitmap[3]=0x08; /* InfoType 0D */
@@ -123,6 +126,9 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
             0x46,0x21,0x01,0x07,0x03,0xE8,0x00,0x00,0x07,0xD0
         };
         bytes=test_record;size=sizeof(test_record);
+    } else if (s->info_count_available && n==2 && req[0]==9 && req[1]==1) {
+        static const uint8_t count_record[3]={0x49,1,1};
+        bytes=count_record;size=sizeof(count_record);
     } else if (s->force_info && n==2 && req[0]==9 && req[1]==8) {
         static uint8_t counters[35]={0x49,8,16};
         memset(counters+3,0,32);
@@ -360,6 +366,37 @@ int main(void) {
            strstr(text,"\"request_hex\":\"03\""));
     fclose(output);
     j1979_can_result_free(&r);
+
+    // Python legacy CAN "RAW InfoType" parity: Mode09 count values and
+    // Mode08 advertised controls are observations, not actuation rights.
+    s=stub{};s.current=true;
+    s.info_count_available=true;s.mode08_control_available=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed&&r.advertised_count[8]==1&&r.advertised[8][1]);
+    bool saw_count=false,saw_mode08_page=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request[0]==8){
+            assert(step.request_size==2&&step.request[1]==0);
+            saw_mode08_page=true;
+        }
+        if(step.request_size==2&&step.request[0]==9&&step.request[1]==1){
+            assert(!strcmp(step.status,"RAW")&&step.response_size==3&&
+                   step.response[0]==0x49&&step.response[1]==1&&step.response[2]==1);
+            saw_count=true;
+        }
+        assert(step.request[0]!=4);
+    }
+    assert(saw_count&&saw_mode08_page);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"request_hex\":\"0901\"")&&
+           strstr(text,"\"response_hex\":\"490101\""));
+    assert(strstr(text,"\"completed\":true")&&
+           strstr(text,"\"MODE_08_CONTROL\""));
+    fclose(output);j1979_can_result_free(&r);
 
     // The pure read-only scanner may discover the first VIN on an already
     // pinned physical channel; the interactive CLI still requires --vin.
