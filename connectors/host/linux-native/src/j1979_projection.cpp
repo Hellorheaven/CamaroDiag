@@ -6,6 +6,14 @@ namespace cd::j1979 {
 bool known_shape(const Observation& observation) {
     if(observation.request.size()!=2||observation.request[0]!=1)return true;
     const unsigned pid=observation.request[1];
+    // The historic J1979 Mode 01 PID 50 configuration defines only its
+    // first data byte; trailing octets must be zero. Keep the admission
+    // predicate shared by legacy ELM scans and native CAN projections.
+    if(pid==0x4f||pid==0x50){
+        const auto data=payload(observation);
+        if(!data||data->size()!=4)return false;
+        if(pid==0x50&&((*data)[1]||(*data)[2]||(*data)[3]))return false;
+    }
     if(multi_width(pid)&&!multi_signal(observation))return false;
     if(status_width(pid)&&!status_record(observation))return false;
     return true;
