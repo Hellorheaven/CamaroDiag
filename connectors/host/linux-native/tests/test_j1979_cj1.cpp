@@ -8,6 +8,7 @@
 #include <fstream>
 #include <string_view>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -102,6 +103,164 @@ cd::json::Value historic_report(const cd::cj1::Evidence& e,bool live=false){
     // optional projection families and only carry the core replayed claims.
     for(auto key:{"multi_signal_records","status_records","extended_vehicle_info"})root.erase(key);
     return Value{std::move(root)};
+}
+// Preserve the reference decoder's behavioral cases on the shipped
+// historical-export path. The synthetic records use the CJ/1 wire
+// format, not a second production decoder.
+using Rows=std::vector<std::pair<Data,Data>>;
+Data sample(const Data& bitmap,const Rows& current={},const Rows& freeze={},
+            const Rows& monitor={},const Rows& mode09={},unsigned flags=231,
+            unsigned dtc_variant=0,unsigned odo_state=1){
+    auto capture=start();
+    Data identity{0x49,2,1};identity.insert(identity.end(),vin.begin(),vin.end());
+    unsigned seq=1,raw=0,negative=0,timeout=0,passed=0;
+    const auto add=[&](const Data& q,const Data& r,unsigned state=1){
+        obs(capture,seq++,state,q,r);
+        if(state==1)++passed;
+        if(state==2)++raw;
+        if(state==3)++negative;
+        if(state==4)++timeout;
+    };
+    add({1,0},bitmap);add({9,2},identity);
+    if(dtc_variant){
+        add({3},{0x43,4,0x01,0x23,0x45,0x67,0x89,0xab,0xcd,0xef});
+        add({7},{0x7f,7,0x11},3);
+    }else{add({3},{0x43,0});add({7},{0x47,0});}
+    add({10},{0x4a,0});
+    for(const auto& [q,r]:current)add(q,r,q==Data{1,0xa6}?odo_state:1);
+    if(freeze.empty())add({2,2,0},{0x42,2,0,0,0});
+    else for(const auto& [q,r]:freeze)add(q,r);
+    if(monitor.empty())add({6,0},{0x46,0,0,0,0,0});
+    else for(const auto& [q,r]:monitor)add(q,r);
+    add({8,0},{0x48,0,static_cast<std::uint8_t>(freeze.empty()?0:0x80),0,0,0});
+    if(mode09.empty())add({9,0},{0x49,0,0,0,0,0});
+    else for(const auto& [q,r]:mode09)add(q,r);
+    terminal(capture,seq,1,flags,seq-1,passed,raw,negative,timeout);
+    return capture;
+}
+cd::json::Value exported(const Data& data){
+    return cd::cj1::export_historical(data,std::string(64,'a'),vin,"Fixture","ECM","Offline","2026-12-03T08:47:08Z").report;
+}
+void migrated_report_cases(){
+    const auto report=exported(sample({0x41,0,0x08,0x10,0,0},
+        {{{1,5},{0x41,5,90}},{{1,12},{0x41,12,0x1a,0xf8}}},
+        {{{2,2,0},{0x42,2,0,1,0x23}},{{2,0,0},{0x42,0,0,0,0,0,0}}},
+        {{{6,0},{0x46,0,0x80,0,0,0}},
+         {{6,1},{0x46,1,1,2,0x12,0x34,0,0,0xff,0xff,1,3,2,0x80,0,0,1,0xff,0xfe}}},
+        {{{9,0},{0x49,0,0x14,0,0,0}},{{9,4},{0x49,4,1,'C','A','L','1',0,0,0,0,0,0,0,0,0,0,0,0}},
+         {{9,6},{0x49,6,2,1,2,3,4,0xff,0xff,0xff,0xff}}},
+        255,1));
+    assert(report.at("capture_integrity_verified").boolean());
+    assert(!report.at("physical_vehicle_verified").boolean());
+    const auto& steps=report.at("steps").array();
+    assert(steps[1].at("vehicle_info").at("values").array()[0].string()==vin);
+    const auto& codes=steps[2].at("dtc_codes").array();
+    assert(codes.size()==4&&codes[0].string()=="P0123"&&codes[1].string()=="C0567"&&
+        codes[2].string()=="B09AB"&&codes[3].string()=="U0DEF");
+    assert(steps[3].at("dtc_codes").null()&&steps[3].at("negative_response_code").unsigned_integer()==17);
+    assert(steps[4].at("dtc_codes").array().empty());
+    assert(steps[5].at("measurement").at("number").finite_number()==50);
+    assert(steps[6].at("measurement").at("number").finite_number()==1726);
+    assert(steps[7].at("freeze_trigger").at("dtc").string()=="P0123");
+    assert(steps[8].at("supported_page").at("supported_ids").array().empty());
+    assert(steps[9].at("monitor_records").null());
+    const auto& monitors=steps[10].at("monitor_records").array();
+    assert(monitors.size()==2&&monitors[0].at("value_encoded").unsigned_integer()==0x1234);
+    assert(monitors[1].at("value_encoded").unsigned_integer()==0x8000);
+    assert(monitors[1].at("maximum_encoded").unsigned_integer()==65534&&!monitors[0].find("passed"));
+    assert(steps[11].at("supported_page").at("supported_ids").array()[0].unsigned_integer()==1);
+    assert(steps[13].at("vehicle_info").at("values").array()[0].string()=="CAL1");
+    assert(steps[14].at("vehicle_info").at("values").array()[0].string()=="01020304");
+    assert(steps[14].at("vehicle_info").at("values").array()[1].string()=="FFFFFFFF");
+    unsigned attempted=0;
+    for(const auto& service:report.at("service_observations").array())attempted+=service.at("attempted").unsigned_integer();
+    assert(attempted==steps.size());
+    assert(report.at("service_observations").array()[4].at("negative").unsigned_integer()==1);
+    assert(report.at("extended_vehicle_info").array().empty());
+
+    for(const auto& payload:{Data{0x41,1,0x82,0x11,0x21,0x05},Data{0x41,1,0,8,0x40,0x40}}){
+        const auto ready=exported(sample({0x41,0,0x80,0,0,0},{{{1,1},payload}}));
+        assert(ready.at("capture_integrity_verified").boolean());
+        const auto& row=ready.at("steps").array()[5].at("readiness");
+        const auto& monitors=row.at("supported_monitors");
+        const bool diesel=payload[3]==8;
+        assert(row.at("compression_ignition").boolean()==diesel&&row.at("mil_on").boolean()==!diesel);
+        if(diesel)assert(!monitors.at("particulate-filter").boolean());
+        else{
+            assert(!monitors.at("misfire").boolean()&&!monitors.at("catalyst").boolean());
+            assert(monitors.at("oxygen-sensor").boolean());
+        }
+    }
+    Rows page;
+    for(const std::uint8_t pid:{0x20,0x40,0x60,0x80})
+        page.push_back({{1,pid},{0x41,pid,0,0,0,1}});
+    page.push_back({{1,0xa0},{0x41,0xa0,4,0,0,0}});
+    page.push_back({{1,0xa6},{0x41,0xa6,0,0x12,0xd6,0x87}});
+    for(unsigned state:{1u,2u}){
+        const auto odo=exported(sample({0x41,0,0,0,0,1},page,{}, {}, {},231,0,state));
+        assert(odo.at("capture_integrity_verified").boolean());
+        const auto& measurement=odo.at("steps").array()[10].at("measurement");
+        if(state==1)assert(measurement.at("number").finite_number()==123456.7&&measurement.at("unit").string()=="km");
+        else assert(measurement.null());
+    }
+
+    auto partial=start();
+    obs(partial,1,1,{1,0},{0x41,0,0x40,0,0,0});
+    Data identity{0x49,2,1};identity.insert(identity.end(),vin.begin(),vin.end());
+    obs(partial,2,1,{9,2},identity);obs(partial,3,1,{3},{0x43,0});obs(partial,4,4,{7},{});
+    obs(partial,5,1,{10},{0x4a,0});obs(partial,6,2,{1,2},{0x41,2,1});
+    auto refused=partial;terminal(refused,7,1,3,6,4,1,0,1);
+    assert(!cd::cj1::inspect(refused).integrity_verified);
+    terminal(partial,7,3,3,6,4,1,0,1);
+    const auto prefix=exported(partial);
+    assert(prefix.at("capture_integrity_verified").boolean()&&prefix.at("summary").at("end").string()=="BUDGET");
+    assert(prefix.at("steps").array()[5].at("status").string()=="RAW");
+    assert(prefix.at("steps").array()[3].at("response_hex").null());
+
+    auto valid=complete();
+    // Damage a record after the initial bitmap: retain the exact prefix,
+    // not the bad or truncated VIN bytes as identity evidence.
+    const auto short_end=start().size()+8+8+2+6+4+8+8+2+20+4;
+    valid.resize(short_end-1);
+    const auto truncated=exported(valid);
+    assert(!truncated.at("capture_integrity_verified").boolean());
+    assert(truncated.at("steps").array().size()==1&&truncated.at("observed_vin").null());
+    valid=complete();valid.resize(short_end);
+    valid.back()^=1;
+    const auto crc_failed=exported(valid);
+    assert(!crc_failed.at("capture_integrity_verified").boolean());
+    assert(crc_failed.at("steps").array().size()==1&&crc_failed.at("observed_vin").null());
+
+    auto link_fault=start();
+    obs(link_fault,1,1,{1,0},{0x41,0,0,0,0,0});
+    obs(link_fault,2,1,{9,2},identity);
+    obs(link_fault,3,5,{3},{});
+    auto false_complete=link_fault;terminal(false_complete,4,1,1,3,2);
+    assert(!cd::cj1::inspect(false_complete).integrity_verified);
+    terminal(link_fault,4,4,1,3,2);
+    const auto link=exported(link_fault);
+    assert(link.at("capture_integrity_verified").boolean()&&link.at("summary").at("end").string()=="LINK_FAULT");
+    auto initial_denied=start();obs(initial_denied,1,3,{1,0},{0x7f,1,0x11});
+    terminal(initial_denied,2,2,0,1,0,0,1);
+    const auto denied=exported(initial_denied);
+    assert(denied.at("capture_integrity_verified").boolean()&&denied.at("summary").at("end").string()=="INITIAL_UNVERIFIED");
+    assert(denied.at("observed_vin").null()&&denied.at("vin_match").string()=="UNVERIFIED");
+
+    // The latest native classifier refuses a malformed CALID instead of
+    // retaining it as a PASSED but uninterpreted Python observation.
+    auto bad=start();obs(bad,1,1,{1,0},{0x41,0,0,0,0,0});
+    Data invalid{0x49,4,1,'C',0,'A','L','1'};invalid.resize(19);
+    obs(bad,2,1,{9,4},invalid);
+    auto negative=exported(bad);
+    assert(!negative.at("capture_integrity_verified").boolean());
+    assert(negative.at("steps").array().size()==1&&negative.at("error").string().find("shape")!=std::string::npos);
+    for(const auto& [request,response,state]:std::initializer_list<std::tuple<Data,Data,unsigned>>{
+        {{1,0xa1},{0x41,0xa1,1},1},{{1,0x0c},{0x41,0x0c,0},1},{{1,5},{0x41,5,0x40},2},
+        {{3},{0x43,1,0,0},1},{{1,0xa1},{0x41,0xa1},2}}){
+        auto malformed=start();obs(malformed,1,1,{1,0},{0x41,0,0,0,0,0});
+        obs(malformed,2,state,request,response);
+        assert(cd::cj1::inspect(malformed).steps.size()==1);
+    }
 }
 void historical_export_checks(){
     using cd::json::Value;
@@ -342,7 +501,7 @@ int main(int argc,char** argv){
         return out?0:2;
     }
     assert(argc==1);
-    historical_checks();historical_export_checks();native_report_checks();historical_tampering_checks();live_transport_claims();
+    migrated_report_cases();historical_checks();historical_export_checks();native_report_checks();historical_tampering_checks();live_transport_claims();
     assert(cd::cj1::inspect(status_campaign()).integrity_verified);
     for(unsigned variant=1;variant<=3;++variant)
         assert(!cd::cj1::inspect(status_campaign(variant)).integrity_verified);

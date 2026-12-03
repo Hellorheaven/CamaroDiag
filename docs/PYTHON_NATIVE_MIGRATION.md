@@ -523,3 +523,17 @@ rapport natif borné, sans observations, dont la cohérence peut être
 contrôlée hors ligne. Le fichier Python est conservé tant que les
 consommateurs de l'ancien schéma plat n'ont pas été rapprochés ; le
 nouveau rapport décrit la séquence native incluant le VIN final.
+
+
+### Retrait du lecteur binaire CJ/1 Python
+
+Les captures CJ/1 hors ligne passent uniquement par le moteur natif
+(`export-j1979-capture`, `verify-j1979-capture`). Le module Python a été
+réduit au décodage des réponses unitaires et au résumé des scans encore
+actifs ; le lecteur binaire, le rejeu et les tests CJ/1 Python sont retirés.
+Les tests C++ couvrent les rapports plats, les DTC, les moniteurs, les
+identifiants, le kilométrage et les préfixes intègres de captures abîmées.
+Le natif ne reprend pas l'ancien statut positif Python pour un CALID
+mal formé : la capture source reste intacte et seules les observations
+antérieures valides sont exportées. La comparaison hors ligne n'atteste
+ni l'origine physique ni l'authenticité du connecteur.
