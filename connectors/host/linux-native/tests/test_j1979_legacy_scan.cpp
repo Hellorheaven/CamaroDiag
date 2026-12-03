@@ -128,6 +128,9 @@ void selected_protocol_parity(){
         assert(report.at("scope").string()=="FUNCTIONAL_SELECTED_RESPONSE");
         assert(report.at("declared_vin").string()==vin&&report.at("observed_vin").string()==vin);
         assert(report.at("vin_match").string()=="MATCH");
+        assert(report.at("readiness").at("mil_on").boolean()==false);
+        assert(report.at("readiness").at("confirmed_dtc_count").unsigned_integer()==0);
+        assert(report.at("readiness").at("supported_monitors").object().empty());
         assert(report.at("advertised_control_tests").array().size()==1&&
                report.at("advertised_control_tests").array()[0].unsigned_integer()==1);
         const auto& modes=report.at("dtc_modes").array();
@@ -341,6 +344,7 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     assert(json.at("responder_attribution").string()=="ANONYMOUS"&&
            json.at("vin_match").string()=="NOT_REQUESTED"&&json.at("observed_vin").null());
     assert(json.at("advertised_control_tests").array().empty());
+    assert(json.at("readiness").null());
     const auto& dtc_modes=json.at("dtc_modes").array();
     assert(dtc_modes.size()==3&&dtc_modes[0].at("codes").null());
     assert(dtc_modes[0].at("anonymous_records").array().size()==2);
@@ -549,6 +553,7 @@ int main(int argc,char** argv){
     assert(!invalid.completed&&!invalid.identity_rechecked&&changed.script.empty());
     const auto failed_identity=cd::json::parse_report(scan_report(invalid));
     assert(failed_identity.at("vin_match").string()=="MISMATCH");
+    assert(failed_identity.at("readiness").null());
     assert(failed_identity.at("dtc_modes").array()[0].at("codes").null());
 
     assert(scan_report(invalid).find("\"number\":2000")==std::string::npos);
