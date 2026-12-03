@@ -259,14 +259,35 @@ std::optional<TrimRecord> trims(const Observation& o, const Layout& layout) {
     return result;
 }
 
+std::optional<Readiness> readiness(Bytes data) {
+    if (data.size()!=4 || (data[1]&0x80)) return {};
+    const unsigned a=data[0],b=data[1],c=data[2],d=data[3];
+    const bool compression=(b&8)!=0;
+    const unsigned reserved=compression?0x14u:0x10u;
+    if ((c|d)&reserved) return {};
+    Readiness result{};
+    std::copy(data.begin(),data.end(),result.raw.begin());
+    result.mil_on=(a&0x80)!=0;
+    result.confirmed_dtc_count=a&0x7f;
+    result.compression_ignition=compression;
+    const auto add=[&](auto names,unsigned supported,unsigned incomplete) {
+        for (unsigned i=0;i<names.size();++i)
+            if (!names[i].empty() && (supported&(1u<<i)))
+                result.monitors.push_back({names[i],(incomplete&(1u<<i))==0});
+    };
+    add(continuous,b,b>>4);
+    add(compression?diesel:spark,c,d);
+    return result;
+}
+
 std::optional<DriveCycle> drive_cycle(Bytes data,std::optional<Bytes> baseline) {
     if (data.size()!=4 || data[0]!=0 || (data[1]&0x80)) return {};
     const auto b=data[1],c=data[2],d=data[3];
     const bool compression=(b&8)!=0;
     const unsigned reserved=compression?0x14u:0x10u;
     if ((c|d)&reserved) return {};
-    const bool valid=baseline && baseline->size()==4 && (((*baseline)[1]&8)!=0)==compression &&
-        !((*baseline)[1]&0x80) && !(((*baseline)[2]|(*baseline)[3])&reserved);
+    const auto decoded_baseline=baseline?readiness(*baseline):std::nullopt;
+    const bool valid=decoded_baseline && decoded_baseline->compression_ignition==compression;
     DriveCycle result{};
     std::copy(data.begin(),data.end(),result.raw.begin());
     result.support_verified=valid;
