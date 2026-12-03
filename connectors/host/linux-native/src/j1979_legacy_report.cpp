@@ -325,6 +325,21 @@ std::string scan_report(const Scan& s){
     dtc_summary(o,s);
     freeze_summary(o,s);
     monitor_summary(o,s);
+    // Compatibility view of the former Python legacy_monitor_results.
+    // A selected responder must still be valid after the final VIN recheck.
+    o<<",\"legacy_monitor_results\":[";
+    bool first_projection=true;
+    if(!anonymous&&s.identity_rechecked)for(const auto& step:s.steps){
+        if(step.status!="PASSED")continue;
+        const auto decoded=decode_monitor_batch(step.request,step.selected);
+        if(!decoded)continue;
+        for(std::size_t i=0;i<decoded->size();++i){
+            if(!first_projection)o<<',';
+            first_projection=false;
+            write_monitor_projection(o,(*decoded)[i],step.request,i);
+        }
+    }
+    o<<']';
     measurement_summary(o,s);
     o<<",\"exchange_trace\":";
     array(o,s.trace,[&](const ScanExchange& e){
