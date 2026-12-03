@@ -9,7 +9,7 @@ static const char *vin = "1G1FA1RXXR0123456";
 typedef struct {
     uint64_t now;
     bool current;
-    unsigned count;
+    unsigned count,current_checks_after_first;
     uint8_t emitted[24][3];
     size_t emitted_size[24];
     bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
@@ -21,8 +21,13 @@ typedef struct {
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) {
-    const auto* s=static_cast<stub *>(ctx);
-    return s->current&&!(s->cancel_after_vin&&s->count>=1);
+    auto* s=static_cast<stub *>(ctx);
+    if(!s->current)return false;
+    // The first VIN response can be accepted by read_one's post-exchange
+    // current() check, then the operator cancels before the next request.
+    if(s->cancel_after_vin&&s->count>=1)
+        return ++s->current_checks_after_first==1;
+    return true;
 }
 static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
                         uint8_t *reply, size_t *length, unsigned timeout) {
