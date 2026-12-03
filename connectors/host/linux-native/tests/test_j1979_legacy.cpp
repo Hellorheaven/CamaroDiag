@@ -98,6 +98,18 @@ int main(){
         rejected([&]{elm.exchange(Data{1,0},100);});
         assert(link.sent.size()==count);
     }
+    // Refuse to send the protocol probe after unusable PID00 evidence.
+    // Python's historical discovery likewise stops before protocol_check().
+    for(const auto& reply:{"NO DATA","ERROR","410000000000"}){
+        Fake invalid;invalid.config(Protocol::vpw);
+        invalid.replies.emplace_back("0100",reply);
+        Elm reader(invalid,Protocol::vpw,true,[]{return true;});reader.configure();
+        std::uint64_t tick=0;
+        const auto outcome=discover(reader,15000,[&]{return tick++;},[]{return true;});
+        assert(!outcome.complete&&!outcome.probed&&invalid.replies.empty());
+        assert(outcome.error==(std::string(reply)=="NO DATA"?"NO_RESPONSE":"MALFORMED_PID00_EVIDENCE"));
+        assert(invalid.sent.back()=="0100");
+    }
     for(const auto& probe:{"A1","1\r2","SEARCHING...\r1","1 2","NO DATA","6","0"})
         assert(!fixed_protocol(probe));
     assert(fixed_protocol("ATDPN\r 3 \r>")==Protocol::iso9141);

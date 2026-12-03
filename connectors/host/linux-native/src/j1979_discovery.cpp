@@ -55,6 +55,17 @@ Discovery discover(Elm& elm,unsigned budget,Clock clock,Current current){
         const Data request{1,0};
         const auto first_timeout=std::min(4000u,remaining());
         d.queried=true;d.response=elm.exchange(request,first_timeout);
+        // Match the Python discovery boundary: a missing or malformed PID00
+        // is not a reason to issue an additional ATDPN probe. Validate the
+        // captured addressed frames before making another adapter request.
+        (void)remaining();
+        try{
+            d.observations=frames(d.protocol,"0100",d.response);
+            if(d.observations.empty()){d.error="NO_RESPONSE";return d;}
+            d.responders=classify(d.observations);
+        }catch(const std::invalid_argument&){
+            d.error="MALFORMED_PID00_EVIDENCE";return d;
+        }
         const auto probe_timeout=std::min(2000u,remaining());
         d.probed=true;d.probe=elm.probe(probe_timeout);
         (void)remaining();
