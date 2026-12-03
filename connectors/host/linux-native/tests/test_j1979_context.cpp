@@ -1,4 +1,5 @@
 #include "j1979_context.hpp"
+#include "j1979_status.hpp"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -287,6 +288,21 @@ void legacy_scaling_projection() {
     assert(json.find("\"raw_encoded\":255,\"number\":null")!=std::string::npos);
     assert(project_legacy_source(observations,0).selected_observations.empty());
 }
+void readiness_reserved_bits() {
+    // Native JSON readiness must reject the same reserved-bit payloads as
+    // drive_cycle(); a malformed response cannot imply a passed monitor.
+    const auto valid=row("0101","410100070100");
+    assert(readiness_json(valid.view())!="null");
+    for(const auto& bad:std::vector<Row>{
+        row("0101","410100870100"), // reserved byte B high bit
+        row("0101","410100071100"), // spark reserved bit 4 in C
+        row("0101","410100070110"), // spark reserved bit 4 in D
+        row("0101","410100080400"), // compression reserved bit 2 in C
+        row("0101","410100080004"), // compression reserved bit 2 in D
+        row("0101","410100070100",false), // failed exchange
+        row("0101","410100070100",true,false) // no admission
+    }) assert(readiness_json(bad.view())=="null");
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -312,6 +328,7 @@ int main() {
     unverified_and_absent();
     fuel_trim_context();
     drive_cycle_context();
+    readiness_reserved_bits();
     operating_context_boundaries();
     legacy_selected_projection();
     legacy_scaling_projection();
