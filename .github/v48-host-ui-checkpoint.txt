@@ -71,3 +71,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Correctif C++20 des quatre agrégats ScanCapture du test J1979 legacy après diagnostic réel du log Linux 47109983302. Source 2c51c37d764bbc34e79aee9429e5305849b5c9fc. Rejouer les validations ciblées natives Linux/Windows et Node, sans gate global ni Release.
 
 2026-12-03 — dernier lot J1979 ciblé : variantes anonymes ELM PWM/VPW/ISO9141/KWP slow/fast dans la même fixture native, test Python legacy boundaries retiré après succès vérifié Linux/Windows, scanner Node des scripts Python directs/pytest renforcé. Source 654928bea37445a8e9529feda328d2b941396ce5. Revalider compile/test-j1979-legacy-scan et Node sur Linux, Windows Debug. Aucune publication ni gate final.
+
+2026-12-03 — Migration des scénarios Python legacy source vers tests C++20: cinq protocoles, températures, MIL/readiness, DTC sélectionné, Mode06/Mode08, conflit d'adresses et checksum/protocole invalides. Source 6f0a41d38a9cf2f60906a0e4f804f8beba06071b. Relancer suites Linux J1979 legacy + tests Windows Debug et audit Python Node sans gate global, fusion, release ou matériel.
