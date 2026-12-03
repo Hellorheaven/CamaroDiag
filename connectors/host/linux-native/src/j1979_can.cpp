@@ -547,6 +547,17 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         }
         if (fputs("]}",f)==EOF) return false;
     }
+    // Python's J1979 advertised_control_tests describes availability
+    // only. Never interpret Mode 08 test IDs as authorization to actuate.
+    // Require a complete Mode 08 support bitmap before asserting any ID.
+    if(fputs("],\"advertised_control_tests\":[",f)==EOF)return false;
+    bool first_control=true;
+    if(r->inventory_state[8]==1)for(unsigned id=1;id<256;++id)
+        if(r->advertised[8][id]){
+            if((!first_control&&fputc(',',f)==EOF)||fprintf(f,"%u",id)<0)
+                return false;
+            first_control=false;
+        }
     if (fputs("],\"steps\":[",f)==EOF) return false;
     for (size_t i=0;i<r->step_count;++i) {
         const j1979_can_step *s=&r->steps[i];
