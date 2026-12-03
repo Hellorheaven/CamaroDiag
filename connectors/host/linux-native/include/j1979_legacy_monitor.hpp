@@ -21,4 +21,6 @@ std::optional<MonitorValue> decode_monitor(Bytes request,Bytes response);
 std::optional<std::vector<MonitorValue>> decode_monitor_batch(
     Bytes request,std::span<const Data> responses);
 void write_monitor(std::ostream&,const MonitorValue&);
+// Historical Python projection retains request and record provenance.
+void write_monitor_projection(std::ostream&,const MonitorValue&,Bytes request,std::size_t index);
 }
