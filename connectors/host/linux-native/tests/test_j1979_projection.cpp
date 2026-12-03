@@ -1,5 +1,6 @@
 #include "j1979_multi.hpp"
 #include "j1979_status.hpp"
+#include "j1979_projection.hpp"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -212,6 +213,16 @@ void statuses(){
     states(0x92,"8180",{"NOT_CLOSED_LOOP","CLOSED_LOOP"});
     states(0x94,"017300000000000000000000",{"ACTIVE","ENABLED","ACTIVE","UNSUPPORTED"});
 }
+void configuration_shapes(){
+    // Python j1979_scaling_context.config_data parity: PID 50 octets B-D
+    // are reserved, while all four bytes of PID 4F are configuration data.
+    assert(known_shape(sample(0x4f,"24010203").view()));
+    assert(known_shape(sample(0x50,"24000000").view()));
+    assert(known_shape(sample(0x50,"00000000").view()));
+    for(const auto& invalid:{"24010000","24000100","24000001","240000","2400000000"})
+        assert(!known_shape(sample(0x50,invalid).view()));
+    assert(!known_shape(sample(0x4f,"240102").view()));
+}
 void correlation(){
     auto a=sample(0x67,"035A28"),b=sample(0x51,"04");
     a.accepted=false;b.accepted=false;
@@ -228,4 +239,4 @@ void correlation(){
     assert(out.str().find("\"state\":\"DIESEL\"")!=std::string::npos);
 }
 }
-int main(){multi_catalogue();measurements();statuses();correlation();}
+int main(){multi_catalogue();measurements();statuses();configuration_shapes();correlation();}
