@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {readProjectScripts, classify, referenceAudit} = require('./verify-python-migration.cjs');
+const {readProjectScripts, classify, referenceAudit, consumerAudit} = require('./verify-python-migration.cjs');
 
 test('inventory keeps J1979, other host modules and all tests distinct', () => {
   const audit = classify([
@@ -111,4 +111,46 @@ test('Python entrypoints resolve to retained modules and callable definitions', 
     source:'connectors/host/python/pyproject.toml',
     module:'j1979_cli',reason:'MISSING_SCRIPT_FUNCTION'
   }]);
+});
+
+
+test('static consumer graph distinguishes modules, console commands and package imports', () => {
+  const root = 'connectors/host/python/';
+  const init = root+'camarodiagconnectors/__init__.py';
+  const engine = root+'camarodiagconnectors/j1979_legacy.py';
+  const cli = root+'camarodiagconnectors/j1979_legacy_cli.py';
+  const scaling = root+'camarodiagconnectors/j1979_status.py';
+  const testFile = root+'tests/test_j1979_legacy.py';
+  const contents = {
+    [init]: '__version__ = "1"\n',
+    [engine]: 'from .j1979_status import decode_response\n',
+    [cli]: 'from . import j1979_legacy\nfrom .j1979_legacy import scan\n',
+    [scaling]: 'def decode_response(): pass\n',
+    [testFile]: 'from camarodiagconnectors import j1979_legacy_cli\n' +
+      'from camarodiagconnectors.j1979_legacy import scan\n' +
+      '# from camarodiagconnectors.removed import phantom\n'
+  };
+  const tracked = [init, engine, cli, scaling, testFile];
+  const toml='[project.scripts]\nlegacy="camarodiagconnectors.j1979_legacy_cli:main"\n';
+  const audit = consumerAudit(tracked, toml, name => contents[name]);
+  assert.equal(audit.scope, 'TRACKED_STATIC_PYTHON_IMPORTS_ONLY');
+  assert.deepEqual(audit.unreadableSources, []);
+  const rows = Object.fromEntries(audit.modules.map(row => [row.name, row]));
+  assert.deepEqual(rows.j1979_legacy.importedBy, [cli, testFile].sort());
+  assert.deepEqual(rows.j1979_legacy_cli.importedBy, [testFile]);
+  assert.deepEqual(rows.j1979_legacy_cli.consoleEntrypoints, ['legacy']);
+  assert.deepEqual(rows.j1979_status.importedBy, [engine]);
+  assert.deepEqual(rows.j1979_status.consoleEntrypoints, []);
+});
+
+test('static consumer graph makes unreadable sources and dynamic-call blind spots explicit', () => {
+  const root='connectors/host/python/camarodiagconnectors/';
+  const a=root+'j1979.py', b=root+'j1979_status.py';
+  const audit=consumerAudit([a,b],'',path => {
+    if(path===b)throw Error('missing');
+    return 'importlib.import_module("camarodiagconnectors.j1979_status")\n';
+  });
+  assert.deepEqual(audit.unreadableSources, [b]);
+  assert.equal(audit.modules.find(x=>x.name==='j1979_status').importedBy.length,0);
+  assert.ok(audit.excludes.includes('dynamic_imports'));
 });

@@ -144,13 +144,72 @@ function referenceAudit(trackedPaths, pyproject, readFile) {
     referencesValid: missing.length === 0};
 }
 
+
+// Inventory retained static Python callers before retiring a native-ported
+// module. This is intentionally conservative: dynamic imports, subprocess
+// invocations, external users and native consumers remain outside its scope.
+function consumerAudit(trackedPaths, pyproject, readFile) {
+  const root = 'connectors/host/python/camarodiagconnectors/';
+  const python = trackedPaths.filter(name => name.endsWith('.py')).sort();
+  const modulePaths = python.filter(name => name.startsWith(root) &&
+    name !== root + '__init__.py');
+  const modules = new Map(modulePaths.map(filename => {
+    const name = filename.slice(root.length, -3);
+    return [name, {name, path: filename, importedBy: new Set(), consoleEntrypoints: new Set()}];
+  }));
+  const unreadable = [];
+  const direct = [
+    /^\s*from\s+\.([A-Za-z_]\w*)\s+import\b/gm,
+    /^\s*from\s+camarodiagconnectors\.([A-Za-z_]\w*)\s+import\b/gm,
+    /^\s*import\s+camarodiagconnectors\.([A-Za-z_]\w*)\b/gm
+  ];
+  for (const filename of python) {
+    let source;
+    try { source = readFile(filename); }
+    catch (error) { unreadable.push(filename); continue; }
+    const imported = new Set();
+    for (const pattern of direct) {
+      pattern.lastIndex = 0;
+      for (const match of source.matchAll(pattern)) imported.add(match[1]);
+    }
+    const fromPackage = /^\s*from\s+(\.|camarodiagconnectors)\s+import\s+([^\r\n#]+)/gm;
+    for (const match of source.matchAll(fromPackage)) {
+      if (match[1] === '.' && !filename.startsWith(root)) continue;
+      for (const token of match[2].replace(/[()]/g, '').split(',')) {
+        const name = token.trim().split(/\s+as\s+/)[0].trim();
+        if (/^[A-Za-z_]\w*$/.test(name)) imported.add(name);
+      }
+    }
+    for (const name of imported) {
+      const row = modules.get(name);
+      if (row && row.path !== filename) row.importedBy.add(filename);
+    }
+  }
+  for (const entry of readProjectScripts(pyproject)) {
+    const qualified = /^camarodiagconnectors\.([A-Za-z_]\w*):[A-Za-z_]\w*$/.exec(entry.target);
+    if (qualified && modules.has(qualified[1]))
+      modules.get(qualified[1]).consoleEntrypoints.add(entry.name);
+  }
+  return {
+    scope: 'TRACKED_STATIC_PYTHON_IMPORTS_ONLY',
+    excludes: ['dynamic_imports', 'subprocess_calls', 'native_callers', 'external_consumers'],
+    unreadableSources: unreadable,
+    modules: [...modules.values()].map(row => ({
+      name: row.name,
+      path: row.path,
+      importedBy: [...row.importedBy].sort(),
+      consoleEntrypoints: [...row.consoleEntrypoints].sort()
+    }))
+  };
+}
+
 function trackedFiles(repo) {
   return execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', '*.py'],
     {encoding: 'utf8'}).split('\0').filter(Boolean);
 }
 
 function run(argv = process.argv.slice(2)) {
-  const unexpected = argv.filter(x => !['--strict', '--json', '--check-references'].includes(x));
+  const unexpected = argv.filter(x => !['--strict', '--json', '--check-references', '--consumers'].includes(x));
   if (unexpected.length) throw new Error('Unknown options: ' + unexpected.join(', '));
   const repo = path.resolve(__dirname, '../..');
   const tomlPath = path.join(repo, 'connectors/host/python/pyproject.toml');
@@ -159,6 +218,10 @@ function run(argv = process.argv.slice(2)) {
   const report = classify(tracked, toml);
   report.referenceIntegrity = referenceAudit(tracked, toml,
     filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
+  if (argv.includes('--consumers')) {
+    report.staticConsumers = consumerAudit(tracked, toml,
+      filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
+  }
   if (argv.includes('--json')) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else {
@@ -172,6 +235,18 @@ function run(argv = process.argv.slice(2)) {
     }
     process.stdout.write('Remaining Python import/CLI references: ' +
       report.referenceIntegrity.missingReferences.length + ' unresolved.\n');
+    if (report.staticConsumers) {
+      process.stdout.write('Static Python imports only (not native/dynamic consumers):\n');
+      for (const row of report.staticConsumers.modules) {
+        process.stdout.write('  ' + row.name + ': ' + row.importedBy.length +
+          ' Python source consumer(s), ' + row.consoleEntrypoints.length +
+          ' Python console entrypoint(s)\n');
+      }
+      if (report.staticConsumers.unreadableSources.length) {
+        process.stdout.write('  Unreadable tracked sources: ' +
+          report.staticConsumers.unreadableSources.length + '\n');
+      }
+    }
   }
   if ((argv.includes('--strict') || argv.includes('--check-references')) &&
       !report.referenceIntegrity.referencesValid) {
@@ -185,5 +260,5 @@ function run(argv = process.argv.slice(2)) {
   return report;
 }
 
-module.exports = {readProjectScripts, classify, referenceAudit, trackedFiles, run};
+module.exports = {readProjectScripts, classify, referenceAudit, consumerAudit, trackedFiles, run};
 if (require.main === module) run();
