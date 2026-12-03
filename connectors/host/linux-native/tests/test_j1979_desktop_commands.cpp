@@ -62,6 +62,17 @@ int main(){
     assert(scan_ready.physical&&scan_ready.args.front()=="--j1979-can");
     assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--vin")==1);
     assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--journal")==1);
+    Values gm{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
+        {"output",directory+"/gm-identity.json"}};
+    const auto gm_command=prepare(find("gm-identity"),gm);
+    assert(gm_command.physical&&consent_for(find("gm-identity"))==Consent::read);
+    assert((gm_command.args==std::vector<std::string>{"probe-gmlan-identity","--interface","can0",
+        "--tx","7E0","--rx","7E8","--vin",values["vin"],"--output",directory+"/gm-identity.json",
+        "--confirm-physical-channel"}));
+    auto wrong_gm=gm;wrong_gm["tx"]="7DF";
+    rejects([&]{(void)prepare(find("gm-identity"),wrong_gm);});
+    wrong_gm=gm;wrong_gm.erase("vin");
+    rejects([&]{(void)prepare(find("gm-identity"),wrong_gm);});
     auto discovering=scan;
     discovering["discover-vin"]="true";
     rejects([&]{(void)prepare(find("can-scan"),discovering);});
