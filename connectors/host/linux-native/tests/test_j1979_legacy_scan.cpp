@@ -167,6 +167,13 @@ void selected_protocol_parity(){
                selected_monitors[0].at("value_encoded").unsigned_integer()==1&&
                selected_monitors[0].at("limit_encoded").unsigned_integer()==2&&
                selected_monitors[0].at("source").string()=="10");
+        const auto& historical_monitors=report.at("legacy_monitor_results").array();
+        assert(historical_monitors.size()==1);
+        const auto& hm=historical_monitors.front();
+        assert(hm.at("request_hex").string()=="0601"&&hm.at("record_index").unsigned_integer()==0);
+        assert(hm.at("component_id").unsigned_integer()==1&&hm.at("limit_type").string()=="MINIMUM");
+        assert(hm.at("scaled").null()&&hm.at("monitor_verdict").null());
+        assert(!hm.find("scale_verified")&&!hm.find("diagnostic_verdict"));
         const auto& measurements=report.at("measurements").array();
         bool has_coolant=false,has_rpm=false;
         for(const auto& m:measurements){
@@ -472,6 +479,7 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,b
     assert(anonymous_monitors[2].at("mode").unsigned_integer()==6&&
            anonymous_monitors[2].at("component_and_limit_encoded").unsigned_integer()==129&&
            anonymous_monitors[2].at("source").null());
+    assert(json.at("legacy_monitor_results").array().empty());
     const auto& anonymous_measurements=json.at("measurements").array();
     assert(anonymous_measurements.size()==2);
     assert(anonymous_measurements[0].at("number").unsigned_integer()==2000&&
@@ -721,6 +729,7 @@ int main(int argc,char** argv){
     assert(failed_identity.at("measurements").array().empty());
     assert(failed_identity.at("dtc_modes").array()[0].at("codes").null());
 
+    assert(failed_identity.at("legacy_monitor_results").array().empty());
     assert(scan_report(invalid).find("\"number\":2000")==std::string::npos);
     assert(scan_report(invalid).find("\"operating_context\":{\"identity_rechecked\":false")!=std::string::npos);
     Fake duplicate;duplicate.config();
