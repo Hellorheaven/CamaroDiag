@@ -27,6 +27,34 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun secondaryOxygenFuelTrimsStayScopedToTheirOwnEcuLayout() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when(command) {
+                // 7E8 advertises upper bank 3 for bank 1, not upper bank 4
+                // for bank 2. A different ECU's bitmap cannot change that.
+                "011D" -> "7E8 03 41 1D 30\r7E9 03 41 1D C0"
+                "0155" -> "7E8 04 41 55 80 90"
+                "0157" -> "7E8 04 41 57 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val values = engine.readLiveData(
+            setOf(0x1D, 0x55, 0x57),
+            mapOf("7E8" to setOf(0x1D, 0x55, 0x57), "7E9" to setOf(0x1D))
+        )
+        val first = values.filter { it.pid == 0x55 }
+        assertEquals(listOf("short-term-secondary-o2-fuel-trim-bank-1",
+            "short-term-secondary-o2-fuel-trim-bank-3"), first.map { it.name })
+        assertEquals(listOf("0.0", "12.5"), first.map { it.value })
+        assertTrue(first.all { it.responder == "7E8" })
+        val second = values.filter { it.pid == 0x57 }
+        assertEquals(listOf("short-term-secondary-o2-fuel-trim-bank-2"),
+            second.map { it.name })
+        assertEquals("0.0", second.single().value)
+        assertTrue(values.none { it.name.endsWith("-bank-4") })
+    }
+
+    @Test
     fun disabledCycleMonitorIsNotReportedAsComplete() = runBlocking {
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
             when(command) {
