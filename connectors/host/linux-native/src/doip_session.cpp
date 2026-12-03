@@ -271,7 +271,11 @@ V Session::monitor(std::string_view expected,std::optional<std::uint16_t> did,co
             identity_owned(expected,obd);
             require(!route_.current||route_.current(),"CANCELLED");
             rows.push_back(V{std::move(row)});
-            if(on_sample)on_sample(rows.back());
+            if(on_sample){
+                auto snapshot=rows.back();
+                on_sample(snapshot);
+            }
+            require(!route_.current||route_.current(),"CANCELLED");
             if(index<samples)idle_owned(interval_ms);
         }
         Object result{{"vin",str(expected)},{"service_protocol",str(obd?"OBDonUDS":"UDS")},{"samples",V{std::move(rows)}}};
@@ -370,7 +374,10 @@ std::vector<Bytes> Session::execute_sequence(ApprovedSequence approved,ReplyProg
         std::vector<Bytes> replies;replies.reserve(approved.commands_.size());
         for(const auto& command:approved.commands_){
             replies.push_back(exchange_owned(command,{},true));
-            if(progress)progress(static_cast<unsigned>(replies.size()),replies.back());
+            if(progress){
+                auto snapshot=replies.back();
+                progress(static_cast<unsigned>(replies.size()),snapshot);
+            }
         }
         require(!route_.current||route_.current(),"CANCELLED");
         return replies;
