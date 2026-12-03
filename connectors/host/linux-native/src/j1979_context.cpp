@@ -69,14 +69,7 @@ bool boolean(std::FILE* f, std::optional<bool> value) {
     return literal(f, value ? (*value ? "true" : "false") : "null");
 }
 bool number(std::FILE* f, std::optional<double> value) {
-    if(!value)return literal(f,"null");
-    if(!std::isfinite(*value))return false;
-    std::array<char,64> buffer{};
-    const auto result=std::to_chars(buffer.data(),buffer.data()+buffer.size(),
-                                    *value,std::chars_format::general,12);
-    if(result.ec!=std::errc{})return false;
-    const auto count=static_cast<std::size_t>(result.ptr-buffer.data());
-    return std::fwrite(buffer.data(),1,count,f)==count;
+    return value ? write_json_number(f,*value) : literal(f,"null");
 }
 bool hex(std::FILE* f, Bytes data) {
     constexpr char alphabet[]="0123456789ABCDEF";
@@ -350,6 +343,17 @@ LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> 
             result.fuel_trims.push_back(*trim);
     result.selected_observations=std::move(selected);
     return result;
+}
+
+bool write_json_number(std::FILE* f, double value) {
+    if(!f)return false;
+    if(!std::isfinite(value))return false;
+    std::array<char,64> buffer{};
+    const auto result=std::to_chars(buffer.data(),buffer.data()+buffer.size(),
+                                    value,std::chars_format::general,12);
+    if(result.ec!=std::errc{})return false;
+    const auto count=static_cast<std::size_t>(result.ptr-buffer.data());
+    return std::fwrite(buffer.data(),1,count,f)==count;
 }
 
 bool write_context_json(std::FILE* f,std::span<const Observation> observations,bool identity_rechecked) {
