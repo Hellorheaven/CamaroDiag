@@ -84,18 +84,6 @@ class J1979Tests(unittest.TestCase):
         self.assertEqual(0, next(row for row in result["measurements"] if row["pid"] == 12)["number"])
         self.assertFalse(steps["0101"]["application_evidence"]["readiness"]["mil_on"])
 
-    def test_odometer_only_when_advertised_and_exact_width(self):
-        replies = dict(REPLIES, **{"0100": bytes.fromhex("410000000001"),
-            "0120": bytes.fromhex("412000000001"), "0140": bytes.fromhex("414000000001"),
-            "0160": bytes.fromhex("416000000001"), "0180": bytes.fromhex("418000000001"),
-            "01A0": bytes.fromhex("41A004000000"), "01A6": bytes.fromhex("41A60012D687")})
-        result = scan(lambda req, _: replies[req.hex().upper()])
-        odo = next(row for row in result["steps"] if row["request_hex"] == "01A6")
-        self.assertEqual({"name": "odometer", "number": 123456.7, "unit": "km"}, odo["decoded"])
-        replies["01A6"] = bytes.fromhex("41A60012D6")
-        result = scan(lambda req, _: replies[req.hex().upper()])
-        self.assertEqual("FAILED", next(row for row in result["steps"] if row["request_hex"] == "01A6")["status"])
-
     def test_malformed_or_unfinished_replies(self):
         overrides = dict(REPLIES, **{"0902": b"\x49\x02\x01",
                          "03": b"\x43\x01\x00\x00",
@@ -159,26 +147,6 @@ class J1979Tests(unittest.TestCase):
         self.assertEqual("CANCELLED", report["stop_reason"])
         self.assertEqual(VIN, report["observed_vin"])
         self.assertEqual("CANCELLED", report["steps"][-1]["detail"])
-
-    def test_socket_drains_stale_replies_and_waits_for_final_response(self):
-        from unittest.mock import Mock
-        channel = LinuxIsoTp.__new__(LinuxIsoTp)
-        channel._socket = Mock()
-        channel._socket.recv.side_effect = [
-            b"\x43\x00", BlockingIOError(), b"\x7F\x03\x78", b"\x43\x00"]
-        channel._socket.send.return_value = 1
-        self.assertEqual(b"\x43\x00", channel.exchange(b"\x03", 2.5))
-        channel._socket.send.assert_called_once_with(b"\x03")
-        self.assertEqual(4, channel._socket.recv.call_count)
-
-    def test_socket_refuses_busy_queue_before_tx(self):
-        from unittest.mock import Mock
-        channel = LinuxIsoTp.__new__(LinuxIsoTp)
-        channel._socket = Mock()
-        channel._socket.recv.return_value = b"\x43\x00"
-        with self.assertRaises(OSError):
-            channel.exchange(b"\x03", 2.5)
-        channel._socket.send.assert_not_called()
 
     def test_correct_identifier_with_truncated_pid_is_not_positive(self):
         replies = dict(REPLIES, **{"010C": b"\x41\x0C\x00"})

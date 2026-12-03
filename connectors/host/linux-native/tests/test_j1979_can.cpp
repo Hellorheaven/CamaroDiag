@@ -16,6 +16,7 @@ typedef struct {
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
     bool boundary_reply, late_timeout, exact_timeout, truncate_info, fuel_status, truncate_status;
     bool coolant_pair, bad_coolant_mask;
+    bool odometer_pages, advertise_odometer, truncate_odometer;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
@@ -71,11 +72,22 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         if (s->force_measurement && req[0]==1) bitmap[3]=0x10;
         if (s->fuel_status && req[0]==1) bitmap[2]|=0x20;
         if (s->coolant_pair && req[0]==1) bitmap[5]=1;
+        if (s->odometer_pages && req[0]==1) bitmap[5]=1;
         if (s->force_info && req[0]==9) {
             bitmap[2]=0x01; /* InfoType 08 */
             bitmap[3]=0x08; /* InfoType 0D */
         }
         bytes=bitmap;size=6;
+    } else if(n==2&&req[0]==1&&s->odometer_pages&&req[1]%0x20==0&&req[1]<=0xa0){
+        static uint8_t page[6]={0x41,0,0,0,0,0};
+        page[1]=req[1];
+        page[2]=req[1]==0xa0&&s->advertise_odometer?4:0;
+        page[5]=req[1]!=0xa0;
+        bytes=page;size=sizeof(page);
+    } else if(n==2&&req[0]==1&&req[1]==0xa6&&s->odometer_pages){
+        assert(s->advertise_odometer);
+        static const uint8_t reading[]={0x41,0xa6,0,0x12,0xd6,0x87};
+        bytes=reading;size=sizeof(reading)-(s->truncate_odometer?1u:0u);
     } else if(n==2&&req[0]==1&&s->coolant_pair&&(req[1]==0x20||req[1]==0x40||req[1]==0x60)){
         static uint8_t page[6]={0x41,0,0,0,0,0};
         page[1]=req[1];page[2]=req[1]==0x60?2:0;page[5]=req[1]!=0x60;
@@ -423,6 +435,30 @@ int main(void) {
             const auto* fields=strstr(text,"\"multi_signal_records\":[{\"request_hex\":\"0167\"");
             assert(fields&&strstr(fields,"\"number\":50")&&strstr(fields,"\"number\":0"));
         }
+        fclose(output);j1979_can_result_free(&r);
+    }
+    // Migration of the Python PID A6 recipe: respect the support pages
+    // and exact width, and verify the reported kilometre projection.
+    for(unsigned variant=0;variant<3;++variant){
+        s=stub{};s.current=true;s.odometer_pages=true;
+        s.advertise_odometer=variant!=0;s.truncate_odometer=variant==2;
+        p=plan(&s);
+        assert(j1979_can_scan(&p,&r)==0&&r.completed==(variant!=2));
+        unsigned readings=0;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=0xa6)continue;
+            ++readings;
+            assert(!strcmp(step.status,variant==2?"FAILED":"RAW"));
+            assert(step.response_size==(variant==2?5u:6u));
+        }
+        assert(readings==(s.advertise_odometer?1u:0u));
+        output=tmpfile();assert(output);assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        const auto* decoded=strstr(text,"\"name\":\"odometer\"");
+        if(variant==1)assert(decoded&&strstr(decoded,"123456.7")&&strstr(decoded,"\"unit\":\"km\""));
+        else assert(!decoded);
         fclose(output);j1979_can_result_free(&r);
     }
     s = stub{}; s.current=true; s.force_info=true;

@@ -1,6 +1,7 @@
 #include "j1979_isotp.h"
 #include "j1979_can.h"
 #include <assert.h>
+#include <cerrno>
 #include <stdio.h>
 #include <string.h>
 #include <net/if.h>
@@ -18,7 +19,7 @@
  * interface is used only for the existing link-current index check. */
 static int simulated_exchange(std::vector<uint8_t> request,
     std::initializer_list<std::vector<uint8_t>> replies,
-    uint8_t *response, size_t *size) {
+    uint8_t *response, size_t *size, unsigned stale_frames=0) {
     const unsigned loopback = if_nametoindex("lo");
     assert(loopback != 0);
     int pair[2]{-1, -1};
@@ -28,11 +29,24 @@ static int simulated_exchange(std::vector<uint8_t> request,
     const timeval io_limit{3, 0};
     assert(setsockopt(pair[1], SOL_SOCKET, SO_RCVTIMEO, &io_limit, sizeof(io_limit)) == 0);
     assert(setsockopt(pair[1], SOL_SOCKET, SO_SNDTIMEO, &io_limit, sizeof(io_limit)) == 0);
+    // Different payload from the current answer, preloaded before TX.
+    constexpr uint8_t stale[]{0x41,0x0c,0,0};
+    for(unsigned i=0;i<stale_frames;++i)
+        assert(send(pair[1],stale,sizeof(stale),0)==sizeof(stale));
     const pid_t child = fork();
     assert(child >= 0);
     if (child == 0) {
         close(pair[0]);
         uint8_t received[8]{};
+        if(stale_frames>=64){
+            // Block only for the bounded peer timeout. A request here
+            // would mean that the busy queue was ignored, not drained.
+            const timeval short_limit{0,100000};
+            if(setsockopt(pair[1],SOL_SOCKET,SO_RCVTIMEO,&short_limit,sizeof(short_limit))!=0)
+                _exit(4);
+            const auto count=recv(pair[1],received,sizeof(received),0);
+            _exit(count<0&&(errno==EAGAIN||errno==EWOULDBLOCK)?0:5);
+        }
         const auto count = recv(pair[1], received, sizeof(received), 0);
         if (count != static_cast<ssize_t>(request.size()) ||
             memcmp(received, request.data(), request.size()) != 0)
@@ -125,6 +139,15 @@ int main(void) {
                               {{0x7f,1,0x78},{0x41,0x0c,0x1a,0xf8}},
                               output,&length)==0);
     assert(length==4 && output[0]==0x41);
+    // Port the Python stale/busy queue checks through the real native
+    // transport loop, with local UNIX datagrams and no vehicle adapter.
+    length=sizeof(output);
+    assert(simulated_exchange({1,0x0c},
+        {{0x7f,1,0x78},{0x41,0x0c,0x1a,0xf8}},output,&length,1)==0);
+    assert(length==4&&output[2]==0x1a&&output[3]==0xf8);
+    length=sizeof(output);
+    assert(simulated_exchange({1,0x0c},{},output,&length,64)<0&&length==0);
+
     /* A socket bound to the right ECU must still reject a foreign service,
      * PID, freeze selector and malformed or uncorrelated negative answer. */
     for (const auto& wrong : std::vector<std::vector<uint8_t>>{
