@@ -6226,6 +6226,10 @@ static int mode06_tests_cli(int argc,char** argv){
 
 
 int main(int argc, char **argv) {
+    // Historical console names share the native dispatch and argument parsers.
+    // Keep the synthetic argv alive until the selected command returns.
+    std::vector<char*> compatibility_argv;
+    std::string compatibility_command;
     if(argc>0&&argv[0]){
         const std::string_view invoked(argv[0]);
         const auto name=invoked.substr(invoked.find_last_of('/')==invoked.npos?0:invoked.find_last_of('/')+1);
@@ -6233,6 +6237,18 @@ int main(int argc, char **argv) {
         if(name=="camarodiagconnectors-j1979-legacy-mutation")return historical_legacy_maintenance_cli(argc,argv,1);
         if(name=="camarodiagconnectors-j1979-clear"||name=="camarodiagconnectors-j1979-evap")
             return historical_direct_maintenance_cli(argc,argv,name=="camarodiagconnectors-j1979-clear",1);
+        if(name=="camarodiagconnectors-j1979")compatibility_command="scan-can";
+        else if(name=="camarodiagconnectors-j1979-legacy")compatibility_command="--j1979-legacy";
+        else if(name=="camarodiagconnectors-doip")compatibility_command="doip";
+        if(!compatibility_command.empty()){
+            compatibility_argv.reserve(static_cast<std::size_t>(argc)+2);
+            compatibility_argv.push_back(argv[0]);
+            compatibility_argv.push_back(compatibility_command.data());
+            for(int i=1;i<argc;++i)compatibility_argv.push_back(argv[i]);
+            compatibility_argv.push_back(nullptr);
+            ++argc;
+            argv=compatibility_argv.data();
+        }
     }
     if(argc>=2&&!strcmp(argv[1],"live-native"))return historical_live_native_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"legacy-mutation"))return historical_legacy_maintenance_cli(argc,argv);
@@ -6388,6 +6404,15 @@ int main(int argc, char **argv) {
     if (argc>=3 && !strcmp(argv[1],"--inspect-j1979-historical-can-maintenance"))return historical_can_mutation_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--inspect-j1979-legacy-maintenance"))return legacy_mutation_inspect_cli(argc,argv);
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-maintenance"))return legacy_maintenance_cli(argc,argv);
+    if(argc==3&&!strcmp(argv[1],"--j1979-legacy")&&
+       (!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
+        puts("Native SAE J1979 legacy read-only scan\n"
+             "  --j1979-legacy --port DEVICE --protocol 1..5 --output NEW.json --confirm-physical-channel\n"
+             "  [--source discover|HEX] [--vin VIN] [--budget SECONDS]\n"
+             "A VIN requires an explicitly selected source; discovery never selects an ECU.\n"
+             "A dedicated adapter and local interactive consent are required.");
+        return 0;
+    }
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy")){
         // Historical --source discover is a one-PID read-only discovery,
         // never an implicit selection of the first responding ECU.
