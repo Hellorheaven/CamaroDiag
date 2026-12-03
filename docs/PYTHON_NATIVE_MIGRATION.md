@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Parité des états catégoriels J1979 — 03/12/2026
+
+- Le rejeu réseau CAN valide désormais les réponses Mode 01 catégorielles avec le même décodeur que le scan natif. Il refuse une réponse tronquée ou invalide présentée comme RAW, sans modifier le classement PASSED/RAW des réponses valides ni interpréter ces états comme des mesures numériques.
+- Les huit scénarios Python ont été consolidés dans les suites C++20 existantes. Quatre suites natives, le rejeu CLI réseau d’un rapport synthétique valide et le refus de sa variante tronquée passent sous Linux. Seul le fichier de tests Python est retiré ; le module d’exécution reste requis. Aucun changement USB Live.
+
 ## SAE J1979 legacy Mode 05/06 — portage de la suite Python (03/12/2026)
 
 - Les assertions de l'ancien `test_j1979_legacy_monitor.py` sont reprises et étendues dans les tests C++20 existants `test_j1979_legacy_decoding.cpp` et `test_j1979_legacy_scan.cpp` : 10 TID Mode 05, seuils et unités, directions des limites Mode 06 sans UASID CAN, réponses malformées, plusieurs réponses sélectionnées, absence de résultat partiel sur lot corrompu, identité vérifiée et export JSON.

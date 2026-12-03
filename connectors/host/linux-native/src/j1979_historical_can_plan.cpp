@@ -1,5 +1,6 @@
 #include "j1979_historical_can_plan.hpp"
 #include "j1979_policy.h"
+#include "j1979_status.hpp"
 #include <algorithm>
 #include <charconv>
 #include <map>
@@ -89,6 +90,10 @@ Shape shape(const Bytes& q,const Bytes& r){
     if(pid%32==0)return n==4&&!(pid==0xe0&&(r.back()&1))?Shape::passed:Shape::invalid;
     if(mode==1||mode==2){
         if(trim(pid))return n==1&&pid<0x55?Shape::passed:n==1||n==2?Shape::raw:Shape::invalid;
+        // Preserve the historical PASSED/RAW classification of valid
+        // replies, but reject malformed known categorical data.
+        if(mode==1&&cd::j1979::status_width(pid)&&!cd::j1979::status_record({q,r,true,true}))
+            return Shape::invalid;
         const auto w=width(mode,pid);
         return w?(w==n?Shape::passed:Shape::invalid):Shape::raw;
     }

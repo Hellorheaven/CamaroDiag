@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <initializer_list>
 
 static const char *vin = "1G1FA1RXXR0123456";
 typedef struct {
@@ -13,7 +14,7 @@ typedef struct {
     size_t emitted_size[24];
     bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
-    bool boundary_reply, late_timeout, exact_timeout, truncate_info;
+    bool boundary_reply, late_timeout, exact_timeout, truncate_info, fuel_status, truncate_status;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
@@ -67,11 +68,15 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
             (s->force_monitor && req[0] == 6 ? 0x00 : 0);
         if (s->force_monitor && req[0]==6) bitmap[5]=1;
         if (s->force_measurement && req[0]==1) bitmap[3]=0x10;
+        if (s->fuel_status && req[0]==1) bitmap[2]|=0x20;
         if (s->force_info && req[0]==9) {
             bitmap[2]=0x01; /* InfoType 08 */
             bitmap[3]=0x08; /* InfoType 0D */
         }
         bytes=bitmap;size=6;
+    } else if (n==2 && req[0]==1 && req[1]==3 && s->fuel_status) {
+        static const uint8_t fuel[4]={0x41,3,2,8};
+        bytes=fuel;size=sizeof(fuel)-(s->truncate_status?1u:0u);
     } else if (n == 2 && req[0] == 6 && req[1] == 0x20 &&
                s->force_monitor) {
         static const uint8_t next_page[6]={0x46,0x20,0x80,0,0,0};
@@ -342,6 +347,28 @@ int main(void) {
     assert(strstr(text,"\"numeric_relation\":\"WITHIN\""));
     assert(strstr(text,"\"monitor_verdict\":null"));
     fclose(output);j1979_can_result_free(&r);
+    for(const bool malformed:{false,true}){
+        s=stub{};s.current=true;s.fuel_status=true;s.truncate_status=malformed;
+        p=plan(&s);assert(j1979_can_scan(&p,&r)==0&&r.completed==!malformed);
+        bool found_status=false;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=3)continue;
+            assert(!strcmp(step.status,malformed?"FAILED":"RAW"));
+            found_status=true;
+        }
+        assert(found_status);
+        output=tmpfile();assert(output);
+        assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        if(malformed)assert(strstr(text,"\"status_records\":[]"));
+        else{
+            assert(strstr(text,"\"raw_encoded\":2,\"state\":\"CLOSED_FEEDBACK\""));
+            assert(strstr(text,"\"raw_encoded\":8,\"state\":\"OPEN_FAULT\""));
+        }
+        fclose(output);j1979_can_result_free(&r);
+    }
     s = stub{}; s.current=true; s.force_info=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
     assert(r.completed && r.inventory_state[9]==1);

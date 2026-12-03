@@ -95,6 +95,16 @@ int main(){
     const auto groups=cd::json::parse_report(native.derived_summary);
     assert(groups.at("scaled_monitor_records").array().size()==1);
     assert(groups.at("status_records").array().size()==1);
+    const auto& states=groups.at("status_records").array().front().at("states").array();
+    assert(states.size()==2&&states[0].at("state").string()=="CLOSED_FEEDBACK");
+    assert(states[0].at("raw_encoded").unsigned_integer()==2&&!states[0].find("number"));
+    auto malformed_status=derived;
+    malformed_status[5]=row("0103","410302","RAW");
+    rejects(wrap(malformed_status));
+    malformed_status[5]=row("0103","410302","FAILED");
+    const auto failed_status=inspect_plan(cd::json::parse_report(wrap(malformed_status)),
+        PlanOrder::historical,std::string(vin));
+    assert(cd::json::parse_report(failed_status.derived_summary).at("status_records").array().empty());
     report.pop_back();
     report+=R"(,"scaled_monitor_records":[{"request_hex":"0601","record_index":0,"monitor_id":1,"test_id":1,"unit_scaling_id":7,"value_encoded":1000,"minimum_encoded":0,"maximum_encoded":2000,"scaled":{"definition":"ISO15031-5:2006-ANNEX-E-SUBSET","unit":"rpm","value":250.0,"minimum":0,"maximum":500,"numeric_relation":"WITHIN","monitor_verdict":null}}]})";
     assert(inspect_plan(cd::json::parse_report(report),PlanOrder::historical,std::string(vin)).derived_groups_checked==1);

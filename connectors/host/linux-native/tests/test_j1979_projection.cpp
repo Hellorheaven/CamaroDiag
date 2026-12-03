@@ -202,8 +202,13 @@ void statuses(){
     assert(two->states[4].state=="PRESENT"&&four->states[4].state=="PRESENT");
     states(0x70,"0400000000000000000E",{"CLOSED_LOOP"});
     states(0x71,"04000000000E",{"CLOSED_LOOP"});
+    states(0x70,"00000000000000000000",{});
+    states(0x71,"000000000000",{});
     states(0x8b,"07070000000000",{"ACTIVE","ACTIVE","ACTIVE"});
     states(0x8b,"000F0000000000",{});
+    const auto pm=status_record(sample(0x8f,"01030000030000").view());
+    assert(pm&&pm->states.size()==2&&pm->states[0].name=="pm-sensor-bank-1-measuring"&&
+        pm->states[1].name=="pm-sensor-bank-1-regenerating");
     states(0x92,"8180",{"NOT_CLOSED_LOOP","CLOSED_LOOP"});
     states(0x94,"017300000000000000000000",{"ACTIVE","ENABLED","ACTIVE","UNSUPPORTED"});
 }
