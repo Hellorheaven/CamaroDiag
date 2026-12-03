@@ -31,6 +31,7 @@ bool j1979_vehicle_info_decode(uint8_t info_type,const uint8_t *response,
                                size_t response_size,j1979_vehicle_info *out);
 #ifdef __cplusplus
 }
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
