@@ -319,6 +319,29 @@ int main(void) {
     assert(strstr(text,"\"final_vin_checked\":true"));
     assert(strstr(text,"\"readiness\":{\"mil_on\":false,\"confirmed_dtc_count\":0"));
     fclose(output);
+    // Port the Python test_cli_preserves_observations_on_close_failure:
+    // the physical channel may fail to close after all replies were read.
+    // Keep every immutable wire observation and valid VIN evidence, but
+    // withdraw successful campaign completion before serializing JSON.
+    const size_t observed_count=r.step_count;
+    const uint8_t observed_response_first=r.steps[0].response[0];
+    j1979_can_note_transport_close_failure(&r);
+    assert(!r.completed&&!strcmp(r.stop_reason,"TRANSPORT_CLOSE_ERROR"));
+    assert(r.step_count==observed_count&&r.vin_valid&&r.final_vin_valid&&
+           !strcmp(r.observed_vin,vin)&&!strcmp(r.final_vin,vin));
+    assert(r.steps[0].response&&r.steps[0].response[0]==observed_response_first);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"completed\":false")&&
+           strstr(text,"\"stop_reason\":\"TRANSPORT_CLOSE_ERROR\"")&&
+           strstr(text,"\"observed_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"final_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"physical_vehicle_verified\":false"));
+    assert(strstr(text,"\"request_hex\":\"0902\"")&&
+           strstr(text,"\"request_hex\":\"03\""));
+    fclose(output);
     j1979_can_result_free(&r);
 
     // The pure read-only scanner may discover the first VIN on an already
