@@ -74,6 +74,14 @@ jobs:
           make -C connectors/host/linux-native -j2 test-j1979-historical-can-plan test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-historical-can-plan
           connectors/host/linux-native/test-j1979-historical-can-network
+      - name: Validate native GM identification engine and desktop route
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-gmlan-identity test-j1979-desktop-commands test-j1979-vehicle-info test-j1979-native-can-inspection CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-gmlan-identity
+          connectors/host/linux-native/test-j1979-desktop-commands
+          connectors/host/linux-native/test-j1979-vehicle-info
+          connectors/host/linux-native/test-j1979-native-can-inspection
       - name: Validate complete native J1979 CAN Python parity, ISO-TP isolation and Mode06 scaling
         run: |
           set -euo pipefail
