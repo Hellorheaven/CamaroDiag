@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "j1979_context.hpp"
 #include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <array>
 #include <bitset>
 #include <utility>
@@ -67,7 +69,14 @@ bool boolean(std::FILE* f, std::optional<bool> value) {
     return literal(f, value ? (*value ? "true" : "false") : "null");
 }
 bool number(std::FILE* f, std::optional<double> value) {
-    return value ? std::fprintf(f,"%.12g",*value)>=0 : literal(f,"null");
+    if(!value)return literal(f,"null");
+    if(!std::isfinite(*value))return false;
+    std::array<char,64> buffer{};
+    const auto result=std::to_chars(buffer.data(),buffer.data()+buffer.size(),
+                                    *value,std::chars_format::general,12);
+    if(result.ec!=std::errc{})return false;
+    const auto count=static_cast<std::size_t>(result.ptr-buffer.data());
+    return std::fwrite(buffer.data(),1,count,f)==count;
 }
 bool hex(std::FILE* f, Bytes data) {
     constexpr char alphabet[]="0123456789ABCDEF";
