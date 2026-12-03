@@ -60,11 +60,10 @@ Aucune licence open source choisie pour le moment. Ne pas publier de dumps, clé
 Les commandes suivantes travaillent **sur des fichiers déjà présents sur le PC**, jamais directement sur une EEPROM ou un ECU :
 
 ```bash
-cd host/python
-python -m camarodiagconnectors.offline_cli backup --target 24LC256 --capacity 32768 --input original.bin --output-prefix sauvegarde
-python -m camarodiagconnectors.offline_cli verify --prefix sauvegarde
-python -m camarodiagconnectors.offline_cli verify-doip --archive sauvegarde-doip.zip --profile profil-doip.json
-python -m camarodiagconnectors.offline_cli plan --target 24LC256 --technology i2c_eeprom --page-size 64 --input original.bin --patch 0x10:01 --proposed-output simulation.bin
+camarodiag-native backup --target 24LC256 --capacity 32768 --input original.bin --output-prefix sauvegarde
+camarodiag-native verify --prefix sauvegarde
+camarodiag-native verify-doip --archive sauvegarde-doip.zip --profile profil-doip.json
+camarodiag-native plan --target 24LC256 --technology i2c_eeprom --page-size 64 --input original.bin --patch 0x10:01 --proposed-output simulation.bin
 ```
 
 `backup` crée `sauvegarde.bin` et `sauvegarde.json` en exclusivité (jamais d'écrasement). `verify` contrôle intégrité et couverture déclarée. `plan` indique les pages/secteurs qui changeraient, refuse les régions protégées et préserve tous les octets voisins de l'image. **Ni le fichier candidat ni le manifeste ne constituent une preuve de compatibilité matérielle ou une autorisation d'écriture.**
@@ -141,7 +140,7 @@ Pour décoder un enregistrement mémorisé individuel (19/05), utiliser `stored-
 
 ```bash
 python -m camarodiagconnectors.doip_cli --host 192.0.2.10 backup --profile profil-doip.json --output capture.zip
-python -m camarodiagconnectors.offline_cli verify-doip --archive capture.zip --profile profil-doip.json
+camarodiag-native verify-doip --archive capture.zip --profile profil-doip.json
 ```
 
 Les adresses et le VIN proviennent du profil d'origine, contrôlé avant chaque lecture de zone. Deux passes indépendantes et vérification de l'identité du calculateur sont obligatoires. L'archive est contrôlée avant publication exclusive ; le système de fichiers doit prendre en charge les liens physiques. Aucune réécriture d'un fichier existant, aucun déverrouillage ou effacement automatique. Limite : 8192 blocs par passe, 600 s de lecture. / Two independent scoped reads and identity verification, exclusive archive publication, no automatic ECU write or unlock.
@@ -297,8 +296,8 @@ Variantes 1 PWM, 2 VPW, 3 ISO 9141-2, 4 KWP slow init, 5 KWP fast init. Sélecti
 ### Récupération hors ligne — inspection de sauvegardes Android et Windows
 
 ```sh
-camarodiagconnectors-offline verify-recovery --platform android --journal journal.tsv --family E39 --controller ECM --firmware OS-A --vin VIN_DOCUMENTE --output android-recovery.json
-camarodiagconnectors-offline verify-recovery --platform windows --journal journal.jsonl --vin VIN_DOCUMENTE --osid 123 --original-bin original.bin --output windows-recovery.json
+camarodiag-native verify-recovery --platform android --journal journal.tsv --family E39 --controller ECM --firmware OS-A --vin VIN_DOCUMENTE --output android-recovery.json
+camarodiag-native verify-recovery --platform windows --journal journal.jsonl --vin VIN_DOCUMENTE --osid 123 --original-bin original.bin --output windows-recovery.json
 ```
 
 Conserver le dossier `.blocks` associé au journal et, pour Windows, le manifeste `.meta.json`. Remplacer les identités d'exemple par celles documentées. La recette relit les originaux et les journaux, vérifie la séquence, les empreintes et l'inventaire exact, et calcule le même SHA-256 composite que les applications. `--expected-snapshot` compare une empreinte de rapport préexistante. Pour Windows E39/E39A, le BIN complet de 3 Mio peut être comparé aux originaux ; aucune adresse Android générique n'est supposée être un offset de BIN. Rapport JSON exclusif, aucune modification des preuves ou connexion véhicule, aucune autorisation de restauration. / Offline local evidence verification only; no physical provenance or programming authority.
@@ -306,8 +305,8 @@ Conserver le dossier `.blocks` associé au journal et, pour Windows, le manifest
 ### Relecture indépendante des enregistrements J1979 / Independent live replay
 
 ```sh
-camarodiag-offline verify-live --report live.json --output verified.json
-camarodiag-offline compare-live --report before.json --report after.json --output comparison.json
+camarodiag-native verify-live --report live.json --output verified.json
+camarodiag-native compare-live --report before.json --report after.json --output comparison.json
 ```
 
 Relecture hors ligne des réponses Mode 01 et Mode 09, des bitmaps, des cycles, de la source legacy et des statistiques. La comparaison impose un même VIN et canal, sans supposer une acquisition simultanée ou des conditions de conduite identiques. Une preuve cohérente n'est ni une authentification, ni une qualification physique. / Offline consistency replay and per-PID summaries, not hardware qualification or a synchronized diagnostic verdict. Output is exclusive; source files are never modified.
@@ -315,9 +314,9 @@ Relecture hors ligne des réponses Mode 01 et Mode 09, des bitmaps, des cycles, 
 ### Checkpoints CDJ/1 hors ligne / Offline checkpoint inspection
 
 ```sh
-camarodiag-offline inspect-checkpoint --input checkpoint.bin --output inspection.json
-camarodiag-offline verify-checkpoint-report --input checkpoint.bin --report android-or-windows.json --output matched.json
-camarodiag-offline inspect-checkpoint-history --input prepared.bin --input erase-intent.bin --output history.json
+camarodiag-native inspect-checkpoint --input checkpoint.bin --output inspection.json
+camarodiag-native verify-checkpoint-report --input checkpoint.bin --report android-or-windows.json --output matched.json
+camarodiag-native inspect-checkpoint-history --input prepared.bin --input erase-intent.bin --output history.json
 ```
 
 La suite est fournie dans l'ordre par l'opérateur. Un état terminal ne prouve pas une restauration physique, et un suffixe ne constitue pas un historique complet. CRC et SHA-256 ne prouvent ni authenticité ni fraîcheur. Aucun accès ECU et aucune autorisation de programmation. / Explicit ordered evidence only; no authenticated history or recovery authorization. Optional transaction and manifest identifiers must match exactly.

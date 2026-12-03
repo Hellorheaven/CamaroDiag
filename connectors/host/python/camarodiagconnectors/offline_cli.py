@@ -1,16 +1,12 @@
-"""Offline-only backup, verify and targeted patch preview. No device IO."""
+"""Transitional offline evidence verifier. No device IO."""
 
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
 import json
 from pathlib import Path
 from typing import Sequence
 
-from .backup import backup_manifest, write_bundle, verify_bundle
-from .doip_archive import verify_archive
-from .memory import Geometry, Patch, Region, Technology, plan_patches
 from .recovery_bundle import AndroidIdentity,inspect_bundle,write_report
 from .recovery_report_inspection import verify_recovery_report
 from .recovery_history import inspect_history as inspect_recovery_history, verify_history_report
@@ -24,40 +20,10 @@ def _number(text: str) -> int:
         raise argparse.ArgumentTypeError(f"Invalid integer: {text}") from exc
 
 
-def _region(text: str) -> Region:
-    try:
-        start, end = text.split(":", 1)
-        return Region(_number(start), _number(end))
-    except (ValueError, argparse.ArgumentTypeError) as exc:
-        raise argparse.ArgumentTypeError("Region must be START:END") from exc
-
-
-def _patch(text: str) -> Patch:
-    try:
-        offset, hex_bytes = text.split(":", 1)
-        return Patch(_number(offset), bytes.fromhex(hex_bytes))
-    except (ValueError, argparse.ArgumentTypeError) as exc:
-        raise argparse.ArgumentTypeError("Patch must be OFFSET:HEXBYTES") from exc
-
-
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="CamaroDiagConnectors OFFLINE tooling")
+    parser = argparse.ArgumentParser(description="CamaroDiagConnectors historical offline evidence",
+        epilog="Use camarodiag-native for backup, verify, verify-doip and plan.")
     commands = parser.add_subparsers(dest="action", required=True)
-
-    backup = commands.add_parser("backup", help="Save a local original file + integrity manifest")
-    backup.add_argument("--target", required=True)
-    backup.add_argument("--capacity", type=_number, required=True)
-    backup.add_argument("--offset", type=_number, default=0)
-    backup.add_argument("--input", required=True, type=Path)
-    backup.add_argument("--second-read", type=Path)
-    backup.add_argument("--output-prefix", type=Path, required=True)
-
-    verify = commands.add_parser("verify", help="Verify a local backup bundle")
-    verify.add_argument("--prefix", required=True, type=Path)
-
-    doip = commands.add_parser("verify-doip", help="Verify an Android or Windows DoIP backup against its profile")
-    doip.add_argument("--archive", type=Path, required=True)
-    doip.add_argument("--profile", type=Path, required=True)
 
     recovery = commands.add_parser("verify-recovery",help="Verify local Android or Windows recovery evidence without ECU I/O")
     recovery.add_argument("--platform",choices=("android","windows"),required=True)
@@ -112,15 +78,6 @@ def _parser() -> argparse.ArgumentParser:
 
 
 
-    plan = commands.add_parser("plan", help="Dry-run changes; no device programming")
-    plan.add_argument("--target", required=True)
-    plan.add_argument("--technology", required=True, choices=[t.value for t in Technology])
-    plan.add_argument("--page-size", required=True, type=_number)
-    plan.add_argument("--erase-size", type=_number)
-    plan.add_argument("--input", required=True, type=Path)
-    plan.add_argument("--patch", required=True, action="append", type=_patch)
-    plan.add_argument("--protected", action="append", type=_region, default=[])
-    plan.add_argument("--proposed-output", type=Path)
     return parser
 
 
@@ -145,20 +102,6 @@ def _recovery_output(output: Path, journals, extra_inputs=()):
 
 def run(argv: Sequence[str] | None = None) -> dict[str, object]:
     args = _parser().parse_args(argv)
-    if args.action == "backup":
-        image = args.input.read_bytes()
-        second = args.second_read.read_bytes() if args.second_read else None
-        manifest = backup_manifest(args.target, args.capacity, args.offset, image, second)
-        write_bundle(args.output_prefix, image, manifest)
-        return {"action": "backup", "manifest": asdict(manifest), "physical_read_verified": False}
-
-    if args.action == "verify":
-        manifest = verify_bundle(args.prefix)
-        return {"action": "verify", "manifest": asdict(manifest), "physical_read_verified": False}
-
-    if args.action == "verify-doip":
-        return verify_archive(args.archive, args.profile)
-
     if args.action == "verify-recovery":
         _recovery_output(args.output, [args.journal], [args.original_bin])
         identity=None
@@ -198,33 +141,7 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
         return write_report(args.output, inspect_checkpoint(args.input,args.transaction,args.manifest))
     if args.action == "inspect-checkpoint-history":
         return write_report(args.output, inspect_history(args.input,args.transaction,args.manifest))
-    if args.action == "verify-checkpoint-report":
-        return write_report(args.output, verify_checkpoint_report(args.input,args.report))
-
-
-    original = args.input.read_bytes()
-    geometry = Geometry(args.target, Technology(args.technology), len(original), args.page_size,
-                        args.erase_size, tuple(args.protected))
-    plan = plan_patches(geometry, original, args.patch)
-    if args.proposed_output is not None:
-        args.proposed_output.parent.mkdir(parents=True, exist_ok=True)
-        with args.proposed_output.open("xb") as out:
-            out.write(plan.proposed_image)
-    return {
-        "action": "plan",
-        "chip": plan.chip,
-        "changed_bytes": plan.changed_bytes,
-        "before_sha256": plan.before_sha256,
-        "after_sha256": plan.after_sha256,
-        "write_authorized": False,
-        "physical_read_verified": False,
-        "operations": [
-            {"start": o.region.start, "end_exclusive": o.region.end, "method": o.method,
-             "changed_bytes": o.changed_bytes, "original_sha256": o.original_sha256,
-             "proposed_sha256": o.proposed_sha256}
-            for o in plan.operations
-        ],
-    }
+    return write_report(args.output, verify_checkpoint_report(args.input,args.report))
 
 
 def main() -> None:

@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Migration des commandes hors ligne — 03/12/2026
+
+- `backup`, `verify`, `verify-doip` et `plan` sont servis uniquement par `camarodiag-native`. Les quatre allers-retours de parité comparés au CLI Python correspondent en JSON, ainsi que les octets des sauvegardes et simulations. Les formats restent lisibles entre les deux versions.
+- Le planificateur Python `memory.py` et ses tests sont retirés. Les cas EEPROM et NOR restent dans la suite native existante ; le CLI couvre maintenant le secteur NOR entier, la protection d’un voisin et la conservation de l’entrée. `backup.py` reste comme référence pour les tests de panne d’écriture. Le CLI Python transitoire ne conserve que les commandes Recovery et CDJ/1.
+- Validation locale ciblée : trois suites C++20, bloc CLI hors ligne et suites Python DoIP/backup restantes. Les 8 échecs et 3 erreurs de la suite Python Recovery préexistaient sur le commit parent ; résultats identiques après le lot. Inventaire : **61 fichiers Python**, dont **29 liés à J1979** ; aucun changement USB Live.
+
 ## Portage des régressions Mode 09 — 03/12/2026
 
 - Les numéros de série acceptés par le pont Linux passent par le même décodeur C++20 pour CAN et legacy. Le chemin legacy vérifie encore l’ordre, la complétude et les octets de remplissage du transport avant le décodage.

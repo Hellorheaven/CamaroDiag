@@ -1050,7 +1050,7 @@ modules Python restent disponibles pour rapprochement des contrats.
 
 ### Commandes hors ligne natives (migration de offline_cli.py)
 
-Sept sous-commandes de l'ancien CLI sont raccordées au binaire C++20 :
+Les commandes hors ligne du pont C++20 comprennent :
 `backup`, `verify`, `verify-doip`, `plan`, `inspect-checkpoint`, `inspect-checkpoint-history` et `verify-checkpoint-report`.
 Leurs moteurs partagés sont ceux des bibliothèques précédentes. Aucune
 communication avec un calculateur ni autorisation de programmation.
@@ -1074,9 +1074,9 @@ Les images chargées par backup et plan sont limitées à 64 Mio, les
 entrées sont relues avant et après publication et une seconde lecture doit être un
 fichier distinct (inode différent). Les chemins de sortie ne sont pas écrasés ;
 les répertoires parents sont créés si nécessaire.
-Les quatre commandes de récupération Android/Windows restent dans
-l'ancien CLI Python jusqu'à leur portage. La parité et les tests du nouveau
-CLI n'ont pas encore été exécutés au gate de clôture.
+`backup`, `verify`, `verify-doip` et `plan` ne sont plus distribuées dans le CLI
+Python. Utiliser directement le binaire ci-dessus, sans interpréteur.
+Les commandes natives de récupération sont décrites ci-dessous.
 
 
 ### Récupération : inspection et rejeu des dossiers Android et Windows

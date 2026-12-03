@@ -1190,9 +1190,9 @@ echo "Historical freeze acquisition option and sealed capture export checks pass
     fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --output-prefix backup
     cmp original-manifest backup.json
     cmp original.bin backup.bin
-    printf '\000' > disagreement.bin
-    fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --second-read disagreement.bin --output-prefix disagreement
-    test ! -e disagreement.json && test ! -e disagreement.bin.json
+    printf '\000' > mismatched-read.bin
+    fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --second-read mismatched-read.bin --output-prefix disagreement
+    test ! -e disagreement.json && test ! -e disagreement.bin
     fails_with 2 backup --target test-eeprom --capacity 7 --input original.bin --output-prefix wrong-capacity
     test ! -e wrong-capacity.bin
     fails_with 2 backup --target test-eeprom --capacity 8 --input original.bin --output-prefix original
@@ -1212,6 +1212,20 @@ echo "Historical freeze acquisition option and sealed capture export checks pass
     grep -q '"write_authorized":false' plan.stdout
     grep -q '"physical_read_verified":false' plan.stdout
     grep -q '"method":"page-update"' plan.stdout
+    # Preview the full NOR erase sector, without touching the input.
+    dd if=/dev/zero of=nor.bin bs=64 count=1 2>/dev/null
+    cp nor.bin nor-original.bin
+    cp nor.bin nor-expected.bin
+    "$native" plan --target chip --technology spi_nor --page-size 8 --erase-size 32 \
+        --input nor.bin --patch '0x2:AA' --protected 32:64 --proposed-output nor-preview.bin > nor.stdout
+    grep -q '"end_exclusive":32' nor.stdout
+    grep -q '"method":"sector-read-erase-rewrite"' nor.stdout
+    printf '\252' | dd of=nor-expected.bin bs=1 seek=2 conv=notrunc 2>/dev/null
+    cmp nor-expected.bin nor-preview.bin
+    cmp nor-original.bin nor.bin
+    fails_with 2 plan --target chip --technology spi_nor --page-size 8 --erase-size 32 \
+        --input nor.bin --patch 2:aa --protected 0x10:17 --proposed-output nor-forbidden.bin
+    test ! -e nor-forbidden.bin
     fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --protected 3:4 --proposed-output forbidden.bin
     test ! -e forbidden.bin
     fails_with 2 plan --target chip --technology i2c_eeprom --page-size 4 --input original.bin --patch 1:ff --proposed-output original.bin

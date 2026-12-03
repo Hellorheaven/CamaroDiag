@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from camarodiagconnectors.offline_cli import run
+from camarodiagconnectors.doip_archive import verify_archive
 
 
 class DoIpArchiveTests(unittest.TestCase):
@@ -34,15 +34,14 @@ class DoIpArchiveTests(unittest.TestCase):
                     zip.writestr("original.bin", data)
                     zip.writestr("verification.bin", second)
 
-            args = ["verify-doip", "--archive", str(archive), "--profile", str(profile)]
             save(data)
-            result = run(args)
+            result = verify_archive(archive, profile)
             self.assertTrue(result["archive_integrity_verified"])
             self.assertFalse(result["physical_read_verified"])
             self.assertFalse(result["write_authorized"])
             save(b"ABCE")
             with self.assertRaises(ValueError):
-                run(args)
+                verify_archive(archive, profile)
             save(data)
             valid = archive.read_bytes()
             directory = int.from_bytes(valid[-6:-2], "little")
@@ -50,20 +49,20 @@ class DoIpArchiveTests(unittest.TestCase):
             for broken in (valid[:directory], valid[:-1], valid + b"x"):
                 archive.write_bytes(broken)
                 with self.assertRaises(ValueError):
-                    run(args)
+                    verify_archive(archive, profile)
             for offset in (16, 24, 34, 42):
                 broken = bytearray(valid)
                 broken[directory + offset] ^= 1
                 archive.write_bytes(broken)
                 with self.assertRaises(ValueError):
-                    run(args)
+                    verify_archive(archive, profile)
             # Local metadata must agree even when the central directory is intact.
             for offset in (8, 14, 18, 22, 30):
                 broken = bytearray(valid)
                 broken[offset] ^= 1
                 archive.write_bytes(broken)
                 with self.assertRaises(ValueError):
-                    run(args)
+                    verify_archive(archive, profile)
             # Android ZipOutputStream writes CRC and sizes after compressed
             # data. Reproduce that form with a non-seekable Python writer.
             import io
@@ -78,26 +77,26 @@ class DoIpArchiveTests(unittest.TestCase):
                 zip.writestr("verification.bin", data)
             descriptor_zip = output.getvalue()
             archive.write_bytes(descriptor_zip)
-            self.assertTrue(run(args)["archive_integrity_verified"])
+            self.assertTrue(verify_archive(archive, profile)["archive_integrity_verified"])
             first_descriptor = descriptor_zip.index(b"PK\x07\x08")
             broken = bytearray(descriptor_zip)
             broken[first_descriptor + 4] ^= 1
             archive.write_bytes(broken)
             with self.assertRaises(ValueError):
-                run(args)
+                verify_archive(archive, profile)
             for invalid in ("2026-11-24", "2026-11-24 12:00:00+00:00",
                             "2026-11-24T12:00:00", "2026-11-24T12:00:00+0000"):
                 original_time = manifest["capturedAtUtc"]
                 manifest["capturedAtUtc"] = invalid
                 save(data)
                 with self.assertRaises(ValueError):
-                    run(args)
+                    verify_archive(archive, profile)
                 manifest["capturedAtUtc"] = original_time
             save(data)
             p["ecu"] = "1236"
             profile.write_text(json.dumps(p))
             with self.assertRaises(ValueError):
-                run(args)
+                verify_archive(archive, profile)
 
     def test_streamed_regions_in_reverse_order_and_last_byte_mismatch(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -109,7 +108,7 @@ class DoIpArchiveTests(unittest.TestCase):
                  "startAddress": "100", "lengthBytes": len(data), "blockSize": 256,
                  "region": "CALIBRATION"}
             profile.write_text(json.dumps(p))
-            from camarodiagconnectors.doip_archive import load_scope, verify_archive
+            from camarodiagconnectors.doip_archive import load_scope
             digest = hashlib.sha256(data).hexdigest().upper()
             manifest = {"format": "CamaroDiag-DoIP-memory-v1", "transport": "DoIP",
                         "coverage": "SCOPED_REGION_ONLY", "origin": "REPORTED_HARDWARE_READ",
