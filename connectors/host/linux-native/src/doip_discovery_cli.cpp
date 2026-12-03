@@ -426,8 +426,6 @@ int discovery_cli(int argc,char** argv){
                         output(stderr,std::string(options.french?"Passe ":"Pass ")+std::to_string(pass)+"/2: "+
                             std::to_string(done)+"/"+std::to_string(total));
                     });
-                    const auto again=discover(query);
-                    require(again.size()==1&&again.front().same_identity(route.gateway),"Gateway changed after capture");
                     report=V{Object{{"vin",str(expected)}}};
                 }else if(options.action=="vin")report=V{Object{{"vin",str(session.verify_vin(expected))}}};
                 else if(options.action=="obd-identify")report=session.identify_obd(expected);
@@ -458,6 +456,12 @@ int discovery_cli(int argc,char** argv){
                         {scaling?"scaling_data":"data",str(hex(data))}}};
                 }
                 session.finish();
+                if(options.backup_scope){
+                    // The archive cannot be published before clean transport
+                    // retirement and the final gateway identity check.
+                    const auto final_gateway=discover(query);
+                    require(final_gateway.size()==1&&final_gateway.front().same_identity(route.gateway),"Gateway changed after capture");
+                }
                 if(options.commands){
                     const auto final_gateway=discover(query);
                     require(final_gateway.size()==1&&final_gateway.front().same_identity(route.gateway),"Gateway changed after sequence");
