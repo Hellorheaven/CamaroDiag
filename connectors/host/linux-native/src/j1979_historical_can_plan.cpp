@@ -141,11 +141,10 @@ Step read_step(const Value& v){
         s.status=="FAILED"||s.status=="NOT_TESTED","Unknown physical observation status");
     const auto ms=field(v,"duration_ms").unsigned_integer();
     require(ms<=600000,"Physical observation duration exceeds bound");s.duration_ms=static_cast<unsigned>(ms);
-    const auto sh=s.response?shape(s.request,*s.response):Shape::invalid;
     if(s.status=="PASSED"||s.status=="RAW"||s.status=="NEGATIVE")
-        require(s.status==status(sh),"Physical application envelope differs from status");
+        require(historical_application_admitted(s),"Physical application envelope differs from status");
     if(s.status=="NOT_TESTED"&&s.detail.starts_with("NRC_"))
-        require(sh==Shape::negative&&s.detail=="NRC_"+hex(std::span(*s.response).subspan(2)),"Negative response detail differs");
+        require(historical_application_admitted(s),"Negative response detail differs");
     if(s.status=="TIMEOUT"||(s.status=="NOT_TESTED"&&s.detail=="TIMEOUT"))
         require(!s.response,"Timed out historical exchange contains response bytes");
     // The report may contain derived JSON fields. Do not treat those
@@ -306,6 +305,14 @@ void verify_socketcan_stop(const Value& body,const PlanInspection& p){
     }
 }
 const char* tf(bool b){return b?"true":"false";}
+}
+bool historical_application_admitted(const Step& s){
+    if(!s.response||s.response->empty()||s.response->size()>4095||
+        !cd_j1979_native_read_only(s.request.data(),s.request.size()))return false;
+    const auto sh=shape(s.request,*s.response);
+    if(sh==Shape::negative&&s.status=="NOT_TESTED")
+        return s.detail=="NRC_"+hex(std::span(*s.response).subspan(2));
+    return sh!=Shape::invalid&&s.status==status(sh);
 }
 PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin){
     no_claims(body);
