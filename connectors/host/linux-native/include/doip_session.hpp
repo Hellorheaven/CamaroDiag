@@ -2,6 +2,7 @@
 #include "doip_discovery.hpp"
 #include "doip_dtc.hpp"
 #include "doip_archive.hpp"
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <mutex>
@@ -75,6 +76,8 @@ class Session {
     Route route_;
     std::unique_ptr<Stream> stream_;
     std::mutex lock_;
+    // Observable state must not read stream_ while another thread retires it.
+    std::atomic<bool> closed_{false};
     void check(Deadline)const;
     void close_failure()noexcept;
     void send(unsigned,View,Deadline);
@@ -93,7 +96,7 @@ public:
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     void finish();
-    bool closed()const noexcept{return !stream_;}
+    bool closed()const noexcept{return closed_.load(std::memory_order_acquire);}
     std::string verify_vin(std::string_view expected);
     Bytes read_verified_did(std::string_view expected,std::uint16_t did,bool scaling=false);
     json::Value identify_obd(std::string_view expected);
