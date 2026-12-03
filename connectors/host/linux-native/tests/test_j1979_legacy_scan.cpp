@@ -86,7 +86,7 @@ Scan anonymous(Fake& f,unsigned budget=180000,Protocol protocol=Protocol::vpw){
 void selected_protocol_parity(){
     // Python legacy-source regression: only an explicitly selected response
     // address may supply VIN, DTC, PID, or any interpreted measurement.
-    for(unsigned n=1;n<=5;++n){
+    for(unsigned n=1;n<=5;++n)for(const bool declared:{true,false}){
         const auto protocol=static_cast<Protocol>(n);
         Fake f;f.config(true,protocol);
         f.add("0100",wire(protocol,{0x41,0,0x88,0x10,0,0})+
@@ -112,7 +112,8 @@ void selected_protocol_parity(){
         f.add("0902",vin_rows(protocol,vin));
         Elm elm(f,protocol,true,[]{return true;});elm.configure();
         std::uint64_t clock=100;
-        const auto got=scan_selected(elm,0x10,vin,180000,[&]{return clock++;},[]{return true;});
+        const auto got=scan_selected(elm,0x10,declared?vin:std::string_view{},180000,
+            [&]{return clock++;},[]{return true;});
         assert(got.completed&&got.identity_rechecked&&got.error.empty()&&f.script.empty());
         assert(got.initial_vin==vin&&got.final_vin==vin&&got.other_sources==std::set<unsigned>{0x11});
         assert(std::find(f.sent.begin(),f.sent.end(),"010D")==f.sent.end());
@@ -130,8 +131,14 @@ void selected_protocol_parity(){
                report.at("observed_protocol").unsigned_integer()==n);
         assert(report.at("stop_reason").null()&&!report.at("cancelled").boolean()&&
                report.at("duration_ms").unsigned_integer()>0);
-        assert(report.at("declared_vin").string()==vin&&report.at("observed_vin").string()==vin);
-        assert(report.at("vin_match").string()=="MATCH");
+        if(declared){
+            assert(report.at("expected_vin").string()==vin&&
+                   report.at("declared_vin").string()==vin&&report.at("vin_match").string()=="MATCH");
+        }else{
+            assert(report.at("expected_vin").null()&&report.at("declared_vin").null()&&
+                   report.at("vin_match").string()=="NOT_REQUESTED");
+        }
+        assert(report.at("observed_vin").string()==vin);
         assert(report.at("readiness").at("mil_on").boolean()==false);
         assert(report.at("readiness").at("confirmed_dtc_count").unsigned_integer()==0);
         assert(report.at("readiness").at("supported_monitors").object().empty());
