@@ -89,6 +89,31 @@ jobs:
           connectors/host/linux-native/test-j1979-context
           connectors/host/linux-native/test-j1979-legacy-live
           connectors/host/linux-native/test-j1979-projection
+      - name: Verify opt-in historical console routing without Python or ECU access
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 camarodiag-native CXXFLAGS="-O0 -g0"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr CXXFLAGS="-O0 -g0"
+          bin="$scratch/usr/bin"
+          for pair in j1979:scan-can j1979-legacy:--j1979-legacy doip:doip; do
+            name=${pair%:*}
+            command=${pair#*:}
+            alias="$bin/camarodiagconnectors-$name"
+            test "$(readlink "$alias")" = camarodiag-native
+            "$alias" --help > "$scratch/alias-help"
+            "$bin/camarodiag-native" "$command" --help > "$scratch/native-help"
+            cmp "$scratch/alias-help" "$scratch/native-help"
+          done
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr CXXFLAGS="-O0 -g0"
+          rm "$bin/camarodiagconnectors-j1979"
+          printf 'existing Python launcher\n' > "$bin/camarodiagconnectors-j1979"
+          if make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr CXXFLAGS="-O0 -g0"; then
+            echo "Existing launcher unexpectedly replaced" >&2; exit 1
+          fi
+          test ! -L "$bin/camarodiagconnectors-j1979"
+          grep -Fx 'existing Python launcher' "$bin/camarodiagconnectors-j1979"
       - name: Verify native legacy selected-source no-VIN CLI without ECU access
         run: |
           set -euo pipefail
