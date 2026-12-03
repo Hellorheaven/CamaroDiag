@@ -190,6 +190,23 @@ int main(){
         std::vector<std::string>{"--inspect-j1979-historical-can-plan","historical",values["vin"],report,proof}));
     historical_plan["order"]="android";
     assert(prepare(find("inspect-historical-can-plan"),historical_plan).args[1]=="android");
+    auto socketcan=historical_plan;
+    socketcan["order"]="socketcan";
+    const auto socketcan_bound=prepare(find("inspect-historical-can-plan"),socketcan);
+    assert(!socketcan_bound.physical&&socketcan_bound.confirmation.empty());
+    assert((socketcan_bound.args==std::vector<std::string>{
+        "--inspect-j1979-historical-can-plan","socketcan",values["vin"],report,proof}));
+    socketcan.erase("vin");
+    assert((prepare(find("inspect-historical-can-plan"),socketcan).args==std::vector<std::string>{
+        "--inspect-j1979-historical-can-plan","socketcan","-",report,proof}));
+    for(const auto* order:{"historical","android"}){
+        auto missing_vin=socketcan;missing_vin["order"]=order;
+        rejects([&]{(void)prepare(find("inspect-historical-can-plan"),missing_vin);});
+    }
+    auto explicit_sentinel=socketcan;explicit_sentinel["vin"]="-";
+    rejects([&]{(void)prepare(find("inspect-historical-can-plan"),explicit_sentinel);});
+    auto socketcan_alias=socketcan;socketcan_alias["output"]=report;
+    rejects([&]{(void)prepare(find("inspect-historical-can-plan"),socketcan_alias);});
     historical_plan["order"]="automatic";
     rejects([&]{(void)prepare(find("inspect-historical-can-plan"),historical_plan);});
     historical_plan.erase("order");
@@ -282,8 +299,8 @@ int main(){
     cat["catalogue-kind"]="llr1";
     rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
     cat["protocol"]="2";cat["source"]="10";
-    const auto legacy=prepare(find("verify-catalogue"),cat);
-    assert(legacy.args[legacy.args.size()-2]=="2"&&legacy.args.back()=="10"&&!legacy.physical);
+    const auto legacy_catalogue=prepare(find("verify-catalogue"),cat);
+    assert(legacy_catalogue.args[legacy_catalogue.args.size()-2]=="2"&&legacy_catalogue.args.back()=="10"&&!legacy_catalogue.physical);
     cat["catalogue-kind"]="lj1";
     assert(prepare(find("verify-catalogue"),cat).args[1]=="lj1");
     cat["catalogue-kind"]="cf1";rejects([&]{(void)prepare(find("verify-catalogue"),cat);});
@@ -741,6 +758,6 @@ int main(){
     assert(symlink((directory+"/missing").c_str(),sidecar.c_str())==0);
     rejects([&]{(void)prepare(find("legacy-scan"),legacy_read);});
     assert(unlink(sidecar.c_str())==0);
-    for(const auto& path:{capture,report,second})assert(std::filesystem::remove(path));
+    for(const auto& path:{capture,report,second,normative,catalogue})assert(std::filesystem::remove(path));
     assert(rmdir(name)==0);
 }

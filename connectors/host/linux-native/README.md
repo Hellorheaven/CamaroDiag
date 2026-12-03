@@ -456,12 +456,14 @@ Offline replay of native SocketCAN, historical Python, J2534 and Android discove
 ### Historical physical CAN read sequence inspection
 
 `camarodiag-native --inspect-j1979-historical-can-plan historical VIN report.json proof.json`
+
 For a standalone `camarodiagconnectors-j1979` SocketCAN export, use
 `camarodiag-native --inspect-j1979-historical-can-plan socketcan VIN report.json proof.json`
 (use `-` if no VIN was declared). This also checks the original report
 envelope and physical CAN ID pairing. Inspection is offline and does not
-verify which vehicle or interface actually produced the report.
-
+verify which vehicle or interface actually produced the report. In the Linux
+desktop, select **Hors ligne — Plan CAN historique**, then enter `socketcan`
+in **Format**. Leave the VIN field empty only for a report with no declared VIN.
 
 Use `android` for interleaved inventory and final VIN read. Historical Python/J2534 order is separate from the native SocketCAN recipe. Validates read-only scope, raw response envelopes, negative codes, inventory order, terminal cutoffs and raw VIN. The result explicitly does not attest derived projections, transport provenance or whole-network verification. Input JSON may contain finite measured decimals; integer fields remain exact. No live channel is opened.
 

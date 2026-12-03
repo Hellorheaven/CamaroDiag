@@ -248,7 +248,7 @@ test-j1979-can: build/test_j1979_can.o build/j1979_can.o $(DECODER_OBJECTS) buil
 test-j1979-isotp: build/test_j1979_isotp.o build/j1979_isotp.o build/j1979_can.o $(DECODER_OBJECTS) build/j1979_policy.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
-test-j1979-desktop-process: build/test_j1979_desktop_process.o build/j1979_desktop_process.o build/j1979_desktop_commands.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
+test-j1979-desktop-process: build/test_j1979_desktop_process.o build/j1979_desktop_process.o build/j1979_desktop_commands.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -lutil -pthread -o $@
 
 test-j1979-desktop-commands: build/test_j1979_desktop_commands.o build/j1979_desktop_commands.o build/j1979_can_network.o build/j1979_can.o build/j1979_isotp.o build/j1979_policy.o $(DECODER_OBJECTS)

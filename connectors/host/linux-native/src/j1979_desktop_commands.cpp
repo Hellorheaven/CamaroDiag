@@ -278,7 +278,7 @@ const std::vector<Operation>& operations(){
         op("inspect-can-vin-discovery","Hors ligne — Découverte VIN CAN","Rejoue un rapport SocketCAN sans VIN déclaré ; ne valide pas l’identité physique du véhicule.","--inspect-j1979-native-can-discovery",{positional(tx()),positional(rx()),positional(report()),positional(output())}),
         op("inspect-can-live-report","Hors ligne — Plan live CAN natif","Reconstitue les cycles et les échanges bruts ; ne certifie pas une acquisition physique.","--inspect-j1979-native-live",{positional(tx()),positional(rx()),positional(vin()),positional(report()),positional(output())}),
         op("inspect-historical-network","Hors ligne — Réseau CAN historique","Vérifie la campagne historique avec le VIN attendu.","--inspect-j1979-historical-can-network",{positional(vin()),positional(report()),positional(output())}),
-        op("inspect-historical-can-plan","Hors ligne — Plan CAN historique","Contrôle la séquence selon l'ordre du producteur historique ou Android.","--inspect-j1979-historical-can-plan",{positional(f("order","Ordre des requêtes (historical ou android)","",K::text,"historical")),positional(vin()),positional(report()),positional(output())}),
+        op("inspect-historical-can-plan","Hors ligne — Plan CAN historique","Vérifie un rapport sans connexion au véhicule. Pour un ancien export Python autonome, choisir socketcan ; laisser le VIN vide seulement si le rapport n’en déclare pas.","--inspect-j1979-historical-can-plan",{positional(f("order","Format (historical, android ou socketcan)","",K::text,"historical")),positional(optional_vin()),positional(report()),positional(output())}),
         op("inspect-can-discovery-report","Hors ligne — Découverte CAN historique","Reconstruit les réponses de découverte ; ne sélectionne aucun ECU.","--inspect-j1979-can-discovery-report",{positional(report()),positional(output())}),
         op("inspect-historical-legacy-discovery","Hors ligne — Découverte legacy historique","Inspecte le rapport sauvegardé, sans ouvrir le port série.","--inspect-j1979-historical-legacy-discovery",{positional(report()),positional(output())}),
         op("bind-historical-legacy-discovery","Hors ligne — Lier découverte legacy et capture","Rapproche la découverte et le scan LSR/1 pour le VIN, le protocole et la source choisis.","--bind-j1979-historical-legacy-discovery",{positional(protocol()),positional(source()),positional(vin()),positional(discovery_report()),positional(capture(false)),positional(output())}),
@@ -410,10 +410,14 @@ Invocation prepare(const Operation& supplied,const Values& values){
         }
         if(value.empty()){
             require(!field.required,"Champ requis : "+field.label);
-            // The legacy evidence CLI uses an explicit absence sentinel for
-            // optional positional baseline/intent arguments. Only these two
-            // operations may generate it, never unchecked user input.
-            if(field.flag.empty()&&
+            // These positional CLI arguments use "-" only as a generated
+            // absence sentinel. Never allow it in a non-empty VIN field.
+            if(op.id=="inspect-historical-can-plan"&&field.key=="vin"){
+                const auto format=values.find("order");
+                require(format!=values.end()&&format->second=="socketcan",
+                    "VIN indépendant requis pour les formats historical et android");
+                invocation.args.emplace_back("-");
+            }else if(field.flag.empty()&&
                 ((op.id=="inspect-can-maintenance-history"&&field.key=="baseline")||
                  (op.id=="inspect-legacy-maintenance-evidence"&&(field.key=="baseline"||field.key=="intent"))))
                 invocation.args.emplace_back("-");
@@ -437,7 +441,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
                 std::all_of(value.begin(),value.end(),[](char c){
                     return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.';
                 }),"Nom de journal simple requis");
-            if(field.key=="order")require(value=="historical"||value=="android","Ordre historique ou Android requis");
+            if(field.key=="order")require(value=="historical"||value=="android"||value=="socketcan",
+                "Format historical, android ou socketcan requis");
             if(field.key=="interface")require(j1979_isotp_valid_interface(value.c_str()),"Interface SocketCAN invalide");
             if(field.key=="port")require(value.starts_with("/dev/"),"Port série local /dev requis");
             if(field.key=="catalogue-kind")require(op.id=="inspect-catalogue"?
