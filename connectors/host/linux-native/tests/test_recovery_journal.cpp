@@ -495,7 +495,11 @@ void windows_report_cases(const Path& binary){
     assert(position!=std::string::npos);
     image_metadata.replace(position,original_field.size(),
         std::string("\"OriginalSha256\":\"")+image_digest+"\"");
-    save(image_journal.string()+".meta.json",image_metadata);
+    // Fixture metadata was created exclusively by fixture(). Replace it
+    // only in this private temporary test directory, never on a user backup.
+    const auto image_meta_path=std::filesystem::path(image_journal.string()+".meta.json");
+    assert(std::filesystem::remove(image_meta_path));
+    save(image_meta_path,image_metadata);
     const auto image_path=tmp.root/"original.bin";
     save(image_path,std::span<const std::uint8_t>(full_image));
     auto with_image=options;with_image.original_bin=image_path;
