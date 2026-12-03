@@ -41,7 +41,13 @@ void row_valid(const ScanExchange& row,unsigned prior,unsigned budget){
     if(row.outcome==ScanOutcome::received)
         require(row.attempted&&row.ended_ms<budget&&row.ended_ms-row.started_ms<=(row.command=="ATDPN"?2000u:4000u),
             "LSR/1 received response outside deadline");
-    else require(row.raw.empty()&&(row.outcome!=ScanOutcome::transport||row.attempted),"Invalid LSR/1 failure");
+    else if(row.outcome==ScanOutcome::budget){
+        // LSR/1 retains late ASCII bytes for audit only. An exchange that
+        // did not start before the deadline cannot claim a late response.
+        require(row.raw.empty()||(row.attempted&&row.started_ms<budget&&row.ended_ms>=budget),
+            "Invalid LSR/1 late evidence");
+    }else require(row.raw.empty()&&(row.outcome!=ScanOutcome::transport||row.attempted),
+        "Invalid LSR/1 failure");
 }
 }
 Data encode_scan_capture(const ScanCapture& v){

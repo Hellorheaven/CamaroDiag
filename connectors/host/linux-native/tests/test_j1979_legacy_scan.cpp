@@ -142,6 +142,11 @@ void anonymous_campaign(bool report_only=false){
     Fake late;late.config(false);late.add("0100","410000000000");
     const auto exhausted=anonymous(late,2);
     assert(!exhausted.completed&&exhausted.budget_expired&&exhausted.error=="BUDGET_EXHAUSTED"&&late.script.empty());
+    assert(exhausted.trace.size()==1&&exhausted.trace[0].outcome==ScanOutcome::budget&&
+           exhausted.trace[0].attempted&&exhausted.trace[0].raw=="410000000000");
+    const auto late_report=cd::json::parse_report(scan_report(exhausted));
+    assert(late_report.at("exchange_trace").array()[0].at("raw_response").string()=="410000000000");
+    assert(late_report.at("steps").array()[0].at("anonymous_records").array().empty());
 }
 }
 int main(int argc,char** argv){
@@ -238,6 +243,32 @@ int main(int argc,char** argv){
     tampered=capture;tampered.pop_back();
     rejects([&]{decode_scan_capture(tampered);});
     rejects([&]{inspect_scan_capture(capture,Protocol::vpw,0x20,vin);});
+    // A selected ECU's response delivered at the budget boundary is retained
+    // in the native LSR/1 archive, but never counted as a valid PID00.
+    Fake late_selected;late_selected.config();
+    late_selected.add("0100",wire({0x41,0,0,0x10,0,0}));
+    Elm late_elm(late_selected,Protocol::vpw,true,[]{return true;});
+    late_elm.configure();
+    std::uint64_t late_tick=100;
+    const auto ended=scan_selected(late_elm,0x10,vin,2,[&]{return late_tick++;},[]{return true;});
+    assert(!ended.completed&&ended.budget_expired&&ended.error=="BUDGET_EXHAUSTED");
+    assert(ended.trace.size()==1&&ended.trace.front().outcome==ScanOutcome::budget&&
+           !ended.trace.front().raw.empty()&&ended.steps.front().selected.empty());
+    const auto late_capture=encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,
+        ended.expected_vin,ended.trace});
+    const auto late_decoded=decode_scan_capture(late_capture);
+    assert(late_decoded.trace==ended.trace);
+    const auto late_replay=inspect_scan_capture(late_capture,Protocol::vpw,0x10,vin);
+    assert(scan_report(late_replay)==scan_report(ended));
+    auto forbidden_late=ended.trace;
+    forbidden_late.front().ended_ms=1; // Raw would then claim to have arrived before expiry.
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    forbidden_late=ended.trace;forbidden_late.front().attempted=false;
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    forbidden_late=ended.trace;forbidden_late.front().outcome=ScanOutcome::transport;
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
+    forbidden_late=ended.trace;forbidden_late.front().outcome=ScanOutcome::received;
+    rejects([&]{(void)encode_scan_capture({ended.protocol,ended.source,ended.budget_ms,vin,forbidden_late});});
     auto trace=s.trace;trace.erase(trace.begin()+1);
     rejects([&]{replay_scan(s.protocol,s.source,vin,s.budget_ms,trace);});
     trace=s.trace;trace.push_back(trace.back());

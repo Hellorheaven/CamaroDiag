@@ -32,7 +32,10 @@ class Campaign {
             (row.outcome==ScanOutcome::received&&(!row.attempted||row.ended_ms>=budget_||
              row.ended_ms-row.started_ms>(command=="ATDPN"?2000u:4000u)))||
             (row.outcome==ScanOutcome::transport&&!row.attempted)||
-            (row.outcome!=ScanOutcome::received&&!row.raw.empty()))
+            // Late evidence may be archived but cannot become a positive reply.
+            (!row.raw.empty()&&row.outcome!=ScanOutcome::received&&
+             !(row.outcome==ScanOutcome::budget&&row.attempted&&
+               row.started_ms<budget_&&row.ended_ms>=budget_)))
             throw std::logic_error("Invalid scan transcript");
         last_=row.ended_ms;raw_size_+=row.raw.size();result_.trace.push_back(row);
         switch(row.outcome){
@@ -265,7 +268,11 @@ static Scan scan_live(Elm& elm,unsigned source,std::string_view vin,unsigned bud
             else if(row.ended_ms-row.started_ms>timeout)row.outcome=ScanOutcome::transport;
         }catch(const Cancelled&){row.outcome=ScanOutcome::cancelled;row.ended_ms=elapsed();}
         catch(const TransportError&){row.outcome=ScanOutcome::transport;row.ended_ms=elapsed();}
-        if(row.outcome!=ScanOutcome::received)row.raw.clear();
+        // Keep bytes that actually arrived after the campaign deadline in
+        // the immutable trace. They are never decoded as observations.
+        if(row.outcome!=ScanOutcome::received&&
+           !(row.outcome==ScanOutcome::budget&&row.attempted&&
+             row.started_ms<budget&&row.ended_ms>=budget))row.raw.clear();
         retained+=row.raw.size();return row;
     };
     return Campaign(elm.protocol(),source,vin,budget,[&](std::string_view command){
