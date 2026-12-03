@@ -27,6 +27,11 @@ jobs:
           make -C connectors/host/linux-native -j2 test-j1979-context test-j1979-legacy-live CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-context
           connectors/host/linux-native/test-j1979-legacy-live
+      - name: Verify native Linux USB discovery framing and admission parity
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-connector-discovery CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-connector-discovery
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
@@ -45,6 +50,10 @@ jobs:
         run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
       - name: Run existing Windows bridge self-tests including multi-responder legacy J1979
         run: dotnet run --project pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test
+      - name: Compile and self-test migrated native Windows USB prototype discovery
+        run: |
+          dotnet build connectors/host/windows-discovery/WindowsDiscovery.csproj --configuration Debug -warnaserror
+          dotnet run --project connectors/host/windows-discovery/WindowsDiscovery.csproj --configuration Debug --no-build -- --self-test
       - name: Reject incomplete and non-native ROM CLI invocations without signing in
         shell: pwsh
         run: |

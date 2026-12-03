@@ -111,7 +111,7 @@ internal static class SelfTests
         foreach(var bad in new[]
         {
             "PONG CamaroDiagConnectors 0.2.0\n",
-            "PONG CamaroDiagConnectors 0.1.0\nSTATUS mode=prototype write=disabled\n",
+            "PONG CamaroDiagConnectors\nSTATUS mode=prototype write=disabled\n",
             "PONG CamaroDiagConnectors\u00000.1.0\n",
             "PONG CamaroDiagConnectors 0.1.0",
             "PONG CamaroDiagConnectors\t0.1.0\n",
