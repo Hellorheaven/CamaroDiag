@@ -41,7 +41,9 @@ using Wait=std::function<void(unsigned)>;
 LiveResult acquire_live(Elm&,unsigned,const LivePlan&,Clock,Current,Wait,const std::function<void(const LiveExchange&)>& sink={});
 LiveResult replay_live(Protocol,unsigned,const LivePlan&,std::span<const LiveExchange>);
 PrefixProgress replay_live_prefix(Protocol,unsigned source,const LivePlan&,std::span<const LiveExchange>);
+// Optionally return the same source-scoped context embedded in the native report.
 std::string live_report(const LiveResult&);
+std::string live_report(const LiveResult&, std::string* operating_context);
 // Long-form CSV from independently replayed LLR/1 evidence; no physical I/O.
 std::string live_csv(const LiveResult&);
 // Historical eleven-column raw contract, no engineering values, CRLF.

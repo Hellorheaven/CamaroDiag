@@ -209,6 +209,13 @@ void compare_trim_context(Protocol p){
         return encode_live_capture({p,0x10,LivePlan{std::string(VIN),{6},2,100,60000,false},trace});
     };
     const auto a=make(0x30),b=make(0x10),c=make(0);
+    const auto historical=cd::network::history::historical_legacy_live(a,p,0x10,VIN);
+    const auto native=cd::json::parse_report(live_report(inspect_live_capture(a,p,0x10,VIN)));
+    const auto& operating=historical.at("operating_context");
+    assert(cd::json::serialize(operating)==cd::json::serialize(native.at("operating_context")));
+    const auto& trims=operating.at("fuel_trims").array();
+    assert(trims.size()==2);
+    assert(trims.front().at("signals").array().at(1).at("number").finite_number()==12.5);
     std::array<Bytes,2> originals{a,b};
     const auto changed=compare_live_recordings(originals,p,0x10,VIN);
     const auto& channels=changed.at("channel_comparison").array();

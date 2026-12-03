@@ -869,7 +869,8 @@ json::Value historical_legacy_live(std::span<const std::uint8_t> original,legacy
     Array others;for(auto id:native.other_sources){
         const std::array<std::uint8_t,1> addr{static_cast<std::uint8_t>(id)};others.push_back(str(legacy::hex(addr)));
     }
-    const auto report=legacy::live_report(native);
+    std::string operating_context;
+    const auto report=legacy::live_report(native,&operating_context);
     return rebuild_historical_live(h,std::move(normalized),
         {{"schema",str("camarodiag-j1979-legacy-live-v1")},{"scope",str("FUNCTIONAL_SELECTED_RESPONSE_LIVE")},
          {"transport",str("ELM_SERIAL_LEGACY_HEADERED")},{"physically_addressed",flag(false)},
@@ -877,7 +878,8 @@ json::Value historical_legacy_live(std::span<const std::uint8_t> original,legacy
          {"protocol_name",str(legacy::name(protocol))},{"selected_response_source",str(legacy::hex(source_bytes))},
          {"other_response_sources",arr(std::move(others))},{"response_attribution",str("CHECKSUM_VERIFIED_LEGACY_HEADER")},
          {"response_hex_representation",str("NORMALIZED_APPLICATION_PAYLOAD")},{"transport_exchanges",arr(std::move(transport))},
-         {"source_kind",str(journal?"LJ/1":"LLR/1")},{"original_capture_sha256",str(cd::socketcampaign::sha256(capture))}},
+         {"source_kind",str(journal?"LJ/1":"LLR/1")},{"original_capture_sha256",str(cd::socketcampaign::sha256(capture))},
+         {"operating_context",json::parse_report(operating_context,legacy::journal_max_bytes)}},
         cd::socketcampaign::sha256(original),cd::socketcampaign::sha256(report),native.identity_rechecked);
 }
 json::Value historical_live_startup_failure(const HistoricalLive& approved,std::string_view label){

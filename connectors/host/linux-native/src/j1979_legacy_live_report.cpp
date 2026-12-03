@@ -8,6 +8,7 @@
 #include <locale>
 #include <sstream>
 #include <tuple>
+#include <utility>
 
 namespace cd::legacy {
 namespace {
@@ -90,7 +91,8 @@ std::vector<Value> values(const LiveResult& r,const LiveSample& s,const cd::j197
     return out;
 }
 }
-std::string live_report(const LiveResult& r){
+std::string live_report(const LiveResult& r){return live_report(r,nullptr);}
+std::string live_report(const LiveResult& r,std::string* operating_context){
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);
     o<<"{\"schema\":\"camarodiag-j1979-legacy-live-linux-v1\",\"protocol\":\"SAE-J1979\","
         "\"scope\":\"FUNCTIONAL_SELECTED_RESPONSE_LIVE\",\"transport\":\"ELM_SERIAL_LEGACY_HEADERED\","
@@ -175,8 +177,10 @@ std::string live_report(const LiveResult& r){
             <<",\"minimum\":"<<s.minimum<<",\"maximum\":"<<s.maximum<<",\"mean\":"<<s.mean
             <<",\"last_verified_value\":"<<s.last<<",\"last_verified_elapsed_ms\":"<<s.last_time<<'}';
     });
-    o<<",\"operating_context\":"<<cd::j1979::context_json(
+    auto context_report=cd::j1979::context_json(
         projected.selected_observations,r.identity_rechecked&&!r.plan.raw_only);
+    o<<",\"operating_context\":"<<context_report;
+    if(operating_context)*operating_context=std::move(context_report);
     o<<",\"transport_exchanges\":";
     array(o,r.trace,[&](const LiveExchange& x){
         o<<"{\"phase\":";quote(o,phase(x.phase));o<<",\"cycle\":"<<x.cycle

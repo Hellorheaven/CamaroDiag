@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <source_location>
 #include <string>
 #include <vector>
 
@@ -43,7 +44,11 @@ Campaign configured() {
     return {{row("0100","410000210001"),row("0120","412010001001"),row("0140","414010030000"),
         row("014F","414F0410004D"),row("0150","415064000000")}};
 }
-void near(std::optional<double> got,double expected) {
+void near(std::optional<double> got,double expected,
+          std::source_location where=std::source_location::current()) {
+    if (!got || std::abs(*got-expected)>=1e-9)
+        std::fprintf(stderr,"%s:%u: expected %.12g, got %.12g (present: %s)\n",
+                     where.file_name(),where.line(),expected,got.value_or(0),got?"yes":"no");
     assert(got && std::abs(*got-expected)<1e-9);
 }
 void custom_ranges() {
@@ -85,6 +90,25 @@ void unverified_and_absent() {
     assert(value&&!value->signals[0].number);
     c.rows.push_back(row("0150","415064010000"));
     assert(c.context().scaling.pid50.state==RangeState::unverified);
+    for (const std::size_t count:{0u,1u,3u}) {
+        auto incomplete=configured();
+        incomplete.rows.resize(count);
+        const auto unresolved=incomplete.context();
+        assert(unresolved.scaling.pid50.state==RangeState::unverified);
+        const auto decoded=scale(sample.view(),unresolved.scaling);
+        assert(decoded&&!decoded->signals[0].number);
+    }
+    auto zero=configured();
+    zero.rows[4]=row("0150","415000000000");
+    const auto zero_ctx=zero.context();
+    assert(zero_ctx.scaling.pid50.state==RangeState::ecu_configuration);
+    assert(zero_ctx.scaling.pid50.data==decltype(zero_ctx.scaling.pid50.data){});
+    const auto zero_value=scale(sample.view(),zero_ctx.scaling);
+    assert(zero_value&&zero_value->signals[0].scale_source=="DEFAULT");
+    near(zero_value->signals[0].number,46.6);
+    assert(!dependency(0x05));
+    zero.rows[3]=row("014F","414F00");
+    assert(zero.context().scaling.pid4f.state==RangeState::unverified);
     c.rows={row("0100","410000210000")};
     ctx=c.context();
     assert(ctx.scaling.pid50.state==RangeState::default_unsupported);
@@ -241,6 +265,28 @@ void legacy_selected_projection() {
     assert(project_legacy_source(records,0xf1).fuel_trims.empty());
     assert(project_legacy_source(records,0x00).fuel_trims.empty());
 }
+void legacy_scaling_projection() {
+    auto c=configured();
+    c.rows.push_back(row("010B","410BFF",true,false));
+    c.rows.push_back(row("0110","4110FFFF",false,false));
+    std::vector<LegacySourceObservation> observations;
+    for (const auto& item:c.rows)
+        observations.push_back({item.request,item.response,0x10,1,item.good,item.admission});
+    auto project=[&]{return project_legacy_source(observations,0x10);};
+    const auto verified=project();
+    auto json=context_json(verified.selected_observations,true);
+    assert(json.find("\"request_hex\":\"010B\"")!=std::string::npos);
+    assert(json.find("\"request_hex\":\"0110\"")==std::string::npos);
+    assert(json.find("\"raw_encoded\":255")!=std::string::npos);
+    assert(json.find("\"number\":770")!=std::string::npos);
+
+    observations[3].selected_response_source=0x11;
+    const auto isolated=project();
+    assert(isolated.context.scaling.pid4f.state==RangeState::unverified);
+    json=context_json(isolated.selected_observations,true);
+    assert(json.find("\"raw_encoded\":255,\"number\":null")!=std::string::npos);
+    assert(project_legacy_source(observations,0).selected_observations.empty());
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -268,6 +314,7 @@ int main() {
     drive_cycle_context();
     operating_context_boundaries();
     legacy_selected_projection();
+    legacy_scaling_projection();
     report();
     std::puts("J1979 C++20 scoped configuration, fuel trims and monitor context: synthetic tests");
 }

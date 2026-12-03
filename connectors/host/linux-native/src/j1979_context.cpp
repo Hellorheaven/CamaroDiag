@@ -215,7 +215,7 @@ std::optional<ScalingRecord> scale(const Observation& o, const ScalingContext& c
         if (verified) {
             const int encoded=static_cast<int>(raw);
             const int signed_value=encoded>=32768?encoded-65536:encoded;
-            value=custom && signed_custom ? signed_value*custom*custom_scale :
+            value=custom && signed_custom ? signed_value*(custom*custom_scale) :
                 (encoded-offset)*(custom?custom*custom_scale:default_scale);
         }
         result.signals.push_back({std::move(name),std::move(unit),raw,value,
