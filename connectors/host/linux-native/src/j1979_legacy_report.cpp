@@ -40,23 +40,6 @@ template<class T,class F> void array(std::ostream& o,const T& rows,F f){
     for(const auto& row:rows){if(!first)o<<',';first=false;f(row);}
     o<<']';
 }
-void context_json(std::ostream& o,std::span<const cd::j1979::Observation> rows,bool verified){
-    char* buffer=nullptr;
-    std::size_t size=0;
-    auto* stream=open_memstream(&buffer,&size);
-    if(!stream)throw std::runtime_error("Cannot allocate legacy context JSON");
-    bool written=false;
-    try {
-        written=cd::j1979::write_context_json(stream,rows,verified);
-    }catch(...){
-        std::fclose(stream);std::free(buffer);throw;
-    }
-    const int closed=std::fclose(stream);
-    const std::unique_ptr<char,decltype(&std::free)> owned(buffer,&std::free);
-    if(!written||closed!=0||!owned||size==0||size>32*1024*1024)
-        throw std::runtime_error("Cannot serialize bounded legacy context JSON");
-    o.write(owned.get(),static_cast<std::streamsize>(size));
-}
 void measurement_record(std::ostream& o,Bytes request,Bytes r,std::optional<unsigned> index={},unsigned source=0){
     j1979_measurement m{};
     if(!j1979_measurement_decode(request.data(),request.size(),r.data(),r.size(),&m)){
@@ -424,7 +407,7 @@ std::string scan_report(const Scan& s){
     std::vector<cd::j1979::Observation> current_rows;
     for(const auto& row:rows)
         if(row.request.size()==2&&row.request[0]==1)current_rows.push_back(row);
-    o<<",\"operating_context\":";context_json(o,current_rows,s.identity_rechecked);
+    o<<",\"operating_context\":";o<<cd::j1979::context_json(current_rows,s.identity_rechecked);
     o<<",\"not_executed\":[\"MODE_04_CLEAR\",\"MODE_08_CONTROL\"]}\n";
     return o.str();
 }
