@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Normalisation des échos ELM327 legacy — 03/12/2026
+
+Le lecteur natif C++20 ignore désormais correctement l'écho d'une commande hexadécimale saisie en minuscules lorsque l'ELM327 la renvoie en majuscules, éventuellement avec des espaces. L'attribution des réponses reste fondée sur les trames adressées, contrôlées par checksum et par source ECU ; aucun repli anonyme ni changement des fonctions USB Live. La suite C++20 `test-j1979-legacy` vérifie les cinq transports, et le checkpoint hôte Debug l'exécute explicitement avec les suites de scan et de décodage. La parité globale Python n'est pas revendiquée.
+
+
 ## Parité des états catégoriels J1979 — 03/12/2026
 
 - Le rejeu réseau CAN valide désormais les réponses Mode 01 catégorielles avec le même décodeur que le scan natif. Il refuse une réponse tronquée ou invalide présentée comme RAW, sans modifier le classement PASSED/RAW des réponses valides ni interpréter ces états comme des mesures numériques.
