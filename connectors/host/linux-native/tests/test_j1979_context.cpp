@@ -1,5 +1,6 @@
 #include "j1979_context.hpp"
 #include "j1979_status.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -349,6 +350,37 @@ void readiness_reserved_bits() {
         row("0101","410100070100",true,false) // no admission
     }) assert(readiness_json(bad.view())=="null");
 }
+void selected_readiness_admission() {
+    const auto good=row("0101","410180070100");
+    const auto second=row("0101","410100070100");
+    const auto failed=row("0101","410180070100",false);
+    const auto nonadmission=row("0101","410100070100",true,false);
+    const auto unrelated=row("010D","410D20");
+    const auto malformed=row("0101","410100");
+    const std::vector<Observation> one{good.view(),unrelated.view(),nonadmission.view()};
+    assert(selected_readiness_json(one,true)==readiness_json(good.view()));
+    assert(selected_readiness_json(one,false)=="null");
+    for(const auto& other:{good,second,failed,malformed}){
+        const std::vector<Observation> duplicates{good.view(),other.view()};
+        assert(selected_readiness_json(duplicates,true)=="null");
+        const std::vector<Observation> reversed{other.view(),good.view()};
+        assert(selected_readiness_json(reversed,true)=="null");
+    }
+    for(const auto& invalid:{failed,nonadmission,malformed,unrelated}){
+        const std::array<Observation,1> observations{invalid.view()};
+        assert(selected_readiness_json(observations,true)=="null");
+    }
+    assert(selected_readiness_json({},true)=="null");
+    for(const auto encoded:{"00801010","00081414","00800000"}){
+        const auto bytes=unhex(encoded);
+        assert(!readiness(bytes));
+        const auto historical=historical_readiness(bytes);
+        assert(historical && historical->monitors.empty());
+        assert(std::equal(bytes.begin(),bytes.end(),historical->raw.begin()));
+    }
+    assert(!historical_readiness(unhex("000000")));
+    assert(!historical_readiness(unhex("0000000000")));
+}
 void report() {
     auto c=configured();
     c.rows.push_back(row("010B","410BFF"));
@@ -376,6 +408,7 @@ int main() {
     drive_cycle_context();
     readiness_typed_projection();
     readiness_reserved_bits();
+    selected_readiness_admission();
     operating_context_boundaries();
     legacy_selected_projection();
     legacy_scaling_projection();
