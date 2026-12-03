@@ -306,6 +306,18 @@ std::string scan_report(const Scan& s){
     const auto context=cd::j1979::derive_context(rows);
     o<<",\"multi_signal_records\":";cd::j1979::write_multi_json(o,rows,&context.scaling);
     o<<",\"status_records\":";cd::j1979::write_status_json(o,rows);
+    // The historical Python readiness field belongs to a single selected
+    // ECU's PID 01. Never infer readiness from anonymous or identity-drifted
+    // observations. Reuse the same decoder as historical native replay.
+    o<<",\"readiness\":";
+    if(anonymous||!s.identity_rechecked)o<<"null";
+    else{
+        const auto it=std::find_if(s.steps.begin(),s.steps.end(),[](const ScanStep& step){
+            return step.request==Data{1,1}&&step.status=="PASSED"&&step.selected.size()==1;
+        });
+        if(it==s.steps.end())o<<"null";
+        else o<<cd::j1979::readiness_json({it->request,it->selected.front(),true,true});
+    }
     // Context derives only from current Mode 01 records. Frozen data must not
     // inherit range configuration or sensor layout observed at a different time.
     std::vector<cd::j1979::Observation> current_rows;
