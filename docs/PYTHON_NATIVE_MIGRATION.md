@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Portage des régressions Mode 09 — 03/12/2026
+
+- Les numéros de série acceptés par le pont Linux passent par le même décodeur C++20 pour CAN et legacy. Le chemin legacy vérifie encore l’ordre, la complétude et les octets de remplissage du transport avant le décodage.
+- Quatre suites ciblées Linux et deux scénarios CLI hors ligne valident notamment les compteurs IPT non signés, les fragments non corrélés et le refus des réponses tronquées. Les quatre tests Python de référence passent avant retrait du fichier de tests.
+- Inventaire : **64 fichiers Python**, dont **17 modules et 12 tests J1979**. Le module Python reste nécessaire à ses appelants historiques ; aucun changement USB Live.
+
 ## Portage des régressions CAN Mode 06 — 03/12/2026
 
 - Le décodeur natif applique la borne historique de 4095 octets. Les tests C++20 reprennent les 79 identifiants exacts, les échelles signées, les limites, les TID répétés et les valeurs brutes sans verdict. Le scénario de campagne multi-MID a été sorti de la lambda d’échange, où il empêchait le test de compiler.

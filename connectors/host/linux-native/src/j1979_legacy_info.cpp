@@ -1,6 +1,7 @@
 #include "j1979_legacy_info.hpp"
 #include "j1979_legacy_identity.hpp"
 #include <algorithm>
+#include <array>
 namespace cd::legacy {
 namespace {
 bool printable(Bytes b){
@@ -51,10 +52,13 @@ std::optional<Identification> decode_identification(unsigned kind,unsigned count
         result.values.push_back(text(first)+"-"+text(second));
     }else if(kind==13||kind==15){
         if(count!=5||data[0]||data[1]||data[2])return {};
-        auto field=data.subspan(3);
-        while(!field.empty()&&field.front()==0)field=field.subspan(1);
-        if(!printable(field))return {};
-        result.values.push_back(text(field));
+        // Fragment sequence and transport padding have already been checked.
+        // Decode the common 17-byte field using the same rules as CAN.
+        std::array<uint8_t,20> reply{0x49,static_cast<uint8_t>(kind),1};
+        std::copy(data.begin()+3,data.end(),reply.begin()+3);
+        j1979_vehicle_info info{};
+        if(!j1979_vehicle_info_decode(static_cast<uint8_t>(kind),reply.data(),reply.size(),&info))return {};
+        result.values.emplace_back(info.text);
     }else return result;
     result.interpreted=true;
     return result;

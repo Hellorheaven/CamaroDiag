@@ -1,4 +1,4 @@
-// Native C++20 regression fixture; executed only by the final gate.
+// Native C++20 Mode 09 regression fixture.
 #include "j1979_vehicle_info.h"
 #include <assert.h>
 #include <stdio.h>
@@ -22,6 +22,12 @@ int main(void) {
     assert(!strcmp(info.monitors[0].name,"catalyst-bank-1"));
     assert(info.monitors[0].ratio_valid && info.monitors[0].ratio==0.5);
     assert(!info.monitors[1].ratio_valid);
+    spark[3]=0xff;spark[4]=0xff;spark[5]=0x9c;spark[6]=0x40;
+    spark[8]=12;
+    assert(j1979_vehicle_info_decode(8,spark,sizeof(spark),&info));
+    assert(info.general_denominator==65535&&info.ignition_cycles==40000);
+    assert(info.monitors[0].ratio_valid&&info.monitors[0].ratio==2.0);
+    assert(!info.monitors[1].ratio_valid);
 
     uint8_t extended_spark[43]={0x49,8,20};
     assert(j1979_vehicle_info_decode(8,extended_spark,
@@ -33,6 +39,15 @@ int main(void) {
     assert(j1979_vehicle_info_decode(11,diesel,sizeof(diesel),&info));
     assert(info.monitor_count==8);
     assert(!strcmp(info.monitors[7].name,"fuel-system"));
+    assert(!strcmp(info.monitors[0].name,"nmhc-catalyst"));
+    std::array<uint8_t,43> invalid{0x49,8,18};
+    assert(!j1979_vehicle_info_decode(8,invalid.data(),39,&info));
+    invalid[1]=11;invalid[2]=20;
+    assert(!j1979_vehicle_info_decode(11,invalid.data(),43,&info));
+    invalid[2]=15;
+    assert(!j1979_vehicle_info_decode(11,invalid.data(),33,&info));
+    invalid[1]=8;invalid[2]=2;
+    assert(!j1979_vehicle_info_decode(8,invalid.data(),7,&info));
 
     uint8_t text[20]={0x49,13,1};
     memcpy(text+5,"ECU-CAMARO-ENG1",15);
@@ -49,6 +64,12 @@ int main(void) {
     assert(!j1979_vehicle_info_decode(9,spark,sizeof(spark),&info));
     assert(!j1979_vehicle_info_decode(13,text,sizeof(text)-1,&info));
     assert(!j1979_vehicle_info_decode(13,NULL,sizeof(text),&info));
+    std::array<uint8_t,21> serial{0x49,13,1};
+    memcpy(serial.data()+14,"SER123",6);
+    assert(j1979_vehicle_info_decode(13,serial.data(),20,&info)&&!strcmp(info.text,"SER123"));
+    assert(!j1979_vehicle_info_decode(13,serial.data(),21,&info));
+    serial[19]=0;
+    assert(!j1979_vehicle_info_decode(13,serial.data(),20,&info));
     puts("Mode09 native IPT counters and fixed-width identification: synthetic tests written");
     return 0;
 }

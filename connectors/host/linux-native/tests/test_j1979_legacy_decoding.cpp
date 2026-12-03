@@ -110,6 +110,17 @@ void identity(){
         auto rows=fragments(kind,id);rows[1][2]=1;assert(!decode_identification(kind,5,rows));
         rows=fragments(kind,id);rows.pop_back();assert(!decode_identification(kind,5,rows));
     }
+    Data serial(20,0);
+    std::copy_n("SER123",6,serial.begin()+14);
+    const auto legacy_serial=info(13,serial);
+    assert(legacy_serial&&legacy_serial->values==std::vector<std::string>{"SER123"});
+    serial.back()=0;assert(!info(13,serial));
+    Data counters(36,0);
+    auto seq=fragments(11,counters);
+    assert(decode_identification(11,9,seq));
+    std::reverse(seq.begin(),seq.end());assert(!decode_identification(11,9,seq));
+    seq=fragments(11,counters);seq[1]=seq[0];assert(!decode_identification(11,9,seq));
+    seq=fragments(11,counters);seq[4][1]=8;assert(!decode_identification(11,9,seq));
     const auto unknown=info(16,{1,2,3,4});
     assert(unknown&&!unknown->interpreted&&unknown->values.empty());
 }

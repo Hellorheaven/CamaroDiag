@@ -13,7 +13,7 @@ typedef struct {
     size_t emitted_size[24];
     bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
-    bool boundary_reply, late_timeout, exact_timeout;
+    bool boundary_reply, late_timeout, exact_timeout, truncate_info;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
@@ -88,7 +88,7 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         counters[4]=10; /* general denominator */
         counters[6]=20; /* ignition cycles */
         counters[8]=3; counters[10]=6; /* catalyst bank 1 ratio=0.5 */
-        bytes=counters;size=sizeof(counters);
+        bytes=counters;size=sizeof(counters)-(s->truncate_info?1u:0u);
     } else if (s->force_info && n==2 && req[0]==9 && req[1]==13) {
         static const uint8_t info[20]={
             0x49,13,1,0,0,'E','C','U','-','C','A','M','A','R',
@@ -244,13 +244,13 @@ int main(void) {
     rejects_report(invalid);
     auto wrong_plan=p;
     wrong_plan.expected_vin=nullptr;
-    FILE* refused=tmpfile();assert(refused);
-    assert(!j1979_can_write_json(refused,&wrong_plan,&r,"vcan0"));
-    assert(ftell(refused)==0);fclose(refused);
+    FILE* refused_output=tmpfile();assert(refused_output);
+    assert(!j1979_can_write_json(refused_output,&wrong_plan,&r,"vcan0"));
+    assert(ftell(refused_output)==0);fclose(refused_output);
     wrong_plan=p;wrong_plan.rx=0x7e9;
-    refused=tmpfile();assert(refused);
-    assert(!j1979_can_write_json(refused,&wrong_plan,&r,"vcan0"));
-    assert(ftell(refused)==0);fclose(refused);
+    refused_output=tmpfile();assert(refused_output);
+    assert(!j1979_can_write_json(refused_output,&wrong_plan,&r,"vcan0"));
+    assert(ftell(refused_output)==0);fclose(refused_output);
     auto bad_step=r.steps[0];
     invalid=r;invalid.steps=&bad_step;invalid.step_count=1;
     bad_step.request_size=sizeof(bad_step.request)+1;
@@ -355,6 +355,24 @@ int main(void) {
     assert(strstr(text,"\"ratio\":0.5"));
     assert(strstr(text,"\"vehicle_info\":{\"info_type\":13"));
     assert(strstr(text,"ECU-CAMARO-ENG1"));
+    fclose(output);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_info=true; s.truncate_info=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed);
+    bool found_bad_info=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request_size!=2||step.request[0]!=9||step.request[1]!=8)continue;
+        assert(!strcmp(step.status,"FAILED")&&!strcmp(step.detail,"INVALID_MODE09_INFO"));
+        assert(step.response_size==34);
+        found_bad_info=true;
+    }
+    assert(found_bad_info);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(!strstr(text,"\"vehicle_info\":{\"info_type\":8"));
     fclose(output);j1979_can_result_free(&r);
     // Mode 09 counters remain raw and exact, but their calculated ratio is
     // not attributed to an ECU when the reference VIN is unknown.
