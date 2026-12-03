@@ -2,6 +2,7 @@
 #include "j1979_legacy_discovery_binding.hpp"
 #include <cassert>
 #include <deque>
+#include <iostream>
 #include <utility>
 using namespace cd::legacy;
 namespace {
@@ -16,9 +17,10 @@ struct Fake:Link{
         auto r=std::move(script.front().second);script.pop_front();return r;
     }
     void add(std::string q,std::string r){script.emplace_back(std::move(q),std::move(r));}
-    void config(){
+    void config(bool headered=true){
         add("ATZ","ELM327");
-        for(const char* q:{"ATE0","ATL0","ATS1","ATH1","ATSP2","ATSH686AF1"})add(q,"OK");
+        for(const char* q:{"ATE0","ATL0","ATS1",headered?"ATH1":"ATH0","ATSP2"})add(q,"OK");
+        if(headered)add("ATSH686AF1","OK");
     }
 };
 std::string wire(Data p,unsigned source=0x10){
@@ -61,8 +63,73 @@ Scan run(Fake& f){
     std::uint64_t tick=100;
     return scan_selected(elm,0x10,vin,180000,[&]{return tick++;},[]{return true;});
 }
+Scan anonymous(Fake& f,unsigned budget=180000){
+    Elm elm(f,Protocol::vpw,false,[]{return true;});
+    elm.configure();
+    std::uint64_t tick=100;
+    return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
 }
-int main(){
+void anonymous_campaign(bool report_only=false){
+    Fake f;f.config(false);
+    f.add("0100","41 00 00 10 00 00\r41 00 00 00 20 00\r");
+    f.add("ATDPN","2");
+    f.add("03","43013300000000\r43000000000000\r");
+    f.add("07","NO DATA");
+    f.add("0A","NO DATA");
+    f.add("010C","410C1F40\r410C0FA0");
+    f.add("0113","411301\r411302");
+    f.add("020200","4202000000\r4202000133");
+    f.add("020000","42000000000000");
+    f.add("050001","NO DATA");
+    f.add("050002","NO DATA");
+    f.add("0600","NO DATA");
+    f.add("08000000000000","NO DATA");
+    f.add("0900","490001C0000000");
+    f.add("0901","490105");
+    Data value(3,0);value.insert(value.end(),vin.begin(),vin.end());
+    std::string vin_records;
+    for(unsigned i=0;i<5;++i){
+        Data row{0x49,2,static_cast<std::uint8_t>(i+1)};
+        row.insert(row.end(),value.begin()+4*i,value.begin()+4*(i+1));vin_records+=hex(row)+"\r";
+    }
+    f.add("0902",vin_records);
+    const auto got=anonymous(f);
+    if(report_only){std::cout<<scan_report(got);return;}
+    assert(f.script.empty()&&got.completed&&got.source==0&&got.other_sources.empty());
+    assert(got.anonymous_vin_candidate==vin&&!got.identity_rechecked&&got.initial_vin.empty()&&got.final_vin.empty());
+    assert(got.inventories.front().advertised==std::set<unsigned>({0x0c,0x13}));
+    assert(got.inventories.back().mode==9);
+    assert(scan_report(got).find("camarodiag-j1979-legacy-anonymous-linux-v1")!=std::string::npos);
+    const auto json=cd::json::parse_report(scan_report(got));
+    assert(json.at("selected_response_source").null()&&json.at("observed_initial_vin").null());
+    assert(json.at("observed_protocol").unsigned_integer()==2&&!json.at("physical_vehicle_verified").boolean());
+    const auto& steps=json.at("steps").array();
+    const auto& dtc=steps[1].at("anonymous_records").array();
+    assert(dtc.size()==2&&dtc[0].at("dtc_codes").array().front().string()=="P0133");
+    assert(dtc[1].at("dtc_codes").array().empty());
+    const auto& rpm=steps[4].at("anonymous_records").array();
+    assert(rpm.size()==2&&rpm[0].at("source").null()&&rpm[1].at("response_index").unsigned_integer()==1);
+    assert(rpm[0].at("measurement").at("number").unsigned_integer()==2000);
+    assert(rpm[1].at("measurement").at("number").unsigned_integer()==1000);
+    const auto& freeze=steps[6].at("anonymous_records").array();
+    assert(!freeze[0].at("freeze_trigger").at("present").boolean());
+    assert(freeze[1].at("freeze_trigger").at("dtc").string()=="P0133");
+    Fake mixed;mixed.config(false);mixed.add("0100","410000000000\r4101FF");
+    const auto denied=anonymous(mixed);
+    assert(!denied.completed&&denied.error=="NO_POSITIVE_PID00"&&mixed.script.empty());
+    assert(denied.steps.front().status=="FAILED"&&denied.steps.front().selected.empty());
+    Fake mismatch;mismatch.config(false);mismatch.add("0100","410000000000");mismatch.add("ATDPN","A2");
+    const auto wrong=anonymous(mismatch);
+    assert(!wrong.completed&&wrong.error=="PROTOCOL_MISMATCH"&&wrong.steps.size()==1);
+    Fake late;late.config(false);late.add("0100","410000000000");
+    const auto exhausted=anonymous(late,2);
+    assert(!exhausted.completed&&exhausted.budget_expired&&exhausted.error=="BUDGET_EXHAUSTED"&&late.script.empty());
+}
+}
+int main(int argc,char** argv){
+    if(argc==2&&std::string_view(argv[1])=="--anonymous-fixture"){anonymous_campaign(true);return 0;}
+    assert(argc==1);
+    anonymous_campaign();
     Fake ok;beginning(ok);end(ok);
     const auto s=run(ok);
     assert(s.completed&&s.identity_rechecked&&s.initial_vin==vin&&s.final_vin==vin);

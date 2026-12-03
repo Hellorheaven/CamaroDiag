@@ -160,6 +160,10 @@ legacy_cli_rejected() {
 }
 for protocol in 1 2 3 4 5; do
     set -- --j1979-legacy --port /dev/ttyUSB0 --protocol "$protocol" --output untouched.json --confirm-dedicated-adapter
+    legacy_cli_accepted "$@"
+    legacy_cli_accepted "$@" --budget 2.125
+    legacy_cli_rejected "$@" --vin 1G1FA1RXXR0123456
+    legacy_cli_rejected "$@" --capture no-anonymous-lsr.lsr
     legacy_cli_accepted "$@" --source discover
     legacy_cli_accepted "$@" --source DiScOvEr
     legacy_cli_accepted "$@" --source DISCOVER

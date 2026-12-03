@@ -57,11 +57,9 @@ void context_json(std::ostream& o,std::span<const cd::j1979::Observation> rows,b
         throw std::runtime_error("Cannot serialize bounded legacy context JSON");
     o.write(owned.get(),static_cast<std::streamsize>(size));
 }
-void measurement(std::ostream& o,const ScanStep& step,bool verified){
-    if(step.selected.size()!=1||!verified||step.status!="PASSED"){o<<"null";return;}
-    const auto& r=step.selected.front();
+void measurement_record(std::ostream& o,Bytes request,Bytes r){
     j1979_measurement m{};
-    if(!j1979_measurement_decode(step.request.data(),step.request.size(),r.data(),r.size(),&m)){
+    if(!j1979_measurement_decode(request.data(),request.size(),r.data(),r.size(),&m)){
         o<<"null";return;
     }
     o<<"{\"name\":";quote(o,m.name?m.name:"");o<<",\"unit\":";quote(o,m.unit?m.unit:"");
@@ -69,6 +67,10 @@ void measurement(std::ostream& o,const ScanStep& step,bool verified){
     if(m.interpreted&&!m.context_required)o<<m.number;else o<<"null";
     o<<",\"context_required\":";truth(o,m.context_required);
     o<<",\"upper_trim_unverified\":";truth(o,m.upper_trim_unverified);o<<'}';
+}
+void measurement(std::ostream& o,const ScanStep& step,bool verified){
+    if(step.selected.size()!=1||!verified||step.status!="PASSED"){o<<"null";return;}
+    measurement_record(o,step.request,step.selected.front());
 }
 void dtcs(std::ostream& o,const ScanStep& step,bool identity_verified){
     const auto mode=step.request[0];
@@ -97,13 +99,58 @@ void monitors(std::ostream& o,const ScanStep& step,bool identity_verified){
     }
     array(o,decoded,[&](const auto& m){write_monitor(o,m);});
 }
+void anonymous_rows(std::ostream& o,const ScanStep& step){
+    unsigned index=0;
+    array(o,step.selected,[&](const Data& row){
+        const auto mode=step.request.front();
+        o<<"{\"response_index\":"<<index++<<",\"source\":null,\"record_hex\":";quote(o,hex(row));
+        o<<",\"measurement\":";
+        if(step.status=="PASSED"&&(mode==1||mode==2)&&
+            !((mode==2)&&step.request[1]==2))measurement_record(o,step.request,row);
+        else o<<"null";
+        o<<",\"dtc_codes\":";
+        if(step.status=="PASSED"&&(mode==3||mode==7||mode==10)&&row.size()==7){
+            std::vector<std::string> codes;
+            for(unsigned pos=1;pos<7;pos+=2){
+                char code[6]{};
+                if((row[pos]||row[pos+1])&&cd_j1979_native_dtc_code(row.data()+pos,code))codes.emplace_back(code);
+            }
+            array(o,codes,[&](const auto& code){quote(o,code);});
+        }else o<<"null";
+        o<<",\"freeze_trigger\":";
+        if(step.status=="PASSED"&&step.request==Data{2,2,0}&&row.size()==5){
+            const bool present=row[3]||row[4];
+            o<<"{\"present\":";truth(o,present);o<<",\"dtc\":";
+            char code[6]{};
+            if(present&&cd_j1979_native_dtc_code(row.data()+3,code))quote(o,code);
+            else o<<"null";
+            o<<'}';
+        }else o<<"null";
+        if(step.status=="PASSED"&&mode==1){
+            // A single correlated record can be decoded, but must never
+            // inherit range or bank context from another anonymous record.
+            const std::array<cd::j1979::Observation,1> one{{{step.request,row,true,true}}};
+            o<<",\"multi_signal_records\":";cd::j1979::write_multi_json(o,one,nullptr);
+            o<<",\"status_records\":";cd::j1979::write_status_json(o,one);
+        }
+        o<<'}';
+    });
+}
 }
 std::string scan_report(const Scan& s){
+    const bool anonymous=s.source==0;
     std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(12);
-    o<<"{\"schema\":\"camarodiag-j1979-legacy-selected-linux-v1\",\"protocol\":"<<static_cast<unsigned>(s.protocol)
+    o<<"{\"schema\":\"camarodiag-j1979-legacy-"<<(anonymous?"anonymous":"selected")<<"-linux-v1\",\"protocol\":"<<static_cast<unsigned>(s.protocol)
      <<",\"protocol_name\":";quote(o,name(s.protocol));
-    o<<",\"selected_response_source\":";quote(o,source_hex(s.source));
-    o<<",\"expected_vin\":";quote(o,s.expected_vin);
+    o<<",\"selected_response_source\":";
+    if(anonymous)o<<"null";else quote(o,source_hex(s.source));
+    o<<",\"expected_vin\":";
+    if(anonymous){
+        o<<"null,\"responder_attribution\":\"ANONYMOUS\",\"anonymous_vin_candidate\":";
+        nullable(o,s.anonymous_vin_candidate);
+        o<<",\"observed_protocol\":";
+        if(fixed_protocol(s.initial_probe)==s.protocol)o<<static_cast<unsigned>(s.protocol);else o<<"null";
+    }else quote(o,s.expected_vin);
     o<<",\"budget_ms\":"<<s.budget_ms;
     o<<",\"observed_initial_vin\":";nullable(o,s.initial_vin);
     o<<",\"observed_final_vin\":";nullable(o,s.final_vin);
@@ -136,6 +183,9 @@ std::string scan_report(const Scan& s){
         o<<",\"status\":";quote(o,step.status);o<<",\"detail\":";nullable(o,step.detail);
         o<<",\"duration_ms\":"<<step.duration_ms<<",\"frames\":";
         array(o,step.observations,[&](const Frame& f){frame_json(o,f);});
+        if(anonymous){
+            o<<",\"anonymous_records\":";anonymous_rows(o,step);o<<'}';return;
+        }
         o<<",\"selected_records\":";array(o,step.selected,[&](const Data& data){quote(o,hex(data));});
         o<<",\"measurement\":";measurement(o,step,s.identity_rechecked);
         o<<",\"dtc_codes\":";dtcs(o,step,s.identity_rechecked);

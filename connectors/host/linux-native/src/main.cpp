@@ -1732,7 +1732,7 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
     // evidence or opening the serial adapter, as the Python reference did.
     return o.port&&o.output&&o.confirmed&&o.protocol_set&&cd::legacy::valid_protocol(o.protocol)
         &&cd::liveoptions::serial_baud(o.baud)&&o.budget>0&&o.budget<=600000u&&
-        (!scan||(o.source_set&&o.vin&&(!o.capture||strcmp(o.capture,o.output))));
+        (!scan||(o.source_set?(o.vin&&(!o.capture||strcmp(o.capture,o.output))):(!o.vin&&!o.capture)));
 }
 static bool journal_matches(const std::string& path,cd::legacy::Protocol protocol,unsigned source,
     std::string_view vin,cd::legacy::Bytes raw){
@@ -1745,9 +1745,11 @@ static bool journal_matches(const std::string& path,cd::legacy::Protocol protoco
 }
 static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     LegacyOptions o;
-    if(!parse_legacy(argc,argv,o,scan))return error("Legacy requires port, protocol 1..5, output, explicit confirmation and selected source plus VIN for scan");
+    if(!parse_legacy(argc,argv,o,scan))return error("Legacy requires port, protocol 1..5, output and explicit confirmation; VIN and capture require a selected source");
+    const bool anonymous=scan&&!o.source_set;
     if(!isatty(STDIN_FILENO))return error("Local interactive consent required");
-    fputs(scan?"Confirm selected legacy ECU, documented VIN and stationary vehicle. Type yes: ":
+    fputs(anonymous?"Confirm dedicated adapter and stationary vehicle, read-only anonymous scan. Type yes: ":
+        scan?"Confirm selected legacy ECU, documented VIN and stationary vehicle. Type yes: ":
         "Confirm dedicated adapter and stationary vehicle, read-only PID00 discovery. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
@@ -1769,20 +1771,22 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     } signals;
     cd::legacy::Discovery d{};d.protocol=o.protocol;
     cd::legacy::Scan s{};s.protocol=o.protocol;s.source=o.source;
+    if(anonymous)s.budget_ms=o.budget;
     if(o.vin)s.expected_vin=o.vin;
     try{
         if(!signals.terminate)throw cd::legacy::TransportError("Signal handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
         std::unique_ptr<cd::legacy::CaptureJournal> journal;
-        if(scan){
+        if(scan&&!anonymous){
             const auto name=std::string(o.capture?o.capture:o.output)+".lj";
             journal=std::make_unique<cd::legacy::CaptureJournal>(name.c_str(),
                 cd::legacy::ScanCapture{o.protocol,o.source,o.budget,o.vin,{}});
         }
         auto link=cd::legacy::serial_link(o.port,o.baud,current);
-        cd::legacy::Elm elm(*link,o.protocol,true,current);
+        cd::legacy::Elm elm(*link,o.protocol,!anonymous,current);
         elm.configure();
-        if(scan){
+        if(anonymous)s=cd::legacy::scan_anonymous(elm,o.budget,cd::legacy::monotonic_ms,current);
+        else if(scan){
             s=cd::legacy::scan_selected(elm,o.source,o.vin,o.budget,cd::legacy::monotonic_ms,current,
                 [&](const auto& row){journal->append(row);});
             journal->finish();
@@ -4826,6 +4830,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-campaign CAPTURE.cj REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --baud 38400 --output responders.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --source discover --budget 15 --output responders.json --confirm-dedicated-adapter\n"
+        "  camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --output anonymous.json --confirm-dedicated-adapter\n"
         "  Legacy CLI accepts --budget SECONDS (maximum 600) or --budget-ms MS; source discover is read-only PID00 and never auto-selects an ECU.\n"
         "  camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --capture scan.lsr --output scan.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-legacy-freeze --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --frame 00 --pid 0C --capture freeze.lfr --output freeze.json --confirm-physical-channel\n"

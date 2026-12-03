@@ -21,6 +21,7 @@ class Campaign {
     unsigned last_{};
     std::size_t raw_size_{};
     Scan result_;
+    bool anonymous()const{return result_.source==0;}
     ScanExchange exchange(std::string_view command){
         if(result_.trace.size()>=scan_max_exchanges)throw TransportError("OBSERVATION_LIMIT");
         auto row=observe_(command);
@@ -49,24 +50,30 @@ class Campaign {
         try{
             const auto row=exchange(hex(step.request));
             step.raw=row.raw;step.duration_ms=row.ended_ms-row.started_ms;
-            step.observations=frames(result_.protocol,hex(step.request),step.raw);
             std::vector<Data> selected;
-            for(const auto& f:step.observations){
-                if(f.source==result_.source)selected.push_back(f.payload);
-                else result_.other_sources.insert(f.source);
+            if(anonymous()){
+                selected=anonymous_records(hex(step.request),step.raw);
+            }else{
+                step.observations=frames(result_.protocol,hex(step.request),step.raw);
+                for(const auto& f:step.observations){
+                    if(f.source==result_.source)selected.push_back(f.payload);
+                    else result_.other_sources.insert(f.source);
+                }
             }
-            if(selected.empty())step.detail="NO_SELECTED_RESPONSE";
-            else if(selected.size()==1&&selected[0].size()==3&&selected[0][0]==0x7f&&
+            if(selected.empty())step.detail=anonymous()?"No legacy response":"NO_SELECTED_RESPONSE";
+            else if(!anonymous()&&selected.size()==1&&selected[0].size()==3&&selected[0][0]==0x7f&&
                     selected[0][1]==step.request[0]&&selected[0][2]!=0&&selected[0][2]!=0x78){
                 step.detail="NRC_"+hex(Bytes(selected[0]).subspan(2));
-            }else if((single&&selected.size()!=1)||
+            }else if((!anonymous()&&single&&selected.size()!=1)||
                     !std::all_of(selected.begin(),selected.end(),valid)){
-                step.status="FAILED";step.detail="AMBIGUOUS_OR_INVALID_SELECTED_RESPONSE";
+                if(!anonymous()||std::any_of(selected.begin(),selected.end(),valid))step.status="FAILED";
+                step.detail=anonymous()?"MIXED_OR_UNMATCHED_RECORDS":"AMBIGUOUS_OR_INVALID_SELECTED_RESPONSE";
             }else{
                 step.selected=std::move(selected);step.status="PASSED";
             }
         }catch(const std::invalid_argument&){
-            step.status="FAILED";step.detail="MALFORMED_LEGACY_FRAME";
+            if(!anonymous())step.status="FAILED";
+            step.detail=anonymous()?"Malformed or unavailable legacy response":"MALFORMED_LEGACY_FRAME";
         }catch(const TransportError&){
             step.status="FAILED";step.detail="TRANSPORT_CANCELLED_OR_LIMIT";
             if(!result_.trace.empty())step.duration_ms=result_.trace.back().ended_ms-result_.trace.back().started_ms;
@@ -100,11 +107,12 @@ class Campaign {
         for(unsigned base=0;base<=224;base+=32){
             auto rows=base==0&&first?*first:page(mode,base,sensor);
             if(rows.empty())break;
-            const auto& r=rows.front();++i.pages;
+            ++i.pages;
             const unsigned offset=mode==1?2:3;
-            for(unsigned bit=0;bit<31;++bit)
-                if(r[offset+bit/8]&(0x80u>>(bit%8)))i.advertised.insert(base+bit+1);
-            if(!(r.back()&1)){i.complete=true;break;}
+            for(const auto& r:rows)
+                for(unsigned bit=0;bit<31;++bit)
+                    if(r[offset+bit/8]&(0x80u>>(bit%8)))i.advertised.insert(base+bit+1);
+            if(std::none_of(rows.begin(),rows.end(),[](const Data& r){return r.back()&1;})){i.complete=true;break;}
         }
         result_.inventories.push_back(i);return i;
     }
@@ -122,18 +130,31 @@ class Campaign {
     void read_identification(const Inventory& info){
         std::map<unsigned,unsigned> counts;
         for(auto pid:info.advertised){
-            if(pid==1||pid==2)continue;
+            if(!anonymous()&&(pid==1||pid==2))continue;
             if(count_kind(pid)){
-                auto rows=read({9,static_cast<std::uint8_t>(pid)},[=](const Data& r){
-                    return r.size()==3&&r[0]==0x49&&r[1]==pid&&r[2]>0&&r[2]<=128;
+                auto rows=read({9,static_cast<std::uint8_t>(pid)},[this,pid](const Data& r){
+                    return r.size()==3&&r[0]==0x49&&r[1]==pid&&r[2]>0&&(anonymous()||r[2]<=128);
                 },true);
-                if(!rows.empty())counts[pid]=rows[0][2];
+                if(rows.size()==1)counts[pid]=rows[0][2];
             }else{
                 auto rows=read({9,static_cast<std::uint8_t>(pid)},[=](const Data& r){
                     return r.size()==7&&r[0]==0x49&&r[1]==pid&&r[2]>0;
                 },false);
                 if(rows.empty())continue;
-                const auto count=counts.find(matching_count_kind(pid));
+                const auto count=counts.find(anonymous()?(pid==11?7:pid-1):matching_count_kind(pid));
+                if(anonymous()){
+                    const bool ordered=count!=counts.end()&&rows.size()==count->second&&
+                        std::all_of(rows.begin(),rows.end(),[&,index=1u](const Data& r) mutable {
+                            return r[2]==index++;
+                        });
+                    auto& step=result_.steps.back();
+                    if(!ordered){step.status="NOT_TESTED";step.detail="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE";}
+                    else if(pid==2){
+                        if(const auto vin=normalized_vin(rows))result_.anonymous_vin_candidate=*vin;
+                        else{step.status="FAILED";step.detail="INVALID_VIN_RECORD";}
+                    }
+                    continue;
+                }
                 if(count==counts.end()){
                     mark_last("IDENTIFICATION_COUNT_UNVERIFIED");continue;
                 }
@@ -152,7 +173,7 @@ class Campaign {
             const auto shape=pid_shape(q,r);
             return shape==ApplicationShape::positive||shape==ApplicationShape::raw;
         },true);
-        if(rows.size()==1&&pid_shape(q,rows.front())==ApplicationShape::raw){
+        if(!anonymous()&&rows.size()==1&&pid_shape(q,rows.front())==ApplicationShape::raw){
             result_.steps.back().status="RAW";result_.steps.back().detail="UNINTERPRETED_PID";
         }
         return rows;
@@ -165,25 +186,28 @@ public:
     Scan run(){
         try{
             const auto first=page(1,0,0);
-            if(first.empty())throw TransportError("NO_SELECTED_PID00");
+            if(first.empty())throw TransportError(anonymous()?"NO_POSITIVE_PID00":"NO_SELECTED_PID00");
             result_.initial_probe=exchange("ATDPN").raw;
             if(fixed_protocol(result_.initial_probe)!=result_.protocol)throw TransportError("PROTOCOL_MISMATCH");
-            const auto info=inventory(9,0);
-            if(!info.advertised.contains(1)||!info.advertised.contains(2))throw TransportError("VIN_NOT_ADVERTISED");
-            result_.initial_vin=read_vin();
-            if(result_.initial_vin!=result_.expected_vin)throw TransportError("VIN_UNVERIFIED_OR_MISMATCH");
-            read_identification(info);
+            if(!anonymous()){
+                const auto info=inventory(9,0);
+                if(!info.advertised.contains(1)||!info.advertised.contains(2))throw TransportError("VIN_NOT_ADVERTISED");
+                result_.initial_vin=read_vin();
+                if(result_.initial_vin!=result_.expected_vin)throw TransportError("VIN_UNVERIFIED_OR_MISMATCH");
+                read_identification(info);
+            }
             const auto mode1=inventory(1,0,&first);
             for(unsigned mode:{3u,7u,10u})
                 read({static_cast<std::uint8_t>(mode)},[=](const Data& r){return r.size()==7&&r[0]==mode+0x40;},false);
             std::set<unsigned> sensors;
             for(auto pid:mode1.advertised){
                 auto rows=read_pid(1,pid);
-                if((pid==0x13||pid==0x1d)&&!rows.empty())
-                    for(unsigned bit=0;bit<8;++bit)if(rows[0][2]&(1u<<bit))sensors.insert(1u<<bit);
+                if(pid==0x13||pid==0x1d)
+                    for(const auto& r:rows)
+                        for(unsigned bit=0;bit<8;++bit)if(r[2]&(1u<<bit))sensors.insert(1u<<bit);
             }
             auto trigger=read({2,2,0},[](const Data& r){return r.size()==5&&r[0]==0x42&&r[1]==2&&r[2]==0;},true);
-            if(!trigger.empty()&&(trigger[0][3]||trigger[0][4])){
+            if(std::any_of(trigger.begin(),trigger.end(),[](const Data& r){return r[3]||r[4];})){
                 const auto freeze=inventory(2,0);
                 for(auto pid:freeze.advertised)if(pid!=2)read_pid(2,pid);
             }
@@ -199,6 +223,11 @@ public:
                 read({6,static_cast<std::uint8_t>(tid)},[=](const Data& r){return r.size()==7&&r[0]==0x46&&r[1]==tid;},false);
             // Mode 08 availability only, never send a control request.
             (void)inventory(8,0);
+            if(anonymous()){
+                read_identification(inventory(9,0));
+                result_.completed=true;
+                return std::move(result_);
+            }
             result_.final_probe=exchange("ATDPN").raw;
             if(fixed_protocol(result_.final_probe)!=result_.protocol)throw TransportError("FINAL_PROTOCOL_MISMATCH");
             result_.final_vin=read_vin();
@@ -212,10 +241,10 @@ public:
     }
 };
 }
-Scan scan_selected(Elm& elm,unsigned source,std::string_view vin,unsigned budget,Clock clock,Current current,const std::function<void(const ScanExchange&)>& sink){
-    if(!elm.headered()||!elm.ready()||!valid_source(source)||!valid_vin(vin)||
-        !clock||!current||!budget||budget>600000)
-        throw std::invalid_argument("Explicit selected source, documented VIN and bounded headered session required");
+static Scan scan_live(Elm& elm,unsigned source,std::string_view vin,unsigned budget,Clock clock,Current current,
+    const std::function<void(const ScanExchange&)>& sink){
+    if(!elm.ready()||!clock||!current||!budget||budget>600000)
+        throw std::invalid_argument("Bounded configured legacy session required");
     const auto start=clock();std::uint64_t previous=start;std::size_t retained=0;
     auto elapsed=[&](){
         const auto now=clock();
@@ -242,6 +271,15 @@ Scan scan_selected(Elm& elm,unsigned source,std::string_view vin,unsigned budget
     return Campaign(elm.protocol(),source,vin,budget,[&](std::string_view command){
         auto row=observe(command);if(sink)sink(row);return row;
     }).run();
+}
+Scan scan_selected(Elm& elm,unsigned source,std::string_view vin,unsigned budget,Clock clock,Current current,const std::function<void(const ScanExchange&)>& sink){
+    if(!elm.headered()||!valid_source(source)||!valid_vin(vin))
+        throw std::invalid_argument("Explicit selected source, documented VIN and headered legacy session required");
+    return scan_live(elm,source,vin,budget,std::move(clock),std::move(current),sink);
+}
+Scan scan_anonymous(Elm& elm,unsigned budget,Clock clock,Current current){
+    if(elm.headered())throw std::invalid_argument("Anonymous scan requires headerless legacy session");
+    return scan_live(elm,0,{},budget,std::move(clock),std::move(current),{});
 }
 PrefixProgress replay_scan_prefix(Protocol protocol,unsigned source,std::string_view vin,unsigned budget,std::span<const ScanExchange> trace){
     if(!valid_protocol(protocol)||!valid_source(source)||!valid_vin(vin)||!budget||budget>600000||

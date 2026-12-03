@@ -26,7 +26,7 @@ constexpr std::size_t scan_max_exchanges=4098,scan_max_raw=8*1024*1024;
 struct Scan {
     Protocol protocol{};
     unsigned source{};
-    std::string expected_vin,initial_vin,final_vin,initial_probe,final_probe,error;
+    std::string expected_vin,initial_vin,final_vin,initial_probe,final_probe,error,anonymous_vin_candidate;
     unsigned budget_ms{};
     std::vector<ScanExchange> trace;
     std::vector<ScanStep> steps;
@@ -35,6 +35,8 @@ struct Scan {
     bool completed{},identity_rechecked{},budget_expired{};
 };
 Scan scan_selected(Elm&,unsigned source,std::string_view expected_vin,unsigned budget_ms,Clock,Current,const std::function<void(const ScanExchange&)>& sink={});
+// Headerless read-only scan. A VIN candidate is never bound to a responder.
+Scan scan_anonymous(Elm&,unsigned budget_ms,Clock,Current);
 Scan replay_scan(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
 PrefixProgress replay_scan_prefix(Protocol,unsigned source,std::string_view expected_vin,unsigned budget_ms,std::span<const ScanExchange>);
 std::string scan_report(const Scan&);

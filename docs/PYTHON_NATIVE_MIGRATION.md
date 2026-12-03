@@ -1,5 +1,9 @@
 # Remplacement des composants Python — CamaroDiag
 
+## J1979 legacy : acquisition anonyme en mode natif (03/12/2026)
+
+Sans `--source` ni `--vin`, la commande Linux `--j1979-legacy` réutilise le moteur de scan C++ avec les en-têtes ELM désactivés et la confirmation locale. Les réponses restent indexées séparément, sans attribution par ECU : un VIN éventuel est seulement un candidat anonyme, et les valeurs ne réutilisent pas le contexte d'autres réponses. Les fonctions mutatrices restent hors périmètre. Le rapport natif utilise un schéma distinct ; le CLI Python est conservé pour la compatibilité du rapport historique et les autres variantes non couvertes. Le format LSR/1, lié à une source et à un VIN, n'est pas utilisé pour cette acquisition. USB Live n'est pas modifié.
+
 ## Bundles et historiques de récupération hors ligne — retrait des références Python (03/12/2026)
 
 Les commandes Linux natives `verify-recovery`, `verify-recovery-history` et `verify-recovery-history-report` remplacent les trois derniers modules Python de récupération hors ligne. Les vérifications regroupées couvrent les historiques Android et Windows, les rapports historiques Python (dont l'ancien identifiant `camaradiag-offline-recovery-history-v1`) et Windows, ainsi que la comparaison d'une image originale indépendante. Les cas de rejet incluent les préfixes dupliqués ou divergents, les données modifiées pendant la lecture et les rapports incomplets. Les protections et les fonctions USB Live sont conservées ; aucune opération sur un calculateur n'est exécutée.
