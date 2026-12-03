@@ -63,3 +63,62 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
     }
     return false;
 }
+
+namespace cd::j1979 {
+namespace {
+std::optional<std::string> padded_ascii(std::span<const std::uint8_t> field){
+    while(!field.empty()&&field.back()==0)field=field.first(field.size()-1);
+    if(field.empty()||std::any_of(field.begin(),field.end(),
+        [](auto c){return c<32||c>126;}))return {};
+    return std::string(field.begin(),field.end());
+}
+std::string cvn_hex(std::span<const std::uint8_t> field){
+    constexpr char digits[]="0123456789ABCDEF";
+    std::string value;
+    value.reserve(field.size()*2);
+    for(auto b:field){value+=digits[b>>4];value+=digits[b&15];}
+    return value;
+}
+bool vin_character(std::uint8_t c){
+    return (c>='0'&&c<='9')||(c>='A'&&c<='Z'&&c!='I'&&c!='O'&&c!='Q');
+}
+}
+std::optional<std::vector<std::string>> basic_vehicle_info(
+    std::uint8_t kind,std::span<const std::uint8_t> response,IdentificationScope scope){
+    if(response.size()<3||response.size()>4095||response[0]!=0x49||response[1]!=kind)return {};
+    const unsigned count=response[2];
+    if(!count)return {};
+    const auto raw=response.subspan(3);
+    std::vector<std::string> result;
+    switch(kind){
+    case 2:
+        if(count!=1||raw.size()!=17||!std::all_of(raw.begin(),raw.end(),vin_character))return {};
+        result.emplace_back(raw.begin(),raw.end());
+        break;
+    case 4:
+        if(raw.size()!=16u*count||(scope==IdentificationScope::live&&count>16))return {};
+        result.reserve(count);
+        for(unsigned i=0;i<count;++i){
+            auto value=padded_ascii(raw.subspan(i*16u,16));
+            if(!value)return {};
+            result.push_back(std::move(*value));
+        }
+        break;
+    case 6:
+        if(raw.size()!=4u*count||(scope==IdentificationScope::live&&count>64))return {};
+        result.reserve(count);
+        for(unsigned i=0;i<count;++i)result.push_back(cvn_hex(raw.subspan(i*4u,4)));
+        break;
+    case 10:{
+        if(count!=1||raw.size()!=20||raw[4]!='-')return {};
+        const auto acronym=padded_ascii(raw.first(4));
+        const auto description=padded_ascii(raw.subspan(5));
+        if(!acronym||!description)return {};
+        result.push_back(*acronym+"-"+*description);
+        break;
+    }
+    default:return {};
+    }
+    return result;
+}
+}
