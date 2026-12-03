@@ -81,6 +81,27 @@ jobs:
           connectors/host/linux-native/test-j1979-context
           connectors/host/linux-native/test-j1979-legacy-live
           connectors/host/linux-native/test-j1979-projection
+      - name: Verify native legacy selected-source no-VIN CLI without ECU access
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 camarodiag-native CXXFLAGS="-O0 -g0"
+          binary=connectors/host/linux-native/camarodiag-native
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          base=(--j1979-legacy --port /dev/cd-missing-serial --protocol 2 --source 10 --output "$scratch/report.json" --confirm-dedicated-adapter)
+          if output=$("$binary" "${base[@]}" </dev/null 2>&1); then
+            echo "Legacy no-VIN command unexpectedly ran without interactive approval" >&2; exit 1
+          fi
+          [[ "$output" == *"Local interactive consent required"* ]]
+          if output=$("$binary" "${base[@]}" --capture "$scratch/without-vin.lsr" </dev/null 2>&1); then
+            echo "VIN-less legacy scan unexpectedly admitted a VIN-bound capture" >&2; exit 1
+          fi
+          [[ "$output" == *"Legacy requires port, protocol"* ]]
+          if output=$("$binary" "${base[@]}" --vin 1G1FA1RXXR0123456 </dev/null 2>&1); then
+            echo "Declared-VIN command unexpectedly ran without interactive approval" >&2; exit 1
+          fi
+          [[ "$output" == *"Local interactive consent required"* ]]
+          test ! -e "$scratch/report.json" && test ! -e "$scratch/without-vin.lsr"
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
