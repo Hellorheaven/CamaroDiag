@@ -583,7 +583,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                           m.upper_trim_unverified?"true":"false")<0)
                 return false;
             if (m.interpreted && identity) {
-                if (fprintf(f,"%.12g",m.number)<0) return false;
+                if (!cd::j1979::write_json_number(f,m.number)) return false;
             } else if (fputs("null",f)==EOF) return false;
             if (fputc('}',f)==EOF) return false;
         } else if (fputs("null",f)==EOF) return false;
@@ -612,9 +612,13 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                     if (fputs("{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\","
                               "\"unit\":",f)==EOF ||
                         !quoted(f,monitor.unit) ||
-                        fprintf(f,",\"value\":%.12g,\"minimum\":%.12g,"
-                                  "\"maximum\":%.12g,\"numeric_relation\":",
-                                monitor.value,monitor.minimum,monitor.maximum)<0 ||
+                        fputs(",\"value\":",f)==EOF ||
+                        !cd::j1979::write_json_number(f,monitor.value) ||
+                        fputs(",\"minimum\":",f)==EOF ||
+                        !cd::j1979::write_json_number(f,monitor.minimum) ||
+                        fputs(",\"maximum\":",f)==EOF ||
+                        !cd::j1979::write_json_number(f,monitor.maximum) ||
+                        fputs(",\"numeric_relation\":",f)==EOF ||
                         !quoted(f,j1979_monitor_relation_name(monitor.relation)) ||
                         fputs(",\"monitor_verdict\":null}",f)==EOF)
                         return false;
@@ -653,7 +657,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
                      * Never attribute them without a declared VIN that
                      * remained stable throughout the scan. */
                     if (m->ratio_valid && identity) {
-                        if (fprintf(f,"%.12g",m->ratio)<0) return false;
+                        if (!cd::j1979::write_json_number(f,m->ratio)) return false;
                     } else if (fputs("null",f)==EOF) return false;
                     if (fputc('}',f)==EOF) return false;
                 }
