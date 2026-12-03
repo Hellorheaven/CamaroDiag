@@ -25,3 +25,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Recheck scoped native hosts after Linux full bridge and archive replay corrections.
 
 2026-12-03 — bundled native USB prototype discovery migration validation at exact source 33b5d511194c6b733b5c824541757e8590c97e09: new Windows C# ASCII discovery, safe port enumeration, no binary fallback, legacy CLI argument parity and simulated transport errors; Linux C++20 discovery framing/CLI suite and J1979 contextual source-location diagnostic. Compile and execute native WindowsDiscovery Debug self-tests plus Linux discovery/context/legacy live suites. No final gate, production device or Release.
+
+2026-12-03 — bundled Windows native prototype USB discovery validation after strict C# build fixes at bfee358ae28cf6a2868b24cc1c4fe4feedae6b41: compile WindowsDiscovery, execute binary/ASCII, CLI, CF/1, J1979 offline self-tests; retain Linux J1979 context and discovery assertions. Final Python deletion requires this real native validation; no Release/full gate.
