@@ -127,6 +127,20 @@ jobs:
           cmp "$scratch/expected.json" "$scratch/reserved.json"
           test -L "$scratch/linked.json"
           test ! -e "$scratch/reserved.json.lj" && test ! -e "$scratch/linked.json.lj"
+          # Native CLI must persist an honest failed read-only report even
+          # when the selected ELM adapter cannot be opened. No port or ECU is
+          # ever available at this reserved synthetic test path.
+          test ! -e /dev/ttyUSB997
+          if output=$(printf 'yes\n' | script -q -e -c '"$binary" --j1979-legacy --port /dev/ttyUSB997 --protocol 2 --source 10 --output "$scratch/transport-failed.json" --confirm-dedicated-adapter' /dev/null 2>&1); then
+            echo "Missing ELM port unexpectedly returned success" >&2; exit 1
+          fi
+          test -f "$scratch/transport-failed.json"
+          grep -q '"selected_response_source":"10"' "$scratch/transport-failed.json"
+          grep -q '"declared_vin":null' "$scratch/transport-failed.json"
+          grep -q '"vin_match":"NOT_REQUESTED"' "$scratch/transport-failed.json"
+          grep -q '"completed":false' "$scratch/transport-failed.json"
+          grep -q '"physical_vehicle_verified":false' "$scratch/transport-failed.json"
+          test ! -e "$scratch/transport-failed.json.lj"
       - name: Validate strict ROM CLI arguments and USB routing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-rom-cli
