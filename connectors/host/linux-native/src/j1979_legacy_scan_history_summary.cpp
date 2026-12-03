@@ -1,6 +1,7 @@
 #include "j1979_legacy_scan_history.hpp"
 #include "j1979_native_report_detail.hpp"
 #include "j1979_measurement.h"
+#include "j1979_status.hpp"
 #include "j1979_historical_can_plan.hpp"
 #include "j1979_legacy_monitor.hpp"
 #include <sstream>
@@ -151,34 +152,15 @@ std::string scalar_rows(const HistoricalScan& s){
     o<<']';return o.str();
 }
 std::string readiness(const HistoricalScan& s){
-    const auto it=std::find_if(s.steps.begin(),s.steps.end(),[](const HistoricalStep& r){
-        return r.request==Data{1,1}&&r.accepted.size()==1;
+    const auto it=std::find_if(s.steps.begin(),s.steps.end(),[](const HistoricalStep& row){
+        return row.request==Data{1,1}&&row.accepted.size()==1;
     });
     if(it==s.steps.end())return "null";
-    const auto& r=it->accepted.front();
-    require(r.size()==6,"Invalid legacy readiness bytes");
-    const unsigned a=r[2],b=r[3],c=r[4],d=r[5];
-    const bool compression=(b&8)!=0;
-    constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
-    constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst","evaporative-system","secondary-air","",
-        "oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
-    constexpr std::array<std::string_view,8> diesel{"nmhc-catalyst","nox-aftertreatment","","boost-pressure","",
-        "exhaust-gas-sensor","particulate-filter","egr-vvt"};
-    std::ostringstream o;
-    o<<"{\"mil_on\":"<<((a&128)?"true":"false")<<",\"confirmed_dtc_count\":"<<(a&127)
-        <<",\"compression_ignition\":"<<(compression?"true":"false")<<",\"byte_b\":"<<b<<",\"byte_c\":"<<c
-        <<",\"byte_d\":"<<d<<",\"supported_monitors\":{";
-    bool first=true;
-    auto emit=[&](auto names,unsigned support,unsigned incomplete){
-        for(unsigned i=0;i<names.size();++i)if(!names[i].empty()&&(support&(1u<<i))){
-            if(!first)o<<',';
-            first=false;
-            o<<json::quote(names[i])<<':'<<((incomplete&(1u<<i))?"false":"true");
-        }
-    };
-    emit(continuous,b,b>>4);emit(compression?diesel:spark,c,d);
-    o<<"}}";return o.str();
+    const auto value=cd::j1979::readiness_json({it->request,it->accepted.front(),true,true});
+    require(value!="null","Invalid legacy readiness bytes");
+    return value;
 }
+
 Value monitor_rows(const HistoricalScan& s){
     Value::Array rows;
     for(const auto& step:s.steps){
