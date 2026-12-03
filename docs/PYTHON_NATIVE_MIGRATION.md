@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Journal de programmation SQLite : retrait de la référence Python (03/12/2026)
+
+Le module `programming_journal.py` et ses tests sont remplacés par `connectors/host/linux-native/src/programming_journal.cpp`, déjà capable de rouvrir le schéma SQLite de l'ancienne implémentation Python. Le moteur C++ conserve toutes les étapes `prepared → erase_intent → program_intent → verify_intent → verified → restart_intent → postcheck → completed`, le passage irréversible à `recovery_required` en cas de reprise interrompue, le refus des transitions obsolètes, la création exclusive et la persistance `synchronous=FULL`. La suite native `test-programming-journal` rejoint le CI Linux ; le journal ne commande ni flash ni écriture physique sur un calculateur. Pas de suppression USB Live.
+
+
 ## Sauvegardes hors ligne — retrait de la référence Python (03/12/2026)
 
 Le moteur `offline_backup.cpp` reprend la création et vérification des bundles originaux, la preuve d'intégrité SHA-256, la publication exclusive du manifeste, le refus des liens symboliques, des attributs de provenance forgés et des tailles incohérentes. La comparaison de la seconde lecture est sécurisée pour une longueur plus courte **ou plus longue** avant toute lecture mémoire. La suite native `test-offline-backup` est ajoutée au CI Linux ; `backup.py` et `test_backup.py` sont retirés. Il s'agit d'une preuve d'intégrité de fichiers hors ligne, pas d'une authenticité de calculateur ni d'une autorisation d'écriture. Les fonctions USB Live restent disponibles.

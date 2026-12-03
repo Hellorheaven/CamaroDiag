@@ -53,3 +53,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Replace Python offline backup reference with C++20 offline_backup. Check exact-size independent secondary read before std::equal (short or long spans reject), durable exclusive file publication, SHA256 and strict manifest schema, symlink non-following and path aliases; test-offline-backup. Previously moved native TLS reference also tested. Source 94696b5b133c7b9f528b822b93b6e7e3c69acd10.
 
 2026-12-03 — Batch validate retirement of Python TLS and offline backup against strict C++20 Linux native tests, including TLS fixture compiler diagnostic fix, manifest readback SHA256, secondary span exact length and native Windows self-tests; source fc64cd8d442dce5725600dae96516f9c51423a8a. Preserve USB live.
+
+2026-12-03 — Retire Python programming_journal and test: native C++20 SQLite intent journal validates historical Python schema, exclusive create, fsync, strict sequence, every in-flight recovery_required state, stale writes and forged schema; grouped Linux/Windows host CI at abbde21ef54751c80a0445e1e5a08b3f1711bd1f. No ECU programming authorization; USB live retained.
