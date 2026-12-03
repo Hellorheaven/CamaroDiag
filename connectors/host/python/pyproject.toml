@@ -12,7 +12,6 @@ description = "CamaroDiagConnectors prototype host, discovery and offline memory
 serial = ["pyserial>=3.5"]
 
 [project.scripts]
-camarodiagconnectors-offline = "camarodiagconnectors.offline_cli:main"
 camarodiagconnectors-doip = "camarodiagconnectors.doip_cli:main"
 camarodiagconnectors-j1979 = "camarodiagconnectors.j1979_cli:main"
 camarodiagconnectors-j1979-legacy = "camarodiagconnectors.j1979_legacy_cli:main"

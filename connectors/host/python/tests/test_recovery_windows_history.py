@@ -4,7 +4,6 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from camarodiagconnectors.offline_cli import run
 from camarodiagconnectors.recovery_history import inspect_history, verify_history_report
 from camarodiagconnectors.recovery_windows_history import native_projection, silicon_geometry_matches
 from test_recovery_bundle import VIN, windows_fixture
@@ -103,19 +102,6 @@ class NativeWindowsHistoryTests(unittest.TestCase):
             self.save()
             with self.assertRaises(ValueError):
                 self.verify()
-
-    def test_native_cli_and_original_reports_remain_unchanged(self):
-        before = self.report.read_bytes()
-        output = self.root / "replay.json"
-        args = ["verify-recovery-history-report", "--platform", "windows"]
-        for journal in self.paths:
-            args += ["--journal", str(journal)]
-        args += ["--report", str(self.report), "--vin", VIN, "--output", str(output)]
-        verified = run(args)
-        self.assertEqual(verified, json.loads(output.read_text()))
-        self.assertEqual(before, self.report.read_bytes())
-        with self.assertRaises(FileExistsError):
-            run(args)
 
     def test_reordered_and_changed_journals_are_rejected(self):
         original = self.paths

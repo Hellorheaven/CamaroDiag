@@ -483,3 +483,15 @@ suppression des références Python du lot avant intégration.
 - `verify-legacy-mutation` accepte les anciens rapports Python et les nouveaux rapports natifs, avec intention et VIN indépendant pour le format natif. Le bureau réutilise la même commande et son champ d'intention facultatif ; les anciens rapports restent vérifiables. Les nouveaux rapports utilisent volontairement le schéma natif `camarodiag-j1979-legacy-maintenance-linux-v1` avec contrôles et observations supplémentaires, et non une réémission exacte des anciens JSON. La baseline native est intitulée BASELINE, pas BASELINE_SAVED. Le port série reste limité aux périphériques et débits admis par le moteur Linux existant.
 - Audit statique des 70 fichiers Python au SHA `0bc332affb3c2f056213519978d1c9ddd7ca88a5` : les seuls appels à `mutation_recipe` et `run_vehicle_mutation` proviennent du module, de son CLI, de la méthode de LegacyElmSerial et de leur suite. Portage des régressions restantes (sources étrangères, changement de portée, VIN, mouvement, référence/intention non durables, annulation, ACK incomplet, perte après ACK, DTC permanent/pending, EVAP ambigu, métadonnées et CLI). Retrait des deux modules, de la méthode Python et de la suite remplacée. Les lectures legacy et les autres méthodes de LegacyElmSerial sont conservées.
 - Inventaire attendu : 67 fichiers Python (17 modules J1979, 15 tests J1979, 35 hors J1979). Tests rédigés non exécutés ; pas de compilation, recette physique, gate intermédiaire, release ou fusion. La compatibilité des consommateurs externes qui exigent strictement l'ancien schéma de sortie reste à qualifier.
+
+
+### Retrait du CLI Python hors ligne
+
+Les quatre dernières commandes (`verify-recovery`, `verify-recovery-report`,
+`verify-recovery-history`, `verify-recovery-history-report`) passent par
+`camarodiag-native` ; le script de distribution `camarodiagconnectors-offline`
+et son module sont supprimés. Les rapports Python historiques restent
+vérifiables, y compris l'ancien identifiant de schéma mal orthographié.
+Après migration, un historique négatif renvoie 2, sans écraser un rapport
+existant ni modifier les dossiers sources. Les bibliothèques et tests
+Python de référence restent en place pour la parité restante.

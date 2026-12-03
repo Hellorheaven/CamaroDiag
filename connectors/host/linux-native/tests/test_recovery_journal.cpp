@@ -4,9 +4,16 @@
 #include <array>
 #include <cstdlib>
 #include <cassert>
+#include <cerrno>
+#include <fcntl.h>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <stdexcept>
 #include <vector>
+extern char** environ;
 using namespace cd::recovery;
 namespace {
 using Bytes=std::vector<std::uint8_t>;
@@ -255,7 +262,52 @@ V android_export(const V& fresh){
         {"journalDisposition",audit.at("recovery_disposition")},{"sourceRevalidatedBeforePublication",b(true)},
         {"sectors",V{std::move(rows)}},{"physicalVehicleVerified",b(false)},{"restoreAuthorized",b(false)},{"authenticated",b(false)}}};
 }
-void history_cases(){
+// Exercise the installed command path without a shell or any device.
+using Path=std::filesystem::path;
+std::string load(const Path& path){
+    std::ifstream input(path,std::ios::binary);
+    assert(input.is_open());
+    return {std::istreambuf_iterator<char>(input),{}};
+}
+struct Cli {
+    Path binary;
+    Path root;
+    std::string run(std::vector<std::string> args,int expected=0)const{
+        args.insert(args.begin(),binary.string());
+        std::vector<char*> argv;
+        for(auto& arg:args)argv.push_back(arg.data());
+        argv.push_back(nullptr);
+        const auto out=root/"cli.stdout",err=root/"cli.stderr";
+        posix_spawn_file_actions_t actions;
+        assert(posix_spawn_file_actions_init(&actions)==0);
+        assert(posix_spawn_file_actions_addopen(&actions,1,out.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600)==0);
+        assert(posix_spawn_file_actions_addopen(&actions,2,err.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600)==0);
+        pid_t pid;
+        const int started=posix_spawn(&pid,binary.c_str(),&actions,nullptr,argv.data(),environ);
+        posix_spawn_file_actions_destroy(&actions);
+        assert(started==0);
+        int status;
+        pid_t waited;
+        do{waited=waitpid(pid,&status,0);}while(waited<0&&errno==EINTR);
+        assert(waited==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==expected);
+        return load(out);
+    }
+    V publish(std::vector<std::string> args,const Path& output,int expected=0)const{
+        args.insert(args.end(),{"--output",output.string()});
+        const auto written=run(args,expected);
+        assert(written==load(output));
+        const auto report=cd::json::parse(written);
+        safe_report(report);
+        assert(run(args,2).empty());
+        assert(load(output)==written);
+        return report;
+    }
+    void reject_output(std::vector<std::string> args,const Path& output)const{
+        args.insert(args.end(),{"--output",output.string()});
+        assert(run(args,2).empty());
+    }
+};
+void history_cases(const Path& binary){
     using namespace std::filesystem;
     Temp tmp;
     auto fixture=[&](std::string_view name,std::string_view raw){
@@ -334,6 +386,33 @@ void history_cases(){
     bad_export=export_value.object();bad_export["verifiedBytes"]=n(7);
     const auto mismatch=tmp.root/"wrong-bytes.json";save(mismatch,cd::json::serialize(V{bad_export}));
     rejects([&]{verify_recovery_report(mismatch,second);});
+    if(!binary.empty()){
+        const Cli cli{binary,tmp.root};
+        const path blocks=second.string()+".blocks",meta=second.string()+".meta.json";
+        const auto initial_journal=load(second);
+        const auto initial_sector=load(blocks/"CALIBRATION-1000-8.ecu-block");
+        const auto initial_export=load(imported);
+        const std::vector<std::string> identity{"--platform","android","--family",target.family,
+            "--controller",target.controller,"--firmware",target.firmware,"--vin",target.vin};
+        std::vector<std::string> bundle{"verify-recovery","--journal",second.string()};
+        bundle.insert(bundle.end(),identity.begin(),identity.end());
+        const auto inspected=cli.publish(bundle,tmp.root/"cli-bundle.json");
+        assert(inspected.at("verified").boolean());
+        assert(inspected.at("snapshot_sha256").string()==inspect_bundle(second,options).at("snapshot_sha256").string());
+        cli.reject_output(bundle,blocks/"extra.json");
+        cli.reject_output(bundle,meta);
+        cli.reject_output(bundle,second);
+        assert(!exists(blocks/"extra.json")&&!exists(meta));
+        const std::vector<std::string> replay_cmd{"verify-recovery-report","--report",imported.string(),
+            "--journal",second.string(),"--vin",target.vin};
+        const auto proof=cli.publish(replay_cmd,tmp.root/"cli-assessment-proof.json");
+        assert(proof.at("report_matches").boolean());
+        cli.reject_output(replay_cmd,imported);
+        cli.reject_output(replay_cmd,blocks/"report.json");
+        assert(!exists(blocks/"report.json"));
+        assert(load(second)==initial_journal&&load(imported)==initial_export);
+        assert(load(blocks/"CALIBRATION-1000-8.ecu-block")==initial_sector);
+    }
     save(path(second.string()+".blocks")/"extra","unexpected");
     assert(!inspect_history(ordered,options).at("verified").boolean());
     rejects([&]{verify_history_report(history_report,ordered,options);});
@@ -363,7 +442,7 @@ V windows_export(const V& fresh){
             {"problem",s("")},{"sectors",V{std::move(rows)}},{"siliconGeometryMatches",b(false)}}}},
         {"originalBin",V{}},{"originalBinName",V{}}}};
 }
-void windows_report_cases(){
+void windows_report_cases(const Path& binary){
     using namespace std::filesystem;
     Temp tmp;
     const auto metadata="{\"Schema\":1,\"Utc\":\"2026-11-27T12:00:00+00:00\",\"Family\":\"E39\","
@@ -413,9 +492,74 @@ void windows_report_cases(){
         {"currentEcuStateVerified",b(false)},{"physicalRestoreQualified",b(false)},{"restoreAuthorized",b(false)}};
     const auto native_report=tmp.root/"native-history.json";save(native_report,cd::json::serialize(V{native}));
     assert(verify_history_report(native_report,ordered,options).at("report_matches").boolean());
+    if(!binary.empty()){
+        const Cli cli{binary,tmp.root};
+        const auto initial_history=load(native_report);
+        const auto initial_report=load(report);
+        const std::array<std::string,2> originals{load(first),load(second)};
+        const std::array<Path,2> blocks{first.string()+".blocks",second.string()+".blocks"};
+        const std::array<std::string,2> initial_sectors{
+            load(blocks[0]/"00001000-8.ecu-block"),load(blocks[1]/"00001000-8.ecu-block")};
+        const std::vector<std::string> compare{"verify-recovery-history","--platform","windows","--vin",target.vin,
+            "--osid","0x7B","--journal",first.string(),"--journal",second.string()};
+        const auto cli_history=tmp.root/"cli-history.json";
+        const auto inspected=cli.publish(compare,cli_history);
+        assert(inspected.at("ordered_prefix_verified").boolean());
+        assert(inspected.at("schema").string()=="camarodiag-offline-recovery-history-v1");
+        for(const auto& journal:ordered)cli.reject_output(compare,journal);
+        for(const auto& inventory:blocks){
+            cli.reject_output(compare,inventory/"extra.json");
+            assert(!exists(inventory/"extra.json"));
+        }
+
+        auto reverse=compare;
+        std::swap(*(reverse.end()-3),reverse.back());
+        const auto negative=cli.publish(reverse,tmp.root/"cli-rollback.json",2);
+        assert(!negative.at("verified").boolean());
+
+        auto replay=compare;
+        replay.front()="verify-recovery-history-report";
+        replay.insert(replay.end(),{"--report",native_report.string()});
+        const auto native_proof=cli.publish(replay,tmp.root/"cli-native-proof.json");
+        assert(native_proof.at("report_matches").boolean());
+        cli.reject_output(replay,native_report);
+        replay.back()=cli_history.string();
+        const auto history_proof=cli.publish(replay,tmp.root/"cli-history-proof.json");
+        assert(history_proof.at("report_matches").boolean());
+        auto old_history=inspected.object();
+        old_history.at("schema")=s("camarodiag-offline-recovery-history-v1");
+        const auto old_report=tmp.root/"cli-old-history.json";
+        save(old_report,cd::json::serialize(V{old_history}));
+        replay.back()=old_report.string();
+        const auto old_proof=cli.publish(replay,tmp.root/"cli-old-proof.json");
+        assert(old_proof.at("report_matches").boolean());
+        assert(old_proof.at("source_schema").string()=="camarodiag-offline-recovery-history-v1");
+
+        const std::vector<std::string> assessment{"verify-recovery-report","--report",report.string(),
+            "--journal",second.string()};
+        const auto assessment_proof=cli.publish(assessment,tmp.root/"cli-windows-proof.json");
+        assert(assessment_proof.at("report_matches").boolean());
+        assert(!assessment_proof.at("expected_vin_independently_supplied").boolean());
+        const auto bin=tmp.root/"original.bin";
+        save(bin,original);
+        auto compare_image=assessment;
+        compare_image.insert(compare_image.end(),{"--original-bin",bin.string()});
+        for(const auto& dest:{bin,report,second,blocks[1]/"extra.json"})cli.reject_output(compare_image,dest);
+        assert(!exists(blocks[1]/"extra.json")&&load(bin)==original);
+        assert(load(report)==initial_report&&load(native_report)==initial_history);
+        for(std::size_t i=0;i<ordered.size();++i){
+            assert(load(ordered[i])==originals[i]);
+            assert(load(ordered[i].string()+".meta.json")==metadata);
+            assert(load(blocks[i]/"00001000-8.ecu-block")==initial_sectors[i]);
+        }
+    }
     native["latestRecordedUncertainAddress"]=n(4097);
     const auto forged=tmp.root/"native-forged.json";save(forged,cd::json::serialize(V{native}));
     rejects([&]{verify_history_report(forged,ordered,options);});
 }
 }
-int main(){android_cases();windows_cases();fingerprints();bundle_cases();history_cases();windows_report_cases();}
+int main(int argc,char** argv){
+    assert(argc<=2);
+    const Path binary=argc==2?std::filesystem::absolute(argv[1]):Path{};
+    android_cases();windows_cases();fingerprints();bundle_cases();history_cases(binary);windows_report_cases(binary);
+}

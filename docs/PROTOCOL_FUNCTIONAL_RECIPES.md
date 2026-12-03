@@ -256,7 +256,7 @@ Keep the original CJ/1 binary and individual host JSON. Run the same offline com
 Conserver chaque instantané dans un répertoire distinct, avec le journal, son dossier `.blocks` et les métadonnées Windows `.meta.json` le cas échéant. Ne pas reconstruire ni modifier les journaux pour créer un historique. Fournir entre deux et huit instantanés dans l'ordre explicite du plus ancien au plus récent :
 
 ```sh
-camarodiagconnectors-offline verify-recovery-history --platform windows \
+camarodiag-native verify-recovery-history --platform windows \
   --journal old/journal.jsonl --journal new/journal.jsonl \
   --vin 1G1FA1RXXR0123456 --output history.json
 ```
@@ -338,7 +338,7 @@ Exemple de syntaxe, avec VIN et adresses fictifs à remplacer par les valeurs v�
 camarodiagconnectors-j1979-freeze --interface can0 --tx 7E0 --rx 7E8 \
   --vin 1G1FA1E30D1234567 --frame 00 --frame 01 --pid 0C --pid 0D \
   --confirm-physical-channel --output freeze.json
-camarodiagconnectors-offline verify-freeze --report freeze.json \
+camarodiag-native verify-freeze --report freeze.json \
   --vin 1G1FA1E30D1234567 --output freeze-verification.json
 ```
 
@@ -397,8 +397,8 @@ Les chemins des sorties ne peuvent remplacer les sources. Les contrôles sont de
 Exemples de rejeu sans connecter le véhicule (nouveaux fichiers de sortie uniquement) :
 
 ```sh
-camarodiagconnectors-offline verify-native-freeze --capture freeze.cf --report freeze.json --vin 1G1FA1E30D1234567 --output inspection.json
-camarodiagconnectors-offline verify-legacy-freeze --report legacy.json --vin 1G1FA1E30D1234567 --output inspection-legacy.json
+camarodiag-native verify-native-freeze --capture freeze.cf --report freeze.json --vin 1G1FA1E30D1234567 --output inspection.json
+camarodiag-native verify-legacy-freeze --report legacy.json --vin 1G1FA1E30D1234567 --output inspection-legacy.json
 ```
 
 Le VIN d'exemple est fictif. Pour une acquisition réelle, sélectionner le véhicule et le calculateur documentés, le connecteur qualifié, et les numéros de trames explicitement autorisés. Les adresses CAN et la source legacy ne sont pas interchangeables. Le Mode 02 ne constitue pas une autorisation d'effacement ou de programmation. Une absence de DTC déclencheur empêche la lecture des mesures ; les valeurs OEM hors trame 00 restent brutes. L'intégrité CRC, la preuve de credential et le rejeu indépendant n'attestent pas l'origine physique de la capture. Les tests simulés sont préparés mais non exécutés ; la recette reste ouverte.

@@ -1084,8 +1084,8 @@ Les commandes natives de récupération sont décrites ci-dessous.
 
 ### Récupération : inspection et rejeu des dossiers Android et Windows
 
-Les quatre anciennes commandes Recovery du CLI Python sont raccordées au
-moteur C++20. Les journaux, fichiers de secteurs et rapports historiques
+Les quatre commandes Recovery sont distribuées uniquement par
+`camarodiag-native` ; le point d’entrée `camarodiagconnectors-offline` a été retiré. Les journaux, fichiers de secteurs et rapports historiques
 restent compatibles par schéma ; aucune opération ECU n'est effectuée.
 
 ```sh

@@ -3,7 +3,6 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from camarodiagconnectors.offline_cli import run
 from camarodiagconnectors.recovery_history import inspect_history, verify_history_report
 from test_recovery_bundle import IDENTITY, VIN, android_fixture, windows_fixture
 
@@ -79,27 +78,6 @@ class RecoveryHistoryTests(unittest.TestCase):
             envelope.write_bytes(envelope.read_bytes() + b"x")
             self.assertFalse(inspect_history([first, later], "windows")["verified"])
 
-    def test_cli_exports_negative_and_positive_without_overwrite(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            a, b = root / "a", root / "b"
-            a.mkdir()
-            b.mkdir()
-            first, _, _ = windows_fixture(a)
-            later, _, _ = windows_fixture(b, (("TestWriteAccepted", "ok"),))
-            output = root / "history.json"
-            args = ["verify-recovery-history", "--platform", "windows",
-                    "--journal", str(first), "--journal", str(later),
-                    "--vin", VIN, "--osid", "123", "--output", str(output)]
-            self.assertTrue(run(args)["verified"])
-            self.assertEqual("camarodiag-offline-recovery-history-v1", json.loads(output.read_text())["schema"])
-            with self.assertRaises(FileExistsError):
-                run(args)
-            with self.assertRaises(ValueError):
-                run(args[:-1] + [str(first)])
-            with self.assertRaises(ValueError):
-                inspect_history([first, first], "windows")
-
 
 class RecoveryHistoryReplayTests(unittest.TestCase):
     def setUp(self):
@@ -172,21 +150,6 @@ class RecoveryHistoryReplayTests(unittest.TestCase):
     def test_independent_identity_mismatch_rejected(self):
         with self.assertRaisesRegex(ValueError, "Independent history replay failed"):
             self.verify(expected_osid=124)
-
-    def test_cli_replay_preserves_report_and_exports_exclusively(self):
-        before = self.report.read_bytes()
-        output = self.root / "replay.json"
-        args = ["verify-recovery-history-report", "--platform", "windows",
-                "--journal", str(self.first), "--journal", str(self.later),
-                "--report", str(self.report), "--output", str(output)]
-        result = run(args)
-        self.assertTrue(result["report_matches"])
-        self.assertEqual(result, json.loads(output.read_text()))
-        self.assertEqual(before, self.report.read_bytes())
-        with self.assertRaises(FileExistsError):
-            run(args)
-        with self.assertRaises(ValueError):
-            run(args[:-1] + [str(self.report)])
 
     def test_report_change_during_replay_is_rejected(self):
         changed = False

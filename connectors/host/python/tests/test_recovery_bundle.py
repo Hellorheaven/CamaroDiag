@@ -7,7 +7,6 @@ import tempfile
 import unittest
 
 from camarodiagconnectors.recovery_bundle import AndroidIdentity,inspect_bundle,snapshot_digest,E39_IMAGE_BYTES
-from camarodiagconnectors.offline_cli import run
 
 VIN="1G1FA1RXXR0123456"
 IDENTITY=AndroidIdentity("E39","ECM","OS-A",VIN)
@@ -159,20 +158,6 @@ class TestRecoveryBundle(unittest.TestCase):
             report=inspect_bundle(journal,"android",android_identity=IDENTITY,require_current=active)
             self.assertFalse(report["verified"])
             self.assertFalse(report["restore_authorized"])
-    def test_cli_export_exclusive_and_inputs_unchanged(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder)
-            journal,envelope=android_fixture(root)
-            initial=journal.read_bytes(),envelope.read_bytes()
-            output=root/"inspection.json"
-            args=["verify-recovery","--platform","android","--journal",str(journal),"--family","E39",
-                "--controller","ECM","--firmware","OS-A","--vin",VIN,"--output",str(output)]
-            report=run(args)
-            self.assertEqual(report,json.loads(output.read_text()))
-            self.assertTrue(report["verified"])
-            with self.assertRaises(FileExistsError):run(args)
-            self.assertEqual(initial,(journal.read_bytes(),envelope.read_bytes()))
-
 
 class TestExportedRecoveryReports(unittest.TestCase):
     def android_export(self, result):
@@ -246,16 +231,6 @@ class TestExportedRecoveryReports(unittest.TestCase):
             path.write_text(json.dumps(export),encoding="utf-8")
             with self.assertRaises(ValueError):verify_recovery_report(path,journal,original_bin=image)
 
-    def test_cli_report_reverification_exclusive(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root=Path(folder);journal,_,_=windows_fixture(root)
-            path=root/"export.json";out=root/"verified.json"
-            path.write_text(json.dumps(self.windows_export(inspect_bundle(journal,"windows"))),encoding="utf-8")
-            args=["verify-recovery-report","--report",str(path),"--journal",str(journal),"--output",str(out)]
-            self.assertTrue(run(args)["report_matches"])
-            self.assertFalse(json.loads(out.read_text())["expected_vin_independently_supplied"])
-            with self.assertRaises(FileExistsError):run(args)
-
 
 class RecoveryEvidenceBoundaryTests(unittest.TestCase):
     def test_android_independent_vin_must_match(self):
@@ -267,62 +242,3 @@ class RecoveryEvidenceBoundaryTests(unittest.TestCase):
             self.assertFalse(report["verified"])
             self.assertIn("expected VIN", report["problem"])
             self.assertFalse(report["restore_authorized"])
-
-    def test_cli_cannot_add_files_to_original_sector_inventory(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            journal, envelope = android_fixture(root)
-            before = journal.read_bytes(), envelope.read_bytes()
-            report = envelope.parent / "inspection.json"
-            args = ["verify-recovery", "--platform", "android", "--journal", str(journal),
-                    "--family", "E39", "--controller", "ECM", "--firmware", "OS-A",
-                    "--vin", VIN, "--output", str(report)]
-            with self.assertRaisesRegex(ValueError, "outside original-sector"):
-                run(args)
-            self.assertFalse(report.exists())
-            self.assertEqual(before, (journal.read_bytes(), envelope.read_bytes()))
-            self.assertTrue(inspect_bundle(journal, "android", android_identity=IDENTITY)["verified"])
-
-    def test_cli_cannot_create_absent_metadata_beside_android_journal(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            journal, _ = android_fixture(root)
-            meta = Path(str(journal) + ".meta.json")
-            args = ["verify-recovery", "--platform", "android", "--journal", str(journal),
-                    "--family", "E39", "--controller", "ECM", "--firmware", "OS-A",
-                    "--vin", VIN, "--output", str(meta)]
-            with self.assertRaisesRegex(ValueError, "differ from original evidence"):
-                run(args)
-            self.assertFalse(meta.exists())
-
-    def test_history_export_cannot_invalidate_either_snapshot(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            a, b = root / "a", root / "b"
-            a.mkdir()
-            b.mkdir()
-            first, envelope_a, _ = windows_fixture(a)
-            second, envelope_b, _ = windows_fixture(b, (("TestWriteAccepted", "ok"),))
-            args = ["verify-recovery-history", "--platform", "windows",
-                    "--journal", str(first), "--journal", str(second), "--output"]
-            for envelope in (envelope_a, envelope_b):
-                output = envelope.parent / "history.json"
-                with self.assertRaisesRegex(ValueError, "outside original-sector"):
-                    run(args + [str(output)])
-                self.assertFalse(output.exists())
-            output = root / "history.json"
-            self.assertTrue(run(args + [str(output)])["verified"])
-
-    def test_report_verifier_output_guard_covers_source_report_and_sector_folder(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            journal, envelope, image = windows_fixture(root)
-            source = root / "source.json"
-            source.write_text("{}", encoding="utf-8")
-            args = ["verify-recovery-report", "--report", str(source),
-                    "--journal", str(journal), "--original-bin", str(image), "--output"]
-            for output in (source, journal, image, envelope.parent / "extra.json"):
-                with self.assertRaisesRegex(ValueError, "Recovery output"):
-                    run(args + [str(output)])
-            self.assertEqual("{}", source.read_text(encoding="utf-8"))
-            self.assertTrue(inspect_bundle(journal, "windows", original_bin=image)["verified"])

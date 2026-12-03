@@ -16,7 +16,7 @@ CXX_SOURCES = src/recovery_history.cpp src/recovery_report_inspection.cpp src/re
 CXX_OBJECTS = $(patsubst src/%.cpp,build/%.o,$(CXX_SOURCES))
 DECODER_OBJECTS = build/j1979_projection.o build/j1979_status.o build/j1979_multi.o build/j1979_context.o build/j1979_monitor_scaling.o build/j1979_vehicle_info.o build/j1979_measurement.o
 
-.PHONY: all clean test test-j1979-cli-parse install deb gui install-gui deb-gui
+.PHONY: all clean test test-j1979-cli-parse check-recovery-cli install deb gui install-gui deb-gui
 all: $(TARGET)
 
 build:
@@ -32,7 +32,7 @@ $(TARGET): $(CXX_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(TLS_LIBS) $(LDLIBS) $(UPDATE_LIBS) $(JOURNAL_LIBS) $(ZIP_LIBS) -o $@
 
 test: test-doip-wire test-recovery-journal test-doip-archive test-connector-tls-reference test-programming-journal test-offline-backup test-connector-checkpoint test-offline-memory test-connector-discovery test-linux-debug-catalog test-linux-release-catalog test-j1979-pid-availability test-j1979-elm-monitor-evidence test-j1979-mode06-review test-j1979-mode06-physical test-j1979-socketcan-bitrate test-j1979-mode09-data-review test-j1979-mode09-physical-data test-j1979-mode09-data test-j1979-mode09-physical test-j1979-mode09-review test-j1979-mode09-availability test-native-evidence-io test-j1979-desktop-process test-j1979-desktop-commands test-j1979-network-journal test-j1979-socket-campaign test-j1979-legacy-mutation-history test-j1979-historical-live test-j1979-historical-freeze test-j1979-legacy-scan-history test-j1979-native-can-inspection test-j1979-historical-can-network test-j1979-historical-can-plan test-native-json-report test-j1979-network-history test-j1979-legacy-discovery-history test-j1979-can-history test-j1979-elm-campaign test-j1979-elm-journal test-j1979-legacy-decoding test-j1979-legacy-journal test-j1979-host-freeze test-j1979-elm-can test-j1979-host-maintenance test-j1979-catalogue test-j1979-can-network test-j1979-legacy-mutation test-j1979-legacy-live test-j1979-legacy-freeze test-j1979-legacy-scan test-j1979-legacy test-j1979-projection test-cu1 test-j1979-cj1 test-j1979-cm1 test-j1979-context test-j1979-measurement test-j1979-monitor test-j1979-vehicle-info test-j1979-native-c test-cf1 test-cu2 test-cu3 test-j1979-can test-j1979-isotp test-j1979-live test-j1979-cl1 test-j1979-cli-parse
-	./test-recovery-journal
+	./test-recovery-journal ./$(TARGET)
 	./test-linux-debug-catalog
 	./test-linux-release-catalog
 	./test-j1979-pid-availability
@@ -355,6 +355,9 @@ test-j1979-mode09-physical: build/test_j1979_mode09_physical.o build/j1979_mode0
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 # Offline Android/Windows recovery evidence, without transport.
+check-recovery-cli: $(TARGET) test-recovery-journal
+	./test-recovery-journal ./$(TARGET)
+
 test-recovery-journal: build/test_recovery_journal.o build/recovery_history.o build/recovery_report_inspection.o build/recovery_bundle.o build/doip_archive_scope.o build/recovery_journal.o build/native_json.o build/native_evidence_io.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
