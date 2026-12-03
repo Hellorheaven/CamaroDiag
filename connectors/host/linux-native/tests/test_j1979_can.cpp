@@ -305,6 +305,7 @@ int main(void) {
     assert(strstr(text,"\"MODE_04_CLEAR\""));
     assert(strstr(text,"\"final_vin_match\":\"MATCH\""));
     assert(strstr(text,"\"final_vin_checked\":true"));
+    assert(strstr(text,"\"readiness\":{\"mil_on\":false,\"confirmed_dtc_count\":0"));
     fclose(output);
     j1979_can_result_free(&r);
 
@@ -324,6 +325,7 @@ int main(void) {
     assert(fread(text,1,sizeof(text)-1,output)>0);
     assert(strstr(text,"\"declared_vin\":null"));
     assert(strstr(text,"\"vin_match\":\"NOT_REQUESTED\""));
+    assert(strstr(text,"\"readiness\":null"));
     fclose(output);j1979_can_result_free(&r);
 
     // A valid but different VIN is observational evidence, not a mismatch
@@ -348,7 +350,13 @@ int main(void) {
     assert(j1979_can_scan(&p,&r)==0);
     assert(!r.completed && !strcmp(r.stop_reason,"VIN_CHANGED"));
     assert(!strcmp(r.final_vin_match,"MISMATCH"));
-    assert(s.count==11);j1979_can_result_free(&r);
+    assert(s.count==11);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"readiness\":null"));
+    fclose(output);j1979_can_result_free(&r);
 
     s = stub{}; s.current=true; s.force_bad_vin=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
