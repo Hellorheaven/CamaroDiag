@@ -485,7 +485,9 @@ void windows_report_cases(const Path& binary){
     const auto image_path=tmp.root/"original.bin";
     save(image_path,original);
     auto with_image=options;with_image.original_bin=image_path;
-    const auto fresh_image=inspect_bundle(second,with_image);
+    // The independent original-BIN comparison belongs to the intact
+    // baseline journal, not the later RecoveryRequired transaction.
+    const auto fresh_image=inspect_bundle(first,with_image);
     assert(fresh_image.at("verified").boolean());
     auto image_export=windows_export(fresh_image).object();
     const auto& original_proof=fresh_image.at("original_bin");
@@ -501,14 +503,14 @@ void windows_report_cases(const Path& binary){
     image_export["originalBinName"]=s(image_path.filename().string());
     const auto declared_image=tmp.root/"assessment-with-image.json";
     save(declared_image,cd::json::serialize(V{image_export}));
-    rejects([&]{verify_recovery_report(declared_image,second);});
-    assert(verify_recovery_report(declared_image,second,image_path,target.vin)
+    rejects([&]{verify_recovery_report(declared_image,first);});
+    assert(verify_recovery_report(declared_image,first,image_path,target.vin)
         .at("report_matches").boolean());
     auto forged_image=image_export;
     std::get<Object>(forged_image.at("originalBin").data)["verifiedSectors"]=n(2);
     const auto forged_image_path=tmp.root/"forged-original-bin.json";
     save(forged_image_path,cd::json::serialize(V{forged_image}));
-    rejects([&]{verify_recovery_report(forged_image_path,second,image_path);});
+    rejects([&]{verify_recovery_report(forged_image_path,first,image_path);});
     const auto history=inspect_history(ordered,options);
     assert(history.at("verified").boolean()&&history.at("latest_recorded_disposition").string()=="RECOVERY_REQUIRED");
     // Build the historical native desktop export independently from the two
