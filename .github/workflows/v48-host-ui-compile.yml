@@ -115,6 +115,15 @@ jobs:
             fi
             [[ "$output" == *"Report destination unavailable"* ]]
           done
+          # The old Python legacy CLI also reserved output before opening
+          # its adapter for anonymous scans and PID00-only discovery.
+          for command in --j1979-legacy --j1979-legacy-discover; do
+            export command
+            if output=$(printf 'yes\n' | script -q -e -c '"$binary" "$command" --port /dev/ttyUSB999 --protocol 2 --output "$scratch/reserved.json" --confirm-dedicated-adapter' /dev/null 2>&1); then
+              echo "Legacy anonymous/discovery output unexpectedly overwritten" >&2; exit 1
+            fi
+            [[ "$output" == *"Report destination unavailable"* ]]
+          done
           cmp "$scratch/expected.json" "$scratch/reserved.json"
           test -L "$scratch/linked.json"
           test ! -e "$scratch/reserved.json.lj" && test ! -e "$scratch/linked.json.lj"
