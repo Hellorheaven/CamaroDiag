@@ -185,4 +185,16 @@ std::string readiness_json(const Observation& row) {
     return out.str();
 }
 
+std::string selected_readiness_json(std::span<const Observation> rows,bool identity_rechecked) {
+    if(!identity_rechecked)return "null";
+    const Observation* candidate=nullptr;
+    for(const auto& row:rows){
+        if(!row.admission||row.request.size()!=2||row.request[0]!=1||row.request[1]!=1)
+            continue;
+        if(candidate)return "null";
+        candidate=&row;
+    }
+    return candidate?readiness_json(*candidate):"null";
+}
+
 }
