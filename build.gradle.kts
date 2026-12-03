@@ -67,50 +67,87 @@ tasks.register("verifyFrenchEnglishStrings") {
 }
 
 
-// Port of Android CI's direct-child ElementTree lint report gate. Do not
-// downgrade warning, error, fatal, missing report or unparsable XML to pass.
+// Shared port of Python's ElementTree lint report checks. Explicitly
+// inspect all seven modules and each variant, including missing reports.
+// A failing report remains a hard build failure, never an empty success.
+val camaroLintModules = listOf("app", "core", "diagnostic", "communication",
+    "storage", "control", "mileageaudit")
+val checkCamaroLintReports: (List<String>) -> Unit = { variants ->
+    val failures = mutableListOf<String>()
+    for (module in camaroLintModules) for (variant in variants) {
+        val report = file(module + "/build/reports/lint-results-" + variant + ".xml")
+        if (!report.isFile) {
+            failures.add("Missing " + report.path)
+            continue
+        }
+        val issues = parseCamaroXml(report).documentElement.childNodes
+        for (index in 0 until issues.length) {
+            val issue = issues.item(index) as? Element ?: continue
+            if (issue.tagName != "issue") continue
+            val severity = issue.getAttribute("severity").lowercase(java.util.Locale.ROOT)
+            if (severity !in setOf("warning", "error", "fatal")) continue
+            val locations = mutableListOf<String>()
+            val children = issue.childNodes
+            for (child in 0 until children.length) {
+                val location = children.item(child) as? Element ?: continue
+                if (location.tagName != "location") continue
+                locations.add(listOf("file", "line", "column").joinToString(":") { key ->
+                    location.getAttribute(key).ifEmpty { "?" }
+                })
+                if (locations.size == 3) break
+            }
+            failures.add(module + " (" + variant + "): " + issue.getAttribute("severity") +
+                ": " + issue.getAttribute("id") + ": " + issue.getAttribute("message") +
+                " @ " + locations.ifEmpty { listOf("no location") }.joinToString(", "))
+        }
+    }
+    if (failures.isNotEmpty()) {
+        failures.forEach { logger.error(it) }
+        throw GradleException("Android lint rejected: " + failures.size +
+            " missing report(s) or warning/error finding(s).")
+    }
+    logger.lifecycle("Android " + variants.joinToString("/") +
+        " lint: zero warnings/errors in all seven modules.")
+}
 tasks.register("verifyAndroidLintDebugReports") {
     group = "verification"
     description = "Reject warnings and errors from seven Android debug lint reports"
-    val modules = listOf("app", "core", "diagnostic", "communication",
-        "storage", "control", "mileageaudit")
-    val reports = modules.map { name -> file(name + "/build/reports/lint-results-debug.xml") }
-    inputs.files(reports)
+    inputs.files(camaroLintModules.map { file(it + "/build/reports/lint-results-debug.xml") })
+    doLast { checkCamaroLintReports(listOf("debug")) }
+}
+tasks.register("verifyAndroidLintReleaseAndDebugReports") {
+    group = "verification"
+    description = "Reject warnings/errors and missing reports in all Android Debug and Release modules"
+    inputs.files(camaroLintModules.flatMap { module ->
+        listOf("debug", "release").map { file(module + "/build/reports/lint-results-" + it + ".xml") }
+    })
+    doLast { checkCamaroLintReports(listOf("debug", "release")) }
+}
+
+// Preserve the Python zipfile listing contract using the JDK ZipFile API
+// already available to Gradle. This task inspects a built APK, not a build
+// prediction, and fails when there are zero or multiple release APKs.
+tasks.register("reportReleaseApkContents") {
+    group = "verification"
+    description = "Require one release APK and report its 20 largest compressed entries"
+    val releaseFolder = file("app/build/outputs/apk/release")
+    inputs.dir(releaseFolder)
     doLast {
-        var findingCount = 0
-        var missingCount = 0
-        for ((module, report) in modules.zip(reports)) {
-            if (!report.isFile) {
-                logger.error("Missing Android lint report: " + report.path)
-                missingCount++
-                continue
-            }
-            val nodes = parseCamaroXml(report).documentElement.childNodes
-            for (index in 0 until nodes.length) {
-                val issue = nodes.item(index) as? Element ?: continue
-                if (issue.tagName != "issue") continue
-                if (issue.getAttribute("severity").lowercase(java.util.Locale.ROOT) !in
-                    setOf("warning", "error", "fatal")) continue
-                val locations = mutableListOf<String>()
-                val elements = issue.childNodes
-                for (j in 0 until elements.length) {
-                    val location = elements.item(j) as? Element ?: continue
-                    if (location.tagName != "location") continue
-                    locations.add(listOf("file", "line", "column").joinToString(":") { key ->
-                        location.getAttribute(key).ifEmpty { "?" }
-                    })
-                    if (locations.size == 3) break
+        val apks = releaseFolder.listFiles()?.filter {
+            it.isFile && it.extension == "apk"
+        }?.sortedBy { it.name }.orEmpty()
+        if (apks.size != 1) {
+            throw GradleException("Expected exactly one release APK, found " + apks.size)
+        }
+        val apk = apks.single()
+        logger.lifecycle("Release APK: " + apk.name + " (" +
+            String.format(java.util.Locale.ROOT, "%.2f", apk.length() / 1048576.0) + " MiB)")
+        java.util.zip.ZipFile(apk).use { archive ->
+            archive.entries().asSequence().toList().sortedByDescending { it.compressedSize }
+                .take(20).forEach { entry ->
+                    logger.lifecycle(String.format(java.util.Locale.ROOT,
+                        "%.2f MiB  %s", entry.compressedSize / 1048576.0, entry.name))
                 }
-                logger.error(module + ": " + issue.getAttribute("severity") + ": " +
-                    issue.getAttribute("id") + ": " + issue.getAttribute("message") +
-                    " @ " + locations.ifEmpty { listOf("no location") }.joinToString(", "))
-                findingCount++
-            }
         }
-        if (findingCount != 0 || missingCount != 0) {
-            throw GradleException("Android lint rejected: " + findingCount +
-                " finding(s), " + missingCount + " missing report(s).")
-        }
-        logger.lifecycle("All seven Android modules: zero lint warnings/errors.")
     }
 }

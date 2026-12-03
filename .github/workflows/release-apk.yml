@@ -306,42 +306,11 @@ jobs:
 
       - name: Report release APK size and largest packaged entries
         shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          from zipfile import ZipFile
-          apks = sorted(Path("app/build/outputs/apk/release").glob("*.apk"))
-          if len(apks) != 1:
-              raise SystemExit(f"Expected exactly one release APK, found {len(apks)}")
-          apk = apks[0]
-          print(f"Release APK: {apk.name} ({apk.stat().st_size / 1048576:.2f} MiB)")
-          with ZipFile(apk) as archive:
-              for item in sorted(archive.infolist(), key=lambda entry: entry.compress_size, reverse=True)[:20]:
-                  print(f"{item.compress_size / 1048576:.2f} MiB  {item.filename}")
-          PY
+        run: ./gradlew reportReleaseApkContents --stacktrace --warning-mode=fail
 
       - name: Reject Android lint errors and warnings in every release variant
         shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree
-          modules = ("app", "core", "diagnostic", "communication", "storage", "control", "mileageaudit")
-          failures = []
-          for module in modules:
-              for variant in ("debug", "release"):
-                  report = Path(module) / f"build/reports/lint-results-{variant}.xml"
-                  if not report.is_file():
-                      failures.append(f"Missing {report}")
-                      continue
-                  for issue in ElementTree.parse(report).getroot().findall("issue"):
-                      if issue.get("severity", "").lower() in {"warning", "error", "fatal"}:
-                          failures.append(f"{report}: {issue.get('id')}: {issue.get('message')}")
-          if failures:
-              raise SystemExit("\\n".join(failures))
-          print("Android Release/Debug lint: zero warnings or errors in all modules.")
-          PY
+        run: ./gradlew verifyAndroidLintReleaseAndDebugReports --stacktrace --warning-mode=fail
 
       - name: Verify the production APK signature
         run: |
