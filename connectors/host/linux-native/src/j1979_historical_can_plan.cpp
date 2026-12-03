@@ -383,7 +383,9 @@ std::string plan_report(const PlanInspection& r,std::string_view digest){
         const auto& s=r.steps[i];
         out<<"{\"request_hex\":"<<json::quote(hex(s.request))<<",\"response_hex\":"
             <<(s.response?json::quote(hex(*s.response)):"null")<<",\"status\":"<<json::quote(s.status)
-            <<",\"detail\":"<<(s.detail.empty()?"null":json::quote(s.detail))<<",\"duration_ms\":"<<s.duration_ms<<'}';
+            <<",\"detail\":"<<(s.detail.empty()?"null":json::quote(s.detail))<<",\"duration_ms\":"<<s.duration_ms;
+        if(r.order==PlanOrder::historical)out<<",\"application_evidence\":"<<historical_application_json(s);
+        out<<'}';
     }
     out<<"],\"source_sha256\":"<<(digest.empty()?"null":json::quote(digest))
         <<",\"derived_projections_verified\":false,\"physical_vehicle_verified\":false,"
