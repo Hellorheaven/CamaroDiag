@@ -27,6 +27,10 @@ Field adapter_capture(){return f("adapter-capture","Nouvelle capture adaptateur 
 Field profile(){return f("profile","Profil ELM CAN (6–9)","--profile",K::profile,"6");}
 Field protocol(){return f("protocol","Protocole legacy (1–5)","--protocol",K::protocol,"2");}
 Field source(){return f("source","Source legacy (hex, 2 chiffres)","--source",K::can_id,"10");}
+Field legacy_scan_source(){auto field=source();field.required=false;return field;}
+Field legacy_scan_anonymous(){
+    return f("anonymous","Lecture sans en-têtes ni source sélectionnée","",K::check,"",false);
+}
 Field output(){return f("output","Nouveau fichier de sortie","--output",K::output_file,"");}
 Field socket_evidence_output(){return f("output","Nouveau rapport JSON","--output-json",K::output_file);}
 std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=false){
@@ -47,6 +51,16 @@ std::vector<Field> socket_monitor_fields(std::string_view selection,bool elm=fal
 }
 Field report(){return f("report","Rapport source","--report",K::input_file,"");}
 Field capture(bool physical){return f("capture",physical?"Nouvelle capture":"Capture source","--capture",physical?K::output_file:K::input_file,"");}
+Field legacy_scan_capture(){
+    auto field=capture(true);field.required=false;
+    field.label="Nouvelle capture LSR (scan avec VIN)";
+    return field;
+}
+Field legacy_scan_without_vin(){
+    // Desktop admission only; the native CLI represents this by the
+    // absence of --vin and --capture, not by a new transport option.
+    return f("without-vin","Lecture sans VIN déclaré, rapport JSON uniquement","",K::check,"",false);
+}
 Field budget(unsigned initial=180000){return f("budget","Budget (ms)","--budget-ms",K::decimal,std::to_string(initial),false,1000,600000);}
 Field cycles(){return f("cycles","Nombre de cycles","--cycles",K::decimal,"30",false,1,1000);}
 Field interval(){return f("interval","Intervalle (ms)","--interval-ms",K::decimal,"1000",false,100,60000);}
@@ -230,7 +244,7 @@ const std::vector<Operation>& operations(){
         op("elm-freeze","ELM CAN — Trames figées","Lecture Mode 02 sur un profil ELM fixé et un calculateur choisi.","--j1979-elm-can-freeze",{port(),baud(),profile(),tx(),rx(),vin(),extended(),frames(),pids(),budget(60000),capture(true),adapter_capture(),adapter_journal(),output()},physical),
         op("elm-live","ELM CAN — Mesures live","Acquisition CAN via adaptateur série, sélection physique.","--j1979-elm-live",{port(),baud(),profile(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),adapter_capture(),adapter_journal(),campaign(),native_output(),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("legacy-discover","Legacy — Découverte","J1850, ISO 9141 ou KWP : un protocole sélectionné.","--j1979-legacy-discover",{port(),protocol(),f("baud","Vitesse série","--baud",K::decimal,"38400",false,1200,1000000),output()},physical),
-        op("legacy-scan","Legacy — Lecture source","Source de réponse choisie ; pas d’adressage physique revendiqué.","--j1979-legacy",{port(),baud(),protocol(),source(),vin(),budget(),capture(true),output()},physical),
+        op("legacy-scan","Legacy — Lecture source","Choisir une source ou la lecture sans en-têtes. Sans VIN déclaré, le rapport ne confirme pas l’identité et aucune capture LSR n’est créée.","--j1979-legacy",{port(),baud(),protocol(),legacy_scan_anonymous(),legacy_scan_source(),legacy_scan_without_vin(),optional_vin(),budget(),legacy_scan_capture(),output()},physical),
         op("legacy-live","Legacy — Mesures live","Mesures de la source sélectionnée, avec trace LLR.","--j1979-legacy-live",{port(),baud(),protocol(),source(),vin(),pids(),cycles(),interval(),budget(),raw(),capture(true),csv_output(),quiet(),output()},physical),
         op("legacy-freeze","Legacy — Trames figées","Mode 02, source de réponse sélectionnée.","--j1979-legacy-freeze",{port(),baud(),protocol(),source(),vin(),frames(),pids(),budget(),capture(true),output()},physical),
         op("usb-scan","USB natif — Lecture ECU","Capture CJ/1 via connecteur natif et clé locale.","--j1979-usb",{port(),key(),tx(),rx(),vin(),extended(),budget(60000),capture(true),output()},physical),
@@ -405,7 +419,7 @@ Invocation prepare(const Operation& supplied,const Values& values){
         const std::string value=it==values.end()?"":it->second;
         if(field.kind==K::check){
             require(value.empty()||value=="true"||value=="false","Case à cocher invalide");
-            if(value=="true")invocation.args.push_back(field.flag);
+            if(value=="true"&&!field.flag.empty())invocation.args.push_back(field.flag);
             continue;
         }
         if(value.empty()){
@@ -520,6 +534,23 @@ Invocation prepare(const Operation& supplied,const Values& values){
         require(discovering?(!given("vin")&&!given(journal_field)):(given("vin")&&given(journal_field)),
             "Fournir VIN et destination de journal SCJ, ou activer la découverte VIN sans ces deux champs");
     }
+    if(op.id=="legacy-scan"){
+        const auto option=[&](std::string_view key){
+            const auto it=values.find(key);
+            return it==values.end()?std::string_view{}:std::string_view(it->second);
+        };
+        const bool anonymous=option("anonymous")=="true";
+        const bool selected_unbound=option("without-vin")=="true";
+        if(anonymous)
+            require(!selected_unbound&&option("source").empty()&&option("vin").empty()&&option("capture").empty(),
+                "Sans en-têtes : laisser source, VIN et capture vides et désactiver le mode source sans VIN");
+        else{
+            require(!option("source").empty(),"Source requise, sauf en lecture sans en-têtes");
+            require(selected_unbound?(option("vin").empty()&&option("capture").empty()):
+                (!option("vin").empty()&&!option("capture").empty()),
+                "Fournir VIN et capture LSR, ou cocher la lecture sans VIN et laisser ces deux champs vides");
+        }
+    }
     if(op.id=="can-pid-inventory"||op.id=="elm-pid-inventory"){
         const auto frame=values.find("freeze-frame");
         const bool has_frame=frame!=values.end()&&!frame->second.empty();
@@ -532,7 +563,8 @@ Invocation prepare(const Operation& supplied,const Values& values){
     require(selected_count*cycle_count<=10000,"Nombre total d’échantillons supérieur à 10 000");
     // The legacy engine creates a sidecar journal from the capture path.
     // Reserve that destination at admission as well, including broken links.
-    if(op.physical&&(op.id=="legacy-scan"||op.id=="legacy-live"||op.id=="legacy-freeze")){
+    if(op.physical&&((op.id=="legacy-scan"&&values.contains("capture")&&!values.at("capture").empty())||
+        op.id=="legacy-live"||op.id=="legacy-freeze")){
         namespace fs=std::filesystem;
         std::error_code ec;
         const auto capture_path=normalized_destination(values.at("capture"));

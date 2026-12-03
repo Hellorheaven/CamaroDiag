@@ -604,6 +604,35 @@ int main(){
     Values legacy_read{{"port","/dev/ttyUSB0"},{"protocol","2"},{"source","10"},{"vin",values["vin"]},
         {"capture",directory+"/legacy.lsr"},{"output",directory+"/legacy.json"}};
     assert(prepare(find("legacy-scan"),legacy_read).physical);
+    auto source_without_vin=legacy_read;
+    source_without_vin.erase("vin");source_without_vin.erase("capture");
+    rejects([&]{(void)prepare(find("legacy-scan"),source_without_vin);});
+    source_without_vin["without-vin"]="true";
+    const auto selected_unbound=prepare(find("legacy-scan"),source_without_vin);
+    assert(selected_unbound.physical&&consent_for(find("legacy-scan"))==Consent::read);
+    assert((selected_unbound.args==std::vector<std::string>{
+        "--j1979-legacy","--port","/dev/ttyUSB0","--protocol","2","--source","10",
+        "--output",source_without_vin.at("output"),selected_unbound.confirmation}));
+    auto mixed_vin_scan=source_without_vin;mixed_vin_scan["vin"]=values["vin"];
+    rejects([&]{(void)prepare(find("legacy-scan"),mixed_vin_scan);});
+    auto mixed_capture_scan=source_without_vin;mixed_capture_scan["capture"]=legacy_read["capture"];
+    rejects([&]{(void)prepare(find("legacy-scan"),mixed_capture_scan);});
+    auto missing_source_scan=source_without_vin;missing_source_scan.erase("source");
+    rejects([&]{(void)prepare(find("legacy-scan"),missing_source_scan);});
+    auto anonymous_scan=missing_source_scan;
+    anonymous_scan.erase("without-vin");anonymous_scan["anonymous"]="true";
+    const auto headerless=prepare(find("legacy-scan"),anonymous_scan);
+    assert((headerless.args==std::vector<std::string>{
+        "--j1979-legacy","--port","/dev/ttyUSB0","--protocol","2",
+        "--output",anonymous_scan.at("output"),headerless.confirmation}));
+    assert(headerless.physical&&headerless.confirmation==selected_unbound.confirmation);
+    for(const auto* field:{"source","vin","capture","without-vin"}){
+        auto incompatible=anonymous_scan;
+        incompatible[field]=legacy_read.contains(field)?legacy_read.at(field):"true";
+        rejects([&]{(void)prepare(find("legacy-scan"),incompatible);});
+    }
+    auto no_capture_scan=legacy_read;no_capture_scan.erase("capture");
+    rejects([&]{(void)prepare(find("legacy-scan"),no_capture_scan);});
     auto legacy_live=legacy_read;
     legacy_live["pids"]="0C";legacy_live["csv-output"]=directory+"/legacy.csv";
     ready=prepare(find("legacy-live"),legacy_live);

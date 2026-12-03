@@ -453,6 +453,17 @@ from Android, ELM or J2534.
 
 Offline replay of native SocketCAN, historical Python, J2534 and Android discovery-only exports, including fixed Android ELM profile, short complete single-frame DLC, pending/terminal responses, conflict detection, exact responder evidence and eligible IDs. No physical scan, automatic selection or programming authority is inferred. Network reports containing selected physical scans must not be used with this command; the physical campaign verification remains a separate migration item.
 
+### Selected legacy scan in the Linux desktop
+
+In **Legacy — Lecture source**, choose the responder and the protocol. For a
+scan without a reference VIN, check **Lecture sans VIN déclaré, rapport JSON
+uniquement** and leave both VIN and capture blank. This still requires local
+approval and cannot prove vehicle identity or create an LSR capture. For
+VIN-bound scans the VIN and new LSR destination are both required, as before.
+For a deliberately anonymous scan use **Lecture sans en-têtes ni source
+sélectionnée** instead, leaving source, VIN and capture blank. This preserves the
+CLI's anonymous report rather than guessing a responding ECU.
+
 ### Historical physical CAN read sequence inspection
 
 `camarodiag-native --inspect-j1979-historical-can-plan historical VIN report.json proof.json`
