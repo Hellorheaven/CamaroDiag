@@ -53,6 +53,13 @@ void stages_and_history(){
     const auto complete=inspect_history(ordered,scope);
     flags(complete);assert(complete.at("consistent").boolean()&&complete.at("complete_history").boolean());
     assert(complete.at("disposition").string()=="SAFE_BUT_BLOCKED");
+    const auto prepared=inspect_file(ordered[0],scope);
+    const auto prep_report=tmp.path("prepared.json");
+    save_report(prep_report,prepared);
+    const auto verified_prepared=verify_report(ordered[0],prep_report);
+    assert(verified_prepared.at("report_matches").boolean());
+    assert(verified_prepared.at("inspection").at("status").string()=="SAFE_BUT_BLOCKED");
+    flags(verified_prepared);
     const auto suffix=inspect_history(std::span<const std::string>(ordered).subspan(1,2));
     assert(suffix.at("consistent").boolean()&&!suffix.at("complete_history").boolean());
     assert(!suffix.at("starts_at_prepared").boolean());
@@ -87,6 +94,10 @@ void imported_reports(){
         {"expectedTransaction",text(*scope.transaction)},{"expectedManifest",text(*scope.manifest)},{"inspection",V{inspection}}};
     const auto good=tmp.path("good.json");save_report(good,V{report});
     const auto verified=verify_report(path,good);flags(verified);assert(verified.at("report_matches").boolean());
+    assert(verified.at("inspection").at("status").string()=="RECOVERY_REQUIRED");
+    const auto historical=tmp.path("historic-offline.json");
+    save_report(historical,fresh);
+    assert(verify_report(path,historical).at("report_matches").boolean());
     row["sequence"]=V{cd::json::Integer{"2"}};inspection["record"]=V{row};report["inspection"]=V{inspection};
     const auto bad=tmp.path("sequence.json");save_report(bad,V{report});rejects([&]{(void)verify_report(path,bad);});
     row["sequence"]=V{cd::json::Integer{"1"}};inspection["record"]=V{row};
@@ -106,6 +117,19 @@ void corrupt(){
     assert(cd::evidenceio::create_new(too_long.c_str(),extra));
     assert(inspect_file(too_long).at("snapshot_sha256").null());
     assert(inspect_file(tmp.path("missing")).at("snapshot_sha256").null());
+    std::array<std::uint8_t,64> valid_bytes{};
+    assert(encode(record(Stage::Prepared,0),valid_bytes.data(),valid_bytes.size()));
+    valid_bytes.back()^=1;
+    const auto bad_crc=tmp.path("bad-crc");
+    assert(cd::evidenceio::create_new(bad_crc.c_str(),valid_bytes));
+    assert(inspect_file(bad_crc).at("inspection").at("record").null());
+    const auto truncated=tmp.path("truncated");
+    assert(cd::evidenceio::create_new(truncated.c_str(),
+        std::span<const std::uint8_t>(valid_bytes).first(63)));
+    assert(inspect_file(truncated).at("snapshot_sha256").null());
+    assert(!encode(record(Stage::Completed,2),valid_bytes.data(),valid_bytes.size()));
+    assert(!encode(record(Stage::Prepared,0,0),valid_bytes.data(),valid_bytes.size()));
+    assert(!encode(record(Stage::RecoveryRequired,1),valid_bytes.data(),valid_bytes.size()));
 }
 }
 int main(){stages_and_history();imported_reports();corrupt();}

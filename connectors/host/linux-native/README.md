@@ -1076,6 +1076,9 @@ fichier distinct (inode différent). Les chemins de sortie ne sont pas écrasés
 les répertoires parents sont créés si nécessaire.
 `backup`, `verify`, `verify-doip` et `plan` ne sont plus distribuées dans le CLI
 Python. Utiliser directement le binaire ci-dessus, sans interpréteur.
+Les trois commandes CDJ/1 utilisent également uniquement le binaire natif.
+Un rapport peut correspondre à un checkpoint qui exige encore une
+intervention : le rejeu publie sa preuve mais renvoie alors le code 8.
 Les commandes natives de récupération sont décrites ci-dessous.
 
 

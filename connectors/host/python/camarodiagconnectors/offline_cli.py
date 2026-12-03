@@ -10,7 +10,6 @@ from typing import Sequence
 from .recovery_bundle import AndroidIdentity,inspect_bundle,write_report
 from .recovery_report_inspection import verify_recovery_report
 from .recovery_history import inspect_history as inspect_recovery_history, verify_history_report
-from .connector_checkpoint import inspect_file as inspect_checkpoint, inspect_history, verify_report as verify_checkpoint_report
 
 
 def _number(text: str) -> int:
@@ -22,7 +21,7 @@ def _number(text: str) -> int:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="CamaroDiagConnectors historical offline evidence",
-        epilog="Use camarodiag-native for backup, verify, verify-doip and plan.")
+        epilog="Use camarodiag-native for backup, verify, verify-doip, plan and CDJ/1 checkpoints.")
     commands = parser.add_subparsers(dest="action", required=True)
 
     recovery = commands.add_parser("verify-recovery",help="Verify local Android or Windows recovery evidence without ECU I/O")
@@ -60,23 +59,6 @@ def _parser() -> argparse.ArgumentParser:
     recovery_report.add_argument("--original-bin", type=Path)
     recovery_report.add_argument("--vin")
     recovery_report.add_argument("--output", type=Path, required=True)
-
-    checkpoint = commands.add_parser("inspect-checkpoint", help="Inspect one imported CDJ/1 record")
-    checkpoint.add_argument("--input", type=Path, required=True)
-    checkpoint.add_argument("--transaction")
-    checkpoint.add_argument("--manifest")
-    checkpoint.add_argument("--output", type=Path, required=True)
-    history = commands.add_parser("inspect-checkpoint-history", help="Inspect explicitly ordered CDJ/1 records")
-    history.add_argument("--input", type=Path, action="append", required=True)
-    history.add_argument("--transaction")
-    history.add_argument("--manifest")
-    history.add_argument("--output", type=Path, required=True)
-    verify_checkpoint = commands.add_parser("verify-checkpoint-report", help="Recheck exported checkpoint JSON against its binary")
-    verify_checkpoint.add_argument("--input", type=Path, required=True)
-    verify_checkpoint.add_argument("--report", type=Path, required=True)
-    verify_checkpoint.add_argument("--output", type=Path, required=True)
-
-
 
     return parser
 
@@ -137,11 +119,7 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
         return write_report(args.output, verify_recovery_report(
             args.report, args.journal, original_bin=args.original_bin, expected_vin=args.vin))
 
-    if args.action == "inspect-checkpoint":
-        return write_report(args.output, inspect_checkpoint(args.input,args.transaction,args.manifest))
-    if args.action == "inspect-checkpoint-history":
-        return write_report(args.output, inspect_history(args.input,args.transaction,args.manifest))
-    return write_report(args.output, verify_checkpoint_report(args.input,args.report))
+    raise AssertionError("Unknown recovery action")
 
 
 def main() -> None:
@@ -157,11 +135,6 @@ def main() -> None:
         "camaradiag-offline-recovery-history-report-verification-v1",
     ) and not result["verified"]:
         raise SystemExit(2)
-    if result.get("schema")=="camarodiag-offline-connector-checkpoint-v1" and result["inspection"]["status"]!="SAFE_BUT_BLOCKED":
-        raise SystemExit(8)
-    if result.get("schema")=="camarodiag-offline-connector-checkpoint-history-v1" and (
-            not result["consistent"] or result["disposition"]!="SAFE_BUT_BLOCKED"):
-        raise SystemExit(8)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Migration des checkpoints CDJ/1 — 03/12/2026
+
+- `inspect-checkpoint`, `inspect-checkpoint-history` et `verify-checkpoint-report` sont désormais servis uniquement par `camarodiag-native`. Le CLI Python transitoire conserve les quatre commandes Recovery, mais ne contient plus de route CDJ/1.
+- Cinq inspections comparées au CLI Python (état préparé, effacement en attente, corruption, abandon, intervention nécessaire) donnent les mêmes JSON. Le pont Linux rejoue un rapport historique Python et conserve la compatibilité des rapports Windows. Le code 8 signale une disposition non sûre, même si le rapport importé correspond aux octets originaux.
+- Validation groupée : suite CDJ/1, bloc CLI hors ligne et 17 tests Python Recovery Bundle. Deux fichiers Python retirés : **59 fichiers restent**, dont **29 J1979**. Aucun changement USB Live.
+
 ## Compatibilité des historiques Recovery — 03/12/2026
 
 - `camarodiag-native verify-recovery-history-report` accepte désormais l’identifiant mal orthographié réellement émis par l’ancien CLI Python. Le rejeu conserve le nom de schéma lu et l’empreinte du fichier original. Seul cet identifiant est normalisé avant comparaison ; les différences de résultats, d’empreintes ou d’autorisation entraînent toujours un refus.
