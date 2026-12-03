@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Portage des régressions CAN Mode 06 — 03/12/2026
+
+- Le décodeur natif applique la borne historique de 4095 octets. Les tests C++20 reprennent les 79 identifiants exacts, les échelles signées, les limites, les TID répétés et les valeurs brutes sans verdict. Le scénario de campagne multi-MID a été sorti de la lambda d’échange, où il empêchait le test de compiler.
+- Validation locale groupée : trois binaires ciblés, six scénarios hors ligne avec `--inspect-j1979-mode06-tests` et les quatre tests historiques Python de référence. Le module d’exécution reste en place, ainsi que les points d’entrée et l’USB Live.
+- Inventaire : **65 fichiers Python** (36 modules, 29 tests), dont **17 modules et 13 tests J1979**.
+
 ## Portage des régressions d’échelle J1979 — 03/12/2026
 
 - Les neuf scénarios de `test_j1979_scaling_context.py` passent sur la référence historique et sont couverts par le test C++20 `test-j1979-context` : plages ECU, courant signé, inventaire incomplet, configurations absentes ou invalides, doublons, corrélation Mode 02, séparation des sources et conservation des octets bruts. Le fichier de tests Python correspondant est retiré, pas le module Python ni ses appelants.
