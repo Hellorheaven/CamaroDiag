@@ -68,6 +68,12 @@ jobs:
           set -euo pipefail
           make -C connectors/host/linux-native -j2 test-j1979-legacy-scan-history CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-j1979-legacy-scan-history
+      - name: Validate historical CAN application evidence reconstruction and network replay
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-j1979-historical-can-plan test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-j1979-historical-can-plan
+          connectors/host/linux-native/test-j1979-historical-can-network
       - name: Validate complete native J1979 CAN Python parity, ISO-TP isolation and Mode06 scaling
         run: |
           set -euo pipefail
