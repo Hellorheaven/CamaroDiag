@@ -242,6 +242,109 @@ void codes_json(std::ostream& o,const std::optional<std::vector<std::string>>& c
     o<<'[';for(std::size_t i=0;i<codes->size();++i){if(i)o<<',';o<<json::quote(codes->at(i));}o<<']';
 }
 }
+std::string historical_application_json(const Step& s){
+    // This is the historical projection, not the live measurement API.
+    // Use the same helpers as the historical claim verifier.
+    if(s.request.empty()||!s.response||s.response->empty())return "null";
+    const auto& q=s.request;
+    const auto& r=*s.response;
+    const bool negative=s.status=="NEGATIVE"||(s.status=="NOT_TESTED"&&s.detail.starts_with("NRC_"));
+    if(negative){
+        if(r.size()!=3||r[0]!=0x7f||r[1]!=q[0]||!r[2]||r[2]==0x78)return "null";
+        return "{\"shape\":\"NEGATIVE\",\"negative_response_code\":"+std::to_string(r[2])+"}";
+    }
+    if(s.status!="PASSED"&&s.status!="RAW")return "null";
+    if(s.status=="RAW")return "{\"shape\":\"RAW\"}";
+    std::ostringstream o;
+    o.imbue(std::locale::classic());o<<std::setprecision(15);
+    o<<"{\"shape\":\"PASSED\",\"measurement\":";
+    const auto m=scalar(s);
+    if(m)scalar_json(o,*m);else o<<"null";
+    o<<",\"dtc_codes\":";codes_json(o,dtc(s));
+    o<<",\"negative_response_code\":null,\"monitor_records\":";
+    if(q.size()==2&&q[0]==6&&q[1]%32){
+        require(r.size()>=10&&(r.size()-1)%9==0,"Invalid historical monitor record");
+        const auto word=[&](std::size_t i){return unsigned(r[i])*256+r[i+1];};
+        o<<'[';
+        for(std::size_t i=1;i<r.size();i+=9){
+            if(i!=1)o<<',';
+            require(r[i]==q[1],"Historical monitor identifier differs");
+            o<<"{\"monitor_id\":"<<unsigned(r[i])<<",\"test_id\":"<<unsigned(r[i+1])
+             <<",\"unit_scaling_id\":"<<unsigned(r[i+2])<<",\"value_encoded\":"<<word(i+3)
+             <<",\"minimum_encoded\":"<<word(i+5)<<",\"maximum_encoded\":"<<word(i+7)<<'}';
+        }
+        o<<']';
+    }else o<<"null";
+    o<<",\"vehicle_info\":";
+    const auto id=identification(s);
+    if(id){
+        o<<"{\"info_type\":"<<unsigned(q[1])<<",\"values\":[";
+        for(std::size_t i=0;i<id->size();++i){if(i)o<<',';o<<json::quote(id->at(i));}
+        o<<"]}";
+    }else o<<"null";
+    o<<",\"readiness\":";
+    if(q==Bytes{1,1}){
+        require(r.size()==6,"Invalid historical readiness width");
+        // Historic Python accepted reserved monitor bits. Preserve their raw
+        // bytes for replay, but never interpret those bits as monitor claims.
+        const unsigned a=r[2],b=r[3],c=r[4],d=r[5];
+        const bool compression=(b&8)!=0;
+        constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
+        constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst","evaporative-system","secondary-air","",
+            "oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
+        constexpr std::array<std::string_view,8> diesel{"nmhc-catalyst","nox-aftertreatment","","boost-pressure","",
+            "exhaust-gas-sensor","particulate-filter","egr-vvt"};
+        o<<"{\"mil_on\":"<<((a&128)?"true":"false")<<",\"confirmed_dtc_count\":"<<(a&127)
+         <<",\"compression_ignition\":"<<(compression?"true":"false")
+         <<",\"byte_b\":"<<b<<",\"byte_c\":"<<c<<",\"byte_d\":"<<d<<",\"supported_monitors\":{";
+        bool first=true;
+        const auto add=[&](const auto& names,unsigned supported,unsigned incomplete){
+            for(std::size_t i=0;i<names.size();++i){
+                if(names[i].empty()||!(supported&(1u<<i)))continue;
+                if(!first)o<<',';
+                first=false;
+                o<<json::quote(names[i])<<':'<<((incomplete&(1u<<i))?"false":"true");
+            }
+        };
+        add(continuous,b,b>>4);add(compression?diesel:spark,c,d);
+        o<<"}}";
+    }else o<<"null";
+    o<<",\"supported_page\":";
+    if(q.size()>=2&&q[1]%32==0){
+        require(r.size()==q.size()+4,"Invalid historical support page width");
+        const auto offset=q.size();
+        o<<"{\"mode\":"<<unsigned(q[0])<<",\"base\":"<<unsigned(q[1])<<",\"supported_ids\":[";
+        bool first=true;
+        for(unsigned i=0;i<31;++i)if(r[offset+i/8]&(128u>>(i%8))){
+            if(!first)o<<',';
+            first=false;
+            o<<unsigned(q[1])+i+1;
+        }
+        o<<"],\"has_next_page\":"<<((r.back()&1)?"true":"false")<<'}';
+    }else o<<"null";
+    o<<",\"freeze_trigger\":";
+    if(q==Bytes{2,2,0}){
+        require(r.size()==5,"Invalid historical freeze trigger");
+        const bool present=r[3]||r[4];
+        o<<"{\"present\":"<<(present?"true":"false")<<",\"dtc\":";
+        if(present){
+            char code[6]{};
+            require(cd_j1979_native_dtc_code(r.data()+3,code),"Invalid historical freeze DTC");
+            o<<json::quote(code);
+        }else o<<"null";
+        o<<'}';
+    }else o<<"null";
+    o<<",\"observed_vin\":";
+    if(q==Bytes{9,2}){
+        require(r.size()==20,"Invalid historical VIN width");
+        o<<json::quote(std::string(r.begin()+3,r.end()));
+    }else o<<"null";
+    o<<'}';
+    // Check the emitted structure with the existing independent verifier.
+    auto projection=o.str();
+    compare_application(json::parse_report(projection),s,m,dtc(s));
+    return projection;
+}
 void verify_basic_summary(const Value& body,PlanInspection& plan){
     const auto& source=field(body,"steps").array();
     require(source.size()==plan.steps.size(),"Physical step count differs");
