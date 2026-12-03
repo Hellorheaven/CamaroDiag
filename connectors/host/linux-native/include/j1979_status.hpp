@@ -18,4 +18,8 @@ struct StatusRecord {
 std::optional<unsigned> status_width(unsigned pid);
 std::optional<StatusRecord> status_record(const Observation&);
 void write_status_json(std::ostream&,std::span<const Observation>);
+// Pure SAE J1979 Mode 01 PID 01 readiness projection shared by current
+// selected scans and historical native replay. Returns JSON null on invalid
+// or uncorrelated evidence; it never claims whole-vehicle readiness.
+std::string readiness_json(const Observation&);
 }
