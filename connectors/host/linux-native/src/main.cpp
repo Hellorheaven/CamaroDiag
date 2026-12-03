@@ -1717,8 +1717,11 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
             o.budget_set=true;
         }else return false;
     }
+    // Reject unsupported baud rates at argument admission, before reserving
+    // evidence or opening the serial adapter, as the Python reference did.
     return o.port&&o.output&&o.confirmed&&o.protocol_set&&cd::legacy::valid_protocol(o.protocol)
-        &&o.budget>0&&o.budget<=600000u&&(!scan||(o.source_set&&o.vin&&(!o.capture||strcmp(o.capture,o.output))));
+        &&cd::liveoptions::serial_baud(o.baud)&&o.budget>0&&o.budget<=600000u&&
+        (!scan||(o.source_set&&o.vin&&(!o.capture||strcmp(o.capture,o.output))));
 }
 static bool journal_matches(const std::string& path,cd::legacy::Protocol protocol,unsigned source,
     std::string_view vin,cd::legacy::Bytes raw){
