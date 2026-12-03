@@ -266,7 +266,7 @@ std::string scan_report(const Scan& s){
     if(anonymous){
         o<<"null,\"anonymous_vin_candidate\":";
         nullable(o,s.anonymous_vin_candidate);
-    }else quote(o,s.expected_vin);
+    }else nullable(o,s.expected_vin);
     // Project the historical Python scan's top-level identity/scope fields
     // without changing the existing native report schema or ELM engine.
     o<<",\"responder_attribution\":";
@@ -274,11 +274,11 @@ std::string scan_report(const Scan& s){
     o<<",\"scope\":";
     quote(o,anonymous?"FUNCTIONAL_ANONYMOUS":"FUNCTIONAL_SELECTED_RESPONSE");
     o<<",\"declared_vin\":";
-    if(anonymous)o<<"null";else quote(o,s.expected_vin);
+    if(anonymous)o<<"null";else nullable(o,s.expected_vin);
     o<<",\"observed_vin\":";
     if(anonymous)o<<"null";else nullable(o,s.initial_vin);
     o<<",\"vin_match\":";
-    if(anonymous)quote(o,"NOT_REQUESTED");
+    if(anonymous||s.expected_vin.empty())quote(o,"NOT_REQUESTED");
     else if(s.initial_vin.empty())quote(o,"UNVERIFIED");
     else if(s.initial_vin!=s.expected_vin||
             (!s.final_vin.empty()&&s.final_vin!=s.expected_vin))quote(o,"MISMATCH");
