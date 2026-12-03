@@ -78,6 +78,44 @@ void monitor(){
     assert(!decode_monitor(Data{5,1,3},Data{0x45,1,3,0}));
     assert(!decode_monitor(Data{6,0},Data{0x46,0,0,0,0,0,0}));
 }
+void monitor_batch(){
+    const Data q{5,5,1};
+    const Data first{0x45,5,1,20,10,30};
+    const Data second{0x45,5,1,40,10,30};
+    std::vector<Data> rows{first,second};
+    auto decoded=decode_monitor_batch(q,rows);
+    assert(decoded&&decoded->size()==2);
+    assert((*decoded)[0].value==20&&(*decoded)[1].value==40);
+    assert((*decoded)[0].scaled->relation=="WITHIN");
+    assert((*decoded)[1].scaled->relation=="ABOVE");
+    for(std::size_t i=0;i<rows.size();++i){
+        auto invalid=rows;
+        invalid[i][2]=2;
+        assert(!decode_monitor_batch(q,invalid));
+        invalid=rows;
+        invalid[i].pop_back();
+        assert(!decode_monitor_batch(q,invalid));
+        invalid=rows;
+        invalid[i].push_back(0);
+        assert(!decode_monitor_batch(q,invalid));
+    }
+    rows.assign(128,first);
+    assert(decode_monitor_batch(q,rows)->size()==128);
+    rows.push_back(first);
+    assert(!decode_monitor_batch(q,rows));
+    rows.clear();
+    assert(decode_monitor_batch(q,rows)->empty());
+    for(const Data& bad:std::vector<Data>{{},{5},{5,0,1},{5,5,3},{5,5},{6,0},{6,5,1},{1,5}})
+        assert(!decode_monitor_batch(bad,rows));
+    const Data mode6{6,3};
+    rows={{0x46,3,0x81,0,1,0,2},{0x46,3,1,0,2,0,1}};
+    decoded=decode_monitor_batch(mode6,rows);
+    assert(decoded&&decoded->size()==2);
+    assert((*decoded)[0].limit_type=="MINIMUM"&&(*decoded)[1].limit_type=="MAXIMUM");
+    assert(!(*decoded)[0].scaled&&!(*decoded)[1].scaled);
+    rows[1][1]=4;
+    assert(!decode_monitor_batch(mode6,rows));
+}
 void shape(){
     using S=ApplicationShape;
     assert(pid_shape(Data{1,12},Data{0x41,12,0x1f,0x40})==S::positive);
@@ -163,4 +201,4 @@ void identity(){
     assert(unknown&&!unknown->interpreted&&unknown->values.empty());
 }
 }
-int main(){monitor();identity();shape();}
+int main(){monitor();monitor_batch();identity();shape();}
