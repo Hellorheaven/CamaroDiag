@@ -65,3 +65,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — Validate complete 0x300000-byte E39 original BIN image fixture with 8-byte sector at 0x1000 and aligned SHA256 metadata. Group native recovery report and J1979 legacy regression suites, source 8cc2e247af18f844365f0dd38f03a57283978a1f.
 
 2026-12-03 — Re-run native recovery verifier following exclusive temporary metadata fixture regeneration, retaining production create-new semantics and original 0x300000 E39 BIN size. Source 6fc8394f9743cc9ec02c0537f6a4e0c57a969f9c.
+
+2026-12-03 — ciblage Debug natif après migration de trois blocs Python Release et conservation des contrats des scans J1979 legacy. Source 5b73a7e11c3235a62dc09db1390d97337cae8256. Exécuter le workflow Linux J1979 (tests de contexte, scan legacy et décodage), audit Node et contrôles Windows, sans fusion, Release, ni écriture ECU.
