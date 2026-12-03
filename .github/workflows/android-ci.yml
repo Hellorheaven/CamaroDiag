@@ -298,24 +298,7 @@ jobs:
       - name: Require complete French and English resource coverage
         shell: bash
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import xml.etree.ElementTree as ET
-          import sys
-
-          def keys(path):
-              return {entry.attrib["name"] for entry in ET.parse(path).getroot().findall("string")}
-
-          english = keys("app/src/main/res/values/strings.xml")
-          french = keys("app/src/main/res/values-fr/strings.xml")
-          missing = sorted(english - french)
-          extra = sorted(french - english)
-          if missing or extra:
-              print("Missing French strings:", ", ".join(missing), file=sys.stderr)
-              print("Orphan French strings:", ", ".join(extra), file=sys.stderr)
-              sys.exit(1)
-          print(f"FR/EN parity verified for {len(english)} strings.")
-          PY
+          ./gradlew verifyFrenchEnglishStrings --stacktrace --warning-mode=fail
 
       - name: Run Android lint across every Android module
         run: ./gradlew lintDebug --stacktrace --warning-mode=fail
