@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## SAE J1979 legacy Mode 05/06 — portage de la suite Python (03/12/2026)
+
+- Les assertions de l'ancien `test_j1979_legacy_monitor.py` sont reprises et étendues dans les tests C++20 existants `test_j1979_legacy_decoding.cpp` et `test_j1979_legacy_scan.cpp` : 10 TID Mode 05, seuils et unités, directions des limites Mode 06 sans UASID CAN, réponses malformées, plusieurs réponses sélectionnées, absence de résultat partiel sur lot corrompu, identité vérifiée et export JSON.
+- **Validation native avant retrait** : run ciblé `47051866666`, jobs Linux **et** Windows réussis à la révision `37d13832e27a423e0ed103106480af1b64e73351`. L'ancien fichier de test Python est retiré ; le module métier `j1979_legacy_monitor.py` et ses consommateurs historiques restent tant que le raccordement complet des CLI J1979 legacy n'est pas terminé.
+- Le rapport historique à nombres décimaux est lu par `cd::json::parse_report`, pas par le lecteur réservé aux entiers exacts. Aucun essai ECU ni acquisition live n'est revendiqué.
+
 ## Migration effective de la découverte USB — 03/12/2026 (PR #117)
 
 - Vérification renforcée après retrait : `node tools/admin/verify-python-migration.cjs --check-references` détecte les imports relatifs Python et points d'entrée CLI déclarés manquants, indépendamment du contrôle strict final de zéro fichier. Ce contrôle est désormais inclus dans les tests ciblés du pont Linux et couvre également les appels résiduels à un module supprimé.
@@ -7,7 +13,7 @@
 - Les quatre anciens modules Python de découverte (`__main__.py`, `protocol.py`, `binary_discovery.py`, `framing.py`) et leurs quatre suites Python ont été remplacés par les clients natifs existants sur Linux C++20 et Android Kotlin, et par l'extension du client Windows C# (`AsciiDiscovery` et `PrototypeDiscoveryCli`). Le point d'entrée `camarodiagconnectors` n'est plus publié dans `pyproject.toml`. Les quatre commandes Python restantes sont conservées pour les lots non terminés.
 - Le CLI Windows accepte désormais `--help`, `--list-ports`, `--port COM5 ping|caps|status|verify`, `--port COM5 verify --binary` et l'ancienne forme binaire `--port COM5`. L'énumération Windows n'attribue pas de VID/PID ou nom de périphérique non vérifiés. Le CLI Linux conserve `discover-connector`, la découverte ASCII et le binaire explicite.
 - **Validation sur le code avant retrait** : workflow Debug hôte `47050568519` réussi pour les deux jobs Linux et Windows. Compilation WindowsDiscovery et ses autotests de découverte ASCII/binaire, tests Linux `test-connector-discovery`, compilation et scénarios J1979/legacy. Les réponses USB sont simulées ; aucune recette ESP32-S3 ni physique n'est revendiquée.
-- Aucun module J1979, DoIP ou USB Live n'a été supprimé. Inventaire attendu : **51 fichiers Python** (30 modules et 21 tests), dont **29 J1979**, et **4 commandes console Python**. La clôture globale reste bloquée jusqu'à suppression et validation des autres composants.
+- Aucun module J1979, DoIP ou USB Live n'a été supprimé. **Après portage des tests legacy Mode 05/06** : **50 fichiers Python** (30 modules et 20 tests), dont **28 J1979**, et **4 commandes console Python**. La clôture globale reste bloquée jusqu'à suppression et validation des autres composants.
 
 
 ## Migration des checkpoints CDJ/1 — 03/12/2026
