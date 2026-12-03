@@ -34,6 +34,7 @@ void Session::check(Deadline end)const{
     if(Clock::now()>=end)throw DeadlineError("DoIP deadline expired");
 }
 void Session::close_failure()noexcept{
+    closed_.store(true,std::memory_order_release);
     if(!stream_)return;
     auto stream=std::move(stream_);
     try{stream->finish();}catch(...){}
@@ -41,6 +42,7 @@ void Session::close_failure()noexcept{
 Session::~Session(){close_failure();}
 void Session::finish(){
     const auto guard=claim(lock_);
+    closed_.store(true,std::memory_order_release);
     if(stream_){auto stream=std::move(stream_);stream->finish();}
 }
 void Session::send(unsigned kind,View body,Deadline end){
@@ -126,7 +128,7 @@ Bytes Session::exchange_owned(View request,std::optional<Deadline> overall,bool 
         }
         const auto reply=body.subspan(4);
         if(reply[0]==0x7f){
-            require(reply.size()==3&&reply[1]==request[0],"Uncorrelated UDS negative response");
+            require(reply.size()==3&&reply[1]==request[0]&&reply[2]!=0,"Uncorrelated UDS negative response");
             if(reply[2]==0x78){
                 response_end=std::min(end,Clock::now()+std::chrono::milliseconds(route_.p2_star_ms));continue;
             }
