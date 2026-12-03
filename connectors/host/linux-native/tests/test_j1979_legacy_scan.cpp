@@ -133,6 +133,33 @@ void selected_protocol_parity(){
         }
         assert(found_dtc&&found_rpm&&found_negative);
     }
+    // Python selected-source boundary: duplicates or a bad checksum in
+    // PID00 must stop before any protocol probe or measurement acquisition.
+    for(unsigned n=1;n<=5;++n){
+        const auto protocol=static_cast<Protocol>(n);
+        Fake ambiguous;ambiguous.config(true,protocol);
+        ambiguous.add("0100",wire(protocol,{0x41,0,0x80,0,0,0})+
+            wire(protocol,{0x41,0,0x40,0,0,0})+
+            wire(protocol,{0x41,0,0x80,0,0,0},0x11));
+        Elm elm(ambiguous,protocol,true,[]{return true;});elm.configure();
+        std::uint64_t tick=100;
+        const auto refused=scan_selected(elm,0x10,vin,180000,[&]{return tick++;},[]{return true;});
+        assert(!refused.completed&&refused.error=="NO_SELECTED_PID00"&&
+               refused.steps.front().status=="FAILED"&&ambiguous.script.empty());
+        assert(refused.trace.size()==1&&refused.trace.front().command=="0100");
+
+        Fake bad_crc;bad_crc.config(true,protocol);
+        auto corrupted=wire(protocol,{0x41,0,0x80,0,0,0});
+        auto& digit=corrupted.at(corrupted.size()-3);
+        digit=digit=='0'?'1':'0';
+        bad_crc.add("0100",corrupted);
+        Elm damaged(bad_crc,protocol,true,[]{return true;});damaged.configure();
+        std::uint64_t later=100;
+        const auto failed=scan_selected(damaged,0x10,vin,180000,[&]{return later++;},[]{return true;});
+        assert(!failed.completed&&failed.error=="NO_SELECTED_PID00"&&
+               failed.steps.front().status=="FAILED"&&bad_crc.script.empty());
+        assert(failed.trace.size()==1&&failed.trace.front().command=="0100");
+    }
     // Removing selected VIN fragments cannot be remedied with other ECUs'
     // responses, even if those responses carry a syntactically valid VIN.
     Fake missing;missing.config();
