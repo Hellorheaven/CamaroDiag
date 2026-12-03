@@ -124,6 +124,23 @@ void selected_protocol_parity(){
         const auto report=cd::json::parse_report(scan_report(got));
         assert(report.at("whole_vehicle_coverage_verified").boolean()==false);
         assert(report.at("selected_response_source").string()=="10");
+        assert(report.at("responder_attribution").string()=="SELECTED_RESPONSE_HEADER");
+        assert(report.at("scope").string()=="FUNCTIONAL_SELECTED_RESPONSE");
+        assert(report.at("declared_vin").string()==vin&&report.at("observed_vin").string()==vin);
+        assert(report.at("vin_match").string()=="MATCH");
+        assert(report.at("advertised_control_tests").array().size()==1&&
+               report.at("advertised_control_tests").array()[0].unsigned_integer()==1);
+        const auto& modes=report.at("dtc_modes").array();
+        assert(modes.size()==3);
+        assert(modes[0].at("mode").unsigned_integer()==3&&
+               modes[0].at("codes").array().size()==1&&
+               modes[0].at("codes").array().front().string()=="P0123");
+        assert(modes[0].at("anonymous_records").null()&&
+               modes[0].at("source").string()=="10");
+        assert(modes[1].at("mode").unsigned_integer()==7&&
+               modes[1].at("codes").array().empty());
+        assert(modes[2].at("mode").unsigned_integer()==10&&
+               modes[2].at("codes").null());
         bool found_dtc=false,found_rpm=false,found_negative=false;
         bool found_coolant=false,found_readiness=false,found_monitor=false;
         for(const auto& step:report.at("steps").array()){
@@ -320,6 +337,20 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     assert(scan_report(got).find("camarodiag-j1979-legacy-anonymous-linux-v1")!=std::string::npos);
     const auto json=cd::json::parse_report(scan_report(got));
     assert(json.at("selected_response_source").null()&&json.at("observed_initial_vin").null());
+    assert(json.at("scope").string()=="FUNCTIONAL_ANONYMOUS");
+    assert(json.at("responder_attribution").string()=="ANONYMOUS"&&
+           json.at("vin_match").string()=="NOT_REQUESTED"&&json.at("observed_vin").null());
+    assert(json.at("advertised_control_tests").array().empty());
+    const auto& dtc_modes=json.at("dtc_modes").array();
+    assert(dtc_modes.size()==3&&dtc_modes[0].at("codes").null());
+    assert(dtc_modes[0].at("anonymous_records").array().size()==2);
+    assert(dtc_modes[0].at("anonymous_records").array()[0].array().size()==1&&
+           dtc_modes[0].at("anonymous_records").array()[0].array()[0].string()=="P0133");
+    assert(dtc_modes[0].at("anonymous_records").array()[1].array().empty());
+    assert(dtc_modes[1].at("anonymous_records").array().size()==1&&
+           dtc_modes[1].at("anonymous_records").array()[0].array().empty());
+    assert(dtc_modes[2].at("anonymous_records").null());
+
     assert(json.at("observed_protocol").unsigned_integer()==static_cast<unsigned>(protocol)&&
            !json.at("physical_vehicle_verified").boolean());
     assert(std::find(f.sent.begin(),f.sent.end(),"04")==f.sent.end());
@@ -516,6 +547,10 @@ int main(int argc,char** argv){
     Fake changed;beginning(changed);end(changed,"1G1YY22G965109877");
     const auto invalid=run(changed);
     assert(!invalid.completed&&!invalid.identity_rechecked&&changed.script.empty());
+    const auto failed_identity=cd::json::parse_report(scan_report(invalid));
+    assert(failed_identity.at("vin_match").string()=="MISMATCH");
+    assert(failed_identity.at("dtc_modes").array()[0].at("codes").null());
+
     assert(scan_report(invalid).find("\"number\":2000")==std::string::npos);
     assert(scan_report(invalid).find("\"operating_context\":{\"identity_rechecked\":false")!=std::string::npos);
     Fake duplicate;duplicate.config();
