@@ -204,9 +204,12 @@ public:
             if(fixed_protocol(result_.initial_probe)!=result_.protocol)throw TransportError("PROTOCOL_MISMATCH");
             if(!anonymous()){
                 const auto info=inventory(9,0);
-                if(!info.advertised.contains(1)||!info.advertised.contains(2))throw TransportError("VIN_NOT_ADVERTISED");
-                result_.initial_vin=read_vin();
-                if(result_.initial_vin!=result_.expected_vin)throw TransportError("VIN_UNVERIFIED_OR_MISMATCH");
+                const bool has_vin=info.advertised.contains(1)&&info.advertised.contains(2);
+                if(!has_vin&&!result_.expected_vin.empty())
+                    throw TransportError("VIN_NOT_ADVERTISED");
+                if(has_vin)result_.initial_vin=read_vin();
+                if(!result_.expected_vin.empty()&&result_.initial_vin!=result_.expected_vin)
+                    throw TransportError("VIN_UNVERIFIED_OR_MISMATCH");
                 read_identification(info);
             }
             const auto mode1=inventory(1,0,&first);
@@ -243,9 +246,16 @@ public:
             }
             result_.final_probe=exchange("ATDPN").raw;
             if(fixed_protocol(result_.final_probe)!=result_.protocol)throw TransportError("FINAL_PROTOCOL_MISMATCH");
-            result_.final_vin=read_vin();
-            if(result_.final_vin!=result_.expected_vin)throw TransportError("FINAL_VIN_UNVERIFIED_OR_CHANGED");
-            result_.identity_rechecked=true;
+            // Historical selected-source Python supported no declared VIN:
+            // keep source-scoped read-only observation available while never
+            // inventing an ECU identity or an LSR/1 VIN-bound capture.
+            if(!result_.initial_vin.empty()||!result_.expected_vin.empty()){
+                result_.final_vin=read_vin();
+                if(result_.final_vin!=result_.initial_vin||
+                   (!result_.expected_vin.empty()&&result_.final_vin!=result_.expected_vin))
+                    throw TransportError("FINAL_VIN_UNVERIFIED_OR_CHANGED");
+                result_.identity_rechecked=true;
+            }
             result_.completed=mode1.complete&&std::none_of(result_.steps.begin(),result_.steps.end(),[](const ScanStep& step){return step.status=="FAILED";});
             if(!result_.completed)result_.error=mode1.complete?"OBSERVATION_FAILED":"MODE01_INVENTORY_PARTIAL";
         }catch(const Cancelled&){result_.error="CANCELLED";}
@@ -290,8 +300,8 @@ static Scan scan_live(Elm& elm,unsigned source,std::string_view vin,unsigned bud
     }).run();
 }
 Scan scan_selected(Elm& elm,unsigned source,std::string_view vin,unsigned budget,Clock clock,Current current,const std::function<void(const ScanExchange&)>& sink){
-    if(!elm.headered()||!valid_source(source)||!valid_vin(vin))
-        throw std::invalid_argument("Explicit selected source, documented VIN and headered legacy session required");
+    if(!elm.headered()||!valid_source(source)||(!vin.empty()&&!valid_vin(vin)))
+        throw std::invalid_argument("Explicit selected source, optional valid VIN and headered legacy session required");
     return scan_live(elm,source,vin,budget,std::move(clock),std::move(current),sink);
 }
 Scan scan_anonymous(Elm& elm,unsigned budget,Clock clock,Current current){
