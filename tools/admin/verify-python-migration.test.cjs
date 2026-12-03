@@ -203,7 +203,7 @@ test('workflow scanner blocks direct Python files and pytest, not only module an
     '      - run: python -m venv /tmp/platformio',
     '      # python3 scripts/comment.py',
     '      - name: python3 scripts/descriptive_text.py'
-  ].join('\\n');
+  ].join('\n');
   const audit=embeddedPythonAudit([file], ()=>body);
   assert.equal(audit.firstParty.length, 5);
   assert.equal(audit.externalToolchain.length, 3);
