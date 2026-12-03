@@ -150,6 +150,7 @@ jobs:
           binary="$(pwd)/connectors/host/linux-native/camarodiag-native"
           scratch=$(mktemp -d)
           trap 'rm -rf "$scratch"' EXIT
+          export binary scratch
           command -v script >/dev/null
           test ! -e /sys/class/net/cdnoif0000
           printf 'unchanged J1979 evidence\n' > "$scratch/existing.json"
