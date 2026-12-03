@@ -248,10 +248,17 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
     std::uint64_t summed_duration=0;
     for(const auto& row:steps){recorded.push_back(parse_step(row));summed_duration+=recorded.back().duration;}
     require(summed_duration<=duration,"Native exchange durations exceed campaign duration");
-    Replay replay(recorded,stop,std::string(expected_vin),root.at("cancelled").boolean());
-    const auto& result=replay.run(duration);
     j1979_can_plan plan{};const std::string vin(expected_vin);
     plan.tx=pair.tx;plan.rx=pair.rx;plan.expected_vin=discovery?nullptr:vin.c_str();
+    // A local startup failure has a scope but no recorded exchange. It is
+    // replayable only as an empty, unverified outcome, never as a completed
+    // campaign or as authenticated evidence of a host/transport failure.
+    j1979_can_result startup{};
+    const bool never_started=transport=="LINUX_SOCKETCAN_ISOTP"&&steps.empty()&&
+        (stop=="TRANSPORT_UNAVAILABLE"||stop=="CAMPAIGN_FAILED");
+    Replay replay(recorded,stop,vin,root.at("cancelled").boolean());
+    if(never_started)j1979_can_startup_failure(&startup,!discovery,stop=="TRANSPORT_UNAVAILABLE");
+    const auto& result=never_started?startup:replay.run(duration);
     auto canonical=serialize(plan,result,interface,transport);
     require(compare(root,json::parse_report(canonical,32u*1024u*1024u)),
         "Native report fields or derived projections differ from replay");
@@ -267,8 +274,10 @@ NativeInspection inspect_native_discovery(const Value& root,Pair pair){
 std::string native_plan_report(const NativeInspection& r){
     std::ostringstream out;
     out<<"{\"schema\":\"camarodiag-j1979-native-can-plan-inspection-v1\","
-        "\"consistent\":true,\"verification_scope\":\"NATIVE_SEQUENCE_AND_SERIALIZED_PROJECTIONS\","
-        "\"independent_plan_replay\":true,\"shared_application_decoder\":true,"
+        "\"consistent\":true,\"verification_scope\":"
+        <<json::quote(r.steps?"NATIVE_SEQUENCE_AND_SERIALIZED_PROJECTIONS":"UNVERIFIED_EMPTY_STARTUP_OUTCOME")
+        <<",\"independent_plan_replay\":"<<(r.steps?"true":"false")
+        <<",\"shared_application_decoder\":"<<(r.steps?"true":"false")<<","
         "\"physical_vehicle_verified\":false,\"authenticated\":false,"
         "\"transport_provenance_verified\":false,\"timing_provenance_verified\":false,"
         "\"permits_programming\":false,\"replayed_report\":"<<r.canonical<<"}";

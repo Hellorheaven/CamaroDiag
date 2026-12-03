@@ -75,6 +75,8 @@ bool j1979_can_valid_vin(const char *vin);
 bool j1979_can_classify_read(const uint8_t *request,size_t request_size,
     const uint8_t *response,size_t response_size,j1979_can_step *step);
 int j1979_can_scan(const j1979_can_plan *plan, j1979_can_result *result);
+// Initialises an empty outcome for a scan whose engine did not start.
+void j1979_can_startup_failure(j1979_can_result* result,bool declared_vin,bool unavailable);
 void j1979_can_result_free(j1979_can_result *result);
 /* Distinct schema: a raw observation is not a decoded/attested ECU value. */
 bool j1979_can_write_json(FILE *output, const j1979_can_plan *plan,

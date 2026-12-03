@@ -192,11 +192,16 @@ Paramètres fictifs / Illustrative parameters only.
 
 L'hôte Linux peut utiliser une interface SocketCAN ISO-TP **externe** déjà configurée pour le réseau ISO 15765-4 documenté. Aucun changement de bitrate, diffusion fonctionnelle, actionnement, effacement ou programmation ; le firmware USB de découverte ne reçoit aucune nouvelle capacité. Une paire d'adresses physiques vérifiée est indispensable. Exemple illustratif à adapter au véhicule et au calculateur :
 ```bash
-cd host/python
-python -m camarodiagconnectors.j1979_cli --interface can0 --tx 7E0 --rx 7E8 --confirm-physical-channel --output j1979-can.json
+camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 --confirm-physical-channel --output j1979-can.json
 ```
 
-Option `--vin VIN_ATTENDU` : remplacer par les 17 caractères du VIN documenté. Si le VIN initial ne peut pas être lu ou ne correspond pas, la recette s'arrête avant toute autre requête et conserve le rapport JSON (code de sortie non nul). Sans option, comparaison non demandée. / Optional `--vin`: use the documented 17-character VIN. An unavailable or mismatched initial VIN stops the recipe before further requests; the JSON report is retained with a nonzero exit status. A match does not establish physical provenance.
+Option `--vin VIN_ATTENDU` : utiliser le VIN documenté pour les mesures
+interprétées. Sans cette option, la commande conserve les échanges bruts et
+cherche le VIN du calculateur sans l'attribuer au véhicule. Elle demande
+une confirmation interactive et retourne 2 si le scan ne se termine pas.
+Les consommateurs qui dépendent exactement de l'ancien schéma JSON peuvent
+encore utiliser `python -m camarodiagconnectors.j1979_cli` ; le fichier de
+la commande native décrit sa propre séquence avec un contrôle du VIN final.
 
 Le rapport JSON privé est créé sans écrasement et contient le VIN observé, les requêtes/réponses et durées, les résultats individuels, les tests Mode 08 annoncés et les opérations non exécutées. Une réponse négative ou absente n'est pas une lecture réussie. Les données non décodées restent brutes ; aucun résultat matériel ne peut être déduit de la seule configuration de l'interface (y compris si elle est virtuelle). Aucun Mode 05 legacy ni opération mutatrice. La recette doit être qualifiée avec un véritable adaptateur et un véhicule compatible.
 

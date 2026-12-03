@@ -38,7 +38,7 @@ typedef struct {
     uint32_t tx, rx;
     unsigned budget_ms, cycles, interval_ms, pid_count;
     uint8_t pids[J1979_LIVE_MAX_PIDS];
-    bool live, compatibility, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin, selected_inventory;
+    bool live, compatibility, scan_command, confirmed, tx_set, rx_set, cycles_set, interval_set, quiet, raw_only, discover_vin, selected_inventory;
 } options;
 static bool parse_hex(const char *s, uint32_t *out) {
     if (!s || !*s || *s == '-' || *s == '+') return false;
@@ -63,6 +63,7 @@ static bool parse_milliseconds(const char *s, unsigned *out) {
 static bool parse(int argc, char **argv, options *o) {
     *o={};o->budget_ms=180000;
     o->compatibility=!strcmp(argv[1],"record-live");
+    o->scan_command=!strcmp(argv[1],"scan-can");
     o->live=o->compatibility||!strcmp(argv[1],"--j1979-live");
     o->selected_inventory=o->compatibility;
     bool selected_flag=false;
@@ -110,7 +111,7 @@ static bool parse(int argc, char **argv, options *o) {
             if (o->output) return false;
             o->output=value;
         } else if (!strcmp(flag,"--journal")) {
-            if (o->journal) return false;
+            if (o->journal||o->scan_command) return false;
             o->journal=value;
         } else if (!strcmp(flag,"--projection-output") && o->live) {
             if(o->projection)return false;
@@ -147,6 +148,9 @@ static bool parse(int argc, char **argv, options *o) {
             o->interval_set=true;
         } else return false;
     }
+    // The application scan command preserves the old optional reference VIN
+    // vocabulary while using native discovery and its raw-only projection.
+    if(o->scan_command&&!o->vin&&!o->journal)o->discover_vin=true;
     // Numeric exports require a durable independently replayed campaign.
     if((o->projection||o->csv||o->historical)&&!o->journal&&!o->compatibility)return false;
     if(o->compatibility&&!o->raw_only)for(unsigned i=0;i<o->pid_count;++i){
@@ -192,6 +196,13 @@ cd::socketcampaign::Plan journal_plan(const options& o){
 }
 }
 int j1979_can_cli(int argc, char **argv) {
+    if(argc==3&&!strcmp(argv[1],"scan-can")&&(!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
+        puts("scan-can --interface IFACE --tx HEX --rx HEX --output NEW.json --confirm-physical-channel\n"
+             "  [--vin VIN | --discover-vin] [--budget SECONDS | --budget-ms MS]\n"
+             "  Read-only SocketCAN; interactive consent required. Without VIN, output is raw discovery.\n"
+             "  Writes the native CAN report and prints a JSON summary. Exits 0 on completion, 2 otherwise.");
+        return 0;
+    }
     options o{};
     if (!parse(argc,argv,&o)) {
         fprintf(stderr,"Native J1979: --interface, --tx, --rx, --output "
@@ -431,16 +442,13 @@ int j1979_can_cli(int argc, char **argv) {
     bool saved=false;
     if (o.live && live_result.steps) {
         saved=j1979_live_write_json(stream,&live_plan,&live_result,o.interface_name);
-    } else if (!o.live && result.steps) {
+    } else if (!o.live) {
+        if(!result.steps)
+            j1979_can_startup_failure(&result,plan.expected_vin!=nullptr,!opened);
         saved=j1979_can_write_json(stream,&plan,&result,o.interface_name);
     } else {
-        saved=fputs(o.live ?
+        saved=fputs(
             "{\"schema\":\"camarodiag-j1979-live-linux-c-v1\","
-            "\"protocol\":\"SAE-J1979\",\"completed\":false,"
-            "\"physical_vehicle_verified\":false,"
-            "\"permits_programming\":false,"
-            "\"stop_reason\":\"TRANSPORT_UNAVAILABLE\",\"steps\":[]}\n":
-            "{\"schema\":\"camarodiag-functional-j1979-can-linux-c-v1\","
             "\"protocol\":\"SAE-J1979\",\"completed\":false,"
             "\"physical_vehicle_verified\":false,"
             "\"permits_programming\":false,"
@@ -451,6 +459,16 @@ int j1979_can_cli(int argc, char **argv) {
     int status=opened && scan_status==0 && saved &&
         (o.live ? live_result.completed : result.completed) ? 0:2;
     if (!saved) fprintf(stderr,"Native J1979: output was not persisted completely\n");
+    if(o.scan_command&&saved){
+        // Machine-readable status follows durable publication. The native
+        // report remains the authority for the observations and identities.
+        using V=cd::json::Value;
+        const auto summary=cd::json::serialize(V{V::Object{
+            {"completed",V{status==0}},
+            {"stop_reason",result.stop_reason[0]?V{std::string(result.stop_reason)}:V{}},
+            {"steps",V{cd::json::Integer{std::to_string(result.step_count)}}}}})+"\n";
+        if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)status=2;
+    }
     j1979_can_result_free(&result);
     j1979_live_free(&live_result);
     return status;

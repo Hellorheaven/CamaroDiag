@@ -511,3 +511,15 @@ consultable. Les tests natifs reprennent les cas du fichier Python retiré :
 contexte d'un seul calculateur, état des moniteurs, corrections par banc,
 acquisition live et export CSV avec ou sans disposition des sondes
 confirmée. Le module Python reste utilisé par les anciennes commandes.
+
+
+### Scan CAN physique : première commande de remplacement autonome
+
+`camarodiag-native scan-can` raccorde les options et le résumé usuels de
+`j1979_cli` au moteur physique C++20 partagé, sans nouveau moteur ni
+modification de l'USB. L'absence de VIN déclenche la découverte brute
+avec conservation du VIN observé. Une ouverture impossible laisse un
+rapport natif borné, sans observations, dont la cohérence peut être
+contrôlée hors ligne. Le fichier Python est conservé tant que les
+consommateurs de l'ancien schéma plat n'ont pas été rapprochés ; le
+nouveau rapport décrit la séquence native incluant le VIN final.

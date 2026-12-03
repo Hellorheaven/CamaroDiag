@@ -4712,6 +4712,7 @@ static void usage(FILE *stream) {
         "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
+        "  camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel [--vin VIN] [--budget 180]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
         "  camarodiag-native live-native inspect|inspect-prefix|verify|verify-prefix|export-csv|capture [options]\n"
@@ -6340,7 +6341,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"export-legacy-live-report"))return historical_socket_live_cli(argc,argv,false,true);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-live-report"))return historical_socket_live_cli(argc,argv,true,true);
     if(argc>=2&&!strcmp(argv[1],"export-live-csv"))return historical_live_csv_cli(argc,argv);
-    if(argc>=2&&!strcmp(argv[1],"record-live"))return j1979_can_cli(argc,argv);
+    if(argc>=2&&(!strcmp(argv[1],"record-live")||!strcmp(argv[1],"scan-can")))return j1979_can_cli(argc,argv);
     if (argc >= 3 && (!strcmp(argv[1], "--j1979-can") ||
                       !strcmp(argv[1], "--j1979-live")))
         return j1979_can_cli(argc, argv);

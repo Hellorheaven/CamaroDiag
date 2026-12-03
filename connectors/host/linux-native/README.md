@@ -125,8 +125,12 @@ l'interface graphique ni du paquet de livraison définitif.
 
 ## SAE J1979 SocketCAN / ISO-TP directement en C++20 (sans Python)
 
-La campagne native de lecture physique offre un premier remplacement de la
-commande Linux Python `j1979_cli`. L'interface CAN (`can0`, `can1`, ...), la
+La commande native `scan-can` reprend les options usuelles de la commande
+Python `j1979_cli` avec un résumé JSON `completed`, `stop_reason`, `steps`
+sur stdout. Elle écrit le rapport **natif** versionné, pas l'ancien schéma
+Python. Sans `--vin`, elle utilise la découverte du VIN et garde les valeurs
+en brut. Elle n'active ni journal SCJ ni accès USB. Pour le journal natif,
+utiliser `--j1979-can` avec un VIN documenté. L'interface CAN (`can0`, `can1`, ...), la
 paire physique de CAN IDs et le VIN attendu sont sélectionnés **avant** toute
 ouverture de canal. Aucun broadcast fonctionnel, aucun effacement de défauts,
 aucune fonction Mode 08 de commande ou de programmation n'est envoyé.
@@ -136,6 +140,18 @@ aucune fonction Mode 08 de commande ou de programmation n'est envoyé.
   --vin 2G1FA1E30D7654321 --budget-ms 180000 \
   --output evidence.json --confirm-physical-channel
 ```
+
+Exemple de remplacement, avec la même sélection explicite de l'interface
+et du calculateur, et une seconde confirmation interactive :
+
+```sh
+camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 \
+  --vin VIN_DOCUMENTE --budget 180 --output evidence.json --confirm-physical-channel
+```
+
+L'échec d'ouverture garde un rapport négatif avec la portée demandée et
+zéro échange. Le rejeu peut vérifier la cohérence de ce dossier vide mais
+n'atteste ni l'erreur système ni un accès à un calculateur.
 
 Si le VIN n'est pas encore connu, le scan CAN **en lecture seule**, sans
 journal SCJ ni surveillance live, dispose d'un mode de découverte explicite :

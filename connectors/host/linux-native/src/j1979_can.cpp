@@ -419,6 +419,15 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     r->completed = !r->stop_reason[0] && r->final_vin_valid;
     return 0;
 }
+void j1979_can_startup_failure(j1979_can_result* r,bool declared_vin,bool unavailable){
+    // No read was attempted. Initialise the same identity and scope fields
+    // as a real scan without manufacturing an observation or a terminal ACK.
+    if(!r||r->steps||r->step_count)return;
+    *r={};
+    snprintf(r->vin_match,sizeof(r->vin_match),"%s",declared_vin?"UNVERIFIED":"NOT_REQUESTED");
+    snprintf(r->final_vin_match,sizeof(r->final_vin_match),"NOT_TESTED");
+    snprintf(r->stop_reason,sizeof(r->stop_reason),"%s",unavailable?"TRANSPORT_UNAVAILABLE":"CAMPAIGN_FAILED");
+}
 void j1979_can_result_free(j1979_can_result *r) {
     if (!r) return;
     if (r->steps) {
@@ -450,7 +459,7 @@ static bool hex(FILE *f, const uint8_t *data, size_t n) {
 }
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     const j1979_can_result *r,const char *interface_name,const char *transport) {
-    if (!f || !p || !r || !interface_name || !transport || !r->steps ||
+    if (!f || !p || !r || !interface_name || !transport || (r->step_count&&!r->steps) ||
         r->step_count>J1979_CAN_MAX_STEPS ||
         (p->expected_vin && !j1979_can_valid_vin(p->expected_vin)) ||
         (r->vin_valid && !j1979_can_valid_vin(r->observed_vin)) ||

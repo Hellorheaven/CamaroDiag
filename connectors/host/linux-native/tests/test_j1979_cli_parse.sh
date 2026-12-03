@@ -65,6 +65,77 @@ rejected "$@" --discover-vin --tx 7DF              # duplicate TX identity
 # Mandatory physical channel confirmation stays required in discovery mode.
 rejected --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --discover-vin
 
+# Native desktop replacement for the Python single-target reader. Omission
+# of the VIN means raw discovery; it does not bypass interactive consent.
+"$binary" scan-can --help | grep -q 'Without VIN, output is raw discovery'
+set -- scan-can --interface can0 --tx 7E0 --rx 7E8 --output scan.json --confirm-physical-channel
+accepted "$@"
+accepted "$@" --vin 1G1FA1RXXR0123456 --budget 2.125
+accepted "$@" --discover-vin --budget-ms 1000
+rejected "$@" --vin 1G1FA1RXXR0123456 --discover-vin
+rejected "$@" --journal scan.scj --vin 1G1FA1RXXR0123456
+rejected "$@" --pid 0C
+rejected "$@" --tx 7DF
+rejected "$@" --budget 0
+rejected scan-can --interface can0 --tx 7E0 --rx 7E8 --output scan.json
+
+# A nonexistent local interface cannot reach a vehicle. This checks output
+# reservation, transport failure, summary and scope replay at the real CLI.
+if command -v script >/dev/null 2>&1; then
+    (
+        workspace=$(mktemp -d)
+        trap 'rm -rf "$workspace"' EXIT HUP INT TERM
+        case "$binary" in
+            /*) native="$binary" ;;
+            *) native="$(pwd)/$binary" ;;
+        esac
+        cd "$workspace"
+        iface=cdnoif0000
+        test ! -e "/sys/class/net/$iface"
+        export native iface
+        run_scan() {
+            status=0
+            printf 'yes\n' | script -q -e -c "$1" /dev/null > terminal.txt || status=$?
+            test "$status" -eq 2
+            tr -d '\r' < terminal.txt > terminal-unix.txt
+        }
+        printf 'KEEP\n' > existing.json
+        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --output existing.json --confirm-physical-channel'
+        grep -q 'output already exists or is not safe' terminal-unix.txt
+        grep -qx KEEP existing.json
+        ! grep -q 'ISO-TP unavailable' terminal-unix.txt
+        ln -s existing.json symlink.json
+        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --output symlink.json --confirm-physical-channel'
+        grep -q 'output already exists or is not safe' terminal-unix.txt
+        test -L symlink.json
+        grep -qx KEEP existing.json
+
+        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --output raw.json --confirm-physical-channel'
+        grep -q 'ISO-TP unavailable' terminal-unix.txt
+        grep -qx '{"completed":false,"steps":0,"stop_reason":"TRANSPORT_UNAVAILABLE"}' terminal-unix.txt
+        grep -q '"interface":"cdnoif0000"' raw.json
+        grep -q '"declared_vin":null' raw.json
+        grep -q '"vin_match":"NOT_REQUESTED"' raw.json
+        test "$(stat -c '%a' raw.json)" = 600
+        "$native" --inspect-j1979-native-can-discovery 7E0 7E8 raw.json raw-proof.json
+        grep -q '"verification_scope":"UNVERIFIED_EMPTY_STARTUP_OUTCOME"' raw-proof.json
+        grep -q '"independent_plan_replay":false' raw-proof.json
+
+        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --budget 3.5 --output pinned.json --confirm-physical-channel'
+        grep -qx '{"completed":false,"steps":0,"stop_reason":"TRANSPORT_UNAVAILABLE"}' terminal-unix.txt
+        grep -q '"declared_vin":"1G1FA1RXXR0123456"' pinned.json
+        grep -q '"vin_match":"UNVERIFIED"' pinned.json
+        "$native" --inspect-j1979-native-can-plan 7E0 7E8 1G1FA1RXXR0123456 pinned.json pinned-proof.json
+        grep -q '"verification_scope":"UNVERIFIED_EMPTY_STARTUP_OUTCOME"' pinned-proof.json
+        sed 's/"completed":false/"completed":true/' pinned.json > forged.json
+        if "$native" --inspect-j1979-native-can-plan 7E0 7E8 1G1FA1RXXR0123456 forged.json forged-proof.json; then exit 1; fi
+        test ! -e forged-proof.json
+    )
+else
+    echo "Single-target startup test skipped: script(1) unavailable" >&2
+fi
+echo "Native single-target CAN scan CLI checks passed"
+
 # No relaxation for live Mode 01, which still requires a VIN and PIDs.
 set -- --j1979-live --interface can0 --tx 7E0 --rx 7E8 --output live.json --confirm-physical-channel --pid 0C
 accepted "$@" --vin 1G1FA1RXXR0123456
