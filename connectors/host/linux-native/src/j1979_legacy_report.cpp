@@ -405,8 +405,11 @@ std::string scan_report(const Scan& s){
     });
     std::vector<cd::j1979::Observation> rows;
     if(s.identity_rechecked){
-        for(const auto& step:s.steps)if(step.selected.size()==1)
-            rows.push_back({step.request,step.selected.front(),step.status=="PASSED",true});
+        for(const auto& step:s.steps){
+            const bool unique=step.selected.size()==1;
+            const cd::j1979::Bytes response=unique?cd::j1979::Bytes(step.selected.front()):cd::j1979::Bytes{};
+            rows.push_back({step.request,response,unique&&step.status=="PASSED",true});
+        }
     }
     const auto context=cd::j1979::derive_context(rows);
     o<<",\"multi_signal_records\":";cd::j1979::write_multi_json(o,rows,&context.scaling);
@@ -415,14 +418,7 @@ std::string scan_report(const Scan& s){
     // ECU's PID 01. Never infer readiness from anonymous or identity-drifted
     // observations. Reuse the same decoder as historical native replay.
     o<<",\"readiness\":";
-    if(anonymous||!s.identity_rechecked)o<<"null";
-    else{
-        const auto it=std::find_if(s.steps.begin(),s.steps.end(),[](const ScanStep& step){
-            return step.request==Data{1,1}&&step.status=="PASSED"&&step.selected.size()==1;
-        });
-        if(it==s.steps.end())o<<"null";
-        else o<<cd::j1979::readiness_json({it->request,it->selected.front(),true,true});
-    }
+    o<<cd::j1979::selected_readiness_json(rows,!anonymous&&s.identity_rechecked);
     // Context derives only from current Mode 01 records. Frozen data must not
     // inherit range configuration or sensor layout observed at a different time.
     std::vector<cd::j1979::Observation> current_rows;
