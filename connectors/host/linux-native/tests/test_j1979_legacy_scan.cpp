@@ -17,6 +17,7 @@ struct Fake:Link{
         assert(!script.empty()&&script.front().first==q);
         auto r=std::move(script.front().second);script.pop_front();
         if(r=="THROW_CANCELLED")throw Cancelled();
+        if(r=="THROW_TRANSPORT")throw TransportError("ELM prompt timeout");
         return r;
     }
     void add(std::string q,std::string r){script.emplace_back(std::move(q),std::move(r));}
@@ -216,6 +217,17 @@ void legacy_boundary_parity(){
     assert(cancelled.steps.size()==2&&cancelled.steps[0].status=="PASSED"&&
            cancelled.steps[1].status=="NOT_TESTED"&&cancelled.steps[1].detail=="CANCELLED");
 
+    // Python legacy transport failure: archive the completed prefix,
+    // stop immediately at a dropped ELM prompt and never synthesize data.
+    Fake dropped;dropped.config(false);
+    dropped.add("0100","410000000000");
+    dropped.add("ATDPN","2");
+    dropped.add("03","THROW_TRANSPORT");
+    const auto interrupted_by_link=anonymous(dropped);
+    assert(!interrupted_by_link.completed&&interrupted_by_link.error=="TRANSPORT_ERROR");
+    assert(dropped.script.empty()&&dropped.sent.back()=="03");
+
+
     // Correlated but anonymous multiple coolant records must stay distinct.
     // Malformed RPM width must never be treated as an engineering value.
     Fake sensors;sensors.config(false);
@@ -246,6 +258,32 @@ void legacy_boundary_parity(){
         }
     }
     assert(found_coolant&&found_bad_rpm);
+
+    // Python anonymous VIN boundary: four fragments must never be mistaken
+    // for the five required fragments even when an unrelated ECU answers.
+    Fake incomplete;incomplete.config(false);
+    for(const auto& [cmd,raw]:std::vector<std::pair<std::string,std::string>>{
+        {"0100","410000000000"},{"ATDPN","2"},{"03","NO DATA"},
+        {"07","NO DATA"},{"0A","NO DATA"},{"020200","NO DATA"},
+        {"0600","NO DATA"},{"08000000000000","NO DATA"},
+        {"0900","490001C0000000"},{"0901","490105"}})
+        incomplete.add(cmd,raw);
+    Data vin_bytes(3,0);
+    vin_bytes.insert(vin_bytes.end(),vin.begin(),vin.end());
+    std::string partial;
+    for(unsigned index=0;index<4;++index){
+        Data frame{0x49,2,static_cast<std::uint8_t>(index+1)};
+        frame.insert(frame.end(),vin_bytes.begin()+4*index,vin_bytes.begin()+4*(index+1));
+        partial+=hex(frame)+"\r";
+    }
+    incomplete.add("0902",partial);
+    const auto identity=anonymous(incomplete);
+    assert(identity.completed&&identity.anonymous_vin_candidate.empty()&&
+           !identity.identity_rechecked&&incomplete.script.empty());
+    assert(identity.steps.back().request==Data({9,2})&&
+           identity.steps.back().status=="NOT_TESTED"&&
+           identity.steps.back().detail=="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE");
+    assert(cd::json::parse_report(scan_report(identity)).at("anonymous_vin_candidate").null());
 }
 void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw){
     Fake f;f.config(false,protocol);
