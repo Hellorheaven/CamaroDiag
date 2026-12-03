@@ -57,7 +57,7 @@ void context_json(std::ostream& o,std::span<const cd::j1979::Observation> rows,b
         throw std::runtime_error("Cannot serialize bounded legacy context JSON");
     o.write(owned.get(),static_cast<std::streamsize>(size));
 }
-void measurement_record(std::ostream& o,Bytes request,Bytes r){
+void measurement_record(std::ostream& o,Bytes request,Bytes r,std::optional<unsigned> index={},unsigned source=0){
     j1979_measurement m{};
     if(!j1979_measurement_decode(request.data(),request.size(),r.data(),r.size(),&m)){
         o<<"null";return;
@@ -66,7 +66,14 @@ void measurement_record(std::ostream& o,Bytes request,Bytes r){
     o<<",\"mode\":"<<unsigned(m.mode)<<",\"pid\":"<<unsigned(m.pid)<<",\"number\":";
     if(m.interpreted&&!m.context_required)o<<m.number;else o<<"null";
     o<<",\"context_required\":";truth(o,m.context_required);
-    o<<",\"upper_trim_unverified\":";truth(o,m.upper_trim_unverified);o<<'}';
+    o<<",\"upper_trim_unverified\":";truth(o,m.upper_trim_unverified);
+    if(index){
+        o<<",\"response_index\":"<<*index<<",\"responder_attribution\":";
+        quote(o,source?"SELECTED_RESPONSE_HEADER":"ANONYMOUS");
+        o<<",\"source\":";
+        if(source)quote(o,source_hex(source));else o<<"null";
+    }
+    o<<'}';
 }
 void measurement(std::ostream& o,const ScanStep& step,bool verified){
     if(step.selected.size()!=1||!verified||step.status!="PASSED"){o<<"null";return;}
@@ -196,6 +203,27 @@ void freeze_summary(std::ostream& o,const Scan& scan){
         o<<'}';
     });
 }
+void measurement_summary(std::ostream& o,const Scan& scan){
+    // Reuse the validated native measurement decoder for the historical
+    // top-level result array. Anonymous records remain independent vectors;
+    // failed final VIN rechecks cannot produce selected ECU measurements.
+    o<<",\"measurements\":[";
+    bool first=true;
+    if(scan.source==0||scan.identity_rechecked)for(const auto& step:scan.steps){
+        if((step.status!="PASSED"&&step.status!="RAW")||step.request.size()<2||
+            (step.request[0]!=1&&step.request[0]!=2))continue;
+        for(unsigned index=0;index<step.selected.size();++index){
+            const auto& response=step.selected[index];
+            j1979_measurement decoded{};
+            if(!j1979_measurement_decode(step.request.data(),step.request.size(),
+                response.data(),response.size(),&decoded))continue;
+            if(!first)o<<',';
+            first=false;
+            measurement_record(o,step.request,response,index,scan.source);
+        }
+    }
+    o<<']';
+}
 void monitor_summary(std::ostream& o,const Scan& scan){
     const bool anonymous=scan.source==0;
     o<<",\"monitor_records\":[";
@@ -291,6 +319,7 @@ std::string scan_report(const Scan& s){
     dtc_summary(o,s);
     freeze_summary(o,s);
     monitor_summary(o,s);
+    measurement_summary(o,s);
     o<<",\"exchange_trace\":";
     array(o,s.trace,[&](const ScanExchange& e){
         o<<"{\"command\":";quote(o,e.command);
