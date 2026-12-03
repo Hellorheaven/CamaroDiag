@@ -55,7 +55,7 @@ void framing(){
     // Python DoIP framing regression: a header NACK is an exact one-byte
     // code only. Empty, overlong or reserved-code PDUs are malformed, not
     // a correlated transport refusal with an invented failure code.
-    for(const Bytes body:{Bytes{},Bytes{5},Bytes{0,1}}){
+    for(const Bytes& body:{Bytes{},Bytes{5},Bytes{0,1}}){
         const auto raw=encode(2,0,body);
         bool invalid=false;
         try{require_no_header_nack(decode(raw));}catch(const Refusal&){assert(false);}
