@@ -35,6 +35,17 @@ test('non-python package scripts cannot masquerade as Python entrypoints', () =>
   assert.equal(audit.sourceRemovalComplete, false);
 });
 
+test('unknown Python console entrypoint declarations fail closed', () => {
+  assert.throws(
+    () => readProjectScripts('[project.scripts]\nlauncher = { ref = "camarodiagconnectors.j1979_cli:main" }\n'),
+    /Unsupported \[project.scripts\] declaration/
+  );
+  assert.throws(
+    () => classify([], '[project.scripts]\nlauncher = ["camarodiagconnectors.j1979_cli:main"]\n'),
+    /Unsupported \[project.scripts\] declaration/
+  );
+});
+
 test('zero first-party Python sources and entrypoints satisfies only source removal', () => {
   const audit = classify(['main.cpp', 'app/src/main/java/Feature.kt'], '');
   assert.equal(audit.sourceRemovalComplete, true);

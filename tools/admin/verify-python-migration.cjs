@@ -19,7 +19,12 @@ function readProjectScripts(toml = '') {
     }
     if (!inScripts || line.startsWith('#') || line.length === 0) continue;
     const entry = line.match(/^([A-Za-z_][\w.-]*)\s*=\s*["']([\w.]+:[\w.]+)["'](?:\s*#.*)?$/);
-    if (entry) scripts.push({name: entry[1], target: entry[2]});
+    if (!entry) {
+      // Do not report zero Python entry points when a new TOML declaration
+      // uses a shape the migration auditor cannot yet interpret.
+      throw new Error('Unsupported [project.scripts] declaration: ' + line);
+    }
+    scripts.push({name: entry[1], target: entry[2]});
   }
   return scripts.sort((a, b) => a.name.localeCompare(b.name));
 }
