@@ -1371,8 +1371,8 @@ static int capture_cu1(int argc,char** argv) {
     if(options.historical){
         try{
             namespace fs=std::filesystem;
-            const auto key=fs::weakly_canonical(options.credential),capture=fs::weakly_canonical(options.capture),
-                report=fs::weakly_canonical(options.output);
+            const auto key=fs::weakly_canonical(fs::absolute(options.credential)),capture=fs::weakly_canonical(fs::absolute(options.capture)),
+                report=fs::weakly_canonical(fs::absolute(options.output));
             if(key==capture||key==report||capture==report)
                 return error("Key, capture and report paths must differ");
             if(fs::symlink_status(options.capture).type()!=fs::file_type::not_found||
