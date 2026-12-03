@@ -26,8 +26,8 @@ ApplicationShape pid_shape(Bytes q,Bytes r){
     if(pid==0x13||pid==0x1d)return count==1?S::positive:S::invalid;
     if(pid==0x01)return count==4?S::positive:S::invalid;
     if(pid==0x41)return count==4&&cd::j1979::drive_cycle(r.subspan(off),{}).has_value()?S::positive:S::invalid;
-    if(pid==0x4f||pid==0x50)return count==4?S::positive:S::invalid;
     const cd::j1979::Observation row{q,r,true,true};
+    if(pid==0x4f||pid==0x50)return count==4&&cd::j1979::known_shape(row)?S::positive:S::invalid;
     if(!cd::j1979::known_shape(row))return S::invalid;
     return width||cd::j1979::multi_width(pid)||cd::j1979::status_width(pid)?S::positive:S::raw;
 }
