@@ -234,7 +234,7 @@ void codes_json(std::ostream& o,const std::optional<std::vector<std::string>>& c
 std::string historical_application_json(const Step& s){
     // This is the historical projection, not the live measurement API.
     // Use the same helpers as the historical claim verifier.
-    if(s.request.empty()||!s.response||s.response->empty())return "null";
+    if(!historical_application_admitted(s))return "null";
     const auto& q=s.request;
     const auto& r=*s.response;
     const bool negative=s.status=="NEGATIVE"||(s.status=="NOT_TESTED"&&s.detail.starts_with("NRC_"));
