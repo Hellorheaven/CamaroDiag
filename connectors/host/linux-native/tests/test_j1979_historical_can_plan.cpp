@@ -143,6 +143,32 @@ int main(){
     assert(ctx.derived_groups_checked==2);
     const auto scale_pos=context_body.find("\"number\":100");assert(scale_pos!=std::string::npos);
     context_body.replace(scale_pos,12,"\"number\":101");rejects(context_body);
+    // Historic scans retain RAW for usable Mode 01 context records, but a
+    // malformed current-cycle or scaling reply was not a positive read.
+    auto drive_context=steps;
+    drive_context[4]=row("0100","410080000001");
+    drive_context[5]=row("0120","412000000001");
+    drive_context.insert(drive_context.begin()+6,{row("0140","414080030000"),
+        row("0101","410180070100"),row("0141","414100110101","RAW"),
+        row("014F","414F00000064","RAW"),row("0150","415020000000","RAW")});
+    const auto drive=inspect_plan(cd::json::parse_report(wrap(drive_context)),PlanOrder::historical,std::string(vin));
+    const auto operating=cd::json::parse_report(drive.derived_summary).at("operating_context");
+    assert(operating.at("drive_cycle").at("support_verified").boolean());
+    assert(operating.at("drive_cycle").at("baseline_raw_hex").string()=="80070100");
+    assert(operating.at("drive_cycle").at("monitors").array().front().at("enabled").boolean());
+    for(const auto bad:{"4141001101","414101110101","414100800000","414100001000","414100080400"}){
+        auto corrupt=drive_context;
+        corrupt[8]=row("0141",bad,"RAW");rejects(wrap(corrupt));
+    }
+    for(const auto bad:{"415020","415020000001","41502000000000"}){
+        auto corrupt=drive_context;
+        corrupt[10]=row("0150",bad,"RAW");rejects(wrap(corrupt));
+    }
+    auto corrupt=drive_context;
+    corrupt[9]=row("014F","414F000000","RAW");rejects(wrap(corrupt));
+    drive_context[8]=row("0141","4141001101","FAILED");
+    const auto failed=inspect_plan(cd::json::parse_report(wrap(drive_context)),PlanOrder::historical,std::string(vin));
+    assert(cd::json::parse_report(failed.derived_summary).at("operating_context").at("drive_cycle").null());
     auto changed=steps;changed[5]=row("0106","410680");rejects(wrap(changed));
     changed=steps;changed[5]=row("0105","4105");rejects(wrap(changed));
     changed=steps;changed[5]=row("04","44");rejects(wrap(changed));

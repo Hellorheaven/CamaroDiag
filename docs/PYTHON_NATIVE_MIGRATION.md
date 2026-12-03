@@ -500,3 +500,14 @@ vérifiables, y compris l'ancien identifiant de schéma mal orthographié.
 Après migration, un historique négatif renvoie 2, sans écraser un rapport
 existant ni modifier les dossiers sources. Les bibliothèques et tests
 Python de référence restent en place pour la parité restante.
+
+### Contexte du cycle J1979 et corrections carburant
+
+Le rejeu CAN historique réutilise le décodeur natif du PID 41 et rejette
+les réponses affirmées positives qui ne respectent pas la structure du
+cycle courant. Les PID 4F/50 mal formés ne sont plus acceptés comme
+lectures brutes valides ; une réponse enregistrée en échec demeure
+consultable. Les tests natifs reprennent les cas du fichier Python retiré :
+contexte d'un seul calculateur, état des moniteurs, corrections par banc,
+acquisition live et export CSV avec ou sans disposition des sondes
+confirmée. Le module Python reste utilisé par les anciennes commandes.

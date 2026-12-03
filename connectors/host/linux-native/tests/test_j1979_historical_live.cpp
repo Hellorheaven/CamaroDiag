@@ -446,6 +446,15 @@ int main(int argc,char** argv){
     assert(raw_csv.find("degC")==std::string::npos);
     const auto legacy_csv=historical_live_csv(cd::json::parse_report(legacy_report(false)));
     assert(legacy_csv==numeric_csv);
+    const auto trim_csv=historical_live_csv(cd::json::parse_report(trim));
+    const auto trim_missing_csv=historical_live_csv(cd::json::parse_report(trim_missing));
+    assert(std::count(trim_csv.begin(),trim_csv.end(),'\n')==4);
+    assert(trim_csv.find("12.5,%,0106,41068090,,short-term-fuel-trim-bank-3,144\r\n")!=std::string::npos);
+    assert(trim_missing_csv.find("41068090,UPPER_BANK_UNVERIFIED,short-term-fuel-trim-bank-1,128\r\n")!=std::string::npos);
+    assert(trim_missing_csv.find("short-term-fuel-trim-bank-3")==std::string::npos);
+    const auto& trim_values=checked_trim.proof.at("multi_signal_summary").array();
+    assert(trim_values.size()==2&&trim_values[0].at("mean").finite_number()==6.25);
+    assert(trim_values[1].at("mean").finite_number()==12.5&&trim_values[1].at("missing").unsigned_integer()==1);
     const auto multi_csv=historical_live_csv(cd::json::parse_report(coolant));
     assert(multi_csv.starts_with(std::string(header)+",signal_name,raw_encoded\r\n"));
     assert(multi_csv.find("50.0,degC,0167,4167035A28,,coolant-1,90\r\n")!=std::string::npos);

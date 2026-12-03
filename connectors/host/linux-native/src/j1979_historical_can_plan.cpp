@@ -1,5 +1,6 @@
 #include "j1979_historical_can_plan.hpp"
 #include "j1979_policy.h"
+#include "j1979_context.hpp"
 #include "j1979_status.hpp"
 #include <algorithm>
 #include <charconv>
@@ -56,9 +57,6 @@ std::string hex(std::span<const std::uint8_t> bytes){
     return out;
 }
 enum class Shape {invalid,passed,raw,negative};
-bool trim(unsigned p){
-    return (p>=6&&p<=9)||(p>=0x55&&p<=0x58);
-}
 unsigned width(unsigned mode,unsigned p){
     if(mode==2&&p==2)return 2;
     if(p==1||p==0xa6)return 4;
@@ -89,11 +87,15 @@ Shape shape(const Bytes& q,const Bytes& r){
     const auto pid=q[1];const auto n=r.size()-q.size();
     if(pid%32==0)return n==4&&!(pid==0xe0&&(r.back()&1))?Shape::passed:Shape::invalid;
     if(mode==1||mode==2){
-        if(trim(pid))return n==1&&pid<0x55?Shape::passed:n==1||n==2?Shape::raw:Shape::invalid;
+        if(cd::j1979::trim_pid(pid))return n==1&&pid<0x55?Shape::passed:n==1||n==2?Shape::raw:Shape::invalid;
         // Preserve the historical PASSED/RAW classification of valid
         // replies, but reject malformed known categorical data.
         if(mode==1&&cd::j1979::status_width(pid)&&!cd::j1979::status_record({q,r,true,true}))
             return Shape::invalid;
+        if(mode==1&&pid==0x41&&!cd::j1979::drive_cycle(cd::j1979::Bytes(r).subspan(q.size()),{}))
+            return Shape::invalid;
+        if(mode==1&&pid==0x4f&&n!=4)return Shape::invalid;
+        if(mode==1&&pid==0x50&&(n!=4||r[3]||r[4]||r[5]))return Shape::invalid;
         const auto w=width(mode,pid);
         return w?(w==n?Shape::passed:Shape::invalid):Shape::raw;
     }

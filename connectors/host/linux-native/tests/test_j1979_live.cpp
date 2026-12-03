@@ -18,6 +18,8 @@ typedef struct {
     unsigned clock_reads{}, stall_at_read{}, stall_ms{};
     uint8_t pressure_range{};
     bool scaling_fixture{};
+    bool trim_fixture{},trim_layout_advertised{};
+    unsigned trim_reads{};
     bool boundary_sample{},stalled_wait{},continuation{},higher_page_timeout{};
     bool raw_high_pid{};unsigned raw_variant{};
     uint8_t emitted[64][2];
@@ -68,6 +70,16 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
         assert(f->raw_variant<response.size());
         const auto& data=response[f->raw_variant];
         memcpy(reply,data.data(),data.size());*length=f->raw_variant==2?2:data.size();return 0;
+    }
+    if(f->trim_fixture&&request[0]==1){
+        const auto pid=request[1];
+        if(pid==0){const uint8_t page[]{0x41,0,4,0,0,static_cast<uint8_t>(f->trim_layout_advertised?8:0)};
+            memcpy(reply,page,sizeof(page));*length=sizeof(page);return 0;}
+        if(pid==0x1d){assert(f->trim_layout_advertised);
+            const uint8_t layout[]{0x41,0x1d,0x30};memcpy(reply,layout,sizeof(layout));*length=sizeof(layout);return 0;}
+        assert(pid==6);
+        const uint8_t sample[]{0x41,6,static_cast<uint8_t>(f->trim_reads==0?128:144),144};
+        *length=f->trim_reads++==0?4:3;memcpy(reply,sample,*length);return 0;
     }
     if(f->scaling_fixture&&request[0]==1){
         const auto pid=request[1];
@@ -181,6 +193,22 @@ int main(void) {
             rejects(change(report,",\"selected_inventory_only\":true",""));
             rejects(change(report,"\"inventory_complete\":false","\"inventory_complete\":true"));
         }
+        j1979_live_free(&result);
+    }
+    for(const bool advertised:{false,true}){
+        fake fixture{};fixture.clock=1000;fixture.trim_fixture=true;fixture.trim_layout_advertised=advertised;
+        auto scope=plan(&fixture);scope.pid_count=1;scope.pids[0]=6;
+        j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0&&result.completed);
+        const std::array<uint8_t,6> expected{2,0,0x1d,6,6,2};
+        assert(fixture.requests==(advertised?6u:5u));
+        for(unsigned i=0;i<fixture.requests;++i)
+            assert(fixture.emitted[i][1]==expected[i+(!advertised&&i>=2?1:0)]);
+        check_replay(scope,result);
+        const auto projected=project(scope,result);
+        const auto& channels=projected.report.at("channel_summary").array();
+        assert(channels.size()==2&&channels[0].at("mean").finite_number()==6.25);
+        assert(channels[1].at("missing").unsigned_integer()==(advertised?1u:2u));
+        assert(advertised?channels[1].at("mean").finite_number()==12.5:channels[1].at("mean").null());
         j1979_live_free(&result);
     }
     // A scaling dependency on page 40 must still be examined even
