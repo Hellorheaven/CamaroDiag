@@ -1,5 +1,11 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Compatibilité des historiques Recovery — 03/12/2026
+
+- `camarodiag-native verify-recovery-history-report` accepte désormais l’identifiant mal orthographié réellement émis par l’ancien CLI Python. Le rejeu conserve le nom de schéma lu et l’empreinte du fichier original. Seul cet identifiant est normalisé avant comparaison ; les différences de résultats, d’empreintes ou d’autorisation entraînent toujours un refus.
+- La suite Recovery C++20 passe. Deux historiques synthétiques générés par le CLI Python (Android et Windows) ont été relus par le binaire Linux : résultats identiques hors identifiant de schéma ; les mêmes historiques falsifiés sont rejetés. Le CLI Linux écrit toujours l’identifiant canonique. Aucune interaction avec un calculateur.
+- Aucun retrait Python dans ce lot : **61 fichiers**, dont **29 J1979**. Le portage complet du CLI Recovery et CDJ/1 reste à valider avant retrait.
+
 ## Migration des commandes hors ligne — 03/12/2026
 
 - `backup`, `verify`, `verify-doip` et `plan` sont servis uniquement par `camarodiag-native`. Les quatre allers-retours de parité comparés au CLI Python correspondent en JSON, ainsi que les octets des sauvegardes et simulations. Les formats restent lisibles entre les deux versions.

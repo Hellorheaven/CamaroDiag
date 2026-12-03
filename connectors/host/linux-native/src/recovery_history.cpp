@@ -12,6 +12,10 @@ using V=json::Value;
 using Object=V::Object;
 using Array=V::Array;
 using Snapshot=evidenceio::Snapshot;
+constexpr std::string_view offline_history_schema="camarodiag-offline-recovery-history-v1";
+// The historical Python writer emitted this spelling; reports on disk may
+// still use it even though the historical verifier expected the canonical ID.
+constexpr std::string_view python_history_schema="camaradiag-offline-recovery-history-v1";
 void require(bool ok,const char* why){if(!ok)throw std::invalid_argument(why);}
 V str(std::string_view s){return V{std::string(s)};}
 V num(std::uint64_t n){return V{json::Integer{std::to_string(n)}};}
@@ -153,6 +157,9 @@ void portable_identity(V& value){
 }
 V portable_history(V v){
     auto& o=std::get<Object>(v.data);portable_identity(o.at("identity"));
+    // The caller already validated the exact supported schema identifier. No
+    // other report field is normalized to a newly computed value.
+    o.at("schema")=str(offline_history_schema);
     auto& rows=std::get<Array>(o.at("snapshots").data);
     for(auto& row:rows){
         auto& r=std::get<Object>(row.data);
@@ -175,7 +182,7 @@ json::Value inspect_history(std::span<const fs::path> paths,Options options,std:
     std::set<fs::path> names;
     for(const auto& p:paths)require(names.insert(fs::weakly_canonical(fs::absolute(p))).second,
         "Recovery snapshots must use distinct paths");
-    Object result{{"schema",str("camarodiag-offline-recovery-history-v1")},{"platform",str(android?"ANDROID":"WINDOWS")},
+    Object result{{"schema",str(offline_history_schema)},{"platform",str(android?"ANDROID":"WINDOWS")},
         {"verified",flag(false)},{"ordered_prefix_verified",flag(false)},{"identity",V{}},{"snapshots",V{Array{}}},
         {"transitions",V{Array{}}},{"latest_recorded_disposition",V{}},{"latest_recorded_uncertain_address",V{}},
         {"latest_recorded_uncertain_region",V{}},{"problem",V{}},{"authenticated",flag(false)},
@@ -249,7 +256,8 @@ json::Value verify_history_report(const fs::path& path,std::span<const fs::path>
     const auto declared=json::parse(text(raw),16u*1024u*1024u);
     const auto& schema=declared.at("schema").string();
     const bool native=schema=="camarodiag-windows-recovery-history-v1";
-    require(native||schema=="camarodiag-offline-recovery-history-v1","Unsupported recovery history report schema");
+    require(native||schema==offline_history_schema||schema==python_history_schema,
+        "Unsupported recovery history report schema");
     require(declared.at("verified").boolean(),"Only positive history reports can be reproduced");
     if(native)require(options.platform=="windows"&&declared.at("orderedPrefixVerified").boolean(),"Windows history requires Windows originals");
     else require(declared.at("ordered_prefix_verified").boolean()&&
