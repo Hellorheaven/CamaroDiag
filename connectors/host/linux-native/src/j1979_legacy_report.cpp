@@ -72,17 +72,22 @@ void measurement(std::ostream& o,const ScanStep& step,bool verified){
     if(step.selected.size()!=1||!verified||step.status!="PASSED"){o<<"null";return;}
     measurement_record(o,step.request,step.selected.front());
 }
+std::vector<std::string> record_dtc_codes(Bytes row){
+    std::vector<std::string> codes;
+    if(row.size()!=7)return codes;
+    for(unsigned pos=1;pos<7;pos+=2){
+        char code[6]{};
+        if((row[pos]||row[pos+1])&&cd_j1979_native_dtc_code(row.data()+pos,code))
+            codes.emplace_back(code);
+    }
+    return codes;
+}
 void dtcs(std::ostream& o,const ScanStep& step,bool identity_verified){
     const auto mode=step.request[0];
     if((mode!=3&&mode!=7&&mode!=10)||!identity_verified||step.status!="PASSED"||step.selected.empty()){o<<"null";return;}
     std::set<std::string> codes;
-    for(const auto& row:step.selected){
-        if(row.size()!=7)continue;
-        for(unsigned pos=1;pos<7;pos+=2){
-            char code[6]{};
-            if((row[pos]||row[pos+1])&&cd_j1979_native_dtc_code(row.data()+pos,code))codes.insert(code);
-        }
-    }
+    for(const auto& row:step.selected)
+        for(const auto& code:record_dtc_codes(row))codes.insert(code);
     array(o,codes,[&](const auto& code){quote(o,code);});
 }
 void monitors(std::ostream& o,const ScanStep& step,bool identity_verified){
@@ -110,11 +115,7 @@ void anonymous_rows(std::ostream& o,const ScanStep& step){
         else o<<"null";
         o<<",\"dtc_codes\":";
         if(step.status=="PASSED"&&(mode==3||mode==7||mode==10)&&row.size()==7){
-            std::vector<std::string> codes;
-            for(unsigned pos=1;pos<7;pos+=2){
-                char code[6]{};
-                if((row[pos]||row[pos+1])&&cd_j1979_native_dtc_code(row.data()+pos,code))codes.emplace_back(code);
-            }
+            const auto codes=record_dtc_codes(row);
             array(o,codes,[&](const auto& code){quote(o,code);});
         }else o<<"null";
         o<<",\"freeze_trigger\":";
@@ -144,6 +145,33 @@ void anonymous_rows(std::ostream& o,const ScanStep& step){
         }
         o<<'}';
     });
+}
+void dtc_summary(std::ostream& o,const Scan& scan){
+    const bool anonymous=scan.source==0;
+    o<<",\"dtc_modes\":[";
+    bool first=true;
+    for(const unsigned mode:{3u,7u,10u}){
+        if(!first)o<<',';
+        first=false;
+        const auto it=std::find_if(scan.steps.begin(),scan.steps.end(),[=](const ScanStep& step){
+            return step.request==Data{static_cast<std::uint8_t>(mode)};
+        });
+        o<<"{\"mode\":"<<mode<<",\"codes\":";
+        if(anonymous||it==scan.steps.end())o<<"null";
+        else dtcs(o,*it,scan.identity_rechecked);
+        o<<",\"anonymous_records\":";
+        if(!anonymous||it==scan.steps.end()||it->status!="PASSED"||it->selected.empty())o<<"null";
+        else array(o,it->selected,[&](const Data& row){
+            const auto codes=record_dtc_codes(row);
+            array(o,codes,[&](const std::string& code){quote(o,code);});
+        });
+        o<<",\"responder_attribution\":";
+        quote(o,anonymous?"ANONYMOUS":"SELECTED_RESPONSE_HEADER");
+        o<<",\"source\":";
+        if(anonymous)o<<"null";else quote(o,source_hex(scan.source));
+        o<<'}';
+    }
+    o<<']';
 }
 }
 std::string scan_report(const Scan& s){
@@ -205,6 +233,9 @@ std::string scan_report(const Scan& s){
         }
     }
     o<<']';
+    // Read-only Modes 03/07/0A remain distinct; anonymous records cannot be
+    // merged into a selected ECU's DTC list.
+    dtc_summary(o,s);
     o<<",\"exchange_trace\":";
     array(o,s.trace,[&](const ScanExchange& e){
         o<<"{\"command\":";quote(o,e.command);
