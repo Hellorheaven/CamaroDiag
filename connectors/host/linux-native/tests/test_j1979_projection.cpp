@@ -137,6 +137,8 @@ void multi_catalogue(){
 }
 void measurements(){
     numbers(0x66,"010400FFFF",{32});
+    const auto maf=multi_signal(sample(0x66,"010400FFFF").view());
+    assert(maf&&maf->signals.size()==1&&maf->signals[0].name=="maf-a"&&maf->signals[0].unit=="g/s");
     numbers(0x67,"035A28",{50,0});
     numbers(0x67,"00FFFF",{});
     assert(!multi_signal(sample(0x67,"045A28").view()));
@@ -149,25 +151,40 @@ void measurements(){
     const auto verified=multi_signal(wb.view(),&defaults);
     assert(verified&&verified->signals.size()==2);
     near(verified->signals[0].number,1);near(verified->signals[1].number,-1);
+    const auto old=historical_multi_signal(wb.view());
+    assert(old&&old->signals.size()==2&&old->signals[0].unit=="ratio"&&old->signals[1].unit=="mA");
+    near(old->signals[0].number,1);near(old->signals[1].number,-1);
     numbers(0x7a,"07FF9C006400C8",{-1,1,2});
     numbers(0x7f,"01FFFFFFFF0000000000000000",{4294967295.0});
+    const auto duration=multi_signal(sample(0x7f,"01FFFFFFFF0000000000000000").view());
+    assert(duration&&duration->signals[0].raw==4294967295u);
     numbers(0x6b,"2164640000",{60,360});
     assert(!multi_signal(sample(0x6b,"1164640000").view()));
     numbers(0x6f,"090A14",{10,160});
     assert(!multi_signal(sample(0x6f,"050A14").view()));
     numbers(0x85,"0F00C80190FFFFFFFFFF",{1,2,100,4294967295.0});
+    const auto reagent=multi_signal(sample(0x85,"0F00C80190FFFFFFFFFF").view());
+    assert(reagent&&reagent->signals.size()==4&&reagent->signals[0].unit=="L/h"&&
+        reagent->signals[1].unit=="L/h"&&reagent->signals[2].unit=="%"&&reagent->signals[3].unit=="s");
     assert(!multi_signal(sample(0x85,"1000C80190FFFFFFFFFF").view()));
     for(const auto pid:{0x81u,0x82u,0x89u,0x8au}){
         Data raw{0x11,0xff,0xff,0xff,0xff,0x80,0,0,0};
         raw.resize(33);const Data tail{0,0,0,1,0,0,0,2};raw.insert(raw.end(),tail.begin(),tail.end());
         const auto decoded=multi_signal(sample(pid,raw).view());assert(decoded&&decoded->signals.size()==4);
+        const unsigned first=pid==0x81?1:pid==0x82?6:pid==0x89?11:16;
+        for(unsigned i=0;i<4;++i)
+            assert(decoded->signals[i].name=="aecd-"+std::to_string(first+(i/2)*4)+"-timer-"+std::to_string(i%2+1));
         near(decoded->signals[0].number,4294967295.0);near(decoded->signals[1].number,2147483648.0);
         near(decoded->signals[2].number,1);near(decoded->signals[3].number,2);
         raw[0]=0x20;assert(!multi_signal(sample(pid,raw).view()));
+        raw[0]=0x11;raw.pop_back();assert(!multi_signal(sample(pid,raw).view()));
     }
     for(const auto pid:{0x8cu,0x9cu}){
         Data raw{0x11,0x27,0x10};raw.resize(9);raw.push_back(0x20);raw.push_back(0);raw.resize(17);
         auto decoded=multi_signal(sample(pid,raw).view());assert(decoded&&decoded->signals.size()==2);
+        const std::string sensor=pid==0x8c?"1":"3";
+        assert(decoded->signals[0].name=="oxygen-concentration-bank-1-sensor-"+sensor);
+        assert(decoded->signals[1].name=="oxygen-lambda-bank-1-sensor-"+sensor);
         near(decoded->signals[0].number,15.26);near(decoded->signals[1].number,.999424);
     }
 }

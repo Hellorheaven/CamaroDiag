@@ -185,7 +185,7 @@ test-j1979-legacy-scan: build/test_j1979_legacy_scan.o build/j1979_legacy_discov
 test-j1979-legacy: build/test_j1979_legacy.o build/j1979_legacy.o build/j1979_legacy_identity.o build/j1979_legacy_freeze_plan.o build/j1979_elm.o build/j1979_discovery.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
-test-j1979-projection: build/test_j1979_projection.o build/j1979_multi.o build/j1979_status.o build/j1979_context.o
+test-j1979-projection: build/test_j1979_projection.o $(DECODER_OBJECTS)
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 test-cu1: build/test_j1979_cu1.o build/j1979_cu1.o build/j1979_cj1.o build/j1979_policy.o $(DECODER_OBJECTS)

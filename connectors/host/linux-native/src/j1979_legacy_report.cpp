@@ -126,6 +126,15 @@ void anonymous_rows(std::ostream& o,const ScanStep& step){
             else o<<"null";
             o<<'}';
         }else o<<"null";
+        o<<",\"monitor_record\":";
+        if(step.status=="PASSED"&&(mode==5||mode==6)){
+            if(auto value=decode_monitor(step.request,row)){
+                // Anonymous records carry their encoded fields, not a
+                // scaling or verdict assigned to an unverified responder.
+                value->scaled.reset();
+                write_monitor(o,*value);
+            }else o<<"null";
+        }else o<<"null";
         if(step.status=="PASSED"&&mode==1){
             // A single correlated record can be decoded, but must never
             // inherit range or bank context from another anonymous record.

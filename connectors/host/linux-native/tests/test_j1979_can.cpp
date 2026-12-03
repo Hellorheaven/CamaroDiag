@@ -15,6 +15,7 @@ typedef struct {
     bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
     bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
     bool boundary_reply, late_timeout, exact_timeout, truncate_info, fuel_status, truncate_status;
+    bool coolant_pair, bad_coolant_mask;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) { return static_cast<stub *>(ctx)->current; }
@@ -69,11 +70,19 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         if (s->force_monitor && req[0]==6) bitmap[5]=1;
         if (s->force_measurement && req[0]==1) bitmap[3]=0x10;
         if (s->fuel_status && req[0]==1) bitmap[2]|=0x20;
+        if (s->coolant_pair && req[0]==1) bitmap[5]=1;
         if (s->force_info && req[0]==9) {
             bitmap[2]=0x01; /* InfoType 08 */
             bitmap[3]=0x08; /* InfoType 0D */
         }
         bytes=bitmap;size=6;
+    } else if(n==2&&req[0]==1&&s->coolant_pair&&(req[1]==0x20||req[1]==0x40||req[1]==0x60)){
+        static uint8_t page[6]={0x41,0,0,0,0,0};
+        page[1]=req[1];page[2]=req[1]==0x60?2:0;page[5]=req[1]!=0x60;
+        bytes=page;size=sizeof(page);
+    } else if(n==2&&req[0]==1&&req[1]==0x67&&s->coolant_pair){
+        static const uint8_t good[]={0x41,0x67,3,0x5a,0x28},bad[]={0x41,0x67,4,0x5a,0x28};
+        bytes=s->bad_coolant_mask?bad:good;size=sizeof(good);
     } else if (n==2 && req[0]==1 && req[1]==3 && s->fuel_status) {
         static const uint8_t fuel[4]={0x41,3,2,8};
         bytes=fuel;size=sizeof(fuel)-(s->truncate_status?1u:0u);
@@ -385,6 +394,26 @@ int main(void) {
         else{
             assert(strstr(text,"\"raw_encoded\":2,\"state\":\"CLOSED_FEEDBACK\""));
             assert(strstr(text,"\"raw_encoded\":8,\"state\":\"OPEN_FAULT\""));
+        }
+        fclose(output);j1979_can_result_free(&r);
+    }
+    for(const bool malformed:{false,true}){
+        s=stub{};s.current=true;s.coolant_pair=true;s.bad_coolant_mask=malformed;
+        p=plan(&s);assert(j1979_can_scan(&p,&r)==0&&r.completed==!malformed);
+        unsigned readings=0;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=0x67)continue;
+            ++readings;assert(!strcmp(step.status,malformed?"FAILED":"RAW"));
+        }
+        assert(readings==1);
+        output=tmpfile();assert(output);assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        if(malformed)assert(strstr(text,"\"multi_signal_records\":[]"));
+        else{
+            const auto* fields=strstr(text,"\"multi_signal_records\":[{\"request_hex\":\"0167\"");
+            assert(fields&&strstr(fields,"\"number\":50")&&strstr(fields,"\"number\":0"));
         }
         fclose(output);j1979_can_result_free(&r);
     }

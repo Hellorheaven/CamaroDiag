@@ -1,5 +1,9 @@
 # Remplacement des composants Python — CamaroDiag
 
+## J1979 : projections multi-capteurs et moniteurs legacy anonymes (03/12/2026)
+
+Le pont Linux expose les champs encodés des moniteurs Mode 05/06 dans le rapport anonyme, par réponse, sans échelle physique ni verdict attribué à un calculateur. Les trois enregistrements simulés correspondent à la projection brute Python. Les régressions du catalogue multi-capteurs passent en C++ : 368 jeux d'octets sur 67 PID comparés avec le décodeur historique, notamment masques interdits, valeurs signées et compteurs 32 bits. Le scan natif vérifie aussi la découverte et le rejet d'un PID 67 mal formé. Le fichier de tests Python multi-capteurs est retiré ; le module Python reste importé par les deux anciens CLI. La suite de projection rejoint la validation groupée Linux. USB Live n'est pas modifié.
+
 ## J1979 Mode 02 SocketCAN : moteur Python retiré (03/12/2026)
 
 La commande native `record-freeze` reprend l'acquisition Mode 02 explicitement limitée aux numéros de trame demandés. Elle conserve la capture CF/1, la relecture des VIN initial et final, les DTC déclencheurs et l'export de rapport historique. `verify-freeze` rejoue 14 rapports synthétiques issus du moteur Python, y compris les rapports incomplets, sans convertir un refus en succès. Les régressions C++ couvrent aussi la perte du contexte pendant l'échange : la tentative reste tracée mais la réponse n'est pas retenue et la lecture n'est pas relancée. Le module `j1979_freeze.py`, son test et le point d'appel Python sans consommateur restant sont retirés. Le scan CAN historique de la trame zéro et USB Live restent en place.

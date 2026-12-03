@@ -80,9 +80,11 @@ void anonymous_campaign(bool report_only=false){
     f.add("0113","411301\r411302");
     f.add("020200","4202000000\r4202000133");
     f.add("020000","42000000000000");
-    f.add("050001","NO DATA");
+    f.add("050001","45000108000000");
+    f.add("050501","450501320064\r450501330064");
     f.add("050002","NO DATA");
-    f.add("0600","NO DATA");
+    f.add("0600","4600FF80000000");
+    f.add("0601","46018100010002");
     f.add("08000000000000","NO DATA");
     f.add("0900","490001C0000000");
     f.add("0901","490105");
@@ -114,6 +116,22 @@ void anonymous_campaign(bool report_only=false){
     const auto& freeze=steps[6].at("anonymous_records").array();
     assert(!freeze[0].at("freeze_trigger").at("present").boolean());
     assert(freeze[1].at("freeze_trigger").at("dtc").string()=="P0133");
+    const auto by_request=[&](std::string_view request)->const cd::json::Value&{
+        for(const auto& step:steps)if(step.at("request_hex").string()==request)return step.at("anonymous_records");
+        throw std::logic_error("Missing anonymous test request");
+    };
+    const auto& m5=by_request("050501").array();
+    assert(m5.size()==2);
+    for(unsigned i=0;i<2;++i){
+        const auto& record=m5[i].at("monitor_record");
+        assert(record.at("value_encoded").unsigned_integer()==50+i);
+        assert(record.at("scaled").null()&&record.at("monitor_verdict").null()&&m5[i].at("source").null());
+    }
+    const auto& m6=by_request("0601").array().front().at("monitor_record");
+    assert(m6.at("component_and_limit_encoded").unsigned_integer()==0x81);
+    assert(m6.at("limit_encoded").unsigned_integer()==2&&m6.at("limit_type").string()=="MINIMUM");
+    assert(m6.at("scaled").null()&&m6.at("diagnostic_verdict").null());
+    assert(by_request("0600").array().front().at("monitor_record").null());
     Fake mixed;mixed.config(false);mixed.add("0100","410000000000\r4101FF");
     const auto denied=anonymous(mixed);
     assert(!denied.completed&&denied.error=="NO_POSITIVE_PID00"&&mixed.script.empty());
