@@ -306,39 +306,7 @@ jobs:
       - name: Reject Android lint warnings
         shell: bash
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import sys
-          import xml.etree.ElementTree as ET
-
-          modules = ("app", "core", "diagnostic", "communication", "storage", "control", "mileageaudit")
-          findings = []
-          missing = []
-          for module in modules:
-              report = pathlib.Path(module) / "build/reports/lint-results-debug.xml"
-              if not report.is_file():
-                  missing.append(str(report))
-                  continue
-              root = ET.parse(report).getroot()
-              for issue in root.findall("issue"):
-                  if issue.get("severity", "").lower() in {"warning", "error", "fatal"}:
-                      findings.append((module, issue))
-          for module, issue in findings:
-              locations = issue.findall("location")
-              rendered = ", ".join(
-                  f"{loc.get('file', '?')}:{loc.get('line', '?')}:{loc.get('column', '?')}"
-                  for loc in locations[:3]
-              ) or "no location"
-              print(
-                  f"{module}: {issue.get('severity')}: {issue.get('id')}: "
-                  f"{issue.get('message')} @ {rendered}"
-              )
-          for report in missing:
-              print(f"Missing Android lint report: {report}", file=sys.stderr)
-          if findings or missing:
-              sys.exit(f"Android lint rejected: {len(findings)} finding(s), {len(missing)} missing report(s).")
-          print("All seven Android modules: zero lint warnings/errors.")
-          PY
+          ./gradlew verifyAndroidLintDebugReports --stacktrace --warning-mode=fail
 
       - name: Upload Android lint report
         if: always()
