@@ -633,3 +633,31 @@ Aucun changement du chemin USB Live.
 - Les régressions C++ reprises de Python couvrent expiration, réponse brute tardive, annulation et arrêt immédiat, mesures de refroidissement anonymes distinctes, RPM tronqué, DTC avec bourrage nul, moniteurs/freeze anonymes, puis un scan sélectionné dans **les cinq** transports ELM legacy (J1850 PWM/VPW, ISO 9141-2, ISO 14230-4 slow/fast). Les réponses de sources voisines ne peuvent fournir VIN, DTC ni mesure à la source choisie ; un VIN fragmenté incomplet bloque le scan avant les lectures suivantes.
 - Inventaire de l'arbre Git complet au SHA `0e1ae353293ba8d8f09c171db429f0021a6c11e8` : **26 fichiers Python** restants, dont **18** J1979 (14 modules, 4 tests) et **8** autres (5 modules, 3 tests). Les trois points d'entrée Python de `pyproject.toml` restent déclarés. La fermeture J1979 attend toujours la compatibilité des CLI/rapports historiques, les consommateurs et le gate de tests natifs.
 - Les nouveaux tests sont **écrits, pas exécutés** : aucune compilation complète, CI, recette physique, fusion ou publication dans cette tranche. Les anciens tests Python et tous les chemins USB Live sont conservés jusqu'à validation de la parité.
+
+
+### 03/12/2026 — Audit des consommateurs Python avant suppression
+
+Le vérificateur de migration existant `tools/admin/verify-python-migration.cjs` propose désormais l'option `--consumers` pour identifier, par module Python suivi par Git, les **importations statiques internes** et les points d'entrée `[project.scripts]` encore actifs.
+
+```sh
+node tools/admin/verify-python-migration.cjs --consumers
+node tools/admin/verify-python-migration.cjs --consumers --json
+node tools/admin/verify-python-migration.cjs --check-references
+```
+
+Cette observation complète `referenceAudit` sans modifier la règle `--strict` : un module sans importateur Python visible n'est **pas** déclaré migré ni supprimable. Les importations dynamiques, processus externes, usages natifs, intégrations hors dépôt et fichiers illisibles sont explicitement distingués. Deux régressions Node.js contrôlent les importations directes et depuis le paquet, les alias, le rattachement aux commandes et l'exclusion des appels dynamiques. Un contrôle isolé de la fonction a été exécuté localement avec Node.js, sans compilation Linux native du dépôt.
+
+Réconciliation des modules J1979 encore présents (chemins natifs candidats existants, **non** équivalence attestée) :
+
+| Référence Python | Implémentations natives à rapprocher | Validation avant suppression |
+| --- | --- | --- |
+| `j1979.py`, `j1979_cli.py` | `j1979_can.cpp`, `j1979_can_cli.cpp`, `main.cpp` | Contrats CLI, sortie historique CAN, refus et consommateurs |
+| `j1979_legacy.py`, `j1979_legacy_cli.py` | `j1979_legacy_scan.cpp`, `j1979_legacy_report.cpp`, `main.cpp` | Sorties sélectionnées et anonymes, compatibilité JSON, ELM série |
+| `j1979_legacy_discovery.py`, `j1979_legacy_frames.py` | `j1979_discovery.cpp`, `j1979_legacy.cpp` | Tous transports, checksums, attribution par source |
+| `j1979_multi_signal.py`, `j1979_status.py` | `j1979_multi.cpp`, `j1979_status.cpp` | Décodage et projection sans identité inventée |
+| `j1979_drive_cycle.py`, `j1979_scaling_context.py` | `j1979_context.cpp` | Contexte Mode 01/02, PIDs configurables, trames inconnues |
+| `j1979_monitor_scaling.py`, `j1979_legacy_monitor.py` | `j1979_monitor_scaling.cpp`, `j1979_legacy_monitor.cpp` | Direction de limites, données codées, verdict absent |
+| `j1979_vehicle_info.py` | `j1979_vehicle_info.cpp`, `j1979_legacy_info.cpp` | Comptages Mode 09 et séquences fragmentées |
+| `j1979_campaign_evidence.py` | `j1979_native_can_inspection.cpp`, `j1979_legacy_report.cpp` | Preuves brutes, pertes/erreurs et formats historiques |
+
+Le retrait des références Python et de leurs tests n'interviendra qu'après qualification groupée, relecture des consommateurs et comparaison avec les contrats natifs réels. Aucun chemin USB Live supprimé ; pas de fusion/release.
