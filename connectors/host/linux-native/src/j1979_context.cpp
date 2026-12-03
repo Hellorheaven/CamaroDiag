@@ -404,7 +404,14 @@ std::string context_json(std::span<const Observation> observations,bool identity
     std::size_t length=0;
     std::FILE* stream=::open_memstream(&output,&length);
     if (!stream) throw std::runtime_error("Cannot initialize J1979 context export");
-    const bool encoded=write_context_json(stream,observations,identity_rechecked);
+    bool encoded=false;
+    try {
+        encoded=write_context_json(stream,observations,identity_rechecked);
+    } catch (...) {
+        std::fclose(stream);
+        std::free(output);
+        throw;
+    }
     const int closed=std::fclose(stream);
     std::unique_ptr<char,void(*)(void*)> cleanup(output,std::free);
     // Size is bounded independently of the caller's raw journal and trace.
