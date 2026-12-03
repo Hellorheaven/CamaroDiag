@@ -164,6 +164,9 @@ for protocol in 1 2 3 4 5; do
     legacy_cli_accepted "$@" --source discover --budget 600
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 2.125
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget-ms 180000
+    legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --baud 230400
+    legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --baud 10400
+    legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --baud 0
     legacy_cli_rejected "$@" --source discover --vin 1G1FA1RXXR0123456
     legacy_cli_rejected "$@" --source discover --source 10
     legacy_cli_rejected "$@" --source 10 --budget 3
