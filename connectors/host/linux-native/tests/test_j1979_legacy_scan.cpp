@@ -19,26 +19,36 @@ struct Fake:Link{
         return r;
     }
     void add(std::string q,std::string r){script.emplace_back(std::move(q),std::move(r));}
-    void config(bool headered=true){
+    void config(bool headered=true,Protocol p=Protocol::vpw){
         add("ATZ","ELM327");
-        for(const char* q:{"ATE0","ATL0","ATS1",headered?"ATH1":"ATH0","ATSP2"})add(q,"OK");
-        if(headered)add("ATSH686AF1","OK");
+        for(const char* q:{"ATE0","ATL0","ATS1"})add(q,"OK");
+        add(headered?"ATH1":"ATH0","OK");
+        add("ATSP"+std::to_string(static_cast<unsigned>(p)),"OK");
+        if(headered)add(p==Protocol::pwm?"ATSH616AF1":
+            p==Protocol::kwp_slow||p==Protocol::kwp_fast?"ATSHC033F1":"ATSH686AF1","OK");
     }
 };
-std::string wire(Data p,unsigned source=0x10){
-    Data raw{0x48,0x6b,static_cast<std::uint8_t>(source)};
-    raw.insert(raw.end(),p.begin(),p.end());raw.push_back(checksum(Protocol::vpw,raw));
+std::string wire(Protocol protocol,Data p,unsigned source=0x10){
+    Data raw;
+    if(protocol==Protocol::kwp_slow||protocol==Protocol::kwp_fast)
+        raw={static_cast<std::uint8_t>(0x80|p.size()),0xf1,static_cast<std::uint8_t>(source)};
+    else raw={static_cast<std::uint8_t>(protocol==Protocol::pwm?0x41:0x48),0x6b,
+        static_cast<std::uint8_t>(source)};
+    raw.insert(raw.end(),p.begin(),p.end());raw.push_back(checksum(protocol,raw));
     return hex(raw)+"\r";
 }
-std::string vin_rows(std::string_view value){
+std::string wire(Data p,unsigned source=0x10){return wire(Protocol::vpw,std::move(p),source);}
+std::string vin_rows(Protocol protocol,std::string_view value,unsigned source=0x10){
     Data v(3,0);v.insert(v.end(),value.begin(),value.end());assert(v.size()==20);
     std::string result;
     for(unsigned i=0;i<5;++i){
         Data p{0x49,2,static_cast<std::uint8_t>(i+1)};
-        p.insert(p.end(),v.begin()+i*4,v.begin()+(i+1)*4);result+=wire(p);
+        p.insert(p.end(),v.begin()+i*4,v.begin()+(i+1)*4);
+        result+=wire(protocol,p,source);
     }
     return result;
 }
+std::string vin_rows(std::string_view value){return vin_rows(Protocol::vpw,value);}
 void beginning(Fake& f,std::string_view initial=vin){
     f.config();
     f.add("0100",wire({0x41,0,0,0x10,0,0})+wire({0x41,0,0xff,0,0,0},0x20));
@@ -70,6 +80,77 @@ Scan anonymous(Fake& f,unsigned budget=180000){
     elm.configure();
     std::uint64_t tick=100;
     return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
+}
+void selected_protocol_parity(){
+    // Python legacy-source regression: only an explicitly selected response
+    // address may supply VIN, DTC, PID, or any interpreted measurement.
+    for(unsigned n=1;n<=5;++n){
+        const auto protocol=static_cast<Protocol>(n);
+        Fake f;f.config(true,protocol);
+        f.add("0100",wire(protocol,{0x41,0,0,0x10,0,0})+
+            wire(protocol,{0x41,0,0,0x08,0,0},0x11));
+        f.add("ATDPN",std::to_string(n));
+        f.add("0900",wire(protocol,{0x49,0,1,0xc0,0,0,0}));
+        f.add("0901",wire(protocol,{0x49,1,5}));
+        f.add("0902",vin_rows(protocol,vin)+
+            wire(protocol,{0x49,2,1,0,0,0,'X'},0x11));
+        f.add("03",wire(protocol,{0x43,0x01,0x23,0,0,0,0})+
+            wire(protocol,{0x43,0x04,0x56,0,0,0,0},0x11));
+        f.add("07",wire(protocol,{0x47,0,0,0,0,0,0}));
+        f.add("0A",wire(protocol,{0x7f,0x0a,0x11}));
+        f.add("010C",wire(protocol,{0x41,0x0c,0x0f,0xa0}));
+        f.add("020200",wire(protocol,{0x42,2,0,0,0}));
+        f.add("0600","NO DATA");
+        f.add("08000000000000","NO DATA");
+        f.add("ATDPN",std::to_string(n));
+        f.add("0901",wire(protocol,{0x49,1,5}));
+        f.add("0902",vin_rows(protocol,vin));
+        Elm elm(f,protocol,true,[]{return true;});elm.configure();
+        std::uint64_t clock=100;
+        const auto got=scan_selected(elm,0x10,vin,180000,[&]{return clock++;},[]{return true;});
+        assert(got.completed&&got.identity_rechecked&&got.error.empty()&&f.script.empty());
+        assert(got.initial_vin==vin&&got.final_vin==vin&&got.other_sources==std::set<unsigned>{0x11});
+        const auto report=cd::json::parse_report(scan_report(got));
+        assert(report.at("whole_vehicle_coverage_verified").boolean()==false);
+        assert(report.at("selected_response_source").string()=="10");
+        bool found_dtc=false,found_rpm=false,found_negative=false;
+        for(const auto& step:report.at("steps").array()){
+            const auto request=step.at("request_hex").string();
+            if(request=="03"){
+                assert(step.at("dtc_codes").array().size()==1&&
+                       step.at("dtc_codes").array()[0].string()=="P0123");
+                assert(step.at("frames").array().size()==2&&
+                       step.at("frames").array()[1].at("source").string()=="11");
+                found_dtc=true;
+            }else if(request=="010C"){
+                assert(step.at("measurement").at("number").unsigned_integer()==1000);
+                found_rpm=true;
+            }else if(request=="0A"){
+                assert(step.at("status").string()=="NOT_TESTED"&&
+                       step.at("detail").string()=="NRC_11");
+                found_negative=true;
+            }
+        }
+        assert(found_dtc&&found_rpm&&found_negative);
+    }
+    // Removing selected VIN fragments cannot be remedied with other ECUs'
+    // responses, even if those responses carry a syntactically valid VIN.
+    Fake missing;missing.config();
+    missing.add("0100",wire({0x41,0,0,0x10,0,0}));
+    missing.add("ATDPN","2");
+    missing.add("0900",wire({0x49,0,1,0xc0,0,0,0}));
+    missing.add("0901",wire({0x49,1,5}));
+    auto truncated=vin_rows(Protocol::vpw,vin);
+    const auto last=truncated.find_last_of('\r');
+    assert(last!=std::string::npos);
+    truncated.erase(last);
+    truncated.erase(truncated.find_last_of('\r')+1);
+    missing.add("0902",truncated+vin_rows(Protocol::vpw,vin,0x11));
+    Elm restricted(missing,Protocol::vpw,true,[]{return true;});restricted.configure();
+    std::uint64_t clock=100;
+    const auto rejected=scan_selected(restricted,0x10,vin,180000,[&]{return clock++;},[]{return true;});
+    assert(!rejected.completed&&!rejected.identity_rechecked&&missing.script.empty());
+    assert(rejected.error=="VIN_UNVERIFIED_OR_MISMATCH"&&rejected.steps.back().status=="FAILED");
 }
 void legacy_boundary_parity(){
     // Port of Python test_j1979_legacy_boundaries: a cancellation stops
@@ -206,6 +287,7 @@ int main(int argc,char** argv){
     assert(argc==1);
     anonymous_campaign();
     legacy_boundary_parity();
+    selected_protocol_parity();
     Fake ok;beginning(ok);end(ok);
     const auto s=run(ok);
     assert(s.completed&&s.identity_rechecked&&s.initial_vin==vin&&s.final_vin==vin);
