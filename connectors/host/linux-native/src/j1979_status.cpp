@@ -161,7 +161,7 @@ void write_status_json(std::ostream& out,std::span<const Observation> rows) {
 std::string readiness_json(const Observation& row) {
     // Decode only a correlated, exact-width Mode 01 PID 01 response.
     // A failed, unknown or anonymous ECU is never promoted to readiness.
-    if(!row.valid||row.request.size()!=2||row.request[0]!=1||row.request[1]!=1)
+    if(!row.accepted||!row.admission||row.request.size()!=2||row.request[0]!=1||row.request[1]!=1)
         return "null";
     const auto data=payload(row);
     if(!data||data->size()!=4)return "null";
