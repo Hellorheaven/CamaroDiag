@@ -198,7 +198,7 @@ test-j1979-cj1: build/j1979_cj1_history.o build/j1979_historical_can_derived.o b
 test-j1979-cm1: build/test_j1979_cm1.o build/j1979_cm1.o build/j1979_cu45.o build/j1979_cu45_session.o build/j1979_cu45_report.o build/native_json.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-test-j1979-context: build/test_j1979_context.o build/j1979_context.o
+test-j1979-context: build/test_j1979_context.o build/j1979_context.o build/j1979_status.o
 	$(CXX) $(LDFLAGS) $^ -o $@
 
 test-j1979-measurement: build/test_j1979_measurement.o build/j1979_measurement.o
