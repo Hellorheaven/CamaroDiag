@@ -296,7 +296,13 @@ std::string scan_report(const Scan& s){
     o<<",\"completed\":";truth(o,s.completed);
     o<<",\"budget_expired\":";truth(o,s.budget_expired);
     o<<",\"error\":";nullable(o,s.error);
-    o<<",\"stop_reason\":";nullable(o,s.error);
+    o<<",\"stop_reason\":";
+    // Historical Python distinguishes "selected VIN missing/unverified"
+    // from "different VIN". Preserve the existing native internal error
+    // vocabulary and original evidence to avoid changing capture/replay ABI.
+    if(s.error=="VIN_UNVERIFIED_OR_MISMATCH")
+        quote(o,s.initial_vin.empty()?"VIN_UNVERIFIED":"VIN_MISMATCH");
+    else nullable(o,s.error);
     o<<",\"cancelled\":";truth(o,s.error=="CANCELLED");
     o<<",\"duration_ms\":"<<(s.trace.empty()?0u:s.trace.back().ended_ms);
     o<<",\"whole_vehicle_coverage_verified\":false,\"physical_vehicle_verified\":false,\"permits_programming\":false";
