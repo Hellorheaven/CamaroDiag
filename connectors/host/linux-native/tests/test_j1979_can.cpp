@@ -341,6 +341,7 @@ int main(void) {
     assert(strstr(text,"\"final_vin_match\":\"MATCH\""));
     assert(strstr(text,"\"final_vin_checked\":true"));
     assert(strstr(text,"\"readiness\":{\"mil_on\":false,\"confirmed_dtc_count\":0"));
+    assert(strstr(text,"\"advertised_control_tests\":[]"));
     fclose(output);
     // Port the Python test_cli_preserves_observations_on_close_failure:
     // the physical channel may fail to close after all replies were read.
@@ -395,7 +396,8 @@ int main(void) {
     assert(strstr(text,"\"request_hex\":\"0901\"")&&
            strstr(text,"\"response_hex\":\"490101\""));
     assert(strstr(text,"\"completed\":true")&&
-           strstr(text,"\"MODE_08_CONTROL\""));
+           strstr(text,"\"MODE_08_CONTROL\"")&&
+           strstr(text,"\"advertised_control_tests\":[1]"));
     fclose(output);j1979_can_result_free(&r);
 
     // The pure read-only scanner may discover the first VIN on an already
