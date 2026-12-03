@@ -58,17 +58,79 @@ function classify(trackedPaths, pyproject = '') {
   };
 }
 
+// Audit retained historical source references without importing modules or
+// executing any Python. This proves reference consistency, NOT native parity.
+function referenceAudit(trackedPaths, pyproject, readFile) {
+  const root = 'connectors/host/python/camarodiagconnectors/';
+  const paths = trackedPaths.filter(name => name.endsWith('.py'));
+  const present = new Set(paths);
+  const missing = [];
+  const checked = [];
+  const patterns = [
+    /^\s*from\s+\.([A-Za-z_]\w*)\s+import\b/gm,
+    /^\s*from\s+camarodiagconnectors\.([A-Za-z_]\w*)\s+import\b/gm,
+    /^\s*import\s+camarodiagconnectors\.([A-Za-z_]\w*)\b/gm
+  ];
+  const contents = new Map();
+  for (const filename of paths) {
+    if (!filename.startsWith(root) &&
+        !filename.startsWith('connectors/host/python/tests/')) continue;
+    let source;
+    try {source = readFile(filename);} catch (error) {
+      missing.push({source: filename, module: null, reason: 'UNREADABLE_TRACKED_SOURCE'});
+      continue;
+    }
+    contents.set(filename, source);
+    checked.push(filename);
+    for (const pattern of patterns) {
+      pattern.lastIndex = 0;
+      for (const match of source.matchAll(pattern)) {
+        if (!present.has(root + match[1] + '.py'))
+          missing.push({source: filename, module: match[1], reason: 'MISSING_INTERNAL_IMPORT'});
+      }
+    }
+  }
+  for (const script of readProjectScripts(pyproject)) {
+    const [moduleName, functionName] = script.target.split(':');
+    if (!moduleName.startsWith('camarodiagconnectors.')) continue;
+    const module = moduleName.slice('camarodiagconnectors.'.length);
+    const target = root + module.replaceAll('.', '/') + '.py';
+    if (!present.has(target)) {
+      missing.push({source: 'connectors/host/python/pyproject.toml',
+        module, reason: 'MISSING_SCRIPT_MODULE'});
+      continue;
+    }
+    let source = contents.get(target);
+    if (source === undefined) {
+      try {source = readFile(target);} catch (error) {source = '';}
+    }
+    // TOML parser only admits word-type entrypoint names. No dynamic regex.
+    if (!new RegExp('^\\s*(?:async\\s+)?def\\s+' + functionName + '\\s*\\(', 'm').test(source))
+      missing.push({source: 'connectors/host/python/pyproject.toml',
+        module, reason: 'MISSING_SCRIPT_FUNCTION'});
+  }
+  missing.sort((a,b) =>
+    (a.source + '/' + a.module + '/' + a.reason).localeCompare(
+      b.source + '/' + b.module + '/' + b.reason));
+  return {checkedSources: checked.length, missingReferences: missing,
+    referencesValid: missing.length === 0};
+}
+
 function trackedFiles(repo) {
   return execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', '*.py'],
     {encoding: 'utf8'}).split('\0').filter(Boolean);
 }
 
 function run(argv = process.argv.slice(2)) {
-  const unexpected = argv.filter(x => !['--strict', '--json'].includes(x));
+  const unexpected = argv.filter(x => !['--strict', '--json', '--check-references'].includes(x));
   if (unexpected.length) throw new Error('Unknown options: ' + unexpected.join(', '));
   const repo = path.resolve(__dirname, '../..');
   const tomlPath = path.join(repo, 'connectors/host/python/pyproject.toml');
-  const report = classify(trackedFiles(repo), fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, 'utf8') : '');
+  const toml = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, 'utf8') : '';
+  const tracked = trackedFiles(repo);
+  const report = classify(tracked, toml);
+  report.referenceIntegrity = referenceAudit(tracked, toml,
+    filename => fs.readFileSync(path.join(repo, filename), 'utf8'));
   if (argv.includes('--json')) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else {
@@ -80,6 +142,13 @@ function run(argv = process.argv.slice(2)) {
     for (const e of report.pythonConsoleEntrypoints) {
       process.stdout.write('  Python CLI: ' + e.name + ' -> ' + e.target + '\n');
     }
+    process.stdout.write('Remaining Python import/CLI references: ' +
+      report.referenceIntegrity.missingReferences.length + ' unresolved.\n');
+  }
+  if ((argv.includes('--strict') || argv.includes('--check-references')) &&
+      !report.referenceIntegrity.referencesValid) {
+    process.stderr.write('Python migration reference check FAILED: stale import or console entrypoint.\n');
+    process.exitCode = 1;
   }
   if (argv.includes('--strict') && !report.sourceRemovalComplete) {
     process.stderr.write('Python migration closure BLOCKED: source/CLI still present; native functional parity is not certified.\n');
@@ -88,5 +157,5 @@ function run(argv = process.argv.slice(2)) {
   return report;
 }
 
-module.exports = {readProjectScripts, classify, trackedFiles, run};
+module.exports = {readProjectScripts, classify, referenceAudit, trackedFiles, run};
 if (require.main === module) run();

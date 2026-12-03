@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {readProjectScripts, classify} = require('./verify-python-migration.cjs');
+const {readProjectScripts, classify, referenceAudit} = require('./verify-python-migration.cjs');
 
 test('inventory keeps J1979, other host modules and all tests distinct', () => {
   const audit = classify([
@@ -39,4 +39,48 @@ test('zero first-party Python sources and entrypoints satisfies only source remo
   const audit = classify(['main.cpp', 'app/src/main/java/Feature.kt'], '');
   assert.equal(audit.sourceRemovalComplete, true);
   assert.equal(audit.remaining.total, 0);
+});
+
+test('removed Python modules cannot have retained internal import consumers', () => {
+  const root = 'connectors/host/python/';
+  const filenames = [
+    root+'camarodiagconnectors/__init__.py',
+    root+'camarodiagconnectors/j1979.py',
+    root+'tests/test_j1979.py'
+  ];
+  const sources = {
+    [filenames[0]]: '__version__="1"\n',
+    [filenames[1]]: 'from .legacy_removed import decode\n',
+    [filenames[2]]: 'from camarodiagconnectors.j1979 import scan\n'
+  };
+  const audit=referenceAudit(filenames,'',filename=>sources[filename]);
+  assert.equal(audit.referencesValid,false);
+  assert.deepEqual(audit.missingReferences,[{
+    source:filenames[1],module:'legacy_removed',reason:'MISSING_INTERNAL_IMPORT'
+  }]);
+});
+
+test('Python entrypoints resolve to retained modules and callable definitions', () => {
+  const root = 'connectors/host/python/';
+  const files = [
+    root+'camarodiagconnectors/__init__.py',
+    root+'camarodiagconnectors/j1979.py',
+    root+'camarodiagconnectors/j1979_cli.py',
+    root+'tests/test_j1979.py'
+  ];
+  const data = {
+    [files[0]]: '__version__="1"\n',
+    [files[1]]: 'def scan(): pass\n',
+    [files[2]]: 'from .j1979 import scan\n\ndef main(): pass\n',
+    [files[3]]: 'from camarodiagconnectors.j1979 import scan\n'
+  };
+  const toml='[project.scripts]\ncli="camarodiagconnectors.j1979_cli:main"\n';
+  const good=referenceAudit(files,toml,name=>data[name]);
+  assert.equal(good.referencesValid,true);
+  assert.equal(good.checkedSources,4);
+  const bad=referenceAudit(files,toml.replace(':main',':missing'),name=>data[name]);
+  assert.deepEqual(bad.missingReferences,[{
+    source:'connectors/host/python/pyproject.toml',
+    module:'j1979_cli',reason:'MISSING_SCRIPT_FUNCTION'
+  }]);
 });
