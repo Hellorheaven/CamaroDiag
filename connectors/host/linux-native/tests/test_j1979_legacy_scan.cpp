@@ -66,7 +66,7 @@ void end(Fake& f,std::string_view final=vin){
     f.add("010C",wire({0x41,0x0c,0x1f,0x40}));
     f.add("020200",wire({0x42,2,0,0,0}));
     f.add("0600","NO DATA");
-    f.add("08000000000000",control_available?"48000080000000":"NO DATA");
+    f.add("08000000000000","NO DATA");
     f.add("ATDPN","2");
     f.add("0901",wire({0x49,1,5}));
     f.add("0902",vin_rows(final));
@@ -418,7 +418,7 @@ void anonymous_campaign(bool report_only=false,Protocol protocol=Protocol::vpw,b
     f.add("050002","NO DATA");
     f.add("0600","4600FF80000000");
     f.add("0601","46018100010002");
-    f.add("08000000000000","NO DATA");
+    f.add("08000000000000",control_available?"48000080000000":"NO DATA");
     f.add("0900","490001C0000000");
     f.add("0901","490105");
     Data value(3,0);value.insert(value.end(),vin.begin(),vin.end());
