@@ -66,6 +66,14 @@ rejected "$@" --discover-vin --tx 7DF              # duplicate TX identity
 # Mandatory physical channel confirmation stays required in discovery mode.
 rejected --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --discover-vin
 
+# GM identity uses its own explicit read-only scope and never broadens J1979.
+"$binary" probe-gmlan-identity --help | grep -q 'probe-gmlan-identity'
+accepted probe-gmlan-identity --interface can0 --tx 7E0 --rx 7E8 --vin 1G1FA1RXXR0123456 --output gm.json --confirm-physical-channel
+for bad in 7DF 7E1; do
+    if message=$("$binary" probe-gmlan-identity --interface can0 --tx "$bad" --rx 7E8 --vin 1G1FA1RXXR0123456 --output gm.json --confirm-physical-channel </dev/null 2>&1); then exit 1; fi
+    case "$message" in *"Invalid explicit GMLAN physical scope"*) ;; *) exit 1 ;; esac
+done
+
 # Native desktop replacement for the Python single-target reader. Omission
 # of the VIN means raw discovery; it does not bypass interactive consent.
 "$binary" scan-can --help | grep -q 'Without VIN, output is raw discovery'
