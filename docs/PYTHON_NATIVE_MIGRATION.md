@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Sauvegardes hors ligne — retrait de la référence Python (03/12/2026)
+
+Le moteur `offline_backup.cpp` reprend la création et vérification des bundles originaux, la preuve d'intégrité SHA-256, la publication exclusive du manifeste, le refus des liens symboliques, des attributs de provenance forgés et des tailles incohérentes. La comparaison de la seconde lecture est sécurisée pour une longueur plus courte **ou plus longue** avant toute lecture mémoire. La suite native `test-offline-backup` est ajoutée au CI Linux ; `backup.py` et `test_backup.py` sont retirés. Il s'agit d'une preuve d'intégrité de fichiers hors ligne, pas d'une authenticité de calculateur ni d'une autorisation d'écriture. Les fonctions USB Live restent disponibles.
+
+
 ## TLS 1.3 de découverte — migration de la référence Python (03/12/2026)
 
 Le prototype `secure_transport.py` a son équivalent fonctionnel Linux C++20 dans `connector_tls_reference.cpp` et Windows C# dans `ConnectorTlsReference.cs`. La suite C++ `test-connector-tls-reference` génère des certificats de simulation éphémères et vérifie la négociation TLS 1.3, l'authentification mutuelle, l'ALPN, les empreintes SHA-256 explicitement autorisées, la révocation par changement de liste locale, les délais bornés et la fermeture des sockets non authentifiés. La référence Python et sa suite de tests sont retirées au profit de ce chemin natif ; les fonctions USB Live ne sont pas concernées. Ce test isolé ne prouve aucune authenticité matérielle ni aucune autorisation de programmation ECU.
