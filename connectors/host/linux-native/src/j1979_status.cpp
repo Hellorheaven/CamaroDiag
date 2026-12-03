@@ -167,6 +167,11 @@ std::string readiness_json(const Observation& row) {
     if(!data||data->size()!=4)return "null";
     const unsigned a=(*data)[0],b=(*data)[1],c=(*data)[2],d=(*data)[3];
     const bool compression=(b&8)!=0;
+    // SAE J1979 Mode 01 PID 01: reserved monitor bits must not be
+    // interpreted as completed readiness. Match the native drive-cycle
+    // decoder and the legacy Python evidence validation.
+    const unsigned reserved= compression ? 0x14u : 0x10u;
+    if ((b&0x80u)!=0 || ((c|d)&reserved)!=0) return "null";
     constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
     constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst",
         "evaporative-system","secondary-air","","oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
