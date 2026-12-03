@@ -1,6 +1,7 @@
 #include "j1979_legacy_monitor.hpp"
 #include <array>
 #include <iomanip>
+#include <utility>
 namespace cd::legacy {
 namespace {
 struct Definition{std::string_view name,unit;double factor;};
@@ -39,6 +40,23 @@ std::optional<MonitorValue> decode_monitor(Bytes q,Bytes r){
         m.encoded.assign(r.begin()+2,r.end());
     }else return {};
     return m;
+}
+std::optional<std::vector<MonitorValue>> decode_monitor_batch(
+    Bytes request,std::span<const Data> responses){
+    if(request.size()<2||request[1]%32==0||responses.size()>128)return {};
+    if(request[0]==5){
+        if(request.size()!=3||!request[2]||(request[2]&(request[2]-1)))return {};
+    }else if(request[0]==6){
+        if(request.size()!=2)return {};
+    }else return {};
+    std::vector<MonitorValue> decoded;
+    decoded.reserve(responses.size());
+    for(const auto& response:responses){
+        auto value=decode_monitor(request,response);
+        if(!value)return {};
+        decoded.push_back(std::move(*value));
+    }
+    return decoded;
 }
 void write_monitor(std::ostream& out,const MonitorValue& m){
     out<<"{\"mode\":"<<m.mode<<",\"test_id\":"<<m.test_id
