@@ -1674,6 +1674,17 @@ static int verify_cj1_cli(const char* capture_path,const char* report_path,const
 
 static volatile sig_atomic_t legacy_cancelled=0;
 static void legacy_signal(int){legacy_cancelled=1;}
+static bool legacy_discover_token(std::string_view token){
+    // Historical Python CLI used source.lower() == "discover"; accept
+    // mixed case without allowing whitespace, prefixes or other aliases.
+    constexpr std::string_view expected="discover";
+    if(token.size()!=expected.size())return false;
+    for(std::size_t i=0;i<expected.size();++i){
+        const char c=token[i];
+        if((c>='A'&&c<='Z'?static_cast<char>(c-'A'+'a'):c)!=expected[i])return false;
+    }
+    return true;
+}
 struct LegacyOptions {
     const char* port{};
     const char* output{},*capture{};
@@ -1702,7 +1713,7 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
             if(o.source_set)return false;
             if(scan){
                 if(strlen(value)!=2||!hex_uint32(value,&o.source)||!cd::legacy::valid_source(o.source))return false;
-            }else if(std::string_view(value)!="discover")return false;
+            }else if(!legacy_discover_token(value))return false;
             o.source_set=true;
         }else if(flag=="--vin"&&scan){
             if(o.vin||!cf1_valid_vin(value))return false;
@@ -6330,7 +6341,7 @@ int main(int argc, char **argv) {
         // never an implicit selection of the first responding ECU.
         bool discovery=false;
         for(int i=2;i+1<argc;++i)
-            if(!strcmp(argv[i],"--source")&&!strcmp(argv[i+1],"discover"))discovery=true;
+            if(!strcmp(argv[i],"--source")&&legacy_discover_token(argv[i+1]))discovery=true;
         return legacy_discovery_cli(argc,argv,!discovery);
     }
     if (argc>=3 && !strcmp(argv[1],"--j1979-legacy-discover"))return legacy_discovery_cli(argc,argv);
