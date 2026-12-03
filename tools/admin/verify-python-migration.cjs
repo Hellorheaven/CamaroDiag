@@ -97,7 +97,10 @@ function referenceAudit(trackedPaths, pyproject, readFile) {
   for (const [filename, source] of contents) {
     for (const match of source.matchAll(packageImports)) {
       for (const entry of match[1].replace(/[()]/g, '').split(',')) {
-        // Relative imports in test files resolve inside the tests package,\n        // not camarodiagconnectors. Only qualified imports are root-scoped.\n        if (match[0].includes('from . import') && !filename.startsWith(root)) continue;\n        const name = entry.trim().split(/\s+as\s+/)[0].trim();
+        // Relative imports in test files resolve inside the tests package,
+        // not camarodiagconnectors. Only qualified imports are root-scoped.
+        if (match[0].includes('from . import') && !filename.startsWith(root)) continue;
+        const name = entry.trim().split(/\s+as\s+/)[0].trim();
         if (!/^[A-Za-z_]\w*$/.test(name) || name === '*') continue;
         if (present.has(root + name + '.py')) continue;
         const defined = new RegExp('^\\s*(?:def|class)\\s+' + name +
