@@ -14,3 +14,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-02 — native migration Debug rerun for exact source 3dea2f542abe5fdb6af8c94edfe1c2d3d27bb24a: fix Kotlin diagnostic compiler (selected physical headerless Mode01, wire occurrence evidence), C++20 legacy LiveExchange test fixture trace clock naming, and Windows CF/1 forged-terminal regression; keep integrity checks strict. Compile Android plus Linux/Windows native tests, no final gate/Release/hardware.
 
 2026-12-03 — Grouped Android J1979 secondary oxygen trim PID55/57 ECU-source attribution regression. The UI must show lower-bank values for 7E8, authorize bank 3 only from 7E8's PID 1D layout, and never apply 7E9's bank-4 layout to 7E8. Source e715cdccac072f1ae8c1d72431cbc80ea4e719aa.
+
+2026-12-03 — Validation Android Debug ciblée du script Gradle Kotlin après portage du contrôle FR/EN, du contrôle Lint natif partagé et de l'inspection APK sans Python. Source a8881a36fb7e6b907330fab09bc6cc1f8b54a07f. Tests UI/diagnostic J1979 seulement ; aucune Release, publication ou écriture ECU.
