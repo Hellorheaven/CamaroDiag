@@ -160,6 +160,22 @@ std::string scan_report(const Scan& s){
         o<<",\"observed_protocol\":";
         if(fixed_protocol(s.initial_probe)==s.protocol)o<<static_cast<unsigned>(s.protocol);else o<<"null";
     }else quote(o,s.expected_vin);
+    // Project the historical Python scan's top-level identity/scope fields
+    // without changing the existing native report schema or ELM engine.
+    o<<",\"responder_attribution\":";
+    quote(o,anonymous?"ANONYMOUS":"SELECTED_RESPONSE_HEADER");
+    o<<",\"scope\":";
+    quote(o,anonymous?"FUNCTIONAL_ANONYMOUS":"FUNCTIONAL_SELECTED_RESPONSE");
+    o<<",\"declared_vin\":";
+    if(anonymous)o<<"null";else quote(o,s.expected_vin);
+    o<<",\"observed_vin\":";
+    if(anonymous)o<<"null";else nullable(o,s.initial_vin);
+    o<<",\"vin_match\":";
+    if(anonymous)quote(o,"NOT_REQUESTED");
+    else if(s.initial_vin.empty())quote(o,"UNVERIFIED");
+    else if(s.initial_vin!=s.expected_vin||
+            (!s.final_vin.empty()&&s.final_vin!=s.expected_vin))quote(o,"MISMATCH");
+    else quote(o,"MATCH");
     o<<",\"budget_ms\":"<<s.budget_ms;
     o<<",\"observed_initial_vin\":";nullable(o,s.initial_vin);
     o<<",\"observed_final_vin\":";nullable(o,s.final_vin);
@@ -175,8 +191,20 @@ std::string scan_report(const Scan& s){
     array(o,s.inventories,[&](const Inventory& i){
         o<<"{\"mode\":"<<i.mode<<",\"sensor_mask\":";if(i.mode==5)o<<i.sensor;else o<<"null";
         o<<",\"verified_pages\":"<<i.pages<<",\"complete\":";truth(o,i.complete);
+        o<<",\"state\":";quote(o,i.complete?"COMPLETE":i.pages?"PARTIAL":"UNAVAILABLE");
         o<<",\"advertised_ids\":";array(o,i.advertised,[&](unsigned n){o<<n;});o<<'}';
     });
+    // Mode 08 is read-only availability. Expose advertised control IDs but
+    // never treat this inventory as permission to issue any Mode 08 control.
+    o<<",\"advertised_control_tests\":[";
+    bool first_control=true;
+    for(const auto& i:s.inventories)if(i.mode==8){
+        for(const unsigned pid:i.advertised){
+            if(!first_control)o<<',';
+            first_control=false;o<<pid;
+        }
+    }
+    o<<']';
     o<<",\"exchange_trace\":";
     array(o,s.trace,[&](const ScanExchange& e){
         o<<"{\"command\":";quote(o,e.command);
