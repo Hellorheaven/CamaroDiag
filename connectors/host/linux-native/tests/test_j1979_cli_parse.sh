@@ -161,6 +161,8 @@ legacy_cli_rejected() {
 for protocol in 1 2 3 4 5; do
     set -- --j1979-legacy --port /dev/ttyUSB0 --protocol "$protocol" --output untouched.json --confirm-dedicated-adapter
     legacy_cli_accepted "$@" --source discover
+    legacy_cli_accepted "$@" --source DiScOvEr
+    legacy_cli_accepted "$@" --source DISCOVER
     legacy_cli_accepted "$@" --source discover --budget 600
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 2.125
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget-ms 180000
@@ -177,6 +179,7 @@ for protocol in 1 2 3 4 5; do
 done
 legacy_cli_accepted --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --confirm-physical-channel --budget 600
 legacy_cli_accepted --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --source discover --confirm-dedicated-adapter
+legacy_cli_accepted --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --source DISCOVER --confirm-dedicated-adapter
 legacy_cli_rejected --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --source 10 --confirm-dedicated-adapter
 legacy_cli_rejected --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --output responders.json --confirm-dedicated-adapter --confirm-physical-channel
 echo "Native legacy Python CLI option compatibility checks passed"

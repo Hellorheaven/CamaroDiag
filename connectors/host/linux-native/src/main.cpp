@@ -4825,6 +4825,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-campaign CAPTURE.cj VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-campaign CAPTURE.cj REPORT.json PROOF.json VIN\n"
         "  camarodiag-native --j1979-legacy-discover --port /dev/ttyUSB0 --protocol 2 --baud 38400 --output responders.json --confirm-physical-channel\n"
+        "  camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --source discover --budget 15 --output responders.json --confirm-dedicated-adapter\n"
+        "  Legacy CLI accepts --budget SECONDS (maximum 600) or --budget-ms MS; source discover is read-only PID00 and never auto-selects an ECU.\n"
         "  camarodiag-native --j1979-legacy --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --capture scan.lsr --output scan.json --confirm-physical-channel\n"
         "  camarodiag-native --j1979-legacy-freeze --port /dev/ttyUSB0 --protocol 2 --source 10 --vin VIN --frame 00 --pid 0C --capture freeze.lfr --output freeze.json --confirm-physical-channel\n"
         "  camarodiag-native --inspect-j1979-legacy-freeze PROTOCOL SOURCE VIN CAPTURE.lfr REPORT.json\n"
