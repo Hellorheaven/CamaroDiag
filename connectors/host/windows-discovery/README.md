@@ -1,5 +1,8 @@
 # Découverte USB native Windows
 
+Le CLI C# remplace désormais les commandes historiques Python de découverte USB sur Windows. Options natives : `--help`, `--list-ports` (aucune ouverture), `--port COM5 ping|caps|status|verify` (ASCII), et `--port COM5 verify --binary` (prototype binaire isolé). La forme antérieure `--port COM5` reste un alias binaire. Les ports sont énumérés sans envoyer de commande ; les descriptions, VID et PID non établis restent inconnus plutôt que supposés. Les échanges refusent toute identité ou capacité non canonique, les réponses incomplètes, les contrôles ASCII et les délais dépassés.
+
+
 Uniquement le prototype ESP32-S3 binaire isolé. Aucun J2534, CAN réel ni flash implémenté par cet outil. Après reset du prototype, identifier le port COM dans Windows et lancer `dotnet run --project host/windows-discovery -- --port COM5` en remplaçant COM5. Les contrôles identité textuelle, statut, CRC et ordre n'authentifient pas cryptographiquement le périphérique. Ne pas connecter véhicule ou puce. `--self-test` effectue exclusivement des échanges simulés. .NET 8 requis. Le pilote Pass-Thru reste un lot distinct.
 
 ## Native CU/1 read campaign (development only)

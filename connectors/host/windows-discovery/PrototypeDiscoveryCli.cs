@@ -106,6 +106,8 @@ internal static class PrototypeDiscoveryCli
                 return 0;
             }
 
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException("Native COM discovery requires Windows");
             using var serial = new SerialPort(options.Port!, 115200, Parity.None, 8, StopBits.One)
             {
                 Handshake = Handshake.None,
@@ -134,7 +136,7 @@ internal static class PrototypeDiscoveryCli
             return 0;
         }
         catch (Exception e) when (e is ArgumentException or IOException or TimeoutException
-            or UnauthorizedAccessException or InvalidOperationException)
+            or UnauthorizedAccessException or InvalidOperationException or PlatformNotSupportedException)
         {
             Console.Error.WriteLine("CONNECTOR DISCOVERY ERROR: " + e.Message);
             return 2;
