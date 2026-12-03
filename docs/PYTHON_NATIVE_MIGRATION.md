@@ -1,5 +1,10 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Contrôle de suppression des points d'entrée Python — 03/12/2026
+
+L'audit de migration échoue désormais explicitement en présence de déclarations `[project.scripts]` non reconnues, au lieu d'ignorer silencieusement les éventuelles commandes Python. Les imports de modules au niveau du paquet (`from camarodiagconnectors import ...` ou `from . import ...` dans le paquet) sont également contrôlés. Ces vérifications garantissent la cohérence des références avant suppression d'un module, **pas la parité des comportements natifs**. La validation groupée Debug cible le parseur legacy C++20 et les ponts hôtes ; l'acceptation finale reste bloquée tant que du Python subsiste.
+
+
 ## Normalisation des échos ELM327 legacy — 03/12/2026
 
 Le lecteur natif C++20 ignore désormais correctement l'écho d'une commande hexadécimale saisie en minuscules lorsque l'ELM327 la renvoie en majuscules, éventuellement avec des espaces. L'attribution des réponses reste fondée sur les trames adressées, contrôlées par checksum et par source ECU ; aucun repli anonyme ni changement des fonctions USB Live. La suite C++20 `test-j1979-legacy` vérifie les cinq transports, et le checkpoint hôte Debug l'exécute explicitement avec les suites de scan et de décodage. La parité globale Python n'est pas revendiquée.
