@@ -289,7 +289,7 @@ void legacy_scaling_projection() {
     assert(project_legacy_source(observations,0).selected_observations.empty());
 }
 void readiness_typed_projection() {
-    const auto spark=unhex("FF577121");
+    const auto spark=unhex("FF576121");
     const auto result=readiness(spark);
     assert(result && result->mil_on && result->confirmed_dtc_count==127);
     assert(!result->compression_ignition);
@@ -306,7 +306,7 @@ void readiness_typed_projection() {
     assert(find_readiness(*result,"oxygen-sensor-heater")==true);
     assert(!find_readiness(*result,"heated-catalyst"));
     // Byte A may contain the MIL and DTC count in a PID 01 baseline.
-    const auto cycle=drive_cycle(unhex("00577121"),Bytes(spark));
+    const auto cycle=drive_cycle(unhex("00576121"),Bytes(spark));
     assert(cycle && cycle->support_verified);
     for(const auto& monitor:result->monitors)
         assert(find(*cycle,monitor.name).complete==monitor.complete);
@@ -319,7 +319,8 @@ void readiness_typed_projection() {
     assert(find_readiness(*compression,"boost-pressure")==true);
     assert(find_readiness(*compression,"egr-vvt")==false);
     assert(!find_readiness(*compression,"oxygen-sensor"));
-    assert(!drive_cycle(unhex("00010100"),Bytes(diesel))->support_verified);
+    const auto mismatched=drive_cycle(unhex("00010100"),Bytes(diesel));
+    assert(mismatched && !mismatched->support_verified);
     const auto projected=row("0101","41010009EB82");
     const auto json=readiness_json(projected.view());
     assert(json.find("\"compression_ignition\":true")!=std::string::npos);
