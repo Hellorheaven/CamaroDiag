@@ -69,3 +69,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-03 — ciblage Debug natif après migration de trois blocs Python Release et conservation des contrats des scans J1979 legacy. Source 5b73a7e11c3235a62dc09db1390d97337cae8256. Exécuter le workflow Linux J1979 (tests de contexte, scan legacy et décodage), audit Node et contrôles Windows, sans fusion, Release, ni écriture ECU.
 
 2026-12-03 — Correctif C++20 des quatre agrégats ScanCapture du test J1979 legacy après diagnostic réel du log Linux 47109983302. Source 2c51c37d764bbc34e79aee9429e5305849b5c9fc. Rejouer les validations ciblées natives Linux/Windows et Node, sans gate global ni Release.
+
+2026-12-03 — dernier lot J1979 ciblé : variantes anonymes ELM PWM/VPW/ISO9141/KWP slow/fast dans la même fixture native, test Python legacy boundaries retiré après succès vérifié Linux/Windows, scanner Node des scripts Python directs/pytest renforcé. Source 654928bea37445a8e9529feda328d2b941396ce5. Revalider compile/test-j1979-legacy-scan et Node sur Linux, Windows Debug. Aucune publication ni gate final.
