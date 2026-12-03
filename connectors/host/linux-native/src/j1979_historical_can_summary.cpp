@@ -122,28 +122,17 @@ void compare_trigger(const Value& v,const Step& s){
 void compare_readiness(const Value& v,const Step& s){
     if(!success(s)||s.request!=Bytes{1,1}){require(v.null(),"Unexpected readiness evidence");return;}
     require(!v.null()&&s.response->size()==6,"Missing readiness evidence");
-    const auto& r=*s.response;
-    const unsigned a=r[2],b=r[3],c=r[4],d=r[5];
-    const bool compression=(b&8)!=0;
-    compare_bool(v,"mil_on",(a&128)!=0);compare_uint(v,"confirmed_dtc_count",a&127);
-    compare_bool(v,"compression_ignition",compression);
-    compare_uint(v,"byte_b",b);compare_uint(v,"byte_c",c);compare_uint(v,"byte_d",d);
-    constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
-    constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst","evaporative-system","secondary-air","",
-        "oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
-    constexpr std::array<std::string_view,8> diesel{"nmhc-catalyst","nox-aftertreatment","","boost-pressure","",
-        "exhaust-gas-sensor","particulate-filter","egr-vvt"};
-    std::map<std::string_view,bool> wanted;
-    const auto add=[&](const auto& names,unsigned support,unsigned incomplete){
-        for(std::size_t i=0;i<names.size();++i)
-            if(!names[i].empty()&&(support&(1u<<i)))wanted.emplace(names[i],!(incomplete&(1u<<i)));
-    };
-    add(continuous,b,b>>4);add(compression?diesel:spark,c,d);
+    const auto decoded=cd::j1979::historical_readiness(std::span(*s.response).subspan(2));
+    require(decoded.has_value(),"Invalid archived readiness");
+    compare_bool(v,"mil_on",decoded->mil_on);
+    compare_uint(v,"confirmed_dtc_count",decoded->confirmed_dtc_count);
+    compare_bool(v,"compression_ignition",decoded->compression_ignition);
+    compare_uint(v,"byte_b",decoded->raw[1]);compare_uint(v,"byte_c",decoded->raw[2]);compare_uint(v,"byte_d",decoded->raw[3]);
     const auto& monitors=field(v,"supported_monitors").object();
-    require(monitors.size()==wanted.size(),"Readiness monitor count differs");
-    for(const auto& [name,done]:wanted){
-        const auto i=monitors.find(name);
-        require(i!=monitors.end()&&i->second.boolean()==done,"Readiness monitor differs");
+    require(monitors.size()==decoded->monitors.size(),"Readiness monitor count differs");
+    for(const auto& monitor:decoded->monitors){
+        const auto i=monitors.find(monitor.name);
+        require(i!=monitors.end()&&i->second.boolean()==monitor.complete,"Readiness monitor differs");
     }
 }
 void compare_monitors(const Value& v,const Step& s){
@@ -285,28 +274,18 @@ std::string historical_application_json(const Step& s){
     o<<",\"readiness\":";
     if(q==Bytes{1,1}){
         require(r.size()==6,"Invalid historical readiness width");
-        // Historic Python accepted reserved monitor bits. Preserve their raw
-        // bytes for replay, but never interpret those bits as monitor claims.
-        const unsigned a=r[2],b=r[3],c=r[4],d=r[5];
-        const bool compression=(b&8)!=0;
-        constexpr std::array<std::string_view,3> continuous{"misfire","fuel-system","components"};
-        constexpr std::array<std::string_view,8> spark{"catalyst","heated-catalyst","evaporative-system","secondary-air","",
-            "oxygen-sensor","oxygen-sensor-heater","egr-vvt"};
-        constexpr std::array<std::string_view,8> diesel{"nmhc-catalyst","nox-aftertreatment","","boost-pressure","",
-            "exhaust-gas-sensor","particulate-filter","egr-vvt"};
-        o<<"{\"mil_on\":"<<((a&128)?"true":"false")<<",\"confirmed_dtc_count\":"<<(a&127)
-         <<",\"compression_ignition\":"<<(compression?"true":"false")
-         <<",\"byte_b\":"<<b<<",\"byte_c\":"<<c<<",\"byte_d\":"<<d<<",\"supported_monitors\":{";
+        const auto decoded=cd::j1979::historical_readiness(std::span(r).subspan(2));
+        require(decoded.has_value(),"Invalid archived readiness");
+        o<<"{\"mil_on\":"<<(decoded->mil_on?"true":"false")<<",\"confirmed_dtc_count\":"<<decoded->confirmed_dtc_count
+         <<",\"compression_ignition\":"<<(decoded->compression_ignition?"true":"false")
+         <<",\"byte_b\":"<<unsigned(decoded->raw[1])<<",\"byte_c\":"<<unsigned(decoded->raw[2])
+         <<",\"byte_d\":"<<unsigned(decoded->raw[3])<<",\"supported_monitors\":{";
         bool first=true;
-        const auto add=[&](const auto& names,unsigned supported,unsigned incomplete){
-            for(std::size_t i=0;i<names.size();++i){
-                if(names[i].empty()||!(supported&(1u<<i)))continue;
-                if(!first)o<<',';
-                first=false;
-                o<<json::quote(names[i])<<':'<<((incomplete&(1u<<i))?"false":"true");
-            }
-        };
-        add(continuous,b,b>>4);add(compression?diesel:spark,c,d);
+        for(const auto& monitor:decoded->monitors){
+            if(!first)o<<',';
+            first=false;
+            o<<json::quote(monitor.name)<<':'<<(monitor.complete?"true":"false");
+        }
         o<<"}}";
     }else o<<"null";
     o<<",\"supported_page\":";
