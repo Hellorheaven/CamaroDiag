@@ -2,6 +2,8 @@
 
 ## Migration effective de la découverte USB — 03/12/2026 (PR #117)
 
+- Vérification renforcée après retrait : `node tools/admin/verify-python-migration.cjs --check-references` détecte les imports relatifs Python et points d'entrée CLI déclarés manquants, indépendamment du contrôle strict final de zéro fichier. Ce contrôle est désormais inclus dans les tests ciblés du pont Linux et couvre également les appels résiduels à un module supprimé.
+
 - Les quatre anciens modules Python de découverte (`__main__.py`, `protocol.py`, `binary_discovery.py`, `framing.py`) et leurs quatre suites Python ont été remplacés par les clients natifs existants sur Linux C++20 et Android Kotlin, et par l'extension du client Windows C# (`AsciiDiscovery` et `PrototypeDiscoveryCli`). Le point d'entrée `camarodiagconnectors` n'est plus publié dans `pyproject.toml`. Les quatre commandes Python restantes sont conservées pour les lots non terminés.
 - Le CLI Windows accepte désormais `--help`, `--list-ports`, `--port COM5 ping|caps|status|verify`, `--port COM5 verify --binary` et l'ancienne forme binaire `--port COM5`. L'énumération Windows n'attribue pas de VID/PID ou nom de périphérique non vérifiés. Le CLI Linux conserve `discover-connector`, la découverte ASCII et le binaire explicite.
 - **Validation sur le code avant retrait** : workflow Debug hôte `47050568519` réussi pour les deux jobs Linux et Windows. Compilation WindowsDiscovery et ses autotests de découverte ASCII/binaire, tests Linux `test-connector-discovery`, compilation et scénarios J1979/legacy. Les réponses USB sont simulées ; aucune recette ESP32-S3 ni physique n'est revendiquée.
