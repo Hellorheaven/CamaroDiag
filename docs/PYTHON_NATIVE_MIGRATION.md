@@ -360,7 +360,7 @@ dans le bridge Linux existant ; pas de wrapper exécutant Python.
 | memory.py | offline_memory | Portage et tests écrits ; CLI à raccorder |
 | connector_checkpoint.py | connector_checkpoint | Portage et tests écrits ; CLI à raccorder |
 | backup.py | offline_backup, native_evidence_io | Portage et tests écrits ; CLI et usages recovery à raccorder |
-| programming_journal.py | programming_journal | Portage SQLite, schéma historique et tests écrits ; intégration à réaliser |
+| programming_journal.py | programming_journal | Référence Python retirée ; schéma historique, transitions et inspection hors ligne natifs |
 | secure_transport.py | connector_tls_reference | Transport TLS de référence isolé et tests écrits ; pas de changement de sécurité firmware |
 | doip_archive.py | doip_archive_scope, doip_archive | Lecture profil, ZIP classique, comparaison en blocs et tests écrits ; CLI à raccorder |
 
@@ -552,3 +552,15 @@ Le natif ne reprend pas l'ancien statut positif Python pour un CALID
 mal formé : la capture source reste intacte et seules les observations
 antérieures valides sont exportées. La comparaison hors ligne n'atteste
 ni l'origine physique ni l'authenticité du connecteur.
+
+### Retrait du journal SQLite Python
+
+Le journal SQLite de référence est maintenu uniquement en C++20. Les
+fichiers historiques gardent leur schéma. Le test natif couvre les
+transitions, une interruption de processus avant et après validation du
+journal, et l'interdiction de reprendre automatiquement une phase incomplète.
+`inspect-programming-journal --input CLOSED.sqlite` expose l'historique et
+l'état sur une copie bornée en mémoire, sans modifier le fichier ni ouvrir
+un canal de diagnostic. La présence d'un journal de travail SQLite fait
+refuser l'inspection. Ce résultat ne qualifie ni une intervention sur un
+calculateur ni la durabilité sur un matériel particulier.

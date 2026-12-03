@@ -18,6 +18,7 @@ legacy_live_fixture_writer="${12:-./test-j1979-legacy-live}"
 legacy_freeze_fixture_writer="${13:-./test-j1979-legacy-freeze}"
 cm1_fixture_writer="${14:-./test-j1979-cm1}"
 native_legacy_mutation_fixture_writer="${15:-./test-j1979-legacy-mutation}"
+journal_fixture_writer="${16:-./test-programming-journal}"
 
 accepted() {
     if message=$("$binary" "$@" </dev/null 2>&1); then
@@ -1341,6 +1342,36 @@ echo "Historical freeze acquisition option and sealed capture export checks pass
     "$native" plan --help | grep -q 'Offline local files only'
 )
 echo "Native offline backup, memory planning and checkpoint CLI checks passed"
+
+# Offline SQLite model. No driver, transport or original-database writes.
+(
+    sandbox=$(mktemp -d)
+    trap 'rm -rf "$sandbox"' EXIT HUP INT TERM
+    "$journal_fixture_writer" --write-cli-fixture "$sandbox/source.sqlite"
+    cp "$sandbox/source.sqlite" "$sandbox/original.sqlite"
+    "$binary" inspect-programming-journal --input "$sandbox/source.sqlite" > "$sandbox/report.json"
+    grep -q '"recorded_state":"erase_intent"' "$sandbox/report.json"
+    grep -q '"history":\["prepared","erase_intent"\]' "$sandbox/report.json"
+    grep -q '"recovery_required":true' "$sandbox/report.json"
+    grep -q '"permits_programming":false' "$sandbox/report.json"
+    grep -q '"restore_authorized":false' "$sandbox/report.json"
+    grep -q '"physical_vehicle_verified":false' "$sandbox/report.json"
+    cmp "$sandbox/source.sqlite" "$sandbox/original.sqlite"
+    test ! -e "$sandbox/source.sqlite-journal"
+    for sidecar in -journal -wal -shm; do
+        touch "$sandbox/source.sqlite$sidecar"
+        if "$binary" inspect-programming-journal --input "$sandbox/source.sqlite" > "$sandbox/refused.json"; then exit 1; fi
+        test ! -s "$sandbox/refused.json"
+        rm "$sandbox/source.sqlite$sidecar"
+    done
+    if "$binary" inspect-programming-journal --input "$sandbox/absent.sqlite" > "$sandbox/refused.json"; then exit 1; fi
+    test ! -s "$sandbox/refused.json" && test ! -e "$sandbox/absent.sqlite"
+    printf 'not SQLite\n' > "$sandbox/malformed.sqlite"
+    if "$binary" inspect-programming-journal --input "$sandbox/malformed.sqlite" > "$sandbox/refused.json"; then exit 1; fi
+    test ! -s "$sandbox/refused.json"
+    cmp "$sandbox/source.sqlite" "$sandbox/original.sqlite"
+)
+echo "Native programming journal read-only CLI checks passed"
 
 # Recovery CLI admission and failure publication, entirely offline.
 (

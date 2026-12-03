@@ -1098,6 +1098,17 @@ intervention : le rejeu publie sa preuve mais renvoie alors le code 8.
 Les commandes natives de récupération sont décrites ci-dessous.
 
 
+### Inspection du journal SQLite hors ligne
+
+`camarodiag-native inspect-programming-journal --input transaction.sqlite`
+lit un **journal fermé** et imprime son historique JSON, son état enregistré
+et son SHA-256. Si une transaction a été interrompue en cours, le rapport
+indique qu'une récupération est requise, sans ajouter d'événement ni
+autoriser de reprise. Un fichier de travail SQLite à côté du journal
+(`-journal`, `-wal` ou `-shm`) fait refuser l'inspection ; ouvrir ce
+dossier en lecture seule ne le répare pas. Le fichier historique Python
+utilise le même schéma. Aucune communication avec un calculateur.
+
 ### Récupération : inspection et rejeu des dossiers Android et Windows
 
 Les quatre commandes Recovery sont distribuées uniquement par

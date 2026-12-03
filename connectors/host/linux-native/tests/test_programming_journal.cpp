@@ -4,6 +4,9 @@
 #include <cassert>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <stdexcept>
 using namespace cd::programming_journal;
 namespace {
@@ -23,6 +26,61 @@ void execute_sql(const std::filesystem::path& path,const char* sql,bool create=f
     assert(sqlite3_open_v2(path.c_str(),&db,flags,nullptr)==SQLITE_OK);
     assert(sqlite3_exec(db,sql,nullptr,nullptr,nullptr)==SQLITE_OK);assert(sqlite3_close(db)==SQLITE_OK);
 }
+std::vector<unsigned char> bytes(const std::filesystem::path& path){
+    std::ifstream stream(path,std::ios::binary);
+    assert(stream.is_open());
+    return {std::istreambuf_iterator<char>(stream),{}};
+}
+void crash_test(){
+    Temp tmp;
+    const auto committed=tmp.root/"committed.sqlite";
+    const auto staged=tmp.root/"uncommitted.sqlite";
+    {
+        auto journal=Journal::create(staged,metadata);
+    }
+    for(bool durable:{false,true}){
+        const auto pid=fork();assert(pid>=0);
+        if(!pid){
+            if(durable){
+                auto journal=Journal::create(committed,metadata);
+                journal.advance(State::prepared,State::erase_intent);
+                // Deliberately do not run object destructors or sqlite close.
+                _exit(0);
+            }
+            sqlite3* db=nullptr;
+            if(sqlite3_open_v2(staged.c_str(),&db,SQLITE_OPEN_READWRITE,nullptr)!=SQLITE_OK)_exit(1);
+            if(sqlite3_exec(db,"BEGIN IMMEDIATE; INSERT INTO events(state) VALUES ('erase_intent')",nullptr,nullptr,nullptr)!=SQLITE_OK)_exit(2);
+            _exit(0);
+        }
+        int status{};assert(waitpid(pid,&status,0)==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0);
+        auto reopened=Journal::reopen(durable?committed:staged);
+        assert(reopened.state()==(durable?State::recovery_required:State::prepared));
+        assert(reopened.history().size()==(durable?3u:1u));
+    }
+}
+void read_only(){
+    Temp tmp;const auto path=tmp.root/"snapshot.sqlite";
+    {
+        auto journal=Journal::create(path,metadata);
+        journal.advance(State::prepared,State::erase_intent);
+    }
+    const auto original=bytes(path);
+    const auto snapshot=Journal::inspect(original);
+    assert(snapshot.metadata==metadata);
+    assert((snapshot.history==std::vector<State>{State::prepared,State::erase_intent}));
+    assert(snapshot.recovery_required&&bytes(path)==original);
+    auto malformed=original;malformed[18]=2;
+    rejects([&]{Journal::inspect(malformed);});
+    malformed=original;malformed.resize(100);
+    rejects([&]{Journal::inspect(malformed);});
+    rejects([&]{Journal::inspect(std::vector<unsigned char>(max_snapshot_bytes+1));});
+    {
+        auto restarted=Journal::reopen(path);
+        assert(restarted.state()==State::recovery_required);
+    }
+    const auto blocked=Journal::inspect(bytes(path));
+    assert(blocked.recovery_required&&blocked.history.size()==3);
+}
 void complete(){
     Temp tmp;const auto path=tmp.root/"complete.sqlite";
     {
@@ -31,6 +89,8 @@ void complete(){
         for(std::size_t i=1;i<sequence.size();++i)journal.advance(sequence[i-1],sequence[i]);
         assert(journal.history()==std::vector<State>(sequence.begin(),sequence.end()));
     }
+    const auto snapshot=Journal::inspect(bytes(path));
+    assert(!snapshot.recovery_required&&snapshot.history.back()==State::completed);
     auto reopened=Journal::reopen(path);
     assert(reopened.state()==State::completed);
     reopened.fault();assert(reopened.history()==std::vector<State>(sequence.begin(),sequence.end()));
@@ -101,7 +161,16 @@ void old_sqlite_and_corruption(){
         const auto path=tmp.root/(std::string(name)+".sqlite");
         execute_sql(path,ddl.c_str(),true);execute_sql(path,mutation);
         rejects([&]{(void)Journal::reopen(path);});
+        rejects([&]{(void)Journal::inspect(bytes(path));});
     }
 }
 }
-int main(){complete();every_critical_phase();refusal();stale_and_fault();old_sqlite_and_corruption();}
+int main(int argc,char** argv){
+    if(argc==3&&std::string_view(argv[1])=="--write-cli-fixture"){
+        auto journal=Journal::create(argv[2],metadata);
+        journal.advance(State::prepared,State::erase_intent);
+        return 0;
+    }
+    assert(argc==1);
+    complete();every_critical_phase();refusal();stale_and_fault();old_sqlite_and_corruption();read_only();crash_test();
+}

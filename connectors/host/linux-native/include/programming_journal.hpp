@@ -1,5 +1,7 @@
 #pragma once
+#include <cstddef>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,6 +19,14 @@ struct Metadata {
     void validate()const;
     bool operator==(const Metadata&)const=default;
 };
+inline constexpr std::size_t max_snapshot_bytes=1024*1024;
+// Closed rollback-mode SQLite snapshot, inspected without opening the
+// original path or changing any event. Not a recovery authorization.
+struct Snapshot {
+    Metadata metadata;
+    std::vector<State> history;
+    bool recovery_required{};
+};
 class Journal {
     sqlite3* db_{};
     explicit Journal(sqlite3*);
@@ -31,6 +41,7 @@ public:
     Journal& operator=(Journal&&)=delete;
     static Journal create(const std::filesystem::path&,const Metadata&);
     static Journal reopen(const std::filesystem::path&);
+    static Snapshot inspect(std::span<const unsigned char>);
     Metadata metadata()const;
     std::vector<State> history()const;
     State state()const;

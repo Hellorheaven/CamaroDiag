@@ -3,6 +3,7 @@
 #include "native_evidence_io.hpp"
 #include "connector_discovery.hpp"
 #include "native_interrupt.hpp"
+#include "programming_journal.hpp"
 #include "offline_backup.hpp"
 #include "recovery_bundle.hpp"
 #include "offline_memory.hpp"
@@ -4595,8 +4596,41 @@ OfflineValue offline_recovery_command(int argc,char** argv){
     cd::recovery::validate_output(output,journals,extra);offline_publish_json(output,result);
     return result;
 }
+OfflineValue offline_programming_journal(int argc,char** argv){
+    namespace journal=cd::programming_journal;
+    const auto opts=offline_options(argc,argv,{"--input"});
+    const auto path=offline_required(opts,"--input");
+    const auto no_sidecars=[&](){
+        for(const auto suffix:{"-journal","-wal","-shm"}){
+            std::error_code ec;
+            const auto status=std::filesystem::symlink_status(std::string(path)+suffix,ec);
+            offline_require(status.type()==std::filesystem::file_type::not_found&&
+                (!ec||ec==std::errc::no_such_file_or_directory),"Close the journal before inspecting a standalone snapshot");
+        }
+    };
+    no_sidecars();
+    input original{},again{};
+    offline_require(load_regular(path.c_str(),journal::max_snapshot_bytes,&original),
+        "Bounded regular programming journal required");
+    const auto checked=journal::Journal::inspect({original.bytes.get(),original.length});
+    offline_require(load_regular(path.c_str(),journal::max_snapshot_bytes,&again)&&same_input(&original,&again),
+        "Programming journal changed during inspection");
+    no_sidecars();
+    const auto str=[](std::string_view value){return OfflineValue{std::string(value)};};
+    OfflineValue::Array history;
+    for(auto state:checked.history)history.push_back(str(journal::state_name(state)));
+    const auto& m=checked.metadata;
+    return OfflineValue{OfflineValue::Object{
+        {"schema",str("camarodiag-offline-programming-journal-v1")},
+        {"source_sha256",str(original.digest)},{"target",str(m.target)},{"profile",str(m.profile)},
+        {"original_sha256",str(m.original_sha256)},{"desired_sha256",str(m.desired_sha256)},
+        {"recorded_state",str(journal::state_name(checked.history.back()))},{"history",OfflineValue{std::move(history)}},
+        {"recovery_required",OfflineValue{checked.recovery_required}},
+        {"physical_vehicle_verified",OfflineValue{false}},{"permits_programming",OfflineValue{false}},
+        {"restore_authorized",OfflineValue{false}}}};
+}
 bool offline_command(std::string_view command){
-    return command=="verify-recovery"||command=="verify-recovery-report"||command=="verify-recovery-history"||
+    return command=="inspect-programming-journal"||command=="verify-recovery"||command=="verify-recovery-report"||command=="verify-recovery-history"||
         command=="verify-recovery-history-report"||command=="backup"||command=="verify"||command=="plan"||command=="verify-doip"||
         command=="inspect-checkpoint"||command=="inspect-checkpoint-history"||command=="verify-checkpoint-report";
 }
@@ -4606,6 +4640,7 @@ void offline_usage(FILE* stream){
         "  camarodiag-native verify --prefix PREFIX\n"
         "  camarodiag-native plan --target CHIP --technology i2c_eeprom|spi_eeprom|microwire_eeprom|spi_nor --page-size N [--erase-size N] --input FILE --patch OFFSET:HEX [--patch OFFSET:HEX] [--protected START:END] [--proposed-output FILE]\n"
         "  camarodiag-native verify-doip --archive ZIP --profile JSON\n"
+        "  camarodiag-native inspect-programming-journal --input CLOSED.sqlite (read-only JSON on stdout)\n"
         "  camarodiag-native inspect-checkpoint --input CDJ [--transaction HEX] [--manifest SHA256] --output JSON\n"
         "  camarodiag-native inspect-checkpoint-history --input CDJ [--input CDJ] [--transaction HEX] [--manifest SHA256] --output JSON\n"
         "  camarodiag-native verify-checkpoint-report --input CDJ --report JSON --output JSON\n"
@@ -4627,6 +4662,7 @@ int offline_cli(int argc,char** argv){
             const auto opts=offline_options(argc,argv,{"--prefix"});
             result=offline_backup_result(command,cd::offline_backup::verify_bundle(offline_required(opts,"--prefix")));
         }else if(command=="plan")result=offline_plan_command(argc,argv);
+        else if(command=="inspect-programming-journal")result=offline_programming_journal(argc,argv);
         else if(command=="verify-recovery"||command=="verify-recovery-report"||command=="verify-recovery-history"||command=="verify-recovery-history-report"){
             result=offline_recovery_command(argc,argv);
             if(!result.at("verified").boolean())status=2;

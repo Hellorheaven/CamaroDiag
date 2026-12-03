@@ -79,12 +79,15 @@ public:
     Transaction& operator=(const Transaction&)=delete;
     void commit(){sql(db_,"COMMIT");committed_=true;}
 };
-void configure(sqlite3* db){
-    if(sqlite3_busy_timeout(db,5000)!=SQLITE_OK)sql_error(db,"Programming journal busy timeout");
+void defensive_schema(sqlite3* db){
     sql(db,"PRAGMA trusted_schema=OFF");
     int defensive=0;
     if(sqlite3_db_config(db,SQLITE_DBCONFIG_DEFENSIVE,1,&defensive)!=SQLITE_OK||!defensive)
         sql_error(db,"Programming journal defensive mode");
+}
+void configure(sqlite3* db){
+    if(sqlite3_busy_timeout(db,5000)!=SQLITE_OK)sql_error(db,"Programming journal busy timeout");
+    defensive_schema(db);
     {
         Statement mode(db,"PRAGMA journal_mode=DELETE");
         require(mode.row()&&mode.text(0)=="delete"&&!mode.row(),"DELETE rollback journal required");
@@ -167,6 +170,29 @@ Journal Journal::reopen(const std::filesystem::path& path){
         require(journal.state()==State::recovery_required,"Recovery state was not persisted");
     }
     transaction.commit();return journal;
+}
+Snapshot Journal::inspect(std::span<const unsigned char> snapshot){
+    constexpr std::string_view header("SQLite format 3\0",16);
+    require(snapshot.size()>=100&&snapshot.size()<=max_snapshot_bytes&&
+        std::equal(header.begin(),header.end(),snapshot.begin())&&snapshot[18]==1&&snapshot[19]==1,
+        "Closed rollback-mode programming journal snapshot required");
+    // SQLite's deserialize API accepts writable pointer types. Keep a
+    // private copy and explicitly prohibit writes and extensions.
+    std::vector<unsigned char> bytes(snapshot.begin(),snapshot.end());
+    sqlite3* db=nullptr;
+    const int opened=sqlite3_open_v2(":memory:",&db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_FULLMUTEX,nullptr);
+    Journal journal(db);
+    if(opened!=SQLITE_OK)sql_error(db,"Cannot open private journal inspection");
+    defensive_schema(db);
+    const auto length=static_cast<sqlite3_int64>(bytes.size());
+    if(sqlite3_deserialize(db,"main",bytes.data(),length,length,SQLITE_DESERIALIZE_READONLY)!=SQLITE_OK)
+        sql_error(db,"Cannot load private journal snapshot");
+    sql(db,"PRAGMA query_only=ON");
+    journal.validate();
+    auto metadata=journal.metadata();
+    auto history=journal.history();
+    const bool blocked=critical(history.back())||history.back()==State::recovery_required;
+    return {std::move(metadata),std::move(history),blocked};
 }
 Metadata Journal::metadata()const{
     Statement query(db_,"SELECT target,profile,original_sha256,desired_sha256 FROM metadata LIMIT 2");
