@@ -223,10 +223,14 @@ function embeddedPythonAudit(workflowPaths, readFile) {
         continue;
       }
       const text = row.replace(/^(?:-\s*)?run:\s*/, '');
-      if (!/^python(?:3(?:\.\d+)?)?\s+(?:-\s+<<|-c\b|-m\b)/.test(text))
-        continue;
+      // Audit executable Python commands, not only heredocs and modules.
+      // A direct 'python script.py' invocation or pytest is still first-party
+      // runtime Python and must block closure after source retirement.
+      const interpreter = /^(?:python(?:3(?:\.\d+)?)?|py)\s+/.test(text);
+      const testRunner = /^pytest(?:\s|$)/.test(text);
+      if (!interpreter && !testRunner) continue;
       const record = {file: filename, line: i+1, command: text};
-      if (/^python(?:3(?:\.\d+)?)?\s+-m\s+(?:pip|platformio)\b/.test(text))
+      if (interpreter && /^(?:python(?:3(?:\.\d+)?)?|py)\s+(?:-m\s+(?:pip|platformio|ensurepip|venv)\b|--version(?:\s|$)|-V(?:\s|$))/.test(text))
         externalToolchain.push(record);
       else firstParty.push(record);
     }

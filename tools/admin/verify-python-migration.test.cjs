@@ -184,3 +184,29 @@ test('workflow migration scan fails closed for unreadable workflow sources', () 
   assert.deepEqual(report.unreadable, [a]);
   assert.equal(report.firstParty.length, 0);
 });
+
+
+test('workflow scanner blocks direct Python files and pytest, not only module and inline execution', () => {
+  const file = '.github/workflows/native-check.yml';
+  const body = [
+    'name: testing',
+    'jobs:',
+    '  verify:',
+    '    steps:',
+    '      - run: python3 ./tools/internal_check.py',
+    '      - run: python -B scripts/verify.py --strict',
+    '      - run: pytest -q',
+    '      - run: py -3 ./tools/scan.py',
+    '      - run: python -m compileall camarodiagconnectors',
+    '      - run: python -m pip install platformio==6.1.18',
+    '      - run: python3 --version',
+    '      - run: python -m venv /tmp/platformio',
+    '      # python3 scripts/comment.py',
+    '      - name: python3 scripts/descriptive_text.py'
+  ].join('\\n');
+  const audit=embeddedPythonAudit([file], ()=>body);
+  assert.equal(audit.firstParty.length, 5);
+  assert.equal(audit.externalToolchain.length, 3);
+  assert.ok(audit.firstParty.some(row=>row.command==='python3 ./tools/internal_check.py'));
+  assert.ok(audit.firstParty.some(row=>row.command==='pytest -q'));
+});
