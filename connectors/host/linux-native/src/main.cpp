@@ -4966,7 +4966,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-network-journals --report NETWORK.json --journal-directory DIR --interface can0 --vin VIN --output PROOF.json\n"
         "  camarodiag-native verify-network --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native --inspect-j1979-historical-can-network VIN|- REPORT.json PROOF.json\n"
-        "  camarodiag-native --inspect-j1979-historical-can-plan historical|android VIN|- REPORT.json PROOF.json\n"
+        "  camarodiag-native --inspect-j1979-historical-can-plan historical|android|socketcan VIN|- REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-can-discovery-report REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-historical-legacy-discovery REPORT.json PROOF.json\n"
         "  camarodiag-native --bind-j1979-historical-legacy-discovery PROTOCOL SOURCE VIN DISCOVERY.json CAPTURE.lsr PROOF.json\n"
@@ -5045,15 +5045,18 @@ static int historical_can_discovery_cli(const char* path,const char* output){
 static int historical_can_plan_cli(const char* order,const char* vin,const char* path,const char* output){
     try{
         const std::string_view mode(order);
-        if(mode!="historical"&&mode!="android")return error("Explicit historical or android order required");
+        if(mode!="historical"&&mode!="android"&&mode!="socketcan")
+            return error("Explicit historical, android or socketcan format required");
         std::optional<std::string> expected;
         if(std::string_view(vin)!="-")expected=vin;
         constexpr std::size_t maximum=16*1024*1024;
         input original{},again{};
         if(!load_regular(path,maximum,&original))return error("Bounded physical report required");
         const std::string_view raw(reinterpret_cast<const char*>(original.bytes.get()),original.length);
-        const auto result=cd::network::history::inspect_plan(cd::json::parse_report(raw,maximum),
-            mode=="android"?cd::network::history::PlanOrder::android:cd::network::history::PlanOrder::historical,expected);
+        const auto body=cd::json::parse_report(raw,maximum);
+        const auto result=mode=="socketcan"?cd::network::history::inspect_socketcan_export(body,expected):
+            cd::network::history::inspect_plan(body,mode=="android"?cd::network::history::PlanOrder::android:
+                cd::network::history::PlanOrder::historical,expected);
         const auto proof=cd::network::history::plan_report(result,original.digest);
         if(!load_regular(path,maximum,&again)||!same_input(&original,&again))return error("Physical report changed");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Physical plan proof destination unavailable");

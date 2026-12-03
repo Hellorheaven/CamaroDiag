@@ -295,6 +295,28 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     verify_historical_metadata(body,out);
     return out;
 }
+PlanInspection inspect_socketcan_export(const Value& body,std::optional<std::string> vin){
+    require(field(body,"schema").string()=="camarodiag-functional-j1979-can-v1"&&
+        field(body,"protocol").string()=="SAE-J1979"&&
+        field(body,"transport").string()=="LINUX_SOCKETCAN_ISOTP",
+        "Expected a standalone historical SocketCAN scan");
+    require(field(body,"physical_channel_confirmed_by_operator").boolean(),
+        "Missing historical physical channel selection");
+    require(!field(body,"physical_vehicle_verified").boolean(),
+        "Historical scan does not verify physical vehicle identity");
+    const auto read_address=[&](std::string_view key){
+        const auto& s=field(body,key).string();
+        std::uint32_t id{};
+        require(!s.empty()&&s.size()<=8,"Invalid historical CAN address");
+        const auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),id,16);
+        require(ec==std::errc{}&&end==s.data()+s.size(),"Invalid historical CAN address");
+        return id;
+    };
+    const auto tx=read_address("tx_can_id"),rx=read_address("rx_can_id");
+    require(cd_j1979_native_physical_pair(tx,rx,tx>0x7ffu),"Invalid historical CAN address pair");
+    require(!text(body,"interface",15).empty(),"Missing historical SocketCAN interface");
+    return inspect_plan(body,PlanOrder::historical,std::move(vin));
+}
 std::string plan_report(const PlanInspection& r,std::string_view digest){
     std::ostringstream out;
     const auto nullable=[](const std::optional<std::string>& s){return s?json::quote(*s):std::string("null");};

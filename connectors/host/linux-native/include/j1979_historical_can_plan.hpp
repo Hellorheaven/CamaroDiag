@@ -48,6 +48,9 @@ struct PlanInspection {
 // Verifies read-only request order and the historical application envelope.
 // Derived report projections are intentionally not certified by this API.
 PlanInspection inspect_plan(const json::Value& body,PlanOrder,std::optional<std::string> vin);
+// Inspect a standalone Python SocketCAN scan export, without attesting
+// adapter identity, physical origin or whether the vehicle was contacted.
+PlanInspection inspect_socketcan_export(const json::Value&,std::optional<std::string> vin);
 // Recompute only the historical scalar and DTC catalogue, not current ECU
 // configuration-dependent numerical claims. Compare saved basic summaries.
 void verify_basic_summary(const json::Value&,PlanInspection&);

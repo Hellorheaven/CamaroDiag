@@ -34,6 +34,30 @@ int main(){
     assert(r.inventories[3].ids==std::vector<unsigned>{1});
     assert(r.basic_summary_checked&&r.measurements.size()==1&&r.measurements[0].number==60);
     assert(r.dtcs[0].codes&&r.dtcs[0].codes->empty());
+    const std::string envelope=R"({"schema":"camarodiag-functional-j1979-can-v1","protocol":"SAE-J1979","transport":"LINUX_SOCKETCAN_ISOTP","interface":"can0","tx_can_id":"7E0","rx_can_id":"7E8","physical_channel_confirmed_by_operator":true,"physical_vehicle_verified":false,)";
+    const auto flat=envelope+wrap(steps).substr(1);
+    const auto archived=inspect_socketcan_export(cd::json::parse_report(flat),std::string(vin));
+    assert(archived.completed&&archived.initial_vin==vin&&!archived.final_vin);
+    auto extended=flat;
+    extended.replace(extended.find("7E0"),3,"18DA10F1");
+    extended.replace(extended.find("7E8"),3,"18DAF110");
+    assert(inspect_socketcan_export(cd::json::parse_report(extended),std::string(vin)).completed);
+    const auto reject_export=[&](const std::string& report,std::optional<std::string> expected){
+        bool failed=false;
+        try{(void)inspect_socketcan_export(cd::json::parse_report(report),std::move(expected));}
+        catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    };
+    reject_export(flat,{});
+    reject_export(wrap(steps),std::string(vin));
+    for(const auto& [original,change]:{
+        std::pair{"7E8","7E9"},std::pair{"7E0","7E0X"},std::pair{"7E0","7DF"},
+        std::pair{"can0",""},std::pair{"LINUX_SOCKETCAN_ISOTP","UNRELATED"},
+        std::pair{R"("physical_vehicle_verified":false)",R"("physical_vehicle_verified":true)"},
+        std::pair{R"("physical_channel_confirmed_by_operator":true)",R"("physical_channel_confirmed_by_operator":false)"}}){
+        auto wrong=flat;wrong.replace(wrong.find(original),std::string_view(original).size(),change);
+        reject_export(wrong,std::string(vin));
+    }
     const auto metadata=[&](std::string_view fields){
         auto result=wrap(steps);result.pop_back();result+=fields;return result+"}";
     };
