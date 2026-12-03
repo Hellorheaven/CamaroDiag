@@ -29,12 +29,12 @@ Aucune APK Release ni paquet .deb compilé n'est revendiqué pour ce lot.
 - **MCU internes** : méthodes BOOT/BDM/Nexus/JTAG distinctes des EEPROM externes ; ne pas supposer de compatibilité à partir du nom d'un ECU.
 
 ## État actuel
-Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Le client Python propose découverte USB, sauvegardes et planification de patches hors ligne, transport TLS 1.3 de référence sur socket et journal de programmation de simulation. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
+Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Les clients natifs Linux C++20 et Windows C# proposent la découverte USB ASCII/binaire isolée, tandis que le client Python transitoire conserve d'autres références de simulation, TLS et protocoles encore en migration. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
 
 | Dossier | Contenu |
 |---|---|
 | `firmware/esp32s3` | Prototype série USB en lecture seule |
-| `host/python` | Client de découverte, simulateurs et tests |
+| `host/python` | Modules historiques de protocoles, simulateurs et tests non encore portés |
 | `host/windows-j2534` | Spécification du pilote Windows futur |
 | `host/android` | Client natif de découverte USB CDC, non intégré à l'application |
 | `firmware/stm32g4` | Prototype Nucleo G474RE isolé |
@@ -47,7 +47,7 @@ Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent u
 cd host/python
 python -m unittest discover -s tests -v
 ```
-Voir [découverte USB binaire](docs/user/usb-binary-discovery.md), [Android](host/android/README.md) et [images de développement ESP32-S3 pour banc uniquement](docs/user/flasher-prototype-esp32s3.md). Pour tenter la découverte USB sur une carte ESP32-S3 **isolée du véhicule** : flasher `firmware/esp32s3` avec PlatformIO (compilation et qualification physique distinctes), installer `pyserial`, puis `python -m camarodiagconnectors --port COM5 ping`.
+Voir [découverte USB binaire](docs/user/usb-binary-discovery.md), [Android](host/android/README.md) et [images de développement ESP32-S3 pour banc uniquement](docs/user/flasher-prototype-esp32s3.md). Pour tenter la découverte USB sur une carte ESP32-S3 **isolée du véhicule** : flasher `firmware/esp32s3` avec PlatformIO (compilation et qualification physique distinctes), puis utiliser les clients natifs. Sur Windows : `dotnet run --project host/windows-discovery -- --port COM5 ping` (ASCII) ou `--port COM5 verify --binary` (prototype binaire). Sur Linux : `camarodiag-native discover-connector --port /dev/ttyACM0 verify` ou `verify --binary` (carte isolée et mode binaire explicite). La découverte ne nécessite pas Python et n'autorise aucun accès ECU.
 
 ## Gouvernance
 Code, tests et suivi logiciel centralisés dans CamaroDiag (#80, PR #95). Matériel, schémas, PCB et documents de validation également centralisés ici. Exécuter les commandes depuis `connectors/`.

@@ -1,5 +1,13 @@
 # Remplacement des composants Python — CamaroDiag
 
+## Migration effective de la découverte USB — 03/12/2026 (PR #117)
+
+- Les quatre anciens modules Python de découverte (`__main__.py`, `protocol.py`, `binary_discovery.py`, `framing.py`) et leurs quatre suites Python ont été remplacés par les clients natifs existants sur Linux C++20 et Android Kotlin, et par l'extension du client Windows C# (`AsciiDiscovery` et `PrototypeDiscoveryCli`). Le point d'entrée `camarodiagconnectors` n'est plus publié dans `pyproject.toml`. Les quatre commandes Python restantes sont conservées pour les lots non terminés.
+- Le CLI Windows accepte désormais `--help`, `--list-ports`, `--port COM5 ping|caps|status|verify`, `--port COM5 verify --binary` et l'ancienne forme binaire `--port COM5`. L'énumération Windows n'attribue pas de VID/PID ou nom de périphérique non vérifiés. Le CLI Linux conserve `discover-connector`, la découverte ASCII et le binaire explicite.
+- **Validation sur le code avant retrait** : workflow Debug hôte `47050568519` réussi pour les deux jobs Linux et Windows. Compilation WindowsDiscovery et ses autotests de découverte ASCII/binaire, tests Linux `test-connector-discovery`, compilation et scénarios J1979/legacy. Les réponses USB sont simulées ; aucune recette ESP32-S3 ni physique n'est revendiquée.
+- Aucun module J1979, DoIP ou USB Live n'a été supprimé. Inventaire attendu : **51 fichiers Python** (30 modules et 21 tests), dont **29 J1979**, et **4 commandes console Python**. La clôture globale reste bloquée jusqu'à suppression et validation des autres composants.
+
+
 ## Migration des checkpoints CDJ/1 — 03/12/2026
 
 - `inspect-checkpoint`, `inspect-checkpoint-history` et `verify-checkpoint-report` sont désormais servis uniquement par `camarodiag-native`. Le CLI Python transitoire conserve les quatre commandes Recovery, mais ne contient plus de route CDJ/1.

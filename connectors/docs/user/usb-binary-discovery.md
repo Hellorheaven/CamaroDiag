@@ -7,11 +7,19 @@ Compiler la variante binaire avec PlatformIO :
 ```sh
 pio run -d firmware/esp32s3 -e esp32s3-binary-discovery
 ```
-Après flash et reset contrôlés sur carte isolée, installer pyserial et lancer depuis host/python :
+Après flash et reset contrôlés sur carte isolée, utiliser le client natif (depuis le dossier `connectors/`) :
+
+**Windows C# (.NET 8) :**
 ```sh
-python -m camarodiagconnectors --port COM5 --binary verify
+dotnet run --project host/windows-discovery -- --port COM5 verify --binary
 ```
-Adapter le port. Le client vérifie PING, CAPABILITIES, STATUS dans cet ordre. Toute anomalie (CRC, longueur, séquence, réponse inattendue) ferme la session ; redémarrer uniquement le prototype isolé avant une nouvelle session. Aucune rétrogradation automatique vers ASCII.
+
+**Linux C++20 :**
+```sh
+camarodiag-native discover-connector --port /dev/ttyACM0 verify --binary
+```
+
+Adapter le port USB et utiliser le mode binaire uniquement si ce firmware expérimental a été chargé ; aucune rétrogradation automatique vers ASCII. Les tests natifs Windows et Linux vérifient le cadrage, les séquences, les CRC, les réponses non canoniques, les délais et le refus des commandes hors découverte. Le client vérifie PING, CAPABILITIES, STATUS dans cet ordre. Toute anomalie (CRC, longueur, séquence, réponse inattendue) ferme la session ; redémarrer uniquement le prototype isolé avant une nouvelle session. Aucune rétrogradation automatique vers ASCII.
 
 Le CRC32 et l'ordre des séquences détectent certaines erreurs de transfert, mais ne prouvent pas l'identité et ne constituent pas de chiffrement. L'authentification mutuelle reste à implémenter (#8). Aucun accès physique ni programmation autorisée. Le modèle anti-brick #9 reste une simulation. La recette physique USB reste à effectuer (#1).
 
