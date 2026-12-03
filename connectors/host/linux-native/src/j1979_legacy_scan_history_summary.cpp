@@ -166,10 +166,10 @@ Value monitor_rows(const HistoricalScan& s){
     for(const auto& step:s.steps){
         if(step.status!="PASSED"||step.request.size()<2||step.request[1]%32==0||
             (step.request[0]!=5&&step.request[0]!=6))continue;
-        for(std::size_t i=0;i<step.accepted.size();++i){
-            auto record=decode_monitor(step.request,step.accepted[i]);
-            require(record.has_value(),"Invalid legacy monitor record");
-            std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);write_monitor(o,*record);
+        const auto decoded=decode_monitor_batch(step.request,step.accepted);
+        require(decoded.has_value(),"Invalid legacy monitor batch");
+        for(std::size_t i=0;i<decoded->size();++i){
+            std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(15);write_monitor(o,(*decoded)[i]);
             auto fields=json::parse_report(o.str()).object();
             fields.erase("scale_verified");fields.erase("diagnostic_verdict");
             fields.emplace("request_hex",Value{hex(step.request)});
