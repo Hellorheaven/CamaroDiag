@@ -1732,7 +1732,7 @@ static bool parse_legacy(int argc,char** argv,LegacyOptions& o,bool scan){
     // evidence or opening the serial adapter, as the Python reference did.
     return o.port&&o.output&&o.confirmed&&o.protocol_set&&cd::legacy::valid_protocol(o.protocol)
         &&cd::liveoptions::serial_baud(o.baud)&&o.budget>0&&o.budget<=600000u&&
-        (!scan||(o.source_set?(o.vin&&(!o.capture||strcmp(o.capture,o.output))):(!o.vin&&!o.capture)));
+        (!scan||(o.source_set?(!o.capture||(o.vin&&strcmp(o.capture,o.output))):(!o.vin&&!o.capture)));
 }
 static bool journal_matches(const std::string& path,cd::legacy::Protocol protocol,unsigned source,
     std::string_view vin,cd::legacy::Bytes raw){
@@ -1749,7 +1749,8 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     const bool anonymous=scan&&!o.source_set;
     if(!isatty(STDIN_FILENO))return error("Local interactive consent required");
     fputs(anonymous?"Confirm dedicated adapter and stationary vehicle, read-only anonymous scan. Type yes: ":
-        scan?"Confirm selected legacy ECU, documented VIN and stationary vehicle. Type yes: ":
+        scan?(o.vin?"Confirm selected legacy ECU, documented VIN and stationary vehicle. Type yes: ":
+                    "Confirm selected legacy responder without declared VIN; observations are not physical identity proof. Type yes: "):
         "Confirm dedicated adapter and stationary vehicle, read-only PID00 discovery. Type yes: ",stderr);
     char answer[16]{};
     if(!fgets(answer,sizeof(answer),stdin)||strcmp(answer,"yes\n"))return error("Consent refused");
@@ -1777,7 +1778,7 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
         if(!signals.terminate)throw cd::legacy::TransportError("Signal handlers unavailable");
         const auto current=[](){return legacy_cancelled==0;};
         std::unique_ptr<cd::legacy::CaptureJournal> journal;
-        if(scan&&!anonymous){
+        if(scan&&!anonymous&&o.vin){
             const auto name=std::string(o.capture?o.capture:o.output)+".lj";
             journal=std::make_unique<cd::legacy::CaptureJournal>(name.c_str(),
                 cd::legacy::ScanCapture{o.protocol,o.source,o.budget,o.vin,{}});
@@ -1787,12 +1788,14 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
         elm.configure();
         if(anonymous)s=cd::legacy::scan_anonymous(elm,o.budget,cd::legacy::monotonic_ms,current);
         else if(scan){
-            s=cd::legacy::scan_selected(elm,o.source,o.vin,o.budget,cd::legacy::monotonic_ms,current,
-                [&](const auto& row){journal->append(row);});
-            journal->finish();
-            const auto raw=cd::legacy::encode_scan_capture({s.protocol,s.source,s.budget_ms,s.expected_vin,s.trace});
-            if(!journal_matches(std::string(o.capture?o.capture:o.output)+".lj",o.protocol,o.source,o.vin,raw))
-                throw std::runtime_error("Legacy scan journal differs from capture");
+            s=cd::legacy::scan_selected(elm,o.source,o.vin?o.vin:"",o.budget,cd::legacy::monotonic_ms,current,
+                [&](const auto& row){if(journal)journal->append(row);});
+            if(journal){
+                journal->finish();
+                const auto raw=cd::legacy::encode_scan_capture({s.protocol,s.source,s.budget_ms,s.expected_vin,s.trace});
+                if(!journal_matches(std::string(o.capture?o.capture:o.output)+".lj",o.protocol,o.source,o.vin,raw))
+                    throw std::runtime_error("Legacy scan journal differs from capture");
+            }
         }
         else d=cd::legacy::discover(elm,o.budget,cd::legacy::monotonic_ms,current);
     }catch(const cd::legacy::Cancelled&){d.error="CANCELLED";s.error=d.error;}
