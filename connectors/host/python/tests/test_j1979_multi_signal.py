@@ -3,7 +3,7 @@ import unittest
 from camarodiagconnectors.j1979_multi_signal import (
     DEFINITIONS, decode_data, decode_response, width, from_steps,
 )
-from camarodiagconnectors.j1979_live import Plan, record, csv_rows, legacy_numeric_pid
+from camarodiagconnectors.j1979_live import Plan, record, csv_rows
 from camarodiagconnectors.j1979 import scan
 from test_j1979 import REPLIES, VIN
 
@@ -114,12 +114,6 @@ class MultiSignalTests(unittest.TestCase):
         self.assertEqual(40,rows[2][-1])
         self.assertFalse(self.live_report(True)["completed"])
 
-    def test_legacy_width_guard(self):
-        for pid in (0x14,0x24,0x64,0x66,0x67):
-            self.assertTrue(legacy_numeric_pid(pid))
-        for pid in (0x68,0x6D,0x78,0x7F):
-            self.assertFalse(legacy_numeric_pid(pid))
-
     def test_aecd_unsigned_pairs_and_slot_isolation(self):
         for pid, first in ((0x81,1),(0x82,6),(0x89,11),(0x8A,16)):
             with self.subTest(pid=pid):
@@ -131,7 +125,6 @@ class MultiSignalTests(unittest.TestCase):
                 self.assertEqual([4294967295,2147483648,1,2],[x["number"] for x in records])
                 self.assertIsNone(decode_data(pid,bytes([0x20])+data[1:]))
                 self.assertIsNone(decode_data(pid,data[:-1]))
-                self.assertFalse(legacy_numeric_pid(pid))
 
     def test_alternate_range_without_duplicate_channels(self):
         values=decode_data(0x6B,bytes.fromhex("2164640000"))

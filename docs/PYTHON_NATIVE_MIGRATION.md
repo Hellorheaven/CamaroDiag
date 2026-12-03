@@ -564,3 +564,15 @@ l'état sur une copie bornée en mémoire, sans modifier le fichier ni ouvrir
 un canal de diagnostic. La présence d'un journal de travail SQLite fait
 refuser l'inspection. Ce résultat ne qualifie ni une intervention sur un
 calculateur ni la durabilité sur un matériel particulier.
+
+
+### Retrait du moteur d'enregistrement live legacy Python
+
+`record-legacy-live` utilise uniquement le moteur C++20 partagé. Les
+archives JSON historiques restent relisibles par `verify-live` et
+`export-live-csv`. Le rejeu compare désormais la liste des autres sources
+déclarées aux trames ELM reçues lors d'un enregistrement complet. Il ne
+prend jamais une réponse d'une autre source pour un échantillon du
+calculateur sélectionné. Les cas Python sont portés dans les tests natifs
+(les cinq protocoles, le VIN fragmenté, les trames invalides, les silences,
+le brut et la largeur admissible). L'USB Live n'est pas modifié.

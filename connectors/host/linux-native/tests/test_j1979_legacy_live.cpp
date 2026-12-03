@@ -291,6 +291,41 @@ void variants(){
         assert(replay_live(p,0x10,plan(),acquired.trace).completed);
     }
 }
+void historical_source_isolation(Protocol protocol){
+    using namespace cd::network::history;
+    using cd::json::Value;
+    auto trace=fixture(protocol);
+    // Simulate a selected ECU responding first, followed by an alternate
+    // responder. During the next sample only the alternate ECU responds.
+    trace[7].exchange.raw+=wire(protocol,0x20,{0x41,12,0x33,0x33});
+    trace[9].exchange.raw=wire(protocol,0x20,{0x41,12,0x7f,0x7f});
+    const auto scope=plan();
+    const auto raw=encode_live_capture({protocol,0x10,scope,trace});
+    const auto historical=historical_legacy_live(raw,protocol,0x10,VIN);
+    const auto inspected=inspect_historical_live(historical,std::string(VIN));
+    assert(inspected.completed&&inspected.final_identity);
+    const auto& samples=historical.at("observations").array();
+    assert(samples.size()==2&&samples[0].at("status").string()=="PASSED"&&samples[1].at("status").string()=="TIMEOUT");
+    assert(samples[0].at("measurement").at("number").finite_number()==2000);
+    assert(samples[1].at("measurement").null());
+    assert(historical.at("summary").array()[0].at("mean").finite_number()==2000);
+    const auto& others=historical.at("other_response_sources").array();
+    assert(others.size()==1&&others[0].string()=="20");
+    for(const auto& json:{"[]","[\"12\"]","[\"20\",\"20\"]","[\"10\"]"}){
+        auto bad=historical.object();bad["other_response_sources"]=cd::json::parse_report(json);
+        rejects([&]{inspect_historical_live(Value{bad},std::string(VIN));});
+    }
+    auto wrong=historical.object();wrong["observed_protocol"]=Value{cd::json::Integer{"0"}};
+    rejects([&]{inspect_historical_live(Value{wrong},std::string(VIN));});
+    wrong=historical.object();wrong.erase("other_response_sources");
+    assert(inspect_historical_live(Value{wrong},std::string(VIN)).completed);
+
+    auto incomplete=fixture(protocol);
+    incomplete[4].exchange.raw=vin_rows(protocol,OTHER);
+    incomplete.resize(5);
+    const auto mismatch=replay_live(protocol,0x10,scope,incomplete);
+    assert(!mismatch.completed&&mismatch.samples.empty()&&mismatch.error=="VIN_MISMATCH");
+}
 void failures(){
     auto p=Protocol::vpw;auto t=fixture(p);
     auto missing=t;missing.erase(missing.begin()+7);rejects([&]{replay_live(p,0x10,plan(),missing);});
@@ -327,7 +362,7 @@ void failures(){
     wrong.resize(8);
     const auto checksum_failure=replay_live(p,0x10,plan(),wrong);
     assert(!checksum_failure.completed&&checksum_failure.error=="MALFORMED_LEGACY_RESPONSE");
-    for(unsigned pid:{0x14,0x24,0x64,0x66,0x67,0x68,0x6d,0x78,0x7f}){
+    for(unsigned pid:{0x14,0x24,0x64,0x66,0x67,0x68,0x6d,0x78,0x7f,0x81,0x82,0x89,0x8a}){
         auto candidate=plan();candidate.pids={static_cast<uint8_t>(pid)};
         assert(candidate.valid()==(pid==0x14||pid==0x24||pid==0x64||pid==0x66||pid==0x67));
         candidate.raw_only=true;assert(candidate.valid());
@@ -385,6 +420,7 @@ int main(int argc,char** argv){
     }
     if(argc!=1)return 2;
     for(const auto protocol:{Protocol::pwm,Protocol::vpw,Protocol::iso9141,Protocol::kwp_slow,Protocol::kwp_fast}){
+        historical_source_isolation(protocol);
         // The original LLR header binds early inventory termination.
         // LJ reconstruction must retain the same policy and source bytes.
         {

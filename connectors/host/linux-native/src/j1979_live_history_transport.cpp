@@ -5,6 +5,7 @@
 #include "j1979_native_report_detail.hpp"
 #include <algorithm>
 #include <array>
+#include <set>
 
 namespace cd::network::history {
 namespace {
@@ -68,7 +69,7 @@ struct Exchange{
     std::string command,status;
     std::vector<Bytes> selected;
 };
-Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
+Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total,std::set<unsigned>& others){
     Exchange e{field(v,"request_hex").string(),field(v,"status").string(),{}};
     const auto protocol=*out.protocol;
     const bool probe=e.command=="ATDPN";
@@ -125,6 +126,7 @@ Exchange exchange(const Value& v,const HistoricalLive& out,std::size_t& total){
         require(address(field(claim,"source"))==f.source&&bytes(field(claim,"raw_hex"),11)==f.raw&&
             bytes(field(claim,"payload_hex"),7)==f.payload,"Legacy live recorded frame differs from transcript");
         if(f.source==out.source)e.selected.push_back(f.payload);
+        else others.insert(f.source);
     }
     if(!selected.null()){
         const auto& a=selected.array();require(a.size()==e.selected.size(),"Legacy live selected record count differs");
@@ -162,11 +164,12 @@ void legacy_trace(const Value& root,HistoricalLive& out,std::span<const Historic
     require(trace.size()<=10256,"Historical legacy live exchange count");
     std::vector<std::vector<Exchange>> groups(rows.size());
     std::size_t total=0,previous=0;
+    std::set<unsigned> others;
     for(const auto& v:trace){
         const auto index=field(v,"logical_query").unsigned_integer();
         require(index<rows.size()&&index>=previous,"Legacy live logical query order differs");previous=index;
         auto& group=groups[index];require(group.size()<5,"Legacy live logical query exchange limit");
-        group.push_back(exchange(v,out,total));
+        group.push_back(exchange(v,out,total,others));
     }
     for(std::size_t i=0;i<rows.size();++i){
         const auto& r=rows[i];const auto& g=groups[i];
@@ -178,6 +181,24 @@ void legacy_trace(const Value& root,HistoricalLive& out,std::span<const Historic
                 g[0].selected==std::vector<Bytes>{r.response},
                 "Legacy live measurement differs from selected source");
         }
+    }
+    if(!out.legacy_driver&&out.completed){
+        // Historic ELM reports may omit this optional summary. When present,
+        // it must be the exact set of checksum-verified nonselected sources,
+        // not an additional ECU inferred from the selected VIN or PID data.
+        if(const auto* declared=property(root,"other_response_sources")){
+            std::set<unsigned> saved;
+            require(declared->array().size()<=256,"Legacy live responder inventory limit");
+            for(const auto& value:declared->array()){
+                const auto source=address(value);
+                require(legacy::valid_source(source)&&source!=out.source&&saved.insert(source).second,
+                    "Invalid legacy live other responder");
+            }
+            require(saved==others,"Legacy live other responders differ from trace");
+        }
+        if(const auto* observed=property(root,"observed_protocol"))
+            require(number(*observed,1,5)==static_cast<unsigned>(*out.protocol),
+                "Completed legacy live protocol differs from trace");
     }
 }
 }

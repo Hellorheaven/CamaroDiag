@@ -58,10 +58,6 @@ def numeric_pid(pid):
     return False
 
 
-def legacy_numeric_pid(pid):
-    return numeric_pid(pid) and (multi_width(pid) or 0) <= 5
-
-
 @dataclass(frozen=True)
 class Plan:
     pids: tuple[int,...]
