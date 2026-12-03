@@ -168,6 +168,11 @@ for protocol in 1 2 3 4 5; do
     legacy_cli_accepted "$@" --source DiScOvEr
     legacy_cli_accepted "$@" --source DISCOVER
     legacy_cli_accepted "$@" --source discover --budget 600
+    # Python selected-source without --vin is read-only; the native CLI
+    # must expose it without creating a VIN-bound LSR/1 capture.
+    legacy_cli_accepted "$@" --source 10
+    legacy_cli_accepted "$@" --source 10 --budget 2.125
+    legacy_cli_rejected "$@" --source 10 --capture cannot-archive-without-vin.lsr
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 2.125
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget-ms 180000
     legacy_cli_accepted "$@" --source 10 --vin 1G1FA1RXXR0123456 --baud 230400
@@ -175,7 +180,7 @@ for protocol in 1 2 3 4 5; do
     legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --baud 0
     legacy_cli_rejected "$@" --source discover --vin 1G1FA1RXXR0123456
     legacy_cli_rejected "$@" --source discover --source 10
-    legacy_cli_rejected "$@" --source 10 --budget 3
+    legacy_cli_accepted "$@" --source 10 --budget 3
     legacy_cli_rejected "$@" --source 10 --vin INVALID
     legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 600.001
     legacy_cli_rejected "$@" --source 10 --vin 1G1FA1RXXR0123456 --budget 0
