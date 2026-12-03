@@ -386,6 +386,16 @@ void history_cases(const Path& binary){
     bad_export=export_value.object();bad_export["verifiedBytes"]=n(7);
     const auto mismatch=tmp.root/"wrong-bytes.json";save(mismatch,cd::json::serialize(V{bad_export}));
     rejects([&]{verify_recovery_report(mismatch,second);});
+    // Remaining historical Python verifier cases: changing a recovery
+    // address or the journal digest cannot be hidden by a matching export.
+    bad_export=export_value.object();bad_export["uncertainAddress"]=V{};
+    const auto wrong_address=tmp.root/"wrong-address.json";
+    save(wrong_address,cd::json::serialize(V{bad_export}));
+    rejects([&]{verify_recovery_report(wrong_address,second);});
+    bad_export=export_value.object();bad_export["journalSha256"]=s(std::string(64,'a'));
+    const auto wrong_hash=tmp.root/"wrong-journal-digest.json";
+    save(wrong_hash,cd::json::serialize(V{bad_export}));
+    rejects([&]{verify_recovery_report(wrong_hash,second);});
     if(!binary.empty()){
         const Cli cli{binary,tmp.root};
         const path blocks=second.string()+".blocks",meta=second.string()+".meta.json";
@@ -469,6 +479,36 @@ void windows_report_cases(const Path& binary){
     std::get<Object>(altered.at("journal").data)["preparedSectors"]=n(1);
     const auto wrong=tmp.root/"wrong.json";save(wrong,cd::json::serialize(V{altered}));
     rejects([&]{verify_recovery_report(wrong,second);});
+    // Translate the original-BIN Python verifier: a positive exported
+    // comparison requires an independent BIN supplied by the caller, and
+    // any forged sector count is rejected by the native re-inspection.
+    const auto image_path=tmp.root/"original.bin";
+    save(image_path,original);
+    auto with_image=options;with_image.original_bin=image_path;
+    const auto fresh_image=inspect_bundle(second,with_image);
+    assert(fresh_image.at("verified").boolean());
+    auto image_export=windows_export(fresh_image).object();
+    const auto& original_proof=fresh_image.at("original_bin");
+    image_export["originalBin"]=V{Object{
+        {"verified",b(true)},
+        {"verifiedSectors",original_proof.at("verified_sectors")},
+        {"verifiedBytes",original_proof.at("verified_bytes")},
+        {"snapshotSha256",fresh_image.at("snapshot_sha256")},
+        {"metadataSnapshotSha256",fresh_image.at("identity").at("metadata_sha256")},
+        {"originalImageSha256",original_proof.at("sha256")},
+        {"failedSectorAddress",V{}}
+    }};
+    image_export["originalBinName"]=s(image_path.filename().string());
+    const auto declared_image=tmp.root/"assessment-with-image.json";
+    save(declared_image,cd::json::serialize(V{image_export}));
+    rejects([&]{verify_recovery_report(declared_image,second);});
+    assert(verify_recovery_report(declared_image,second,image_path,target.vin)
+        .at("report_matches").boolean());
+    auto forged_image=image_export;
+    std::get<Object>(forged_image.at("originalBin").data)["verifiedSectors"]=n(2);
+    const auto forged_image_path=tmp.root/"forged-original-bin.json";
+    save(forged_image_path,cd::json::serialize(V{forged_image}));
+    rejects([&]{verify_recovery_report(forged_image_path,second,image_path);});
     const auto history=inspect_history(ordered,options);
     assert(history.at("verified").boolean()&&history.at("latest_recorded_disposition").string()=="RECOVERY_REQUIRED");
     // Build the historical native desktop export independently from the two
