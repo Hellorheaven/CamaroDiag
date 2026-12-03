@@ -203,8 +203,9 @@ struct StreamFixture {
     unsigned vin_reads{},protocol_reads{},dtc_reads{};
     Bytes dtc_reply{0x59,2,0xff,0x12,0x34,0x56,9};
     std::uint16_t ecu{0x1235};
-    unsigned memory_reads{};
-    bool corrupt_second{},short_memory{};
+    unsigned memory_reads{},identity_reads{};
+    std::vector<unsigned> memory_addresses;
+    bool corrupt_second{},short_memory{},changed_identity_after_first{};
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
@@ -241,6 +242,7 @@ public:
             ++fixture_.memory_reads;
             unsigned address=0;for(unsigned i=2;i<6;++i)address=(address<<8)|request[i];
             unsigned count=0;for(std::size_t i=6;i<request.size();++i)count=(count<<8)|request[i];
+            fixture_.memory_addresses.push_back(address);
             assert(count>=1&&count<=256);
             Bytes response{0x63};
             for(unsigned i=0;i<count;++i)response.push_back(static_cast<std::uint8_t>(address+i));
@@ -257,6 +259,9 @@ public:
         }else if(did==0xf810){
             ++fixture_.protocol_reads;
             response.push_back(fixture_.changed_protocol&&fixture_.protocol_reads>1?2:1);
+        }else if(did==0xf187){
+            ++fixture_.identity_reads;
+            response.push_back(fixture_.changed_identity_after_first&&fixture_.identity_reads>1?43:42);
         }else response.push_back(42);
         if(request.size()==5){response.push_back(request[3]);response.push_back(request[4]);response.push_back(17);}
         diag(response);
@@ -393,8 +398,32 @@ void capture_region(){
         });
         assert(captured.first==captured.second&&captured.first.size()==257);
         assert(captured.first[0]==0&&captured.first[255]==255&&captured.first[256]==0);
-        assert(f.memory_reads==4&&calls==2);
+        assert(f.memory_reads==4&&calls==2&&f.identity_reads==5);
+        assert(f.memory_addresses==std::vector<unsigned>({0x100,0x200,0x100,0x200}));
         session.finish();
+    }
+    {
+        // Python test_doip_capture: progress mutation must not change the
+        // authorized range after the session froze its profile by value.
+        auto mutable_scope=scope;
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        unsigned callbacks=0;
+        const auto evidence=session.capture_region(mutable_scope,
+            [&](unsigned,std::size_t,std::size_t){++callbacks;mutable_scope.start=0x200;});
+        assert(callbacks==2&&mutable_scope.start==0x200&&
+               evidence.first==evidence.second&&f.identity_reads==5);
+        assert(f.memory_addresses==std::vector<unsigned>({0x100,0x200,0x100,0x200}));
+        session.finish();
+    }
+    {
+        // The second identity check occurs before progress for the first
+        // pass; a changed ECU identity aborts with no published region.
+        StreamFixture f;f.changed_identity_after_first=true;
+        Session session(route(),std::make_unique<FakeStream>(f));
+        unsigned callbacks=0;
+        rejects([&]{(void)session.capture_region(scope,
+            [&](unsigned,std::size_t,std::size_t){++callbacks;});});
+        assert(session.closed()&&callbacks==0&&f.identity_reads==2&&f.memory_reads==2);
     }
     {
         StreamFixture f;f.corrupt_second=true;Session session(route(),std::make_unique<FakeStream>(f));
