@@ -34,6 +34,9 @@ internal static class ObdJ1979FunctionalScanSelfTests
         }
         var report = ObdJ1979FunctionalScan.Run(Exchange, () => {}, TimeSpan.FromMinutes(1));
         Assert(report.Completed, "completed bounded campaign");
+        Assert(!report.PhysicalVehicleVerified && report.AdvertisedControlTests.SequenceEqual(new[]{1}),
+            "Python control availability is not control execution or physical verification");
+        Assert(report.DurationMs>=0,"campaign duration retained");
         Assert(sent.Take(4).SequenceEqual(new[] { "0902", "03", "07", "0A" }), "identity and DTC priority");
         Assert(report.ObservedVin == "1G1FA1RXXR0123456", "actual VIN only");
         Assert(sent.Contains("010C") && !sent.Contains("010D"), "only advertised PID read");
