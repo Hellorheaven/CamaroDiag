@@ -59,6 +59,10 @@ void framing(){
         try{require_no_header_nack(decode(raw));}catch(const Refusal& e){classified=e.layer=="header_nack"&&e.code==code;}
         assert(classified);
     }
+    bool identity_refused=false;
+    try{(void)parse_identity("127.0.0.1",encode(2,0,Bytes{2}),std::string(vin));}
+    catch(const Refusal& e){identity_refused=e.layer=="header_nack"&&e.code==2;}
+    assert(identity_refused);
     const auto bad=encode(2,0,Bytes{5});
     bool malformed=false;try{require_no_header_nack(decode(bad));}catch(const Refusal&){assert(false);}
     catch(const Error&){malformed=true;}assert(malformed);
@@ -1150,7 +1154,7 @@ void cli_trace_contract(const char* binary){
     assert(permanent.at("kind").string()=="permanent-dtcs"&&permanent.at("service_protocol").string()=="UDS");
     assert(permanent.at("records").array().empty()&&permanent.at("availability_mask").unsigned_integer()==8);
     run("stored",args({"--tcp","stored-records","--did-lengths","F40D:1"}),
-        {check,{{0x19,5,0xff},{0x59,5,0xff,1,2,3,8,1,0xf4,0x0d,42}},check},0);
+        {check,{{0x19,5,0xff},{0x59,5,1,1,2,3,8,1,0xf4,0x0d,42}},check},0);
     assert(cd::json::parse(load(stdout_path)).at("records").array().size()==1);
     for(bool nack:{false,true}){
         run(nack?"refusal":"nrc",args({"--tcp","did","--did","F190"}),
@@ -1187,6 +1191,32 @@ void cli_trace_contract(const char* binary){
             const auto result=cd::json::parse(load(stdout_path));
             assert(result.at("capture_complete").boolean()&&result.at("verified_samples").unsigned_integer()==2);
         }
+    }
+    Bytes obd_vin{0x62,0xf8,2};obd_vin.insert(obd_vin.end(),vin.begin(),vin.end());
+    const TcpServer::Exchange obd_check{{0x22,0xf8,2},obd_vin},obd_protocol{{0x22,0xf8,0x10},{0x62,0xf8,0x10,1}};
+    const TcpServer::Exchange multi_sample{{0x22,0xf4,0x0d,0xf4,0x0e},{0x62,0xf4,0x0d,42,0xf4,0x0e,17}};
+    auto changed_protocol=obd_protocol;changed_protocol.second.back()=2;
+    for(bool drift:{false,true}){
+        run(drift?"obd-monitor-drift":"obd-monitor",args({"--tcp","obd-monitor-dids","--layout","F40D:1,F40E:1","--samples","2","--interval","0.25"}),
+            {obd_check,obd_protocol,multi_sample,obd_check,obd_protocol,multi_sample,obd_check,
+             drift?changed_protocol:obd_protocol},drift?2:0);
+        std::istringstream events(load(stderr_path));std::string line;unsigned count=0,summaries=0;
+        while(std::getline(events,line)){
+            if(!line.starts_with("{"))continue;
+            const auto event=cd::json::parse(line);
+            if(const auto* row=event.find("partial_sample")){
+                assert(row->at("index").unsigned_integer()==++count&&row->at("vin").string()==vin);
+                assert(row->at("service_protocol").string()=="OBDonUDS");
+                assert(row->at("dids").array().size()==2&&row->at("dids").array()[0].at("data").string()=="2A");
+                assert(row->at("dids").array()[1].at("data").string()=="11");
+            }
+            if(const auto* row=event.find("monitor_summary")){
+                ++summaries;assert(!row->at("capture_complete").boolean()&&row->at("verified_samples").unsigned_integer()==1);
+            }
+        }
+        assert(count==(drift?1u:2u)&&summaries==(drift?1u:0u));
+        if(drift)assert(load(stdout_path).empty());
+        else assert(cd::json::parse(load(stdout_path)).at("capture_complete").boolean());
     }
     // A trace path cannot reserve the backup itself or an input profile.
     const auto profile=temp.root/"profile.json",archive=temp.root/"backup.zip";
