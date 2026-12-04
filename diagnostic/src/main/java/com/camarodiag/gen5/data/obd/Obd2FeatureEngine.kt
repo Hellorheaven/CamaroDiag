@@ -58,7 +58,8 @@ data class ObdMode09IdentityEvidence(
     val unresolvedResponders: Set<String> = emptySet(),
     val headerlessValues: List<String> = emptyList(),
     val physicalResponse: String? = null,
-    val headerlessResponse: String? = null
+    val headerlessResponse: String? = null,
+    val physicalAttributionIncomplete: Boolean = false
 ) {
     // Exact value overlap is not an ECU association. Keep every distinct
     // anonymous value that has no matching addressed observation.
@@ -665,9 +666,16 @@ class Obd2FeatureEngine(
     // anonymous reply is kept separately; it never becomes a guessed address.
     private suspend fun readIdentityField(command: String, decode: (String) -> List<String>): List<String> {
         val type = command.substring(2).toInt(16)
+        // A failed fresh read must never leave a previous field in the snapshot.
+        identityEvidence.remove(type)
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
         val anonymous = if (firstPhysical) emptyList() else decode(firstRaw)
+        // Preserve the first observation even if the physical retry throws.
+        identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
+            headerlessResponse = firstRaw.takeUnless { firstPhysical },
+            physicalResponse = firstRaw.takeIf { firstPhysical },
+            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders)
         val physical = when {
             firstPhysical -> firstRaw
             physicalElmHeaders -> ask(command, 3500L)
@@ -675,6 +683,7 @@ class Obd2FeatureEngine(
         }
         val addressed = linkedMapOf<String, List<String>>()
         val unresolved = linkedSetOf<String>()
+        var attributionIncomplete = physical != null
         if (physical != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) {
             val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(physical)
             for ((address, records) in groups.orEmpty()) {
@@ -687,6 +696,7 @@ class Obd2FeatureEngine(
                 val values = decode(groupsResponse(records))
                 if (values.isEmpty()) unresolved += address else addressed[address] = values
             }
+            attributionIncomplete = groups == null || unresolved.isNotEmpty()
             if (groups == null) log += "Mode 09 $command: physical response could not be separated safely"
             if (unresolved.isNotEmpty()) {
                 val label = if (type == 4) "partial physical calibration response"
@@ -695,7 +705,7 @@ class Obd2FeatureEngine(
             }
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed.toMap(), unresolved.toSet(),
-            anonymous, physical, firstRaw.takeUnless { firstPhysical })
+            anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete)
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
