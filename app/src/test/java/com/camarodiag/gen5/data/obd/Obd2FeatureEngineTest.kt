@@ -219,6 +219,50 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun explicitOneNibbleDlcCannotMasqueradeAsSingleFramePci() = runBlocking {
+        val raw = "7EA 7 49 06 01 01 02 03 04\n7EC 8 07 49 06 01 11 22 33 44"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("11223344"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(setOf("7EA"), field.unresolvedResponders)
+        assertEquals(mapOf("7EC" to listOf("11223344")), field.recordsByResponder)
+        assertTrue(field.physicalAttributionIncomplete)
+    }
+
+    @Test
+    fun unclassifiedPhysicalLineNeverProducesCompleteAttribution() = runBlocking {
+        val raw = "7EA0749060101020304\nBUFFER FULL"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertTrue(engine.readCalibrationVerificationNumbers().isEmpty())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertTrue(field.physicalAttributionIncomplete)
+        assertEquals(raw, field.physicalResponse)
+    }
+
+    @Test
+    fun failedFreshIdentityReadDoesNotRetainPreviousField() = runBlocking {
+        var shouldFail = false
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (shouldFail) throw IllegalStateException("transport unavailable")
+                "49060101020304"
+            } else "OK"
+        })
+        assertEquals(listOf("01020304"), engine.readCalibrationVerificationNumbers())
+        shouldFail = true
+        try {
+            engine.readCalibrationVerificationNumbers()
+            fail("Expected the transport failure to propagate")
+        } catch (_: IllegalStateException) {
+            assertFalse(engine.mode09IdentityEvidenceSnapshot().containsKey(6))
+        }
+    }
+
+    @Test
     fun realOdometerAndEvEncodingLimitsRemainRawEvidence() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
