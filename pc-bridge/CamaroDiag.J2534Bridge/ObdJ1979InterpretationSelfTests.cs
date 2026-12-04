@@ -20,6 +20,34 @@ internal static class ObdJ1979InterpretationSelfTests
             catch (T) { caught = true; }
             Check(caught, name);
         }
+        {
+            ObdJ1979OperatingContext.LegacyObservation[] rows=[
+                new("0106","10",["41068090"],"PASSED"),new("011D","12",["411D30"],"PASSED"),
+                new("011D",null,["411D30"],"PASSED"),new("0101","10",["410180070100"],"PASSED"),
+                new("0141","10",["414100110101"],"PASSED")];
+            var isolated=ObdJ1979OperatingContext.LegacyProject(rows,"10");
+            Check(isolated.FuelTrims.Single().Signals[1].Number is null&&isolated.DriveCycle?.SupportVerified==true,
+                "legacy projection isolates layout and drive cycle");
+            var local=new ObdJ1979OperatingContext.LegacyObservation("011D","10",["411D30"],"PASSED");
+            Check(ObdJ1979OperatingContext.LegacyProject([..rows,local],"10").FuelTrims.Single().Signals[1].Number==12.5,
+                "selected upper bank layout");
+            Check(ObdJ1979OperatingContext.LegacyProject([..rows,local,local],"10").FuelTrims.Single().Signals[1].Number is null,
+                "duplicate layout cannot verify bank");
+            Check(ObdJ1979OperatingContext.LegacyProject(rows,null).FuelTrims.Count==0,"anonymous operating context omitted");
+            ObdJ1979ScalingContext.LegacyObservation[] samples=[
+                new("0100","10",["410000210001"],"PASSED"),new("0120","10",["412010001001"],"PASSED"),
+                new("0140","10",["414010030000"],"PASSED"),new("0110","10",["4110FFFF"],"PASSED")];
+            var config=new ObdJ1979ScalingContext.LegacyObservation("0150","10",["415064000000"],"RAW");
+            var verified=ObdJ1979ScalingContext.LegacyProject([..samples,config],"10");
+            Check(verified.Configuration[1].State=="ECU_CONFIGURATION"&&
+                verified.Records.Single().Signals.Single().Number==1000,"selected scaling configuration");
+            var foreign=ObdJ1979ScalingContext.LegacyProject([..samples,config with{SelectedResponseSource="12"}],"10");
+            Check(foreign.Configuration[1].State=="UNVERIFIED"&&foreign.Records.Single().Signals.Single().Number is null,
+                "foreign scale never borrowed");
+            Check(ObdJ1979ScalingContext.LegacyProject([..samples,config,config],"10").Records.Single().Signals.Single().Number is null,
+                "duplicate scale configuration rejected");
+            Check(ObdJ1979ScalingContext.LegacyProject([..samples,config],null).Records.Count==0,"anonymous scaling omitted");
+        }
         var support = ObdJ1979Interpretation.Interpret(
             [0x01, 0x00], [0x41, 0x00, 0x80, 0, 0, 1]);
         Check(support.Positive && support.Description.Contains("supported=01,20") &&
