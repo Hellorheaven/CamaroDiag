@@ -127,6 +127,27 @@ object ObdJ1979ScalingContext {
         return Context(configuration(0x4F),configuration(0x50))
     }
 
+    data class LegacyObservation(val requestHex:String,val selectedResponseSource:String?,
+        val recordsHex:List<String>?,val status:String)
+
+    // Preserve every attempted configuration/page, including duplicates and
+    // missing responses. Only the selected source may supply response bytes.
+    private fun legacyRows(steps:List<LegacyObservation>,source:String?):List<Observation> {
+        val valid=source!=null&&source.matches(Regex("[0-9A-F]{2}"))&&
+            source.toInt(16) !in setOf(0,0xF1,0xFF)
+        return steps.map { step ->
+            val response=if(valid&&step.selectedResponseSource==source)
+                step.recordsHex?.singleOrNull() else null
+            Observation(step.requestHex,response,step.status)
+        }
+    }
+
+    fun legacyContext(steps:List<LegacyObservation>,source:String?):Context =
+        build(legacyRows(steps,source))
+
+    fun legacyProject(steps:List<LegacyObservation>,source:String?):Projection =
+        project(legacyRows(steps,source))
+
     fun project(observations:List<Observation>):Projection {
         val context=build(observations)
         val records=observations.mapNotNull { row ->
