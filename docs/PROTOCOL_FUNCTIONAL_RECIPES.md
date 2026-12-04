@@ -156,7 +156,7 @@ Independent physical CAN Mode 04 campaign for Android ELM/STN, local Windows J25
 
 Android : choisir SAE J1979 — J1850 PWM / J1850 VPW / ISO 9141-2 / KWP slow init / KWP fast init dans les tests privés, avec un ELM/STN compatible et déjà connecté sur cette variante. Le scan vérifie ATDPN et une réponse initiale PID 00, refuse la variante différente sans repli, et produit le JSON propre à cette variante. Les records non-CAN des DTC, Mode 05/06/08 et Mode 09 sont traités séparément du CAN. Le VIN anonyme éventuel est conservé en candidat et non en identité de calculateur ; CALID/CVN et autres fragments restent bruts lorsque l'attribution n'est pas possible.
 
-Windows/Linux : utiliser la recette ELM série `camarodiagconnectors-j1979-legacy` décrite dans `connectors/README.md`. Ce n'est pas encore le parcours natif J2534 legacy. Les campagnes sont indépendantes de l'OBD CAN et des protocoles génériques J1850/ISO9141/KWP, qui ne sont pas clôturés.
+Windows/Linux : utiliser la recette ELM série native `CamaroDiag.J2534Bridge.exe --j1979-legacy` ou `camarodiag-native --j1979-legacy` (alias Linux `camarodiagconnectors-j1979-legacy`), décrite dans `connectors/README.md`. Le transport ELM reste distinct du transport J2534 legacy natif. Les campagnes sont indépendantes de l'OBD CAN et des protocoles génériques J1850/ISO9141/KWP, qui ne sont pas clôturés.
 
 | Variante | Candidat prioritaire / alternatif à confirmer |
 |---|---|
