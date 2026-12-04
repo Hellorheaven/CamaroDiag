@@ -8163,6 +8163,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 })
                                 put("unresolvedResponders", JSONArray(field.unresolvedResponders.sorted()))
                                 put("headerlessResponse", field.headerlessResponse ?: JSONObject.NULL)
+                                put("physicalAttributionIncomplete", field.physicalAttributionIncomplete)
                                 put("physicalResponse", field.physicalResponse ?: JSONObject.NULL)
                                 put("unattributedValues", JSONArray(field.unattributedValues))
                                 put("oemIdentityVerified", false)
