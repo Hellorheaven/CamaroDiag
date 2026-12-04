@@ -43,6 +43,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.camarodiag.gen5.domain.model.*
+import com.camarodiag.gen5.mileageaudit.MileageAuditEngine
 import com.camarodiag.gen5.control.VehicleControlCatalog
 import com.camarodiag.gen5.control.ControlAvailability
 import com.camarodiag.gen5.control.RemoteStartSafetyGate
@@ -221,6 +222,10 @@ fun CamaroDiagApp(
     val liveRecording by viewModel.liveRecordingState.collectAsState()
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
+    val mileageExploration by viewModel.mileageExploration.collectAsState()
+    val mileageExploreBusy by viewModel.mileageExploreBusy.collectAsState()
+    val mileageExploreMessage by viewModel.mileageExploreMessage.collectAsState()
+    val mileageCandidates by viewModel.mileageCandidates.collectAsState()
     val observedStandardVin by viewModel.observedStandardVin.collectAsState()
     val observedObdResponders by viewModel.observedObdResponders.collectAsState()
     val savedSessions by viewModel.savedSessions.collectAsState()
@@ -868,7 +873,11 @@ fun CamaroDiagApp(
                     }
                 )
                 DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
-                DiagTab.MILEAGE -> MileageScreen(mileageReport, { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } })
+                DiagTab.MILEAGE -> MileageScreen(mileageReport,
+                    { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
+                    mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
+                    viewModel::exploreMileageDids,viewModel::stopMileageExploration,
+                    { withExportFolder { viewModel.exportMileageExploration() } })
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3236,8 +3245,26 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
 fun MileageScreen(
     report: MileageAuditReport?,
     onRefreshAudit: () -> Unit,
-    onSaveReport: () -> Unit
+    onSaveReport: () -> Unit,
+    exploration:MileageAuditEngine.Exploration?=null,
+    exploring:Boolean=false,
+    explorationMessage:String="",
+    candidates:List<MileageAuditEngine.Candidate> = emptyList(),
+    onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean)->Unit={_,_,_,_,_,_->},
+    onStop:()->Unit={},
+    onExportExploration:()->Unit={}
 ) {
+    val french=LocalConfiguration.current.locales[0].language=="fr"
+    fun tr(fr:String,en:String)=if(french)fr else en
+    var route by remember { mutableStateOf(MileageAuditEngine.Route.BCM) }
+    var menu by remember { mutableStateOf(false) }
+    var dids by remember { mutableStateOf("") }
+    var km by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var interval by remember { mutableStateOf("100") }
+    var confirmed by remember { mutableStateOf(false) }
+    val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
+    val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -3245,6 +3272,80 @@ fun MileageScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = onRefreshAudit) { Text(stringResource(R.string.mileage_reread)) }
                     Button(onClick = onSaveReport) { Text(stringResource(R.string.common_save)) }
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor=SurfaceDark)){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(tr("Explorateur GMLAN 0x22 – Camaro 2012","GMLAN 0x22 explorer – 2012 Camaro"),fontWeight=FontWeight.Bold)
+                    Text(tr("Lecture seule, véhicule immobilisé. Adresses candidates ; aucun DID kilométrique présumé.",
+                        "Read only, vehicle stationary. Candidate routes; no assumed odometer DID."),fontSize=12.sp)
+                    Box{
+                        OutlinedButton(onClick={menu=true},enabled=!exploring){
+                            Text("${route.name} • %03X / %03X • %s".format(route.tx,route.rx,route.bus.name))
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                            MileageAuditEngine.Route.entries.forEach { target->
+                                DropdownMenuItem(text={Text(target.name+" • "+target.bus.name)},onClick={
+                                    route=target;menu=false;confirmed=false
+                                })
+                            }
+                        }
+                    }
+                    OutlinedTextField(dids,{dids=it.take(4000);confirmed=false},enabled=!exploring,
+                        label={Text(tr("DID hex : liste ou plage (max. 500)","Hex DIDs: list or range (max 500)"))},
+                        supportingText={Text(tr("Ex. F190, F180. Aucun balayage automatique.","E.g. F190, F180. No automatic sweep."))},
+                        modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(km,{km=it.take(16);confirmed=false},enabled=!exploring,singleLine=true,
+                        label={Text(tr("Kilométrage affiché (km)","Displayed odometer (km)"))},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(notes,{notes=it.take(256)},enabled=!exploring,
+                        label={Text(tr("Notes / avant ou après trajet","Notes / before or after drive"))},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(3)},enabled=!exploring,singleLine=true,
+                        label={Text(tr("Intervalle (40–150 ms)","Interval (40–150 ms)"))},modifier=Modifier.fillMaxWidth())
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=confirmed,onCheckedChange={confirmed=it},enabled=!exploring)
+                        Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
+                            "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Button(onClick={onExplore(route,dids,km,notes,interval,confirmed);confirmed=false},
+                            enabled=!exploring&&confirmed&&list!=null&&validKm&&interval.toIntOrNull() in 40..150){
+                            Text(tr("Explorer","Explore"))
+                        }
+                        OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
+                        OutlinedButton(onClick=onExportExploration,enabled=!exploring&&exploration!=null){Text("CSV")}
+                    }
+                    exploration?.let { pass->
+                        Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
+                            fontFamily=FontFamily.Monospace,fontSize=12.sp)
+                        pass.attempts.takeLast(10).forEach { row->
+                            Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
+                                fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                        }
+                        if(!exploring&&pass.remainingDids.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=pass.remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km=pass.plan.displayedKm.toString();confirmed=false
+                            }){Text(tr("Charger les DID non terminés","Load remaining DIDs"))}
+                        }
+                        if(!exploring&&pass.capture.observations.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=pass.capture.observations.map { it.did }.distinct()
+                                    .joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km="";confirmed=false
+                            }){Text(tr("Préparer le relevé après trajet","Prepare after-drive capture"))}
+                        }
+                    }
+                    if(explorationMessage.isNotBlank())Text(explorationMessage,fontSize=12.sp,color=TextMuted)
+                    candidates.forEach { c->
+                        Text("%s %04X %s : %.1f → %.1f km".format(c.route.name,c.did,c.scale.name,c.beforeKm,c.afterKm),
+                            color=CamaroAmber,fontSize=12.sp)
+                    }
+                    if(candidates.isNotEmpty())Text(tr("Corrélation seulement : stockage indépendant non vérifié.",
+                        "Correlation only: independent storage not verified."),fontSize=12.sp)
                 }
             }
         }

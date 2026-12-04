@@ -246,12 +246,12 @@ object MileageAuditEngine {
     fun explorationCsv(report:Exploration):String {
         fun cell(value:Any?):String {
             val raw=value?.toString().orEmpty()
-            val safe=if(raw.trimStart().firstOrNull() in listOf('=','+','-','@','\\t','\\r'))"'"+raw else raw
+            val safe=if(raw.trimStart().firstOrNull() in listOf('=','+','-','@','\t','\r'))"'"+raw else raw
             return "\""+safe.replace("\"","\"\"")+"\""
         }
         val p=report.plan
         return buildString {
-            append("timestamp_ms,vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason\\r\\n")
+            append("timestamp_ms,vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason\r\n")
             for(a in report.attempts){
                 append(listOf(a.timestampMs,p.vin,p.route.name,p.route.tx.toString(16).uppercase(),
                     p.route.rx.toString(16).uppercase(),p.route.bus.name,a.did.toString(16).uppercase().padStart(4,'0'),
@@ -259,7 +259,7 @@ object MileageAuditEngine {
                     a.unsignedBe.takeIf { a.byteLength==2 },a.unsignedBe.takeIf { a.byteLength==3 },
                     a.unsignedBe.takeIf { a.byteLength==4 },p.displayedKm,p.notes,a.detail,false,false,report.completed,report.stopReason)
                     .joinToString(","){cell(it)})
-                append("\\r\\n")
+                append("\r\n")
             }
         }
     }

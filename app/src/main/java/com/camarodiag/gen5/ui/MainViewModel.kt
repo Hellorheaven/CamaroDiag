@@ -596,6 +596,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _mileageReport = MutableStateFlow<MileageAuditReport?>(null)
     val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
+    private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
+    val mileageExploration=_mileageExploration.asStateFlow()
+    private val _mileageExploreBusy=MutableStateFlow(false)
+    val mileageExploreBusy=_mileageExploreBusy.asStateFlow()
+    private val _mileageExploreMessage=MutableStateFlow("")
+    val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
+    private val mileageExploreHistory=mutableListOf<MileageAuditEngine.Exploration>()
+    private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
+    val mileageCandidates=_mileageCandidates.asStateFlow()
 
     private val _obdScanReport = MutableStateFlow<ObdScanReport?>(null)
     val obdScanReport: StateFlow<ObdScanReport?> = _obdScanReport.asStateFlow()
@@ -1187,6 +1196,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         enhancedUdsJob?.cancel()
         enhancedUdsJob = null
+        _mileageExploreBusy.value=false
+        _mileageExploration.value=null
+        _mileageCandidates.value=emptyList()
+        _mileageExploreMessage.value=""
+        mileageExploreHistory.clear()
         _calibrationWorkspace.update {
             it.copy(isUdsReading = false, isObdbSignalReading = false,
                 udsDidResponse = "", udsDtcResponse = "", udsMessage = "",
@@ -5802,6 +5816,114 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         _connectionMessage.value = message
         _dtcScanNotice.value = message
+    }
+
+    /** Explicit, single-ECU read-only GMLAN candidate pass. The existing
+     * enhanced diagnostic job owns the connection epoch and transport lock. */
+    fun exploreMileageDids(route:MileageAuditEngine.Route,didText:String,
+        displayedKm:String,notes:String,intervalText:String,confirmed:Boolean) {
+        if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value)return
+        val selected=_vehicle.value
+        val plan=runCatching {
+            MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
+                MileageAuditEngine.parseDidList(didText),
+                displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
+                intervalText.toLong()).also { require(it.valid&&selected.modelYear==2012) }
+        }.getOrElse {
+            _mileageExploreMessage.value="INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)"
+            return
+        }
+        launchEnhancedUdsRead { current->
+            _mileageExploreBusy.value=true
+            _mileageExploreMessage.value=""
+            _mileageExploration.value=null
+            _mileageCandidates.value=emptyList()
+            beginBusyOperation()
+            fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
+            val started=System.currentTimeMillis()
+            fun retain(report:MileageAuditEngine.Exploration){
+                if(current())_mileageExploration.value=report
+            }
+            suspend fun pass(available:Boolean,read:suspend (Int,Long)->ByteArray)=
+                MileageAuditEngine.explore(plan,available,read,wait={delay(it)},requireCurrent=::guard,
+                    clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},onUpdate=::retain)
+            try{
+                guard()
+                val available=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
+                    route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
+                val result=if(!available)pass(false){_,_->error("No physical route")}
+                else obdManager.withSelectedUdsReadSession(route.tx,route.rx,route.stnProtocol,
+                    plan.timeoutMs,plan.dids.toSet()) { client->
+                    pass(true){did,timeout->
+                        // A timeout may leave a late response in the adapter.
+                        // Cancel this pass, never proceed to a different DID.
+                        kotlinx.coroutines.withTimeout(timeout){client.observeDataByIdentifier(did,timeout)}
+                    }.also(::retain)
+                }
+                guard()
+                retain(result)
+                _mileageExploreMessage.value=result.stopReason?:"COMPLETE"
+            }catch(cancelled:CancellationException){
+                if(current()){
+                    val prefix=_mileageExploration.value
+                    val reason=if(cancelled is kotlinx.coroutines.TimeoutCancellationException)"TIMEOUT"else "CANCELLED"
+                    retain(prefix?.copy(completed=false,stopReason=reason)
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,reason))
+                    _mileageExploreMessage.value=reason
+                }
+                throw cancelled
+            }catch(error:Exception){
+                if(current()){
+                    val prefix=_mileageExploration.value
+                    retain(prefix?.copy(completed=false,stopReason=prefix.stopReason?:"TRANSPORT_ERROR")
+                        ?:MileageAuditEngine.Exploration(plan,started,emptyList(),false,"TRANSPORT_ERROR"))
+                    _mileageExploreMessage.value=error.javaClass.simpleName
+                }
+            }finally{
+                if(current()){
+                    _mileageExploration.value?.let { report->
+                        val previous=mileageExploreHistory.lastOrNull {
+                            it.plan.route==plan.route&&it.plan.vin==plan.vin&&
+                                it.capture.observations.isNotEmpty()&&it.plan.displayedKm<plan.displayedKm
+                        }
+                        if(previous!=null)_mileageCandidates.value=runCatching {
+                            MileageAuditEngine.correlateOdometer(previous.capture,report.capture)
+                        }.getOrDefault(emptyList())
+                        if(report.attempts.isNotEmpty()){
+                            mileageExploreHistory.add(report)
+                            if(mileageExploreHistory.size>12)mileageExploreHistory.removeAt(0)
+                        }
+                    }
+                    _mileageExploreBusy.value=false
+                }
+                endBusyOperation()
+            }
+        }
+    }
+
+    fun stopMileageExploration(){
+        if(_mileageExploreBusy.value)enhancedUdsJob?.cancel()
+    }
+
+    fun exportMileageExploration(){
+        if(!requirePremiumLicense()||_mileageExploreBusy.value)return
+        val report=_mileageExploration.value?:return
+        val owner=authenticatedAccountUid?:return
+        val generation=accountSessionGeneration
+        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
+            _mileageExploration.value===report&&_vehicle.value.vin.trim().uppercase()==report.plan.vin
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                check(current())
+                val path=CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_DID_${report.plan.route.name}_${report.startedAtMs}.csv","text/csv",
+                    category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
+                    it.write(MileageAuditEngine.explorationCsv(report).toByteArray(Charsets.UTF_8))
+                }
+                if(current())_mileageExploreMessage.value=path
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(error:Exception){if(current())_mileageExploreMessage.value=error.javaClass.simpleName}
+        }
     }
 
     fun runMileageAudit() {
