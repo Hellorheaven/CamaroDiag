@@ -345,6 +345,24 @@ LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> 
     return result;
 }
 
+LegacyScalingProjection project_legacy_scaling(std::span<const LegacySourceObservation> records,
+                                              unsigned source) {
+    LegacyScalingProjection result{};
+    const bool valid=source>0&&source<=0xfe&&source!=0xf1;
+    std::vector<Observation> rows;
+    rows.reserve(records.size());
+    for(const auto& record:records){
+        const bool selected=valid&&record.selected_response_source==source&&record.record_count==1;
+        rows.push_back({record.request,selected?record.response:Bytes{},
+            selected&&record.accepted,record.admission});
+    }
+    result.context=derive_context(rows).scaling;
+    for(const auto& row:rows)
+        if(auto value=scale(row,result.context))
+            result.records.push_back({{row.request.begin(),row.request.end()},std::move(*value)});
+    return result;
+}
+
 bool write_json_number(std::FILE* f, double value) {
     if(!f)return false;
     if(!std::isfinite(value))return false;
