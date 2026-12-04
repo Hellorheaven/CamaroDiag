@@ -111,3 +111,4 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: validate anonymous legacy Python port and observation summary; corrected compile errors.
 2026-12-04: validate migrated dedicated ELM serial lifecycle, direct CAN recipe, and corrected opt-in CLI installation and PID65 transport fixture.
 2026-12-04: native selected-source ELM C# migration, DoIP atomic publication and portable JSONL trace sinks; targeted regression validation.
+2026-12-04: verify native legacy ELM transport and standalone Windows report CLI, scoped operating and scaling adapters, and Windows trace-test sharing fix.
