@@ -108,6 +108,49 @@ internal sealed partial class J2534Device : IDisposable
         return ioctl(_deviceId, readVBatt, IntPtr.Zero, out var value) == StatusNoError ? value : null;
     }
 
+    internal static int ProfileBaudRate(int protocolNumber) => protocolNumber switch
+    {
+        33 or 34 => 500000,
+        35 or 36 => 250000,
+        63 or 64 => 33333,
+        _ => throw new ArgumentOutOfRangeException(nameof(protocolNumber),
+            "Supported profiles: 33-36 HS-CAN, 63-64 GM SW-CAN.")
+    };
+
+    // SAE J2534-2 pin-switched protocol uses J1962_PINS. Pin 1 occupies
+    // the high byte, low byte zero (there is no CAN-L conductor).
+    internal const uint GmSingleWirePins = 0x0100;
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PinConfigList
+    {
+        public uint Count;
+        public IntPtr Config;
+    }
+    private void SelectGmSingleWirePin()
+    {
+        if (!NativeLibrary.TryGetExport(_library, "PassThruIoctl", out var entry))
+            throw new NotSupportedException("SW_ISO15765_PS requires pin-selection IOCTL support.");
+        var ioctl = Marshal.GetDelegateForFunctionPointer<NativeBenchIoctl>(entry);
+        const uint setConfig = 0x02;
+        const int j1962Pins = 0x8001;
+        var config = Marshal.AllocHGlobal(8);
+        IntPtr list = IntPtr.Zero;
+        try
+        {
+            Marshal.WriteInt32(config,0,j1962Pins);
+            Marshal.WriteInt32(config,4,(int)GmSingleWirePins);
+            list=Marshal.AllocHGlobal(Marshal.SizeOf<PinConfigList>());
+            Marshal.StructureToPtr(new PinConfigList{Count=1,Config=config},list,false);
+            Check(ioctl(_channelId,setConfig,list,IntPtr.Zero),
+                "PassThruIoctl(SET_CONFIG J1962_PINS=0100)");
+        }
+        finally
+        {
+            if(list!=IntPtr.Zero)Marshal.FreeHGlobal(list);
+            Marshal.FreeHGlobal(config);
+        }
+    }
+
     public void Open(int requestCanId, int responseCanId, bool can29Bit, int protocolNumber)
     {
         if (_opened) Close();
@@ -118,13 +161,7 @@ internal sealed partial class J2534Device : IDisposable
                 "Configured CAN IDs and protocol do not match the VIN-bound memory read profile.");
         var isSwCan = protocolNumber is 63 or 64;
         var maxId = can29Bit ? 0x1FFFFFFF : 0x7FF;
-        var baudRate = protocolNumber switch
-        {
-            33 or 34 => 500000,
-            35 or 36 => 250000,
-            63 or 64 => 62500,
-            _ => throw new ArgumentOutOfRangeException(nameof(protocolNumber), "Supported profiles: 33-36 HS-CAN, 63-64 SW-CAN.")
-        };
+        var baudRate = ProfileBaudRate(protocolNumber);
         _protocolId = isSwCan ? ProtocolSwIso15765 : ProtocolIso15765;
         var expects29Bit = protocolNumber is 34 or 36 or 64;
         if (can29Bit != expects29Bit)
@@ -157,6 +194,7 @@ internal sealed partial class J2534Device : IDisposable
             Check(_connect(_deviceId, _protocolId, flags, (uint)baudRate, out _channelId),
                 isSwCan ? "PassThruConnect(SW_ISO15765_PS)" : "PassThruConnect(ISO15765)");
             _channelConnected = true;
+            if (isSwCan) SelectGmSingleWirePin();
 
             var mask = CreateCanIdMessage(maxId, can29Bit, 0xFFFFFFFFu);
             var pattern = CreateCanIdMessage(_responseCanId, can29Bit);

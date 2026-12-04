@@ -66,6 +66,15 @@ internal static class BridgeSelfTests
             Assert(BridgeUpdateManager.SelectCandidate(missingDigest.RootElement, new Version(2, 0, 45), "win-x64") is null,
                 "Windows installer without integrity metadata rejected");
 
+        Assert(J2534Device.ProfileBaudRate(33)==500000 &&
+            J2534Device.ProfileBaudRate(34)==500000 &&
+            J2534Device.ProfileBaudRate(35)==250000 &&
+            J2534Device.ProfileBaudRate(36)==250000,
+            "J2534 HS CAN rates preserved");
+        Assert(J2534Device.ProfileBaudRate(63)==33333 &&
+            J2534Device.ProfileBaudRate(64)==33333 &&
+            J2534Device.GmSingleWirePins==0x0100,
+            "GM SW CAN normal bitrate and J1962 pin 1");
         Assert(J2534Device.IsWellFormedReadOnlyDiagnosticPayload(
             [0x22, 0xF1, 0x90]), "J2534 UDS single DID shape");
         Assert(!J2534Device.IsWellFormedReadOnlyDiagnosticPayload(

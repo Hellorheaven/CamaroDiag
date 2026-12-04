@@ -181,13 +181,7 @@ internal sealed class BridgeServer
                         var can29 = root.TryGetProperty("can29Bit", out var canElement) && canElement.GetBoolean();
                         var protocolNumber = root.TryGetProperty("protocolNumber", out var protocolElement)
                             ? protocolElement.GetInt32() : 33;
-                        var baudRate = protocolNumber switch
-                        {
-                            33 or 34 => 500000,
-                            35 or 36 => 250000,
-                            63 or 64 => 62500,
-                            _ => throw new ArgumentOutOfRangeException(nameof(protocolNumber), "Unsupported CAN protocol preset.")
-                        };
+                        var baudRate = J2534Device.ProfileBaudRate(protocolNumber);
                         device.Open(requestId, responseId, can29, protocolNumber);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new
                         {
