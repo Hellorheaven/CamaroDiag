@@ -32,6 +32,7 @@ trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/doc/$name"
 install -m 0755 "$binary" "$root/usr/bin/camarodiag-native"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979"
+ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-legacy"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-clear"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-live-native"
