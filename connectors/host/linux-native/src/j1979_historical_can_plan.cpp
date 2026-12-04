@@ -303,6 +303,16 @@ void verify_socketcan_stop(const Value& body,const PlanInspection& p){
 }
 const char* tf(bool b){return b?"true":"false";}
 }
+std::string decode_historical_application(cd::j1979::Bytes q,cd::j1979::Bytes r){
+    if(r.empty()||r.size()>4095||!cd_j1979_native_read_only(q.data(),q.size()))return "null";
+    Step step{};
+    step.request.assign(q.begin(),q.end());
+    step.response=Bytes(r.begin(),r.end());
+    const auto kind=shape(step.request,*step.response);
+    if(kind==Shape::invalid)return "null";
+    step.status=status(kind);
+    return historical_application_json(step);
+}
 bool historical_application_admitted(const Step& s){
     if(!s.response||s.response->empty()||s.response->size()>4095||
         !cd_j1979_native_read_only(s.request.data(),s.request.size()))return false;
