@@ -375,4 +375,233 @@ internal static class ObdJ1979LegacyScan
         catch (OperationCanceledException) { stop ??= "CANCELLED"; }
         return Finish();
     }
+
+    internal sealed record AnonymousRecord<T>(string RequestHex,int ResponseIndex,T Value);
+    internal sealed record AnonymousStep(string RequestHex,string? RawResponse,string Status,string? Detail,
+        IReadOnlyList<string> RecordsHex,long DurationMs);
+    internal sealed record AnonymousDtc(byte Mode,IReadOnlyList<IReadOnlyList<string>>? AnonymousRecords);
+    internal sealed record AnonymousReport(int ExpectedProtocol,int? ObservedProtocol,string? AnonymousVinCandidate,
+        bool Completed,string? StopReason,IReadOnlyList<AnonymousStep> Steps,IReadOnlyList<InventorySummary> Inventory,
+        IReadOnlyList<AnonymousDtc> DtcModes,
+        IReadOnlyList<AnonymousRecord<J1979CampaignSemantics.Measurement>> Measurements,
+        IReadOnlyList<AnonymousRecord<ObdJ1979MultiSignal.Record>> MultiSignalRecords,
+        IReadOnlyList<AnonymousRecord<ObdJ1979Status.Record>> StatusRecords,
+        IReadOnlyList<AnonymousRecord<FreezeTrigger>>? FreezeTriggers,
+        IReadOnlyList<AnonymousRecord<MonitorRecord>> MonitorRecords,
+        IReadOnlyList<byte> AdvertisedControlTests,long DurationMs)
+    {
+        public string ResponderAttribution=>"ANONYMOUS";
+        public string Scope=>"FUNCTIONAL_ANONYMOUS";
+        public string? SelectedResponseSource=>null;
+        public string? ObservedVin=>null;
+        public J1979CampaignSemantics.Readiness? Readiness=>null;
+        public bool WholeVehicleCoverageVerified=>false;
+        public bool PhysicalVehicleVerified=>false;
+        public string VinMatch=>"NOT_REQUESTED";
+        public bool Cancelled=>StopReason=="CANCELLED";
+        public IReadOnlyList<string> NotExecuted=>Array.AsReadOnly(new[]{"MODE_04_CLEAR","MODE_08_CONTROL"});
+        public IReadOnlyList<ObdJ1979LegacyMonitorValues.Projected> LegacyMonitorResults
+        {
+            get{
+                var results=new List<ObdJ1979LegacyMonitorValues.Projected>();
+                foreach(var step in Steps){
+                    if(step.Status!="PASSED"||step.RequestHex.Length is not (4 or 6))continue;
+                    var request=Convert.FromHexString(step.RequestHex);
+                    if(request[0] is not (5 or 6))continue;
+                    var decoded=step.RecordsHex.Select(s=>ObdJ1979LegacyMonitorValues.Decode(request,Convert.FromHexString(s))).ToArray();
+                    if(decoded.Any(r=>r is null))continue;
+                    for(int i=0;i<decoded.Length;i++)results.Add(new(step.RequestHex,i,decoded[i]!));
+                }
+                return results.AsReadOnly();
+            }
+        }
+    }
+
+    // Python j1979_legacy.records: strip only an exact echo and the known
+    // adapter status. A mixed error does not provide a partial record list.
+    internal static IReadOnlyList<byte[]> AnonymousRecords(string command,string raw)
+    {
+        if(command.Length is <2 or >14||!Regex.IsMatch(command,@"\A(?:[0-9A-F]{2}){1,7}\z")||
+            !ObdLegacyJ2534Transport.AllowsRead(Convert.FromHexString(command))||raw.Length>32768)
+            throw new ArgumentException("Invalid anonymous legacy scope");
+        var lines=raw.Split(new[]{'\r','\n','>'},StringSplitOptions.RemoveEmptyEntries)
+            .Select(line=>new string(line.Where(c=>!char.IsWhiteSpace(c)).Select(char.ToUpperInvariant).ToArray()))
+            .Where(line=>line.Length!=0&&line!=command&&line!="SEARCHING...").ToArray();
+        if(lines.Length is <1 or >128)throw new ArgumentException("No or excessive legacy responses");
+        if(lines.Any(line=>!Regex.IsMatch(line,@"\A(?:[0-9A-F]{2}){1,7}\z")))
+            throw new ArgumentException("Malformed or unavailable legacy response");
+        return lines.Select(Convert.FromHexString).ToArray();
+    }
+
+    // Native port of the anonymous Python ELM campaign, separate from
+    // J2534 source-attributed traffic. This runner does not configure
+    // hardware and never infers a source from the order of replies.
+    internal static AnonymousReport RunAnonymous(int expectedProtocol,
+        Func<string,int,string> exchange,Func<int,int?> protocolCheck,
+        Action requireActive,int budgetMs=180000,Func<long>? clock=null)
+    {
+        if(expectedProtocol is <1 or >5||budgetMs is <1 or >600000)
+            throw new ArgumentException("Invalid anonymous legacy campaign");
+        ArgumentNullException.ThrowIfNull(exchange);
+        ArgumentNullException.ThrowIfNull(protocolCheck);
+        ArgumentNullException.ThrowIfNull(requireActive);
+        clock??=()=>Environment.TickCount64;
+        long start=clock();
+        long Remaining()=>budgetMs-(clock()-start);
+        var steps=new List<AnonymousStep>();
+        var inventories=new List<InventorySummary>();
+        var dtcs=new List<AnonymousDtc>();
+        var measurements=new List<AnonymousRecord<J1979CampaignSemantics.Measurement>>();
+        var multi=new List<AnonymousRecord<ObdJ1979MultiSignal.Record>>();
+        var states=new List<AnonymousRecord<ObdJ1979Status.Record>>();
+        var monitors=new List<AnonymousRecord<MonitorRecord>>();
+        IReadOnlyList<AnonymousRecord<FreezeTrigger>>? freeze=null;
+        string? stop=null,vin=null;
+        int? protocol=null;
+        static string Hex(params byte[] q)=>Convert.ToHexString(q);
+        static ushort Word(byte[] row,int offset)=>(ushort)((row[offset]<<8)|row[offset+1]);
+        static string Code(int value)=>$"{ "PCBU"[value>>14]}{(value>>12)&3:X}{value&0xFFF:X3}";
+        static bool Echo(byte[] row,params byte[] prefix)=>row.AsSpan().StartsWith(prefix);
+        byte[][] Read(string command,Func<byte[],bool> valid)
+        {
+            if(stop is not null)return [];
+            if(Remaining()<=0){stop="BUDGET_EXHAUSTED";return [];}
+            long begun=clock();
+            string? raw=null,detail=null;
+            string status="NOT_TESTED";
+            byte[][] accepted=[];
+            try{
+                requireActive();
+                raw=exchange(command,(int)Math.Min(Math.Max(Remaining(),1),4000));
+                requireActive();
+                if(Remaining()<=0){stop="BUDGET_EXHAUSTED";detail="LATE_RESPONSE";}
+                else{
+                    var parsed=AnonymousRecords(command,raw);
+                    var matches=parsed.Where(valid).ToArray();
+                    if(matches.Length==parsed.Count&&matches.Length>0){accepted=matches;status="PASSED";}
+                    else{
+                        detail="MIXED_OR_UNMATCHED_RECORDS";
+                        if(matches.Length>0)status="FAILED";
+                    }
+                }
+            }catch(OperationCanceledException){stop=detail="CANCELLED";}
+            catch(Exception e) when(e is ArgumentException or FormatException){detail=e.Message;}
+            catch(Exception e) when(e is IOException or InvalidOperationException or TimeoutException){
+                stop="TRANSPORT_ERROR";status="FAILED";detail=e.GetType().Name;
+            }
+            steps.Add(new(command,raw,status,detail,accepted.Select(Convert.ToHexString).ToArray(),
+                Math.Max(0,clock()-begun)));
+            return accepted;
+        }
+        byte[] Inventory(byte mode,int offset,byte? filler,Func<byte,string> request,byte[][]? first=null)
+        {
+            var ids=new SortedSet<byte>();
+            int pages=0;
+            bool complete=false;
+            for(int b=0;b<=224;b+=32){
+                var rows=b==0&&first is not null?first:Read(request((byte)b),row=>
+                    row.Length==offset+4&&row[0]==mode+0x40&&row[1]==b&&
+                    (!filler.HasValue||row[2]==filler.Value)&&(b!=224||(row[^1]&1)==0));
+                if(rows.Length==0)break;
+                pages++;
+                foreach(var row in rows)for(int bit=0;bit<31;bit++)
+                    if((row[offset+bit/8]&(0x80>>(bit%8)))!=0)ids.Add((byte)(b+bit+1));
+                if(rows.All(row=>(row[^1]&1)==0)){complete=true;break;}
+            }
+            var values=ids.ToArray();
+            inventories.Add(new(mode,mode==5?filler:null,complete?"COMPLETE":pages>0?"PARTIAL":"UNAVAILABLE",pages,values));
+            return values;
+        }
+        var first=Read("0100",row=>row.Length==6&&Echo(row,0x41,0));
+        if(first.Length>0){
+            try{
+                requireActive();
+                int? actual=protocolCheck((int)Math.Min(Math.Max(Remaining(),1),2000));
+                requireActive();
+                if(Remaining()<=0)stop="BUDGET_EXHAUSTED";
+                else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH";
+                else protocol=actual;
+            }catch(OperationCanceledException){stop="CANCELLED";}
+            catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or TimeoutException){
+                stop="PROTOCOL_UNVERIFIED";
+            }
+        }else if(stop is null)stop="NO_POSITIVE_PID00";
+        byte[] pids=stop is null?Inventory(1,2,null,p=>Hex(1,p),first):[];
+        foreach(byte mode in new byte[]{3,7,10}){
+            var rows=Read(Hex(mode),r=>r.Length==7&&r[0]==mode+0x40);
+            IReadOnlyList<IReadOnlyList<string>>? codes=rows.Length==0?null:
+                rows.Select(row=>(IReadOnlyList<string>)Enumerable.Range(0,3)
+                    .Select(i=>Word(row,1+2*i)).Where(v=>v!=0).Select(v=>Code(v)).ToArray()).ToArray();
+            dtcs.Add(new(mode,codes));
+        }
+        byte[][] ReadPid(byte mode,byte pid)
+        {
+            byte[] request=mode==2?[2,pid,0]:[1,pid];
+            string command=Hex(request);
+            var rows=Read(command,row=>{
+                var evidence=J1979CampaignSemantics.DecodeObservation(request,row);
+                return evidence?.Shape is "PASSED" or "RAW" &&
+                    (mode!=1||ObdJ1979MultiSignal.Width(pid) is null||ObdJ1979MultiSignal.DecodeResponse(request,row) is not null)&&
+                    (mode!=1||pid==0x65||ObdJ1979Status.Width(pid) is null||ObdJ1979Status.DecodeResponse(request,row) is not null)&&
+                    (mode!=1||!ObdJ1979ScalingContext.IsConfiguration(pid)||ObdJ1979ScalingContext.ValidConfiguration(pid,row.AsSpan(2)))&&
+                    (mode!=1||pid!=0x41||ObdJ1979OperatingContext.DecodeCycle(row[2..],null) is not null);
+            });
+            for(int i=0;i<rows.Length;i++){
+                var row=rows[i];
+                var evidence=J1979CampaignSemantics.DecodeObservation(request,row);
+                if(evidence?.Measurement is {} m)measurements.Add(new(command,i,m));
+                if(ObdJ1979MultiSignal.TryRecord(command,Hex(row),"PASSED") is {} sig)multi.Add(new(command,i,sig));
+                if(pid!=0x65&&ObdJ1979Status.TryRecord(command,Hex(row),"PASSED") is {} state)states.Add(new(command,i,state));
+            }
+            return rows;
+        }
+        var sensors=new SortedSet<byte>();
+        foreach(byte pid in pids){
+            var rows=ReadPid(1,pid);
+            if(pid is 0x13 or 0x1D)foreach(var row in rows)for(int bit=0;bit<8;bit++)
+                if((row[2]&(1<<bit))!=0)sensors.Add((byte)(1<<bit));
+        }
+        var triggers=Read("020200",row=>row.Length==5&&Echo(row,0x42,2,0));
+        if(triggers.Length>0)freeze=triggers.Select((row,index)=>{
+            int value=Word(row,3);
+            return new AnonymousRecord<FreezeTrigger>("020200",index,new(value!=0,value==0?null:Code(value)));
+        }).ToArray();
+        if(freeze?.Any(r=>r.Value.Present)==true)
+            foreach(byte pid in Inventory(2,3,0,p=>Hex(2,p,0)))if(pid!=2)ReadPid(2,pid);
+        foreach(byte sensor in sensors)foreach(byte tid in Inventory(5,3,sensor,p=>Hex(5,p,sensor))){
+            string q=Hex(5,tid,sensor);
+            var rows=Read(q,row=>row.Length==(tid is >=1 and <=4?4:6)&&Echo(row,0x45,tid,sensor));
+            for(int i=0;i<rows.Length;i++)monitors.Add(new(q,i,new(5,tid,sensor,Hex(rows[i][3..]))));
+        }
+        foreach(byte tid in Inventory(6,3,255,p=>Hex(6,p))){
+            string q=Hex(6,tid);
+            var rows=Read(q,row=>row.Length==7&&Echo(row,0x46,tid));
+            for(int i=0;i<rows.Length;i++)monitors.Add(new(q,i,new(6,tid,null,Hex(rows[i][2..]),
+                rows[i][2],Word(rows[i],3),Word(rows[i],5))));
+        }
+        var controls=Inventory(8,3,0,p=>Hex(8,p,0,0,0,0,0));
+        var counts=new Dictionary<int,int>();
+        foreach(byte kind in Inventory(9,3,1,p=>Hex(9,p))){
+            if(kind is 1 or 3 or 5 or 7 or 9 or 12 or 14){
+                var countRows=Read(Hex(9,kind),row=>row.Length==3&&Echo(row,0x49,kind)&&row[2]>0);
+                if(countRows.Length==1)counts[kind]=countRows[0][2];
+                continue;
+            }
+            var rows=Read(Hex(9,kind),row=>row.Length==7&&Echo(row,0x49,kind)&&row[2]>0);
+            if(rows.Length==0)continue;
+            int count=counts.GetValueOrDefault(kind==11?7:kind-1);
+            if(count==0||rows.Length!=count||!rows.Select(r=>(int)r[2]).SequenceEqual(Enumerable.Range(1,count))){
+                steps[^1]=steps[^1] with{Status="NOT_TESTED",Detail="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE"};continue;
+            }
+            if(kind==2){
+                byte[] data=rows.SelectMany(row=>row.Skip(3)).ToArray();
+                string candidate=Encoding.ASCII.GetString(data,3,data.Length-3);
+                if(count==5&&data.AsSpan(0,3).SequenceEqual(new byte[3])&&Regex.IsMatch(candidate,@"\A[A-HJ-NPR-Z0-9]{17}\z"))
+                    vin=candidate;
+                else steps[^1]=steps[^1] with{Status="FAILED",Detail="INVALID_VIN_RECORD"};
+            }
+        }
+        return new(expectedProtocol,protocol,vin,stop is null,stop,steps.ToArray(),inventories.ToArray(),dtcs.ToArray(),
+            measurements.ToArray(),multi.ToArray(),states.ToArray(),freeze,monitors.ToArray(),controls,Math.Max(0,clock()-start));
+    }
 }
