@@ -108,3 +108,4 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 
 2026-12-03 — Production SocketCAN J1979: projection advertised_control_tests depuis PID08 bitmap complet seulement (pas de commande 0801, pas d'actuation). Portage test DoIP DTC/masques et NACK + ref version gateway et correction -Werror. Vérifier CI Linux C++20/ISO-TP/DoIP, pont Windows, Python audit; source f8a721d1891326b2ef92dcc42afd98518e4e7ca8, 20 Python restants. Pas de fusion, publication, suppression USB Live.
 2026-12-04: native Python migration — standalone observation summaries C++/Kotlin/C# and ELM legacy discovery parity; validate existing host tests.
+2026-12-04: validate anonymous legacy Python port and observation summary; corrected compile errors.
