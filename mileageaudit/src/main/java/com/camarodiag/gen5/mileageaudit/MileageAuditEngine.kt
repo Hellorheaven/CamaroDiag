@@ -133,7 +133,8 @@ object MileageAuditEngine {
         val vinRechecked get()=completed&&initialVin==plan.vin&&finalVin==plan.vin&&observedVin==plan.vin
         val identityConflict get()=stopReason in setOf("VIN_MISMATCH","VIN_INVALID","FINAL_VIN_MISMATCH","FINAL_VIN_INVALID")||
             context.any { it.status in setOf("VIN_MISMATCH","VIN_INVALID") }||
-            context.mapNotNull { it.vin }.any { it!=plan.vin }
+            context.mapNotNull { it.vin }.any { it!=plan.vin }||
+            attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
             attempts.filter { it.status==ReplyStatus.POSITIVE_62 && !identityConflict }.mapNotNull { row->
                 row.rawHex?.let { ParameterObservation(plan.route,plan.route.bus,plan.route.tx,plan.route.rx,row.did,it) }
@@ -171,7 +172,7 @@ object MileageAuditEngine {
             tick=now
             return budget-(now-start)
         }
-        fun append(row:ContextObservation){rows+=row;onUpdate(rows.toList())}
+        fun append(row:ContextObservation){rows+=row;onUpdate(rows.toList());guard()}
         suspend fun read(kind:ContextKind,q:ByteArray,valid:(ByteArray)->Boolean):ByteArray?{
             if(stop!=null)return null
             guard()
@@ -299,6 +300,8 @@ object MileageAuditEngine {
     private fun vinFromAttempt(row:Attempt):String? {
         if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17)return null
         val raw=row.rawHex?:return null
+        if(raw.length!=40||!raw.startsWith("62F190",ignoreCase=true)||
+            !raw.matches(Regex("[0-9A-Fa-f]+")))return null
         val vin=raw.substring(6).chunked(2).map { it.toInt(16).toChar() }.joinToString("")
         return vin.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
     }
@@ -397,6 +400,7 @@ object MileageAuditEngine {
                         Attempt(stamp,did,attempt,ReplyStatus.TRANSPORT_ERROR,null,null,null,null,e.javaClass.simpleName)
                     }
                     append(row)
+                    requireCurrent()
                     when(row.status){
                         ReplyStatus.POSITIVE_62 -> {
                             if(did==0xF190){
@@ -420,6 +424,7 @@ object MileageAuditEngine {
                     }
                 }
             }
+            requireCurrent()
         }catch(e:java.util.concurrent.CancellationException){
             stop="CANCELLED";onUpdate(snapshot());throw e
         }catch(e:Exception){stop="CONTEXT_OR_TRANSPORT_ERROR";onUpdate(snapshot());throw e}
