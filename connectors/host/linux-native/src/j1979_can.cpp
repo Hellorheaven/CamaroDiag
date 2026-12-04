@@ -42,12 +42,6 @@ static void stop(j1979_can_result *r, const char *reason) {
         snprintf(r->stop_reason, sizeof(r->stop_reason), "%s", reason);
     }
 }
-static bool valid_dtc(const uint8_t *reply, size_t n) {
-    if (n < 2 || n != 2u + 2u * reply[1]) return false;
-    for (size_t i = 2; i < n; i += 2)
-        if (reply[i] == 0 && reply[i+1] == 0) return false;
-    return true;
-}
 static int pid_width(unsigned service, uint8_t pid) {
     if (pid % 32u == 0) return 4;
     if (service == 2 && pid == 2) return 2;
@@ -101,7 +95,7 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
         return false;
     }
     if (request[0] == 3 || request[0] == 7 || request[0] == 10) {
-        if (!valid_dtc(response, n)) {
+        if (!cd::j1979::valid_can_dtcs(request[0],{response,n})) {
             snprintf(step->detail, sizeof(step->detail), "INVALID_DTC_RECORDS");
             return false;
         }
@@ -261,22 +255,20 @@ static int inventory(const j1979_can_plan *p, j1979_can_result *r,
         uint8_t req[] = {(uint8_t)mode, (uint8_t)base, 0};
         size_t request_size = freeze ? 3u : 2u;
         j1979_can_step *s = read_one(p, r, start, req, request_size);
-        if (!positive(s) || s->response_size != request_size + 4u ||
-            (base == 0xe0 && (s->response[s->response_size-1] & 1))) {
+        const auto page=positive(s)?cd::j1979::support_page(
+            {req,request_size},{s->response,s->response_size}):std::nullopt;
+        if (!page) {
             if (s && !strcmp(s->status, "RAW")) {
                 snprintf(s->status, sizeof(s->status), "FAILED");
                 snprintf(s->detail, sizeof(s->detail), "INVALID_SUPPORT_BITMAP");
             }
             break;
         }
-        const uint8_t *bits = s->response + request_size;
-        for (unsigned i = 0; i < 31; ++i) {
-            if (bits[i / 8] & (uint8_t)(0x80u >> (i % 8))) {
-                r->advertised[mode][base+i+1] = 1;
-                ++r->advertised_count[mode];
-            }
+        for(unsigned i=0;i<page->count;++i){
+            r->advertised[mode][page->ids[i]]=1;
+            ++r->advertised_count[mode];
         }
-        bool next = (bits[3] & 1u) != 0;
+        const bool next=page->next;
         snprintf(s->status, sizeof(s->status), "PASSED");
         if (!next) {complete = true; break;}
     }
@@ -352,9 +344,11 @@ int j1979_can_scan(const j1979_can_plan *p, j1979_can_result *r) {
     if (!r->stop_reason[0]) {
         const uint8_t freeze_dtc[3] = {2, 2, 0};
         s = read_one(p, r, start, freeze_dtc, 3);
-        if (positive(s) && s->response_size == 5) {
+        const auto trigger=positive(s)?cd::j1979::freeze_trigger(
+            {freeze_dtc,3},{s->response,s->response_size}):std::nullopt;
+        if (trigger) {
             r->freeze_trigger_verified = true;
-            r->freeze_present = s->response[3] != 0 || s->response[4] != 0;
+            r->freeze_present = trigger->present;
             snprintf(s->status, sizeof(s->status), "PASSED");
             if (r->freeze_present) measure_inventory(p, r, start, 2, true);
         } else if (positive(s)) {
@@ -687,7 +681,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         if (s->request_size==1 &&
             (s->request[0]==3 || s->request[0]==7 || s->request[0]==10) &&
             !strcmp(s->status,"PASSED") &&
-            s->response && valid_dtc(s->response,s->response_size)) {
+            s->response && cd::j1979::valid_can_dtcs(s->request[0],{s->response,s->response_size})) {
             for (size_t j=2;j<s->response_size;j+=2) {
                 char code[6]{};
                 if (!cd_j1979_native_dtc_code(s->response+j,code) ||
