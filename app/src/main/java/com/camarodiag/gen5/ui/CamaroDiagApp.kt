@@ -3176,22 +3176,10 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
 
 @Composable
 private fun localizedMileageSummary(report: MileageAuditReport): String {
-    val valid = report.readings.filter { reading ->
-        reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
-    }
-    val independent = valid.filter {
-        !it.profileEvidenceReference.isNullOrBlank() &&
-            it.confidence == ConfidenceLevel.HIGH &&
-            it.moduleId.uppercase() in setOf("BCM", "IPC", "ECM_TOTAL_ODO")
-    }.distinctBy { it.moduleId.uppercase() }
-    val values = independent.mapNotNull { it.kmValue }
-    val delta = if (values.size >= 2) values.maxOrNull()!! - values.minOrNull()!! else 0.0
-    return when {
-        report.hasDiscrepancy -> stringResource(R.string.mileage_summary_discrepancy, delta)
-        values.size >= 2 -> stringResource(R.string.mileage_summary_agreement, delta)
-        valid.isEmpty() -> stringResource(R.string.mileage_summary_no_data)
-        else -> stringResource(R.string.mileage_summary_insufficient, valid.size, independent.size)
-    }
+    // Do not recompute independent ECU counts in the presentation layer.
+    // The engine excludes contradictory and unverified observations.
+    val french = LocalConfiguration.current.locales[0].language == "fr"
+    return if (french) report.summaryFr else report.summaryEn
 }
 
 @Composable
@@ -3325,14 +3313,23 @@ fun MileageScreen(
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
-                        Text(if(pass.vinRechecked)tr("VIN contrôlé avant/après","VIN checked before/after")
-                            else tr("Identité non revérifiée","Identity not rechecked"),fontSize=11.sp)
+                        Text(when {
+                            pass.identityConflict -> tr("Conflit d'identité : aucune hypothèse de kilométrage exploitable",
+                                "Identity conflict: no usable mileage hypothesis")
+                            pass.vinRechecked -> tr("VIN contrôlé avant/après","VIN checked before/after")
+                            else -> tr("Identité non revérifiée","Identity not rechecked")
+                        },fontSize=11.sp,color=if(pass.identityConflict)WarnRed else TextMuted)
                         if(pass.context.isNotEmpty()){
                             Text(tr("Identification / historiques de défauts (brut)",
                                 "Identity / fault records (raw)"),fontWeight=FontWeight.Bold,fontSize=12.sp)
                             pass.context.takeLast(10).forEach { row->
                                 Text(row.kind.name+" "+row.requestHex+" "+row.status+" "+
                                     row.responseHex.orEmpty().take(96),fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                                row.wireEvidence?.let { evidence->
+                                    Text(tr("Réponse transport rejetée (voir export complet)","Rejected wire response (see full export)")+
+                                        " · "+evidence.transport+" · "+evidence.originalCharacters,
+                                        fontSize=11.sp,color=CamaroAmber)
+                                }
                             }
                             Text(tr("Les données figées ne sont pas des odomètres décodés.",
                                 "Frozen data are not decoded odometers."),fontSize=12.sp)
@@ -3340,7 +3337,12 @@ fun MileageScreen(
                         pass.attempts.takeLast(10).forEach { row->
                             Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
                                 fontFamily=FontFamily.Monospace,fontSize=11.sp)
-                            val conversions=MileageAuditEngine.candidateConversions(row)
+                            row.wireEvidence?.let { evidence->
+                                Text(tr("Réponse transport rejetée (voir export complet)","Rejected wire response (see full export)")+
+                                    " · "+evidence.transport+" · "+evidence.originalCharacters,
+                                    fontSize=11.sp,color=CamaroAmber)
+                            }
+                            val conversions=MileageAuditEngine.candidateConversions(pass,row)
                             if(conversions.isNotEmpty()){
                                 Text(tr("Hypothèses de distance (non validées)","Unverified distance hypotheses")+
                                     ": "+conversions.entries.joinToString(" · ") { (scale,value)->
@@ -3392,7 +3394,8 @@ fun MileageScreen(
             }
             // Keep all evidence in the saved report. Hide unqueried or
             // unavailable sources when a usable reading exists, not the caveat.
-            val usable = rep.readings.any { it.kmValue?.let { km -> km.isFinite() && km >= 0 } == true }
+            val usable = rep.readings.any { it.confidence != ConfidenceLevel.UNAVAILABLE &&
+                it.kmValue?.let { km -> km.isFinite() && km >= 0 } == true }
             items(rep.readings.filter { !usable || it.kmValue != null }) { item ->
                 val confColor = when (item.confidence) {
                     ConfidenceLevel.HIGH -> OkGreen
@@ -3411,11 +3414,14 @@ fun MileageScreen(
                             )
                         }
                         Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
-                        Text(if (item.moduleId == "ECM_A6" && item.kmValue != null)
+                        Text(if (item.moduleId == "ECM_A6" && item.kmValue != null &&
+                            item.confidence != ConfidenceLevel.UNAVAILABLE)
                             stringResource(R.string.mileage_reported_odometer_confidence)
                         else localizedMileageConfidence(item.confidence),
                             color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
+                        Text(if(item.kmValue!=null && item.confidence==ConfidenceLevel.UNAVAILABLE)
+                            tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary.")
+                            else localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
                     }
                 }
             }
