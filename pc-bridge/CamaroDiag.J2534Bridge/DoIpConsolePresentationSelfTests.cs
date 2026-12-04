@@ -24,7 +24,12 @@ internal static class DoIpConsolePresentationSelfTests
             using(var journal=new StandardProtocolCli.DoIpTraceJournal(path,portable:true,echo:echo)){
                 journal.RecordDatagram("TX",endpoint,pdu);
                 journal.RecordDatagramForEcu(0x1234,"RX",endpoint,pdu);
-                var lines=File.ReadAllLines(path);
+                string[] lines;
+                using(var reader=new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))){
+                    var observed=new List<string>();
+                    while(reader.ReadLine() is {} line)observed.Add(line);
+                    lines=observed.ToArray();
+                }
                 Check(lines.Length==2&&lines.SequenceEqual(echo.ToString().TrimEnd().Split(Environment.NewLine)),
                     "Python trace writes and flushes both sinks");
                 using var first=System.Text.Json.JsonDocument.Parse(lines[0]);
@@ -47,8 +52,9 @@ internal static class DoIpConsolePresentationSelfTests
                 bool firstFailed=false,secondFailed=false;
                 try{journal.RecordDatagram("TX",endpoint,pdu);}catch(InvalidOperationException){firstFailed=true;}
                 try{journal.RecordDatagram("RX",endpoint,pdu);}catch(InvalidOperationException){secondFailed=true;}
-                Check(firstFailed&&secondFailed&&File.ReadAllLines(broken).Length==1,"Trace sink failure retires operation");
+                Check(firstFailed&&secondFailed,"Trace sink failure retires operation");
             }
+            Check(File.ReadAllLines(broken).Length==1,"Retired trace retains only the first observed PDU");
         }finally{Directory.Delete(traceDirectory,true);}
         var events = new List<string>();
         var snapshots = new List<IReadOnlyList<DoIpVinReader.InventoryEntry>>();
