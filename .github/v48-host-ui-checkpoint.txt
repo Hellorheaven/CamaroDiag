@@ -130,3 +130,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: native DoIP loopback CLI exact admission, DTC/stored record read, typed refusals, UDS/OBDonUDS monitor success and identity drift; validate shared UTC sample timestamp and five retired Python test methods; V49 still conditional, no publication.
 
 2026-12-04: validate native DoIP scoped discovery, actual pre-routing drift rejection, historical DTC/records decoder fixtures and UDS/OBDonUDS final identity guards; seven historical Python tests retired after CI 47340288371. No release.
+
+2026-12-04: validate native DoIP P2/P2-star bounds, OEM routing, sequence ownership and invalid VIN, real CLI double-read backup publication and final gateway drift. Fourteen Python tests retired after green 47347880601. No release.
