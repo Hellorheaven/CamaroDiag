@@ -30,3 +30,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-04: compile UDS 1906 raw history, lifetime-vs-cycle mileage semantics, and physical J1979 Kotlin recipe UI/export at 4aad2eb6b38a305c2a6260a70edeee0ebc364d13; no hardware or release gate.
 
 2026-12-04: validate GMLAN 12 inventory/record read and VIN context guards, native DoIP inventory parity and JSONL timestamp compatibility; source cea1c63e21b416a4bc44135e2cf429d9eaf9a954. Targeted regression only; no final gate, hardware qualification or release.
+
+2026-12-04: owner priority Monday 2026-12-07 — validate read-only Camaro mileage path and produce owner Debug APK only after targeted tests succeed. Duplicate Git tree entries corrected at 85475752b4dc76dadb45e1eb1581cb95b1d66bd7; no physical verification or release.
