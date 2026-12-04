@@ -34,3 +34,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-04: owner priority Monday 2026-12-07 — validate read-only Camaro mileage path and produce owner Debug APK only after targeted tests succeed. Duplicate Git tree entries corrected at 85475752b4dc76dadb45e1eb1581cb95b1d66bd7; no physical verification or release.
 
 2026-12-04: validate physical Ford EV export regressions: explicit ATMA rejection scoped to connection, active OBD preserved, Mode 09 responder-isolated ECU names/CAL ID/CVN, unresolved and anonymous evidence, A6 raw odometer, encoding limits and French/English UI. Source 92c9a3d0b2845718366693adb0262fdfbf467fdd. Debug V49 test artifact only; no new public release or physical qualification.
+
+2026-12-04: revalidate per-capture monitor rejection evidence after reconnect and cumulative journal reset regression; source 805bbadc1d1a6bf0f514316fd24547cc8ac88a6f. Existing public V49 remains unchanged.
