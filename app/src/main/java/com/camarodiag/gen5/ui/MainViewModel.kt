@@ -153,6 +153,8 @@ data class LiveCanMonitorState(
     val observedCanIds: Set<ObservedCanId> = emptySet(),
     val rawArchiveFailed: Boolean = false,
     val captureArchiveRequired: Boolean = false,
+    /** Definitive monitor refusal for this capture only; not cumulative journal history. */
+    val passiveMonitorCommandRejected: Boolean = false,
     /** Invalidates any CAN TX confirmation opened under an older adapter or vehicle. */
     val consoleContextGeneration: Long = 0L,
     val message: String? = null
@@ -3037,6 +3039,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             bitrate = bitrate, monitorCan29Bit = can29Bit,
             consoleContextGeneration = ++canConsoleContextGeneration,
             rawText = "", captureArchiveRequired = false, rawArchiveFailed = false,
+            passiveMonitorCommandRejected = false,
             observedCanIds = emptySet(), report = null, receivedFrameCount = 0L
         )
         appendCanConsoleSystemEvent(if (bitrate == DiagnosticRouteSelector.SW_CAN_BITRATE)
@@ -3099,6 +3102,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             consoleContextGeneration = ++canConsoleContextGeneration,
             isCapturing = true,
             rawArchiveFailed = false,
+            passiveMonitorCommandRejected = false,
             captureArchiveRequired = true,
             rawText = "",
             receivedFrameCount = 0L,
@@ -3292,6 +3296,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // Keep partial RX visible for diagnostics, but never advertise
                         // its archive as a completed physical CAN acquisition.
                         rawArchiveFailed = true,
+                        passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused,
                         consoleHistory = (current.consoleHistory + trailingEvents + failureEvent).takeLast(300),
                         observedCanIds = retainObservedCanIds(current.observedCanIds, trailingEvents)
                     )
@@ -3354,6 +3359,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             consoleHistory = emptyList(),
             observedCanIds = emptySet(),
             rawArchiveFailed = false,
+            passiveMonitorCommandRejected = false,
             captureArchiveRequired = false
         )
     }
@@ -3842,10 +3848,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("scope", "bounded-recent-memory-window")
                     put("rawArchiveFailed", snapshot.rawArchiveFailed)
                     // A failed monitor does not prove a disk-write failure or a silent vehicle bus.
-                    put("passiveMonitorCommandRejected", snapshot.consoleHistory.any {
-                        it.direction == "SYSTEM" && !it.succeeded &&
-                            it.content.startsWith("Passive CAN monitor unsupported (")
-                    })
+                    put("passiveMonitorCommandRejected", snapshot.passiveMonitorCommandRejected)
                     put("captureCompletenessVerified", false)
                     put("captureArchiveRequired", snapshot.captureArchiveRequired)
                     put("bitrate", snapshot.bitrate)
