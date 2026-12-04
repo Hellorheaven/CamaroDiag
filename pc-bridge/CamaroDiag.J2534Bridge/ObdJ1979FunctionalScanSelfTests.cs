@@ -120,8 +120,12 @@ internal static class ObdJ1979FunctionalScanSelfTests
             var vendor=ObdJ1979FunctionalScan.ParseVendor(vendorArgs);
             Assert(vendor.AdapterIndex==0&&vendor.Profile==33&&vendor.Portable.BudgetMs==2500&&
                 vendor.Portable.Interface=="J2534:0","Windows physical command contract");
+            var millisecondArgs=vendorArgs.Select(x=>x=="--budget"?"--budget-ms":x=="2.5"?"2500":x).ToArray();
+            Assert(ObdJ1979FunctionalScan.ParseVendor(millisecondArgs).Portable.BudgetMs==2500,
+                "Linux-compatible millisecond budget alias");
             foreach(string[] invalid in new string[][]{
                 [..vendorArgs,"--adapter-index","1"],
+                [..vendorArgs,"--budget-ms","2500"],
                 [..vendorArgs,"--interface","can0"],
                 vendorArgs.Where(x=>x!="--confirm-physical-channel").ToArray(),
                 vendorArgs.Select(x=>x=="33"?"34":x).ToArray(),

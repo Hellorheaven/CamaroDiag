@@ -36,6 +36,9 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // Parse the dedicated command before token-based dispatch of other operations.
+        if (args.Length > 0 && args[0] == ObdJ1979FunctionalScan.Command)
+            return ObdJ1979FunctionalScan.RunVendor(args);
         // File-only CJ/1 conversion must reject mixed hardware flags
         // before any adapter discovery or ECU command.
         if (CamaroDiagConnectors.Windows.J1979UsbCli.IsExportCommand(args))
@@ -142,8 +145,6 @@ internal static class Program
         if (args.Contains(ObdJ1979LiveCli.Command, StringComparer.OrdinalIgnoreCase) ||
             args.Contains(ObdJ1979LiveCli.LegacyCommand, StringComparer.OrdinalIgnoreCase))
             return ObdJ1979LiveCli.Run(args);
-        if (args.Length > 0 && args[0] == ObdJ1979FunctionalScan.Command)
-            return ObdJ1979FunctionalScan.RunVendor(args);
         if (args.Contains(ObdJ1979CanNetworkCli.Command, StringComparer.OrdinalIgnoreCase))
             return await ObdJ1979CanNetworkCli.RunAsync(args);
         if (args.Contains(ObdJ1979LegacyMutationCli.Command, StringComparer.OrdinalIgnoreCase))

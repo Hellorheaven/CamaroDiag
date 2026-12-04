@@ -17,7 +17,8 @@ internal static class ObdJ1979FunctionalScan
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" :
             ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
-        public bool Cancelled => StopReason=="CANCELLED";
+        public bool CancellationObserved {get;init;}
+        public bool Cancelled => CancellationObserved||StopReason=="CANCELLED";
         public long DurationMs {get;init;}
         public bool PhysicalVehicleVerified => false;
         public IReadOnlyList<int> AdvertisedControlTests => Inventory.Single(i=>i.Mode==8).AdvertisedIds;
@@ -446,10 +447,17 @@ internal static class ObdJ1979FunctionalScan
             }
             if(key=="--interface")throw new ArgumentException("Use --adapter-index on Windows");
             if(key=="--confirm-physical-channel"){portable.Add(key);continue;}
-            if(key is not ("--tx" or "--rx" or "--output" or "--budget" or "--vin")||
+            if(key is not ("--tx" or "--rx" or "--output" or "--budget" or "--budget-ms" or "--vin")||
                 i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal))
                 throw new ArgumentException("Unexpected scan-can option");
-            portable.Add(key);portable.Add(args[++i]);
+            string valueText=args[++i];
+            if(key=="--budget-ms"){
+                if(!int.TryParse(valueText,System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,out int milliseconds)||milliseconds is <1 or >600000)
+                    throw new ArgumentException("Invalid millisecond budget");
+                key="--budget";valueText=(milliseconds/1000m).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+            portable.Add(key);portable.Add(valueText);
         }
         if(index is null||profile is null||index<0)
             throw new ArgumentException("Explicit adapter index and profile required");
@@ -472,7 +480,8 @@ internal static class ObdJ1979FunctionalScan
             Console.CancelKeyPress+=handler;
             try{
                 var report=ExecutePortable(options.Portable,"WINDOWS_J2534_ISOTP",
-                    p=>ObdJ1979CanNetwork.OpenPhysical(adapter,options.Profile,p.Tx,p.Rx),cancel.Token);
+                    p=>ObdJ1979CanNetwork.OpenPhysical(adapter,options.Profile,p.Tx,p.Rx),cancel.Token,
+                    options.Profile,adapter.DisplayName);
                 Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{
                     completed=report["completed"],stop_reason=report["stop_reason"],
                     steps=((System.Collections.IEnumerable)report["steps"]!).Cast<object>().Count()
@@ -485,12 +494,16 @@ internal static class ObdJ1979FunctionalScan
     }
 
     internal static Dictionary<string,object?> ExecutePortable(PortableOptions options,string transport,
-        Func<PortableOptions,ObdJ1979CanNetwork.IPhysicalSession> open,CancellationToken token)
+        Func<PortableOptions,ObdJ1979CanNetwork.IPhysicalSession> open,CancellationToken token,
+        int? profile=null,string? adapter=null)
     {
         options.Validate();
         ArgumentNullException.ThrowIfNull(open);
         if(transport is not ("WINDOWS_J2534_ISOTP" or "SYNTHETIC"))
             throw new ArgumentException("Explicit native transport required");
+        if(transport=="WINDOWS_J2534_ISOTP"&&(profile is null||string.IsNullOrWhiteSpace(adapter)||
+            !StandardObdPhysicalPolicy.SupportsChannel((int)options.Tx,(int)options.Rx,profile.Value)))
+            throw new ArgumentException("Explicit compatible J2534 adapter and profile required");
         using var stream=new FileStream(options.Output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
         var started=DateTimeOffset.UtcNow;
         Result? result=null;
@@ -506,7 +519,8 @@ internal static class ObdJ1979FunctionalScan
             error=e.GetType().Name;
             string stop=result?.StopReason??(e is OperationCanceledException?"CANCELLED":error);
             result=result is null?new Result(null,[],false,["MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL"],
-                stop,options.ExpectedVin):result with{Completed=false,StopReason=stop};
+                stop,options.ExpectedVin):result with{Completed=false,StopReason=stop,
+                    CancellationObserved=result.Cancelled||e is OperationCanceledException};
         }
         var fields=PortableReport(result??throw new InvalidOperationException("Missing physical report"));
         fields["schema"]="camarodiag-functional-j1979-can-v1";
@@ -514,6 +528,8 @@ internal static class ObdJ1979FunctionalScan
         fields["transport"]=transport;
         fields["version"]=typeof(ObdJ1979FunctionalScan).Assembly.GetName().Version?.ToString()??"";
         fields["interface"]=options.Interface;
+        if(profile.HasValue)fields["can_profile"]=profile.Value;
+        if(adapter is not null)fields["adapter"]=adapter;
         fields["tx_can_id"]=options.Tx.ToString("X");
         fields["rx_can_id"]=options.Rx.ToString("X");
         fields["physical_channel_confirmed_by_operator"]=true;
