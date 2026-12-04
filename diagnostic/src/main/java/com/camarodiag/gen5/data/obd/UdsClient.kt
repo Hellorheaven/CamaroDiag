@@ -250,6 +250,20 @@ class UdsClient private constructor(
         }
     }
 
+    /** Raw application reply for a bounded read-only DID exploration. Unlike
+     * readDataByIdentifier this retains a correlated terminal negative reply.
+     * Pending responses must be resolved by the selected transport; the caller
+     * must stop the channel if it cannot continue waiting safely. */
+    suspend fun observeDataByIdentifier(did:Int,attemptTimeoutMs:Long):ByteArray {
+        require(did in 0..0xFFFF && did in policy.readDids) {
+            "Exploration requires an explicit DID allowlist."
+        }
+        require(attemptTimeoutMs in 1..timeoutMs)
+        val response=channel.exchange(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
+        require(response.size in 3..4095) { "Malformed DID reply" }
+        return response.copyOf()
+    }
+
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF)
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
