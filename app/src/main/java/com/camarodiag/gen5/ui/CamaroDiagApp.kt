@@ -3372,6 +3372,14 @@ fun MileageScreen(
                     candidates.take(30).forEach { c->
                         Text("%s %04X %s : %.1f → %.1f km".format(c.route.name,c.did,c.scale.name,c.beforeKm,c.afterKm),
                             color=CamaroAmber,fontSize=12.sp)
+                        if(c.beforeTimestampMs!=null && c.afterTimestampMs!=null) {
+                            val format=java.text.DateFormat.getDateTimeInstance(
+                                java.text.DateFormat.SHORT,java.text.DateFormat.MEDIUM)
+                            Text(tr("Relevés comparés : ","Compared captures: ")+
+                                format.format(java.util.Date(c.beforeTimestampMs!!))+" → "+
+                                format.format(java.util.Date(c.afterTimestampMs!!)),
+                                color=TextMuted,fontSize=10.sp)
+                        }
                     }
                     if(candidates.isNotEmpty())Text(tr("Corrélation seulement : stockage indépendant non vérifié.",
                         "Correlation only: independent storage not verified."),fontSize=12.sp)
