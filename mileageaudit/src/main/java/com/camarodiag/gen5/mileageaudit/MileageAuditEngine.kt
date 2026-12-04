@@ -130,7 +130,8 @@ object MileageAuditEngine {
             .mapNotNull { it.vin }.distinct().singleOrNull()
         val finalVin get()=context.filter { it.kind==ContextKind.FINAL_VIN&&it.status=="POSITIVE" }
             .mapNotNull { it.vin }.distinct().singleOrNull()
-        val vinRechecked get()=completed&&initialVin==plan.vin&&finalVin==plan.vin&&observedVin==plan.vin
+        val vinRechecked get()=completed&&!identityConflict&&stopReason==null&&
+            initialVin==plan.vin&&finalVin==plan.vin&&observedVin==plan.vin
         val identityConflict get()=stopReason in setOf("VIN_MISMATCH","VIN_INVALID","FINAL_VIN_MISMATCH","FINAL_VIN_INVALID")||
             context.any { it.status in setOf("VIN_MISMATCH","VIN_INVALID") }||
             context.mapNotNull { it.vin }.any { it!=plan.vin }||
@@ -499,11 +500,18 @@ object MileageAuditEngine {
             reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
         }
 
-        val independent = valid.filter {
+        val eligible = valid.filter {
             !it.profileEvidenceReference.isNullOrBlank() &&
                 it.confidence == ConfidenceLevel.HIGH &&
-                it.moduleId.uppercase() in independentModuleIds
-        }.distinctBy { it.moduleId.uppercase() }
+                it.moduleId.uppercase(java.util.Locale.ROOT) in independentModuleIds
+        }.groupBy { it.moduleId.uppercase(java.util.Locale.ROOT) }
+        // Multiple different values from one ECU are not independent sources.
+        // Do not choose an arbitrary reading to manufacture agreement or an alert.
+        val conflictingModules = eligible.filterValues { rows ->
+            rows.mapNotNull { it.kmValue }.distinct().size > 1
+        }.keys.sorted()
+        val independent = eligible.filterKeys { it !in conflictingModules }
+            .values.map { it.first() }
 
         val independentValues = independent.mapNotNull { it.kmValue }
 
@@ -537,8 +545,12 @@ object MileageAuditEngine {
             readings = readings,
             maxDeltaKm = if (independentValues.size >= 2) independentDelta else observedDelta,
             hasDiscrepancy = discrepancy,
-            summaryEn = en,
-            summaryFr = fr
+            summaryEn = en + if (conflictingModules.isEmpty()) "" else
+                " Conflicting readings within the same ECU excluded from independent comparison: " +
+                    conflictingModules.joinToString(", ") + ".",
+            summaryFr = fr + if (conflictingModules.isEmpty()) "" else
+                " Lectures contradictoires d'un même calculateur exclues de la comparaison indépendante : " +
+                    conflictingModules.joinToString(", ") + "."
         )
     }
 }
