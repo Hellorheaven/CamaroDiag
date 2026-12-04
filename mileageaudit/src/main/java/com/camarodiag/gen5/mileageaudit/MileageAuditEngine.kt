@@ -325,6 +325,21 @@ object MileageAuditEngine {
         return CandidateScale.entries.associateWith { raw*it.kmPerCount }
     }
 
+    /** Shared eligibility for interactive hypotheses and exported evidence.
+     * A stale decoded number alone is never sufficient. */
+    fun candidateConversions(report:Exploration,attempt:Attempt):Map<CandidateScale,Double> {
+        if(report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
+            attempt.wireEvidence!=null || attempt !in report.attempts ||
+            report.attempts.count { it.did==attempt.did && it.status==ReplyStatus.POSITIVE_62 }!=1)
+            return emptyMap()
+        val p=report.plan
+        val raw=attempt.rawHex?:return emptyMap()
+        val decoded=decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,attempt.did,raw))
+            ?:return emptyMap()
+        if(decoded.width!=attempt.byteLength || decoded.value!=attempt.unsignedBe)return emptyMap()
+        return CandidateScale.entries.associateWith { decoded.value*it.kmPerCount }
+    }
+
     private fun vinFromContext(row:ContextObservation):String? {
         if(row.kind !in setOf(ContextKind.VIN,ContextKind.FINAL_VIN) ||
             row.status !in setOf("POSITIVE","VIN_MISMATCH"))return null
@@ -489,7 +504,7 @@ object MileageAuditEngine {
     private fun exportRows(report:Exploration):List<List<Any?>> {
         val p=report.plan
         fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
-            width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean,wire:DiagnosticWireEvidence?=null)=listOf(
+            width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean,wire:DiagnosticWireEvidence?=null,candidate:Boolean=false)=listOf(
             timestamp,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
             p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
             number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
@@ -504,9 +519,7 @@ object MileageAuditEngine {
                 report.finalVin==p.vin -> "FINAL_ONLY"
                 else -> "UNVERIFIED"
             },
-            kind=="DID" && numeric && did!=null && raw!=null && !report.identityConflict &&
-                report.attempts.count { it.did==did.toInt(16) && it.status==ReplyStatus.POSITIVE_62 }==1 &&
-                decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,did.toInt(16),raw))!=null,
+            candidate,
             wire?.transport,wire?.text,wire?.originalCharacters,wire?.truncated)
         val rows=report.context.map { c->
             row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
@@ -514,7 +527,8 @@ object MileageAuditEngine {
         }+report.attempts.map { a->
             row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
                 a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,a.unsignedBe,a.detail,
-                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62,a.wireEvidence)
+                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62,a.wireEvidence,
+                candidateConversions(report,a).isNotEmpty())
         }
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
             null,null,null,null,null,"PASS",null,false)) }.sortedBy { it[0] as Long }
