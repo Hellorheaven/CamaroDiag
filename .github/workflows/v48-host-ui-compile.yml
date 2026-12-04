@@ -22,6 +22,8 @@ jobs:
           set -euo pipefail
           node --test tools/admin/verify-python-migration.test.cjs
           node tools/admin/verify-python-migration.cjs --check-references
+          node tools/admin/verify-python-migration.cjs --json > /tmp/cd-python-inventory.json
+          node -e 'const assert=require("node:assert/strict");const a=require("/tmp/cd-python-inventory.json");assert.equal(a.remaining.j1979Modules,0);assert.equal(a.remaining.j1979Tests,0);assert.ok(a.pythonConsoleEntrypoints.every(x=>!x.name.includes("j1979")))'
       - name: Install native C++ and Qt dependencies
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
       - name: Compile changed CLI and desktop translation units
@@ -204,6 +206,22 @@ jobs:
             assert.ok(console.includes('"steps":0'));
           }
           NODE
+      - name: Verify native Debian CLI package carries both retired J1979 launchers
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native deb CXXFLAGS="-O0 -g0"
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          package=$(find connectors/host/linux-native/out -maxdepth 1 -name 'camarodiag-native-j1979_*.deb' -print -quit)
+          test -n "$package"
+          dpkg-deb -x "$package" "$scratch"
+          for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy; do
+            test "$(readlink "$scratch/usr/bin/$name")" = camarodiag-native
+            "$scratch/usr/bin/$name" --help >/dev/null
+          done
+          case "$(dpkg-deb -f "$package" Depends)" in
+            *python*|*pyserial*) echo "Unexpected Python dependency" >&2; exit 1 ;;
+          esac
       - name: Validate migrated DoIP console trace-file contracts over loopback
         run: |
           set -euo pipefail
