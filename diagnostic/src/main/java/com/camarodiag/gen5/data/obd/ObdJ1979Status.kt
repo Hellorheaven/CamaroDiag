@@ -50,6 +50,11 @@ object ObdJ1979Status {
         0x1D to Definition(1, emptyList(), oxygen(2)),
         0x1E to Definition(1, listOf(0 to 0xFE), listOf(Field("power-take-off",0,0,1,on))),
         0x51 to Definition(1, emptyList(), listOf(Field("current-fuel-type",0,0,255,fuel))),
+        0x65 to Definition(2, listOf(0 to 0xF0,1 to 0xF0), listOf(
+            Field("aux-power-take-off",1,0,1,on,0),
+            Field("automatic-transmission-gear-state",1,1,1,codes("PARK_OR_NEUTRAL","IN_GEAR"),1),
+            Field("manual-transmission-gear-state",1,2,1,codes("NEUTRAL","IN_GEAR"),2),
+            Field("glow-plug-lamp",1,3,1,codes("OFF","ON"),3))),
         0x70 to Definition(10, listOf(0 to 0xC0,9 to 0xF0), listOf(
             Field("boost-control-a",9,0,3,loop,2),Field("boost-control-b",9,2,3,loop,5))),
         0x71 to Definition(6, listOf(0 to 0xC0,5 to 0xF0), listOf(
