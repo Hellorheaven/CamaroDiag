@@ -239,6 +239,54 @@ class MileageAuditEngineTest {
         assertEquals(2,malformed.rows.size)
     }
 
+    @Test fun finalGmVinObserverCannotPublishAfterContextChanges()=runBlocking {
+        var now=0L
+        var active=true
+        val p=plan(0x1234)
+        var calls=0
+        var cancelled=false
+        try{
+            MileageAuditEngine.collectContext(p,false,{q,_->
+                calls++
+                if(q[0]==0x22.toByte())data(0x7F,0x22,0x31)
+                else data(0x5A,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+            },{now+=it},{if(!active)throw java.util.concurrent.CancellationException("Context changed")},
+                {now},{now},{rows->if(rows.last().vin==p.vin)active=false})
+        }catch(_:java.util.concurrent.CancellationException){cancelled=true}
+        assertTrue(cancelled)
+        assertEquals(2,calls)
+    }
+
+    @Test fun finalDidObserverCannotCompleteCancelledPass()=runBlocking {
+        var active=true
+        var cancelled=false
+        val reports=mutableListOf<MileageAuditEngine.Exploration>()
+        try{
+            MileageAuditEngine.explore(plan(0x1234),true,{_,_->data(0x62,0x12,0x34,0,1,0)},
+                {},{if(!active)throw java.util.concurrent.CancellationException("Context changed")},
+                {0L},{0L},onUpdate={report->reports+=report;active=false})
+        }catch(_:java.util.concurrent.CancellationException){cancelled=true}
+        assertTrue(cancelled)
+        assertTrue(reports.isNotEmpty())
+        assertTrue(reports.none { it.completed })
+        assertEquals("CANCELLED",reports.last().stopReason)
+    }
+
+    @Test fun conflictingOrMalformedAttemptVinBlocksCandidateEvenInImportedReport(){
+        val p=plan(0x1234)
+        val numeric=MileageAuditEngine.classifyAttempt(0x1234,1,10L,data(0x62,0x12,0x34,0,1,0))
+        val other=MileageAuditEngine.classifyAttempt(0xF190,1,11L,
+            data(0x62,0xF1,0x90)+"1G1FA1RXXR0123456".toByteArray(Charsets.US_ASCII))
+        val verified=listOf(
+            MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,"1A90",null,"POSITIVE",p.vin),
+            MileageAuditEngine.ContextObservation(12,MileageAuditEngine.ContextKind.FINAL_VIN,"1A90",null,"POSITIVE",p.vin))
+        for(row in listOf(other,other.copy(rawHex="62F190NOT_HEX"))){
+            val report=MileageAuditEngine.Exploration(p,0,listOf(numeric,row),true,null,verified)
+            assertTrue(report.identityConflict)
+            assertTrue(report.capture.observations.isEmpty())
+        }
+    }
+
     @Test fun usageRatioRequiresDocumentedLifetimeHoursAndNeverSignalsFraud(){
         val hours=MileageAuditEngine.HourObservation(MileageAuditEngine.Route.ECM,0x1234,
             1000,1000.0,MileageAuditEngine.HourScope.CURRENT_CYCLE,"test")
