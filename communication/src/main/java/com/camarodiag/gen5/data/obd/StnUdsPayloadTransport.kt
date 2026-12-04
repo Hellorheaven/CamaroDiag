@@ -1,5 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
+
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.Locale
@@ -43,7 +46,15 @@ class StnUdsPayloadTransport(
         require(payload.isNotEmpty() && payload.size <= 4095)
         ensureConfigured(timeoutMs)
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:1"
-        var response = parseResponse(sendCommand(command, timeoutMs), responseCanId)
+        val output = sendCommand(command, timeoutMs)
+        var response = try {
+            parseResponse(output, responseCanId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!observation) throw e
+            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("STN", output), e)
+        }
         // The bounded mileage pass must stop on unresolved pending rather
         // than start an additional unbounded STMA exchange. Preserve the PDU.
         if (observation) return@withLock response
