@@ -92,6 +92,7 @@ jobs:
           ./gradlew -PreleasePatch=48 :diagnostic:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ScalingContextTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
             --stacktrace --warning-mode=fail
       - name: Validate translated Python J1979 legacy workflows on Android
