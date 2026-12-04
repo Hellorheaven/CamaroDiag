@@ -1688,8 +1688,9 @@ void cli_trace_contract(const char* binary){
         assert(in.eof());return result;
     };
     const auto stdout_path=temp.root/"stdout",stderr_path=temp.root/"stderr";
-    const auto invoke=[&](const fs::path& trace,const std::vector<std::string>& extra,std::string_view confirmation={}){
-        std::vector<std::string> args{binary,"doip","--host","127.0.0.1","--timeout","1","--trace-file",trace.string()};
+    const auto invoke=[&](const fs::path& trace,const std::vector<std::string>& extra,std::string_view confirmation={},bool unicast=true){
+        std::vector<std::string> args{binary,"doip","--timeout","1","--trace-file",trace.string()};
+        if(unicast){args.emplace_back("--host");args.emplace_back("127.0.0.1");}
         args.insert(args.end(),extra.begin(),extra.end());
         std::vector<char*> argv;for(auto& arg:args)argv.push_back(arg.data());argv.push_back(nullptr);
         int master=-1,slave=-1;
@@ -1713,6 +1714,17 @@ void cli_trace_contract(const char* binary){
         if(master>=0)close(master);
         return WEXITSTATUS(status);
     };
+    // Real passive scoped IPv6 discovery, isolated on the loopback interface.
+    // No interface configuration, multicast transmission or vehicle traffic.
+    {
+        const auto index=if_nametoindex("lo");assert(index>0);
+        const auto ipv6_trace=temp.root/"ipv6-listen.jsonl";
+        assert(invoke(ipv6_trace,{"--listen-ipv6-ifindex",std::to_string(index),"discover"},{},false)==0);
+        const auto report=cd::json::parse(load(stdout_path));
+        assert(!report.at("ecu_authenticated").boolean()&&!report.at("physical_qualification").boolean());
+        assert(report.at("gateways").array().empty()&&load(ipv6_trace).empty());
+        assert(load(stderr_path).empty());
+    }
     // The product CLI uses the assigned DoIP port; the peer is loopback
     // only, and all file paths are private fixture destinations.
     Server udp(13400);
