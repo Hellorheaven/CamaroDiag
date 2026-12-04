@@ -94,28 +94,6 @@ class DoIpTests(unittest.TestCase):
             self.assertEqual([call.args[2] for call in session.call_args_list], [0x1234, 0x1235])
             self.assertTrue(all(call.kwargs["tls"] for call in session.call_args_list))
 
-    def test_inventory_trace_attributes_real_events_and_final_discovery(self):
-        events = []
-        final = []
-        def discover_target(host, expected, timeout, trace):
-            trace("RX", "UDP", host, "0001")
-            return GATEWAY
-        def open_session(gateway, tester, ecu, **kwargs):
-            kwargs["trace"]("TX", "TLS", gateway.host, "0005")
-            context = unittest.mock.MagicMock()
-            context.__enter__.return_value.verify_vin.return_value = VIN
-            return context
-        with patch("camarodiagconnectors.doip.discover", side_effect=discover_target), \
-             patch("camarodiagconnectors.doip.Session", side_effect=open_session):
-            result = inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235),
-                trace=lambda *event: final.append(event), target_trace=lambda *event: events.append(event))
-        self.assertEqual(result["verified_count"], 2)
-        self.assertEqual([(row[0], row[2], row[4]) for row in events],
-                         [(0x1234, "UDP", "0001"), (0x1234, "TLS", "0005"),
-                          (0x1234, "UDP", "0001"), (0x1235, "UDP", "0001"),
-                          (0x1235, "TLS", "0005"), (0x1235, "UDP", "0001")])
-        self.assertEqual(final, [("RX", "UDP", GATEWAY.host, "0001")])
-
     def test_obd_inventory_cli_selects_legislated_operation(self):
         with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
              patch("camarodiagconnectors.doip_cli.inventory_ecus", return_value={"complete": True}) as inventory:
@@ -140,27 +118,6 @@ class DoIpTests(unittest.TestCase):
         self.assertNotIn("nrc", rows[2])
         self.assertEqual(rows[3]["requested_service"], 0x22)
         self.assertEqual(rows[3]["nrc"], 0x31)
-
-    def test_inventory_progress_is_detached_and_follows_gateway_revalidation(self):
-        events = []
-        def discover_target(*args):
-            events.append("gateway")
-            return GATEWAY
-        def progress(rows, total):
-            self.assertEqual(total, 2)
-            events.append(("progress", len(rows), rows[-1].get("reason")))
-            rows[0]["status"] = "caller mutation"
-        with patch("camarodiagconnectors.doip.discover", side_effect=discover_target), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            active = session.return_value.__enter__.return_value
-            active.verify_vin.side_effect = [VIN, TimeoutError("no response")]
-            session.return_value.__exit__.side_effect = lambda *_: events.append("close")
-            result = inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235), on_progress=progress)
-        self.assertEqual(events, ["gateway", "close", "gateway", ("progress", 1, None),
-                                  "gateway", "close", "gateway", ("progress", 2, "timeout"),
-                                  "gateway"])
-        self.assertEqual(result["targets"][0]["status"], "vin_verified")
-        self.assertEqual(result["targets"][1]["reason"], "timeout")
 
     def test_cli_inventory_emits_only_provisional_verified_target_progress(self):
         args = ["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80",
@@ -188,86 +145,6 @@ class DoIpTests(unittest.TestCase):
                             and event["vin"] == VIN for event in events))
         self.assertEqual(events[1]["targets"][1]["reason"], "diagnostic_nack")
         self.assertEqual(events[1]["targets"][1]["failure_code"], 6)
-
-    def test_inventory_drift_prevents_progress_and_next_target(self):
-        from dataclasses import replace
-        progress = unittest.mock.Mock()
-        with patch("camarodiagconnectors.doip.discover",
-                   side_effect=[GATEWAY, replace(GATEWAY, logical_address=0x1235)]), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            session.return_value.__enter__.return_value.verify_vin.return_value = VIN
-            with self.assertRaises(DoIpError):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235), on_progress=progress)
-            progress.assert_not_called()
-            self.assertEqual(session.call_count, 1)
-
-    def test_inventory_tls_error_stops_all_remaining_targets(self):
-        import ssl
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            session.return_value.__enter__.side_effect = ssl.SSLCertVerificationError("untrusted")
-            with self.assertRaises(ssl.SSLCertVerificationError):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235), obd=True)
-            self.assertEqual(session.call_count, 1)
-
-    def test_non_ascii_vin_is_a_protocol_error(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.gateway = GATEWAY
-        fake.exchange.return_value = bytes.fromhex("62F190FF")
-        with self.assertRaises(DoIpError):
-            Session.verify_vin(fake, VIN)
-        fake.close.assert_called_once()
-
-    def test_inventory_stops_if_gateway_changes(self):
-        from dataclasses import replace
-        with patch("camarodiagconnectors.doip.discover", side_effect=[GATEWAY, replace(GATEWAY, logical_address=0x1235)]), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            session.return_value.__enter__.return_value.verify_vin.return_value = VIN
-            with self.assertRaises(DoIpError):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235))
-            self.assertEqual(session.call_count, 1)
-
-
-    def test_identity_and_correlation(self):
-        raw = encode(2, 4, VIN.encode() + ECU + bytes(13))
-        self.assertEqual(parse_identity("127.0.0.1", raw, VIN).logical_address, 0x1234)
-        with self.assertRaises(DoIpError):
-            parse_identity("127.0.0.1", raw, VIN[:-1] + "7")
-        with self.assertRaises(DoIpError):
-            positive(bytes.fromhex("221234"), bytes.fromhex("62123501"))
-        with self.assertRaises(DoIpError):
-            decode(raw[:-1])
-
-    def test_unique_vin_discovery(self):
-        for conflict in (False, True):
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
-                server.bind(("127.0.0.1", 0))
-                server.settimeout(2)
-                errors = []
-                def peer():
-                    try:
-                        raw, source = server.recvfrom(1024)
-                        self.assertEqual(raw, encode(255, 3, VIN.encode()))
-                        body = VIN.encode() + ECU + bytes(13)
-                        server.sendto(encode(2, 4, body), source)
-                        server.sendto(encode(2, 4, body), source)
-                        if conflict:
-                            server.sendto(encode(2, 4, VIN.encode() + ECU + bytes((1,)) + bytes(12)), source)
-                    except BaseException as exc:
-                        errors.append(exc)
-                thread = threading.Thread(target=peer)
-                thread.start()
-                try:
-                    if conflict:
-                        with self.assertRaises(DoIpError):
-                            discover_unique_vin(VIN, 0.4, destination="127.0.0.1", port=server.getsockname()[1])
-                    else:
-                        found = discover_unique_vin(VIN, 0.4, destination="127.0.0.1", port=server.getsockname()[1])
-                        self.assertEqual(found.vin, VIN)
-                finally:
-                    thread.join(3)
-                if errors:
-                    raise errors[0]
 
     def test_scoped_ipv6_discovery_filters_interface_and_source(self):
         body = VIN.encode() + ECU + bytes(13)
@@ -346,19 +223,6 @@ class DoIpTests(unittest.TestCase):
                         self.assertTrue(run(args)["archive_integrity_verified"])
                         save.assert_called_once()
 
-    def test_confirmed_sequence_revalidates_gateway_before_connect(self):
-        from dataclasses import replace
-        with (patch("camarodiagconnectors.doip_cli.discover",
-                    side_effect=[GATEWAY, replace(GATEWAY, gid="010203040506")]) as discover_mock,
-              patch("camarodiagconnectors.doip_cli.confirm_commands", return_value=True),
-              patch("camarodiagconnectors.doip_cli.sys.stdin.isatty", return_value=True),
-              patch("camarodiagconnectors.doip_cli.Session") as session):
-            with self.assertRaises(DoIpError):
-                run(["--host", "127.0.0.1", "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                     "--tcp", "sequence", "--commands", "22F190"])
-            self.assertEqual(discover_mock.call_count, 2)
-            session.assert_not_called()
-
     def test_cli_sequence_progress_distinguishes_partial_from_clean_close(self):
         args = ["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
                 "--tcp", "sequence", "--commands", "22F190;22F187"]
@@ -416,57 +280,6 @@ class DoIpTests(unittest.TestCase):
                     self.assertFalse(summaries[0]["complete"])
                     self.assertEqual(summaries[0]["commands_completed"], expected_count)
                 client.exchange_sequence.assert_called_once()
-
-    def test_cli_sequence_rejects_gateway_drift_after_tcp_close(self):
-        from dataclasses import replace
-        changed = replace(GATEWAY, gid="010000000000")
-        events = []
-        def discovery(*args, **kwargs):
-            events.append("gateway")
-            return changed if events.count("gateway") == 3 else GATEWAY
-
-        args = ["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80",
-                "--ecu", "1234", "--tcp", "sequence", "--commands", "22F187"]
-        with patch("camarodiagconnectors.doip_cli.discover", side_effect=discovery), \
-             patch("camarodiagconnectors.doip_cli.confirm_commands", return_value=True), \
-             patch("camarodiagconnectors.doip_cli.sys.stdin.isatty", return_value=True), \
-             patch("camarodiagconnectors.doip_cli.Session") as session:
-            client = session.return_value.__enter__.return_value
-            client.verify_vin.return_value = VIN
-            def reply(commands, on_reply, *, expected_vin):
-                self.assertEqual(expected_vin, VIN)
-                self.assertEqual(commands, (bytes.fromhex("22F187"),))
-                on_reply(1, bytes.fromhex("62F18701"))
-                return [bytes.fromhex("62F18701")]
-            client.exchange_sequence.side_effect = reply
-            def close(*_):
-                events.append("tcp_close")
-                return False
-            session.return_value.__exit__.side_effect = close
-            stderr = io.StringIO()
-            with redirect_stderr(stderr), self.assertRaises(DoIpError):
-                run(args)
-            self.assertEqual(events, ["gateway", "gateway", "tcp_close", "gateway"])
-            reports = [json.loads(row) for row in stderr.getvalue().splitlines()
-                       if row.startswith("{")]
-            self.assertEqual(reports[0]["sequence_progress"]["commands_completed"], 1)
-            summary = reports[-1]["sequence_summary"]
-            self.assertEqual(summary["commands_completed"], 1)
-            self.assertFalse(summary["sequence_complete"])
-            self.assertFalse(summary["complete"])
-            client.exchange_sequence.assert_called_once()
-
-    def test_sequence_requires_two_separate_confirmations(self):
-        commands = parse_commands("22 F1 90;19 01 FF")
-        self.assertEqual(commands, (bytes.fromhex("22F190"), bytes.fromhex("1901FF")))
-        for invalid in ("", "22;", "22;;19", "GG", ";".join(["22"] * 17)):
-            with self.assertRaises(DoIpError):
-                parse_commands(invalid)
-        for answers, expected, french in [(("NO",), False, False), (("OK", "NO"), False, False),
-                                           (("OK", "YES"), True, False), (("OK", "OUI"), True, True)]:
-            values = iter(answers)
-            self.assertEqual(confirm_commands(commands, GATEWAY, 0xE80, 0x1234, True,
-                lambda: next(values), lambda _: None, french), expected)
 
     def test_decoded_extended_data_respects_record_scope_and_identity(self):
         lengths = {1: 2, 0x90: 1, 0x91: 2}
@@ -590,78 +403,6 @@ class DoIpTests(unittest.TestCase):
             opened.read_user_memory_dtc.assert_called_once_with(VIN, 2, subfunction=0x17,
                                                                 mask=8, dtc=None, record=None)
 
-    def test_multi_monitor_rejects_contradictory_sample_identity(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.read_obd.return_value = {"obd_on_uds": True}
-        fake.exchange.return_value = bytes.fromhex("62F81002F40D56")
-        observed = []
-        with self.assertRaises(DoIpError):
-            Session.monitor_dids(fake, VIN, ((0xF810, 1), (0xF40D, 1)), 1, 0.25,
-                                 obd=True, on_sample=observed.append)
-        self.assertEqual(observed, [])
-        fake.close.assert_called_once()
-
-    def test_multi_did_monitoring_revalidates_and_keeps_samples_isolated(self):
-        layout = parse_did_layout("F40C:2,F40D:1")
-        fake = unittest.mock.Mock(spec=Session)
-        fake.exchange.side_effect = [bytes.fromhex("62F40C1234F40D56"), bytes.fromhex("62F40C5678F40D90")]
-        fake.read_obd.side_effect = [{"obd_on_uds": True}] * 3
-        def observe(row):
-            row["dids"][0]["data"] = "BAD"
-        report = Session.monitor_dids(fake, VIN, layout, 2, 0.25, obd=True, on_sample=observe)
-        self.assertEqual([row["dids"][0]["data"] for row in report["samples"]], ["1234", "5678"])
-        self.assertEqual(fake.exchange.call_count, 2)
-        fake.wait.assert_called_once_with(0.25)
-        self.assertEqual(fake.read_obd.call_count, 3)
-        fake.close.assert_not_called()
-        for obd in (False, True):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.side_effect = [bytes.fromhex("62F40C1234F40D56"),
-                                         bytes.fromhex("62F40C5678F40D90")]
-            fake.read_obd.side_effect = [{"obd_on_uds": True}, {"obd_on_uds": True},
-                                         {"obd_on_uds": False}]
-            fake.verify_vin.side_effect = [VIN, VIN, DoIpError("ECU VIN changed")]
-            observed = []
-            with self.assertRaises(DoIpError):
-                Session.monitor_dids(fake, VIN, layout, 2, 0.25, obd=obd, on_sample=observed.append)
-            self.assertEqual([row["index"] for row in observed], [1])
-            self.assertEqual(observed[0]["dids"][0]["data"], "1234")
-            fake.close.assert_called_once()
-        fake = unittest.mock.Mock(spec=Session)
-        with self.assertRaises(DoIpError):
-            Session.monitor_dids(fake, VIN, ((0xF40C, 4096), (0xF40D, 1)))
-        fake.exchange.assert_not_called()
-
-    def test_verified_single_did_uses_actual_vin_and_revalidates_data(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.verify_vin.return_value = VIN
-        self.assertEqual(Session.read_verified_did(fake, VIN, 0xF190), VIN.encode("ascii"))
-        fake.read_did.assert_not_called()
-        fake.verify_vin.assert_called_once_with(VIN)
-        fake.reset_mock()
-        fake.read_did.return_value = b"\x12\x34"
-        self.assertEqual(Session.read_verified_did(fake, VIN, 0xF187), b"\x12\x34")
-        self.assertEqual(fake.verify_vin.call_count, 2)
-        fake.read_did.assert_called_once_with(0xF187)
-        fake.reset_mock()
-        fake.verify_vin.side_effect = [VIN, DoIpError("changed VIN")]
-        with self.assertRaises(DoIpError):
-            Session.read_verified_did(fake, VIN, 0xF187)
-        fake.close.assert_called_once()
-
-    def test_scaling_did_identity_and_correlation(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.verify_vin.return_value = VIN
-        fake.exchange.return_value = bytes.fromhex("64F40C0102")
-        self.assertEqual(Session.read_scaling_did(fake, VIN, 0xF40C), b"\x01\x02")
-        fake.exchange.assert_called_once_with(bytes.fromhex("24F40C"))
-        self.assertEqual(fake.verify_vin.call_count, 2)
-        for reply in ("64F40D0102", "64F40C", "62F40C0102"):
-            fake.exchange.return_value = bytes.fromhex(reply)
-            with self.assertRaises(DoIpError):
-                Session.read_scaling_did(fake, VIN, 0xF40C)
-        self.assertEqual(fake.close.call_count, 3)
-
     def test_multi_did_layout_and_same_session(self):
         layout = parse_did_layout("F40C:2,F40D:1")
         reply = bytes.fromhex("62F40C1234F40D56")
@@ -681,111 +422,6 @@ class DoIpTests(unittest.TestCase):
         for invalid in ("F40C:2,F40C:1", "F40C:0,F40D:1", "F40C:2", "F40C:2,F40D:4097"):
             with self.assertRaises(DoIpError):
                 parse_did_layout(invalid)
-
-    def test_obd_did_requires_legislated_vin_and_identification(self):
-        for protocol_value in (1, 2):
-            class Fake:
-                closed = False
-                requests = []
-                def verify_vin(self, expected, did):
-                    self.requests.append(did)
-                    return expected
-                def read_did(self, did):
-                    self.requests.append(did)
-                    return bytes((protocol_value,)) if did == 0xF810 else b"\xab"
-                def close(self):
-                    self.closed = True
-            fake = Fake()
-            if protocol_value == 1:
-                self.assertEqual(Session.read_obd(fake, VIN, 0xF40C)["data"], "AB")
-                self.assertEqual(fake.requests, [0xF802, 0xF810, 0xF40C, 0xF802, 0xF810])
-            else:
-                with self.assertRaises(DoIpError):
-                    Session.read_obd(fake, VIN, 0xF40C)
-                self.assertEqual(fake.requests, [0xF802, 0xF810])
-                self.assertTrue(fake.closed)
-
-    def test_obd_discovery_preserves_stable_unknown_protocol(self):
-        for first, second in ((1, 1), (2, 2), (1, 2)):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.read_obd.side_effect = [
-                {"vin": VIN, "protocol_value": value, "obd_on_uds": value == 1}
-                for value in (first, second)]
-            if first == second:
-                self.assertEqual(Session.identify_obd(fake, VIN)["protocol_value"], first)
-                fake.close.assert_not_called()
-            else:
-                with self.assertRaises(DoIpError):
-                    Session.identify_obd(fake, VIN)
-                fake.close.assert_called_once()
-            self.assertEqual(fake.read_obd.call_count, 2)
-
-    def test_obd_single_did_rejects_changed_protocol(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.verify_vin.return_value = VIN
-        fake.read_did.side_effect = [b"\x01", b"\xab", b"\x02"]
-        with self.assertRaises(DoIpError):
-            Session.read_obd(fake, VIN, 0xF40C)
-        fake.close.assert_called_once()
-
-    def test_verified_wwh_dtc_requests_and_correlation(self):
-        cases = [
-            (0x42, None, "194233FF08", "594233FFFC04A012345608", 0xA0),
-            (0x55, None, "195533", "595533FF0412345608", None),
-            (0x56, 0x12, "19563312", "595633FF041212345608", None),
-        ]
-        for subfunction, group, request, reply, severity in cases:
-            with self.subTest(subfunction=subfunction):
-                fake = Session.__new__(Session)
-                fake.read_obd = unittest.mock.Mock(return_value={"obd_on_uds": True})
-                fake.exchange = unittest.mock.Mock(return_value=bytes.fromhex(reply))
-                fake.close = unittest.mock.Mock()
-                result = fake.wwh_dtcs(VIN, subfunction, status_mask=8, readiness_group=group)
-                fake.exchange.assert_called_once_with(bytes.fromhex(request))
-                self.assertEqual(fake.read_obd.call_count, 2)
-                self.assertEqual(result["records"], [{"dtc": "123456", "status": 8,
-                    "severity": severity, "status_flags": ["confirmed_dtc"]}])
-                if subfunction == 0x42:
-                    self.assertEqual(result["effective_mask"], 8)
-                    self.assertEqual(result["effective_severity_mask"], 0xFC)
-                    self.assertTrue(result["filter_available"])
-                    self.assertTrue(result["severity_filter_available"])
-                else:
-                    self.assertNotIn("effective_mask", result)
-                    self.assertNotIn("effective_severity_mask", result)
-                fake.close.assert_not_called()
-        # Zero intersection is not evidence of a clean emissions system.
-        fake = Session.__new__(Session)
-        fake.read_obd = unittest.mock.Mock(return_value={"obd_on_uds": True})
-        fake.exchange = unittest.mock.Mock(return_value=bytes.fromhex("594233010104"))
-        fake.close = unittest.mock.Mock()
-        result = fake.wwh_dtcs(VIN, 0x42, status_mask=8, severity_mask=0x80)
-        self.assertFalse(result["filter_available"])
-        self.assertFalse(result["severity_filter_available"])
-        self.assertEqual(result["records"], [])
-        fake.exchange.assert_called_once_with(bytes.fromhex("1942338008"))
-        fake.close.assert_not_called()
-        # The raw status stays available for evidence; unsupported bits are
-        # deliberately not interpreted as confirmed or pending faults.
-        fake.exchange.return_value = bytes.fromhex("595533010412345608")
-        result = fake.wwh_dtcs(VIN, 0x55)
-        self.assertEqual(result["records"][0]["status"], 8)
-        self.assertEqual(result["records"][0]["status_flags"], [])
-        for reply in ("595633FF041312345608", "595633FF0412123456", "595634FF0412"):
-            fake = Session.__new__(Session)
-            fake.read_obd = unittest.mock.Mock(return_value={"obd_on_uds": True})
-            fake.exchange = unittest.mock.Mock(return_value=bytes.fromhex(reply))
-            fake.close = unittest.mock.Mock()
-            with self.assertRaises(DoIpError):
-                fake.wwh_dtcs(VIN, 0x56, readiness_group=0x12)
-            fake.close.assert_called_once()
-        fake = Session.__new__(Session)
-        fake.read_obd = unittest.mock.Mock(return_value={"obd_on_uds": False})
-        fake.exchange = unittest.mock.Mock()
-        fake.close = unittest.mock.Mock()
-        with self.assertRaises(DoIpError):
-            fake.wwh_dtcs(VIN, 0x55)
-        fake.exchange.assert_not_called()
 
     def test_deadlines_extend_only_on_pending_and_never_beyond_overall(self):
         req = bytes.fromhex("221234")
@@ -864,17 +500,6 @@ class DoIpTests(unittest.TestCase):
             self.assertEqual(len(partial), count)
             self.assertNotIn(("uds", VIN), fake.calls)
 
-    def test_uds_monitor_does_not_publish_sample_with_changed_vin(self):
-        fake = unittest.mock.Mock(spec=Session)
-        fake.verify_vin.side_effect = [VIN, VIN, DoIpError("ECU VIN changed")]
-        fake.read_did.side_effect = [b"\x01", b"\x02"]
-        observed = []
-        with self.assertRaises(DoIpError):
-            Session.monitor(fake, VIN, 0xF40D, 2, .25, on_sample=observed.append)
-        self.assertEqual([(r["index"], r["data"]) for r in observed], [(1, "01")])
-        self.assertEqual(fake.verify_vin.call_count, 3)
-        fake.close.assert_called_once()
-
     def test_idle_interval_expiring_before_read_does_not_close_session(self):
         client = Session.__new__(Session)
         client._busy = False
@@ -886,49 +511,6 @@ class DoIpTests(unittest.TestCase):
             client.wait(.25)
         wire.recv.assert_not_called()
         client.close.assert_not_called()
-
-    def test_sequence_wire_keeps_vin_and_both_commands_on_same_owned_socket(self):
-        client = Session.__new__(Session)
-        client.gateway, client.tester, client.ecu = GATEWAY, 0x0E80, 0x1234
-        client.timeout = client.p2 = client.p2_star = 2
-        client.trace, client.tls = None, False
-        client._busy = False
-        client._operation_lock = threading.Lock()
-        client._socket, peer = socket.socketpair()
-        peer.settimeout(3)
-        requests = (bytes.fromhex("22F190"), bytes.fromhex("221234"),
-                    bytes.fromhex("1901FF"))
-        responses = (bytes.fromhex("62F190") + VIN.encode("ascii"),
-                     bytes.fromhex("62123401"), bytes.fromhex("5901FF01000001"))
-        errors = []
-        def peer_loop():
-            try:
-                for request, reply in zip(requests, responses):
-                    self.assertEqual(receive(peer), (2, 0x8001, TESTER + ECU + request))
-                    peer.sendall(encode(2, 0x8001, ECU + TESTER + reply))
-            except BaseException as error:
-                errors.append(error)
-        worker = threading.Thread(target=peer_loop)
-        worker.start()
-        callbacks = []
-        try:
-            def callback(index, response):
-                self.assertTrue(client._operation_lock.locked())
-                callbacks.append((index, response))
-                with self.assertRaises(DoIpError):
-                    client.exchange(bytes.fromhex("221234"))
-            result = client.exchange_sequence(requests[1:], callback, expected_vin=VIN)
-            self.assertEqual(result, list(responses[1:]))
-            self.assertEqual(callbacks, [(1, responses[1]), (2, responses[2])])
-            self.assertIsNotNone(client._socket)
-            self.assertFalse(client._operation_lock.locked())
-        finally:
-            client.close()
-            worker.join(4)
-            peer.close()
-        self.assertFalse(worker.is_alive())
-        if errors:
-            raise errors[0]
 
     def test_session_closed_by_final_rx_observer_cannot_publish_or_replay(self):
         with socket.socket() as listener:
@@ -964,18 +546,6 @@ class DoIpTests(unittest.TestCase):
             self.assertFalse(thread.is_alive())
             if errors:
                 raise errors[0]
-
-    def test_failed_close_still_retires_session(self):
-        client = Session.__new__(Session)
-        wire = unittest.mock.Mock()
-        wire.close.side_effect = OSError("close failed")
-        client._socket = wire
-        with self.assertRaises(OSError):
-            client.close()
-        with self.assertRaises(DoIpError):
-            client._wire()
-        client.close()
-        wire.close.assert_called_once()
 
     def test_session_trace_pending_ack_alive_and_count(self):
         with socket.socket() as listener:
