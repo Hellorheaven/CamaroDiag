@@ -59,6 +59,52 @@ internal static class ObdJ1979LegacyScanSelfTests
             string corrupted=good[..^2]+(good.EndsWith("00")?"01":"00");
             Reject(()=>ObdJ1979LegacyDiscovery.DecodeElmFrames(protocol,"0100",corrupted),"checksum mismatch");
         }
+        for(int variant=1;variant<=5;variant++){
+            const string anonymousVin="1G1FA1RXXR0123456";
+            var sent=new List<string>();
+            var reply=new Dictionary<string,string>{
+                ["0100"]="410008000000\n410000100000",
+                ["0105"]="41055A\n410564",["010C"]="410C0FA0\n410C1AF8",
+                ["03"]="43030100000000\n43420700000000",["07"]="47000000000000",
+                ["020200"]="4202000000\n4202000301",
+                ["020000"]="42000008000000",["020500"]="42050050",
+                ["0600"]="4600FF80000000",["0601"]="46018100010002",
+                ["08000000000000"]="48000080000000",["0900"]="490001C0000000",
+                ["0901"]="490105"};
+            byte[] vinBytes=[0,0,0,..System.Text.Encoding.ASCII.GetBytes(anonymousVin)];
+            reply["0902"]=string.Join("\n",vinBytes.Chunk(4).Select((chunk,index)=>
+                Convert.ToHexString((byte[])[0x49,2,(byte)(index+1),..chunk])));
+            var anonymous=ObdJ1979LegacyScan.RunAnonymous(variant,(req,_)=>{
+                sent.Add(req);Check(ObdLegacyJ2534Transport.AllowsRead(Convert.FromHexString(req)),"anonymous read-only");
+                return reply.GetValueOrDefault(req,"NO DATA");
+            },_=>variant,()=>{});
+            Check(anonymous.Completed&&anonymous.ObservedProtocol==variant,"anonymous completed");
+            Check(anonymous.AnonymousVinCandidate==anonymousVin&&anonymous.ObservedVin is null&&
+                anonymous.SelectedResponseSource is null&&anonymous.Readiness is null,"anonymous VIN not attributed");
+            Check(sent.Take(6).SequenceEqual(new[]{"0100","03","07","0A","0105","010C"})&&
+                sent.TakeLast(3).SequenceEqual(new[]{"0900","0901","0902"}),"Python anonymous request order");
+            var codes=anonymous.DtcModes[0].AnonymousRecords!;
+            Check(codes.Count==2&&codes[0].SequenceEqual(new[]{"P0301"})&&codes[1].SequenceEqual(new[]{"C0207"}),
+                "no DTC merge across anonymous responses");
+            Check(anonymous.Measurements.Select(m=>m.Value.Number).SequenceEqual(new[]{50.0,60.0,1000.0,1726.0,40.0}),
+                "anonymous scalar parity");
+            Check(anonymous.Measurements.Select(m=>m.ResponseIndex).SequenceEqual(new[]{0,1,0,1,0}),
+                "anonymous per-response indices");
+            Check(anonymous.FreezeTriggers!.Select(f=>f.Value.Present).SequenceEqual(new[]{false,true}),
+                "independent freeze triggers");
+            Check(anonymous.LegacyMonitorResults.Count==1&&anonymous.AdvertisedControlTests.SequenceEqual(new byte[]{1}),
+                "monitor and control inventory");
+            Check(!anonymous.WholeVehicleCoverageVerified&&!sent.Contains("04")&&!sent.Contains("08010000000000"),
+                "anonymous no mutation or identity claim");
+        }
+        var mixedAnonymous=ObdJ1979LegacyScan.RunAnonymous(2,(req,_)=>req switch{
+            "0100"=>"410008000000","0105"=>"41055A\n410D20",_=>"NO DATA"
+        },_=>2,()=>{});
+        Check(mixedAnonymous.Measurements.Count==0&&mixedAnonymous.Steps.Single(s=>s.RequestHex=="0105").Status=="FAILED",
+            "no partial mixed anonymous measurement");
+        var emptyAnonymous=ObdJ1979LegacyScan.RunAnonymous(2,(_,_)=>"NO DATA",
+            _=>throw new Exception("Protocol probe after empty PID00"),()=>{});
+        Check(emptyAnonymous.StopReason=="NO_POSITIVE_PID00"&&emptyAnonymous.Steps.Count==1,"empty anonymous abort");
         usingScope();
         void usingScope()
         {
