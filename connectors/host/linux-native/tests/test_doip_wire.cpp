@@ -1563,18 +1563,30 @@ void cli_trace_contract(const char* binary){
         assert(in.eof());return result;
     };
     const auto stdout_path=temp.root/"stdout",stderr_path=temp.root/"stderr";
-    const auto invoke=[&](const fs::path& trace,const std::vector<std::string>& extra){
+    const auto invoke=[&](const fs::path& trace,const std::vector<std::string>& extra,std::string_view confirmation={}){
         std::vector<std::string> args{binary,"doip","--host","127.0.0.1","--timeout","1","--trace-file",trace.string()};
         args.insert(args.end(),extra.begin(),extra.end());
         std::vector<char*> argv;for(auto& arg:args)argv.push_back(arg.data());argv.push_back(nullptr);
+        int master=-1,slave=-1;
+        if(!confirmation.empty()){
+            master=posix_openpt(O_RDWR|O_NOCTTY|O_CLOEXEC);assert(master>=0);
+            assert(grantpt(master)==0&&unlockpt(master)==0);
+            const auto* name=ptsname(master);assert(name);
+            slave=open(name,O_RDWR|O_NOCTTY|O_CLOEXEC);assert(slave>=0);
+            assert(write(master,confirmation.data(),confirmation.size())==static_cast<ssize_t>(confirmation.size()));
+        }
         const auto child=fork();assert(child>=0);
         if(child==0){
             const auto out=open(stdout_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
             const auto err=open(stderr_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
             if(out<0||err<0||dup2(out,STDOUT_FILENO)<0||dup2(err,STDERR_FILENO)<0)_exit(126);
+            if(slave>=0){if(dup2(slave,STDIN_FILENO)<0)_exit(126);close(slave);close(master);}
             close(out);close(err);execv(binary,argv.data());_exit(127);
         }
-        int status=0;assert(waitpid(child,&status,0)==child&&WIFEXITED(status));return WEXITSTATUS(status);
+        if(slave>=0)close(slave);
+        int status=0;assert(waitpid(child,&status,0)==child&&WIFEXITED(status));
+        if(master>=0)close(master);
+        return WEXITSTATUS(status);
     };
     // The product CLI uses the assigned DoIP port; the peer is loopback
     // only, and all file paths are private fixture destinations.
@@ -1762,6 +1774,55 @@ void cli_trace_contract(const char* binary){
     assert(load(stderr_path).find("Trace aliases profile, backup or TLS credential")!=std::string::npos);
     assert(invoke(profile,{"backup","--profile",profile.string(),"--output",archive.string()})==2);
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
+    // The real console requires two confirmations on a terminal, not
+    // piped input. Exercise read-only command sequences on loopback only.
+    const auto sequence_args=args({"--tcp","sequence","--commands","22F40D;22F40C"});
+    const TcpServer::Exchange second_did{{0x22,0xf4,0x0c},{0x62,0xf4,0x0c,17}};
+    for(unsigned outcome:{0u,1u,2u,3u,4u}){
+        TcpServer tcp(13400);
+        const auto selected=discovery_request(std::string(vin));
+        auto changed_gateway=reply;changed_gateway[27]^=1;
+        std::jthread datagrams([&]{
+            udp.respond(selected,reply);udp.respond(selected,reply);
+            if(outcome==4)return; // user refused before opening a stream
+            udp.respond(selected,outcome==3?changed_gateway:reply);
+            if(outcome==0||outcome==2)udp.respond(selected,outcome==2?changed_gateway:reply);
+        });
+        std::optional<std::jthread> stream;
+        if(outcome<3)stream.emplace([&]{
+            tcp.serve({check,sample,outcome==1?TcpServer::Exchange{second_did.first,Bytes{0x7f,0x22,0x31}}:second_did});
+        });
+        assert(invoke(temp.root/("sequence-"+std::to_string(outcome)+".jsonl"),sequence_args,
+            outcome==4?"OK\nNO\n":"OK\nYES\n")==((outcome==0||outcome==4)?0:2));
+        datagrams.join();if(stream)stream->join();
+        assert(!tcp.pending()&&!udp.pending());
+        std::istringstream events(load(stderr_path));std::string line;unsigned count=0,summaries=0;
+        while(std::getline(events,line)){
+            if(!line.starts_with("{"))continue;
+            const auto event=cd::json::parse(line);
+            if(const auto* row=event.find("sequence_progress")){
+                assert(row->at("index").unsigned_integer()==++count&&row->at("commands_completed").unsigned_integer()==count);
+                assert(row->at("partial").boolean()&&!row->at("complete").boolean());
+                assert(row->at("vin").string()==vin&&row->at("tester").unsigned_integer()==0x0e00);
+                assert(row->at("ecu").unsigned_integer()==0x1235&&row->at("requested_commands").unsigned_integer()==2);
+            }
+            if(const auto* row=event.find("sequence_summary")){
+                ++summaries;
+                assert(!row->at("sequence_complete").boolean()&&!row->at("complete").boolean());
+                assert(row->at("commands_completed").unsigned_integer()==(outcome==1?1u:2u));
+            }
+        }
+        assert(count==(outcome==1?1u:outcome<3?2u:0u));
+        assert(summaries==((outcome==1||outcome==2)?1u:0u));
+        if(outcome==0){
+            const auto report=cd::json::parse(load(stdout_path));
+            assert(report.at("sequence_complete").boolean()&&report.at("commands_completed").unsigned_integer()==2);
+            assert(report.at("responses").array()[1].string()=="62F40C11");
+        }else if(outcome==4){
+            const auto report=cd::json::parse(load(stdout_path));
+            assert(report.at("cancelled").boolean()&&report.at("commands_sent").unsigned_integer()==0);
+        }else assert(load(stdout_path).empty());
+    }
     // Publish only after two equal captures, clean retirement and final
     // gateway verification. All memory bytes here are synthetic fixtures.
     const auto capture_profile=temp.root/"capture-profile.json";
