@@ -155,18 +155,30 @@ class StnUdsPayloadTransport(
      * fragments from command echoes, other ECUs, or adapter status lines.
      */
     private fun parseResponse(output: String, expectedCanId: Int): ByteArray {
-        require(!output.contains("NO DATA", true)) { "No UDS response from CAN ID " + formatId(expectedCanId) }
-        require(!output.contains("CAN ERROR", true) && !output.contains("BUS ERROR", true)) {
-            "STN adapter reported a CAN bus error: " + output
-        }
+        // A terminal adapter failure invalidates the entire exchange, even
+        // if earlier bytes look like a complete positive response.
+        val errors = listOf("NO DATA", "CAN ERROR", "BUS ERROR", "BUFFER FULL",
+            "STOPPED", "UNABLE TO CONNECT", "RX ERROR", "DATA ERROR", "LV RESET")
+        require(output.lineSequence().none { line ->
+            val clean = line.trim()
+            clean == "?" || errors.any { clean.contains(it, ignoreCase = true) }
+        }) { "STN adapter reported a failed diagnostic exchange." }
         val buffer = ArrayList<Byte>()
         var accepting = false
         var matched = false
-        for (line in output.replace('\r', '\n').lines()) {
+        var terminal = false
+        val headerWidth = if (protocolNumber in setOf(34, 36, 64)) 8 else 3
+        for (line in output.replace('\r', '\n').replace(">", "\n>\n").lines()) {
             val tokens = line.trim().split(Regex("\\s+")).filter(String::isNotBlank)
             if (tokens.isEmpty()) continue
+            if (tokens.size == 1 && (tokens[0] == ">" || tokens[0].equals("OK", true))) {
+                terminal = terminal || matched || tokens[0] == ">"
+                accepting = false
+                continue
+            }
+            check(!terminal) { "Unexpected STN data after terminal response." }
             val normalizedFirst = tokens.first().removePrefix("0x").removePrefix("0X")
-            val hasHeader = (normalizedFirst.length == 3 || normalizedFirst.length == 8) &&
+            val hasHeader = normalizedFirst.length == headerWidth &&
                 normalizedFirst.all { it.digitToIntOrNull(16) != null }
             if (hasHeader) {
                 val id = normalizedFirst.toLongOrNull(16)?.toInt()
@@ -184,6 +196,7 @@ class StnUdsPayloadTransport(
                 token.length % 2 != 0 || token.isEmpty() ||
                     token.any { it.digitToIntOrNull(16) == null }
             }) {
+                check(!matched) { "Malformed continuation in STN diagnostic response." }
                 accepting = false
                 continue
             }
