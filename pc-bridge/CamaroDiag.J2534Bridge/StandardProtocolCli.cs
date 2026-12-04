@@ -1930,34 +1930,77 @@ internal static class StandardProtocolCli
             bytes = frame.Bytes.Length, pdu = Convert.ToHexString(frame.Bytes)
         });
 
+    // Exact portable Python doip_cli._trace_record representation. Retain
+    // the existing richer Windows format for current callers.
+    internal static string FormatPortableDoIpTrace(string direction,string transport,string host,
+        ReadOnlySpan<byte> data,DateTimeOffset utc,ushort? inventoryTarget=null)
+    {
+        if(direction is not ("TX" or "RX")||transport is not ("UDP" or "TCP" or "TLS")||
+            string.IsNullOrWhiteSpace(host)||data.Length>65544)
+            throw new ArgumentException("Invalid DoIP PDU trace");
+        var record=new Dictionary<string,object>{
+            ["direction"]=direction,["transport"]=transport,["host"]=host,
+            ["utc"]=utc,["pdu"]=Convert.ToHexString(data)};
+        if(inventoryTarget.HasValue)record["inventory_target"]=inventoryTarget.Value.ToString("X4");
+        return System.Text.Json.JsonSerializer.Serialize(record);
+    }
+
     // The transport can invoke the observer on either its reader or writer.
     // Keep complete JSON lines in chronological callback order. A failed file
     // write is not silently ignored; the exchange must not claim full logging.
     internal sealed class DoIpTraceJournal : IDisposable
     {
         private readonly object gate = new();
-        private readonly StreamWriter writer;
+        private readonly StreamWriter? writer;
+        private readonly TextWriter? echo;
+        private readonly bool portable;
         private readonly DoIpOptions? target;
-        private bool disposed;
-        internal DoIpTraceJournal(string path, DoIpOptions? target = null)
+        private bool disposed,failed;
+        internal DoIpTraceJournal(string? path, DoIpOptions? target = null,
+            bool portable=false,TextWriter? echo=null)
         {
             this.target = target;
-            writer = new StreamWriter(new FileStream(path, FileMode.CreateNew,
-                FileAccess.Write, FileShare.Read), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+            this.portable=portable;
+            this.echo=echo;
+            if(path is not null)
+                writer = new StreamWriter(new FileStream(path, FileMode.CreateNew,
+                    FileAccess.Write, FileShare.Read), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
         }
-        internal void Record(DoIpDiagnosticTransport.PduTrace frame) =>
-            Write(FormatDoIpTrace(target ?? throw new InvalidOperationException("TCP trace target missing."), frame));
-        internal void RecordForEcu(ushort ecu, DoIpDiagnosticTransport.PduTrace frame) =>
-            Write(FormatDoIpTrace((target ?? throw new InvalidOperationException("TCP trace target missing.")) with { Ecu = ecu }, frame));
+        internal void Record(DoIpDiagnosticTransport.PduTrace frame)
+        {
+            var selected=target??throw new InvalidOperationException("TCP trace target missing.");
+            Write(portable?FormatPortableDoIpTrace(frame.Direction,selected.UseTls?"TLS":"TCP",
+                selected.Host,frame.Bytes,frame.ObservedAtUtc):FormatDoIpTrace(selected,frame));
+        }
+        internal void RecordForEcu(ushort ecu, DoIpDiagnosticTransport.PduTrace frame)
+        {
+            var selected=target??throw new InvalidOperationException("TCP trace target missing.");
+            Write(portable?FormatPortableDoIpTrace(frame.Direction,selected.UseTls?"TLS":"TCP",
+                selected.Host,frame.Bytes,frame.ObservedAtUtc,ecu):FormatDoIpTrace(selected with{Ecu=ecu},frame));
+        }
         internal void RecordDatagram(string direction, System.Net.IPEndPoint endpoint, byte[] data) =>
-            Write(FormatDoIpDatagramTrace(direction, endpoint, data, DateTimeOffset.UtcNow));
+            Write(portable?FormatPortableDoIpTrace(direction,"UDP",endpoint.Address.ToString(),data,DateTimeOffset.UtcNow):
+                FormatDoIpDatagramTrace(direction, endpoint, data, DateTimeOffset.UtcNow));
+        internal void RecordDatagramForEcu(ushort ecu,string direction,System.Net.IPEndPoint endpoint,byte[] data)
+        {
+            if(!portable)throw new InvalidOperationException("Portable inventory trace required.");
+            Write(FormatPortableDoIpTrace(direction,"UDP",endpoint.Address.ToString(),data,DateTimeOffset.UtcNow,ecu));
+        }
         private void Write(string line)
         {
             lock (gate)
             {
                 if (disposed) throw new ObjectDisposedException(nameof(DoIpTraceJournal));
-                try { writer.WriteLine(line); }
-                catch (IOException error) { throw new InvalidOperationException("DoIP trace journal write failed.", error); }
+                if(failed)throw new InvalidOperationException("DoIP trace journal retired.");
+                try {
+                    writer?.WriteLine(line);
+                    echo?.WriteLine(line);
+                    echo?.Flush();
+                }
+                catch(Exception error) when(error is IOException or ObjectDisposedException){
+                    failed=true;
+                    throw new InvalidOperationException("DoIP trace journal write failed.", error);
+                }
             }
         }
         public void Dispose()
@@ -1966,7 +2009,8 @@ internal static class StandardProtocolCli
             {
                 if (disposed) return;
                 disposed = true;
-                writer.Dispose();
+                writer?.Dispose();
+                echo?.Flush();
             }
         }
     }
