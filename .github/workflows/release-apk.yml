@@ -6,7 +6,7 @@ on:
       - main
       - chore/unified-ci
     paths:
-      - '.github/release-v49-request.txt'
+      - '.github/release-v210-request.txt'
       - 'app/**'
       - 'communication/**'
       - 'core/**'
@@ -76,14 +76,14 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' ||
       (github.ref == 'refs/heads/chore/unified-ci' &&
-      github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.0.49')
+      github.event_name == 'push' && github.event.head_commit.message == 'release: request signed Android v2.1.0')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
       pull-requests: read
     steps:
-      - name: Authorize V49 APK-only release after exact native migration and Android preflight
+      - name: Authorize 2.1.0 APK-only release after exact native migration and Android preflight
         if: github.ref != 'refs/heads/main' && github.event_name == 'push'
         uses: actions/github-script@v8
         with:
@@ -95,19 +95,19 @@ jobs:
               throw Error('Release request must be the exact current PR 117 head');
             }
             const {data: marker} = await github.rest.repos.getContent({
-              owner, repo, ref: context.sha, path: '.github/release-v49-request.txt'
+              owner, repo, ref: context.sha, path: '.github/release-v210-request.txt'
             });
             const lines = Buffer.from(marker.content, 'base64').toString('utf8').trim().split(/\r?\n/);
-            if (lines[0] !== 'release: v2.0.49' || !lines.includes('versionCode: 66') ||
+            if (lines[0] !== 'release: v2.1.0' || !lines.includes('versionCode: 67') ||
                 !lines.includes('scope: android-apk-only') ||
-                !lines.includes('protocol-closure: pending') || !lines.includes('python-migration: complete')) {
+                !lines.some(l => /^protocol-closure: (pending|complete)$/.test(l)) || !lines.includes('python-migration: complete')) {
               throw Error('Missing explicit release request');
             }
             const {data: comparison} = await github.rest.repos.compareCommits({
               owner, repo, base: context.payload.before, head: context.sha
             });
-            if (comparison.files?.length !== 1 || comparison.files[0].filename !== '.github/release-v49-request.txt') {
-              throw Error('The release request must change only the V49 marker after validation');
+            if (comparison.files?.length !== 1 || comparison.files[0].filename !== '.github/release-v210-request.txt') {
+              throw Error('The release request must change only the 2.1.0 marker after validation');
             }
             const validated = lines.find(l => /^validated-sha: [0-9a-f]{40}$/.test(l))?.split(': ')[1];
             const runId = lines.find(l => /^android-preflight-run: [1-9][0-9]*$/.test(l))?.split(': ')[1];
@@ -145,11 +145,11 @@ jobs:
               'Validate migrated DoIP console trace-file contracts over loopback']) {
               if (!linux.steps?.some(s => s.name === step && s.conclusion === 'success')) throw Error('Missing native migration evidence: ' + step);
             }
-            if (!job.steps?.some(s => s.name === 'Verify zero first-party Python for V49' && s.conclusion === 'success')) throw Error('Android preflight must check zero Python');
+            if (!job.steps?.some(s => s.name === 'Verify zero first-party Python for 2.1.0' && s.conclusion === 'success')) throw Error('Android preflight must check zero Python');
             const {data: previous} = await github.rest.repos.getLatestRelease({owner, repo});
-            if (previous.tag_name !== 'v2.0.48' || previous.draft || previous.prerelease ||
-                !/Android versionCode\s*:\s*65\b/i.test(previous.body || '')) throw Error('Expected published V48 predecessor');
-            core.notice('Owner-requested V49 APK only; verified migration and Android preflight at exact predecessor; no hardware qualification or protocol closure.');
+            if (previous.tag_name !== 'v2.0.49' || previous.draft || previous.prerelease ||
+                !/Android versionCode\s*:\s*66\b/i.test(previous.body || '')) throw Error('Expected published V49 predecessor');
+            core.notice('Owner-requested 2.1.0 APK only; verified migration and Android preflight at exact predecessor; no hardware qualification or protocol closure.');
       - name: Accept main release source
         if: github.ref == 'refs/heads/main'
         run: echo "Building main revision $GITHUB_SHA"
@@ -245,8 +245,8 @@ jobs:
           VERSION_CODE=$((VERSION_CODE_BASE + NEXT_PATCH))
           VERSION_NAME="${VERSION_PREFIX}.${NEXT_PATCH}"
           TAG_NAME="v${VERSION_NAME}"
-          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.0.49 || "$VERSION_CODE" != 66 ) ]]; then
-            echo "::error::PR 117 is authorized for v2.0.49 (66) APK only."
+          if [[ "$GITHUB_REF" != refs/heads/main && ( "$TAG_NAME" != v2.1.0 || "$VERSION_CODE" != 67 ) ]]; then
+            echo "::error::PR 117 release request must target v2.1.0 (67) APK only."
             exit 1
           fi
 
@@ -317,7 +317,7 @@ jobs:
           printf '\nGit source revision: %s\nVersion: %s (%s)\n' "$GITHUB_SHA" "$EXPECTED_VERSION" "$EXPECTED_CODE" >> "$apk.signature.txt"
           (cd "$(dirname "$apk")" && sha256sum "$(basename "$apk")" > "$(basename "$apk").sha256")
 
-      - name: Verify signing continuity with published v2.0.48
+      - name: Verify signing continuity with published v2.0.49
         if: github.ref != 'refs/heads/main'
         shell: bash
         env:
@@ -326,7 +326,7 @@ jobs:
           set -euo pipefail
           previous="$(mktemp -d)"
           trap 'rm -rf "$previous"' EXIT
-          gh release download v2.0.48 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
+          gh release download v2.0.49 --repo "$GITHUB_REPOSITORY" --pattern CamaroDiag-release.apk --dir "$previous"
           apk=app/build/outputs/apk/release/CamaroDiag-release.apk
           signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           "$signer" verify --Werr --verbose --print-certs "$previous/CamaroDiag-release.apk" > "$previous/signature.txt"
@@ -337,7 +337,7 @@ jobs:
             awk '{print tolower($NF)}' | LC_ALL=C sort > "$previous/new-signers"
           test -s "$previous/old-signers"
           cmp "$previous/old-signers" "$previous/new-signers"
-          echo "v2.0.49 uses the same signing certificate(s) as v2.0.48."
+          echo "v2.1.0 uses the same signing certificate(s) as v2.0.49."
 
       - name: Attest APK build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
@@ -396,8 +396,8 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "CamaroDiag - Release ${{ steps.version.outputs.tag }}"
           body: |
-            Signed Android APK — version 2.0.49 (versionCode 66).
-            Android versionCode: 66
+            Signed Android APK — version 2.1.0 (versionCode 67).
+            Android versionCode: 67
             Owner-requested release snapshot of PR #117.
             Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
             First-party Python removed; native host migration and Android preflight verified. Mileage audit remains read-only. No claim of full protocol closure or hardware qualification.
@@ -421,7 +421,7 @@ jobs:
             const {owner, repo} = context.repo;
             const tag = process.env.RELEASE_TAG;
             const {data: ref} = await github.rest.git.getRef({owner, repo, ref: 'tags/' + tag});
-            if (tag !== 'v2.0.49' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
+            if (tag !== 'v2.1.0' || ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
               throw Error('Incorrect release revision');
             }
             const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
@@ -429,7 +429,7 @@ jobs:
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) throw Error('Expected one release draft');
-            if (!/Android versionCode\s*:\s*66\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
+            if (!/Android versionCode\s*:\s*67\b/i.test(matches[0].body || '')) throw Error('Android updater cannot read versionCode');
             const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
               owner, repo, release_id: matches[0].id, per_page: 100
             });
@@ -442,12 +442,12 @@ jobs:
             await github.rest.repos.updateRelease({owner, repo, release_id: matches[0].id, draft: false});
             const {data: latest} = await github.rest.repos.getLatestRelease({owner, repo});
             if (latest.id !== matches[0].id || latest.tag_name !== tag || latest.draft || latest.prerelease ||
-                !/Android versionCode\s*:\s*66\b/i.test(latest.body || '') ||
+                !/Android versionCode\s*:\s*67\b/i.test(latest.body || '') ||
                 !latest.assets.some(a => a.name === 'CamaroDiag-release.apk' && a.state === 'uploaded' && a.size > 0 &&
                   a.browser_download_url === 'https://github.com/' + owner + '/' + repo + '/releases/download/' + tag + '/CamaroDiag-release.apk')) {
-              throw Error('Published V49 is not visible to the public updater');
+              throw Error('Published 2.1.0 is not visible to the public updater');
             }
-            core.notice('Published signed v2.0.49 from ' + context.sha);
+            core.notice('Published signed v2.1.0 from ' + context.sha);
 
   bridge-installers:
     needs: release
