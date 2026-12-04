@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Priorité propriétaire du 04/12/2026 — recette kilométrique Camaro 2012 lundi 7 décembre
+
+- Priorité immédiate au parcours kilométrage en **lecture seule** sur véhicule réel lundi 07/12/2026. Préparer un APK installable de test, valider compilation, tests du moteur et raccordement Android/transport ; le propriétaire réalise lui-même la recette physique. Reprendre ensuite la migration Python globale sans supprimer USB Live.
+- Autoriser seulement les lectures d'identité et de données/archives de diagnostic déjà cadrées (GMLAN 1A90, 1201/1202 annoncés, UDS 22 et 19, OBD J1979 en lecture). Aucune écriture ECU, remise à zéro, effacement DTC, SecurityAccess, programmation ou actionnement dans ce parcours. Ne pas inventer les DID, échelles, routes ou compteurs de durée de vie non documentés ; restituer les réponses brutes, statut de transport et VIN, exporter CSV/JSONL et distinguer hypothèses et valeurs confirmées. Aucun contournement matériel SW-CAN.
+- Ne pas confondre validation logicielle et recette physique. Le livrable immédiat peut être un APK Debug propriétaire issu de GitHub Actions, sans fusion ni publication d'une nouvelle Release non autorisée ; si la validation échoue, corriger avant mise à disposition.
+
+
 ## Couverture fonctionnelle intégrale des protocoles — décision propriétaire du 01/12/2026 (prioritaire)
 
 - Implémenter et intégrer au moteur natif de l'application CamaroDiag l'intégralité des fonctions standard de chacun des protocoles demandés, ainsi que les fonctions étendues constructeur GM et Chevrolet applicables. Le périmètre couvre les protocoles et évolutions déjà inscrits au backlog ; il n'est pas limité aux fonctions utilisées par les écrans actuels ni aux anciennes commandes Python. Respecter les versions de spécification, capacités ECU, transports et interfaces matérielles concernés.
