@@ -94,6 +94,18 @@ internal static class ObdJ1979OperatingContext
             valid,compression,monitors.AsReadOnly(),monitors.All(x=>x.Consistent));
     }
 
+    internal sealed record LegacyObservation(string RequestHex,string? SelectedResponseSource,
+        IReadOnlyList<string>? RecordsHex,string Status);
+
+    internal static Projection LegacyProject(IEnumerable<LegacyObservation> steps,string? source)
+    {
+        if(source is null||source.Length!=2||!byte.TryParse(source,NumberStyles.AllowHexSpecifier,
+            CultureInfo.InvariantCulture,out byte address)||address is 0 or 0xF1 or 0xFF||
+            source!=address.ToString("X2"))return Project(Array.Empty<Observation>());
+        return Project(steps.Where(s=>s.SelectedResponseSource==source&&s.RecordsHex?.Count==1)
+            .Select(s=>new Observation(s.RequestHex,s.RecordsHex![0],s.Status)));
+    }
+
     internal static Projection Project(IEnumerable<Observation> observations)
     {
         var rows=Correlated(observations).ToArray();
