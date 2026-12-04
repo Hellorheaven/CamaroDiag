@@ -66,16 +66,46 @@ std::string report(const Result& r,const char* vin,const char* iface,unsigned tx
     }
     out<<"]}\n";return out.str();
 }
+std::string failure_report(const FailureResult& r,const char* vin,const char* iface,unsigned tx,unsigned rx){
+    std::ostringstream out;out.imbue(std::locale::classic());
+    out<<"{\"schema\":\"camarodiag-gmlan-failure-records-linux-v1\",\"read_only\":true,"
+        "\"physical_vehicle_verified\":false,\"flash_hardware_qualified\":false,"
+        "\"permits_programming\":false,\"expected_vin\":"<<json::quote(vin)
+       <<",\"interface\":"<<json::quote(iface)<<",\"tx_can_id\":"<<tx<<",\"rx_can_id\":"<<rx
+       <<",\"completed\":"<<(r.completed?"true":"false")<<",\"stop_reason\":"
+       <<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))
+       <<",\"first_vin\":"<<(r.first_vin.empty()?"null":json::quote(r.first_vin))
+       <<",\"final_vin\":"<<(r.final_vin.empty()?"null":json::quote(r.final_vin))
+       <<",\"index_observed\":"<<(r.index_observed?"true":"false")<<",\"index_status\":";
+    if(r.index_observed)out<<unsigned(r.index.status);else out<<"null";
+    out<<",\"record_ids\":[";
+    for(std::size_t i=0;i<r.index.ids.size();++i){
+        if(i)out<<',';
+        out<<json::quote(hex(r.index.ids[i]));
+    }
+    out<<"],\"steps\":[";
+    for(std::size_t i=0;i<r.steps.size();++i){
+        const auto& s=r.steps[i];if(i)out<<',';
+        out<<"{\"request_hex\":"<<json::quote(hex(s.request))<<",\"response_hex\":"
+           <<(s.response.empty()?"null":json::quote(hex(s.response)))<<",\"transport_result\":"
+           <<s.transport_result<<'}';
+    }
+    out<<"]}\n";return out.str();
+}
 }
 int cli(int argc,char** argv){
     if(argc==3&&std::string_view(argv[2])=="--help"){
-        std::cout<<"probe-gmlan-identity --interface IFACE --tx HEX --rx HEX --vin VIN --output NEW.json --confirm-physical-channel\n";
+        std::cout<<"probe-gmlan-identity --interface IFACE --tx HEX --rx HEX --vin VIN --output NEW.json --confirm-physical-channel [--failure-records]\n";
         return 0;
     }
     const char *iface=nullptr,*vin=nullptr,*output=nullptr,*txarg=nullptr,*rxarg=nullptr;
-    bool confirmed=false;
+    bool confirmed=false,failure_records=false;
     for(int i=2;i<argc;){
         const std::string_view flag=argv[i++];
+        if(flag=="--failure-records"){
+            if(failure_records)return fail("Duplicate GMLAN failure-record option");
+            failure_records=true;continue;
+        }
         if(flag=="--confirm-physical-channel"){
             if(confirmed)return fail("Duplicate GMLAN confirmation");
             confirmed=true;continue;
@@ -107,24 +137,38 @@ int cli(int argc,char** argv){
         const auto close_file=[](std::FILE* f){if(f)std::fclose(f);};
         std::unique_ptr<std::FILE,decltype(close_file)> stream(file,close_file);
         cancelled=0;Signals signals;Link link;
-        Result r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
-        if(signals.valid()&&j1979_isotp_open(&link.value,iface,tx,rx,&cancelled)){
-            r=read_stable(vin,[&](Bytes q,Data& data){
-                std::array<std::uint8_t,4096> response{};
-                std::size_t size=response.size();
-                const int rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
-                if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
-                return rc;
-            },[&]{return j1979_isotp_current(&link.value);});
-            if(!j1979_isotp_close_checked(&link.value)){
+        const bool opened=signals.valid()&&j1979_isotp_open(&link.value,iface,tx,rx,&cancelled);
+        const auto acquire=[&](Bytes q,Data& data){
+            std::array<std::uint8_t,4096> response{};
+            std::size_t size=response.size();
+            int rc=-1;
+            if(allowed_identity(q))
+                rc=j1979_isotp_exchange_gmlan_identity(&link.value,q.data(),q.size(),response.data(),&size,2500);
+            else if(failure_records&&allowed_failure_query(q))
+                rc=j1979_isotp_exchange_gmlan_failure(&link.value,q.data(),q.size(),response.data(),&size,2500);
+            if(!rc)data.assign(response.begin(),response.begin()+static_cast<std::ptrdiff_t>(size));
+            return rc;
+        };
+        const auto current=[&]{return j1979_isotp_current(&link.value);};
+        const auto close_checked=[&](auto& r){
+            if(opened&&!j1979_isotp_close_checked(&link.value)){
                 r.completed=false;if(r.stop_reason.empty())r.stop_reason="TRANSPORT_CLOSE_ERROR";
             }
+        };
+        std::string encoded;bool completed=false;
+        if(failure_records){
+            FailureResult r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
+            if(opened)r=read_failure_records(vin,acquire,current);
+            close_checked(r);encoded=failure_report(r,vin,iface,tx,rx);completed=r.completed;
+        }else{
+            Result r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
+            if(opened)r=read_stable(vin,acquire,current);
+            close_checked(r);encoded=report(r,vin,iface,tx,rx);completed=r.completed;
         }
-        const auto encoded=report(r,vin,iface,tx,rx);
         if(std::fwrite(encoded.data(),1,encoded.size(),file)!=encoded.size()||
            std::fflush(file)!=0||fsync(fd)!=0)return fail("Cannot persist GMLAN result");
         if(std::fclose(stream.release())!=0)return fail("Cannot close GMLAN result");
-        std::cout<<encoded;return r.completed?0:2;
+        std::cout<<encoded;return completed?0:2;
     }catch(const std::exception& e){return fail(e.what());}
 }
 }
