@@ -124,12 +124,12 @@ static int ready(const j1979_isotp_link *link, short events,
 }
 static int exchange_scoped(void *context, const uint8_t *request,
                          size_t n, uint8_t *response,
-                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false) {
+                         size_t *response_size, unsigned timeout_ms,const cd::J1979FreezeScope* scope,unsigned mode=0,unsigned frame=0,bool gm_identity=false,bool gm_failure=false) {
     auto *link = static_cast<j1979_isotp_link *>(context);
     if(!response_size)return -1;
     const auto capacity=*response_size;*response_size=0;
     if (!j1979_isotp_current(link) ||
-        !request || !(gm_identity?cd::gmlan::allowed_identity({request,n}):scope?scope->allows(request,n):mode!=0?
+        !request || !(gm_identity?cd::gmlan::allowed_identity({request,n}):gm_failure?cd::gmlan::allowed_failure_query({request,n}):scope?scope->allows(request,n):mode!=0?
             cd::j1979::pid::allows_bitmap({request,n},mode,frame):j1979_can_allowed_read(request,n)) ||
         !response || capacity == 0 ||
         capacity > J1979_CAN_MAX_PAYLOAD + 1u ||
@@ -202,6 +202,10 @@ int j1979_isotp_exchange_pid_bitmap(void* context,const uint8_t* request,size_t 
 int j1979_isotp_exchange_gmlan_identity(void* context,const uint8_t* request,size_t n,
     uint8_t* response,size_t* size,unsigned timeout){
     return exchange_scoped(context,request,n,response,size,timeout,nullptr,0,0,true);
+}
+int j1979_isotp_exchange_gmlan_failure(void* context,const uint8_t* request,size_t n,
+    uint8_t* response,size_t* size,unsigned timeout){
+    return exchange_scoped(context,request,n,response,size,timeout,nullptr,0,0,false,true);
 }
 namespace cd::hostfreeze {
 int exchange(j1979_isotp_link& link,const J1979FreezeScope& scope,const uint8_t* request,size_t n,
