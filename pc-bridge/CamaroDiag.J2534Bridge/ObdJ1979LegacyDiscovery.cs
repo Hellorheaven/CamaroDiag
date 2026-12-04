@@ -80,6 +80,72 @@ internal static class ObdJ1979LegacyDiscovery
         }).ToArray();
     }
 
+    internal sealed record ElmDiscoveryEvidence(int ExpectedProtocol,int? ObservedProtocol,
+        string ProtocolName,bool Completed,string? StopReason,string? RawResponse,
+        IReadOnlyList<ElmFrame> Frames,IReadOnlyList<ElmPid00Evidence> Responders,
+        string StepStatus,long DurationMs)
+    {
+        public string Scope=>"FUNCTIONAL_DISCOVERY";
+        public bool Cancelled=>StopReason=="CANCELLED";
+        public bool WholeVehicleCoverageVerified=>false;
+        public string? ObservedVin=>null;
+        public string RequestHex=>"0100";
+        public IReadOnlyList<string> NotExecuted=>Array.AsReadOnly(new[]{"MODE_04_CLEAR","MODE_08_CONTROL"});
+    }
+
+    // Port of the Python ELM discovery runner. No J2534 or serial device
+    // is opened here; the platform supplies the transport callbacks.
+    internal static ElmDiscoveryEvidence DiscoverElm(int protocol,Func<string,int,string> exchange,
+        Func<int?> protocolCheck,int budgetMs=15000,Func<long>? clock=null,Func<bool>? current=null)
+    {
+        if(protocol is <1 or >5||budgetMs is <1 or >600000)
+            throw new ArgumentOutOfRangeException(nameof(protocol));
+        ArgumentNullException.ThrowIfNull(exchange);
+        ArgumentNullException.ThrowIfNull(protocolCheck);
+        clock??=()=>Environment.TickCount64;
+        current??=()=>true;
+        string[] names=["SAE J1850 PWM","SAE J1850 VPW","ISO 9141-2",
+            "ISO 14230-4 slow init","ISO 14230-4 fast init"];
+        long start=clock();
+        string? raw=null,stop=null;
+        int? actual=null;
+        IReadOnlyList<ElmFrame> frames=Array.Empty<ElmFrame>();
+        IReadOnlyList<ElmPid00Evidence> responders=Array.Empty<ElmPid00Evidence>();
+        string? Interrupted()=>!current()?"CANCELLED":clock()-start>=budgetMs?"BUDGET_EXHAUSTED":null;
+        try{
+            stop=Interrupted();
+            if(stop is null){
+                raw=exchange("0100",Math.Min(budgetMs,4000));
+                stop=Interrupted();
+                if(stop is null){
+                    frames=DecodeElmFrames(protocol,"0100",raw);
+                    if(frames.Count==0)stop="NO_RESPONSE";
+                    else{
+                        int? candidate=protocolCheck();
+                        stop=Interrupted();
+                        if(stop is null){
+                            if(candidate!=protocol)stop="PROTOCOL_MISMATCH";
+                            else{
+                                actual=candidate;
+                                responders=ClassifyElmPid00(frames);
+                                if(!responders.Any(r=>r.Status=="PASSED"))stop="NO_VERIFIED_SOURCE";
+                            }
+                        }
+                    }
+                }
+            }
+        }catch(OperationCanceledException){stop="CANCELLED";}
+        catch(Exception e) when(e is ArgumentException or FormatException){stop="INVALID_RESPONSE_OR_PROTOCOL";}
+        catch(Exception e) when(e is IOException or InvalidOperationException or TimeoutException){stop="TRANSPORT_ERROR";}
+        string status=stop switch{
+            null=>"PASSED",
+            "NO_RESPONSE" or "NO_VERIFIED_SOURCE" or "CANCELLED" or "BUDGET_EXHAUSTED"=>"NOT_TESTED",
+            _=>"FAILED"
+        };
+        return new(protocol,actual,names[protocol-1],stop is null,stop,raw,frames,responders,
+            status,Math.Max(0,clock()-start));
+    }
+
     internal static Result Run(Func<byte[], int, ObdLegacyJ2534Transport.Exchange> exchange, Action requireActive,
         int timeoutMs = 1800)
     {
