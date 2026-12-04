@@ -94,6 +94,11 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
             --stacktrace --warning-mode=fail
+      - name: Validate translated Python J1979 legacy workflows on Android
+        run: |
+          ./gradlew -PreleasePatch=48 :communication:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
+            --stacktrace --warning-mode=fail
       - name: Retain targeted test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -104,5 +109,7 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
             diagnostic/build/reports/tests/testDebugUnitTest/**
             diagnostic/build/test-results/testDebugUnitTest/**
+            communication/build/reports/tests/testDebugUnitTest/**
+            communication/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
           retention-days: 14
