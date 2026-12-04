@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Test
 
 class Obd2FeatureEngineTest {
@@ -697,10 +698,12 @@ class Obd2FeatureEngineTest {
     fun physicalElmRecordsRestoreHeadersAndRetainIndependentReplies() = runBlocking {
         val commands = mutableListOf<String>()
         val vin = "3FMTK3SU0PMA00001"
+        var vinReads = 0
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             commands += command
             when (command) {
-                "0902" -> "490201" + vin.toByteArray().joinToString("") { "%02X".format(it) }
+                "0902" -> if (++vinReads == 1) "490201" + vin.toByteArray().joinToString("") { "%02X".format(it) }
+                    else physicalVinFrames(vin, "7E8").joinToString("\n")
                 "03" -> "43 01 03 00\r43 01 01 00"
                 "07" -> "47 00"
                 "0A" -> "NO DATA"
@@ -709,7 +712,7 @@ class Obd2FeatureEngineTest {
             }
         }, physicalElmHeaders = true)
         assertEquals(vin, engine.readVinForVerification())
-        assertEquals(listOf("ATH0", "ATS0", "0902", "ATH1", "ATS0"), commands)
+        assertEquals(listOf("ATH0", "ATS0", "0902", "ATH1", "ATS0", "0902"), commands)
         commands.clear()
         val modes = engine.readDtcModeEvidence()
         assertEquals(setOf("P0300", "P0100"), modes[3]?.map { it.code }?.toSet())
@@ -1010,6 +1013,52 @@ class Obd2FeatureEngineTest {
         }, physicalElmHeaders = true)
         assertNull(engine.readVin())
         assertEquals(1, attempts)
+    }
+
+    @Test
+    fun verificationRequiresAgreementBetweenAnonymousAndPhysicalVin() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        val anonymous = "490201" + expected.map { "%02X".format(it.code) }.joinToString("")
+        val cases = listOf(
+            physicalVinFrames(expected, "7E8").joinToString("\n") to expected,
+            physicalVinFrames(conflicting, "7E8").joinToString("\n") to null,
+            anonymous to null,
+            "NO DATA" to null,
+            (physicalVinFrames(expected, "7E8") + "7EA 8 03 7F 09 11 00 00 00 00")
+                .joinToString("\n") to null
+        )
+        for ((confirmation, result) in cases) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++reads == 1) anonymous else confirmation
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertEquals(result, engine.readVinForVerification())
+            assertEquals(2, reads)
+        }
+    }
+
+    @Test
+    fun headerlessVerificationDoesNotRetryAwayConflictingCompleteVinRecords() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        fun encode(vin: String) = "490201" + vin.map { "%02X".format(it.code) }.joinToString("")
+        for (first in listOf(
+            encode(expected) + "\n" + encode(conflicting),
+            encode(expected) + "\n490201",
+            encode(expected) + "\n7F0911"
+        )) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++reads == 1) first else encode(expected)
+                } else "OK"
+            })
+            assertNull(engine.readVinForVerification())
+            assertEquals(1, reads)
+        }
     }
 
     @Test
