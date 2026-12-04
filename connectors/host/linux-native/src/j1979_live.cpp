@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "j1979_live.h"
+#include "j1979_policy.h"
 #include "j1979_measurement.h"
 #include "j1979_context.hpp"
 #include "j1979_projection.hpp"
@@ -161,11 +162,11 @@ static bool support(const j1979_live_plan *p,j1979_live_result *r,uint64_t start
         if (!passed(s) || s->response_size!=6) {
             halt(r,"INVENTORY_INCOMPLETE");return false;
         }
-        const uint8_t *b=s->response+2;
-        for (unsigned bit=0;bit<31;++bit)
-            if (b[bit/8] & (uint8_t)(0x80u>>(bit%8u)))
-                r->advertised[base+bit+1]=true;
-        bool next=(b[3]&1u)!=0;
+        const std::array<std::uint8_t,2> request{1,static_cast<std::uint8_t>(base)};
+        const auto page=cd::j1979::support_page(request,{s->response,s->response_size});
+        if(!page){halt(r,"INVALID_SUPPORT_CHAIN");return false;}
+        for(unsigned i=0;i<page->count;++i)r->advertised[page->ids[i]]=true;
+        const bool next=page->next;
         snprintf(s->status,sizeof(s->status),"PASSED");
         if (!next) {r->inventory_complete=true;break;}
         if (base==224) {halt(r,"INVALID_SUPPORT_CHAIN");return false;}
