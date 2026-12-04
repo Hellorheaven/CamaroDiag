@@ -46,6 +46,74 @@ internal static class ObdJ1979LegacyScanSelfTests
             { checks++; return; }
             throw new InvalidOperationException("Expected rejection: " + label);
         }
+        {
+            string folder=Path.Combine(Path.GetTempPath(),"python-elm-cli-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try{
+                string output=Path.Combine(folder,"discovery.json");
+                string[] args=["--port","COM7","--protocol","2","--output",output,
+                    "--source","discover","--budget","1.25","--confirm-dedicated-adapter"];
+                var options=ObdJ1979LegacyCli.ParseElm(args);
+                Check(options is {Port:"COM7",Baud:38400,Protocol:2,BudgetMs:1250,Discovery:true,Headered:true},
+                    "Python legacy CLI option parity");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--vin","1G1FA1RXXR0123456"]),
+                    "discovery cannot assert VIN");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--budget","2"]),"duplicate budget");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm(args.Where(x=>x!="--confirm-dedicated-adapter").ToArray()),
+                    "dedicated adapter confirmation required");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm(args.Select(x=>x=="1.25"?"NaN":x).ToArray()),"finite budget");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm(args.Select(x=>x=="discover"?"F1":x).ToArray()),"tester source rejected");
+                var wire=new PythonSerialFixture(2);
+                int opens=0;
+                ObdJ1979LegacyDiscovery.ElmSerialSession Open(ObdJ1979LegacyCli.ElmOptions o){
+                    opens++;
+                    Check(File.Exists(o.Output),"output reserved before serial open");
+                    return new(wire,o.Protocol,o.Baud,o.Headered,()=>wire.Now);
+                }
+                // The fixture answers headerless PID00; headered discovery must
+                // preserve that failure rather than inventing a responder.
+                var receipt=ObdJ1979LegacyCli.ExecuteElm(options,Open,CancellationToken.None);
+                Check(Equals(receipt["completed"],false)&&opens==1&&wire.CloseCount==1,
+                    "invalid headered response produces incomplete receipt");
+                using(var json=System.Text.Json.JsonDocument.Parse(File.ReadAllText(output))){
+                    var root=json.RootElement;
+                    Check(root.GetProperty("schema").GetString()=="camarodiag-functional-j1979-legacy-discovery-v1"&&
+                        root.GetProperty("transport").GetString()=="ELM_SERIAL_LEGACY_HEADERED"&&
+                        !root.GetProperty("physical_vehicle_verified").GetBoolean(),
+                        "native legacy discovery report contract");
+                    Check(root.GetProperty("steps").GetArrayLength()==1&&root.GetProperty("responders").GetArrayLength()==0,
+                        "no fabricated ELM response header");
+                }
+                byte[] previous=File.ReadAllBytes(output);
+                bool collision=false;
+                try{ObdJ1979LegacyCli.ExecuteElm(options,Open,CancellationToken.None);}
+                catch(IOException){collision=true;}
+                Check(collision&&opens==1&&File.ReadAllBytes(output).SequenceEqual(previous),
+                    "exclusive output admission before adapter open");
+                var anonymous=options with{Discovery=false,Output=Path.Combine(folder,"anonymous.json")};
+                var secondWire=new PythonSerialFixture(2);
+                var report=ObdJ1979LegacyCli.ExecuteElm(anonymous,o=>new(secondWire,o.Protocol,o.Baud,o.Headered,
+                    ()=>secondWire.Now),CancellationToken.None);
+                using(var json=System.Text.Json.JsonDocument.Parse(File.ReadAllText(anonymous.Output))){
+                    var root=json.RootElement;
+                    Check(root.GetProperty("scope").GetString()=="FUNCTIONAL_ANONYMOUS"&&
+                        root.GetProperty("observed_vin").ValueKind==System.Text.Json.JsonValueKind.Null&&
+                        root.GetProperty("selected_response_source").ValueKind==System.Text.Json.JsonValueKind.Null,
+                        "anonymous report remains unattributed");
+                    Check(root.GetProperty("inventory")[0].GetProperty("advertised_ids")[0].GetInt32()==1,
+                        "PID inventory exports numeric JSON values rather than binary data");
+                }
+                var failed=options with{Output=Path.Combine(folder,"failed.json")};
+                var error=ObdJ1979LegacyCli.ExecuteElm(failed,_=>throw new IOException("port offline"),CancellationToken.None);
+                Check(Equals(error["completed"],false)&&Equals(error["transport_error"],"IOException"),
+                    "transport initialization failure retained in report");
+                var cancelled=options with{Output=Path.Combine(folder,"cancelled.json")};
+                var cancelledReceipt=ObdJ1979LegacyCli.ExecuteElm(cancelled,_=>throw new Exception("unexpected open"),
+                    new CancellationToken(true));
+                Check(Equals(cancelledReceipt["cancelled"],true)&&Equals(cancelledReceipt["stop_reason"],"CANCELLED"),
+                    "cancellation before open still creates incomplete receipt");
+            }finally{Directory.Delete(folder,true);}
+        }
         for(int protocol=1;protocol<=5;protocol++){
             string Elm(byte source,params byte[] payload){
                 byte[] data=protocol>=4?[(byte)(0x80|payload.Length),0xF1,source,..payload]:
