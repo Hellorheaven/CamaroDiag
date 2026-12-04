@@ -13,12 +13,38 @@ internal static class ObdJ1979LegacyScan
     internal sealed record Evidence(string Source, string RawHex, string PayloadHex, uint Timestamp,
         string? InFrameResponseHex);
     internal sealed record Step(string RequestHex, string? TxHex, IReadOnlyList<Evidence> Responses,
-        string Status, string? Detail, long DurationMs);
+        string Status, string? Detail, long DurationMs)
+    {
+        // ELM observations have checksums and no J2534 timestamps. Keep
+        // their original representation separate from driver packet evidence.
+        public string? RawElmResponse {get;init;}
+        public IReadOnlyList<ObdJ1979LegacyDiscovery.ElmFrame>? ElmFrames {get;init;}
+        internal string[] SelectedRecords(string source)
+        {
+            if(ElmFrames is {} frames)
+                return frames.Where(f=>f.Source.ToString("X2")==source)
+                    .Select(f=>Convert.ToHexString(f.Payload)).ToArray();
+            // Preserve the original strict J2534 attribution rule.
+            return Responses.All(f=>f.Source==source)?Responses.Select(f=>f.PayloadHex).ToArray():[];
+        }
+        internal string? SingleSelected(string source)
+        {
+            var rows=SelectedRecords(source);
+            return rows.Length==1?rows[0]:null;
+        }
+    }
     internal sealed record Result(string? ObservedVin, string SelectedResponseSource,
         bool TransportObserved, bool Completed, string? StopReason, IReadOnlyList<Step> Steps,
         IReadOnlyList<string> NotExecuted, long DurationMs)
     {
         public string? DeclaredVin { get; init; }
+        public int? ExpectedProtocol {get;init;}
+        public int? ObservedProtocol {get;init;}
+        public IReadOnlyList<string> OtherSources {get;init;}=[];
+        public bool PhysicalVehicleVerified=>false;
+        public string ResponderAttribution=>"SELECTED_RESPONSE_HEADER";
+        public IReadOnlyList<byte> AdvertisedControlTests=>Inventory.FirstOrDefault(x=>x.Mode==8)?.AdvertisedIds??[];
+        public bool Cancelled=>StopReason=="CANCELLED";
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" : ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
         public bool WholeVehicleCoverageVerified => false;
@@ -29,10 +55,10 @@ internal static class ObdJ1979LegacyScan
         public IReadOnlyList<ObdJ1979Status.Record> StatusRecords { get; init; }=[];
         public object OperatingContext => ObdJ1979OperatingContext.Evidence(ObdJ1979OperatingContext.Project(
             Steps.Select(s=>new ObdJ1979OperatingContext.Observation(s.RequestHex,
-                s.Responses.Count==1 && s.Responses[0].Source==SelectedResponseSource?s.Responses[0].PayloadHex:null,s.Status))));
+                s.SingleSelected(SelectedResponseSource),s.Status))));
         public ObdJ1979ScalingContext.Projection ContextualMeasurements => ObdJ1979ScalingContext.Project(
             Steps.Select(s=>new ObdJ1979ScalingContext.Observation(s.RequestHex,
-                s.Responses.Count==1 && s.Responses[0].Source==SelectedResponseSource?s.Responses[0].PayloadHex:null,s.Status)));
+                s.SingleSelected(SelectedResponseSource),s.Status)));
         public J1979CampaignSemantics.Readiness? Readiness { get; init; }
         public IReadOnlyList<Identification> IdentificationRecords { get; init; }=[];
         public IReadOnlyList<MonitorRecord> MonitorRecords { get; init; }=[];
@@ -49,10 +75,28 @@ internal static class ObdJ1979LegacyScan
         byte? ComponentAndLimitEncoded=null,ushort? ValueEncoded=null,ushort? LimitEncoded=null);
     internal sealed record FreezeTrigger(bool Present,string? Dtc);
 
+    private sealed record ElmTransport(int Protocol,Func<string,int,string> Exchange,Func<int,int?> Confirm);
     internal static Result Run(byte source, Func<byte[], int, ObdLegacyJ2534Transport.Exchange> exchange,
         Action requireActive, TimeSpan budget, string? expectedVin=null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
+        return RunCore(source,exchange,null,requireActive,budget,expectedVin);
+    }
+
+    // Native port of the Python selected-source ELM campaign, using the
+    // existing C# diagnostic recipe and typed application decoders.
+    internal static Result RunElmSelected(int protocol,byte source,Func<string,int,string> exchange,
+        Func<int,int?> confirm,Action requireActive,TimeSpan budget,string? expectedVin=null)
+    {
+        if(protocol is <1 or >5)throw new ArgumentOutOfRangeException(nameof(protocol));
+        ArgumentNullException.ThrowIfNull(exchange);
+        ArgumentNullException.ThrowIfNull(confirm);
+        return RunCore(source,null,new(protocol,exchange,confirm),requireActive,budget,expectedVin);
+    }
+
+    private static Result RunCore(byte source,Func<byte[],int,ObdLegacyJ2534Transport.Exchange>? exchange,
+        ElmTransport? elm,Action requireActive,TimeSpan budget,string? expectedVin)
+    {
         ArgumentNullException.ThrowIfNull(requireActive);
         if (source is 0 or 0xF1 or 0xFF || budget <= TimeSpan.Zero || budget > TimeSpan.FromMinutes(10))
             throw new ArgumentException("Invalid legacy campaign scope.");
@@ -62,6 +106,9 @@ internal static class ObdJ1979LegacyScan
         var steps = new List<Step>();
         string? stop = null, vin = null;
         bool observed = false;
+        int? observedProtocol=null;
+        var otherSources=new SortedSet<byte>();
+        int retained=0;
         var inventories=new List<InventorySummary>();
         var dtcs=new Dictionary<byte,string[]>();
         var measurements=new List<ObdJ1979PidValues.Value>();
@@ -74,7 +121,8 @@ internal static class ObdJ1979LegacyScan
         Result Finish() => new(vin, source.ToString("X2"), observed, stop is null, stop,
             steps.ToArray(), ["MODE_04_CLEAR", "MODE_08_CONTROL"], timer.ElapsedMilliseconds)
         {
-            DeclaredVin=expectedVin,Inventory=inventories.ToArray(),
+            DeclaredVin=expectedVin,ExpectedProtocol=elm?.Protocol,ObservedProtocol=observedProtocol,
+            OtherSources=otherSources.Select(x=>x.ToString("X2")).ToArray(),Inventory=inventories.ToArray(),
             DtcModes=new byte[]{3,7,10}.Select(mode=>new DtcSummary(mode,dtcs.GetValueOrDefault(mode),
                 steps.SingleOrDefault(x=>x.RequestHex==mode.ToString("X2"))?.Status)).ToArray(),
             Measurements=measurements.ToArray(),MultiSignalRecords=multiSignals.ToArray(),StatusRecords=statusRecords.ToArray(),Readiness=readiness,IdentificationRecords=identification.ToArray(),
@@ -89,7 +137,7 @@ internal static class ObdJ1979LegacyScan
             if (!ObdLegacyJ2534Transport.AllowsRead(request))
                 throw new InvalidOperationException("Non-read request in legacy campaign.");
             var remaining = budget - timer.Elapsed;
-            if (remaining.TotalMilliseconds < 100)
+            if (remaining.TotalMilliseconds < (elm is null?100:1))
             {
                 stop = "BUDGET_EXHAUSTED";
                 return [];
@@ -98,56 +146,78 @@ internal static class ObdJ1979LegacyScan
             ObdLegacyJ2534Transport.Exchange? result = null;
             Evidence[] evidence = [];
             string hex = Convert.ToHexString(request);
+            string? raw=null;
+            IReadOnlyList<ObdJ1979LegacyDiscovery.ElmFrame>? frames=null;
+            void Add(Step step)=>steps.Add(elm is null?step:step with{RawElmResponse=raw,ElmFrames=frames??[]});
             try
             {
-                result = exchange(request, (int)Math.Min(1800, remaining.TotalMilliseconds));
-                requireActive();
-                evidence = result.Replies.Select(packet => new Evidence(packet.Source.ToString("X2"),
-                    packet.RawHex, Convert.ToHexString(packet.Payload), packet.Timestamp,
-                    packet.InFrameResponseHex)).ToArray();
+                byte[][] packets=[];
+                if(elm is null){
+                    result = exchange!(request, (int)Math.Min(1800, remaining.TotalMilliseconds));
+                    requireActive();
+                    evidence = result.Replies.Select(packet => new Evidence(packet.Source.ToString("X2"),
+                        packet.RawHex, Convert.ToHexString(packet.Payload), packet.Timestamp,
+                        packet.InFrameResponseHex)).ToArray();
+                    packets=result.Replies.Select(p=>p.Payload).ToArray();
+                }else{
+                    raw=elm.Exchange(hex,(int)Math.Min(4000,remaining.TotalMilliseconds));
+                    requireActive();
+                    if(raw.Length>32768||raw.Length>8*1024*1024-retained){
+                        raw=null;stop="RESPONSE_LIMIT";throw new InvalidDataException("ELM evidence limit");
+                    }
+                    retained+=raw.Length;
+                    if(timer.Elapsed<budget){
+                        frames=ObdJ1979LegacyDiscovery.DecodeElmFrames(elm.Protocol,hex,raw);
+                        foreach(var frame in frames)if(frame.Source!=source)otherSources.Add(frame.Source);
+                        packets=frames.Where(f=>f.Source==source).Select(f=>f.Payload).ToArray();
+                    }
+                }
                 if(timer.Elapsed >= budget){
                     stop="BUDGET_EXHAUSTED";
-                    steps.Add(new(hex,result.TxHex,evidence,"NOT_TESTED","LATE_RESPONSE",watch.ElapsedMilliseconds));
+                    Add(new(hex,result?.TxHex,evidence,"NOT_TESTED","LATE_RESPONSE",watch.ElapsedMilliseconds));
                     return [];
                 }
-                var packets = result.Replies.Select(p => p.Payload).ToArray();
                 if (packets.Length == 0)
                 {
-                    steps.Add(new(hex, result.TxHex, evidence, "NOT_TESTED", "NO_RESPONSE", watch.ElapsedMilliseconds));
+                    Add(new(hex,result?.TxHex,evidence,"NOT_TESTED",elm is null?"NO_RESPONSE":"NO_SELECTED_RESPONSE",watch.ElapsedMilliseconds));
                     return [];
                 }
-                if (result.Replies.Any(p => p.Source != source)){
+                if (result is not null&&result.Replies.Any(p => p.Source != source)){
                     stop="RESPONSE_SOURCE_CHANGED";
                     throw new InvalidDataException("Response source changed.");
                 }
-                if (packets.All(p => p.Length == 3 && p[0] == 0x7F && p[1] == request[0] && p[2] is not (0 or 0x78)))
+                if ((elm is null||packets.Length==1)&&packets.All(p => p.Length == 3 && p[0] == 0x7F && p[1] == request[0] && p[2] is not (0 or 0x78)))
                 {
-                    steps.Add(new(hex, result.TxHex, evidence, "NOT_TESTED",
+                    Add(new(hex, result?.TxHex, evidence, "NOT_TESTED",
                         string.Join(",", packets.Select(p => $"NRC_{p[2]:X2}")), watch.ElapsedMilliseconds));
                     return [];
                 }
                 if (packets.Any(p => !valid(p)) || single && packets.Length != 1)
                     throw new InvalidDataException("Ambiguous or malformed legacy response.");
-                steps.Add(new(hex, result.TxHex, evidence, "PASSED", null, watch.ElapsedMilliseconds));
+                Add(new(hex,result?.TxHex,evidence,"PASSED",null,watch.ElapsedMilliseconds));
                 return packets;
             }
             catch (OperationCanceledException)
             {
                 stop = "CANCELLED";
-                steps.Add(new(hex, result?.TxHex, evidence, "NOT_TESTED", stop, watch.ElapsedMilliseconds));
+                Add(new(hex,result?.TxHex,evidence,"NOT_TESTED",stop,watch.ElapsedMilliseconds));
             }
             catch (TimeoutException)
             {
-                steps.Add(new(hex, result?.TxHex, evidence, "NOT_TESTED", "TIMEOUT", watch.ElapsedMilliseconds));
+                Add(new(hex,result?.TxHex,evidence,"NOT_TESTED","TIMEOUT",watch.ElapsedMilliseconds));
             }
             catch (InvalidDataException error)
             {
-                steps.Add(new(hex, result?.TxHex, evidence, "FAILED", error.Message, watch.ElapsedMilliseconds));
+                Add(new(hex,result?.TxHex,evidence,"FAILED",error.Message,watch.ElapsedMilliseconds));
+            }
+            catch(Exception error) when(elm is not null&&(error is ArgumentException or FormatException))
+            {
+                Add(new(hex,null,evidence,"FAILED",error.Message,watch.ElapsedMilliseconds));
             }
             catch (IOException error)
             {
                 stop = "TRANSPORT_ERROR";
-                steps.Add(new(hex, result?.TxHex, evidence, "FAILED", error.GetType().Name, watch.ElapsedMilliseconds));
+                Add(new(hex,result?.TxHex,evidence,"FAILED",error.GetType().Name,watch.ElapsedMilliseconds));
             }
             return [];
         }
@@ -185,6 +255,22 @@ internal static class ObdJ1979LegacyScan
         {
             stop ??= "INITIAL_PID00_UNVERIFIED";
             return Finish();
+        }
+        if(elm is not null){
+            try{
+                requireActive();
+                var left=budget-timer.Elapsed;
+                if(left.TotalMilliseconds<1)stop="BUDGET_EXHAUSTED";
+                else{
+                    int? actual=elm.Confirm((int)Math.Min(2000,left.TotalMilliseconds));
+                    requireActive();
+                    if(timer.Elapsed>=budget)stop="BUDGET_EXHAUSTED";
+                    else if(actual!=elm.Protocol)stop="PROTOCOL_MISMATCH";
+                    else observedProtocol=actual;
+                }
+            }catch(OperationCanceledException){stop="CANCELLED";}
+            catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or TimeoutException){stop="PROTOCOL_UNVERIFIED";}
+            if(stop is not null)return Finish();
         }
         observed = true;
 
