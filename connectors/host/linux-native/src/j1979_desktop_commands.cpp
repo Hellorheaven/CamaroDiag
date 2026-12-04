@@ -210,6 +210,9 @@ const std::vector<Operation>& operations(){
     static const std::vector<Operation> ops{
         op("can-discover","CAN — Découverte","Une requête fonctionnelle PID 00 ; ne sélectionne aucun ECU automatiquement.","--j1979-can-discover",{interface(),extended(),window(),output()},functional),
         op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Fournir un VIN et un journal SCJ, ou choisir explicitement la découverte sans journal.","--j1979-can",{interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),scan_journal(),output()},physical),
+        op("can-physical-scan","CAN — Scan physique et projections","Un ECU, lecture seule. Export natif et projections historiques facultatives issues de la même acquisition.","scan-can",
+            {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
+             f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
         op("can-network","CAN — Plusieurs ECU","Découverte puis lecture ordonnée des ECU choisis, dans un budget global. VIN déclaré et journaux, ou découverte VIN brute sans journaux.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),discover_vin(),optional_vin(),window(),budget(),network_directory(),output()},functional),
@@ -537,6 +540,14 @@ Invocation prepare(const Operation& supplied,const Values& values){
         const bool discovering=discovery!=values.end()&&discovery->second=="true";
         require(discovering?(!given("vin")&&!given(journal_field)):(given("vin")&&given(journal_field)),
             "Fournir VIN et destination de journal SCJ, ou activer la découverte VIN sans ces deux champs");
+    }
+    if(op.id=="can-physical-scan"){
+        const auto given=[&](std::string_view key){
+            const auto it=values.find(key);return it!=values.end()&&!it->second.empty();
+        };
+        const bool discovering=values.contains("discover-vin")&&values.at("discover-vin")=="true";
+        require(discovering!=given("vin"),
+            "Fournir un VIN ou confirmer explicitement la découverte VIN sans référence");
     }
     if(op.id=="legacy-scan"){
         const auto option=[&](std::string_view key){

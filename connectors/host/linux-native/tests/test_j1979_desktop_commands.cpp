@@ -62,6 +62,30 @@ int main(){
     assert(scan_ready.physical&&scan_ready.args.front()=="--j1979-can");
     assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--vin")==1);
     assert(std::count(scan_ready.args.begin(),scan_ready.args.end(),"--journal")==1);
+    // The native counterpart of the former Python scan CLI is reachable
+    // directly from the Linux desktop, without a second physical campaign.
+    Values physical_scan{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},
+        {"vin",values["vin"]},{"budget","180000"},{"output",directory+"/physical.json"},
+        {"historical-output",directory+"/historical-projections.json"}};
+    const auto physical_ready=prepare(find("can-physical-scan"),physical_scan);
+    assert(physical_ready.physical&&consent_for(find("can-physical-scan"))==Consent::read);
+    assert((physical_ready.args==std::vector<std::string>{"scan-can","--interface","can0",
+        "--tx","7E0","--rx","7E8","--vin",values["vin"],"--budget-ms","180000",
+        "--output",physical_scan["output"],"--historical-output",physical_scan["historical-output"],
+        "--confirm-physical-channel"}));
+    auto physical_bad=physical_scan;
+    physical_bad["historical-output"]=physical_bad["output"];
+    rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
+    physical_bad=physical_scan;physical_bad["discover-vin"]="true";
+    rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
+    physical_bad.erase("vin");
+    assert(prepare(find("can-physical-scan"),physical_bad).physical);
+    physical_bad["discover-vin"]="false";
+    rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
+    physical_bad=physical_scan;physical_bad["tx"]="7DF";
+    rejects([&]{(void)prepare(find("can-physical-scan"),physical_bad);});
+    physical_bad=physical_scan;physical_bad.erase("historical-output");
+    assert(prepare(find("can-physical-scan"),physical_bad).physical);
     Values gm{{"interface","can0"},{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},
         {"output",directory+"/gm-identity.json"}};
     const auto gm_command=prepare(find("gm-identity"),gm);
