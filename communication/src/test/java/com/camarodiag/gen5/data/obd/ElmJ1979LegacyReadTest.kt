@@ -62,6 +62,49 @@ class ElmJ1979LegacyReadTest {
         override fun close(){closeCount++}
     }
 
+    @Test fun translatedChunkSerialDoesNotLoseBytesOrAcceptStaleReply()=runBlocking {
+        var purges=0;var releases=0;var reads=0;var writes=0
+        val chunks=ArrayDeque<ByteArray>()
+        val wire=ElmLegacyResponseFrames.BufferedSerialWire(
+            purge={purges++;chunks.clear()},
+            transmit={bytes,timeout->
+                writes++;assertTrue(timeout in 1..1000)
+                assertEquals("0100\r",String(bytes,Charsets.US_ASCII))
+                chunks.addLast("410080".toByteArray())
+                chunks.addLast("000000>\r\n".toByteArray())
+            },
+            receive={buffer,timeout->
+                reads++;assertTrue(timeout in 1..100)
+                if(chunks.isEmpty())0 else chunks.removeFirst().let {
+                    it.copyInto(buffer);it.size
+                }
+            },
+            release={releases++})
+        wire.resetInput()
+        assertEquals(1,purges)
+        assertEquals(5,wire.write("0100\r".toByteArray(),100))
+        val response=StringBuilder()
+        while(true){
+            val value=wire.readByte(100)
+            if(value==62)break
+            response.append(value.toChar())
+        }
+        assertEquals("410080000000",response.toString())
+        assertEquals(2,reads)
+        assertEquals(5,wire.write("0100\r".toByteArray(),100))
+        assertEquals(2,writes)
+        wire.close();wire.close()
+        assertEquals(1,releases)
+        val stale=ElmLegacyResponseFrames.BufferedSerialWire({}, {_,_->},
+            {buffer,_->"OK>STALE".toByteArray().let{it.copyInto(buffer);it.size}}, {})
+        repeat(3){stale.readByte(100)}
+        try{stale.write("0100\r".toByteArray(),100);fail("stale reply accepted")}catch(_:java.io.IOException){}
+        stale.close()
+        val broken=ElmLegacyResponseFrames.BufferedSerialWire({}, {_,_->},{buffer,_->buffer.size+1},{})
+        try{broken.readByte(100);fail("invalid read count accepted")}catch(_:java.io.IOException){}
+        broken.close()
+    }
+
     @Test fun nativeSerialTranslation()=runBlocking {
         for(protocol in 1..5)for(headered in listOf(false,true)){
             val wire=PythonSerialFixture(protocol)
