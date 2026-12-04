@@ -112,8 +112,15 @@ internal object ObdNumberedIdentityFrames {
     fun hasSegmentedPhysical(response: String): Boolean = physicalLines(response).any { line ->
         val match = canHeader.find(line) ?: return@any false
         val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
-        val frame = physicalFrame(body) ?: return@any false
-        frame[0] ushr 4 in 1..2
+        // Even a malformed DLC must not enable an unsegmented fallback.
+        val compact = if (body.firstOrNull()?.matches(Regex("[0-8]")) == true)
+            "0" + body.joinToString("") else body.joinToString("")
+        if (!compact.matches(Regex("(?:[0-9A-F]{2}){2,9}"))) return@any false
+        val bytes = compact.chunked(2).map { it.toInt(16) }
+        bytes[0] ushr 4 in 1..2 ||
+            (bytes.size >= 3 && bytes[0] == bytes.size - 1 && bytes[1] ushr 4 in 1..2) ||
+            (body.firstOrNull()?.matches(Regex("[0-8]")) == true &&
+                bytes.getOrNull(1)?.let { it ushr 4 in 1..2 } == true)
     }
 
     fun parseAll(response: String): List<List<Int>>? {
