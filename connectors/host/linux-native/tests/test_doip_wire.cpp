@@ -1520,6 +1520,10 @@ void cli_trace_contract(const char* binary){
     };
     const std::vector<std::vector<std::string>> invalid{
         {"--host=127.0.0.2","discover"},{"--hos","127.0.0.1","discover"},
+        args({"--tcp","--p2-ms","0","vin"}),args({"--tcp","--p2-ms","900","--p2-star-ms","800","vin"}),
+        args({"--tcp","--p2-star-ms","1001","vin"}),args({"--tcp","--routing-oem-data","0102","vin"}),
+        {"--routing-activation-type","E0","discover"},args({"--tcp","--routing-activation-type","100","vin"}),
+
         {"--listen-ipv6-ifindex","3","discover"},{"--multicast-ipv6-ifindex","3","discover"},
         {"--tcp","discover"},{"--tester","0E00","status"},
         args({"did","--di","F190"}),args({"did","--did","F190","--did=F187"}),
@@ -1637,6 +1641,38 @@ void cli_trace_contract(const char* binary){
     assert(load(stderr_path).find("Trace aliases profile, backup or TLS credential")!=std::string::npos);
     assert(invoke(profile,{"backup","--profile",profile.string(),"--output",archive.string()})==2);
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
+    // Publish only after two equal captures, clean retirement and final
+    // gateway verification. All memory bytes here are synthetic fixtures.
+    const auto capture_profile=temp.root/"capture-profile.json";
+    {std::ofstream out(capture_profile);out<<R"({"vin":"1G1FA1RXXR0123456","gateway":"1234","tester":"0e00","ecu":"1235","identityDid":"F187","identityHex":"2A","startAddress":"100","lengthBytes":4,"blockSize":2,"region":"CALIBRATION"})";assert(out);}
+    const TcpServer::Exchange identity_check{{0x22,0xf1,0x87},{0x62,0xf1,0x87,42}},
+        first_block{{0x23,0x14,0,0,1,0,2},{0x63,0x41,0x42}},
+        second_block{{0x23,0x14,0,0,1,2,2},{0x63,0x43,0x44}};
+    const std::vector<TcpServer::Exchange> capture_script{
+        check,identity_check,first_block,second_block,check,identity_check,
+        check,identity_check,first_block,second_block,check,identity_check,check,identity_check};
+    for(bool drift:{false,true}){
+        const auto dest=temp.root/(drift?"drift.zip":"complete.zip");
+        TcpServer tcp(13400);
+        auto changed_gateway=reply;changed_gateway[33]^=1;
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread datagrams([&]{
+            udp.respond(selected,reply);udp.respond(selected,reply);
+            udp.respond(selected,drift?changed_gateway:reply);
+        });
+        std::jthread stream([&]{tcp.serve(capture_script);});
+        assert(invoke(temp.root/(drift?"backup-drift.jsonl":"backup-complete.jsonl"),
+            {"--tcp","backup","--profile",capture_profile.string(),"--output",dest.string()})==(drift?2:0));
+        datagrams.join();stream.join();
+        assert(!udp.pending()&&!tcp.pending()&&fs::exists(dest)==!drift);
+        if(drift)assert(load(stdout_path).empty());
+        else{
+            const auto verified=cd::doip_archive::verify_archive(dest,capture_profile);
+            assert(verified.at("archive_integrity_verified").boolean()&&!verified.at("physical_read_verified").boolean());
+            assert(cd::json::parse(load(stdout_path)).at("archive_integrity_verified").boolean());
+        }
+    }
+
 }
 }
 int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
