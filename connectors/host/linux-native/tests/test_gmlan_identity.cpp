@@ -25,8 +25,64 @@ struct Fake {
 Result run(Fake& f,std::string_view expected=vin){
     return read_stable(expected,[&](Bytes q,Data& r){return f.exchange(q,r);},[&]{return f.active;});
 }
+void failure_tests(){
+    const RecordId id{0,3,0,0};
+    assert(allowed_failure_query(Data{0x12,1}));
+    assert(allowed_failure_query(Data{0x12,2,0,3,0,0}));
+    for(const auto& bad:{Data{0x12},Data{0x12,1,0},Data{0x12,2,0,3,0},Data{0x12,3},Data{0x14}})
+        assert(!allowed_failure_query(bad));
+    FailureIndex index;
+    assert(decode_failure_index(Data{0x52,1,0},index)&&index.ids.empty());
+    assert(decode_failure_index(Data{0x52,1,1,0,3,0,0},index)&&index.ids.size()==1&&index.ids.front()==id);
+    for(const auto& bad:{Data{0x52,1,2},Data{0x52,2,0},Data{0x52,1,0,1},
+                         Data{0x52,1,1,0,3,0,0,0,3,0,0}})
+        assert(!decode_failure_index(bad,index)&&index.ids.empty());
+    Data max{0x52,1,1};
+    for(unsigned i=0;i<32;++i)max.insert(max.end(),{0,0,0,static_cast<std::uint8_t>(i)});
+    assert(decode_failure_index(max,index)&&index.ids.size()==32);
+    max.insert(max.end(),{0,0,0,32});
+    assert(!decode_failure_index(max,index));
+    const Data payload{0x52,2,0,3,0,0,0x12,0x34,0x56};
+    assert(matches_failure_record(id,payload));
+    assert(!matches_failure_record(id,Data{0x52,2,0,4,0,0}));
+    assert(!matches_failure_record(id,Data{0x52,2,0,3,0}));
+    for(unsigned mode=0;mode<=8;++mode){
+        std::vector<Data> requests;bool active=true;
+        const auto result=read_failure_records(vin,[&](Bytes q,Data& r){
+            requests.emplace_back(q.begin(),q.end());
+            if(q[0]==0x1a){
+                assert(q.size()==2&&q[1]==0x90);
+                r=vin_reply();
+                if((mode==6&&requests.size()>1)||mode==7)r.back()='7';
+            }else if(q[1]==1){
+                r={0x52,1,1,0,3,0,0};
+                if(mode==1)r={0x52,1,0};
+                if(mode==2)r={0x52,1,1,0,3,0,0,0,3,0,0};
+                if(mode==4)r={0x7f,0x12,0x33};
+                if(mode==5)return 1;
+                if(mode==8)active=false;
+            }else{
+                assert(requests.back()==Data({0x12,2,0,3,0,0}));
+                r=payload;if(mode==3)r[3]=4;
+            }
+            return 0;
+        },[&]{return active;});
+        assert(result.steps.size()==requests.size());
+        if(mode<2){
+            assert(result.completed&&result.first_vin==vin&&result.final_vin==vin&&result.index_observed);
+            assert(requests.size()==(mode==0?4u:3u));
+            if(mode==0)assert(result.steps[2].response==payload);
+        }else{
+            constexpr std::string_view errors[]{"","","MALFORMED_FAILURE_INDEX","MALFORMED_FAILURE_RECORD",
+                "SERVICE_DENIED","TIMEOUT","VIN_MISMATCH","VIN_MISMATCH","CONTEXT_CHANGED"};
+            constexpr unsigned counts[]{0,0,2,3,2,2,4,1,2};
+            assert(!result.completed&&result.stop_reason==errors[mode]&&requests.size()==counts[mode]);
+        }
+    }
+}
 }
 int main(){
+    failure_tests();
     assert(allowed_identity(Data{0x1a,0x90}));
     for(const auto& bad:{Data{4},Data{0x1a,0x91},Data{0x1a,0xc1,0},Data{0x27,1}})
         assert(!allowed_identity(bad));
