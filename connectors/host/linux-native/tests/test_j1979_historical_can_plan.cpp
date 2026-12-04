@@ -23,6 +23,33 @@ void rejects(const std::string& s,PlanOrder order=PlanOrder::historical){
 }
 int main(){
     {
+        std::vector<Step> rows{
+            {{1,0},Bytes{0x41,0,0x80,0,0,1},"PASSED","",1},
+            {{1,0x20},Bytes{0x41,0x20,0x80,0,0,0},"PASSED","",1},
+            {{1,0x0c},Bytes{0x41,0x0c,0x1a,0xf8},"PASSED","",1},
+            {{1,0x0c},Bytes{0x41,0x0c,0x0f,0xa0},"PASSED","",1},
+            {{2,2,0},Bytes{0x42,2,0,0,0},"PASSED","",1},
+            {{3},Bytes{0x43,1,3,1},"PASSED","",1},
+            {{7},std::nullopt,"TIMEOUT","",1},
+            {{6,0},Bytes{0x46,0,0x80,0,0,1},"PASSED","",1},
+            {{8,0},Bytes{0x48,0,0x80,0,0,0},"PASSED","",1},
+            {{9,0},Bytes{0x49,0,0x40,0,0,0},"PASSED","",1}
+        };
+        const auto summary=summarize_observations(rows);
+        assert(summary.inventories[0].state=="COMPLETE"&&summary.inventories[0].pages==2);
+        assert((summary.inventories[0].ids==std::vector<unsigned>{1,33}));
+        assert(summary.inventories[1].state=="NOT_APPLICABLE"&&summary.freeze_trigger_verified&&!summary.freeze_present);
+        assert(summary.inventories[2].state=="PARTIAL"&&summary.inventories[2].pages==1);
+        assert(summary.inventories[3].state=="COMPLETE"&&summary.inventories[4].state=="COMPLETE");
+        assert(summary.dtcs[0].codes&&summary.dtcs[0].codes->front()=="P0301");
+        assert(summary.dtcs[1].status=="TIMEOUT"&&!summary.dtcs[1].codes&&!summary.dtcs[2].status);
+        assert(summary.measurements.size()==2&&summary.measurements[0].number==1726&&summary.measurements[1].number==1000);
+        assert(!summary.completed&&!summary.sequence_exhausted&&!summary.basic_summary_checked);
+        rows.push_back({{1,0x20},Bytes{0x41,0x20,0x80,0,0},"PASSED","",1});
+        const auto truncated=summarize_observations(rows);
+        assert(truncated.inventories[0].state=="PARTIAL"&&truncated.inventories[0].ids==std::vector<unsigned>{1});
+    }
+    {
     const auto decode=[](Bytes q,Bytes r){
         return cd::json::parse_report(decode_historical_application(q,r));
     };
