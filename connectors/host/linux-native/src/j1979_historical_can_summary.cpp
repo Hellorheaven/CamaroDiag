@@ -97,28 +97,25 @@ void compare_page(const Value& v,const Step& s){
     if(!expected){require(v.null(),"Unexpected support page evidence");return;}
     require(!v.null(),"Missing support page evidence");
     const auto& q=s.request;const auto& r=*s.response;
-    const auto off=q.size();
-    require(r.size()==off+4,"Invalid support page width");
-    compare_uint(v,"mode",q[0]);compare_uint(v,"base",q[1]);
-    compare_bool(v,"has_next_page",(r.back()&1)!=0);
-    std::vector<unsigned> ids;
-    for(unsigned i=0;i<31;++i)if(r[off+i/8]&(128u>>(i%8)))ids.push_back(q[1]+i+1);
+    const auto page=cd::j1979::support_page(q,r);
+    require(page.has_value(),"Invalid support page width or correlation");
+    compare_uint(v,"mode",page->mode);compare_uint(v,"base",page->base);
+    compare_bool(v,"has_next_page",page->next);
     const auto& a=field(v,"supported_ids").array();
-    require(a.size()==ids.size(),"Support page identifier count differs");
-    for(std::size_t i=0;i<a.size();++i)require(a[i].unsigned_integer()==ids[i],"Support page identifier differs");
+    require(a.size()==page->count,"Support page identifier count differs");
+    for(std::size_t i=0;i<a.size();++i)
+        require(a[i].unsigned_integer()==page->ids[i],"Support page identifier differs");
 }
 void compare_trigger(const Value& v,const Step& s){
     const bool expected=success(s)&&s.request==Bytes{2,2,0};
     if(!expected){require(v.null(),"Unexpected freeze trigger evidence");return;}
     require(!v.null()&&s.response->size()==5,"Missing freeze trigger evidence");
-    const auto& r=*s.response;const bool present=r[3]||r[4];
-    compare_bool(v,"present",present);
+    const auto trigger=cd::j1979::freeze_trigger(s.request,*s.response);
+    require(trigger.has_value(),"Invalid freeze trigger evidence");
+    compare_bool(v,"present",trigger->present);
     const auto& code=nullable_field(v,"dtc");
-    if(!present)require(code.null(),"Unexpected freeze trigger code");
-    else{
-        char dtc_code[6]{};
-        require(cd_j1979_native_dtc_code(r.data()+3,dtc_code)&&code.string()==dtc_code,"Freeze trigger DTC differs");
-    }
+    if(!trigger->present)require(code.null(),"Unexpected freeze trigger code");
+    else require(code.string()==trigger->code.data(),"Freeze trigger DTC differs");
 }
 void compare_readiness(const Value& v,const Step& s){
     if(!success(s)||s.request!=Bytes{1,1}){require(v.null(),"Unexpected readiness evidence");return;}
@@ -264,27 +261,21 @@ std::string historical_application_json(const Step& s){
     }else o<<"null";
     o<<",\"supported_page\":";
     if(q.size()>=2&&q[1]%32==0){
-        require(r.size()==q.size()+4,"Invalid historical support page width");
-        const auto offset=q.size();
-        o<<"{\"mode\":"<<unsigned(q[0])<<",\"base\":"<<unsigned(q[1])<<",\"supported_ids\":[";
-        bool first=true;
-        for(unsigned i=0;i<31;++i)if(r[offset+i/8]&(128u>>(i%8))){
-            if(!first)o<<',';
-            first=false;
-            o<<unsigned(q[1])+i+1;
+        const auto page=cd::j1979::support_page(q,r);
+        require(page.has_value(),"Invalid historical support page");
+        o<<"{\"mode\":"<<page->mode<<",\"base\":"<<page->base<<",\"supported_ids\":[";
+        for(unsigned i=0;i<page->count;++i){
+            if(i)o<<',';
+            o<<page->ids[i];
         }
-        o<<"],\"has_next_page\":"<<((r.back()&1)?"true":"false")<<'}';
+        o<<"],\"has_next_page\":"<<(page->next?"true":"false")<<'}';
     }else o<<"null";
     o<<",\"freeze_trigger\":";
     if(q==Bytes{2,2,0}){
-        require(r.size()==5,"Invalid historical freeze trigger");
-        const bool present=r[3]||r[4];
-        o<<"{\"present\":"<<(present?"true":"false")<<",\"dtc\":";
-        if(present){
-            char code[6]{};
-            require(cd_j1979_native_dtc_code(r.data()+3,code),"Invalid historical freeze DTC");
-            o<<json::quote(code);
-        }else o<<"null";
+        const auto trigger=cd::j1979::freeze_trigger(q,r);
+        require(trigger.has_value(),"Invalid historical freeze trigger");
+        o<<"{\"present\":"<<(trigger->present?"true":"false")<<",\"dtc\":";
+        if(trigger->present)o<<json::quote(trigger->code.data());else o<<"null";
         o<<'}';
     }else o<<"null";
     o<<",\"observed_vin\":";
