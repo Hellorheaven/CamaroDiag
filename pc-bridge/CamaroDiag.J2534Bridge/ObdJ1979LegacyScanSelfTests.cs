@@ -35,6 +35,27 @@ internal static class ObdJ1979LegacyScanSelfTests
             Check(sources[0].SupportedPids!.SequenceEqual(new[]{1})&&sources[0].HasNextPage==true,
                 "PID00 bitmap excludes continuation");
             Check(sources[1].Frames.Count==2&&sources[2].Detail=="NRC_11","duplicate and NRC evidence");
+            int calls=0,confirmations=0;
+            long now=0;
+            var discovery=ObdJ1979LegacyDiscovery.DiscoverElm(protocol,(req,timeout)=>{
+                Check(req=="0100"&&timeout==4000,"one discovery request");calls++;return good;
+            },()=>{confirmations++;return protocol;},clock:()=>now);
+            Check(discovery.Completed&&calls==1&&confirmations==1&&discovery.ObservedProtocol==protocol,
+                "Python discovery success");
+            Check(discovery.StepStatus=="PASSED"&&!discovery.WholeVehicleCoverageVerified&&discovery.ObservedVin is null,
+                "discovery claims bounded");
+            var late=ObdJ1979LegacyDiscovery.DiscoverElm(protocol,(_,timeout)=>{now+=timeout;return good;},
+                ()=>throw new Exception("Late response must not confirm protocol"),200,()=>now);
+            Check(late.StopReason=="BUDGET_EXHAUSTED"&&late.Frames.Count==0&&late.ObservedProtocol is null,
+                "Python discovery late response");
+            var empty=ObdJ1979LegacyDiscovery.DiscoverElm(protocol,(_,_)=>"NO DATA",
+                ()=>throw new Exception("No response must not confirm protocol"),clock:()=>now);
+            Check(empty.StopReason=="NO_RESPONSE"&&empty.StepStatus=="NOT_TESTED","empty response");
+            var conflict=ObdJ1979LegacyDiscovery.DiscoverElm(protocol,(_,_)=>good+"\n"+good,
+                ()=>protocol,clock:()=>now);
+            Check(conflict.StopReason=="NO_VERIFIED_SOURCE"&&conflict.Responders[0].Frames.Count==2,"duplicate response");
+            var mismatch=ObdJ1979LegacyDiscovery.DiscoverElm(protocol,(_,_)=>good,()=>0,clock:()=>now);
+            Check(mismatch.StopReason=="PROTOCOL_MISMATCH"&&mismatch.Responders.Count==0,"protocol mismatch");
             string corrupted=good[..^2]+(good.EndsWith("00")?"01":"00");
             Reject(()=>ObdJ1979LegacyDiscovery.DecodeElmFrames(protocol,"0100",corrupted),"checksum mismatch");
         }
