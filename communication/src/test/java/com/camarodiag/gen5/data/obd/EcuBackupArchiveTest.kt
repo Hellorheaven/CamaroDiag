@@ -36,7 +36,13 @@ class EcuBackupArchiveTest {
                 DoIpMemoryBackup.publishCapture(dest,captured,{scope})
             }.isFailure)
             assertArrayEquals(original,java.nio.file.Files.readAllBytes(dest))
-            java.nio.file.Files.newInputStream(dest).use { DoIpMemoryBackup.verifyStaged(it,captured) }
+            val archive=java.nio.file.Files.newInputStream(dest).use {
+                DoIpMemoryBackup.readArchiveContents(it,scope.length)
+            }
+            assertEquals(captured.sha256,archive.sha256)
+            val manifest=org.json.JSONObject(String(archive.manifest,Charsets.UTF_8))
+            assertEquals(receipt.verification.capturedAtUtc.toString(),manifest.getString("capturedAtUtc"))
+            assertEquals(scope.vin,manifest.getJSONObject("scope").getString("Vin"))
             val rejected=folder.resolve("changed.zip").toPath()
             var calls=0
             assertTrue(runCatching {
