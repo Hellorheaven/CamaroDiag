@@ -382,5 +382,5 @@ test-recovery-journal: build/test_recovery_journal.o build/recovery_history.o bu
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 # Native DoIP packet, UDS decoding and UDP network fixtures.
-test-doip-wire: build/test_doip_wire.o build/doip_archive.o build/doip_archive_scope.o build/native_evidence_io.o build/doip_inventory.o build/doip_dtc.o build/doip_stream.o build/doip_session.o build/doip_wire.o build/doip_uds.o build/doip_discovery.o build/native_json.o
+test-doip-wire: build/test_doip_wire.o build/doip_discovery_cli.o build/doip_archive_write.o build/doip_archive.o build/doip_archive_scope.o build/native_evidence_io.o build/doip_inventory.o build/doip_dtc.o build/doip_stream.o build/doip_session.o build/doip_wire.o build/doip_uds.o build/doip_discovery.o build/native_json.o
 	$(CXX) $(LDFLAGS) $^ $(LDLIBS) $(TLS_LIBS) $(ZIP_LIBS) -o $@
