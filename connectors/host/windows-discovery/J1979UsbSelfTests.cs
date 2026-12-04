@@ -49,6 +49,21 @@ internal static class J1979UsbSelfTests
         public void Dispose()=>Closed=true;
     }
     internal static void Run(){
+        J1979CampaignSemantics.ObservationRow[] rows=[
+            new("0100","410080000001","PASSED"),new("0120","412080000000","PASSED"),
+            new("010C","410C1AF8","PASSED"),new("010C","410C0FA0","PASSED"),
+            new("020200","4202000000","PASSED"),new("03","43010301","PASSED"),
+            new("07",null,"TIMEOUT"),new("0600","460080000001","PASSED"),
+            new("0800","480080000000","PASSED"),new("0900","490040000000","PASSED")];
+        var observed=J1979CampaignSemantics.SummarizeObservations(rows);
+        Require(observed.Inventory.Select(i=>i.State).SequenceEqual(
+            new[]{"COMPLETE","NOT_APPLICABLE","PARTIAL","COMPLETE","COMPLETE"}));
+        Require(observed.Inventory[0].AdvertisedIds.SequenceEqual(new[]{1,33})&&observed.Inventory[0].VerifiedPages==2);
+        Require(observed.DtcModes[0].Codes!.SequenceEqual(new[]{"P0301"})&&observed.DtcModes[1].Status=="TIMEOUT");
+        Require(observed.DtcModes[1].Codes is null&&observed.DtcModes[2].Status is null);
+        Require(observed.Measurements.Select(m=>m.Number).SequenceEqual(new[]{1726.0,1000.0}));
+        var invalid=J1979CampaignSemantics.SummarizeObservations([..rows,new("0120","4120800000","PASSED")]);
+        Require(invalid.Inventory[0].State=="PARTIAL"&&invalid.Inventory[0].AdvertisedIds.SequenceEqual(new[]{1}));
         byte[] key=Enumerable.Range(0,32).Select(i=>(byte)i).ToArray();
         byte[] hello=J1979UsbAuth.Hello(0x7e0,0x7e8,false,10000,Enumerable.Repeat((byte)'H',32).ToArray());
         byte[] challenge=[.. "CU\x01\x02"u8,.. Enumerable.Repeat((byte)'D',32),
