@@ -291,6 +291,37 @@ void legacy_scaling_projection() {
     assert(json.find("\"raw_encoded\":255,\"number\":null")!=std::string::npos);
     assert(project_legacy_source(observations,0).selected_observations.empty());
 }
+void python_legacy_scaling_collection(){
+    auto c=configured();
+    c.rows.push_back(row("0110","4110FFFF"));
+    std::vector<LegacySourceObservation> rows;
+    for(const auto& r:c.rows)
+        rows.push_back({r.request,r.response,0x10,1,r.good,r.admission});
+    auto result=project_legacy_scaling(rows,0x10);
+    assert(result.context.pid50.state==RangeState::ecu_configuration);
+    assert(result.records.size()==1);
+    near(result.records[0].value.signals[0].number,1000);
+    rows[4].record_count=2;
+    result=project_legacy_scaling(rows,0x10);
+    assert(result.context.pid50.state==RangeState::unverified);
+    assert(!result.records[0].value.signals[0].number);
+    rows[4].record_count=1;
+    rows[4].selected_response_source=0x12;
+    assert(!project_legacy_scaling(rows,0x10).records[0].value.signals[0].number);
+    rows[4].selected_response_source=0x10;
+    rows.push_back(rows[4]);
+    assert(!project_legacy_scaling(rows,0x10).records[0].value.signals[0].number);
+    assert(project_legacy_scaling(rows,0).records.empty());
+    // Even an unadvertised config attempt invalidates a default assumption.
+    const auto end=row("0100","410000000000");
+    const auto config=row("0150","415064000000");
+    const auto sample=row("0110","4110FFFF");
+    const std::array<LegacySourceObservation,3> partial{{
+        {end.request,end.response,0x10,1,true,true},
+        {config.request,config.response,0x12,1,true,true},
+        {sample.request,sample.response,0x10,1,true,true}}};
+    assert(project_legacy_scaling(partial,0x10).context.pid50.state==RangeState::unverified);
+}
 void readiness_typed_projection() {
     const auto spark=unhex("FF576121");
     const auto result=readiness(spark);
@@ -438,6 +469,7 @@ int main() {
     operating_context_boundaries();
     legacy_selected_projection();
     legacy_scaling_projection();
+    python_legacy_scaling_collection();
     numeric_report_encoding();
     report();
     std::puts("J1979 C++20 scoped configuration, fuel trims and monitor context: synthetic tests");
