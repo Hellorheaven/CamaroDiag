@@ -33,6 +33,48 @@ class DoIpGatewayControlTraceTest {
         socket.send(DatagramPacket(reply, reply.size, incoming.address, incoming.port))
     }
 
+    @Test fun pythonTraceJournalCompatibility() {
+        val dir=java.nio.file.Files.createTempDirectory("doip-trace-").toFile()
+        try {
+            val path=dir.resolve("trace.jsonl").toPath()
+            val echo=java.io.StringWriter()
+            val event=DoIpDirectRead.ControlTrace("TX","UDP","fe80::1%4","02FD000100000000",0)
+            val reply=event.copy(direction="RX",transport="TLS",payloadHex="02FD8002000000050E80100000")
+            DoIpDirectRead.TraceJournal(path,echo).use { journal ->
+                journal.sink()!!(event)
+                journal.inventorySink()!!(0x1234,reply)
+                val lines=java.nio.file.Files.readAllLines(path)
+                assertEquals(2,lines.size)
+                assertEquals(lines,echo.toString().trimEnd().lines())
+                val first=org.json.JSONObject(lines[0])
+                assertEquals(setOf("direction","transport","host","utc","pdu"),first.keys().asSequence().toSet())
+                assertEquals("1970-01-01T00:00:00Z",first.getString("utc"))
+                assertEquals("fe80::1%4",first.getString("host"))
+                val second=org.json.JSONObject(lines[1])
+                assertEquals("1234",second.getString("inventory_target"))
+                assertEquals(reply.payloadHex,second.getString("pdu"))
+            }
+            val prior=java.nio.file.Files.readAllBytes(path)
+            assertTrue(runCatching { DoIpDirectRead.TraceJournal(path).close() }.isFailure)
+            assertArrayEquals(prior,java.nio.file.Files.readAllBytes(path))
+            DoIpDirectRead.TraceJournal().use { journal ->
+                assertNull(journal.sink());assertNull(journal.inventorySink())
+            }
+            val errorPath=dir.resolve("partial.jsonl").toPath()
+            val failWriter=object:java.io.Writer(){
+                override fun write(cbuf:CharArray,off:Int,len:Int){throw java.io.IOException("sink offline")}
+                override fun flush(){}
+                override fun close(){}
+            }
+            DoIpDirectRead.TraceJournal(errorPath,failWriter).use { journal ->
+                val error=runCatching { journal.record(event) }.exceptionOrNull()
+                assertTrue(error is DoIpDirectRead.TraceWriteException)
+                assertTrue(runCatching { journal.record(reply) }.isFailure)
+                assertEquals(1,java.nio.file.Files.readAllLines(errorPath).size)
+            }
+        } finally {dir.deleteRecursively()}
+    }
+
     @Test fun routingAndResponseOptionsAreBoundedAndPreserveWireBytes() {
         val defaults = DoIpDirectRead.SessionOptions()
         assertArrayEquals(byteArrayOf(0x0E, 0x80.toByte(), 0, 0, 0, 0, 0),
