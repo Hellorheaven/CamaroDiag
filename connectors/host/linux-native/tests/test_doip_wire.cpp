@@ -1,4 +1,5 @@
 #include "doip_session.hpp"
+#include "doip_socket_detail.hpp"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <cassert>
@@ -185,13 +186,16 @@ public:
         pollfd p{fd_,POLLIN,0};const auto ready=poll(&p,1,timeout_ms);assert(ready>=0);
         return ready>0&&(p.revents&POLLIN);
     }
-    void receive(View expected,std::optional<View> reply){
+    void receive_many(View expected,const std::vector<Bytes>& replies){
         pollfd p{fd_,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
         sockaddr_in peer{};socklen_t n=sizeof(peer);std::array<std::uint8_t,65536> buffer{};
         const auto got=recvfrom(fd_,buffer.data(),buffer.size(),0,reinterpret_cast<sockaddr*>(&peer),&n);
         assert(got>=0&&static_cast<std::size_t>(got)==expected.size());
         assert(std::equal(expected.begin(),expected.end(),buffer.begin()));
-        if(reply)assert(sendto(fd_,reply->data(),reply->size(),0,reinterpret_cast<const sockaddr*>(&peer),n)==static_cast<ssize_t>(reply->size()));
+        for(const auto& reply:replies)assert(sendto(fd_,reply.data(),reply.size(),0,reinterpret_cast<const sockaddr*>(&peer),n)==static_cast<ssize_t>(reply.size()));
+    }
+    void receive(View expected,std::optional<View> reply){
+        std::vector<Bytes> replies;if(reply)replies.emplace_back(reply->begin(),reply->end());receive_many(expected,replies);
     }
     void respond(View expected,View reply){receive(expected,reply);}
 };
@@ -236,6 +240,65 @@ void loopback(){
     d.current={};d.timeout_ms=99;rejects([&]{discover(d);});
     d.timeout_ms=100;
     rejects([&]{discover(d);}); // Socket exists but no response.
+}
+
+void discovery_scope(){
+    // Exercise the same peer admission function called by recvfrom() in
+    // the real native discovery collector; no IPv6 interface is changed.
+    using cd::doip::detail::address;
+    using cd::doip::detail::discovery_peer;
+    assert(discovery_peer(address("fe80::2%3",13400,true),13400,true,3));
+    assert(!discovery_peer(address("fe80::2%4",13400,true),13400,true,3));
+    assert(!discovery_peer(address("2001:db8::2%3",13400,true),13400,true,3));
+    assert(!discovery_peer(address("fe80::2%3",9999,true),13400,true,3));
+    assert(!discovery_peer(address("127.0.0.1",13400,true),13400,true,3));
+    assert(discovery_peer(address("127.0.0.1",13400,true),13400,false,0));
+    assert(!discovery_peer(address("127.0.0.1",9999,true),13400,false,0));
+    const auto good=identity();
+    auto foreign=good;foreign[27]^=1;
+    const Eid eid{1,2,3,4,5,6};
+    const auto query=discovery_request({},eid);
+    assert(query==encode(255,2,eid));
+    for(bool unicast:{false,true}){
+        Server server;
+        Discovery d;d.host="127.0.0.1";d.listen_host="127.0.0.1";d.port=server.port();d.timeout_ms=200;d.eid=eid;
+        d.mode=unicast?Discovery::Mode::unicast:Discovery::Mode::broadcast;
+        std::jthread peer([&]{
+            if(unicast)server.respond(query,good);
+            else server.receive_many(query,{foreign,good,good});
+        });
+        const auto found=discover(d);
+        assert(found.size()==1&&found.front().eid=="010203040506");
+        peer.join();
+    }
+    {
+        Server server;
+        Discovery d;d.host="127.0.0.1";d.port=server.port();d.timeout_ms=200;d.eid=eid;
+        std::jthread peer([&]{server.respond(query,foreign);});
+        rejects([&]{discover(d);});peer.join();
+    }
+    {
+        // Real passive IPv4 socket; no outgoing frame or trace event.
+        std::uint16_t port{};{Server available;port=available.port();}
+        Discovery d;d.mode=Discovery::Mode::listen_ipv4;d.listen_host="127.0.0.1";d.port=port;d.timeout_ms=100;
+        unsigned sent=0;d.trace=[&](auto direction,auto,auto,View){if(direction=="TX")++sent;};
+        assert(discover(d).empty()&&sent==0);
+    }
+    for(bool valid:{false,true}){
+        Server server;Discovery d;d.host="127.0.0.1";d.port=server.port();d.vin=std::string(vin);d.timeout_ms=200;
+        const auto select=discovery_request(std::string(vin));
+        std::jthread peer([&]{
+            server.respond(select,good);server.respond(select,good);
+            server.respond(encode(2,0x4001),encode(2,0x4002,Bytes{static_cast<std::uint8_t>(valid?1:2),4,1}));
+        });
+        const auto gateway=discover(d).front();
+        if(valid)assert(status(gateway,false,d).at("current_sockets").unsigned_integer()==1);
+        else rejects([&]{status(gateway,false,d);});
+        peer.join();
+        assert(!server.pending());
+    }
+    Discovery d;d.mode=Discovery::Mode::listen_ipv6;d.timeout_ms=100;
+    rejects([&]{discover(d);}); // Missing interface rejected before socket I/O.
 }
 
 struct StreamFixture {
@@ -963,6 +1026,7 @@ public:
     }
     ~TcpServer(){close(fd_);}
     std::uint16_t port()const{return port_;}
+    bool pending()const{pollfd p{fd_,POLLIN,0};return poll(&p,1,50)>0&&(p.revents&POLLIN);}
     using Exchange=std::pair<Bytes,Bytes>;
     void serve(const std::vector<Exchange>& exchanges,bool nack=false){
         pollfd p{fd_,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
@@ -1122,6 +1186,7 @@ void cli_trace_contract(const char* binary){
     };
     const std::vector<std::vector<std::string>> invalid{
         {"--host=127.0.0.2","discover"},{"--hos","127.0.0.1","discover"},
+        {"--listen-ipv6-ifindex","3","discover"},{"--multicast-ipv6-ifindex","3","discover"},
         {"--tcp","discover"},{"--tester","0E00","status"},
         args({"did","--di","F190"}),args({"did","--did","F190","--did=F187"}),
         args({"--ca-file",(temp.root/"missing.pem").string(),"vin"}),
@@ -1134,6 +1199,17 @@ void cli_trace_contract(const char* binary){
     for(const auto& flags:invalid){
         assert(invoke(rejected_trace,flags)==2&&load(stdout_path).empty());
         assert(!fs::exists(rejected_trace)&&!udp.pending());
+    }
+    // Gateway drift between UDP discovery and routing must never open TCP.
+    for(const auto& action:std::vector<std::vector<std::string>>{{"vin"},{"did","--did","F190"},{"permanent-dtcs"}}){
+        TcpServer tcp(13400); // No server accept: a TCP attempt would fail this test.
+        auto changed_gateway=reply;changed_gateway[27]^=1;
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread datagrams([&]{udp.respond(selected,reply);udp.respond(selected,changed_gateway);});
+        auto flags=scope;flags.emplace_back("--tcp");flags.insert(flags.end(),action.begin(),action.end());
+        static unsigned drift_index=0;
+        assert(invoke(temp.root/("route-drift-"+std::to_string(++drift_index)+".jsonl"),flags)==2);
+        datagrams.join();assert(!udp.pending()&&!tcp.pending()&&load(stdout_path).empty());
     }
     // Exact wire requests for the former mocked CLI contracts.
     Bytes vin_reply{0x62,0xf1,0x90};vin_reply.insert(vin_reply.end(),vin.begin(),vin.end());
@@ -1229,4 +1305,4 @@ void cli_trace_contract(const char* binary){
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
