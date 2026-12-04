@@ -89,6 +89,12 @@ class J2534BridgeProtocolTest {
     }
 
     @Test
+    fun observationOperationRequiresNegotiatedBridgeCapability() {
+        assertEquals("exchange",J2534BridgeProtocol.mileageObservationOperation(false))
+        assertEquals("observeMileageRead",J2534BridgeProtocol.mileageObservationOperation(true))
+    }
+
+    @Test
     fun clampsBridgeOperationTimeoutToSafeBounds() {
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(0))
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(25))
