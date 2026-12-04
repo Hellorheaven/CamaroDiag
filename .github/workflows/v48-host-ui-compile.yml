@@ -122,6 +122,47 @@ jobs:
           fi
           test ! -L "$bin/camarodiagconnectors-j1979"
           grep -Fx 'existing Python launcher' "$bin/camarodiagconnectors-j1979"
+      - name: Verify historical J1979 alias produces native report and migrated projections
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr CXXFLAGS="-O0 -g0"
+          alias_path="$scratch/usr/bin/camarodiagconnectors-j1979"
+          export alias_path scratch
+          test ! -e /sys/class/net/cdnoif0000
+          if printf 'yes\n' | script -q -e -c '"$alias_path" --interface cdnoif0000 --tx 7E0 --rx 7E8 --output "$scratch/report.json" --confirm-physical-channel' /dev/null; then
+            echo "Absent interface returned scan success" >&2; exit 1
+          fi
+          test "$(stat -c '%a' "$scratch/report.json")" = 600
+          node --input-type=module - "$scratch/report.json" <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const r = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          assert.equal(r.schema, 'camarodiag-functional-j1979-can-linux-c-v1');
+          assert.equal(r.physical_channel_confirmed_by_operator, true);
+          assert.equal(r.native_migration, true);
+          assert.equal(r.historical_recipe_executed, false);
+          assert.equal(r.native_identity_rechecked, false);
+          assert.equal(r.completed, false);
+          assert.equal(r.stop_reason, 'TRANSPORT_UNAVAILABLE');
+          assert.equal(r.declared_vin, null);
+          assert.equal(r.physical_vehicle_verified, false);
+          assert.equal(r.permits_programming, false);
+          for (const k of ['started_at_utc', 'finished_at_utc'])
+            assert.match(r[k], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}\+00:00$/);
+          for (const k of ['steps','measurements','status_records','multi_signal_records','scaled_monitor_records','extended_vehicle_info'])
+            assert.deepEqual(r[k], []);
+          assert.ok('historical_operating_context' in r);
+          assert.ok('contextual_measurements' in r);
+          assert.ok('historical_inventory' in r);
+          NODE
+          cp "$scratch/report.json" "$scratch/original.json"
+          if printf 'yes\n' | script -q -e -c '"$alias_path" --interface cdnoif0000 --tx 7E0 --rx 7E8 --output "$scratch/report.json" --confirm-physical-channel' /dev/null; then
+            echo "Existing compatibility report overwritten" >&2; exit 1
+          fi
+          cmp "$scratch/report.json" "$scratch/original.json"
+          test ! -e "$scratch/report.json.native.json"
       - name: Validate migrated DoIP console trace-file contracts over loopback
         run: |
           set -euo pipefail
