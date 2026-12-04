@@ -34,6 +34,21 @@ class CamaroDiagReleaseAssetPolicyTest {
         assertFalse(accepts(signer = emptySet(), previous = emptySet()))
     }
 
+    @Test fun minorVersionRolloverAcceptsOnlyMonotonicSigned210Replacement() {
+        val policy=CamaroDiagReleaseAssetPolicy
+        val pkg="com.camarodiag.gen5"
+        val cert=setOf("same-published-cert")
+        val name="CamaroDiag-release.apk"
+        val url="https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.1.0/$name"
+        assertTrue(policy.accepts(url,name,"v2.1.0"))
+        assertFalse(policy.accepts(url,name,"v2.0.49"))
+        assertTrue(policy.acceptsReplacement(pkg,pkg,false,67,67,66,cert,cert))
+        assertFalse(policy.acceptsReplacement(pkg,pkg,false,66,67,66,cert,cert))
+        assertFalse(policy.acceptsReplacement(pkg,pkg,false,67,67,67,cert,cert))
+        assertFalse(policy.acceptsReplacement(pkg,pkg,true,67,67,66,cert,cert))
+        assertFalse(policy.acceptsReplacement(pkg,pkg,false,67,67,66,setOf("other"),cert))
+    }
+
     @Test fun officialReleaseTagMustMatchTheApkAssetTag() {
         val name = "CamaroDiag-release.apk"
         assertTrue(CamaroDiagReleaseAssetPolicy.accepts(base + name, name, "v1.2.3"))
