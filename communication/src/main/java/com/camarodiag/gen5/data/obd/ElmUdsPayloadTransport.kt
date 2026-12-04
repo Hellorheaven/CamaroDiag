@@ -31,7 +31,15 @@ internal class ElmUdsPayloadTransport(
     private fun id(value: Int) = value.toString(16).uppercase(Locale.ROOT)
         .padStart(if (extended) 8 else 3, '0')
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray = mutex.withLock {
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
+        exchangeInternal(payload, timeoutMs, observation = false)
+
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
+    private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) || isMileageContextRead(payload))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
@@ -50,6 +58,10 @@ internal class ElmUdsPayloadTransport(
         val frame = byteArrayOf(payload.size.toByte()) + payload
         val command = frame.joinToString("") { "%02X".format(Locale.ROOT, it.toInt() and 255) }
         val response = decode(send(command, timeoutMs), responseCanId, extended)
+        // A complete, physically scoped ISO-TP PDU can be invalid at the
+        // application level. The mileage observer must see those exact bytes,
+        // including terminal pending; it stops rather than replaying a request.
+        if (observation) return@withLock response
         val sid = payload[0].toInt() and 255
         check(response.isNotEmpty() &&
             ((response[0].toInt() and 255) == sid + 0x40 ||
