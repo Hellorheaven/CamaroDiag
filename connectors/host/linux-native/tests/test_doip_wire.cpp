@@ -317,6 +317,13 @@ struct StreamFixture {
     unsigned close_calls{};
     std::optional<std::uint8_t> nrc;
     std::function<void()> before_diagnostic;
+    std::optional<Bytes> vin_override;
+    std::vector<Deadline> read_deadlines;
+    std::optional<Deadline> diagnostic_sent_deadline;
+    bool fail_read{};
+    std::uint8_t activation_type{};
+    std::optional<std::array<std::uint8_t,4>> activation_oem;
+
 };
 class FakeStream final:public Stream {
     StreamFixture& fixture_;
@@ -328,17 +335,20 @@ class FakeStream final:public Stream {
     }
 public:
     explicit FakeStream(StreamFixture& f):fixture_(f){}
-    void write(View raw,Deadline)override{
+    void write(View raw,Deadline deadline)override{
         assert(!fixture_.closed);fixture_.sent.emplace_back(raw.begin(),raw.end());
         const auto packet=decode(raw);
         if(packet.header.kind==5){
-            assert(packet.body.size()==7&&packet.body[0]==0x0e&&packet.body[1]==0);
+            assert(packet.body.size()==(fixture_.activation_oem?11u:7u)&&packet.body[0]==0x0e&&packet.body[1]==0);
+            assert(packet.body[2]==fixture_.activation_type&&std::all_of(packet.body.begin()+3,packet.body.begin()+7,[](auto b){return b==0;}));
+            if(fixture_.activation_oem)assert(std::equal(fixture_.activation_oem->begin(),fixture_.activation_oem->end(),packet.body.begin()+7));
             append(encode(2,7));
             append(encode(2,6,Bytes{0x0e,0,0x12,0x34,static_cast<std::uint8_t>(fixture_.bad_route?0x02:0x10),0,0,0,0}));
             return;
         }
         if(packet.header.kind==8){assert(packet.body.size()==2&&packet.body[0]==0x0e&&packet.body[1]==0);return;}
         assert(packet.header.kind==0x8001&&packet.body.size()>=6);
+        fixture_.diagnostic_sent_deadline=deadline;
         const auto request=packet.body.subspan(4);
         assert(request[0]==0x22||request[0]==0x24||request[0]==0x19||request[0]==0x23);
         Bytes ack{static_cast<std::uint8_t>(fixture_.ecu>>8),static_cast<std::uint8_t>(fixture_.ecu),0x0e,0,static_cast<std::uint8_t>(fixture_.bad_ack?1:0)};
@@ -370,7 +380,8 @@ public:
         Bytes response{static_cast<std::uint8_t>(request[0]+0x40),request[1],request[2]};
         if(did==0xf190||did==0xf802){
             ++fixture_.vin_reads;
-            response.insert(response.end(),vin.begin(),vin.end());
+            if(fixture_.vin_override)response.insert(response.end(),fixture_.vin_override->begin(),fixture_.vin_override->end());
+            else response.insert(response.end(),vin.begin(),vin.end());
             if(fixture_.wrong_vin&&fixture_.vin_reads>=2)response.back()='7';
         }else if(did==0xf810){
             ++fixture_.protocol_reads;
@@ -382,7 +393,9 @@ public:
         if(request.size()==5){response.push_back(request[3]);response.push_back(request[4]);response.push_back(17);}
         diag(response);
     }
-    std::size_t read(std::span<std::uint8_t> target,Deadline)override{
+    std::size_t read(std::span<std::uint8_t> target,Deadline deadline)override{
+        fixture_.read_deadlines.push_back(deadline);
+        if(fixture_.fail_read)throw DeadlineError("fixture deadline");
         const auto count=std::min({target.size(),fixture_.queue.size(),std::size_t{3}});
         std::copy_n(fixture_.queue.begin(),count,target.begin());
         fixture_.queue.erase(fixture_.queue.begin(),fixture_.queue.begin()+static_cast<std::ptrdiff_t>(count));return count;
@@ -967,6 +980,103 @@ void routed(){
     }
 }
 
+void session_timing_and_sequence_parity(){
+    auto approve=[](const Route& r){
+        unsigned answers=0;
+        auto value=confirm_sequence(r,parse_commands("22 F4 0D;22 F4 0C"),
+            [&]{return std::string(++answers==1?"OK":"YES");},[](std::string_view){},false);
+        assert(value&&answers==2);return std::move(*value);
+    };
+    // Record the actual deadline passed to the stream, not elapsed wall
+    // time measured by sleeps. ACK never extends P2, only NRC 78 does.
+    for(bool pending:{false,true}){
+        auto r=route();r.timeout_ms=2000;r.p2_ms=550;r.p2_star_ms=1000;
+        StreamFixture f;f.pending_nrc=pending;
+        Session session(r,std::make_unique<FakeStream>(f));
+        f.read_deadlines.clear();
+        assert(session.verify_vin(vin)==vin&&f.diagnostic_sent_deadline);
+        const auto first=f.read_deadlines.front();
+        assert(first<*f.diagnostic_sent_deadline);
+        for(auto deadline:f.read_deadlines)assert(deadline<=*f.diagnostic_sent_deadline);
+        if(pending)assert(f.read_deadlines.back()>first);
+        else assert(std::all_of(f.read_deadlines.begin(),f.read_deadlines.end(),[&](auto d){return d==first;}));
+        f.fail_read=true;
+        bool expired=false;try{session.verify_vin(vin);}catch(const DeadlineError&){expired=true;}
+        assert(expired&&session.closed()&&f.close_calls==1);
+    }
+    {
+        auto r=route();r.activation_type=0xe0;r.oem=std::array<std::uint8_t,4>{1,2,3,4};
+        StreamFixture f;f.activation_type=r.activation_type;f.activation_oem=r.oem;
+        Session session(r,std::make_unique<FakeStream>(f));
+        assert(decode(f.sent.front()).header.kind==5);
+        assert(hex(decode(f.sent.front()).body)=="0E00E00000000001020304");
+        session.finish();
+    }
+    for(unsigned fault=0;fault<3;++fault){
+        auto r=route();if(fault==0)r.p2_ms=0;if(fault==1)r.p2_ms=r.p2_star_ms+1;if(fault==2)r.p2_star_ms=r.timeout_ms+1;
+        rejects([&]{r.validate();});
+    }
+    for(const auto& observed:std::vector<Bytes>{Bytes{'S','H','O','R','T'},Bytes(17,0xff),
+            Bytes{'1','G','1','F','A','1','R','X','X','R','0','1','2','3','4','5','7'}}){
+        auto r=route();StreamFixture f;f.vin_override=observed;
+        Session session(r,std::make_unique<FakeStream>(f));
+        unsigned callbacks=0;
+        rejects([&]{session.execute_sequence(approve(r),[&](unsigned,View){++callbacks;});});
+        assert(callbacks==0&&session.closed()&&f.vin_reads==1&&f.sent.size()==3);
+    }
+    {
+        auto r=route();StreamFixture f;Session session(r,std::make_unique<FakeStream>(f));
+        std::mutex mutex;std::condition_variable cv;bool entered=false,release=false;
+        unsigned requests=0,callbacks=0;std::exception_ptr failure;
+        f.before_diagnostic=[&]{
+            if(++requests!=2)return;
+            std::unique_lock lock(mutex);entered=true;cv.notify_all();
+            cv.wait(lock,[&]{return release;});
+        };
+        auto accepted=approve(r);
+        std::jthread worker([&]{
+            try{
+                const auto replies=session.execute_sequence(std::move(accepted),[&](unsigned index,View){
+                    assert(index==++callbacks);
+                    rejects([&]{session.verify_vin(vin);});
+                    rejects([&]{session.execute_sequence(approve(r));});
+                    rejects([&]{session.finish();});
+                    assert(!session.closed());
+                });
+                assert(replies.size()==2);
+            }catch(...){failure=std::current_exception();}
+        });
+        {
+            std::unique_lock lock(mutex);
+            assert(cv.wait_for(lock,std::chrono::seconds(2),[&]{return entered;}));
+        }
+        rejects([&]{session.verify_vin(vin);});
+        rejects([&]{session.execute_sequence(approve(r));});
+        rejects([&]{session.finish();});assert(!session.closed());
+        {std::lock_guard lock(mutex);release=true;}
+        cv.notify_all();worker.join();
+        assert(!failure&&callbacks==2&&requests==3&&!session.closed());
+        session.finish();assert(f.close_calls==1);
+    }
+    {
+        auto r=route();StreamFixture f;Session session(r,std::make_unique<FakeStream>(f));
+        unsigned callbacks=0;
+        rejects([&]{session.execute_sequence(approve(r),[&](unsigned,View){++callbacks;f.negative=true;});});
+        assert(callbacks==1&&session.closed()&&f.close_calls==1);
+        const auto sent=f.sent.size();
+        rejects([&]{session.execute_sequence(approve(r));});assert(f.sent.size()==sent);
+    }
+    {
+        // Unsolicited valid-version NACK must never be reported as a
+        // correlated refusal for a request that has not yet been sent.
+        StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
+        f.queue=encode(2,0,Bytes{2});const auto sent=f.sent.size();
+        bool denied=false;try{session.verify_vin(vin);}catch(const Refusal&){assert(false);}
+        catch(const Error&){denied=true;}
+        assert(denied&&session.closed()&&f.sent.size()==sent);
+    }
+}
+
 void session_retirement_and_isolation(){
     // Port the Python stale-PDU, wire-refusal and close-failure regressions.
     for(unsigned kind=0;kind<6;++kind){
@@ -1529,4 +1639,4 @@ void cli_trace_contract(const char* binary){
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
