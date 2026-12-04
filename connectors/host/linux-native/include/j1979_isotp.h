@@ -28,6 +28,8 @@ int j1979_isotp_exchange(void *context, const uint8_t *request,
 int j1979_isotp_exchange_pid_bitmap(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned,unsigned mode,unsigned frame);
 /* Dedicated GM identity scope; standard J1979 admission is unchanged. */
 int j1979_isotp_exchange_gmlan_identity(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned);
+/* Only GMW3110 failure inventory and exact record reads; no write services. */
+int j1979_isotp_exchange_gmlan_failure(void*,const uint8_t*,size_t,uint8_t*,size_t*,unsigned);
 /* Consumes the descriptor even on error; never retry close on Linux. */
 bool j1979_isotp_close_checked(j1979_isotp_link *link);
 void j1979_isotp_close(j1979_isotp_link *link);
