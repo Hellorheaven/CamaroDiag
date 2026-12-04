@@ -1,5 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -469,6 +471,30 @@ class J2534BridgeTransport(
         }
     }
 
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        val deadline = DiagnosticReadDeadline(timeoutMs)
+        mutex.withLock {
+            ensureOpen()
+            val remaining = deadline.remainingMs()
+            // The current bridge contract has a 100 ms minimum. Never silently
+            // enlarge a nearly exhausted mileage budget to that minimum.
+            if (remaining < 100L) throw java.util.concurrent.TimeoutException("Insufficient J2534 observation budget.")
+            val response = request(JSONObject()
+                .put("op", "exchange")
+                .put("token", tlsPairing.token)
+                .put("payloadHex", payload.toHex())
+                .put("timeoutMs", J2534BridgeProtocol.boundedTimeoutMs(remaining)),
+                remaining.coerceAtMost(15_000L).toInt(), deadline)
+            try {
+                J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+            } catch (e: DiagnosticWireRejectedException) {
+                closeInternal()
+                throw e
+            }
+        }
+    }
+
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureOpen()
@@ -555,17 +581,22 @@ class J2534BridgeTransport(
         }
     }
 
-    private fun request(json: JSONObject, timeoutMs: Int): JSONObject {
+    private fun request(json: JSONObject, timeoutMs: Int, deadline: DiagnosticReadDeadline? = null): JSONObject {
         val activeSocket = socket ?: error("Pont PC J2534 non connecté.")
-        activeSocket.soTimeout = timeoutMs.coerceIn(1000, 15_000)
+        activeSocket.soTimeout = deadline?.remainingMs()?.coerceAtMost(15_000L)?.toInt()
+            ?: timeoutMs.coerceIn(1000, 15_000)
         val output = writer ?: error("Canal d'écriture du pont PC indisponible.")
         val input = reader ?: error("Canal de lecture du pont PC indisponible.")
         val line = try {
             output.write(json.toString())
             output.newLine()
             output.flush()
-            J2534BridgeProtocol.readBoundedLine(input)
-                ?: throw java.io.EOFException("Le pont PC a fermé la connexion.")
+            J2534BridgeProtocol.readBoundedLine(input) {
+                if (deadline != null) {
+                    val remaining = deadline.remainingMs().coerceAtMost(15_000L).toInt()
+                    if (activeSocket.soTimeout != remaining) activeSocket.soTimeout = remaining
+                }
+            } ?: throw java.io.EOFException("Le pont PC a fermé la connexion.")
         } catch (error: Exception) {
             val wasClosedByApp = externallyClosed
             closeInternal()
@@ -657,9 +688,28 @@ internal object J2534BridgeProtocol {
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()
 
-    fun readBoundedLine(input: BufferedReader): String? {
+    /** Preserve only the application field, never the authenticated JSON
+     * envelope, token, or arbitrary non-hex text from the bridge. */
+    fun decodeObservedPayload(value: Any?): ByteArray {
+        val hex = value as? String
+        if (hex != null && hex.isNotEmpty() && hex.length % 2 == 0 &&
+            hex.length <= MAX_PAYLOAD_BYTES * 2 &&
+            hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }) {
+            return hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        }
+        val safe = when {
+            hex == null -> "[missing or non-string payloadHex]"
+            hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' } -> hex
+            else -> "[non-hex payloadHex redacted; characters=${hex.length}]"
+        }
+        throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("J2534_PAYLOAD", safe),
+            IllegalArgumentException("Invalid bridge application field"))
+    }
+
+    fun readBoundedLine(input: BufferedReader, beforeRead: () -> Unit = {}): String? {
         val line = StringBuilder()
         while (true) {
+            beforeRead()
             val next = input.read()
             if (next == -1) {
                 if (line.isEmpty()) return null
@@ -667,6 +717,7 @@ internal object J2534BridgeProtocol {
             }
             if (next == '\n'.code) break
             if (next == '\r'.code) {
+                beforeRead()
                 if (input.read() != '\n'.code)
                     throw java.io.IOException("Invalid J2534 response frame terminator.")
                 break
