@@ -17,6 +17,27 @@ internal static class ObdJ1979LegacyScanSelfTests
             { checks++; return; }
             throw new InvalidOperationException("Expected rejection: " + label);
         }
+        for(int protocol=1;protocol<=5;protocol++){
+            string Elm(byte source,params byte[] payload){
+                byte[] data=protocol>=4?[(byte)(0x80|payload.Length),0xF1,source,..payload]:
+                    [(byte)(protocol==1?0x41:0x48),0x6B,source,..payload];
+                return Convert.ToHexString(data)+ObdJ1979LegacyDiscovery.ElmChecksum(protocol,data).ToString("X2");
+            }
+            string good=Elm(0x10,0x41,0,0x80,0,0,1);
+            string duplicate=Elm(0x11,0x41,0,0,0,0,0);
+            string negative=Elm(0x12,0x7F,1,0x11);
+            string pending=Elm(0x13,0x7F,1,0x78);
+            var frames=ObdJ1979LegacyDiscovery.DecodeElmFrames(protocol,"0100",
+                string.Join("\n",new[]{good,duplicate,duplicate,negative,pending}));
+            var sources=ObdJ1979LegacyDiscovery.ClassifyElmPid00(frames);
+            Check(sources.Select(s=>s.Status).SequenceEqual(new[]{"PASSED","FAILED","NOT_TESTED","FAILED"}),
+                "Python ELM discovery classification");
+            Check(sources[0].SupportedPids!.SequenceEqual(new[]{1})&&sources[0].HasNextPage==true,
+                "PID00 bitmap excludes continuation");
+            Check(sources[1].Frames.Count==2&&sources[2].Detail=="NRC_11","duplicate and NRC evidence");
+            string corrupted=good[..^2]+(good.EndsWith("00")?"01":"00");
+            Reject(()=>ObdJ1979LegacyDiscovery.DecodeElmFrames(protocol,"0100",corrupted),"checksum mismatch");
+        }
         usingScope();
         void usingScope()
         {
