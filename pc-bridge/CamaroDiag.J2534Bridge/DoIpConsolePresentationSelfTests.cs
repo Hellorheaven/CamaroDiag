@@ -14,6 +14,42 @@ internal static class DoIpConsolePresentationSelfTests
             if (!condition) throw new InvalidOperationException("DoIP console: " + name);
         }
 
+        var traceDirectory=Path.Combine(Path.GetTempPath(),"doip-trace-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(traceDirectory);
+        try{
+            string path=Path.Combine(traceDirectory,"trace.jsonl");
+            var echo=new StringWriter();
+            var endpoint=new IPEndPoint(IPAddress.Parse("192.0.2.1"),13400);
+            byte[] pdu=Convert.FromHexString("02FD000100000000");
+            using(var journal=new StandardProtocolCli.DoIpTraceJournal(path,portable:true,echo:echo)){
+                journal.RecordDatagram("TX",endpoint,pdu);
+                journal.RecordDatagramForEcu(0x1234,"RX",endpoint,pdu);
+                var lines=File.ReadAllLines(path);
+                Check(lines.Length==2&&lines.SequenceEqual(echo.ToString().TrimEnd().Split(Environment.NewLine)),
+                    "Python trace writes and flushes both sinks");
+                using var first=System.Text.Json.JsonDocument.Parse(lines[0]);
+                using var second=System.Text.Json.JsonDocument.Parse(lines[1]);
+                Check(first.RootElement.EnumerateObject().Select(x=>x.Name).ToHashSet().SetEquals(
+                    new[]{"direction","transport","host","utc","pdu"}),"Python trace exact fields");
+                Check(second.RootElement.GetProperty("inventory_target").GetString()=="1234"&&
+                    second.RootElement.GetProperty("pdu").GetString()=="02FD000100000000",
+                    "Explicit inventory trace");
+            }
+            byte[] original=File.ReadAllBytes(path);
+            bool rejected=false;
+            try{using var collision=new StandardProtocolCli.DoIpTraceJournal(path,portable:true);}
+            catch(IOException){rejected=true;}
+            Check(rejected&&File.ReadAllBytes(path).SequenceEqual(original),"Python trace never overwrites");
+            var broken=Path.Combine(traceDirectory,"partial.jsonl");
+            using var retiredEcho=new StringWriter();
+            retiredEcho.Dispose();
+            using(var journal=new StandardProtocolCli.DoIpTraceJournal(broken,portable:true,echo:retiredEcho)){
+                bool firstFailed=false,secondFailed=false;
+                try{journal.RecordDatagram("TX",endpoint,pdu);}catch(InvalidOperationException){firstFailed=true;}
+                try{journal.RecordDatagram("RX",endpoint,pdu);}catch(InvalidOperationException){secondFailed=true;}
+                Check(firstFailed&&secondFailed&&File.ReadAllLines(broken).Length==1,"Trace sink failure retires operation");
+            }
+        }finally{Directory.Delete(traceDirectory,true);}
         var events = new List<string>();
         var snapshots = new List<IReadOnlyList<DoIpVinReader.InventoryEntry>>();
         var inventoryRows = DoIpVinReader.CollectInventoryAsync(new ushort[] { 0x1234, 0x1235 },
