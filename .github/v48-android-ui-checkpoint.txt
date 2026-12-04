@@ -16,3 +16,4 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-03 — Grouped Android J1979 secondary oxygen trim PID55/57 ECU-source attribution regression. The UI must show lower-bank values for 7E8, authorize bank 3 only from 7E8's PID 1D layout, and never apply 7E9's bank-4 layout to 7E8. Source e715cdccac072f1ae8c1d72431cbc80ea4e719aa.
 
 2026-12-03 — Validation Android Debug ciblée du script Gradle Kotlin après portage du contrôle FR/EN, du contrôle Lint natif partagé et de l'inspection APK sans Python. Source a8881a36fb7e6b907330fab09bc6cc1f8b54a07f. Tests UI/diagnostic J1979 seulement ; aucune Release, publication ou écriture ECU.
+2026-12-04: validate anonymous legacy Python port and observation summary; corrected compile errors.
