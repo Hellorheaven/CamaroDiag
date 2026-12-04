@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 04/12/2026 — APK Release V49 après migration Python
+
+- Le propriétaire autorise explicitement l'APK Android Release v2.0.49, versionCode 66 (à vérifier dans version.properties et la dernière Release), **uniquement après la migration intégrale du code Python first-party**, y compris raccordement des consommateurs aux moteurs natifs et retrait des anciens modules/points d'entrée après validation de parité.
+- Ne pas publier V49 sur une migration incomplète, ne pas confondre absence de fichiers et couverture fonctionnelle. Maintenir PR #117 et la branche actuelle, sans merge ni fermeture. Après clôture réelle de la migration, valider les tests natifs nécessaires et la compilation/tests/lint Android, puis produire, signer et contrôler la Release APK et son intégrité sur GitHub. Conserver les protections de lecture seule du parcours kilométrique et les fonctions USB Live. Le Debug kilométrique déjà disponible reste distinct de cette Release.
+- Cette autorisation est limitée à V49 et à l'APK Android ; aucune publication de pont ou firmware ni gate global prématuré.
+
 ## Priorité propriétaire du 04/12/2026 — recette kilométrique Camaro 2012 lundi 7 décembre
 
 - Priorité immédiate au parcours kilométrage en **lecture seule** sur véhicule réel lundi 07/12/2026. Préparer un APK installable de test, valider compilation, tests du moteur et raccordement Android/transport ; le propriétaire réalise lui-même la recette physique. Reprendre ensuite la migration Python globale sans supprimer USB Live.
