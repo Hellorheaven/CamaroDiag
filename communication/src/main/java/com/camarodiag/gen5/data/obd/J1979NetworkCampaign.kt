@@ -452,4 +452,182 @@ internal object J1979NetworkCampaign {
         if(clockRegressed && stop==null)stop="CLOCK_REGRESSED"
         return J1979NetworkReport(plan,discovery,reports,stop==null,stop,total)
     }
+
+    /** Direct physical CAN campaign translated from Python j1979.scan.
+     * Unlike network discovery, this receives an already pinned physical
+     * transport and uses the historical VIN-first, inventory-first order.
+     * No new transport is opened and no functional broadcast is emitted. */
+    data class PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?,
+        val observedVin:String?,val steps:List<J1979NetworkStep>,
+        val completed:Boolean,val stopReason:String?,val durationMs:Long) {
+        val vinMatch get()=when {
+            declaredVin==null -> "NOT_REQUESTED"
+            observedVin==null -> "UNVERIFIED"
+            observedVin==declaredVin -> "MATCH"
+            else -> "MISMATCH"
+        }
+        val cancelled get()=stopReason=="CANCELLED"
+        val physicalVehicleVerified=false
+        val notExecuted=listOf("MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL")
+        val summary get()=J1979CampaignSemantics.summarizeObservations(steps.map {
+            J1979CampaignSemantics.ObservationRow(it.requestHex,it.responseHex,it.status)
+        })
+        val advertisedControlTests get()=summary.inventory.first { it.mode==8 }.advertisedIds
+        val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
+        val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
+        val statusRecords get()=steps.filter { it.requestHex!="0165" }.mapNotNull {
+            ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
+        }
+        val contextualMeasurements get()=ObdJ1979ScalingContext.project(steps.map {
+            ObdJ1979ScalingContext.Observation(it.requestHex,it.responseHex,it.status)
+        })
+        val operatingContext get()=ObdJ1979OperatingContext.project(steps.map {
+            ObdJ1979OperatingContext.Observation(it.requestHex,it.responseHex,it.status)
+        })
+        val scaledMonitorRecords get()=steps.flatMap {
+            ObdCanMonitorRecords.project(it.requestHex,it.responseHex,it.status)
+        }
+    }
+
+    fun pythonPhysicalPair(tx:Int,rx:Int):Boolean {
+        if(tx in 0x7E0..0x7E7)return rx==tx+8
+        if(tx !in 0..0x1FFFFFFF || (tx and 0xFF00.inv())!=0x18DA00F1)return false
+        val address=(tx ushr 8) and 255
+        return address !in setOf(0xF1,0xFE,0xFF) && rx==(0x18DAF100 or address)
+    }
+
+    suspend fun runPhysicalRecipe(tx:Int,rx:Int,expectedVin:String?=null,
+        exchange:suspend (ByteArray,Long)->ByteArray,
+        requireCurrent:()->Unit,budgetMs:Long=180000,
+        clock:()->Long={System.nanoTime()/1000000}):PhysicalScanResult {
+        require(pythonPhysicalPair(tx,rx)&&budgetMs in 1..600000&&
+            (expectedVin==null||expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))))
+        val started=clock()
+        val steps=mutableListOf<J1979NetworkStep>()
+        var retained=0
+        var stop:String?=null
+        var lastTick=started
+        fun elapsed():Long {
+            val now=clock()
+            if(now<lastTick||now-started<0){stop="CLOCK_REGRESSED";return budgetMs}
+            lastTick=now
+            return now-started
+        }
+        suspend fun active(){currentCoroutineContext().ensureActive();requireCurrent()}
+        fun query(mode:Int,pid:Int?=null):ByteArray=when {
+            pid==null -> byteArrayOf(mode.toByte())
+            mode==2 -> byteArrayOf(2,pid.toByte(),0)
+            else -> byteArrayOf(mode.toByte(),pid.toByte())
+        }
+        // This width gate mirrors Python _validate in addition to the
+        // historical application catalogue; unknown values remain raw.
+        fun legacyWidth(mode:Int,pid:Int):Int?=when {
+            pid%32==0 -> 4
+            mode==2&&pid==2 -> 2
+            pid in setOf(1,0x24,0x25,0x28,0x29,0x34,0x35,0x38,0x39,0xA6) -> 4
+            pid in setOf(0x0C,0x10,0x14,0x15,0x16,0x17,0x1F,0x42,0x43,0x44) -> 2
+            pid in setOf(4,5,6,7,8,9,10,11,13,14,15,17,19,29,0x45,0x46,0x47,
+                0x48,0x49,0x4A,0x4B,0x4C,0x52,0x5B) -> 1
+            else -> null
+        }
+        suspend fun read(request:ByteArray):J1979CampaignSemantics.Step? {
+            if(stop!=null)return null
+            check(allowed(request))
+            val begun=elapsed()
+            if(stop!=null)return null
+            if(begun>=budgetMs){stop="BUDGET_EXHAUSTED";return null}
+            if(steps.size>=MAX_ECU_STEPS){stop="ECU_STEP_LIMIT";return null}
+            val q=hex(request)
+            var response:String?=null
+            var application:J1979CampaignSemantics.Step?=null
+            var extended:ObdJ1979ExtendedVehicleInfo.Result?=null
+            var multi:ObdJ1979MultiSignal.Record?=null
+            var status="NOT_TESTED"
+            var detail:String?=null
+            try {
+                active()
+                val allowance=budgetMs-elapsed()
+                if(stop!=null||allowance<=0){
+                    if(stop==null)stop="BUDGET_EXHAUSTED"
+                    return null
+                }
+                val reply=exchange(request.copyOf(),minOf(2500L,allowance))
+                active()
+                if(reply.size>MAX_ECU_APPLICATION_BYTES||reply.size>MAX_ECU_RETAINED_BYTES-retained)
+                    throw ReplyEvidenceLimit()
+                retained+=reply.size
+                response=hex(reply)
+                if(elapsed()>=budgetMs){
+                    if(stop==null)stop="BUDGET_EXHAUSTED"
+                    detail="LATE_RESPONSE"
+                } else {
+                    val evidence=J1979CampaignSemantics.decodeObservation(request,reply)
+                        ?:throw IllegalArgumentException("Invalid application record")
+                    if(evidence.status=="NEGATIVE"){
+                        detail="NRC_"+ElmJ1979EvapTest.hex(requireNotNull(evidence.negativeResponseCode()),2)
+                        application=evidence
+                    } else {
+                        val mode=u(request[0])
+                        val pid=request.getOrNull(1)?.let(::u)
+                        if(pid!=null&&mode in setOf(1,2)){
+                            val width=reply.size-request.size
+                            require(if(ObdJ1979OperatingContext.isTrim(pid))
+                                ObdJ1979OperatingContext.validTrim(pid,width)
+                                else legacyWidth(mode,pid)?.let { it==width } ?: true)
+                        }
+                        if(mode==1&&pid!=null){
+                            if(ObdJ1979MultiSignal.width(pid)!=null){
+                                multi=ObdJ1979MultiSignal.tryRecord(q,response,evidence.status)
+                                require(multi!=null){"Invalid multi-signal record"}
+                            }
+                            if(pid!=0x65&&ObdJ1979Status.width(pid)!=null)
+                                require(ObdJ1979Status.tryRecord(q,response,evidence.status)!=null)
+                            if(ObdJ1979ScalingContext.isConfiguration(pid))
+                                require(ObdJ1979ScalingContext.validConfiguration(pid,reply.drop(2).map(::u)))
+                            if(pid==0x41)require(ObdJ1979OperatingContext.decodeCycle(reply.drop(2).map(::u),null)!=null)
+                        }
+                        if(mode==9&&pid!=null&&evidence.status=="RAW"&&pid in ObdJ1979ExtendedVehicleInfo.extendedTypes){
+                            extended=ObdJ1979ExtendedVehicleInfo.can(pid,reply.map(::u))
+                            require(extended!=null){"Invalid extended InfoType"}
+                        }
+                        application=evidence
+                        status=evidence.status
+                    }
+                }
+            } catch(_:CancellationException){stop="CANCELLED";detail=stop}
+            catch(_:ReplyEvidenceLimit){stop="ECU_RESPONSE_LIMIT";detail=stop;status="FAILED";response=null}
+            catch(_:java.net.SocketTimeoutException){detail="TIMEOUT"}
+            catch(_:java.util.concurrent.TimeoutException){detail="TIMEOUT"}
+            catch(e:IllegalArgumentException){status="FAILED";detail=e.message?:"INVALID_RESPONSE"}
+            catch(e:Exception){status="FAILED";detail=e.javaClass.simpleName;stop="TRANSPORT_ERROR"}
+            val duration=(elapsed()-begun).coerceAtLeast(0)
+            if(stop=="CLOCK_REGRESSED"){status="FAILED";detail=stop}
+            if(status=="FAILED"||detail=="LATE_RESPONSE"||stop=="CANCELLED"){
+                application=null;extended=null;multi=null
+            }
+            steps+=J1979NetworkStep(q,response,null,status,detail,duration,application,extended,multi)
+            return application?.takeIf { status=="PASSED" }
+        }
+        suspend fun inventory(mode:Int):List<Int>{
+            val ids=sortedSetOf<Int>()
+            for(base in 0..224 step 32){
+                val page=read(query(mode,base))?.supportedPage()?:break
+                ids.addAll(page.supportedIds)
+                if(!page.hasNextPage)break
+            }
+            return ids.toList()
+        }
+        val vin=read(query(9,2))?.observedVin()
+        if(stop==null&&expectedVin!=null&&vin!=expectedVin)
+            stop=if(vin==null)"VIN_UNVERIFIED" else "VIN_MISMATCH"
+        for(mode in listOf(3,7,10))read(query(mode))
+        for(pid in inventory(1))read(query(1,pid))
+        if(read(query(2,2))?.freezeTrigger()?.present==true)
+            for(pid in inventory(2))if(pid!=2)read(query(2,pid))
+        for(mid in inventory(6))read(query(6,mid))
+        inventory(8)
+        for(info in inventory(9))if(info!=2)read(query(9,info))
+        val duration=elapsed()
+        return PhysicalScanResult(tx,rx,expectedVin,vin,steps.toList(),stop==null,stop,duration)
+    }
 }
