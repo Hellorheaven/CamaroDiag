@@ -6,6 +6,12 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
+import java.io.FileOutputStream
+import java.io.FilterOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.Locale
@@ -133,6 +139,66 @@ object DoIpMemoryBackup {
             add("manifest.json", capture.manifest)
             add("original.bin", capture.first)
             add("verification.bin", capture.second)
+        }
+    }
+
+    /** Native file-path equivalent of Python doip_capture.save_capture.
+     * SAF export remains a distinct caller: no assumption is made that
+     * a document provider supports hardlinks or an exclusive rename. */
+    data class PublishedCapture(val archive: Path,val verification: Verification) {
+        val action = "capture-doip"
+        val independentReadsEqual = true
+        val archiveIntegrityVerified = true
+        val physicalReadVerified = false
+        val writeAuthorized = false
+    }
+
+    fun saveCapture(destination: Path,profile: Path,capture: Capture,
+        current: ()->Unit = {}): PublishedCapture = publishCapture(destination,capture,
+        { Files.newInputStream(profile,LinkOption.NOFOLLOW_LINKS).use(::load) },current)
+
+    internal fun publishCapture(destination: Path,capture: Capture,
+        approvedScope: ()->Scope,current: ()->Unit = {}): PublishedCapture {
+        capture.scope.validateCapture()
+        current()
+        require(approvedScope()==capture.scope){"DoIP profile changed before publication"}
+        // Freeze the independent buffers and manifest across callbacks.
+        val frozen=Capture(capture.scope,capture.first.copyOf(),capture.second.copyOf(),
+            capture.sha256,capture.manifest.copyOf())
+        require(frozen.first.size==frozen.scope.length&&
+            MessageDigest.isEqual(frozen.first,frozen.second)&&sha(frozen.first)==frozen.sha256)
+        val full=destination.toAbsolutePath().normalize()
+        val parent=requireNotNull(full.parent).toRealPath()
+        val name=requireNotNull(full.fileName)
+        val finalPath=parent.resolve(name)
+        require(!Files.exists(finalPath,LinkOption.NOFOLLOW_LINKS)){"Never overwrite a backup"}
+        val stage=Files.createTempFile(parent,".doip-",".zip",
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
+        try {
+            current()
+            FileOutputStream(stage.toFile()).use { out ->
+                // ZipOutputStream must finish its central directory before
+                // fsync, but must not close the underlying file before sync.
+                write(object: FilterOutputStream(out) {
+                    override fun close(){flush()}
+                },frozen)
+                out.fd.sync()
+            }
+            current()
+            Files.newInputStream(stage,LinkOption.NOFOLLOW_LINKS).use { verifyStaged(it,frozen) }
+            // The verified archive matches the exact manifest created by
+            // createCapture, and both original byte vectors. Recheck the
+            // independent profile instead of trusting the staged manifest.
+            val verified=Verification(frozen.scope,frozen.sha256,
+                Instant.parse(JSONObject(decodeUtf8(frozen.manifest)).getString("capturedAtUtc")))
+            require(approvedScope()==frozen.scope){"DoIP profile changed before publication"}
+            current()
+            // No fallback to non-atomic copying. Failure on filesystems
+            // without hardlinks leaves the destination untouched.
+            Files.createLink(finalPath,stage)
+            return PublishedCapture(finalPath,verified)
+        } finally {
+            Files.deleteIfExists(stage)
         }
     }
 
