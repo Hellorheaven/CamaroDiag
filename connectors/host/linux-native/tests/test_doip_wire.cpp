@@ -1792,6 +1792,118 @@ void cli_trace_contract(const char* binary){
     assert(load(stderr_path).find("Trace aliases profile, backup or TLS credential")!=std::string::npos);
     assert(invoke(profile,{"backup","--profile",profile.string(),"--output",archive.string()})==2);
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
+    // Exercise the real console dispatcher with a stream whose retirement
+    // fails. Only the transport is injected; parsing, discovery, publication,
+    // error summaries and archive verification are the production code.
+    const auto invoke_injected=[&](const std::vector<std::string>& extra,
+        const cd::doip::detail::PrepareStream& prepare,std::string_view confirmation={}){
+        std::vector<std::string> arguments{"camarodiag-native","doip","--host","127.0.0.1","--timeout","1"};
+        arguments.insert(arguments.end(),extra.begin(),extra.end());
+        std::vector<char*> argv;for(auto& arg:arguments)argv.push_back(arg.data());argv.push_back(nullptr);
+        assert(fflush(stdout)==0&&fflush(stderr)==0);
+        const auto saved_out=dup(STDOUT_FILENO),saved_err=dup(STDERR_FILENO),saved_in=dup(STDIN_FILENO);
+        const auto out=open(stdout_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600),
+            err=open(stderr_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
+        assert(saved_out>=0&&saved_err>=0&&saved_in>=0&&out>=0&&err>=0);
+        assert(dup2(out,STDOUT_FILENO)>=0&&dup2(err,STDERR_FILENO)>=0);close(out);close(err);
+        int master=-1,slave=-1;
+        if(!confirmation.empty()){
+            master=posix_openpt(O_RDWR|O_NOCTTY|O_CLOEXEC);assert(master>=0);
+            assert(grantpt(master)==0&&unlockpt(master)==0);
+            slave=open(ptsname(master),O_RDWR|O_NOCTTY|O_CLOEXEC);assert(slave>=0);
+            assert(dup2(slave,STDIN_FILENO)>=0);
+            assert(write(master,confirmation.data(),confirmation.size())==static_cast<ssize_t>(confirmation.size()));
+        }
+        const int status=cd::doip::detail::run_discovery_cli(static_cast<int>(arguments.size()),argv.data(),prepare);
+        assert(fflush(stdout)==0&&fflush(stderr)==0);
+        assert(dup2(saved_out,STDOUT_FILENO)>=0&&dup2(saved_err,STDERR_FILENO)>=0&&dup2(saved_in,STDIN_FILENO)>=0);
+        close(saved_out);close(saved_err);close(saved_in);if(slave>=0)close(slave);if(master>=0)close(master);
+        return status;
+    };
+    const auto error_events=[&](std::string_view name){
+        std::istringstream input(load(stderr_path));std::vector<V> events;
+        for(std::string line;std::getline(input,line);){
+            if(!line.starts_with("{"))continue;
+            const auto row=cd::json::parse(line);
+            if(const auto* value=row.find(name))events.push_back(*value);
+        }
+        return events;
+    };
+    for(bool obd:{false,true}){
+        StreamFixture f;f.close_error=true;
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{udp.respond(selected,reply);udp.respond(selected,reply);});
+        const auto prepare=[&](const StreamOptions& options)->StreamFactory{
+            assert(!options.tls);
+            return [&](const Route& target,std::uint16_t port){
+                assert(!target.tls&&port==13400);return std::make_unique<FakeStream>(f);
+            };
+        };
+        auto flags=obd?args({"--tcp","obd-monitor-dids","--layout","F40D:1,F40E:1","--samples","2","--interval","0.25"}):
+            args({"--tcp","monitor","--did","F40D","--samples","2","--interval","0.25"});
+        assert(invoke_injected(flags,prepare)==2);
+        peer.join();assert(f.closed&&f.close_calls==1&&!udp.pending()&&load(stdout_path).empty());
+        const auto samples=error_events("partial_sample"),summaries=error_events("monitor_summary");
+        assert(samples.size()==2&&summaries.size()==1);
+        assert(!summaries[0].at("capture_complete").boolean()&&summaries[0].at("verified_samples").unsigned_integer()==2);
+        assert(samples[0].at("vin").string()==vin&&samples[0].at("transport").string()=="TCP");
+    }
+    {
+        StreamFixture f;f.close_error=true;const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{for(unsigned i=0;i<3;++i)udp.respond(selected,reply);});
+        const auto prepare=[&](const StreamOptions&)->StreamFactory{
+            return [&](const Route&,std::uint16_t){return std::make_unique<FakeStream>(f);};
+        };
+        assert(invoke_injected(args({"--tcp","sequence","--commands","22F40D;22F40C"}),prepare,"OK\nYES\n")==2);
+        peer.join();assert(f.closed&&f.close_calls==1&&!udp.pending()&&load(stdout_path).empty());
+        const auto progress=error_events("sequence_progress"),summary=error_events("sequence_summary");
+        assert(progress.size()==2&&summary.size()==1&&!summary[0].at("sequence_complete").boolean());
+        assert(summary[0].at("commands_completed").unsigned_integer()==2);
+    }
+    {
+        StreamFixture first,second;second.ecu=0x1236;second.nrc=0x31;
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{for(unsigned i=0;i<7;++i)udp.respond(selected,reply);});
+        unsigned calls=0;
+        const auto prepare=[&](const StreamOptions& options)->StreamFactory{
+            assert(options.tls); // no --tcp: secure default is retained
+            return [&](const Route& target,std::uint16_t port){
+                assert(target.tls&&port==3496&&target.ecu==(calls==0?0x1235:0x1236));
+                return std::make_unique<FakeStream>(calls++==0?first:second);
+            };
+        };
+        assert(invoke_injected({"--vin",std::string(vin),"--tester","0E00","obd-ecu-inventory","--ecus","1235,1236"},prepare)==0);
+        peer.join();assert(calls==2&&first.closed&&second.closed&&!udp.pending());
+        const auto report=cd::json::parse(load(stdout_path));
+        assert(report.at("identification").string()=="F802/F810"&&report.at("verified_count").unsigned_integer()==1);
+        assert(report.at("obd_on_uds_count").unsigned_integer()==1&&report.at("complete").boolean());
+        const auto progress=error_events("inventory_progress");
+        assert(progress.size()==2);
+        for(unsigned i=0;i<2;++i){
+            assert(!progress[i].at("complete").boolean()&&progress[i].at("targets_completed").unsigned_integer()==i+1);
+            assert(progress[i].at("requested_targets").unsigned_integer()==2&&progress[i].at("transport").string()=="TLS");
+        }
+        assert(progress[1].at("targets").array()[1].at("nrc").unsigned_integer()==0x31);
+    }
+    {
+        StreamFixture f;f.dtc_reply=fixture_hex("59170208");
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{udp.respond(selected,reply);udp.respond(selected,reply);});
+        const auto prepare=[&](const StreamOptions& options)->StreamFactory{
+            assert(options.tls);return [&](const Route& target,std::uint16_t port){
+                assert(target.tls&&port==3496);return std::make_unique<FakeStream>(f);
+            };
+        };
+        assert(invoke_injected(args({"memory-dtcs","--memory","02","--mask","08"}),prepare)==0);
+        peer.join();assert(f.closed&&f.dtc_reads==1);
+        assert(cd::json::parse(load(stdout_path)).at("memory").unsigned_integer()==2);
+        bool sent=false;for(const auto& raw:f.sent){
+            const auto p=decode(raw);if(p.header.kind==0x8001&&p.body[4]==0x19){
+                assert(hex(p.body.subspan(4))=="19170802");sent=true;
+            }
+        }
+        assert(sent&&!udp.pending());
+    }
     // The real console requires two confirmations on a terminal, not
     // piped input. Exercise read-only command sequences on loopback only.
     const auto sequence_args=args({"--tcp","sequence","--commands","22F40D;22F40C"});
@@ -1845,6 +1957,17 @@ void cli_trace_contract(const char* binary){
     // gateway verification. All memory bytes here are synthetic fixtures.
     const auto capture_profile=temp.root/"capture-profile.json";
     {std::ofstream out(capture_profile);out<<R"({"vin":"1G1FA1RXXR0123456","gateway":"1234","tester":"0e00","ecu":"1235","identityDid":"F187","identityHex":"2A","startAddress":"100","lengthBytes":4,"blockSize":2,"region":"CALIBRATION"})";assert(out);}
+    {
+        StreamFixture f;f.close_error=true;const auto selected=discovery_request(std::string(vin));
+        const auto destination=temp.root/"close-failed.zip";
+        std::jthread peer([&]{udp.respond(selected,reply);udp.respond(selected,reply);});
+        const auto prepare=[&](const StreamOptions&)->StreamFactory{
+            return [&](const Route&,std::uint16_t){return std::make_unique<FakeStream>(f);};
+        };
+        assert(invoke_injected({"--tcp","backup","--profile",capture_profile.string(),"--output",destination.string()},prepare)==2);
+        peer.join();assert(f.memory_reads==4&&f.closed&&f.close_calls==1);
+        assert(!fs::exists(destination)&&!udp.pending()&&load(stdout_path).empty());
+    }
     const TcpServer::Exchange identity_check{{0x22,0xf1,0x87},{0x62,0xf1,0x87,42}},
         first_block{{0x23,0x14,0,0,1,0,2},{0x63,0x41,0x42}},
         second_block{{0x23,0x14,0,0,1,2,2},{0x63,0x43,0x44}};
