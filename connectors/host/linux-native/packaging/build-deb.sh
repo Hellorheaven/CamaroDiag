@@ -33,6 +33,7 @@ mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/doc/$name"
 install -m 0755 "$binary" "$root/usr/bin/camarodiag-native"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-legacy"
+ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-doip"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-clear"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-evap"
 ln -s camarodiag-native "$root/usr/bin/camarodiagconnectors-j1979-live-native"
@@ -78,8 +79,8 @@ Maintainer: CamaroDiag project
 Depends: $deps
 Conflicts: $other
 Replaces: $other
-Description: Native C++20 SAE J1979 connector and evidence inspection tools
- Native Linux diagnostics, explicitly scoped to SAE J1979.
+Description: Native C++20 SAE J1979 and DoIP connector and evidence inspection tools
+ Native Linux SAE J1979 and DoIP diagnostics with explicit scope.
  Hardware communication requires qualified connector and operator approval.
  This package does not install Python, pyserial or a background daemon.
 EOF
