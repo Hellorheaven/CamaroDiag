@@ -100,6 +100,7 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
             --tests 'com.camarodiag.gen5.data.obd.J1979NetworkCampaignTest' \
             --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
+            --tests 'com.camarodiag.gen5.data.obd.DoIpGatewayControlTraceTest.pythonTraceJournalCompatibility' \
             --stacktrace --warning-mode=fail
       - name: Retain targeted test reports
         if: always()
