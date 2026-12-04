@@ -39,6 +39,8 @@ internal static class Program
         // Parse the dedicated command before token-based dispatch of other operations.
         if (args.Length > 0 && args[0] == ObdJ1979FunctionalScan.Command)
             return ObdJ1979FunctionalScan.RunVendor(args);
+        if (args.Length > 0 && args[0].Equals(ObdJ1979LegacyCli.Command,StringComparison.OrdinalIgnoreCase))
+            return ObdJ1979LegacyCli.RunDedicated(args);
         // File-only CJ/1 conversion must reject mixed hardware flags
         // before any adapter discovery or ECU command.
         if (CamaroDiagConnectors.Windows.J1979UsbCli.IsExportCommand(args))
@@ -149,8 +151,6 @@ internal static class Program
             return await ObdJ1979CanNetworkCli.RunAsync(args);
         if (args.Contains(ObdJ1979LegacyMutationCli.Command, StringComparer.OrdinalIgnoreCase))
             return ObdJ1979LegacyMutationCli.Run(args);
-        if (args.Contains(ObdJ1979LegacyCli.Command, StringComparer.OrdinalIgnoreCase))
-            return ObdJ1979LegacyCli.Run(args);
         if (args.Contains(StandardProtocolCli.J1939FdCmdtCommand,
             StringComparer.OrdinalIgnoreCase))
             return await StandardProtocolCli.RunJ1939FdAsync(args);

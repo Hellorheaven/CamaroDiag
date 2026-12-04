@@ -54,6 +54,15 @@ internal static class ObdJ1979LegacyScanSelfTests
                 string[] args=["--port","COM7","--protocol","2","--output",output,
                     "--source","discover","--budget","1.25","--confirm-dedicated-adapter"];
                 var options=ObdJ1979LegacyCli.ParseElm(args);
+                Check(ObdJ1979LegacyCli.UsesElm([ObdJ1979LegacyCli.Command,..args])&&
+                    !ObdJ1979LegacyCli.UsesElm([ObdJ1979LegacyCli.Command,"--adapter-index","0"]),
+                    "serial and J2534 command routes are distinct");
+                var aliasArgs=args.Select(x=>x=="--budget"?"--budget-ms":x=="1.25"?"1250":
+                    x=="--confirm-dedicated-adapter"?"--confirm-physical-channel":x).ToArray();
+                Check(ObdJ1979LegacyCli.ParseElm(aliasArgs)==options,"Linux legacy option aliases");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--budget-ms","1250"]),"ambiguous budget");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--confirm-physical-channel"]),"ambiguous confirmation");
+                Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--adapter-index","0"]),"mixed transport rejected");
                 Check(options is {Port:"COM7",Baud:38400,Protocol:2,BudgetMs:1250,Discovery:true,Headered:true},
                     "Python legacy CLI option parity");
                 Reject(()=>ObdJ1979LegacyCli.ParseElm([..args,"--vin","1G1FA1RXXR0123456"]),

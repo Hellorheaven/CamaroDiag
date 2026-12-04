@@ -140,8 +140,15 @@ internal static class ObdJ1979LegacyCli
         }
     }
 
-    // Native translation of j1979_legacy_cli.py. Keep the existing J2534
-    // entry point unchanged until the application routing migration.
+    // Native translation of j1979_legacy_cli.py. The dedicated command
+    // selects serial ELM or J2534 explicitly, never by transport fallback.
+    internal static bool UsesElm(string[] args)=>args.Skip(1).Any(x=>x is "--port" or "--confirm-dedicated-adapter");
+
+    internal static int RunDedicated(string[] args)
+    {
+        if(args.Length==0||!args[0].Equals(Command,StringComparison.OrdinalIgnoreCase))return 2;
+        return UsesElm(args)?RunElm(args[1..]):Run(args);
+    }
     internal sealed record ElmOptions(string Port,int Baud,int Protocol,string Output,
         int BudgetMs,byte? Source,bool Discovery,string? ExpectedVin)
     {
@@ -164,8 +171,11 @@ internal static class ObdJ1979LegacyCli
         bool confirmed=false;
         for(int i=0;i<args.Length;i++){
             string flag=args[i];
-            if(flag=="--confirm-dedicated-adapter"&&!confirmed){confirmed=true;continue;}
-            if(flag is not ("--port" or "--baud" or "--protocol" or "--output" or "--budget" or "--source" or "--vin")||
+            if(flag is "--confirm-dedicated-adapter" or "--confirm-physical-channel"){
+                if(confirmed)throw new ArgumentException("Duplicate dedicated confirmation.");
+                confirmed=true;continue;
+            }
+            if(flag is not ("--port" or "--baud" or "--protocol" or "--output" or "--budget" or "--budget-ms" or "--source" or "--vin")||
                 i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal)||
                 !values.TryAdd(flag,args[++i]))
                 throw new ArgumentException("Unexpected or duplicate ELM option.");
@@ -179,6 +189,11 @@ internal static class ObdJ1979LegacyCli
         if(values.TryGetValue("--baud",out var baudText)&&
             !int.TryParse(baudText,NumberStyles.None,CultureInfo.InvariantCulture,out baud))
             throw new ArgumentException("Invalid ELM baud.");
+        if(values.ContainsKey("--budget")&&values.ContainsKey("--budget-ms"))
+            throw new ArgumentException("Duplicate campaign budget.");
+        if(values.TryGetValue("--budget-ms",out var milliseconds)&&
+            (!int.TryParse(milliseconds,NumberStyles.None,CultureInfo.InvariantCulture,out budget)||budget is <1 or >600000))
+            throw new ArgumentException("Invalid millisecond budget.");
         if(values.TryGetValue("--budget",out var budgetText)){
             if(!decimal.TryParse(budgetText,NumberStyles.AllowDecimalPoint|NumberStyles.AllowExponent,
                 CultureInfo.InvariantCulture,out decimal seconds)||seconds<=0||seconds>600)
@@ -349,7 +364,7 @@ internal static class ObdJ1979LegacyCli
                 token.ThrowIfCancellationRequested,TimeSpan.FromMilliseconds(options.BudgetMs),options.ExpectedVin));
             else ProjectAnonymous(fields,ObdJ1979LegacyScan.RunAnonymous(options.Protocol,session.Exchange,
                 ms=>session.ObservedProtocol(ms),token.ThrowIfCancellationRequested,options.BudgetMs));
-        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or
+        }catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or
             InvalidOperationException or TimeoutException or OperationCanceledException){
             fields["completed"]=false;
             fields["cancelled"]=e is OperationCanceledException||Equals(fields["cancelled"],true);
@@ -374,6 +389,10 @@ internal static class ObdJ1979LegacyCli
             var options=ParseElm(args);
             var report=ExecuteElm(options,o=>ObdJ1979LegacyDiscovery.OpenElmSerial(
                 o.Port,o.Protocol,o.Baud,o.Headered,()=>!cancellation.IsCancellationRequested),cancellation.Token);
+            if(report.TryGetValue("responders",out var responders)){
+                foreach(var row in JsonSerializer.SerializeToElement(responders,ElmJson).EnumerateArray())
+                    Console.WriteLine($"{row.GetProperty("source").GetString()} [{row.GetProperty("status").GetString()}] {row.GetProperty("detail").GetString()}");
+            }
             Console.WriteLine(JsonSerializer.Serialize(new{
                 completed=report["completed"],stop_reason=report["stop_reason"],
                 observed_protocol=report["observed_protocol"],

@@ -107,6 +107,10 @@ internal static class BridgeCommandLineHelpSelfTests
                 french.Contains("issue #115", StringComparison.Ordinal),
             "Windows/Linux CLI parity roadmap stays explicit");
 
+        foreach(var command in new[]{"scan-can --adapter-index","--j1979-legacy --port COM5",
+            "--confirm-dedicated-adapter","legacy-anonymous.json","legacy-selected.json"})
+            Require(english.Contains(command,StringComparison.Ordinal)&&french.Contains(command,StringComparison.Ordinal),
+                "Native migration command documented: "+command);
         Console.WriteLine($"PASS: {checks} Windows offline help checks.");
         return checks;
     }
