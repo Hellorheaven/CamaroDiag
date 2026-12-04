@@ -114,6 +114,82 @@ internal object ElmLegacyResponseFrames {
         }
     }
 
+    data class DiscoveryEvidence(val expectedProtocol: Int, val observedProtocol: Int?,
+        val protocolName: String, val completed: Boolean, val stopReason: String?,
+        val rawResponse: String?, val frames: List<Frame>, val responders: List<Pid00Evidence>,
+        val stepStatus: String, val durationMs: Long) {
+        val scope = "FUNCTIONAL_DISCOVERY"
+        val cancelled get() = stopReason == "CANCELLED"
+        val wholeVehicleCoverageVerified = false
+        val observedVin: String? = null
+        val requestHex = "0100"
+        val notExecuted = listOf("MODE_04_CLEAR", "MODE_08_CONTROL")
+    }
+
+    /** Port of j1979_legacy_discovery.discover, independent of the UI.
+     * Exchange and protocol confirmation are injected; no implicit ECU selection. */
+    suspend fun discoverEvidence(protocol: Int,
+        exchange: suspend (String, Long) -> String,
+        protocolCheck: suspend () -> Int?,
+        budgetMs: Long = 15000,
+        clock: () -> Long = { System.nanoTime() / 1000000 },
+        current: () -> Boolean = { true }): DiscoveryEvidence {
+        require(protocol in 1..5 && budgetMs in 1..600000)
+        val names = listOf("SAE J1850 PWM", "SAE J1850 VPW", "ISO 9141-2",
+            "ISO 14230-4 slow init", "ISO 14230-4 fast init")
+        val start = clock()
+        var raw: String? = null
+        var frames = emptyList<Frame>()
+        var responders = emptyList<Pid00Evidence>()
+        var actual: Int? = null
+        var stop: String? = null
+        fun interrupted(): String? = when {
+            !current() -> "CANCELLED"
+            clock() - start >= budgetMs -> "BUDGET_EXHAUSTED"
+            else -> null
+        }
+        try {
+            stop = interrupted()
+            if (stop == null) {
+                raw = exchange("0100", minOf(budgetMs, 4000L))
+                stop = interrupted()
+                if (stop == null) {
+                    frames = decode(protocol, "0100", raw)
+                    if (frames.isEmpty()) stop = "NO_RESPONSE"
+                    else {
+                        val candidate = protocolCheck()
+                        stop = interrupted()
+                        if (stop == null) {
+                            if (candidate != protocol) stop = "PROTOCOL_MISMATCH"
+                            else {
+                                actual = candidate
+                                responders = classifyPid00(frames)
+                                if (responders.none { it.status == "PASSED" }) stop = "NO_VERIFIED_SOURCE"
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Preserve structured coroutine cancellation; explicit current()
+            // cancellation above returns the historical interrupted receipt.
+            throw e
+        } catch (_: IllegalArgumentException) {
+            stop = "INVALID_RESPONSE_OR_PROTOCOL"
+        } catch (_: java.io.IOException) {
+            stop = "TRANSPORT_ERROR"
+        } catch (_: IllegalStateException) {
+            stop = "TRANSPORT_ERROR"
+        }
+        val status = when (stop) {
+            null -> "PASSED"
+            "NO_RESPONSE", "NO_VERIFIED_SOURCE", "CANCELLED", "BUDGET_EXHAUSTED" -> "NOT_TESTED"
+            else -> "FAILED"
+        }
+        return DiscoveryEvidence(protocol, actual, names[protocol-1], stop == null, stop,
+            raw, frames, responders, status, (clock()-start).coerceAtLeast(0))
+    }
+
     fun hex(value: Int) = "%02X".format(Locale.ROOT, value)
     fun dtcs(mode: Int, frames: List<List<Int>>): List<String>? {
         require(mode in setOf(3, 7, 10))
