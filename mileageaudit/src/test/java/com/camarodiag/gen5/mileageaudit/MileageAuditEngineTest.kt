@@ -490,6 +490,23 @@ class MileageAuditEngineTest {
         assertEquals(32768,large.text.length)
     }
 
+    @Test fun interactiveHypothesesUseSameEvidenceAsExport() {
+        val p=plan(0x1234)
+        val valid=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x62,0x12,0x34,0,1,0))
+        val report=MileageAuditEngine.Exploration(p,0,listOf(valid),true,null)
+        assertTrue(MileageAuditEngine.candidateConversions(report,valid).isNotEmpty())
+        assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report))
+            .contains("\"candidate_correlation_eligible\":true"))
+        for(rows in listOf(listOf(valid,valid),listOf(valid.copy(unsignedBe=1L)),
+            listOf(valid.copy(rawHex="621235000100")),listOf(valid.copy(byteLength=4)))) {
+            val invalid=report.copy(attempts=rows)
+            assertTrue(MileageAuditEngine.candidateConversions(invalid,rows.first()).isEmpty())
+            assertFalse(MileageAuditEngine.explorationsJsonl(listOf(invalid))
+                .contains("\"candidate_correlation_eligible\":true"))
+        }
+        assertTrue(MileageAuditEngine.candidateConversions(report.copy(stopReason="VIN_MISMATCH"),valid).isEmpty())
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
