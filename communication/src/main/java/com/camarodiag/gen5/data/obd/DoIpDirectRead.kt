@@ -298,6 +298,56 @@ object DoIpDirectRead {
     /** Complete DoIP control PDU (header + body), separate from UDS payload traces. */
     data class ControlTrace(val direction: String, val transport: String, val host: String,
         val payloadHex: String, val observedAtUtcMillis: Long = System.currentTimeMillis())
+    /** Python doip_cli._trace_record: complete PDU, not a UDS-only view.
+     * Inventory attribution is explicit and never guessed from the address. */
+    internal fun traceRecord(event:ControlTrace,inventoryTarget:Int?=null):String {
+        require(event.direction in setOf("TX","RX")&&event.transport in setOf("UDP","TCP","TLS"))
+        require(event.host.isNotBlank()&&event.payloadHex.length in 2..131088&&
+            event.payloadHex.length%2==0&&event.payloadHex.all { it in '0'..'9'||it in 'A'..'F' })
+        require(inventoryTarget==null||inventoryTarget in 0..65535)
+        return org.json.JSONObject().put("direction",event.direction).put("transport",event.transport)
+            .put("host",event.host).put("utc",java.time.Instant.ofEpochMilli(event.observedAtUtcMillis).toString())
+            .put("pdu",event.payloadHex).also {
+                if(inventoryTarget!=null)it.put("inventory_target","%04X".format(Locale.ROOT,inventoryTarget))
+            }.toString()
+    }
+
+    internal class TraceWriteException(cause:Exception):IOException("Cannot write DoIP trace",cause)
+
+    /** Native _trace_sinks port. Every completed line is flushed; the first
+     * sink failure retires the journal. The caller owns the optional echo
+     * writer (stderr in a CLI), but this object owns its private new file. */
+    internal class TraceJournal(path:java.nio.file.Path?=null,
+        private val echo:java.io.Writer?=null):AutoCloseable {
+        private val file:java.io.Writer?=path?.let {
+            val channel=java.nio.file.Files.newByteChannel(it,
+                setOf(java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE),
+                java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))
+            java.io.BufferedWriter(java.io.OutputStreamWriter(
+                java.nio.channels.Channels.newOutputStream(channel),Charsets.UTF_8))
+        }
+        private var closed=false
+        private var failed=false
+        @Synchronized fun record(event:ControlTrace,inventoryTarget:Int?=null) {
+            check(!closed&&!failed){"DoIP trace journal retired"}
+            val line=traceRecord(event,inventoryTarget)+"\n"
+            try{
+                file?.let { it.write(line);it.flush() }
+                echo?.let { it.write(line);it.flush() }
+            }catch(e:Exception){failed=true;throw TraceWriteException(e)}
+        }
+        fun sink():((ControlTrace)->Unit)?=if(file==null&&echo==null)null else {event->record(event)}
+        fun inventorySink():((Int,ControlTrace)->Unit)?=
+            if(file==null&&echo==null)null else {ecu,event->record(event,ecu)}
+        @Synchronized override fun close() {
+            if(closed)return
+            closed=true
+            try{file?.close();echo?.flush()}
+            catch(e:Exception){throw TraceWriteException(e)}
+        }
+    }
+
     data class Outcome(val gateway: Gateway, val ecu: Int, val vin: String?,
         val data: ByteArray?, val dtcs: UdsDtcReport?, val trace: List<Trace>,
         val samples: List<Sample> = emptyList(), val capture: DoIpMemoryBackup.Capture? = null,
