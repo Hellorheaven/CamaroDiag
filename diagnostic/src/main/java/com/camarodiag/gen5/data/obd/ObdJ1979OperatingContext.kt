@@ -179,6 +179,22 @@ object ObdJ1979OperatingContext {
         return rows.toSortedMap().mapValues { (_,observations)->project(observations) }
     }
 
+    data class LegacyObservation(val requestHex:String,val selectedResponseSource:String?,
+        val recordsHex:List<String>?,val status:String)
+
+    /** Port of Python j1979_drive_cycle.legacy_project.
+     * Only the explicitly selected response header may contribute context. */
+    fun legacyProject(steps:List<LegacyObservation>,source:String?):Projection {
+        if(source==null||!source.matches(Regex("[0-9A-F]{2}"))||
+            source.toInt(16) in setOf(0,0xF1,0xFF))return project(emptyList())
+        return project(steps.mapNotNull { step ->
+            if(step.selectedResponseSource!=source)null
+            else step.recordsHex?.singleOrNull()?.let {
+                Observation(step.requestHex,it,step.status)
+            }
+        })
+    }
+
     fun project(observations:List<Observation>):Projection {
         val rows=correlated(observations)
         val layout=rows.filter { it.first==listOf(1,0x1D) }
