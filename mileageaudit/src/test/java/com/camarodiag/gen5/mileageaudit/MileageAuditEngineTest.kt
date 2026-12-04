@@ -42,6 +42,24 @@ class MileageAuditEngineTest {
         assertEquals(20000.0, report.maxDeltaKm, 0.01)
     }
 
+    @Test fun contradictoryReadingsFromOneEcuCannotManufactureIndependentDiscrepancy() {
+        val reference = "GM-SI-verified-profile"
+        val rows = listOf(
+            reading("BCM", 100000.0, ConfidenceLevel.HIGH, reference),
+            reading("bcm", 120000.0, ConfidenceLevel.HIGH, reference),
+            reading("IPC", 120000.0, ConfidenceLevel.HIGH, reference)
+        )
+        for (ordered in listOf(rows, rows.reversed())) {
+            val report = MileageAuditEngine.evaluate("VIN", ordered)
+            assertFalse(report.hasDiscrepancy)
+            assertEquals(20000.0, report.maxDeltaKm, 0.01)
+            assertTrue(report.summaryEn.contains("Conflicting readings"))
+            assertTrue(report.summaryFr.contains("BCM"))
+        }
+        val identical = MileageAuditEngine.evaluate("VIN", listOf(rows[0], rows[0], rows[2]))
+        assertTrue(identical.hasDiscrepancy)
+    }
+
     @Test fun twoPidsFromPowertrainDoNotCountAsIndependentProof() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(
             reading("ECM_A6", 100000.0, ConfidenceLevel.MODERATE),
