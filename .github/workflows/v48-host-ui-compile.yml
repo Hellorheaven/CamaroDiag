@@ -163,6 +163,47 @@ jobs:
           fi
           cmp "$scratch/report.json" "$scratch/original.json"
           test ! -e "$scratch/report.json.native.json"
+      - name: Verify historical legacy launcher metadata for missing adapter
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          make -C connectors/host/linux-native install-compat-cli DESTDIR="$scratch" PREFIX=/usr CXXFLAGS="-O0 -g0"
+          alias_path="$scratch/usr/bin/camarodiagconnectors-j1979-legacy"
+          export alias_path scratch
+          test ! -e /dev/ttyUSB997
+          for mode in 10 discover; do
+            export mode
+            if printf 'yes\n' | script -q -e -c '"$alias_path" --port /dev/ttyUSB997 --protocol 2 --source "$mode" --output "$scratch/$mode.json" --confirm-dedicated-adapter' /dev/null > "$scratch/$mode.console"; then
+              echo "Absent ELM adapter unexpectedly returned success" >&2; exit 1
+            fi
+            test "$(stat -c '%a' "$scratch/$mode.json")" = 600
+            test ! -e "$scratch/$mode.json.lj"
+          done
+          node --input-type=module - "$scratch" <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const dir = process.argv[2];
+          for (const mode of ['10', 'discover']) {
+            const r = JSON.parse(fs.readFileSync(dir + '/' + mode + '.json', 'utf8'));
+            assert.equal(r.native_migration, true);
+            assert.equal(r.historical_recipe_executed, false);
+            assert.equal(r.port, '/dev/ttyUSB997');
+            assert.equal(r.baud, 38400);
+            assert.equal(r.transport, 'ELM_SERIAL_LEGACY_HEADERED');
+            assert.equal(r.completed, false);
+            assert.equal(r.physical_vehicle_verified, false);
+            assert.equal(r.permits_programming, false);
+            assert.equal(r.observed_protocol, null);
+            assert.equal(r.selected_response_source, mode === '10' ? '10' : null);
+            assert.deepEqual(r.steps, []);
+            assert.match(r.started_at_utc, /\+00:00$/);
+            assert.match(r.finished_at_utc, /\+00:00$/);
+            const console = fs.readFileSync(dir + '/' + mode + '.console', 'utf8');
+            assert.ok(console.includes('"completed":false'));
+            assert.ok(console.includes('"steps":0'));
+          }
+          NODE
       - name: Validate migrated DoIP console trace-file contracts over loopback
         run: |
           set -euo pipefail
