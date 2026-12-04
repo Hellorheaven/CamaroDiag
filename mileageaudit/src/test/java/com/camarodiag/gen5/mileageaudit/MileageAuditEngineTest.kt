@@ -507,6 +507,30 @@ class MileageAuditEngineTest {
         assertTrue(MileageAuditEngine.candidateConversions(report.copy(stopReason="VIN_MISMATCH"),valid).isEmpty())
     }
 
+    @Test fun comparisonBaselineSkipsDisjointRecentPassAndMismatchedCounterWidths() {
+        fun pass(time:Long,km:Double,did:Int,vararg value:Int):MileageAuditEngine.Exploration {
+            val p=plan(did).copy(displayedKm=km)
+            val row=MileageAuditEngine.classifyAttempt(did,1,time,
+                data(0x62,did shr 8,did and 255,*value))
+            return MileageAuditEngine.Exploration(p,time,listOf(row),true,null)
+        }
+        val before=pass(1,100000.0,0x1234,1,0x86,0xA0)
+        val disjoint=pass(2,100001.0,0x1235,1,0x86,0xA1)
+        val differentWidth=pass(3,100001.0,0x1234,0,1,0x86,0xA1)
+        val tooClose=pass(4,100002.5,0x1234,1,0x86,0xA2)
+        val after=pass(5,100003.0,0x1234,1,0x86,0xA3)
+        val baseline=MileageAuditEngine.selectComparisonBaseline(
+            listOf(before,disjoint,differentWidth,tooClose),after)
+        assertEquals(before,baseline)
+        assertTrue(MileageAuditEngine.correlateOdometer(before.capture,after.capture).isNotEmpty())
+        assertNull(MileageAuditEngine.selectComparisonBaseline(listOf(disjoint,differentWidth),after))
+        assertNull(MileageAuditEngine.selectComparisonBaseline(listOf(before),after.copy(stopReason="VIN_MISMATCH")))
+        val inconsistent=after.copy(attempts=after.attempts.map { it.copy(unsignedBe=1L) })
+        assertTrue(inconsistent.capture.observations.isEmpty())
+        val outsidePlan=after.copy(plan=after.plan.copy(dids=listOf(0x1235)))
+        assertTrue(outsidePlan.capture.observations.isEmpty())
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
