@@ -1,5 +1,8 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
+
 import java.util.Locale
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -57,7 +60,15 @@ internal class ElmUdsPayloadTransport(
         }
         val frame = byteArrayOf(payload.size.toByte()) + payload
         val command = frame.joinToString("") { "%02X".format(Locale.ROOT, it.toInt() and 255) }
-        val response = decode(send(command, timeoutMs), responseCanId, extended)
+        val output = send(command, timeoutMs)
+        val response = try {
+            decode(output, responseCanId, extended)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!observation) throw e
+            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("ELM", output), e)
+        }
         // A complete, physically scoped ISO-TP PDU can be invalid at the
         // application level. The mileage observer must see those exact bytes,
         // including terminal pending; it stops rather than replaying a request.
