@@ -122,6 +122,10 @@ jobs:
           fi
           test ! -L "$bin/camarodiagconnectors-j1979"
           grep -Fx 'existing Python launcher' "$bin/camarodiagconnectors-j1979"
+      - name: Validate migrated DoIP console trace-file contracts over loopback
+        run: |
+          set -euo pipefail
+          connectors/host/linux-native/test-doip-wire connectors/host/linux-native/camarodiag-native
       - name: Verify native legacy selected-source no-VIN CLI without ECU access
         run: |
           set -euo pipefail
