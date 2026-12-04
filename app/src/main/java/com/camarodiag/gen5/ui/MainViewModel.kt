@@ -5962,12 +5962,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }finally{
                 if(current()){
                     _mileageExploration.value?.let { report->
-                        val previous=mileageExploreHistory.lastOrNull {
-                            it.plan.route==plan.route&&it.plan.vin==plan.vin&&
-                                it.capture.observations.isNotEmpty()&&it.plan.displayedKm<plan.displayedKm&&
-                                it.startedAtMs<report.startedAtMs&&
-                                it.vinRechecked==report.vinRechecked
-                        }
+                        val previous=MileageAuditEngine.selectComparisonBaseline(mileageExploreHistory,report)
                         if(previous!=null)_mileageCandidates.value=runCatching {
                             MileageAuditEngine.correlateOdometer(previous.capture,report.capture)
                         }.getOrDefault(emptyList())
