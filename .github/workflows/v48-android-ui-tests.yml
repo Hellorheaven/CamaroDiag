@@ -109,6 +109,15 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
             --tests 'com.camarodiag.gen5.data.obd.DoIpGatewayControlTraceTest.pythonTraceJournalCompatibility' \
             --stacktrace --warning-mode=fail
+      - name: Assemble installable owner Debug APK after successful targeted regressions
+        run: ./gradlew -PreleasePatch=48 :app:assembleDebug --stacktrace --warning-mode=fail
+      - name: Retain owner Debug APK for Camaro mileage road-test
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-debug-pr-117-${{ needs.checkpoint.outputs.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Retain targeted test reports
         if: always()
         uses: actions/upload-artifact@v7
@@ -119,6 +128,8 @@ jobs:
             app/build/test-results/testDebugUnitTest/**
             diagnostic/build/reports/tests/testDebugUnitTest/**
             diagnostic/build/test-results/testDebugUnitTest/**
+            mileageaudit/build/reports/tests/testDebugUnitTest/**
+            mileageaudit/build/test-results/testDebugUnitTest/**
             communication/build/reports/tests/testDebugUnitTest/**
             communication/build/test-results/testDebugUnitTest/**
           if-no-files-found: ignore
