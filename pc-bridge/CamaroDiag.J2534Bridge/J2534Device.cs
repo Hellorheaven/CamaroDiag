@@ -270,6 +270,32 @@ internal sealed partial class J2534Device : IDisposable
         return ExchangeCore(payload, timeoutMs, nativeBenchReply: false);
     }
 
+    // Observation is deliberately restricted to the mileage audit request shapes.
+    // The returned PDU is unclassified evidence, never a successful service ACK.
+    internal static bool IsMileageObservationRequest(byte[] payload) =>
+        payload.Length >= 2 && (payload[0] switch
+        {
+            0x22 => payload.Length == 3,
+            0x1A => payload.Length == 2 && payload[1] == 0x90,
+            0x12 => (payload.Length == 2 && payload[1] == 1) ||
+                (payload.Length == 6 && payload[1] == 2),
+            0x19 => (payload.Length == 3 && payload[1] == 2 && payload[2] == 0xFF) ||
+                (payload.Length == 2 && payload[1] == 3) ||
+                (payload.Length == 6 && payload[1] is 4 or 6),
+            _ => false
+        });
+
+    internal byte[] ObserveMileageRead(byte[] payload, int timeoutMs)
+    {
+        EnsureOpen();
+        if (!IsMileageObservationRequest(payload))
+            throw new UnauthorizedAccessException("Invalid mileage observation request.");
+        if (timeoutMs is < 100 or > 10000)
+            throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+        ValidateReadOnlyService(payload, allowNoResponse: false);
+        return ExchangeCore(payload, timeoutMs, nativeBenchReply: false, observation: true);
+    }
+
     /// <summary>
     /// Explicit local J2534 console exchange. Do not apply an artificial
     /// service-level read-only list to operator-entered ECU protocol requests.
@@ -303,18 +329,24 @@ internal sealed partial class J2534Device : IDisposable
 
     // The future isolated bench caller uses a separate reply dialect.
     // The public network exchange above always remains read-only.
-    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply)
+    private byte[] ExchangeCore(byte[] payload, int timeoutMs, bool nativeBenchReply, bool observation = false)
     {
         EnsureOpen();
-        if (NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
+        var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
+        if (observation || NeedsFreshReceiveQueue(nativeBenchReply, _memoryReadScope is not null))
             ClearNativeReceiveQueue();
         var tx = CreatePayloadMessage(_requestCanId, payload);
         var messages = new[] { tx };
         uint count = 1;
-        Check(_write!(_channelId, messages, ref count, (uint)Math.Clamp(timeoutMs, 100, 10000)), "PassThruWriteMsgs");
+        var writeTimeout = observation
+            ? (int)Math.Clamp((deadline - Stopwatch.GetTimestamp()) * 1000.0 / Stopwatch.Frequency, 0, timeoutMs)
+            : Math.Clamp(timeoutMs, 100, 10000);
+        if (writeTimeout <= 0) throw new TimeoutException("Mileage observation budget exhausted before send.");
+        Check(_write!(_channelId, messages, ref count, (uint)writeTimeout), "PassThruWriteMsgs");
         if (count != 1) throw new IOException("J2534 driver did not queue the UDS request.");
 
-        var deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
+        if (!observation)
+            deadline = Stopwatch.GetTimestamp() + (long)(Math.Clamp(timeoutMs, 100, 10000) / 1000.0 * Stopwatch.Frequency);
         var pendingResponses = 0;
         while (Stopwatch.GetTimestamp() < deadline)
         {
@@ -330,8 +362,9 @@ internal sealed partial class J2534Device : IDisposable
             var message = received[0];
             var response = DecodeReceivedPayload(message.ProtocolId, message.RxStatus,
                 message.DataSize, message.ExtraDataIndex, message.Data,
-                _protocolId, _responseCanId, payload, nativeBenchReply);
+                _protocolId, _responseCanId, payload, nativeBenchReply, observation);
             if (response is null) continue;
+            if (observation) return response;
             if (response.Length >= 3 && response[0] == 0x7F && response[1] == payload[0] && response[2] == 0x78)
             {
                 if (++pendingResponses > 8) throw new IOException("ECU returned too many UDS ResponsePending (0x78) replies.");
@@ -354,7 +387,7 @@ internal sealed partial class J2534Device : IDisposable
     // This validates the standard J2534-1 receive framing, not ECU flash support.
     internal static byte[]? DecodeReceivedPayload(uint protocol, uint rxStatus,
         uint dataSize, uint extraDataIndex, byte[] data,
-        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false)
+        uint expectedProtocol, int responseId, byte[] request, bool nativeBenchReply = false, bool observation = false)
     {
         if (request.Length == 0 || protocol != expectedProtocol ||
             (rxStatus & (NonPayloadRxStatus | Iso15765ExtendedAddress)) != 0 ||
@@ -366,6 +399,8 @@ internal sealed partial class J2534Device : IDisposable
         if (extraDataIndex != 0 && extraDataIndex != dataSize)
             return null;
         var response = data.AsSpan(4, checked((int)dataSize) - 4);
+        if (observation)
+            return !nativeBenchReply && IsMileageObservationRequest(request) ? response.ToArray() : null;
         if (response[0] == 0x7F)
             return response.Length == 3 && response[1] == request[0] ? response.ToArray() : null;
         if (nativeBenchReply) return NativeE39BenchReply.Matches(request, response)
