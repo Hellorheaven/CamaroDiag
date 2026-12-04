@@ -2060,3 +2060,16 @@ echo "Native CU/3 historical CLI, offline replay, CSV and consent checks passed"
     test ! -e "$workspace/rejected.json"
 )
 echo "Native legacy maintenance compatibility CLI, journal replay and consent cases passed"
+
+# Standalone migrated decoder: no device access and no overwrite of evidence.
+(
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT HUP INT TERM
+    "$binary" --inspect-j1979-application 010C 410C1AF8 "$work/app.json"
+    grep -q '"number":1726' "$work/app.json"
+    grep -q '"historical_arithmetic_only":true' "$work/app.json"
+    if "$binary" --inspect-j1979-application 010C 410C0000 "$work/app.json"; then exit 1; fi
+    grep -q '"number":1726' "$work/app.json"
+    if "$binary" --inspect-j1979-application 04 44 "$work/invalid.json"; then exit 1; fi
+    test ! -e "$work/invalid.json"
+)
