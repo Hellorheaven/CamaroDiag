@@ -3310,7 +3310,7 @@ fun MileageScreen(
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Button(onClick={onExplore(route,dids,km,notes,interval,confirmed);confirmed=false},
-                            enabled=!exploring&&confirmed&&list!=null&&validKm&&interval.toIntOrNull() in 40..150){
+                            enabled=!exploring&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
                             Text(tr("Explorer","Explore"))
                         }
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
@@ -3319,6 +3319,7 @@ fun MileageScreen(
                     exploration?.let { pass->
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
+                        pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
                         pass.attempts.takeLast(10).forEach { row->
                             Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
                                 fontFamily=FontFamily.Monospace,fontSize=11.sp)

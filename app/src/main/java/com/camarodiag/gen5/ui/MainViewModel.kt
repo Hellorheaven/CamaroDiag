@@ -5857,7 +5857,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pass(true){did,timeout->
                         // A timeout may leave a late response in the adapter.
                         // Cancel this pass, never proceed to a different DID.
-                        kotlinx.coroutines.withTimeout(timeout){client.observeDataByIdentifier(did,timeout)}
+                        kotlinx.coroutines.withTimeoutOrNull(timeout){client.observeDataByIdentifier(did,timeout)}
+                            ?:throw java.util.concurrent.TimeoutException("DID exchange deadline")
                     }.also(::retain)
                 }
                 guard()

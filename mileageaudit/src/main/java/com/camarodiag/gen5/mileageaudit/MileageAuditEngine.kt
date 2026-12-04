@@ -121,14 +121,22 @@ object MileageAuditEngine {
         val unsignedBe:Long?,val detail:String?)
     data class Exploration(val plan:ExplorePlan,val startedAtMs:Long,val attempts:List<Attempt>,
         val completed:Boolean,val stopReason:String?) {
+        val observedVin get()=attempts.mapNotNull(::vinFromAttempt).distinct().singleOrNull()
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            attempts.filter { it.status==ReplyStatus.POSITIVE_62 }.mapNotNull { row->
+            attempts.filter { it.status==ReplyStatus.POSITIVE_62 && stopReason!="VIN_MISMATCH" &&
+                stopReason!="VIN_INVALID" }.mapNotNull { row->
                 row.rawHex?.let { ParameterObservation(plan.route,plan.route.bus,plan.route.tx,plan.route.rx,row.did,it) }
             })
         val remainingDids get()=plan.dids.filter { did->attempts.none {
             it.did==did && (it.status==ReplyStatus.POSITIVE_62 ||
                 it.status==ReplyStatus.NEGATIVE_7F && it.nrc !in setOf(0x21,0x22))
         } }
+    }
+    private fun vinFromAttempt(row:Attempt):String? {
+        if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17)return null
+        val raw=row.rawHex?:return null
+        val vin=raw.substring(6).chunked(2).map { it.toInt(16).toChar() }.joinToString("")
+        return vin.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
     }
     fun parseDidList(input:String):List<Int> {
         require(input.length in 1..4000)
@@ -160,6 +168,7 @@ object MileageAuditEngine {
         if(sid!=0x62||((reply[1].toInt() and 255) shl 8 or (reply[2].toInt() and 255))!=did)
             return row(ReplyStatus.INVALID_RESPONSE,detail="DID_CORRELATION")
         val width=reply.size-3
+        if(width==0)return row(ReplyStatus.INVALID_RESPONSE,detail="EMPTY_DID_VALUE")
         val number=if(width in 2..4)reply.drop(3).fold(0L){v,b->(v shl 8) or (b.toLong() and 255)}else null
         return row(ReplyStatus.POSITIVE_62,width=width,number=number)
     }
@@ -222,7 +231,16 @@ object MileageAuditEngine {
                     }
                     append(row)
                     when(row.status){
-                        ReplyStatus.POSITIVE_62 -> break
+                        ReplyStatus.POSITIVE_62 -> {
+                            if(did==0xF190){
+                                val vin=vinFromAttempt(row)
+                                if(vin==null||vin!=scope.vin){
+                                    stop=if(vin==null)"VIN_INVALID"else "VIN_MISMATCH"
+                                    break@outer
+                                }
+                            }
+                            break
+                        }
                         ReplyStatus.NEGATIVE_7F -> {
                             if(row.nrc in setOf(0x21,0x22)&&attempt==1)continue
                             if(row.nrc==0x31)break
@@ -251,9 +269,9 @@ object MileageAuditEngine {
         }
         val p=report.plan
         return buildString {
-            append("timestamp_ms,vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason\r\n")
+            append("timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason\r\n")
             for(a in report.attempts){
-                append(listOf(a.timestampMs,p.vin,p.route.name,p.route.tx.toString(16).uppercase(),
+                append(listOf(a.timestampMs,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
                     p.route.rx.toString(16).uppercase(),p.route.bus.name,a.did.toString(16).uppercase().padStart(4,'0'),
                     a.attempt,a.status.name,a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,
                     a.unsignedBe.takeIf { a.byteLength==2 },a.unsignedBe.takeIf { a.byteLength==3 },

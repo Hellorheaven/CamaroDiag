@@ -4,6 +4,7 @@ import com.camarodiag.gen5.domain.model.ConfidenceLevel
 import com.camarodiag.gen5.domain.model.MileageSourceReading
 import org.junit.Assert.*
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class MileageAuditEngineTest {
     private fun reading(
@@ -103,6 +104,75 @@ class MileageAuditEngineTest {
             MileageAuditEngine.correlateOdometer(before,
                 capture(2,100003.0,next).copy(vin="1G1FA1RXXR0123456"))
         }.isFailure)
+    }
+
+    private fun plan(vararg dids:Int)=MileageAuditEngine.ExplorePlan(
+        "1G1FF3D36C9104199",bcm,dids.toList(),100000.0,notes="=before",budgetMs=1000)
+    private fun data(vararg bytes:Int)=bytes.map { it.toByte() }.toByteArray()
+
+    @Test fun explicitDidListIsBoundedAndRejectsDuplicates(){
+        assertEquals(listOf(0x10,0x11,0x12,0xF190),MileageAuditEngine.parseDidList("10-12, F190"))
+        for(bad in listOf("0000-FFFF","0010,0010","GGGG","0002-0001","")){
+            assertTrue(runCatching { MileageAuditEngine.parseDidList(bad) }.isFailure)
+        }
+    }
+
+    @Test fun busyRetryAndUnsupportedDidKeepEveryRawAttempt()=runBlocking {
+        var now=0L
+        val waits=mutableListOf<Long>()
+        var calls=0
+        val result=MileageAuditEngine.explore(plan(0x1234,0x1235),true,{did,_->
+            when(++calls){
+                1->data(0x7F,0x22,0x21)
+                2->data(0x62,0x12,0x34,0xFF,0xFF,0xFF,0xFE)
+                else->{assertEquals(0x1235,did);data(0x7F,0x22,0x31)}
+            }
+        },{ms->waits+=ms;now+=ms},{},{now},{1000+now})
+        assertTrue(result.completed)
+        assertEquals(listOf(200L,100L),waits)
+        assertEquals(3,result.attempts.size)
+        assertEquals(0xFFFFFFFEL,result.attempts[1].unsignedBe)
+        assertEquals("7F2231",result.attempts.last().rawHex)
+        assertEquals(emptyList<Int>(),result.remainingDids)
+        assertEquals(1,result.capture.observations.size)
+        val csv=MileageAuditEngine.explorationCsv(result)
+        assertTrue(csv.contains("\"'=before\""))
+        assertTrue(csv.contains("\r\n"))
+        assertEquals(4,csv.trimEnd().lines().size)
+    }
+
+    @Test fun pendingWrongEchoAndTimeoutNeverTransmitNextDid()=runBlocking {
+        for(reply in listOf(data(0x7F,0x22,0x78),data(0x62,0x12,0x35,1),data(0x62,0x12,0x34))){
+            var calls=0
+            val result=MileageAuditEngine.explore(plan(0x1234,0x1235),true,{_,_->calls++;reply},
+                {},{},{0L},{0L})
+            assertEquals(1,calls)
+            assertFalse(result.completed)
+            assertTrue(result.capture.observations.isEmpty())
+        }
+        val offline=MileageAuditEngine.explore(plan(0x1234,0x1235),false,
+            {_,_->error("unexpected bus request")},{},{},{0L},{0L})
+        assertEquals("UNSUPPORTED_HARDWARE",offline.stopReason)
+        assertTrue(offline.attempts.all { it.status==MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED })
+        val timeout=MileageAuditEngine.explore(plan(0x1234,0x1235),true,
+            {_,_->throw java.util.concurrent.TimeoutException()},{},{},{0L},{0L})
+        assertEquals(1,timeout.attempts.size)
+        assertEquals("TIMEOUT",timeout.stopReason)
+    }
+
+    @Test fun vinMismatchStopsAndCannotCorrelateMileage()=runBlocking {
+        var now=0L
+        val result=MileageAuditEngine.explore(plan(0x1234,0xF190,0x1235),true,{did,_->
+            when(did){
+                0x1234->data(0x62,0x12,0x34,0x0F,0x42,0x40)
+                0xF190->data(0x62,0xF1,0x90)+"1G1FA1RXXR0123456".toByteArray()
+                else->error("VIN mismatch must terminate")
+            }
+        },{now+=it},{},{now},{now})
+        assertEquals("VIN_MISMATCH",result.stopReason)
+        assertEquals("1G1FA1RXXR0123456",result.observedVin)
+        assertTrue(result.capture.observations.isEmpty())
+        assertEquals(2,result.attempts.size)
     }
 
     @Test fun noDataDoesNotInventMileage() {
