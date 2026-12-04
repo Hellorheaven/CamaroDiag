@@ -31,11 +31,6 @@ on:
       - 'nuget.config'
       - '.github/workflows/release-apk.yml'
   workflow_dispatch:
-    inputs:
-      acceptance_run_id:
-        description: Successful SAE J1979 final acceptance run (required for PR 117)
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -371,7 +366,7 @@ jobs:
           git push origin "$TAG_NAME"
 
       - name: Stage Android APK on a draft release
-        if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@40c2ca6ddd77ba2a30bbea8f67409c0f76868d67 # v3
         with:
           tag_name: ${{ steps.version.outputs.tag }}
@@ -456,7 +451,7 @@ jobs:
 
   bridge-installers:
     needs: release
-    if: needs.release.result == 'success' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    if: needs.release.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -549,14 +544,7 @@ jobs:
             if (ref.object.type !== 'commit' || ref.object.sha !== context.sha) {
               throw Error('Release tag is not the exact built source revision');
             }
-            if (context.ref !== 'refs/heads/main') {
-              const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: 117});
-              if (tag !== 'v2.0.48' || pr.state !== 'open' ||
-                  pr.head.repo?.full_name !== owner + '/' + repo ||
-                  pr.head.ref !== 'chore/unified-ci' || pr.head.sha !== context.sha) {
-                throw Error('PR authorization no longer matches the staged release');
-              }
-            }
+            if (context.ref !== 'refs/heads/main') throw Error('Bridge publishing is main-only');
             const releases = await github.paginate(github.rest.repos.listReleases, {owner, repo, per_page: 100});
             const matches = releases.filter(r => r.tag_name === tag);
             if (matches.length !== 1 || !matches[0].draft || matches[0].prerelease) {
