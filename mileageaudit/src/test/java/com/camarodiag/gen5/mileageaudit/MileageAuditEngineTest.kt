@@ -464,6 +464,32 @@ class MileageAuditEngineTest {
             MileageAuditEngine.classifyAttempt(0x1234,1,0,ByteArray(4096)).detail)
     }
 
+    @Test fun rejectedWireEvidenceIsExportedButNeverDecoded()=runBlocking {
+        val p=plan(0x1234,0x1235)
+        val raw="7E8 04 62 12\r\nBUFFER FULL"
+        val evidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM",raw)
+        val failure=com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException(evidence,IllegalStateException())
+        var calls=0
+        val report=MileageAuditEngine.explore(p,true,{_,_->calls++;throw failure},
+            {},{},{0L},{0L})
+        assertEquals(1,calls)
+        assertEquals("WIRE_REJECTED",report.attempts.single().detail)
+        assertNull(report.attempts.single().rawHex)
+        assertTrue(report.capture.observations.isEmpty())
+        val json=MileageAuditEngine.explorationsJsonl(listOf(report))
+        assertTrue(json.contains("\"wire_transport\":\"ELM\""))
+        assertTrue(json.contains("BUFFER FULL"))
+        assertTrue(json.contains("\"candidate_correlation_eligible\":false"))
+        val context=MileageAuditEngine.collectContext(p,true,{_,_->throw failure},
+            {},{},{0L},{0L})
+        assertEquals("CONTEXT_WIRE_REJECTED",context.stopReason)
+        assertEquals(raw,context.rows.single().wireEvidence?.text)
+        val large=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("STN","X".repeat(40000))
+        assertTrue(large.truncated)
+        assertEquals(40000,large.originalCharacters)
+        assertEquals(32768,large.text.length)
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
