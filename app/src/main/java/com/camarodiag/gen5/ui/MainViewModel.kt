@@ -5963,7 +5963,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if(current()){
                     _mileageExploration.value?.let { report->
                         _mileageCandidates.value=runCatching {
-                            MileageAuditEngine.correlateHistory(mileageExploreHistory,report)
+                            // Keep every baseline used by the UI within the 12-pass export window.
+                            MileageAuditEngine.correlateHistory(mileageExploreHistory.takeLast(11),report)
                         }.getOrDefault(emptyList())
                         if(report.attempts.isNotEmpty()||report.context.isNotEmpty()){
                             mileageExploreHistory.add(report)
