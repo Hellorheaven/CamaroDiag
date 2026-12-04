@@ -43,6 +43,10 @@ class IsoTpUdsPayloadTransport(
     private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
         channel.exchange(payload, timeoutMs)
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return channel.observeRead(payload, timeoutMs)
+    }
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
         channel.sendOnly(payload, timeoutMs)
 }
@@ -80,6 +84,15 @@ internal class IsoTpChannel(
                 (response[2].toInt() and 0xFF) == 0x78)
         }
         return response
+    }
+
+    /** Observe one complete response without extending the exchange on NRC 78.
+     * The diagnostic caller stops the physical pass on pending. */
+    suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(timeoutMs in 1..30_000L)
+        require(payload.isNotEmpty() && payload.size <= SINGLE_FRAME_MAX_BYTES)
+        sendPayload(payload, timeoutMs)
+        return receivePayload(timeoutMs)
     }
 
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) {
