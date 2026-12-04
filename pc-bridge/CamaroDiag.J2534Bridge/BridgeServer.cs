@@ -196,6 +196,7 @@ internal sealed class BridgeServer
                             batteryMillivolts = device.ReadBatteryMillivolts(),
                             readOnly = true, // Legacy exchange remains diagnostic only.
                             rawUdsConsoleAvailable = true, // Paired, explicit operator raw route.
+                            mileageObservationAvailable = true, // Exact read-only request shapes.
                             scopedPhysicalMemoryRead = device.IsMemoryReadEnabled,
                             // The actual Windows read allowlist is the sole authority for
                             // region identity, session and memory boundaries. Android
@@ -277,6 +278,14 @@ internal sealed class BridgeServer
                         var payload = ParseHexPayload(root);
                         var timeout = root.TryGetProperty("timeoutMs", out var timeoutElement) ? timeoutElement.GetInt32() : 3000;
                         var response = await Task.Run(() => device.Exchange(payload, timeout), cancellationToken);
+                        await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        break;
+                    }
+                    case "observeMileageRead":
+                    {
+                        var payload = ParseHexPayload(root);
+                        var timeout = root.GetProperty("timeoutMs").GetInt32();
+                        var response = await Task.Run(() => device.ObserveMileageRead(payload, timeout), cancellationToken);
                         await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
                         break;
                     }
@@ -468,6 +477,7 @@ internal sealed class BridgeServer
             "clearStandardObdDtcs" => ["token", "op", "confirmed",
                 "warningAcknowledged", "writeConfirmed"],
             "exchange" or "sendOnly" => ["token", "op", "payloadHex"],
+            "observeMileageRead" => ["token", "op", "payloadHex", "timeoutMs"],
             "exchangeRaw" or "sendRaw" => ["token", "op", "payloadHex",
                 "warningAcknowledged", "writeConfirmed"],
             _ => []
