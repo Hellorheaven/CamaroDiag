@@ -164,18 +164,21 @@ std::vector<Gateway> discover(const Discovery& d){
     using Mode=Discovery::Mode;
     switch(d.mode){
     case Mode::unicast:return {one(d)};
-    case Mode::unique_vin:{
+    case Mode::unique_vin:return detail::discover_unique_vin(d,"255.255.255.255");
+    case Mode::broadcast:case Mode::listen_ipv4:case Mode::multicast_ipv6:case Mode::listen_ipv6:return collect(d);
+    }
+    throw Error("Unknown DoIP discovery mode");
+}
+std::vector<Gateway> detail::discover_unique_vin(const Discovery& d,std::string_view destination){
+    validate(d);
+    using Mode=Discovery::Mode;
         require(d.vin.has_value()&&!d.eid&&d.host.empty()&&d.interface_index==0,"Unique VIN discovery requires expected VIN");
-        auto query=d;query.mode=Mode::broadcast;query.host="255.255.255.255";query.max_results=2;
+        auto query=d;query.mode=Mode::broadcast;query.host=std::string(destination);query.max_results=2;
         auto found=collect(query);
         require(found.size()==1,found.empty()?"No matching DoIP gateway observed":"Multiple gateways announce selected VIN");
         query.mode=Mode::unicast;query.host=found.front().host;
         auto verified=one(query);
         require(verified.same_identity(found.front()),"Gateway changed after discovery");return {std::move(verified)};
-    }
-    case Mode::broadcast:case Mode::listen_ipv4:case Mode::multicast_ipv6:case Mode::listen_ipv6:return collect(d);
-    }
-    throw Error("Unknown DoIP discovery mode");
 }
 json::Value status(const Gateway& gateway,bool power,const Discovery& d){
     auto query=d;query.mode=Discovery::Mode::unicast;query.host=gateway.host;query.vin=gateway.vin;query.eid.reset();
