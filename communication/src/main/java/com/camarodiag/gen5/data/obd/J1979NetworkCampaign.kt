@@ -86,6 +86,46 @@ data class J1979NetworkReport(
     val ecus: List<J1979NetworkEcu>,val completed: Boolean,val stopReason: String?,val durationMs: Long
 )
 
+/** Direct physical CAN campaign translated from Python j1979.scan.
+ * Unlike network discovery, this receives an already pinned physical
+ * transport and uses the historical VIN-first, inventory-first order.
+ * No new transport is opened and no functional broadcast is emitted. */
+data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?,
+    val observedVin:String?,val steps:List<J1979NetworkStep>,
+    val completed:Boolean,val stopReason:String?,val durationMs:Long,
+    val finalVin:String?=null,val finalVinChecked:Boolean=false) {
+    val vinMatch get()=when {
+        declaredVin==null -> "NOT_REQUESTED"
+        observedVin==null -> "UNVERIFIED"
+        observedVin==declaredVin -> "MATCH"
+        else -> "MISMATCH"
+    }
+    val cancelled get()=stopReason=="CANCELLED"
+    val identityVerified get()=completed&&declaredVin!=null&&declaredVin==observedVin&&
+        finalVinChecked&&finalVin==declaredVin
+    val physicalVehicleVerified=false
+    val notExecuted=listOf("MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL")
+    val summary get()=J1979CampaignSemantics.summarizeObservations(steps.map {
+        J1979CampaignSemantics.ObservationRow(it.requestHex,it.responseHex,it.status)
+    })
+    val advertisedControlTests get()=summary.inventory.first { it.mode==8 }.advertisedIds
+    val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
+    val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
+    val statusRecords get()=steps.filter { it.requestHex!="0165" }.mapNotNull {
+        ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
+    }
+    val contextualMeasurements get()=ObdJ1979ScalingContext.project(steps.map {
+        ObdJ1979ScalingContext.Observation(it.requestHex,it.responseHex,it.status)
+    })
+    val operatingContext get()=ObdJ1979OperatingContext.project(steps.map {
+        ObdJ1979OperatingContext.Observation(it.requestHex,it.responseHex,it.status)
+    })
+    val scaledMonitorRecords get()=steps.flatMap {
+        ObdCanMonitorRecords.project(it.requestHex,it.responseHex,it.status)
+    }
+}
+
+
 internal object J1979NetworkCampaign {
     private const val MAX_DISCOVERY_FRAMES=512
     private const val MAX_RAW_LENGTH=256*1024
@@ -453,42 +493,6 @@ internal object J1979NetworkCampaign {
         return J1979NetworkReport(plan,discovery,reports,stop==null,stop,total)
     }
 
-    /** Direct physical CAN campaign translated from Python j1979.scan.
-     * Unlike network discovery, this receives an already pinned physical
-     * transport and uses the historical VIN-first, inventory-first order.
-     * No new transport is opened and no functional broadcast is emitted. */
-    data class PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?,
-        val observedVin:String?,val steps:List<J1979NetworkStep>,
-        val completed:Boolean,val stopReason:String?,val durationMs:Long) {
-        val vinMatch get()=when {
-            declaredVin==null -> "NOT_REQUESTED"
-            observedVin==null -> "UNVERIFIED"
-            observedVin==declaredVin -> "MATCH"
-            else -> "MISMATCH"
-        }
-        val cancelled get()=stopReason=="CANCELLED"
-        val physicalVehicleVerified=false
-        val notExecuted=listOf("MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL")
-        val summary get()=J1979CampaignSemantics.summarizeObservations(steps.map {
-            J1979CampaignSemantics.ObservationRow(it.requestHex,it.responseHex,it.status)
-        })
-        val advertisedControlTests get()=summary.inventory.first { it.mode==8 }.advertisedIds
-        val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
-        val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
-        val statusRecords get()=steps.filter { it.requestHex!="0165" }.mapNotNull {
-            ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
-        }
-        val contextualMeasurements get()=ObdJ1979ScalingContext.project(steps.map {
-            ObdJ1979ScalingContext.Observation(it.requestHex,it.responseHex,it.status)
-        })
-        val operatingContext get()=ObdJ1979OperatingContext.project(steps.map {
-            ObdJ1979OperatingContext.Observation(it.requestHex,it.responseHex,it.status)
-        })
-        val scaledMonitorRecords get()=steps.flatMap {
-            ObdCanMonitorRecords.project(it.requestHex,it.responseHex,it.status)
-        }
-    }
-
     fun pythonPhysicalPair(tx:Int,rx:Int):Boolean {
         if(tx in 0x7E0..0x7E7)return rx==tx+8
         if(tx !in 0..0x1FFFFFFF || (tx and 0xFF00.inv())!=0x18DA00F1)return false
@@ -499,7 +503,9 @@ internal object J1979NetworkCampaign {
     suspend fun runPhysicalRecipe(tx:Int,rx:Int,expectedVin:String?=null,
         exchange:suspend (ByteArray,Long)->ByteArray,
         requireCurrent:()->Unit,budgetMs:Long=180000,
-        clock:()->Long={System.nanoTime()/1000000}):PhysicalScanResult {
+        clock:()->Long={System.nanoTime()/1000000},
+        requireFinalIdentity:Boolean=false):J1979PhysicalScanResult {
+        require(!requireFinalIdentity||expectedVin!=null)
         require(pythonPhysicalPair(tx,rx)&&budgetMs in 1..600000&&
             (expectedVin==null||expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))))
         val started=clock()
@@ -627,7 +633,19 @@ internal object J1979NetworkCampaign {
         for(mid in inventory(6))read(query(6,mid))
         inventory(8)
         for(info in inventory(9))if(info!=2)read(query(9,info))
+        // The historical Python path keeps its original order. Application
+        // callers additionally require independent final identity evidence.
+        var finalVin:String?=null
+        var finalChecked=false
+        if(requireFinalIdentity&&stop==null){
+            val before=steps.size
+            finalVin=read(query(9,2))?.observedVin()
+            finalChecked=steps.size>before
+            if(stop==null&&finalVin!=expectedVin)
+                stop=if(finalVin==null)"FINAL_VIN_UNVERIFIED"else "FINAL_VIN_MISMATCH"
+        }
         val duration=elapsed()
-        return PhysicalScanResult(tx,rx,expectedVin,vin,steps.toList(),stop==null,stop,duration)
+        return J1979PhysicalScanResult(tx,rx,expectedVin,vin,steps.toList(),stop==null,stop,duration,
+            finalVin,finalChecked)
     }
 }

@@ -76,6 +76,35 @@ class J1979NetworkCampaignTest {
         assertNull(late.observedVin)
     }
 
+    @Test fun applicationPhysicalScanRequiresFinalIndependentVin()=runBlocking {
+        suspend fun scan(finalVin:String):J1979PhysicalScanResult{
+            var vins=0
+            return J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{request,_->
+                when(val q=ElmJ1979EvapTest.hex(request)){
+                    "0902"->bytes("490201")+(if(++vins==1)vin else finalVin).toByteArray()
+                    "03"->bytes("4300")
+                    "07"->bytes("4700")
+                    "0A"->bytes("4A00")
+                    "0100"->bytes("410000000000")
+                    "020200"->bytes("4202000000")
+                    "0600"->bytes("460000000000")
+                    "0800"->bytes("480000000000")
+                    "0900"->bytes("490000000000")
+                    else->error("Unexpected request $q")
+                }
+            },{},requireFinalIdentity=true)
+        }
+        val valid=scan(vin)
+        assertTrue(valid.completed&&valid.identityVerified&&valid.finalVinChecked)
+        assertEquals(vin,valid.finalVin)
+        assertEquals("0902",valid.steps.last().requestHex)
+        val mismatch=scan("1G1FA1RXXR0123456")
+        assertFalse(mismatch.completed||mismatch.identityVerified)
+        assertEquals("FINAL_VIN_MISMATCH",mismatch.stopReason)
+        assertEquals(vin,mismatch.observedVin)
+        assertTrue(mismatch.finalVinChecked)
+    }
+
     @Test fun discoveryPreservesAllAndRejectsConflicts(){
         val r=J1979NetworkCampaign.decodeDiscovery(plan,reply(two+"\r7E8 03 7F 01 11 00 00 00 00"))
         assertEquals(listOf(0x7E9),r.eligibleResponseIds)

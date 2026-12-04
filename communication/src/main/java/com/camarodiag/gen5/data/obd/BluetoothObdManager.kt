@@ -1250,6 +1250,87 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
+    /** Direct physical SAE J1979 read recipe, without a functional broadcast.
+     * Reuses the ported Python plan and existing ELM ISO-TP decoder. The
+     * application requires a selected VIN and rechecks it before completion.
+     * No actuator command or implicit alternate ECU is permitted. */
+    suspend fun runJ1979PhysicalScan(target:J1979LiveTarget,budgetMs:Long,
+        physicalChannelConfirmed:Boolean,isCurrent:()->Boolean,
+        retain:(J1979PhysicalScanResult)->Unit={}):J1979PhysicalScanResult {
+        require(physicalChannelConfirmed&&target.valid&&!target.legacy&&budgetMs in 1..600000)
+        val tx=requireNotNull(target.requestId)
+        val rx=target.responseId
+        val epoch=transportSessionEpoch.capture()
+        val original=standardElmProfile
+        fun guard(){
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            check(isCurrent()){"Physical scan context changed"}
+        }
+        return commandSessionMutex.withLock {
+            guard()
+            check(isElmEvapCandidate&&j1979LiveProtocol==target.protocol&&standardElmProfile==original)
+            val start=System.nanoTime()/1000000
+            fun remaining()=budgetMs-(System.nanoTime()/1000000-start)
+            suspend fun command(value:String,timeout:Long):String {
+                guard()
+                val left=remaining()
+                if(left<=0)throw java.util.concurrent.TimeoutException("Physical scan budget exhausted")
+                return sendAtCommandInternal(value,minOf(timeout,left),expectedEpoch=epoch,
+                    preserveLines=true,beforeTransmit=::guard)
+            }
+            try{
+                for(value in listOf("ATSP${target.protocol}","ATE0","ATL0","ATH1","ATS1","ATD0",
+                    "ATCAF0","ATSH ${target.idHex(tx)}","ATCRA ${target.idHex(rx)}",
+                    "ATFCSH ${target.idHex(tx)}","ATFCSD 30 00 00","ATFCSM1","ATCFC1"))
+                    check(CanConsoleAdapterRestorationPolicy.accepted(command(value,1500L)))
+                fun fixed(raw:String)=raw.replace('>','\n').lineSequence()
+                    .map { it.trim().uppercase(java.util.Locale.ROOT) }
+                    .filter { it.isNotEmpty()&&it!="ATDPN" }.singleOrNull()==target.protocol.toString()
+                check(fixed(command("ATDPN",1500L))){"Physical CAN profile unverified"}
+                val recipeBudget=remaining()
+                check(recipeBudget>0){"Physical scan budget exhausted"}
+                var report=J1979NetworkCampaign.runPhysicalRecipe(tx,rx,target.vin,
+                    exchange={payload,timeout ->
+                        check(J1979NetworkCampaign.allowed(payload))
+                        val raw=command(ElmJ1979EvapTest.hex(byteArrayOf(payload.size.toByte())+payload),timeout)
+                        val lines=raw.replace('>','\n').lineSequence()
+                            .map { it.trim().uppercase(java.util.Locale.ROOT) }.filter { it.isNotEmpty() }.toList()
+                        if(lines==listOf("NO DATA"))throw java.util.concurrent.TimeoutException("No ECU response")
+                        val response=try{ElmUdsPayloadTransport.decode(raw,rx,target.extended)}
+                            catch(e:IllegalStateException){throw java.io.IOException("Invalid selected ECU transport response",e)}
+                        if(response.size==3&&response[0]==0x7F.toByte()&&response[2]==0x78.toByte())
+                            throw java.io.IOException("Pending response cannot be continued on this ELM channel")
+                        response
+                    },requireCurrent=::guard,budgetMs=recipeBudget,requireFinalIdentity=true)
+                if(report.completed){
+                    try{
+                        if(!fixed(command("ATDPN",1500L)))
+                            report=report.copy(completed=false,stopReason="FINAL_PROTOCOL_UNVERIFIED")
+                        guard()
+                    }catch(e:Exception){
+                        report=report.copy(completed=false,stopReason=if(e is CancellationException)
+                            "CANCELLED"else "FINAL_PROTOCOL_UNVERIFIED")
+                    }
+                }
+                report.also(retain)
+            }finally{
+                withContext(NonCancellable){
+                    if(transportSessionEpoch.isCurrent(epoch)){
+                        var restored=true
+                        for(value in ElmUdsPayloadTransport.restoreCommandsFor(original.protocol)){
+                            val response=runCatching { sendAtCommandInternal(value,1500L,expectedEpoch=epoch) }.getOrNull()
+                            if(response==null||!CanConsoleAdapterRestorationPolicy.accepted(response))restored=false
+                        }
+                        if(!restored){
+                            disconnectIfCurrent(epoch)
+                            throw CanAdapterRestorationException(activeTransport)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /** Hold the same exclusive lock as the console and other ELM sessions.
      * Only the recorder's exact Mode 01/09 allowlist may cross this boundary. */
     suspend fun runJ1979Live(plan: J1979LivePlan,isCurrent: ()->Boolean,
