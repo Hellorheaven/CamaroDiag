@@ -1,4 +1,5 @@
 #include "j1979_legacy_live.hpp"
+#include "j1979_policy.h"
 #include "j1979_legacy_identity.hpp"
 #include "j1979_measurement.h"
 #include "j1979_projection.hpp"
@@ -97,11 +98,10 @@ class Recipe {
             Data q{1,static_cast<std::uint8_t>(base)};
             const auto page=single(LivePhase::inventory,0,q);
             retain_context(q,page);
-            if(page.size()!=6||page[0]!=0x41||page[1]!=base||(base==224&&(page.back()&1))){
-                stop("INVENTORY_UNVERIFIED");return;
-            }
-            for(unsigned bit=0;bit<31;++bit)if(page[2+bit/8]&(0x80u>>(bit%8)))r_.advertised.insert(base+bit+1);
-            if(!(page.back()&1)){r_.inventory_complete=true;break;}
+            const auto decoded=cd::j1979::support_page(q,page);
+            if(!decoded){stop("INVENTORY_UNVERIFIED");return;}
+            for(unsigned i=0;i<decoded->count;++i)r_.advertised.insert(decoded->ids[i]);
+            if(!decoded->next){r_.inventory_complete=true;break;}
             if(r_.plan.selected_inventory_only&&cd::j1979::selected_inventory_ready(
                 r_.plan.pids,r_.plan.raw_only,base,[&](unsigned pid){return r_.advertised.contains(pid);}))
                 return;
