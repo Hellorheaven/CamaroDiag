@@ -285,8 +285,21 @@ internal sealed class BridgeServer
                     {
                         var payload = ParseHexPayload(root);
                         var timeout = root.GetProperty("timeoutMs").GetInt32();
-                        var response = await Task.Run(() => device.ObserveMileageRead(payload, timeout), cancellationToken);
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        try
+                        {
+                            var response = await Task.Run(() => device.ObserveMileageRead(payload, timeout), cancellationToken);
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, payloadHex = Convert.ToHexString(response) }));
+                        }
+                        catch (TimeoutException)
+                        {
+                            // A bounded observation without an ECU reply is not
+                            // a valid zero value or proof of a revoked channel.
+                            await writer.WriteLineAsync(JsonSerializer.Serialize(new
+                            {
+                                ok = false, error = "Mileage observation deadline exceeded.",
+                                sessionTerminated = false, observationTimeout = true
+                            }));
+                        }
                         break;
                     }
                     case "sendOnly":
