@@ -318,7 +318,13 @@ Value canonical_info(const Value& claimed){
 }
 HistoricalProjections historical_projections(std::span<const cd::j1979::Observation> observations){
     std::ostringstream states;
-    cd::j1979::write_status_json(states,observations);
+    // PID 65 entered the live native catalogue after the Python exporter.
+    // Recompute old status claims using the historical catalogue only.
+    std::vector<cd::j1979::Observation> historical_status;
+    for(const auto& row:observations)
+        if(row.request.size()!=2||row.request[0]!=1||row.request[1]!=0x65)
+            historical_status.push_back(row);
+    cd::j1979::write_status_json(states,historical_status);
     return {states.str(),multi(observations,false),multi(observations,true),
         scaling(observations),operating(observations)};
 }
