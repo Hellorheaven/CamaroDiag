@@ -2,6 +2,8 @@
 package com.camarodiag.gen5.mileageaudit
 
 import com.camarodiag.gen5.domain.model.ConfidenceLevel
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
 import com.camarodiag.gen5.domain.model.MileageAuditReport
 import com.camarodiag.gen5.domain.model.MileageSourceReading
 
@@ -118,7 +120,7 @@ object MileageAuditEngine {
         INVALID_RESPONSE, RESPONSE_PENDING_UNRESOLVED, TRANSPORT_ERROR, CANCELLED }
     data class Attempt(val timestampMs:Long,val did:Int,val attempt:Int,
         val status:ReplyStatus,val rawHex:String?,val nrc:Int?,val byteLength:Int?,
-        val unsignedBe:Long?,val detail:String?)
+        val unsignedBe:Long?,val detail:String?,val wireEvidence:DiagnosticWireEvidence?=null)
     data class Exploration(val plan:ExplorePlan,val startedAtMs:Long,val attempts:List<Attempt>,
         val completed:Boolean,val stopReason:String?,val context:List<ContextObservation> = emptyList()) {
         val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull(::vinFromContext)).distinct().singleOrNull()
@@ -151,7 +153,7 @@ object MileageAuditEngine {
         UDS_SNAPSHOT, UDS_DTC_INDEX, UDS_EXTENDED }
     data class ContextObservation(val timestampMs:Long,val kind:ContextKind,
         val requestHex:String,val responseHex:String?,val status:String,val vin:String?=null,
-        val detail:String?=null)
+        val detail:String?=null,val wireEvidence:DiagnosticWireEvidence?=null)
     data class ContextResult(val rows:List<ContextObservation>,val stopReason:String?)
     private fun contextHex(bytes:ByteArray)=bytes.joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) }
     private fun contextBytes(vararg values:Int)=values.map(Int::toByte).toByteArray()
@@ -199,6 +201,11 @@ object MileageAuditEngine {
                 catch(e:java.net.SocketTimeoutException){
                     stop="CONTEXT_TIMEOUT"
                     append(ContextObservation(stamp,kind,contextHex(q),null,"TIMEOUT",detail=e.javaClass.simpleName))
+                    return null
+                }
+                catch(e:DiagnosticWireRejectedException){
+                    stop="CONTEXT_WIRE_REJECTED"
+                    append(ContextObservation(stamp,kind,contextHex(q),null,"WIRE_REJECTED",detail=e.cause?.javaClass?.simpleName,wireEvidence=e.evidence))
                     return null
                 }
                 catch(e:Exception){
@@ -439,6 +446,8 @@ object MileageAuditEngine {
                         Attempt(stamp,did,attempt,ReplyStatus.TIMEOUT,null,null,null,null,e.javaClass.simpleName)
                     }catch(e:java.net.SocketTimeoutException){
                         Attempt(stamp,did,attempt,ReplyStatus.TIMEOUT,null,null,null,null,e.javaClass.simpleName)
+                    }catch(e:DiagnosticWireRejectedException){
+                        Attempt(stamp,did,attempt,ReplyStatus.INVALID_RESPONSE,null,null,null,null,"WIRE_REJECTED",e.evidence)
                     }catch(e:Exception){
                         Attempt(stamp,did,attempt,ReplyStatus.TRANSPORT_ERROR,null,null,null,null,e.javaClass.simpleName)
                     }
@@ -476,11 +485,11 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated".split(',')
     private fun exportRows(report:Exploration):List<List<Any?>> {
         val p=report.plan
         fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
-            width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean)=listOf(
+            width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean,wire:DiagnosticWireEvidence?=null)=listOf(
             timestamp,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
             p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
             number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
@@ -497,14 +506,15 @@ object MileageAuditEngine {
             },
             kind=="DID" && numeric && did!=null && raw!=null && !report.identityConflict &&
                 report.attempts.count { it.did==did.toInt(16) && it.status==ReplyStatus.POSITIVE_62 }==1 &&
-                decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,did.toInt(16),raw))!=null)
+                decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,did.toInt(16),raw))!=null,
+            wire?.transport,wire?.text,wire?.originalCharacters,wire?.truncated)
         val rows=report.context.map { c->
             row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
-                c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false)
+                c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false,c.wireEvidence)
         }+report.attempts.map { a->
             row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
                 a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,a.unsignedBe,a.detail,
-                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62)
+                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62,a.wireEvidence)
         }
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
             null,null,null,null,null,"PASS",null,false)) }.sortedBy { it[0] as Long }
