@@ -124,3 +124,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: validate native DoIP CLI JSONL migration (loopback discovery/inventory, exclusive files, timeout prefix, backup/profile collision) and partial trace fsync; source 65ba173ed8a17512568f703fc658c806d88e18f2. Targeted host regressions only, no final gate.
 
 2026-12-04: validate native CAN and legacy J1979 historical console report integration, shared UTC timestamp, existing DoIP loopback and native regressions; source 0e44a0cb4c12f5a8f4351b0a9259961e2b4c242d. V49 authorized only after complete Python migration; no release or final gate.
+
+2026-12-04: J1979 source retirement after successful 47336566478; validate zero J1979 Python sources/entrypoints, both native Debian aliases and remaining DoIP references. Targeted host checkpoint only; V49 remains conditional on full Python removal.
