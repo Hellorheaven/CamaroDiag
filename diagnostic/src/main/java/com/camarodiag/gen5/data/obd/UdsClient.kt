@@ -10,7 +10,8 @@ fun isMileageContextRead(payload:ByteArray):Boolean {
     return when(sid){
         0x1A -> payload.size==2&&sub==0x90
         0x12 -> (sub==1&&payload.size==2)||(sub==2&&payload.size==6)
-        0x19 -> (sub==3&&payload.size==2)||(sub in setOf(4,6)&&payload.size==6)
+        0x19 -> (sub==2&&payload.size==3&&payload[2]==0xFF.toByte())||
+            (sub==3&&payload.size==2)||(sub in setOf(4,6)&&payload.size==6)
         else -> false
     }
 }
@@ -276,7 +277,7 @@ class UdsClient private constructor(
         // The mileage engine owns application-level classification; retain
         // short malformed PDUs as evidence instead of converting them into
         // transport exceptions. The channel still owns ISO-TP framing.
-        return response.copyOf()
+        return boundedMileageReply(response)
     }
 
     /** Strictly response-bearing identity and diagnostic-history reads. */
@@ -285,8 +286,14 @@ class UdsClient private constructor(
         require(isMileageContextRead(request)&&attemptTimeoutMs in 1..timeoutMs)
         // Do not discard malformed application bytes before the history
         // engine can classify and record the actual response.
-        return channel.exchange(request,attemptTimeoutMs).copyOf()
+        return boundedMileageReply(channel.exchange(request,attemptTimeoutMs))
     }
+
+    // Preserve every byte within the classic ISO-TP application limit. A
+    // bounded oversize marker remains invalid to the mileage classifier;
+    // never turn a truncated oversize PDU into a valid positive response.
+    private fun boundedMileageReply(response:ByteArray):ByteArray =
+        response.copyOf(minOf(response.size,4096))
 
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF)
