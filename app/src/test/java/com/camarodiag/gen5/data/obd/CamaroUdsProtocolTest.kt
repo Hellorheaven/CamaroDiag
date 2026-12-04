@@ -30,14 +30,9 @@ class CamaroUdsProtocolTest {
             "08" to 0x00, "09" to 0xFF)) {
             val headerless = "41$pid%02X".format(raw)
             assertArrayEquals(intArrayOf(raw),
-                CamaroUdsProtocol.parsePidBytes(
-                    headerless, pid, primaryPowertrainResponderOnly = true
-                ))
+                CamaroUdsProtocol.parseLfxFuelPidBytes(headerless, pid.toInt(16)))
             assertArrayEquals(intArrayOf(raw),
-                CamaroUdsProtocol.parsePidBytes(
-                    "7E8 03 41 $pid %02X".format(raw),
-                    pid, primaryPowertrainResponderOnly = true
-                ))
+                CamaroUdsProtocol.parseLfxFuelPidBytes("7E8 03 41 $pid %02X".format(raw), pid.toInt(16)))
             for (bad in listOf(
                 "7E9 03 41 $pid %02X".format(raw),
                 "7E8 04 41 $pid %02X 00".format(raw),
@@ -46,11 +41,28 @@ class CamaroUdsProtocolTest {
                 "NO DATA"
             )) {
                 assertNull("Invalid physical LFX fuel response: $bad",
-                    CamaroUdsProtocol.parsePidBytes(
-                        bad, pid, primaryPowertrainResponderOnly = true
-                    ))
+                    CamaroUdsProtocol.parseLfxFuelPidBytes(bad, pid.toInt(16)))
             }
         }
+    }
+
+    @Test
+    fun lfxFuelSurveyRejectsConflictsWithoutLosingStandardDualByteTrims() {
+        for (pid in 0x06..0x09) {
+            val hex = "%02X".format(pid)
+            val one = "7E8 03 41 $hex 80"
+            val two = "7E8 04 41 $hex 80 40"
+            assertArrayEquals(intArrayOf(0x80, 0x40),
+                CamaroUdsProtocol.parsePidBytes(two, hex, primaryPowertrainResponderOnly = true))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes(two, pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n$two", pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n7E8 03 41 $hex 40", pid))
+            assertArrayEquals(intArrayOf(0x80),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n$one", pid))
+            assertArrayEquals(intArrayOf(0x80),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("7E9 03 41 $hex 40\n$one", pid))
+        }
+        assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("410D20", 0x0D))
     }
 
     @Test
