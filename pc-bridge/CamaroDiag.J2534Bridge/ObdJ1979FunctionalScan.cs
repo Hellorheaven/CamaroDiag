@@ -306,4 +306,162 @@ internal static class ObdJ1979FunctionalScan
         return new(vin, steps.ToArray(), !expired,
             ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){DurationMs=watch.ElapsedMilliseconds};
     }
+
+    // Python j1979.physical_pair: distinguish direct addressing from
+    // functional broadcast. This is a historical recipe contract; the
+    // platform adapter still needs to admit the chosen address and profile.
+    internal static bool PythonPhysicalPair(uint tx,uint rx)
+    {
+        if(tx is >=0x7E0 and <=0x7E7)return rx==tx+8;
+        if(tx>0x1FFFFFFF||(tx&0xFFFF00FF)!=0x18DA00F1)return false;
+        uint address=(tx>>8)&255;
+        return address is not (0xF1 or 0xFE or 0xFF)&&rx==(0x18DAF100|address);
+    }
+
+    internal sealed record PortableOptions(string Interface,uint Tx,uint Rx,string Output,int BudgetMs,string? ExpectedVin)
+    {
+        internal void Validate()
+        {
+            if(string.IsNullOrWhiteSpace(Interface)||Interface.Length>512||Interface.Any(char.IsControl)||
+                !PythonPhysicalPair(Tx,Rx)||string.IsNullOrWhiteSpace(Output)||BudgetMs is <1 or >600000||
+                ExpectedVin is not null&&!System.Text.RegularExpressions.Regex.IsMatch(ExpectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z"))
+                throw new ArgumentException("Invalid documented physical CAN scope");
+        }
+    }
+
+    // Native argument contract. The platform interface label identifies the
+    // caller's explicitly selected adapter; do not reinterpret it as SocketCAN.
+    internal static PortableOptions ParsePortable(string[] args)
+    {
+        var values=new Dictionary<string,string>(StringComparer.Ordinal);
+        bool confirmed=false;
+        for(int i=0;i<args.Length;i++){
+            string key=args[i];
+            if(key=="--confirm-physical-channel"&&!confirmed){confirmed=true;continue;}
+            if(key is not ("--interface" or "--tx" or "--rx" or "--output" or "--budget" or "--vin")||
+                i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal)||!values.TryAdd(key,args[++i]))
+                throw new ArgumentException("Unexpected or duplicate physical CAN option");
+        }
+        if(!confirmed)throw new ArgumentException("Documented physical channel confirmation required");
+        string Required(string key)=>values.TryGetValue(key,out var value)?value:throw new ArgumentException("Missing "+key);
+        uint CanId(string key){
+            string value=Required(key);
+            if(value.StartsWith("0x",StringComparison.OrdinalIgnoreCase))value=value[2..];
+            if(value.Length is <1 or >8||!uint.TryParse(value,System.Globalization.NumberStyles.AllowHexSpecifier,
+                System.Globalization.CultureInfo.InvariantCulture,out uint id)||id>0x1FFFFFFF)
+                throw new ArgumentException("Invalid hexadecimal CAN identifier");
+            return id;
+        }
+        int budget=180000;
+        if(values.TryGetValue("--budget",out string? text)){
+            if(!decimal.TryParse(text,System.Globalization.NumberStyles.AllowDecimalPoint|System.Globalization.NumberStyles.AllowExponent,
+                System.Globalization.CultureInfo.InvariantCulture,out decimal seconds)||seconds<=0||seconds>600)
+                throw new ArgumentException("Invalid campaign budget");
+            budget=(int)Math.Ceiling(seconds*1000);
+        }
+        var options=new PortableOptions(Required("--interface"),CanId("--tx"),CanId("--rx"),
+            Required("--output"),budget,values.GetValueOrDefault("--vin"));
+        options.Validate();
+        return options;
+    }
+
+    private static object? PortableApplication(J1979CampaignSemantics.Observation? e)
+    {
+        if(e is null)return null;
+        if(e.Shape=="RAW")return new {shape="RAW"};
+        if(e.Shape=="NEGATIVE")return new {shape="NEGATIVE",negative_response_code=e.NegativeResponseCode};
+        return e;
+    }
+
+    private static object? PortableDecoded(Step step)
+    {
+        if(step.Status=="RAW")
+            return ObdJ1979ExtendedVehicleInfo.TryRaw(step.RequestHex,step.ResponseHex,step.Status) is {} ext?
+                ObdJ1979ExtendedVehicleInfo.Evidence(ext):null;
+        if(step.Status!="PASSED"||step.ApplicationEvidence is not {} e||step.ResponseHex is null)return null;
+        if(e.SupportedPage is {} page)return new {ids=page.SupportedIds,next=page.HasNextPage};
+        if(e.ObservedVin is not null)return e.ObservedVin;
+        if(e.FreezeTrigger is not null)
+            return Convert.ToInt32(step.ResponseHex[^4..],16);
+        if(step.RequestHex=="01A6"&&e.Measurement is {} m)
+            return new {name=m.Name,number=m.Number,unit=m.Unit};
+        if(e.MonitorRecords is {} monitors)return monitors.Select(m=>new{
+            mid=m.MonitorId,tid=m.TestId,uasid=m.UnitScalingId,raw=m.ValueEncoded,
+            min_raw=m.MinimumEncoded,max_raw=m.MaximumEncoded,
+            scaled=ObdJ1979Mode06.DecodeScale((byte)m.UnitScalingId,(ushort)m.ValueEncoded,
+                (ushort)m.MinimumEncoded,(ushort)m.MaximumEncoded) is {} scale?new{
+                    definition=scale.Definition,unit=scale.Unit,value=scale.Value,minimum=scale.Minimum,
+                    maximum=scale.Maximum,numeric_relation=scale.NumericRelation,monitor_verdict=(string?)null
+                }:null
+        }).ToArray();
+        return step.ResponseHex;
+    }
+
+    internal static Dictionary<string,object?> PortableReport(Result result)
+        =>new(){
+            ["observed_vin"]=result.ObservedVin,["declared_vin"]=result.DeclaredVin,["vin_match"]=result.VinMatch,
+            ["steps"]=result.Steps.Select(s=>new{
+                request_hex=s.RequestHex,response_hex=s.ResponseHex,status=s.Status,
+                detail=s.Status=="PASSED"||s.Status=="RAW"?null:s.Detail,
+                decoded=PortableDecoded(s),application_evidence=PortableApplication(s.ApplicationEvidence),
+                duration_ms=s.DurationMs
+            }).ToArray(),
+            ["advertised_control_tests"]=result.AdvertisedControlTests,["inventory"]=result.Inventory,
+            ["dtc_modes"]=result.DtcModes,["measurements"]=result.Measurements,
+            ["cancelled"]=result.Cancelled,["completed"]=result.Completed,["stop_reason"]=result.StopReason,
+            ["duration_ms"]=result.DurationMs,["multi_signal_records"]=result.MultiSignalRecords,
+            ["status_records"]=result.StatusRecords,
+            ["contextual_measurements"]=ObdJ1979ScalingContext.Evidence(result.ContextualMeasurements),
+            ["operating_context"]=result.OperatingContext,["scaled_monitor_records"]=result.ScaledMonitorRecords,
+            ["extended_vehicle_info"]=result.ExtendedVehicleInfo.Select(ObdJ1979ExtendedVehicleInfo.Evidence).ToArray(),
+            ["not_executed"]=result.NotExecuted,["physical_vehicle_verified"]=false
+        };
+
+    // Native replacement for j1979_cli.run. The host supplies the selected
+    // transport factory, which must not perform discovery or fallback.
+    // The translated workflow is deliberately not registered as a new command yet.
+    internal static Dictionary<string,object?> ExecutePortable(PortableOptions options,string transport,
+        Func<PortableOptions,ObdJ1979CanNetwork.IPhysicalSession> open,CancellationToken token)
+    {
+        options.Validate();
+        ArgumentNullException.ThrowIfNull(open);
+        if(transport is not ("WINDOWS_J2534_ISOTP" or "SYNTHETIC"))
+            throw new ArgumentException("Explicit native transport required");
+        using var stream=new FileStream(options.Output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        var started=DateTimeOffset.UtcNow;
+        Result? result=null;
+        string? error=null;
+        try{
+            token.ThrowIfCancellationRequested();
+            using var session=open(options);
+            result=Run(session.Exchange,token.ThrowIfCancellationRequested,TimeSpan.FromMilliseconds(options.BudgetMs),
+                retainCancelledEvidence:true,expectedVin:options.ExpectedVin);
+        }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or
+            InvalidOperationException or TimeoutException or OperationCanceledException or DllNotFoundException or
+            EntryPointNotFoundException or BadImageFormatException){
+            error=e.GetType().Name;
+            string stop=result?.StopReason??(e is OperationCanceledException?"CANCELLED":error);
+            result=result is null?new Result(null,[],false,["MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL"],
+                stop,options.ExpectedVin):result with{Completed=false,StopReason=stop};
+        }
+        var fields=PortableReport(result??throw new InvalidOperationException("Missing physical report"));
+        fields["schema"]="camarodiag-functional-j1979-can-v1";
+        fields["protocol"]="SAE-J1979";
+        fields["transport"]=transport;
+        fields["version"]=typeof(ObdJ1979FunctionalScan).Assembly.GetName().Version?.ToString()??"";
+        fields["interface"]=options.Interface;
+        fields["tx_can_id"]=options.Tx.ToString("X");
+        fields["rx_can_id"]=options.Rx.ToString("X");
+        fields["physical_channel_confirmed_by_operator"]=true;
+        fields["started_at_utc"]=started;
+        fields["finished_at_utc"]=DateTimeOffset.UtcNow;
+        if(error is not null)fields["transport_error"]=error;
+        using(var writer=new StreamWriter(stream,new System.Text.UTF8Encoding(false),leaveOpen:true)){
+            writer.WriteLine(System.Text.Json.JsonSerializer.Serialize(fields,new System.Text.Json.JsonSerializerOptions{
+                PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.SnakeCaseLower,WriteIndented=true}));
+            writer.Flush();
+        }
+        stream.Flush(true);
+        return fields;
+    }
 }
