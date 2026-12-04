@@ -107,7 +107,8 @@ data class FunctionalTestState(
     val nativeMaintenanceTarget: com.camarodiag.gen5.data.obd.CamaroDiagConnectorMaintenanceCampaign.Target? = null,
     val nativeLiveEvidence: com.camarodiag.gen5.data.obd.CamaroDiagConnectorLiveCampaign.Evidence? = null,
     val nativeLiveTarget: com.camarodiag.gen5.data.obd.CamaroDiagConnectorLiveCampaign.Target? = null,
-    val nativeUsbEvidence: String? = null
+    val nativeUsbEvidence: String? = null,
+    val physicalScanEvidence: String? = null
 ) {
     val canExport: Boolean get() = !running && finishedAtMillis != null && context != null && checks.isNotEmpty()
 }

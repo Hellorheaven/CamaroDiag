@@ -484,7 +484,7 @@ int j1979_can_cli(int argc, char **argv) {
             historical->persist(cd::network::history::observed_scan_export(
                 steps,identity,result.completed,result.stop_reason));
         }catch(const std::exception& e){
-            fprintf(stderr,"Native J1979 historical projection: %s\\n",e.what());
+            fprintf(stderr,"Native J1979 historical projection: %s\n",e.what());
             status=2;
         }
     }

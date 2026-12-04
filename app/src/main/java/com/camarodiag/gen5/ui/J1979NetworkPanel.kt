@@ -25,7 +25,8 @@ import java.util.Locale
 
 @Composable
 internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:VehicleProfile,
-    epoch:Long,run:(J1979NetworkPlan,Long,VehicleProfile)->Unit) {
+    epoch:Long,run:(J1979NetworkPlan,Long,VehicleProfile)->Unit,
+    physicalScan:(com.camarodiag.gen5.data.obd.J1979LiveTarget,Long,Long,VehicleProfile)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -388,6 +389,27 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
             enabled=enabled&&confirmed&&scan.valid&&chosen.isNotEmpty()&&chosen.all { it in eligible },
             modifier=Modifier.fillMaxWidth()){
             Text(stringResource(R.string.j1979_network_scan))
+        }
+        val physicalTarget=chosen.singleOrNull()?.let {
+            com.camarodiag.gen5.data.obd.J1979LiveTarget(protocol?:0,it,vehicle.vin)
+        }
+        val french=androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language=="fr"
+        OutlinedButton(onClick={
+            physicalTarget?.let { physicalScan(it,discovery.budgetMs,epoch,vehicle) }
+            confirmed=false
+        },enabled=enabled&&confirmed&&physicalTarget?.valid==true&&chosen.all { it in eligible },
+            modifier=Modifier.fillMaxWidth()){
+            Text(if(french)"Scan CAN physique (un ECU, recette J1979 historique)"
+                else "Physical CAN scan (one ECU, historical J1979 recipe)")
+        }
+        state.physicalScanEvidence?.let { raw->
+            val receipt=remember(raw){runCatching { org.json.JSONObject(raw) }.getOrNull()}
+            if(receipt!=null){
+                Text("CAN "+receipt.optString("tx_can_id")+" → "+receipt.optString("rx_can_id")+
+                    " · "+receipt.optString("stop_reason","COMPLETE"),fontSize=11.sp)
+                Text(if(french)"Reçu natif : utiliser l'export des tests pour conserver les octets bruts."
+                    else "Native receipt: use the test export to retain raw bytes.",fontSize=11.sp)
+            }
         }
         previous?.let { r->
             Text(stringResource(if(r.completed)R.string.j1979_network_completed else R.string.j1979_network_incomplete))

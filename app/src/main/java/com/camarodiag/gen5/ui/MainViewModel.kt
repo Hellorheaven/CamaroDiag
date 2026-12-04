@@ -6893,6 +6893,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Native counterpart of the former Python physical scan command. The
+     * selected responder must come from this connection's observed discovery.
+     * The existing Android driver owns the exclusive transport and receipt. */
+    fun runFunctionalPhysicalScan(target:com.camarodiag.gen5.data.obd.J1979LiveTarget,
+        budgetMs:Long,confirmedConnection:Long,confirmedVehicle:VehicleProfile) {
+        val previous=_functionalTestState.value
+        if(!target.valid||target.legacy||budgetMs !in 1..600000||
+            target.vin!=confirmedVehicle.vin||confirmedVehicle!=_vehicle.value||
+            confirmedConnection!=connectionAttemptGeneration||
+            previous.context?.connectionGeneration!=confirmedConnection||
+            previous.context?.selectedVin!=target.vin||
+            previous.networkReport?.let { report->
+                report.plan.protocol==target.protocol&&report.plan.vin==target.vin&&
+                    target.responseId in report.discovery.eligibleResponseIds
+            }!=true||obdManager.j1979LiveProtocol!=target.protocol||
+            functionalTestJob?.isCompleted==false||enhancedUdsJob?.isCompleted==false||
+            nativeFunctionalCleanup?.isCompleted==false||_liveCanMonitorState.value.isCapturing||
+            _liveCanMonitorState.value.isSendingRequest)return
+        val account=authenticatedAccountUid?:return
+        val generation=accountSessionGeneration
+        val execution=++functionalTestGeneration
+        fun current()=execution==functionalTestGeneration&&isCurrentAccountGeneration(generation)&&
+            authenticatedAccountUid==account&&confirmedConnection==connectionAttemptGeneration&&
+            confirmedVehicle==_vehicle.value&&currentLicenseLevel==LicenseLevel.OWNER
+        functionalTestJob=viewModelScope.launch {
+            if(!confirmFunctionalTestOwner(account)||!current())return@launch
+            val receipt=File(getApplication<Application>().cacheDir,
+                "j1979-physical-"+UUID.randomUUID()+".json")
+            val start=System.currentTimeMillis()
+            val check=FunctionalTestCheck("j1979:physical-scan","j1979_network",
+                "Physical CAN scan","Scan CAN physique",FunctionalTestOutcome.NOT_TESTED,"","")
+            _functionalTestState.value=FunctionalTestState(running=true,startedAtMillis=start,
+                protocol=FunctionalProtocol.J1979,checks=listOf(check),
+                context=FunctionalTestContext(confirmedVehicle.vin,_adapter.value.deviceName,
+                    obdManager.currentTransportKind,confirmedConnection))
+            var failure:String?=null
+            try{
+                obdManager.runJ1979PhysicalScanToFile(target,budgetMs,true,receipt.toPath(),
+                    com.camarodiag.gen5.BuildConfig.VERSION_NAME,::current)
+            }catch(cancelled:CancellationException){failure="CANCELLED";throw cancelled}
+            catch(error:Exception){failure=error.javaClass.simpleName}
+            finally{
+                // The native acquisition persists an exclusive private receipt
+                // even on failure. Consume only that file, not a previous report.
+                val evidence=withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO){
+                    try{
+                        if(receipt.isFile&&receipt.length() in 1..(32L*1024*1024))
+                            receipt.readText(Charsets.UTF_8).takeIf { raw->
+                                val json=JSONObject(raw)
+                                json.optString("schema")=="camarodiag-j1979-physical-scan-android-v1"&&
+                                    json.optString("declared_vin")==target.vin&&
+                                    json.optString("rx_can_id")==target.idHex(target.responseId)&&
+                                    json.optString("tx_can_id")==target.idHex(requireNotNull(target.requestId))&&
+                                    !json.optBoolean("physical_vehicle_verified",true)&&
+                                    !json.optBoolean("permits_programming",true)
+                            }
+                        else null
+                    }catch(_:Exception){null}
+                    finally{receipt.delete()}
+                }
+                if(current()){
+                    val json=evidence?.let(::JSONObject)
+                    val complete=failure==null&&json?.optBoolean("completed")==true&&
+                        json.optBoolean("vin_rechecked")
+                    val detail=if(complete)"COMPLETE"else failure?:json?.optString("stop_reason")
+                        ?.takeIf { it.isNotBlank()&&it!="null" }?:"NO_VALID_RECEIPT"
+                    _functionalTestState.update { state->state.copy(running=false,
+                        finishedAtMillis=System.currentTimeMillis(),physicalScanEvidence=evidence,
+                        checks=listOf(check.copy(outcome=if(complete)FunctionalTestOutcome.PASSED
+                            else FunctionalTestOutcome.NOT_TESTED,detailEn=detail,detailFr=detail)),
+                        context=state.context?.copy(observedVin=json?.optString("observed_vin")
+                            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }),
+                        error=if(complete)null else detail) }
+                }
+            }
+        }
+    }
+
     fun runFunctionalFreeze(requested: com.camarodiag.gen5.data.obd.J1979FreezePlan,
         confirmedConnection: Long, confirmedVehicle: VehicleProfile) {
         if (!requested.valid) return
@@ -7387,6 +7465,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             if (snapshot.freezePlan != null) return@launch
+            snapshot.physicalScanEvidence?.let { evidence->
+                fun current()=isCurrentAccountGeneration(sessionGeneration)&&
+                    authenticatedAccountUid==accountUid&&currentLicenseLevel==LicenseLevel.OWNER&&
+                    _functionalTestState.value===snapshot
+                try{
+                    val bytes=evidence.toByteArray(Charsets.UTF_8)
+                    val path=CamaroDiagExportStorage.write(getApplication<Application>(),
+                        "CamaroDiag_SAE-J1979_PHYSICAL_${snapshot.startedAtMillis}.json","application/json",
+                        category=CamaroDiagExportStorage.Category.TESTS,beforePublish={check(current())},
+                        verifyStaged={input->PhysicalRecoveryEvidenceJson.requireExactJson(input,bytes)}) {
+                        it.write(bytes)
+                    }
+                    if(current())_connectionMessage.value=localizedContext.getString(R.string.export_folder_success)+"\n"+path
+                }catch(cancelled:CancellationException){throw cancelled}
+                catch(_:Exception){if(current())_connectionMessage.value=localizedContext.getString(R.string.export_folder_failed)}
+                return@launch
+            }
             val json = JSONObject()
                 .put("schema", when {
                     snapshot.livePlan?.target?.legacy == true -> "camarodiag-j1979-legacy-live-v1"

@@ -78,6 +78,7 @@ fun FunctionalTestsScreen(
     onInspectNativeMaintenancePrefix: (android.net.Uri,Long,VehicleProfile)->Unit,
     onRunFreeze: (com.camarodiag.gen5.data.obd.J1979FreezePlan,Long,VehicleProfile)->Unit,
     onRunNetwork: (com.camarodiag.gen5.data.obd.J1979NetworkPlan,Long,VehicleProfile)->Unit,
+    onRunPhysicalScan: (com.camarodiag.gen5.data.obd.J1979LiveTarget,Long,Long,VehicleProfile)->Unit,
     onRunNativeFreeze: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorFreezeCampaign.Target,
         android.net.Uri,Long,VehicleProfile)->Unit,
     onRunNativeMaintenance: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorMaintenanceCampaign.Target,
@@ -350,7 +351,7 @@ fun FunctionalTestsScreen(
                     Text(stringResource(R.string.functional_protocol_run))
                 }
                 if (selected == FunctionalProtocol.J1979) {
-                    J1979NetworkPanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunNetwork)
+                    J1979NetworkPanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunNetwork,onRunPhysicalScan)
                     J1979LivePanel(liveProtocol?.takeIf { it in 6..9 },state,vehicle,connectionGeneration,onRunLive,onExportLiveCsv)
                     OutlinedButton(onClick = { showOfflineEvidence = !showOfflineEvidence }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (showOfflineEvidence) R.string.functional_hide_evidence else R.string.functional_show_evidence))

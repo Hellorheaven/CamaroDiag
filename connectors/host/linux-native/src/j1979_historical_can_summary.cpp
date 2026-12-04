@@ -371,9 +371,12 @@ std::string observed_scan_export(std::span<const Step> rows,bool identity_rechec
             application=json::parse_report(decode_historical_application(step.request,*step.response));
             if(!application.null()){
                 step.status=application.at("shape").string();
-                if(historical_application_admitted(step))projected.push_back(step);
-                else application=V{};
+                if(!historical_application_admitted(step))application=V{};
             }
+        }
+        if(identity_rechecked){
+            if(application.null()&&(step.status=="PASSED"||step.status=="RAW"))step.status="FAILED";
+            projected.push_back(step);
         }
         observations.push_back(V{V::Object{
             {"request_hex",V{encode(native.request)}},

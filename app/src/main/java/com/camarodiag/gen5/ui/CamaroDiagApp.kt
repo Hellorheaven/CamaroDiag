@@ -805,6 +805,7 @@ fun CamaroDiagApp(
                         },
                         onRunFreeze = { plan,epoch,profile -> viewModel.runFunctionalFreeze(plan,epoch,profile) },
                         onRunNetwork = { plan,epoch,profile -> viewModel.runFunctionalNetwork(plan,epoch,profile) },
+                        onRunPhysicalScan = { target,budget,epoch,profile -> viewModel.runFunctionalPhysicalScan(target,budget,epoch,profile) },
                         nativeUsbEnabled = adapter.tier == AdapterTier.DISCONNECTED && !calibrationWorkspace.isJ2534BridgeConnected,
                         onRunNativeUsb = viewModel::runNativeUsbFunctionalTest,
                         onRunNativeFreeze = viewModel::runNativeFreezeFunctionalTest,
