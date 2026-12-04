@@ -227,7 +227,7 @@ std::string scan_projection(const j1979_can_plan& plan,const j1979_can_result& r
         steps,identity,result.completed,result.stop_reason);
 }
 bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_can_result& result,
-    const char* interface_name,const std::string& start){
+    const char* interface_name,const std::string& start,bool& projection_complete){
     // Use the existing validated serializer and shared historical projection,
     // not an independent scan or parallel protocol implementation.
     char* buffer=nullptr;std::size_t size=0;
@@ -239,6 +239,8 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
     if(!encoded||!closed||!buffer)return false;
     using V=cd::json::Value;
     constexpr std::size_t max=64u*1024u*1024u;
+    projection_complete=false;
+    try{
     auto report=cd::json::parse_report({buffer,size},max).object();
     const auto historical=cd::json::parse_report(scan_projection(plan,result),max);
     // Keep the modern report schema and sequence explicit: the former
@@ -262,7 +264,7 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
     report["historical_inventory"]=historical.at("inventory");
     auto steps=report.at("steps").array();
     const auto& evidence=historical.at("steps").array();
-    if(steps.size()!=evidence.size())return false;
+    if(steps.size()!=evidence.size())throw std::runtime_error("Native and historical observation counts differ");
     for(std::size_t i=0;i<steps.size();++i){
         auto row=steps[i].object();
         row["application_evidence"]=evidence[i].at("application_evidence");
@@ -270,7 +272,14 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
     }
     report["steps"]=V{std::move(steps)};
     const auto output=cd::json::serialize(V{std::move(report)},max)+"\n";
+    projection_complete=true;
     return fwrite(output.data(),1,output.size(),destination)==output.size();
+    }catch(const std::exception& e){
+        // The original raw native report remains valuable after an export
+        // error. Do not report a successful compatibility conversion.
+        fprintf(stderr,"Native J1979 historical export incomplete: %s\n",e.what());
+        return fwrite(buffer,1,size,destination)==size;
+    }
 }
 cd::socketcampaign::Plan journal_plan(const options& o){
     cd::socketcampaign::Plan p{};
@@ -536,14 +545,14 @@ int j1979_can_cli(int argc, char **argv) {
         sigaction(SIGINT,&old_int,NULL);
         sigaction(SIGTERM,&old_term,NULL);
     }
-    bool saved=false;
+    bool saved=false,compatibility_complete=true;
     if (o.live && live_result.steps) {
         saved=j1979_live_write_json(stream,&live_plan,&live_result,o.interface_name);
     } else if (!o.live) {
         if(!result.steps)
             j1979_can_startup_failure(&result,plan.expected_vin!=nullptr,!opened);
         try{
-            saved=compat_scan?write_compat_scan(stream,plan,result,o.interface_name,scan_started):
+            saved=compat_scan?write_compat_scan(stream,plan,result,o.interface_name,scan_started,compatibility_complete):
                 j1979_can_write_json(stream,&plan,&result,o.interface_name);
         }catch(const std::exception& e){fprintf(stderr,"Native J1979 compatibility report: %s\n",e.what());}
     } else {
@@ -556,7 +565,7 @@ int j1979_can_cli(int argc, char **argv) {
     }
     if (saved) saved=fflush(stream)==0 && fsync(fd)==0;
     if (fclose(stream)!=0) saved=false;
-    int status=opened && scan_status==0 && saved &&
+    int status=opened && scan_status==0 && saved && compatibility_complete &&
         (o.live ? live_result.completed : result.completed) ? 0:2;
     if(o.scan_command&&historical->requested()&&saved){
         try{
@@ -573,7 +582,8 @@ int j1979_can_cli(int argc, char **argv) {
         using V=cd::json::Value;
         const auto summary=cd::json::serialize(V{V::Object{
             {"completed",V{status==0}},
-            {"stop_reason",result.stop_reason[0]?V{std::string(result.stop_reason)}:V{}},
+            {"stop_reason",result.stop_reason[0]?V{std::string(result.stop_reason)}:
+                !compatibility_complete?V{std::string("NATIVE_EXPORT_INCOMPLETE")}:V{}},
             {"steps",V{cd::json::Integer{std::to_string(result.step_count)}}}}})+"\n";
         if(fwrite(summary.data(),1,summary.size(),stdout)!=summary.size()||fflush(stdout)!=0)status=2;
     }
