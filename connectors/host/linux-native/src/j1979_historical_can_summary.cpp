@@ -289,6 +289,54 @@ std::string historical_application_json(const Step& s){
     compare_application(json::parse_report(projection),s,m,dtc(s));
     return projection;
 }
+PlanInspection summarize_observations(std::span<const Step> steps){
+    require(steps.size()<=4096,"Too many observations");
+    PlanInspection result{};
+    const auto last=[&](const Bytes& q)->const Step*{
+        for(auto it=steps.rbegin();it!=steps.rend();++it)
+            if(it->request==q)return &*it;
+        return nullptr;
+    };
+    const auto positive=[&](const Bytes& q)->const Step*{
+        const auto* s=last(q);
+        return s&&s->status=="PASSED"&&historical_application_admitted(*s)?s:nullptr;
+    };
+    if(const auto* s=positive({2,2,0})){
+        const auto trigger=cd::j1979::freeze_trigger(s->request,*s->response);
+        if(trigger){result.freeze_trigger_verified=true;result.freeze_present=trigger->present;}
+    }
+    constexpr std::array<unsigned,5> modes{1,2,6,8,9};
+    for(std::size_t i=0;i<modes.size();++i){
+        auto& inv=result.inventories[i];inv.mode=modes[i];
+        if(inv.mode==2&&result.freeze_trigger_verified&&!result.freeze_present){
+            inv.state="NOT_APPLICABLE";continue;
+        }
+        for(unsigned base=0;base<=224;base+=32){
+            Bytes q{static_cast<std::uint8_t>(inv.mode),static_cast<std::uint8_t>(base)};
+            if(inv.mode==2)q.push_back(0);
+            const auto* s=positive(q);
+            if(!s)break;
+            const auto page=cd::j1979::support_page(q,*s->response);
+            if(!page)break;
+            ++inv.pages;
+            inv.ids.insert(inv.ids.end(),page->ids.begin(),page->ids.begin()+page->count);
+            inv.state=page->next?"PARTIAL":"COMPLETE";
+            if(!page->next)break;
+        }
+    }
+    constexpr std::array<unsigned,3> dtc_modes{3,7,10};
+    for(std::size_t i=0;i<dtc_modes.size();++i){
+        auto& row=result.dtcs[i];row.mode=dtc_modes[i];
+        const auto* s=last({static_cast<std::uint8_t>(row.mode)});
+        if(!s)continue;
+        row.status=s->status;
+        if(s->status=="PASSED"&&historical_application_admitted(*s))row.codes=dtc(*s);
+    }
+    for(const auto& s:steps)
+        if(s.status=="PASSED"&&historical_application_admitted(s))
+            if(auto m=scalar(s))result.measurements.push_back(std::move(*m));
+    return result;
+}
 void verify_basic_summary(const Value& body,PlanInspection& plan){
     const auto& source=field(body,"steps").array();
     require(source.size()==plan.steps.size(),"Physical step count differs");
