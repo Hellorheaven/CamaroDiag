@@ -322,7 +322,7 @@ void help(bool french){
         "  --timeout SECONDS (0.1..30) --trace --trace-file NEW.jsonl");
 }
 }
-int discovery_cli(int argc,char** argv){
+int detail::run_discovery_cli(int argc,char** argv,const PrepareStream& prepare){
     Object progress,sequence_progress;
     auto failed_sequence=[&](){if(!sequence_progress.empty())try{
         sequence_progress["sequence_complete"]=V{false};sequence_progress["complete"]=V{false};
@@ -339,7 +339,7 @@ int discovery_cli(int argc,char** argv){
         cd::interrupts::InterruptGuard signals;
         options.discovery.current=cd::interrupts::current;
         const bool network=options.action=="discover"||options.action=="status"||options.action=="power";
-        const auto factory=network?StreamFactory{}:prepare_stream(options.stream);
+        const auto factory=network?StreamFactory{}:prepare(options.stream);
         TraceFile file(options.trace_file);
         InventoryTrace inventory_trace;
         if(options.trace||!options.trace_file.empty()){
@@ -503,4 +503,5 @@ int discovery_cli(int argc,char** argv){
         fprintf(stderr,"DoIP: %s\n",e.what());return 2;
     }catch(const std::exception& e){failed_monitor();failed_sequence();fprintf(stderr,"DoIP: %s\n",e.what());return 2;}
 }
+int discovery_cli(int argc,char** argv){return detail::run_discovery_cli(argc,argv,prepare_stream);}
 }
