@@ -501,6 +501,10 @@ int main(){
         "--inspect-j1979-mode06-tests","0621","462180240064000000C82181240065000000C8",proof}));
     assert(!tests_cli.physical&&tests_cli.confirmation.empty());
     Values mode06{{"request","0600"},{"response","460080000001"},{"output",proof}};
+    const auto evidence=prepare(find("application-evidence"),Values{
+        {"request","010C"},{"response","410C1AF8"},{"output",proof}});
+    assert(!evidence.physical&&evidence.confirmation.empty());
+    assert((evidence.args==std::vector<std::string>{"--inspect-j1979-application","010C","410C1AF8",proof}));
     const auto availability=prepare(find("mode06-availability"),mode06);
     assert((availability.args==std::vector<std::string>{"--inspect-j1979-mode06-availability",
         "0600","460080000001",proof}));
