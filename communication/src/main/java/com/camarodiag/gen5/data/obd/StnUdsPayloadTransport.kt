@@ -31,11 +31,22 @@ class StnUdsPayloadTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray = mutex.withLock {
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
+        exchangeInternal(payload, timeoutMs, observation = false)
+
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return exchangeInternal(payload, timeoutMs, observation = true)
+    }
+
+    private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
         ensureConfigured(timeoutMs)
         val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:1"
         var response = parseResponse(sendCommand(command, timeoutMs), responseCanId)
+        // The bounded mileage pass must stop on unresolved pending rather
+        // than start an additional unbounded STMA exchange. Preserve the PDU.
+        if (observation) return@withLock response
         check(isMatchingUdsService(response, payload[0])) {
             "STN received a response to a different UDS service."
         }
