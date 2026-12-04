@@ -29,6 +29,79 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    private class PythonSerialFixture(val protocol:Int): ElmLegacyResponseFrames.SerialWire {
+        val sent=mutableListOf<String>()
+        var resetCount=0
+        var closeCount=0
+        var now=0L
+        var shortWrite=false
+        var responseOverride: String?=null
+        private val input=ArrayDeque<Int>()
+        override suspend fun resetInput(){resetCount++;input.clear()}
+        override suspend fun write(bytes:ByteArray,timeoutMs:Long):Int {
+            check(timeoutMs in 1..1000)
+            val cmd=String(bytes,Charsets.US_ASCII)
+            check(cmd.endsWith("\r"))
+            val request=cmd.dropLast(1)
+            sent+=request
+            if(shortWrite)return bytes.size-1
+            val reply=responseOverride ?: when(request){
+                "ATZ"->"ELM327 v1.5\r>"
+                "ATDPN"->"$protocol\r>"
+                "0100"->"41 00 80 00 00 00\r>"
+                else->"$request\rOK\r>"
+            }
+            input.addAll(reply.map(Char::code))
+            return bytes.size
+        }
+        override suspend fun readByte(timeoutMs:Long):Int {
+            check(timeoutMs in 1..100)
+            if(input.isEmpty()){now+=timeoutMs;return -1}
+            return input.removeFirst()
+        }
+        override fun close(){closeCount++}
+    }
+
+    @Test fun nativeSerialTranslation()=runBlocking {
+        for(protocol in 1..5)for(headered in listOf(false,true)){
+            val wire=PythonSerialFixture(protocol)
+            val session=ElmLegacyResponseFrames.SerialSession(wire,protocol,38400,headered,{wire.now})
+            session.configure()
+            val config=mutableListOf("ATZ","ATE0","ATL0","ATS1",if(headered)"ATH1" else "ATH0","ATSP$protocol")
+            if(headered)config+="ATSH"+when(protocol){1->"616AF1";4,5->"C033F1";else->"686AF1"}
+            assertEquals(config,wire.sent)
+            assertEquals(1,wire.resetCount)
+            assertEquals("41 00 80 00 00 00\r",session.exchange("0100",1000))
+            assertEquals(protocol,session.observedProtocol())
+            val count=wire.sent.size
+            try {session.exchange("04",1000);fail("Mutation admitted")}catch(_:IllegalArgumentException){}
+            assertEquals(count,wire.sent.size)
+            session.close();session.close()
+            assertEquals(1,wire.closeCount)
+        }
+        val short=PythonSerialFixture(2)
+        val shortSession=ElmLegacyResponseFrames.SerialSession(short,2,9600,clock={short.now})
+        shortSession.configure()
+        short.shortWrite=true
+        try{shortSession.exchange("0100",100);fail("Partial write accepted")}catch(_:java.io.IOException){}
+        val count=short.sent.size
+        try{shortSession.exchange("0100",100);fail("Retired session reused")}catch(_:IllegalArgumentException){}
+        assertEquals(count,short.sent.size)
+        shortSession.close()
+        val missing=PythonSerialFixture(2)
+        val timeoutSession=ElmLegacyResponseFrames.SerialSession(missing,2,115200,clock={missing.now})
+        timeoutSession.configure()
+        missing.responseOverride="410080000000"
+        try{timeoutSession.exchange("0100",200);fail("Missing prompt accepted")}catch(_:java.io.IOException){}
+        assertEquals(200L,missing.now)
+        timeoutSession.close()
+        val invalid=PythonSerialFixture(2)
+        invalid.responseOverride="UNKNOWN>"
+        val invalidSession=ElmLegacyResponseFrames.SerialSession(invalid,2,38400,clock={invalid.now})
+        try{invalidSession.configure();fail("Invalid adapter admitted")}catch(_:IllegalArgumentException){}
+        assertEquals(1,invalid.closeCount)
+    }
+
     @Test fun anonymousPythonCampaignParity()=runBlocking {
         for(protocol in 1..5){
             val sent=mutableListOf<String>()
