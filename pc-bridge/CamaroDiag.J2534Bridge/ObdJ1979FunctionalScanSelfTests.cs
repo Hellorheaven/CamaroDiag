@@ -123,7 +123,7 @@ internal static class ObdJ1979FunctionalScanSelfTests
             var millisecondArgs=vendorArgs.Select(x=>x=="--budget"?"--budget-ms":x=="2.5"?"2500":x).ToArray();
             Assert(ObdJ1979FunctionalScan.ParseVendor(millisecondArgs).Portable.BudgetMs==2500,
                 "Linux-compatible millisecond budget alias");
-            foreach(string[] invalid in new string[][]{
+            foreach(string[] invalidVendorArgs in new string[][]{
                 [..vendorArgs,"--adapter-index","1"],
                 [..vendorArgs,"--budget-ms","2500"],
                 [..vendorArgs,"--interface","can0"],
@@ -132,7 +132,7 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 vendorArgs.Select(x=>x=="7E0"?"7DF":x).ToArray()
             }){
                 bool rejected=false;
-                try{ObdJ1979FunctionalScan.ParseVendor(invalid);}catch(ArgumentException){rejected=true;}
+                try{ObdJ1979FunctionalScan.ParseVendor(invalidVendorArgs);}catch(ArgumentException){rejected=true;}
                 Assert(rejected,"Reject invalid vendor command without touching hardware");
             }
         }
