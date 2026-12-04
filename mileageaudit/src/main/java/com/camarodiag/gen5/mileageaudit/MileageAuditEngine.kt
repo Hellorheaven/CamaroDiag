@@ -447,7 +447,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible".split(',')
     private fun exportRows(report:Exploration):List<List<Any?>> {
         val p=report.plan
         fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
@@ -456,7 +456,16 @@ object MileageAuditEngine {
             p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
             number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
             number.takeIf { numeric&&width==4 },p.displayedKm,p.notes,detail,false,false,
-            report.completed,report.stopReason,kind,request,report.startedAtMs,report.initialVin,report.finalVin,report.vinRechecked,report.linkResponseObserved)
+            report.completed,report.stopReason,kind,request,report.startedAtMs,report.initialVin,report.finalVin,
+            report.vinRechecked,report.linkResponseObserved,report.identityConflict,
+            when {
+                report.identityConflict -> "CONFLICT"
+                report.vinRechecked -> "RECHECKED"
+                report.initialVin==p.vin -> "INITIAL_ONLY"
+                else -> "UNVERIFIED"
+            },
+            kind=="DID" && numeric && width in 3..4 && !report.identityConflict &&
+                number!=null && number>=0 && number<(if(width==3)0xFFFFFFL else 0xFFFFFFFFL))
         val rows=report.context.map { c->
             row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
                 c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false)
