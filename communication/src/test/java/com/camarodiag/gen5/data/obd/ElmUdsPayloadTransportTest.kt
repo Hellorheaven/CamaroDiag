@@ -58,7 +58,12 @@ class ElmUdsPayloadTransportTest {
         val invalid=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
             if(command=="03221234")"7E8 04 62 12" else "OK"
         }
-        assertTrue(runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.isFailure)
+        val failure=runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+        assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        val evidence=(failure as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence
+        assertEquals("ELM",evidence.transport)
+        assertEquals("7E8 04 62 12",evidence.text)
+        assertFalse(evidence.truncated)
     }
 
     @Test fun stnObservationPreservesPendingWithoutStartingMonitor() = runBlocking {
