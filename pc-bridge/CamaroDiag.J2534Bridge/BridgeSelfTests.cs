@@ -240,6 +240,7 @@ internal static class BridgeSelfTests
             "{\"token\":\"x\",\"op\":\"identify\"}",
             "{\"token\":\"x\",\"op\":\"identifyGmlan\"}",
             "{\"token\":\"x\",\"op\":\"exchange\",\"payloadHex\":\"22F190\",\"timeoutMs\":3000}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\",\"timeoutMs\":3000}",
             "{\"token\":\"x\",\"op\":\"sendOnly\",\"payloadHex\":\"3E80\"}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF19000\",\"timeoutMs\":3000,\"warningAcknowledged\":true,\"writeConfirmed\":true}",
             "{\"token\":\"x\",\"op\":\"sendRaw\",\"payloadHex\":\"2701\",\"warningAcknowledged\":true,\"writeConfirmed\":true}",
@@ -266,6 +267,8 @@ internal static class BridgeSelfTests
         }
         foreach (var forged in new[] {
             "{\"token\":\"x\",\"op\":\"exchange\",\"payloadHex\":\"22F190\",\"payloadHex\":\"27AA\"}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\"}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\",\"timeoutMs\":1000,\"writeConfirmed\":true}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF190\",\"payloadHex\":\"27AA\"}",
             "{\"token\":\"x\",\"op\":\"sendRaw\",\"payloadHex\":\"3601\",\"unexpectedFlag\":true}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF19000\"}",
@@ -414,6 +417,26 @@ internal static class BridgeSelfTests
         Assert(Decode(frame: [0, 0, 7, 0xE8, 0x59, 0x02]) is null, "Stale service rejected");
         Assert(Decode(frame: [0, 0, 7, 0xE8, 0x7F, 0x19, 0x78]) is null, "Foreign pending response rejected");
         Assert(Decode(frame: [0, 0, 7, 0xE8, 0x7F, 0x22, 0x78]) is not null, "Matching pending response accepted");
+
+        foreach (byte[] query in new byte[][] {
+            [0x22,0xF1,0x90], [0x1A,0x90], [0x12,1], [0x12,2,0,0,0,1],
+            [0x19,2,0xFF], [0x19,3], [0x19,4,0,0,0,1], [0x19,6,0,0,0,1] })
+            Assert(J2534Device.IsMileageObservationRequest(query), "Exact mileage read admitted");
+        foreach (byte[] query in new byte[][] {
+            [], [0x22], [0x22,0xF1,0x90,0], [0x1A,0xC1], [0x19,2,0], [0x19,4],
+            [0x10,3], [0x14,0xFF,0xFF,0xFF], [0x27,1], [0x2E,0xF1,0x90,0] })
+            Assert(!J2534Device.IsMileageObservationRequest(query), "Non-mileage read/write denied");
+        byte[]? Observe(byte[] frame, uint rx = 0, byte[]? query = null) =>
+            J2534Device.DecodeReceivedPayload(6,rx,(uint)frame.Length,0,frame,6,0x7E8,
+                query ?? vinQuery,observation:true);
+        Assert(Observe([0,0,7,0xE8,0x62,0xF1])!.SequenceEqual(new byte[]{0x62,0xF1}),
+            "Short PDU retained as evidence, not a valid VIN");
+        Assert(Observe([0,0,7,0xE8,0x7F,0x22,0x78])!.SequenceEqual(new byte[]{0x7F,0x22,0x78}),
+            "Pending PDU retained instead of waiting for another response");
+        Assert(Observe([0,0,7,0xE9,0x62,0xF1]) is null, "Observation never accepts foreign CAN ID");
+        Assert(Observe([0,0,7,0xE8,0x62,0xF1],rx:1) is null, "Observation rejects native indication");
+        Assert(Observe([0,0,7,0xE8,0x6E,0xF1,0x90],query:[0x2E,0xF1,0x90,0]) is null,
+            "Observation decoder cannot be reused for a mutating request");
 
         Assert(NativeE39BenchReply.Matches([0x36,0x80,0,0,0,0], [0x99]),
             "Native RAM execute acknowledgement is 99, not ordinary 76");
