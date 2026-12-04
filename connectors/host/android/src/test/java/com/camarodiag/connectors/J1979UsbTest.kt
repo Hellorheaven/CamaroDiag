@@ -13,6 +13,29 @@ object J1979UsbTest {
         J1979CampaignSemantics.Step(seq, state, 1, hex(request), hex(response))
 
     @JvmStatic fun main(args: Array<String>) {
+        val rows=listOf(
+            J1979CampaignSemantics.ObservationRow("0100","410080000001","PASSED"),
+            J1979CampaignSemantics.ObservationRow("0120","412080000000","PASSED"),
+            J1979CampaignSemantics.ObservationRow("010C","410C1AF8","PASSED"),
+            J1979CampaignSemantics.ObservationRow("010C","410C0FA0","PASSED"),
+            J1979CampaignSemantics.ObservationRow("020200","4202000000","PASSED"),
+            J1979CampaignSemantics.ObservationRow("03","43010301","PASSED"),
+            J1979CampaignSemantics.ObservationRow("07",null,"TIMEOUT"),
+            J1979CampaignSemantics.ObservationRow("0600","460080000001","PASSED"),
+            J1979CampaignSemantics.ObservationRow("0800","480080000000","PASSED"),
+            J1979CampaignSemantics.ObservationRow("0900","490040000000","PASSED"))
+        val observed=J1979CampaignSemantics.summarizeObservations(rows)
+        check(observed.inventory.map { it.state }==listOf("COMPLETE","NOT_APPLICABLE","PARTIAL","COMPLETE","COMPLETE"))
+        check(observed.inventory[0].advertisedIds==listOf(1,33)&&observed.inventory[0].verifiedPages==2)
+        check(observed.dtcModes[0].codes==listOf("P0301")&&observed.dtcModes[1].status=="TIMEOUT")
+        check(observed.dtcModes[1].codes==null&&observed.dtcModes[2].status==null)
+        check(observed.measurements.map { it.number }==listOf(1726.0,1000.0))
+        val invalid=J1979CampaignSemantics.summarizeObservations(rows+
+            J1979CampaignSemantics.ObservationRow("0120","4120800000","PASSED"))
+        check(invalid.inventory[0].state=="PARTIAL"&&invalid.inventory[0].advertisedIds==listOf(1))
+        check(J1979CampaignSemantics.decodeObservation(hex("010C"),hex("410C1AF8"))?.measurement()?.number==1726.0)
+        check(J1979CampaignSemantics.decodeObservation(hex("010C"),hex("410D1AF8"))==null)
+        check(J1979CampaignSemantics.decodeObservation(hex("07"),hex("7F0778"))==null)
         val key = UsbFixtures.key
         val hello = J1979UsbAuth.hello(0x7e0, 0x7e8, false, 10000, UsbFixtures.nonce)
         val challenge = concat(bytes(67, 85, 1, 2), UsbFixtures.device,
