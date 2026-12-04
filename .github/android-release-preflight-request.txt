@@ -4,7 +4,8 @@ versionCode: 66
 protocol-closure: pending
 python-migration: complete
 pull-request: 117
-source-baseline: c2133fbe037f701d595c347dcd48c92260866ebc
+source-baseline: 2f990e8b2b5d63ecd9bf58fd4a861e9b1157aff4
 reason: Owner-authorized V49 after removal of all first-party Python sources. Validate exact source with native Linux and Windows checkpoint and Android preflight; physical qualification deferred; no merge.
 
 trigger: exact same-repository PR synchronization or push
+retry: Correct physical LFX fuel single-byte admission without narrowing generic SAE J1979 A+B trim evidence. Separate push and PR preflight concurrency. Revalidate exact native and Android source before release.
