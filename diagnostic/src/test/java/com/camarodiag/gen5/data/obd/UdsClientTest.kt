@@ -87,6 +87,15 @@ class UdsClientTest {
         assertEquals(3,wire.sent.size)
     }
 
+    @Test fun rawCanObservationRetainsPendingWithoutWaitingForOrSendingAnotherRequest() = runBlocking {
+        val wire=FakeTransport(listOf(response(0x7F,0x22,0x78),response(0x62,0x12,0x34,1)))
+        val client=UdsClient(wire,0x7E0,0x7E8,policy=UdsAccessPolicy.readOnly(setOf(0x1234)))
+        assertArrayEquals(byteArrayOf(0x7F,0x22,0x78),client.observeDataByIdentifier(0x1234,1000))
+        assertEquals(1,wire.sent.size)
+        // The second PDU was not consumed by an implicit pending continuation.
+        assertArrayEquals(byteArrayOf(4,0x62,0x12,0x34,1),wire.receive(1000)?.data)
+    }
+
     @Test fun callerCannotExpandVerifiedWritePermissionsOrSessionsAfterAdmission() = runBlocking {
         val writes = mutableSetOf(0x1234)
         val sessions = mutableSetOf(0x01, 0x02)
