@@ -117,3 +117,4 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: targeted native Windows J1979 scan-can routing, physical J2534 profile and driver evidence, budget aliases, cancellation and parser self-tests; source 18227ff40dc6820ba5223f63e7114c7edffa1d75. No final gate or release.
 2026-12-04: recheck Windows CS0136 correction, native legacy ELM dedicated CLI dispatch, parser aliases and source scope admission at b7916622daba3301b1aad930a014b82bb6d26429; targeted Linux/Windows only, no final gate or release.
 2026-12-04: validate J2534 strictly response-bearing GMLAN failure record and UDS history read additions, source 9b5d2d08c1207e0472592c806c45c955ea139960. No final gate or release.
+2026-12-04: native SocketCAN historical projection output and regression tests, Windows J2534 SW-CAN 33333/pin1 correction at 4aad2eb6b38a305c2a6260a70edeee0ebc364d13; no hardware or release gate.
