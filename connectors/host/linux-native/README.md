@@ -1242,6 +1242,13 @@ qualification physique ni authentification de l'ECU n'est déclarée.
 
 ### DoIP natif — DTC, monitoring, inventaire et sauvegarde
 
+Le point d'entrée historique `camarodiagconnectors-doip` est raccordé au
+même exécutable C++20 que `camarodiag-native doip`. Le paquet Debian et
+`make install-compat-cli` installent cet alias, sans interpréteur Python.
+Désinstaller d'abord l'ancien lanceur Python local ; ne pas écraser un
+lanceur existant. Les formats de preuves natifs ne sont pas déclarés
+identiques octet pour octet aux rapports historiques.
+
 Les commandes historiques suivantes sont maintenant raccordées au moteur
 de session C++20. Les lectures SID 19 ne permettent pas d'effacer des DTC.
 
@@ -1286,9 +1293,11 @@ de lecture, non une autorisation de restauration ou de flash.
 La publication atomique exige un système de fichiers supportant les
 liens physiques ; si une erreur de durabilité intervient après le lien,
 le nom publié est conservé. Le ZIP n'est pas compressé et les
-horodatages sont UTC à la seconde. Les tests de simulation, de
-publication et d'admission sont ajoutés, mais non exécutés. La
-qualification TLS et matérielle demeure ouverte.
+horodatages du manifeste sont UTC ; les traces et échantillons utilisent
+l'horloge UTC commune à précision microseconde. La campagne de simulation
+[47352402469](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47352402469)
+a réussi. Les essais physiques sur véhicule, certificats OEM et la
+qualification C6 demeurent ouverts.
 
 
 ### Compatibilité des anciens CLI DoIP et CM/1
