@@ -341,8 +341,8 @@ class MileageAuditEngineTest {
         val other=MileageAuditEngine.classifyAttempt(0xF190,1,11L,
             data(0x62,0xF1,0x90)+"1G1FA1RXXR0123456".toByteArray(Charsets.US_ASCII))
         val verified=listOf(
-            MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,"1A90",null,"POSITIVE",p.vin),
-            MileageAuditEngine.ContextObservation(12,MileageAuditEngine.ContextKind.FINAL_VIN,"1A90",null,"POSITIVE",p.vin))
+            MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,"1A90",("5A90"+p.vin.map { "%02X".format(it.code) }.joinToString("")),"POSITIVE",p.vin),
+            MileageAuditEngine.ContextObservation(12,MileageAuditEngine.ContextKind.FINAL_VIN,"1A90",("5A90"+p.vin.map { "%02X".format(it.code) }.joinToString("")),"POSITIVE",p.vin))
         for(row in listOf(other,other.copy(rawHex="62F190NOT_HEX"))){
             val report=MileageAuditEngine.Exploration(p,0,listOf(numeric,row),true,null,verified)
             assertTrue(report.identityConflict)
@@ -367,7 +367,7 @@ class MileageAuditEngineTest {
         val p=plan(0x1234)
         val observation=MileageAuditEngine.classifyAttempt(0x1234,1,11L,data(0x62,0x12,0x34,0,1,0))
         fun vin(kind:MileageAuditEngine.ContextKind,value:String,status:String="POSITIVE")=
-            MileageAuditEngine.ContextObservation(10,kind,"1A90",null,status,value)
+            MileageAuditEngine.ContextObservation(10,kind,"1A90","5A90"+value.map { "%02X".format(it.code) }.joinToString(""),status,value)
         val first=MileageAuditEngine.Exploration(p,1,listOf(observation),true,null,listOf(
             vin(MileageAuditEngine.ContextKind.VIN,p.vin),
             vin(MileageAuditEngine.ContextKind.FINAL_VIN,p.vin)))
@@ -428,7 +428,7 @@ class MileageAuditEngineTest {
     @Test fun exportDistinguishesFinalOnlyAndInterruptedVinChecks() {
         val p=plan(0x1234)
         val initial=MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,
-            "1A90",null,"POSITIVE",p.vin)
+            "1A90",("5A90"+p.vin.map { "%02X".format(it.code) }.joinToString("")),"POSITIVE",p.vin)
         val final=initial.copy(timestampMs=2,kind=MileageAuditEngine.ContextKind.FINAL_VIN)
         val report=MileageAuditEngine.Exploration(p,0,emptyList(),false,"INITIAL_VIN_UNVERIFIED",listOf(final))
         fun json(r:MileageAuditEngine.Exploration)=MileageAuditEngine.explorationsJsonl(listOf(r))
@@ -436,6 +436,32 @@ class MileageAuditEngineTest {
         assertTrue(json(report.copy(context=listOf(initial,final)))
             .contains("\"context_vin_status\":\"BOTH_OBSERVED_INCOMPLETE\""))
         assertFalse(report.vinRechecked)
+    }
+
+    @Test fun declaredVinWithoutMatchingRawEvidenceCannotVerifyCapture() {
+        val p=plan(0x1234)
+        val valid=MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,
+            "1A90",("5A90"+p.vin.map { "%02X".format(it.code) }.joinToString("")),"POSITIVE",p.vin)
+        val row=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x62,0x12,0x34,0,1,0))
+        for (invalid in listOf(valid.copy(responseHex=null),valid.copy(responseHex="5A90"),
+            valid.copy(requestHex="22F190"),valid.copy(responseHex="5A90"+"41".repeat(17)))) {
+            val report=MileageAuditEngine.Exploration(p,0,listOf(row),true,null,listOf(valid,
+                invalid.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)))
+            assertTrue(report.identityConflict)
+            assertFalse(report.vinRechecked)
+            assertTrue(report.capture.observations.isEmpty())
+        }
+    }
+
+    @Test fun contextTimeoutIsNotAProtocolRejection()=runBlocking {
+        val p=plan(0x1234)
+        val report=MileageAuditEngine.collectContext(p,true,{_,_->throw java.net.SocketTimeoutException()},
+            {},{},{0L},{0L})
+        assertEquals("CONTEXT_TIMEOUT",report.stopReason)
+        assertEquals("TIMEOUT",report.rows.single().status)
+        assertNull(report.rows.single().responseHex)
+        assertEquals("APPLICATION_OVERSIZE",
+            MileageAuditEngine.classifyAttempt(0x1234,1,0,ByteArray(4096)).detail)
     }
 
     @Test fun noDataDoesNotInventMileage() {
