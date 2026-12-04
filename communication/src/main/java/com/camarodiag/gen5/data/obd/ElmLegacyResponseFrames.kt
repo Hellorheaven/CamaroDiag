@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
+import kotlinx.coroutines.ensureActive
 
 data class LegacySourceObservation(val source: String, val status: String,
     val supportedPidBitmap: String?, val rawFrames: List<String>)
@@ -188,6 +189,105 @@ internal object ElmLegacyResponseFrames {
         }
         return DiscoveryEvidence(protocol, actual, names[protocol-1], stop == null, stop,
             raw, frames, responders, status, (clock()-start).coerceAtLeast(0))
+    }
+
+    /** Native counterpart of Python LegacyElmSerial. The transport adapter
+     * owns the actual serial device; this class owns the dedicated session.
+     * Callbacks must honor the supplied remaining timeout. */
+    interface SerialWire {
+        suspend fun resetInput()
+        suspend fun write(bytes: ByteArray, timeoutMs: Long): Int
+        // -1 denotes no byte before this bounded read returns.
+        suspend fun readByte(timeoutMs: Long): Int
+        fun close()
+    }
+
+    class SerialSession(private val wire: SerialWire, val protocol: Int, val baud: Int,
+        val headered: Boolean = false, private val clock: () -> Long = { System.nanoTime()/1000000 },
+        private val current: () -> Boolean = { true }): AutoCloseable {
+        private var used = false
+        private var ready = false
+        private var closed = false
+        init {
+            require(protocol in 1..5 && baud in setOf(9600,19200,38400,57600,115200,230400))
+        }
+        private suspend fun active() {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (!current()) throw kotlinx.coroutines.CancellationException("Legacy context ended")
+        }
+        private suspend fun command(request: String, timeoutMs: Long): String {
+            check(!closed)
+            require(request.matches(Regex("[A-Z0-9]{1,32}")) && timeoutMs in 1..4000)
+            val start=clock()
+            suspend fun remaining(): Long {
+                active()
+                val left=timeoutMs-(clock()-start)
+                if(left<=0)throw java.io.IOException("ELM prompt timeout")
+                return left
+            }
+            try {
+                val outgoing=(request+"\r").toByteArray(Charsets.US_ASCII)
+                if(wire.write(outgoing,minOf(remaining(),1000))!=outgoing.size)
+                    throw java.io.IOException("Incomplete ELM write")
+                val response=StringBuilder()
+                while(true) {
+                    val byte=wire.readByte(minOf(remaining(),100))
+                    remaining()
+                    if(byte == -1)continue
+                    if(byte == 62)return response.toString()
+                    if(byte !in 32..126 && byte !in setOf(9,10,13))
+                        throw java.io.IOException("Non-ASCII ELM response")
+                    if(response.length>=32768)throw java.io.IOException("ELM response exceeds bound")
+                    response.append(byte.toChar())
+                }
+            } catch(e:Throwable) {
+                ready=false
+                throw e
+            }
+        }
+        suspend fun configure() {
+            check(!used&&!closed)
+            used=true
+            try {
+                active()
+                wire.resetInput()
+                val banner=command("ATZ",4000)
+                require(Regex("ELM|STN|OBDLINK",RegexOption.IGNORE_CASE).containsMatchIn(banner)) {
+                    "Unrecognized ELM-compatible adapter reset"
+                }
+                val config=mutableListOf("ATE0","ATL0","ATS1",if(headered)"ATH1" else "ATH0","ATSP$protocol")
+                if(headered)config += "ATSH"+when(protocol){1->"616AF1";4,5->"C033F1";else->"686AF1"}
+                for(request in config){
+                    val lines=command(request,2000).lineSequence().map{it.trim().uppercase(Locale.ROOT)}
+                        .filter{it.isNotEmpty()&&it!=request}.toList()
+                    require(lines==listOf("OK")){"Adapter rejected configuration: $request"}
+                }
+                ready=true
+            }catch(e:Throwable){
+                try{close()}catch(closeError:Throwable){e.addSuppressed(closeError)}
+                throw e
+            }
+        }
+        suspend fun exchange(request:String,timeoutMs:Long):String {
+            require(ready&&ElmJ1979LegacyRead.allowsRead(request)&&timeoutMs in 1..4000)
+            return command(request,timeoutMs)
+        }
+        suspend fun observedProtocol(timeoutMs:Long=2000):Int {
+            check(ready)
+            require(timeoutMs in 1..2000)
+            val reply=command("ATDPN",timeoutMs)
+            if(fixedProtocol(reply)!=protocol){
+                ready=false
+                throw IllegalArgumentException("Adapter did not confirm the selected fixed protocol")
+            }
+            return protocol
+        }
+        override fun close(){
+            if(closed)return
+            closed=true
+            ready=false
+            wire.close()
+        }
     }
 
     fun hex(value: Int) = "%02X".format(Locale.ROOT, value)
