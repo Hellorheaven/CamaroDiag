@@ -57,6 +57,7 @@ internal object ObdScanJsonExport {
                     .put("value", value.value).put("unit", value.unit)
                     .put("raw", JSONArray(value.raw)).put("responder", value.responder ?: JSONObject.NULL)
                     .put("temperatureAtEncodingLimit", value.temperatureAtEncodingLimit)
+                    .put("fuelTrimAtEncodingLimit", value.fuelTrimAtEncodingLimit)
             }))
             put("mode01Reads", JSONArray(report.mode01Reads.map { read ->
                 JSONObject().put("pid", read.pid).put("rawResponse", read.rawResponse)
