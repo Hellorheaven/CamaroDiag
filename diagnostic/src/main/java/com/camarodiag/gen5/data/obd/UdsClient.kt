@@ -2,6 +2,19 @@ package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
 
+/** Exact request shapes; no session change, broadcast, clearing or writes. */
+fun isMileageContextRead(payload:ByteArray):Boolean {
+    if(payload.size<2)return false
+    val sid=payload[0].toInt() and 255
+    val sub=payload[1].toInt() and 255
+    return when(sid){
+        0x1A -> payload.size==2&&sub==0x90
+        0x12 -> (sub==1&&payload.size==2)||(sub==2&&payload.size==6)
+        0x19 -> (sub==3&&payload.size==2)||(sub in setOf(4,6)&&payload.size==6)
+        else -> false
+    }
+}
+
 /**
  * Explicit UDS permissions. The default policy is read-only.
  *
@@ -262,6 +275,13 @@ class UdsClient private constructor(
         val response=channel.exchange(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
         require(response.size in 3..4095) { "Malformed DID reply" }
         return response.copyOf()
+    }
+
+    /** Strictly response-bearing identity and diagnostic-history reads. */
+    suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
+        val request=payload.copyOf()
+        require(isMileageContextRead(request)&&attemptTimeoutMs in 1..timeoutMs)
+        return channel.exchange(request,attemptTimeoutMs).also { require(it.size in 2..4095) }.copyOf()
     }
 
     suspend fun readDataByIdentifier(did: Int): ByteArray {

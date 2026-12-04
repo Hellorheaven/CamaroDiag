@@ -120,8 +120,8 @@ object MileageAuditEngine {
         val status:ReplyStatus,val rawHex:String?,val nrc:Int?,val byteLength:Int?,
         val unsignedBe:Long?,val detail:String?)
     data class Exploration(val plan:ExplorePlan,val startedAtMs:Long,val attempts:List<Attempt>,
-        val completed:Boolean,val stopReason:String?) {
-        val observedVin get()=attempts.mapNotNull(::vinFromAttempt).distinct().singleOrNull()
+        val completed:Boolean,val stopReason:String?,val context:List<ContextObservation> = emptyList()) {
+        val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull { it.vin }).distinct().singleOrNull()
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
             attempts.filter { it.status==ReplyStatus.POSITIVE_62 && stopReason!="VIN_MISMATCH" &&
                 stopReason!="VIN_INVALID" }.mapNotNull { row->
@@ -132,6 +132,119 @@ object MileageAuditEngine {
                 it.status==ReplyStatus.NEGATIVE_7F && it.nrc !in setOf(0x21,0x22))
         } }
     }
+    enum class ContextKind { VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
+        UDS_SNAPSHOT, UDS_EXTENDED }
+    data class ContextObservation(val timestampMs:Long,val kind:ContextKind,
+        val requestHex:String,val responseHex:String?,val status:String,val vin:String?=null,
+        val detail:String?=null)
+    data class ContextResult(val rows:List<ContextObservation>,val stopReason:String?)
+    private fun contextHex(bytes:ByteArray)=bytes.joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) }
+    private fun contextBytes(vararg values:Int)=values.map(Int::toByte).toByteArray()
+
+    /** GMW3110 2010 sections 8.3 and 8.4. First inventory the records;
+     * never guess slots or parameter widths. ISO 14229 snapshot inventory
+     * is the fallback. Unknown data are preserved without odometer claims. */
+    suspend fun collectContext(plan:ExplorePlan,includeRecords:Boolean,
+        exchange:suspend (ByteArray,Long)->ByteArray,wait:suspend (Long)->Unit,
+        guard:()->Unit,clock:()->Long,wallClock:()->Long,
+        onUpdate:(List<ContextObservation>)->Unit={}):ContextResult {
+        require(plan.valid)
+        val rows=mutableListOf<ContextObservation>()
+        var stop:String?=null
+        val start=clock()
+        val budget=minOf(plan.budgetMs,60000L)
+        var tick=start
+        fun left():Long{
+            val now=clock()
+            if(now<tick||now-start<0){stop="CLOCK_REGRESSED";return 0}
+            tick=now
+            return budget-(now-start)
+        }
+        fun append(row:ContextObservation){rows+=row;onUpdate(rows.toList())}
+        suspend fun read(kind:ContextKind,q:ByteArray,valid:(ByteArray)->Boolean):ByteArray?{
+            if(stop!=null)return null
+            guard()
+            if(rows.isNotEmpty()){
+                if(left()<=plan.intervalMs){if(stop==null)stop="CONTEXT_BUDGET";return null}
+                wait(plan.intervalMs)
+            }
+            guard()
+            val remaining=left()
+            if(remaining<=0){if(stop==null)stop="CONTEXT_BUDGET";return null}
+            val stamp=wallClock()
+            val reply=try{exchange(q.copyOf(),minOf(remaining,plan.timeoutMs))}
+                catch(e:java.util.concurrent.CancellationException){throw e}
+                catch(e:Exception){
+                    stop="CONTEXT_TRANSPORT_ERROR"
+                    append(ContextObservation(stamp,kind,contextHex(q),null,"TRANSPORT_ERROR",detail=e.javaClass.simpleName))
+                    return null
+                }
+            val raw=if(reply.size<=4095)contextHex(reply)else null
+            if(left()<=0){
+                if(stop==null)stop="CONTEXT_BUDGET"
+                append(ContextObservation(stamp,kind,contextHex(q),raw,"LATE_RESPONSE"));return null
+            }
+            guard()
+            if(reply.size==3&&reply[0]==0x7F.toByte()&&reply[1]==q[0]&&reply[2]!=0.toByte()){
+                val nrc=reply[2].toInt() and 255
+                append(ContextObservation(stamp,kind,contextHex(q),raw,"NEGATIVE_7F",detail="NRC_%02X".format(nrc)))
+                if(nrc !in setOf(0x11,0x12,0x31))stop="CONTEXT_NRC_%02X".format(nrc)
+                return null
+            }
+            if(reply.size !in 2..4095||!valid(reply)){
+                stop="INVALID_CONTEXT_RESPONSE"
+                append(ContextObservation(stamp,kind,contextHex(q),raw,"INVALID_RESPONSE"));return null
+            }
+            val vin=if(kind==ContextKind.VIN)reply.copyOfRange(q.size,reply.size).toString(Charsets.US_ASCII)else null
+            if(vin!=null&&!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))stop="VIN_INVALID"
+            else if(vin!=null&&vin!=plan.vin)stop="VIN_MISMATCH"
+            append(ContextObservation(stamp,kind,contextHex(q),raw,
+                if(stop==null)"POSITIVE"else requireNotNull(stop),vin))
+            return reply
+        }
+        fun echoes(q:ByteArray,reply:ByteArray,echo:Int):Boolean =
+            reply.size>=1+echo&&(reply[0].toInt() and 255) == ((q[0].toInt() and 255)+0x40) &&
+                (1..echo).all { reply[it]==q[it] }
+        val udsVin=contextBytes(0x22,0xF1,0x90)
+        val gmVin=contextBytes(0x1A,0x90)
+        val first=read(ContextKind.VIN,udsVin){it.size==20&&echoes(udsVin,it,2)}
+        if(first==null&&stop==null)read(ContextKind.VIN,gmVin){it.size==19&&echoes(gmVin,it,1)}
+        if(!includeRecords||stop!=null)return ContextResult(rows.toList(),stop)
+        val index=contextBytes(0x12,1)
+        val gm=read(ContextKind.GM_FAILURE_INDEX,index){
+            it.size>=3&&echoes(index,it,1)&&(it[2].toInt() and 255) in 0..1&&(it.size-3)%4==0
+        }
+        if(gm!=null){
+            val ids=gm.drop(3).chunked(4).map { it.toByteArray() }
+            if(ids.size>32||ids.map(::contextHex).distinct().size!=ids.size){
+                return ContextResult(rows.toList(),"FAILURE_INDEX_LIMIT_OR_DUPLICATE")
+            }
+            for(id in ids){
+                val q=contextBytes(0x12,2)+id
+                read(ContextKind.GM_FAILURE_RECORD,q){echoes(q,it,5)}
+                if(stop!=null)break
+            }
+        }else if(stop==null){
+            val q=contextBytes(0x19,3)
+            val snapshots=read(ContextKind.UDS_SNAPSHOT_INDEX,q){echoes(q,it,1)&&(it.size-2)%4==0}
+            if(snapshots!=null){
+                val ids=snapshots.drop(2).chunked(4).map { it.toByteArray() }
+                if(ids.size>32||ids.map(::contextHex).distinct().size!=ids.size)
+                    return ContextResult(rows.toList(),"SNAPSHOT_INDEX_LIMIT_OR_DUPLICATE")
+                for(id in ids){
+                    if((id[3].toInt() and 255)==0xFF)continue
+                    val request=contextBytes(0x19,4)+id
+                    // Status byte precedes the echoed snapshot record number.
+                    read(ContextKind.UDS_SNAPSHOT,request){
+                        it.size>=8&&echoes(request,it,4)&&it[6]==id[3]
+                    }
+                    if(stop!=null)break
+                }
+            }
+        }
+        return ContextResult(rows.toList(),stop)
+    }
+
     private fun vinFromAttempt(row:Attempt):String? {
         if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17)return null
         val raw=row.rawHex?:return null

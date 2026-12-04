@@ -341,6 +341,7 @@ internal sealed partial class J2534Device : IDisposable
             0x01 or 0x06 or 0x08 or 0x09 or 0x1A => 1,
             0x02 => 2,
             0x22 => 2,
+            0x12 => request.Length == 6 && request[1] == 2 ? 5 : 1,
             0x10 or 0x19 or 0x3E => 1,
             _ => 0
         };
@@ -572,6 +573,13 @@ internal sealed partial class J2534Device : IDisposable
             payload[1] is 0x02 or 0x04 or 0x06 or 0x0A) return;
         if (!allowNoResponse && payload.Length == 2 && service == 0x1A &&
             payload[1] is 0x90 or 0xC1 or 0xC9) return;
+        // GMW3110 failure-record inventory and a single identified record.
+        // UDS snapshot inventory and explicit snapshot/extended record reads.
+        if (!allowNoResponse && payload.Length >= 2 &&
+            ((payload[0] == 0x12 && ((payload[1] == 1 && payload.Length == 2) ||
+                (payload[1] == 2 && payload.Length == 6))) ||
+             (payload[0] == 0x19 && ((payload[1] == 3 && payload.Length == 2) ||
+                (payload[1] is 4 or 6 && payload.Length == 6))))) return;
         if (IsWellFormedReadOnlyDiagnosticPayload(payload)) return;
         if (service == 0x3E && payload.Length == 2 && payload[1] is 0x00 or 0x80) return;
         if (!allowNoResponse && _memoryReadVinVerified && _memoryReadScope != null)

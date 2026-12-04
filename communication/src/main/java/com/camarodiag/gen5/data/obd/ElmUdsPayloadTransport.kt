@@ -32,7 +32,7 @@ internal class ElmUdsPayloadTransport(
         .padStart(if (extended) 8 else 3, '0')
 
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray = mutex.withLock {
-        require(payload.size in 2..7 && (payload[0].toInt() and 255) in setOf(0x19, 0x22)) {
+        require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) || isMileageContextRead(payload))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
         if (!configured) {
