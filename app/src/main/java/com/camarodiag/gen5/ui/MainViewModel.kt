@@ -2918,6 +2918,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun canMonitorUnavailableReason(): Int? = when {
         !obdManager.isObdCommandChannelAvailable -> R.string.can_monitor_no_physical_channel
         !_adapter.value.supportsCanHeaders -> R.string.can_monitor_no_header_capability
+        obdManager.passiveCanMonitorExplicitlyRefused -> R.string.can_monitor_command_rejected
         availableMonitorCanProfiles().isEmpty() -> R.string.can_monitor_profile_not_admitted
         else -> null
     }
@@ -3072,6 +3073,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     localizedContext.getString(R.string.can_monitor_no_physical_channel)
                 !_adapter.value.supportsCanHeaders ->
                     localizedContext.getString(R.string.can_monitor_no_header_capability)
+                obdManager.passiveCanMonitorExplicitlyRefused ->
+                    localizedContext.getString(R.string.can_monitor_command_rejected)
                 else -> localizedContext.getString(R.string.can_monitor_profile_not_admitted)
             }
             appendCanConsoleSystemEvent(unavailable, succeeded = false)
@@ -3838,6 +3841,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("completeCapture", false)
                     put("scope", "bounded-recent-memory-window")
                     put("rawArchiveFailed", snapshot.rawArchiveFailed)
+                    // A failed monitor does not prove a disk-write failure or a silent vehicle bus.
+                    put("passiveMonitorCommandRejected", snapshot.consoleHistory.any {
+                        it.direction == "SYSTEM" && !it.succeeded &&
+                            it.content.startsWith("Passive CAN monitor unsupported (")
+                    })
+                    put("captureCompletenessVerified", false)
                     put("captureArchiveRequired", snapshot.captureArchiveRequired)
                     put("bitrate", snapshot.bitrate)
                     put("canIdBits", if (snapshot.monitorCan29Bit) 29 else 11)
