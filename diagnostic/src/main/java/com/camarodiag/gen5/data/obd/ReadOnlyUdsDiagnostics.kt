@@ -27,6 +27,9 @@ interface RawCanFrameTransport {
 /** Complete UDS payload transport. The provider may perform ISO-TP itself (e.g. STPX). */
 interface UdsPayloadTransport {
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray
+    /** Read-only evidence path: transports may return a complete but invalid application PDU
+     * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
+    suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = exchange(payload, timeoutMs)
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 
