@@ -4,6 +4,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdJ1979StatusTest {
+    @Test fun auxiliaryInputsRespectIndividualSupportBits() {
+        assertEquals(2,ObdJ1979Status.width(0x65))
+        val names = listOf("aux-power-take-off","automatic-transmission-gear-state",
+            "manual-transmission-gear-state","glow-plug-lamp")
+        val off = listOf("INACTIVE","PARK_OR_NEUTRAL","NEUTRAL","OFF")
+        val on = listOf("ACTIVE","IN_GEAR","IN_GEAR","ON")
+        for (mask in 0..15) for (bits in 0..15) {
+            val fields = ObdJ1979Status.decodeData(0x65,listOf(mask,bits))!!
+            val supported = (0..3).filter { mask and (1 shl it) != 0 }
+            assertEquals(supported.map { names[it] },fields.map { it.name })
+            assertEquals(supported.map { if(bits and (1 shl it) != 0) on[it] else off[it] },
+                fields.map { it.code })
+        }
+        assertNull(ObdJ1979Status.decodeData(0x65,listOf(0x10,0)))
+        assertNull(ObdJ1979Status.decodeData(0x65,listOf(1,0x10)))
+        assertNull(ObdJ1979Status.decodeData(0x65,listOf(1)))
+    }
+
     @Test fun fuelStateRetainsUnknownEncoding() {
         val values = ObdJ1979Status.decodeData(3,listOf(2,3))!!
         assertEquals(listOf("CLOSED_FEEDBACK","UNKNOWN"),values.map { it.code })
