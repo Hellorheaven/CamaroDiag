@@ -133,7 +133,7 @@ object MileageAuditEngine {
         } }
     }
     enum class ContextKind { VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
-        UDS_SNAPSHOT, UDS_EXTENDED }
+        UDS_SNAPSHOT, UDS_DTC_INDEX, UDS_EXTENDED }
     data class ContextObservation(val timestampMs:Long,val kind:ContextKind,
         val requestHex:String,val responseHex:String?,val status:String,val vin:String?=null,
         val detail:String?=null)
@@ -241,8 +241,48 @@ object MileageAuditEngine {
                     if(stop!=null)break
                 }
             }
+            // Extended data are not indexed by snapshot record number.
+            // Use an independently advertised DTC list and request all
+            // extended records for each exact DTC (ISO 14229 19 06 FF).
+            // Preserve the result without guessing manufacturer record widths.
+            if(stop==null){
+                val dtcQuery=contextBytes(0x19,2,0xFF)
+                val dtcs=read(ContextKind.UDS_DTC_INDEX,dtcQuery){
+                    it.size>=3&&echoes(dtcQuery,it,1)&&(it.size-3)%4==0&&
+                        it.drop(3).chunked(4).all { entry->
+                            ((entry[3].toInt() and 255) and (it[2].toInt() and 255).inv())==0
+                        }
+                }
+                if(dtcs!=null){
+                    val codes=dtcs.drop(3).chunked(4).map { it.take(3).toByteArray() }
+                    if(codes.size>32||codes.map(::contextHex).distinct().size!=codes.size)
+                        return ContextResult(rows.toList(),"DTC_INDEX_LIMIT_OR_DUPLICATE")
+                    for(code in codes){
+                        if(code.all { it==0.toByte() })continue
+                        val request=contextBytes(0x19,6)+code+contextBytes(0xFF)
+                        read(ContextKind.UDS_EXTENDED,request){it.size>=6&&echoes(request,it,4)}
+                        if(stop!=null)break
+                    }
+                }
+            }
         }
         return ContextResult(rows.toList(),stop)
+    }
+
+    /** A numeric DID without a verified definition is not a lifetime counter.
+     * The same numeric encoding can represent a trip, a cycle, or lifetime data. */
+    enum class HourScope { LIFETIME, CURRENT_CYCLE, UNKNOWN }
+    data class HourObservation(val route:Route,val did:Int,val raw:Long,val hours:Double,
+        val scope:HourScope,val definitionReference:String?)
+    fun usageAverageKmh(km:Double,hours:HourObservation):Double? =
+        if(km.isFinite()&&km>=0&&hours.scope==HourScope.LIFETIME&&
+            !hours.definitionReference.isNullOrBlank()&&hours.hours.isFinite()&&hours.hours>0)
+            (km/hours.hours).takeIf { it.isFinite() } else null
+    fun candidateConversions(attempt:Attempt):Map<CandidateScale,Double> {
+        if(attempt.status!=ReplyStatus.POSITIVE_62||attempt.byteLength !in 3..4)return emptyMap()
+        val raw=attempt.unsignedBe?:return emptyMap()
+        if(raw<0||raw>=(if(attempt.byteLength==3)0xFFFFFFL else 0xFFFFFFFFL))return emptyMap()
+        return CandidateScale.entries.associateWith { raw*it.kmPerCount }
     }
 
     private fun vinFromAttempt(row:Attempt):String? {

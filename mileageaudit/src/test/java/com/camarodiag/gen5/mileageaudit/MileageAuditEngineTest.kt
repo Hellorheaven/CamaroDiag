@@ -212,12 +212,14 @@ class MileageAuditEngineTest {
                 "1201"->data(0x7F,0x12,0x11)
                 "1903"->data(0x59,3,3,0,0,1)
                 "190403000001"->data(0x59,4,3,0,0,0x28,1,1,0x12,0x34,0x56)
+                "1902FF"->data(0x59,2,0xFF,3,0,0,0x28)
+                "1906030000FF"->data(0x59,6,3,0,0,0x28,1,0x12,0x34)
                 else->error("Unexpected request: $key")
             }
         },{now+=it},{},{now},{now})
         assertNull(report.stopReason)
-        assertEquals(listOf("22F190","1201","1903","190403000001"),requests)
-        assertEquals(MileageAuditEngine.ContextKind.UDS_SNAPSHOT,report.rows.last().kind)
+        assertEquals(listOf("22F190","1201","1903","190403000001","1902FF","1906030000FF"),requests)
+        assertEquals(MileageAuditEngine.ContextKind.UDS_EXTENDED,report.rows.last().kind)
     }
 
     @Test fun wrongVinOrMalformedInventoryStopsBeforeReadingRecords()=runBlocking {
@@ -235,6 +237,19 @@ class MileageAuditEngineTest {
         },{now+=it},{},{now},{now})
         assertEquals("INVALID_CONTEXT_RESPONSE",malformed.stopReason)
         assertEquals(2,malformed.rows.size)
+    }
+
+    @Test fun usageRatioRequiresDocumentedLifetimeHoursAndNeverSignalsFraud(){
+        val hours=MileageAuditEngine.HourObservation(MileageAuditEngine.Route.ECM,0x1234,
+            1000,1000.0,MileageAuditEngine.HourScope.CURRENT_CYCLE,"test")
+        assertNull(MileageAuditEngine.usageAverageKmh(12000.0,hours))
+        assertNull(MileageAuditEngine.usageAverageKmh(12000.0,hours.copy(scope=MileageAuditEngine.HourScope.UNKNOWN)))
+        val lifetime=hours.copy(scope=MileageAuditEngine.HourScope.LIFETIME)
+        assertNull(MileageAuditEngine.usageAverageKmh(12000.0,lifetime.copy(definitionReference=null)))
+        assertEquals(12.0,MileageAuditEngine.usageAverageKmh(12000.0,lifetime)!!,0.001)
+        val counter=MileageAuditEngine.classifyAttempt(0x1234,1,0L,data(0x62,0x12,0x34,0,1,0))
+        assertEquals(7,MileageAuditEngine.candidateConversions(counter).size)
+        assertEquals(4.0,MileageAuditEngine.candidateConversions(counter)[MileageAuditEngine.CandidateScale.KM_DIV_64]!!,0.001)
     }
 
     @Test fun noDataDoesNotInventMileage() {

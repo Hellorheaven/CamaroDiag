@@ -3333,7 +3333,16 @@ fun MileageScreen(
                         pass.attempts.takeLast(10).forEach { row->
                             Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
                                 fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                            val conversions=MileageAuditEngine.candidateConversions(row)
+                            if(conversions.isNotEmpty()){
+                                Text(tr("Hypothèses de distance (non validées)","Unverified distance hypotheses")+
+                                    ": "+conversions.entries.joinToString(" · ") { (scale,value)->
+                                        "%s %.2f km".format(scale.name,value)
+                                    },fontSize=10.sp,color=TextMuted)
+                            }
                         }
+                        Text(tr("Heures moteur cumulées : non identifiées. Heures du cycle : non identifiées.",
+                            "Lifetime engine hours: unidentified. Current-cycle hours: unidentified."),fontSize=12.sp)
                         if(!exploring&&pass.remainingDids.isNotEmpty()){
                             OutlinedButton(onClick={
                                 route=pass.plan.route
