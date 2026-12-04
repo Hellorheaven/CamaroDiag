@@ -298,6 +298,24 @@ void discovery_scope(){
         peer.join();
         assert(!server.pending());
     }
+    for(unsigned outcome:{0u,1u,2u}){
+        Server server;Discovery selected;selected.mode=Discovery::Mode::unique_vin;
+        selected.vin=std::string(vin);selected.port=server.port();selected.timeout_ms=200;
+        selected.listen_host="127.0.0.1";
+        const auto request=discovery_request(std::string(vin));
+        std::jthread peer([&]{
+            if(outcome==1)server.receive_many(request,{good,good,foreign});
+            else{
+                server.receive_many(request,{good,good});
+                server.respond(request,outcome==2?foreign:good);
+            }
+        });
+        if(outcome==0){
+            const auto found=cd::doip::detail::discover_unique_vin(selected,"127.0.0.1");
+            assert(found.size()==1&&found.front().vin==vin);
+        }else rejects([&]{cd::doip::detail::discover_unique_vin(selected,"127.0.0.1");});
+        peer.join();assert(!server.pending());
+    }
     Discovery d;d.mode=Discovery::Mode::listen_ipv6;d.timeout_ms=100;
     rejects([&]{discover(d);}); // Missing interface rejected before socket I/O.
 }
