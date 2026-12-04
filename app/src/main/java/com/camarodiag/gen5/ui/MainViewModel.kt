@@ -8151,6 +8151,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             put("%02X".format(java.util.Locale.ROOT, type), JSONArray(field.headerlessValues))
                         }
                     })
+                    // Preserve Mode 09-only responders even when they did not
+                    // answer the initial functional Mode 01 discovery.
+                    put("mode09IdentityEvidence", JSONObject().apply {
+                        scan?.mode09IdentityEvidence?.toSortedMap()?.forEach { (type, field) ->
+                            put("%02X".format(java.util.Locale.ROOT, type), JSONObject().apply {
+                                put("recordsByResponder", JSONObject().apply {
+                                    field.recordsByResponder.toSortedMap().forEach { (address, records) ->
+                                        put(address, JSONArray(records))
+                                    }
+                                })
+                                put("unresolvedResponders", JSONArray(field.unresolvedResponders.sorted()))
+                                put("headerlessResponse", field.headerlessResponse ?: JSONObject.NULL)
+                                put("physicalResponse", field.physicalResponse ?: JSONObject.NULL)
+                                put("unattributedValues", JSONArray(field.unattributedValues))
+                                put("oemIdentityVerified", false)
+                            })
+                        }
+                    })
                 }
                 val path = CamaroDiagExportStorage.write(getApplication<Application>(),
                     "CamaroDiag_ECU_inventory_$timestamp.json", "application/json",
