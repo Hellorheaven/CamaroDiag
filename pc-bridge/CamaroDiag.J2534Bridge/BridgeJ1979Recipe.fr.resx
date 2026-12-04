@@ -325,4 +325,7 @@
   <data name="Mode09ExtractSaved" xml:space="preserve"><value>InfoType extrait après rejeu intégral hors ligne.</value></data>
   <data name="Mode09CampaignSaved" xml:space="preserve"><value>InfoTypes Mode 09 implémentés enregistrés.</value></data>
   <data name="Mode09Unimplemented" xml:space="preserve"><value>Annoncés mais non implémentés</value></data>
+  <data name="ScanFinalVin" xml:space="preserve"><value>VIN final : {0}</value></data>
+  <data name="ScanIdentityRechecked" xml:space="preserve"><value>VIN de référence contrôlé avant et après le scan.</value></data>
+  <data name="ScanIdentityNotRechecked" xml:space="preserve"><value>VIN de référence non revérifié. Calculs historiques uniquement.</value></data>
 </root>

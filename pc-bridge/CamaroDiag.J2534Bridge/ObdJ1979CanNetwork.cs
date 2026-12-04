@@ -48,7 +48,7 @@ internal static class ObdJ1979CanNetwork
             if(!StandardObdPhysicalPolicy.AllowsRead(payload))throw new InvalidOperationException("Read-only campaign.");
             return device.Exchange(payload,timeoutMs);
         }
-        public void Dispose()=>device.Dispose();
+        public void Dispose()=>device.CloseChecked();
     }
 
     internal static IPhysicalSession OpenPhysical(J2534Adapter adapter,int profile,uint tx,uint rx)

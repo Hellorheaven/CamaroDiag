@@ -688,14 +688,25 @@ internal sealed partial class J2534Device : IDisposable
             (string.IsNullOrWhiteSpace(text) ? "." : $": {text}"));
     }
 
-    public void Close()
+    // Always retire local ownership, including when a vendor reports a
+    // cleanup failure. Preserve the existing best-effort Dispose contract for
+    // unrelated consumers; receipt-producing diagnostics use CloseChecked.
+    private Exception? CloseCore()
     {
+        Exception? failure=null;
+        void Attempt(Func<uint> close,string operation)
+        {
+            try { Check(close(),operation); }
+            catch(Exception error) { failure??=error; }
+        }
         if (_channelConnected)
         {
-            if (_filterId.HasValue) try { _stopFilter?.Invoke(_channelId, _filterId.Value); } catch { }
-            try { _disconnect?.Invoke(_channelId); } catch { }
+            if (_filterId.HasValue)
+                Attempt(()=>_stopFilter?.Invoke(_channelId,_filterId.Value)??uint.MaxValue,"PassThruStopMsgFilter");
+            Attempt(()=>_disconnect?.Invoke(_channelId)??uint.MaxValue,"PassThruDisconnect");
         }
-        if (_deviceOpened) try { _close?.Invoke(_deviceId); } catch { }
+        if (_deviceOpened)
+            Attempt(()=>_close?.Invoke(_deviceId)??uint.MaxValue,"PassThruClose");
         _filterId = null;
         _channelId = 0;
         _deviceId = 0;
@@ -705,11 +716,19 @@ internal sealed partial class J2534Device : IDisposable
         _memoryReadVinVerified = false;
         if (_library != IntPtr.Zero)
         {
-            try { NativeLibrary.Free(_library); } catch { }
+            try { NativeLibrary.Free(_library); }
+            catch(Exception error){failure??=error;}
             _library = IntPtr.Zero;
         }
         _open = null; _close = null; _connect = null; _disconnect = null;
         _startFilter = null; _stopFilter = null; _write = null; _read = null; _getLastError = null;
+        return failure;
+    }
+    public void Close()=>_ = CloseCore();
+    internal void CloseChecked()
+    {
+        var failure=CloseCore();
+        if(failure is not null)throw new IOException("J2534 channel cleanup failed.",failure);
     }
 
     public void Dispose() => Close();

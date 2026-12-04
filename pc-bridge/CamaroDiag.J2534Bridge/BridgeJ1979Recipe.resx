@@ -325,4 +325,7 @@
   <data name="Mode09ExtractSaved" xml:space="preserve"><value>InfoType extracted after complete offline replay.</value></data>
   <data name="Mode09CampaignSaved" xml:space="preserve"><value>Mode 09 implemented InfoTypes saved.</value></data>
   <data name="Mode09Unimplemented" xml:space="preserve"><value>Advertised but not implemented</value></data>
+  <data name="ScanFinalVin" xml:space="preserve"><value>Final VIN: {0}</value></data>
+  <data name="ScanIdentityRechecked" xml:space="preserve"><value>Reference VIN checked before and after the scan.</value></data>
+  <data name="ScanIdentityNotRechecked" xml:space="preserve"><value>Reference VIN not rechecked. Historical arithmetic only.</value></data>
 </root>

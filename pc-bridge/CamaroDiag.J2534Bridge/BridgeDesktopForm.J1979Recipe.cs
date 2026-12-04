@@ -86,12 +86,20 @@ internal sealed partial class BridgeDesktopForm
             var result = await Task.Run(() =>
             {
                 RequireActive();
-                using var device = new J2534Device(selected.Adapter);
-                device.Open(options.RequestCanId, options.ResponseCanId,
-                    options.Can29Bit, options.ProtocolNumber);
-                RequireActive();
-                return ObdJ1979FunctionalScan.Run(device.Exchange, RequireActive,
-                    TimeSpan.FromMinutes(3),retainCancelledEvidence:true,expectedVin:expectedVin);
+                ObdJ1979FunctionalScan.Result? retained=null;
+                try{
+                    using var session=ObdJ1979CanNetwork.OpenPhysical(selected.Adapter,options.ProtocolNumber,
+                        (uint)options.RequestCanId,(uint)options.ResponseCanId);
+                    RequireActive();
+                    retained=ObdJ1979FunctionalScan.Run(session.Exchange,RequireActive,
+                        TimeSpan.FromMinutes(3),retainCancelledEvidence:true,expectedVin:expectedVin,
+                        requireFinalIdentity:true);
+                }catch(IOException) when(retained is not null){
+                    // A real vendor close failure must not erase the already
+                    // acquired bytes or be presented as a complete campaign.
+                    retained=retained with{Completed=false,StopReason=retained.StopReason??"TRANSPORT_CLOSE_ERROR"};
+                }
+                return retained??throw new IOException("Missing native scan result.");
             });
             // Do not publish a prefix after expiry or replacement of the
             // authorization. Explicit operator cancellation may retain it.
@@ -111,6 +119,10 @@ internal sealed partial class BridgeDesktopForm
             output.AppendLine(J1979RecipeText(result.VinMatch switch {
                 "MATCH"=>"ScanVinMatch","MISMATCH"=>"ScanVinMismatch",
                 "UNVERIFIED"=>"ScanVinUnverified",_=>"ScanVinNotRequested"}));
+            output.AppendLine(string.Format(CultureInfo.CurrentUICulture,
+                J1979RecipeText("ScanFinalVin"),result.FinalVin??J1979RecipeText("Unavailable")));
+            output.AppendLine(J1979RecipeText(result.IdentityRechecked?"ScanIdentityRechecked":"ScanIdentityNotRechecked"));
+            if(!result.Completed&&result.StopReason is not null)output.AppendLine(result.StopReason);
             output.AppendLine(J1979RecipeText("ScanInventory"));
             foreach(var item in result.Inventory)
                 output.AppendLine(string.Format(CultureInfo.CurrentUICulture,J1979RecipeText("ScanInventoryRow"),
@@ -161,7 +173,7 @@ internal sealed partial class BridgeDesktopForm
         {
             Filter = J1979RecipeText("JsonFilter"),
             AddExtension = true, DefaultExt = "json",
-            FileName = "CamaroDiag_SAE-J1979_CAN.json", OverwritePrompt = true
+            FileName = "CamaroDiag_SAE-J1979_CAN.json", OverwritePrompt = false
         };
         if (dialog.ShowDialog(this) != DialogResult.OK ||
             DateTimeOffset.UtcNow >= functionalAuthorizedUntil ||
@@ -172,7 +184,10 @@ internal sealed partial class BridgeDesktopForm
             {
                 WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             });
-            File.WriteAllText(dialog.FileName, json, Encoding.UTF8);
+            using var output=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            var bytes=Encoding.UTF8.GetBytes(json+"\n");
+            output.Write(bytes);
+            output.Flush(true);
         }
         catch (Exception)
         {
