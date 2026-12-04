@@ -17,6 +17,28 @@ class ElmObdSessionProfileTest {
             .passiveMonitorProfiles(emptySet()).isEmpty())
     }
 
+    @Test fun realElmUnknownCommandRefusalIsNotABusTimeoutOrObdFailure() {
+        for (profile in 6..9) {
+            assertTrue("ATSP$profile accepted does not prove ATMA support",
+                ElmObdSessionProfile.monitorCommandExplicitlyRejected("?\r>", "ATMA"))
+        }
+        assertTrue(ElmObdSessionProfile.monitorCommandExplicitlyRejected("ATMA\r?\r>", "ATMA"))
+        assertTrue(ElmObdSessionProfile.monitorCommandExplicitlyRejected("STM\r?\r>", "STM"))
+        for (reply in listOf("", "NO DATA", "STOPPED", "CAN ERROR", "BUFFER FULL",
+            "?\r7E8 8 03 41 0D 00 00 00 00 00", "OK\r?")) {
+            assertFalse(reply, ElmObdSessionProfile.monitorCommandExplicitlyRejected(reply, "ATMA"))
+        }
+        val manager = java.io.File("src/main/java/com/camarodiag/gen5/data/obd/BluetoothObdManager.kt").readText()
+        val raw = manager.substringAfter("fun availableRawCanProfiles()")
+            .substringBefore("fun availableMonitorCanProfiles()")
+        val passive = manager.substringAfter("fun availableMonitorCanProfiles()")
+            .substringBefore("fun availableUdsReadProfiles(")
+        assertFalse(raw.contains("passiveMonitorRefused"))
+        assertTrue(passive.contains("passiveMonitorRefused"))
+        assertTrue(manager.contains("if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true"))
+        assertTrue(manager.contains("passiveMonitorRefused = false\n            standardElmProfile"))
+    }
+
     @Test fun protocolNumberMustBeAnUnambiguousAdapterReply() {
         for ((raw, expected) in listOf("A7" to 7, "8" to 8, "ATDPN\rA9\r>" to 9,
             "AA" to 10, "3" to 3, "A" to 10)) {
