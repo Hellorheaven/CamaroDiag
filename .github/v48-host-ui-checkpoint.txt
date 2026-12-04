@@ -138,3 +138,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: validate final native DoIP CLI retirement failures, injected TLS-default inventory and memory selectors, final decoded identity guards and trace/refusal contracts. 22 Python tests retired after green 47352402469; 20 remain. No release.
 
 2026-12-04: validate final six historical DoIP contracts (passive scoped IPv6, deadline/idle, UDS inventory, extended data), packaged native DoIP alias and tracked Python consumer inventory. Fourteen tests retired after green 47375828325; six methods and six .py files remain. No release.
+
+2026-12-04: retry final native DoIP migration checkpoint after repairing invalid YAML in reference-inventory step; no changes to vehicle operations.
