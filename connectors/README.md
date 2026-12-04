@@ -28,6 +28,8 @@ Aucune APK Release ni paquet .deb compilé n'est revendiqué pour ce lot.
 - **Banc** : EEPROM externes I²C 24xx, SPI 25xx, Microwire 93xx, NOR SPI et adaptateurs spécifiques, lecture double, sauvegarde, comparaison, écriture ciblée et relecture *après validation*.
 - **MCU internes** : méthodes BOOT/BDM/Nexus/JTAG distinctes des EEPROM externes ; ne pas supposer de compatibilité à partir du nom d'un ECU.
 
+Les recettes DoIP ci-dessous utilisent désormais le CLI Linux C++20 `camarodiag-native doip` (ou `camarodiagconnectors-doip`, alias natif du paquet Debian et de `make install-compat-cli`). Les anciens lanceurs Python installés localement doivent être désinstallés avant installation des alias ; ne pas écraser un lanceur existant. La migration logicielle ne vaut pas qualification sur véhicule. Les tests Python encore présents restent provisoires jusqu'à validation finale.
+
 ## État actuel
 Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Les clients natifs Linux C++20 et Windows C# proposent la découverte USB ASCII/binaire isolée, tandis que le client Python transitoire conserve d'autres références de simulation, TLS et protocoles encore en migration. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
 
@@ -85,11 +87,10 @@ La commande `verify-doip` vérifie hors connexion les archives de zones ECU DoIP
 Le client hôte communique directement avec une passerelle ISO 13400 sur le réseau du PC. Il ne passe pas par le firmware USB ESP32 et ne lui attribue aucune nouvelle capacité. TLS avec validation de certificat et de l'adresse IP par défaut ; `--tcp` uniquement pour une passerelle autorisant explicitement le transport non chiffré. IP numérique et adresses logiques ECU/testeur à fournir depuis le profil réel.
 
 ```bash
-cd host/python
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 discover
-python -m camarodiagconnectors.doip_cli --fr --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 did --did F190
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 --trace monitor --did 1235 --samples 5
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --trace-file doip-discovery.jsonl discover
+camarodiag-native doip --host 192.0.2.10 discover
+camarodiag-native doip --fr --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 did --did F190
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 --trace monitor --did 1235 --samples 5
+camarodiag-native doip --host 192.0.2.10 --trace-file doip-discovery.jsonl discover
 ```
 
 `--trace-file` crée un nouveau journal JSONL, conserve les PDU UDP/TCP/TLS observés et les traces partielles même en cas d'erreur. Il peut être utilisé seul ou avec `--trace` (affichage terminal). Un fichier existant n'est jamais écrasé. Les journaux peuvent contenir un VIN et des données ECU : à conserver localement et à ne partager qu'après vérification. / `--trace-file` creates a new JSONL log of observed UDP/TCP/TLS PDUs, retaining partial traces on failure; combine with `--trace` for terminal output. Existing files are never overwritten. Logs may contain VIN and ECU data; keep private and review before sharing.
@@ -107,13 +108,13 @@ Les rapports WWH 19/42, 19/55 et 19/56 exposent également les états normalisé
 WWH reports 19/42, 19/55 and 19/56 also expose standard status flags. Only 19/42 reports effective status and severity masks, because only this request transmits these filters. Severity bytes remain raw.
 
 ```bash
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 supported-dtcs
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 permanent-dtcs
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 snapshot-index
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 obd-identify
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 ecu-inventory --ecus 1234,1235
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 obd-ecu-inventory --ecus 1234,1235
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 monitor-dids --layout F190:17,F187:4 --samples 5
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 supported-dtcs
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 permanent-dtcs
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 snapshot-index
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 obd-identify
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 ecu-inventory --ecus 1234,1235
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 obd-ecu-inventory --ecus 1234,1235
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 monitor-dids --layout F190:17,F187:4 --samples 5
 ```
 
 L'inventaire des DTC n'est pas une liste de défauts actifs. `permanent-dtcs` lit les défauts permanents UDS si le calculateur prend en charge ce service ; un défaut permanent peut ne plus être actif. L'index snapshot donne les références à lire avec `snapshot --dtc ... --record ...`. Pour le monitoring, indiquer les longueurs réelles de chaque DID ; `obd-monitor-dids` requiert un ECU ayant confirmé OBDonUDS. Les exemples sont illustratifs, pas des définitions ECU. Chaque échantillon est vérifié sur le même ECU avant publication. Sur stderr, `partial_sample` contient sa route (VIN, passerelle, testeur, ECU, transport) ; sur échec, `monitor_summary` indique `capture_complete: false` et le nombre d'échantillons effectivement publiés. Le JSON final sur stdout n'est complet qu'après fermeture du transport et du journal.
@@ -125,9 +126,9 @@ The supported-DTC inventory is not an active fault list. `permanent-dtcs` reads 
 Les snapshots et les données étendues peuvent être décodés avec les longueurs fournies par la documentation du calculateur. Les résultats restent des octets historiques, pas des mesures en temps réel. / Snapshots and extended data can be decoded with ECU-documented lengths. Results remain historical bytes, not live measurements.
 
 ```sh
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 snapshot-decoded --dtc 010203 --record FF --did-lengths F40C:2,F40D:1
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 stored-records --did-lengths F40C:2,F40D:1
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-decoded --dtc 010203 --record FF --record-lengths 01:2,90:1
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 snapshot-decoded --dtc 010203 --record FF --did-lengths F40C:2,F40D:1
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 stored-records --did-lengths F40C:2,F40D:1
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-decoded --dtc 010203 --record FF --record-lengths 01:2,90:1
 ```
 
 Pour les données étendues, FE limite la réponse aux enregistrements OBD réglementaires 90–9F ; FF demande tous les enregistrements. Les actions `obd-snapshot-decoded` et `obd-extended-decoded` vérifient également l'identification OBDonUDS. Les longueurs ci-dessus sont des exemples de syntaxe, à remplacer par les définitions réelles. / FE selects regulated OBD records 90–9F; FF requests all records. OBD-specific actions also verify OBDonUDS identification. Replace example lengths with actual documented ECU lengths.
@@ -139,7 +140,7 @@ Pour décoder un enregistrement mémorisé individuel (19/05), utiliser `stored-
 ### Acquisition mémoire DoIP / DoIP memory capture
 
 ```bash
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 backup --profile profil-doip.json --output capture.zip
+camarodiag-native doip --host 192.0.2.10 backup --profile profil-doip.json --output capture.zip
 camarodiag-native verify-doip --archive capture.zip --profile profil-doip.json
 ```
 
@@ -155,8 +156,8 @@ La découverte par VIN fonctionne également sans `--host` sur le réseau IPv4 s
 Les commandes `memory-dtcs`, `memory-snapshot` et `memory-extended` lisent uniquement la mémoire explicitement documentée par le constructeur, sans modifier les DTC. Utilisez le sélecteur réel de votre ECU. Les enregistrements sans définition constructeur restent bruts. / These commands read the documented user-defined DTC memory without clearing faults; use the actual ECU memory selector. Unknown record layouts remain raw.
 
 ```bash
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 memory-dtcs --memory 02 --mask 08
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 memory-snapshot --memory 02 --dtc 010203 --record 01
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 memory-dtcs --memory 02 --mask 08
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 memory-snapshot --memory 02 --dtc 010203 --record 01
 ```
 
 Adresses, VIN, mémoire et DTC fictifs / Example addresses, VIN, memory and DTC are illustrative.
@@ -167,8 +168,8 @@ Adresses, VIN, mémoire et DTC fictifs / Example addresses, VIN, memory and DTC 
 `extended-record-support` liste les DTC qui prennent en charge un enregistrement (UDS 19/1A). `extended-record-data` lit cet enregistrement (UDS 19/16) en utilisant la longueur uniforme fournie par la documentation ECU, sans interpréter les octets. / List supporting DTCs, or read their data with an explicitly documented uniform byte length. A different or unknown layout must not be decoded using a guessed size.
 
 ```bash
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-record-support --record 01
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-record-data --record 01 --size 2
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-record-support --record 01
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 extended-record-data --record 01 --size 2
 ```
 
 Exemples fictifs / Illustrative parameters only.
@@ -179,11 +180,11 @@ Exemples fictifs / Illustrative parameters only.
 À utiliser uniquement lorsque la documentation du calculateur indique la prise en charge des anciens services ISO 14229 (retirés dans l'édition 2020). Ces commandes ne remplacent pas les lectures de la mémoire principale ni OBDonUDS. / Use only for ECUs supporting these legacy services. No automatic fallback or clearing is performed.
 
 ```bash
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-dtcs --mask 08
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-count --mask 08
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-extended --dtc 010203 --record 01
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 legacy-emissions-count --mask 08
-python -m camarodiagconnectors.doip_cli --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 legacy-emissions-dtcs --mask 08
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-dtcs --mask 08
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-count --mask 08
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 mirror-extended --dtc 010203 --record 01
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 legacy-emissions-count --mask 08
+camarodiag-native doip --host 192.0.2.10 --vin 1G1FA1RXXR0123456 --tester 0E80 --ecu 1234 legacy-emissions-dtcs --mask 08
 ```
 
 Paramètres fictifs / Illustrative parameters only.
