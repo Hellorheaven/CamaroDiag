@@ -88,7 +88,7 @@ test: test-gmlan-identity test-doip-wire test-recovery-journal test-doip-archive
 	./test-gmlan-identity
 	./test-j1979-native-c
 	./test-cf1
-	./test-doip-wire
+	./test-doip-wire ./$(TARGET)
 	./test-doip-archive ./$(TARGET)
 	sh tests/test_connector_tls_reference.sh ./test-connector-tls-reference
 	./test-programming-journal
