@@ -69,7 +69,7 @@ jobs:
           gradle wrapper --gradle-version 8.11.1
       - name: Compile affected Android screens and execute targeted regressions
         run: |
-          ./gradlew -PreleasePatch=49 :app:testDebugUnitTest \
+          ./gradlew -PreleasePatch=0 :app:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' \
             --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' \
             --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \
@@ -89,7 +89,7 @@ jobs:
             --stacktrace --warning-mode=fail
       - name: Validate J1979 operating-context and one/two-byte trim decoder contracts
         run: |
-          ./gradlew -PreleasePatch=49 :diagnostic:testDebugUnitTest \
+          ./gradlew -PreleasePatch=0 :diagnostic:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
             --tests 'com.camarodiag.gen5.data.obd.UdsClientTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
@@ -98,12 +98,12 @@ jobs:
             --stacktrace --warning-mode=fail
       - name: Validate Gen5 GMLAN mileage reference routes and counter correlation
         run: |
-          ./gradlew -PreleasePatch=49 :mileageaudit:testDebugUnitTest \
+          ./gradlew -PreleasePatch=0 :mileageaudit:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.mileageaudit.MileageAuditEngineTest' \
             --stacktrace --warning-mode=fail
       - name: Validate translated Python J1979 legacy workflows on Android
         run: |
-          ./gradlew -PreleasePatch=49 :communication:testDebugUnitTest \
+          ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
             --tests 'com.camarodiag.gen5.data.obd.J1979NetworkCampaignTest' \
             --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
@@ -111,7 +111,7 @@ jobs:
             --stacktrace --warning-mode=fail
       - name: Validate field-replayed ELM monitor rejection, OBD identity and mileage evidence
         run: |
-          ./gradlew -PreleasePatch=49 :communication:testDebugUnitTest \
+          ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.ElmObdSessionProfileTest' \
             --tests 'com.camarodiag.gen5.data.obd.ElmUdsPayloadTransportTest' \
             :app:testDebugUnitTest \
@@ -120,7 +120,7 @@ jobs:
             --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \
             --stacktrace --warning-mode=fail
       - name: Assemble installable owner Debug APK after successful targeted regressions
-        run: ./gradlew -PreleasePatch=49 :app:assembleDebug --stacktrace --warning-mode=fail
+        run: ./gradlew -PreleasePatch=0 :app:assembleDebug --stacktrace --warning-mode=fail
       - name: Retain owner Debug APK for Camaro mileage road-test
         uses: actions/upload-artifact@v7
         with:
