@@ -79,13 +79,11 @@ Shape shape(const Bytes& q,const Bytes& r){
     if(r[0]!=q[0]+0x40)return Shape::invalid;
     const auto mode=q[0];
     if(mode==3||mode==7||mode==10){
-        if(r.size()<2||r.size()!=2u+2u*r[1])return Shape::invalid;
-        for(std::size_t i=2;i<r.size();i+=2)if(!r[i]&&!r[i+1])return Shape::invalid;
-        return Shape::passed;
+        return cd::j1979::valid_can_dtcs(mode,r)?Shape::passed:Shape::invalid;
     }
     if(r.size()<=q.size()||!std::equal(q.begin()+1,q.end(),r.begin()+1))return Shape::invalid;
     const auto pid=q[1];const auto n=r.size()-q.size();
-    if(pid%32==0)return n==4&&!(pid==0xe0&&(r.back()&1))?Shape::passed:Shape::invalid;
+    if(pid%32==0)return cd::j1979::support_page(q,r)?Shape::passed:Shape::invalid;
     if(mode==1||mode==2){
         if(cd::j1979::trim_pid(pid))return n==1&&pid<0x55?Shape::passed:n==1||n==2?Shape::raw:Shape::invalid;
         // Preserve the historical PASSED/RAW classification of valid
@@ -179,15 +177,14 @@ public:
         for(unsigned base=0;base<=0xe0&&!halted_;base+=32){
             const auto* row=base==0&&cached?cached:take(request(base));
             if(!positive(row))break;
-            const auto& res=*row->response;
-            const auto offset=row->request.size();
-            require(res.size()==offset+4,"Invalid support bitmap");
+            const auto page=cd::j1979::support_page(row->request,*row->response);
+            require(page.has_value(),"Invalid support bitmap");
             ++inv.pages;inv.state="PARTIAL";
-            for(unsigned i=0;i<31;++i)if(res[offset+i/8]&(0x80u>>(i%8))){
-                const auto id=base+i+1;inv.ids.push_back(id);
+            for(unsigned i=0;i<page->count;++i){
+                const auto id=page->ids[i];inv.ids.push_back(id);
                 if(out_.order==PlanOrder::android&&members)read_member(id);
             }
-            if(!(res.back()&1)){inv.state="COMPLETE";break;}
+            if(!page->next){inv.state="COMPLETE";break;}
         }
         if(out_.order==PlanOrder::historical&&members)for(auto pid:inv.ids)read_member(pid);
     }
@@ -202,9 +199,9 @@ public:
         inventory(0,initial);
         const auto* trigger=take({2,2,0});
         if(positive(trigger)){
-            const auto& res=*trigger->response;
-            require(res.size()==5,"Invalid freeze trigger");
-            out_.freeze_trigger_verified=true;out_.freeze_present=res[3]||res[4];
+            const auto decoded=cd::j1979::freeze_trigger(trigger->request,*trigger->response);
+            require(decoded.has_value(),"Invalid freeze trigger");
+            out_.freeze_trigger_verified=true;out_.freeze_present=decoded->present;
             if(out_.freeze_present)inventory(1);
             else out_.inventories[1].state="NOT_APPLICABLE";
         }
