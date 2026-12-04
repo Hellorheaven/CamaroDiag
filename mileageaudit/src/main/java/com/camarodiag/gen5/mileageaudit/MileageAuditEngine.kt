@@ -141,9 +141,7 @@ object MileageAuditEngine {
                 it.status=="POSITIVE" && vinFromContext(it)!=plan.vin }||
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            attempts.filter { it.status==ReplyStatus.POSITIVE_62 && !identityConflict }.mapNotNull { row->
-                row.rawHex?.let { ParameterObservation(plan.route,plan.route.bus,plan.route.tx,plan.route.rx,row.did,it) }
-            })
+            attempts.mapNotNull { candidateObservation(this,it) })
         val remainingDids get()=plan.dids.filter { did->attempts.none {
             it.did==did && (it.status==ReplyStatus.POSITIVE_62 ||
                 it.status==ReplyStatus.NEGATIVE_7F && it.nrc==0x31)
@@ -327,17 +325,40 @@ object MileageAuditEngine {
 
     /** Shared eligibility for interactive hypotheses and exported evidence.
      * A stale decoded number alone is never sufficient. */
-    fun candidateConversions(report:Exploration,attempt:Attempt):Map<CandidateScale,Double> {
+    private fun candidateObservation(report:Exploration,attempt:Attempt):ParameterObservation? {
         if(report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
             attempt.wireEvidence!=null || attempt !in report.attempts ||
+            attempt.did !in report.plan.dids ||
             report.attempts.count { it.did==attempt.did && it.status==ReplyStatus.POSITIVE_62 }!=1)
-            return emptyMap()
+            return null
         val p=report.plan
-        val raw=attempt.rawHex?:return emptyMap()
-        val decoded=decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,attempt.did,raw))
-            ?:return emptyMap()
-        if(decoded.width!=attempt.byteLength || decoded.value!=attempt.unsignedBe)return emptyMap()
+        val raw=attempt.rawHex?:return null
+        val observation=ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,attempt.did,raw)
+        val decoded=decodeCandidate(observation)?:return null
+        if(decoded.width!=attempt.byteLength || decoded.value!=attempt.unsignedBe)return null
+        return observation
+    }
+
+    fun candidateConversions(report:Exploration,attempt:Attempt):Map<CandidateScale,Double> {
+        val observation=candidateObservation(report,attempt)?:return emptyMap()
+        val decoded=decodeCandidate(observation)?:return emptyMap()
         return CandidateScale.entries.associateWith { decoded.value*it.kmPerCount }
+    }
+
+    /** A later unrelated or disjoint partial pass must not hide an earlier
+     * comparable capture. Match VIN verification level as well as ECU scope. */
+    fun selectComparisonBaseline(history:List<Exploration>,after:Exploration):Exploration? {
+        val current=after.capture
+        if(current.observations.isEmpty())return null
+        val keys=current.observations.map { it.did to decodeCandidate(it)?.width }.toSet()
+        return history.asSequence().filter {
+            it.plan.vin==after.plan.vin && it.plan.route==after.plan.route &&
+                it.vinRechecked==after.vinRechecked && !it.identityConflict &&
+                it.startedAtMs<after.startedAtMs &&
+                after.plan.displayedKm-it.plan.displayedKm>=2.0
+        }.sortedByDescending { it.startedAtMs }.firstOrNull {
+            it.capture.observations.any { row->(row.did to decodeCandidate(row)?.width) in keys }
+        }
     }
 
     private fun vinFromContext(row:ContextObservation):String? {
