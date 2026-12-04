@@ -104,7 +104,8 @@ int cli(int argc,char** argv){
         if(fd<0)return fail("GMLAN output already exists or is not safe");
         auto* file=fdopen(fd,"w");
         if(!file){close(fd);return fail("Cannot open GMLAN evidence stream");}
-        std::unique_ptr<std::FILE,decltype(&std::fclose)> stream(file,&std::fclose);
+        const auto close_file=[](std::FILE* f){if(f)std::fclose(f);};
+        std::unique_ptr<std::FILE,decltype(close_file)> stream(file,close_file);
         cancelled=0;Signals signals;Link link;
         Result r{};r.stop_reason="TRANSPORT_UNAVAILABLE";
         if(signals.valid()&&j1979_isotp_open(&link.value,iface,tx,rx,&cancelled)){
