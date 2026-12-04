@@ -9,6 +9,7 @@
 #include <fstream>
 #include <fcntl.h>
 #include <iterator>
+#include <sstream>
 #include <sys/wait.h>
 #include <sys/stat.h>
 #include <mutex>
@@ -958,22 +959,36 @@ public:
     }
     ~TcpServer(){close(fd_);}
     std::uint16_t port()const{return port_;}
-    void serve(){
+    using Exchange=std::pair<Bytes,Bytes>;
+    void serve(const std::vector<Exchange>& exchanges,bool nack=false){
         pollfd p{fd_,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
         const int client=accept4(fd_,nullptr,nullptr,SOCK_CLOEXEC);assert(client>=0);
         auto raw=next(client);auto packet=decode(raw);
         assert(packet.header.kind==5&&packet.body.size()==7);
         send_bytes(client,encode(2,6,Bytes{0x0e,0,0x12,0x34,0x10,0,0,0,0}));
-        raw=next(client);packet=decode(raw);
-        assert(packet.header.kind==0x8001&&packet.body.size()==7&&packet.body[4]==0x22&&packet.body[5]==0xf1&&packet.body[6]==0x90);
-        send_bytes(client,encode(2,0x8002,Bytes{0x12,0x35,0x0e,0,0}));
-        Bytes reply{0x12,0x35,0x0e,0,0x62,0xf1,0x90};reply.insert(reply.end(),vin.begin(),vin.end());
-        send_bytes(client,encode(2,0x8001,reply));
-        // Wait for explicit client retirement instead of closing before the
-        // final frame can be received.
+        for(std::size_t index=0;index<exchanges.size();++index){
+            const auto& [request,response]=exchanges[index];
+            raw=next(client);packet=decode(raw);
+            assert(packet.header.kind==0x8001&&packet.body.size()==request.size()+4);
+            assert(packet.body[0]==0x0e&&packet.body[1]==0&&packet.body[2]==0x12&&packet.body[3]==0x35);
+            assert(Bytes(packet.body.begin()+4,packet.body.end())==request);
+            const bool refused=nack&&index+1==exchanges.size();
+            send_bytes(client,encode(2,refused?0x8003:0x8002,
+                Bytes{0x12,0x35,0x0e,0,static_cast<std::uint8_t>(refused?6:0)}));
+            if(!refused){
+                Bytes reply{0x12,0x35,0x0e,0};
+                reply.insert(reply.end(),response.begin(),response.end());
+                send_bytes(client,encode(2,0x8001,reply));
+            }
+        }
+        // No extra request or retry may arrive after the scripted response.
         pollfd done{client,POLLIN,0};assert(poll(&done,1,1500)==1);
         unsigned char byte{};assert(recv(client,&byte,1,0)==0);
         assert(close(client)==0);
+    }
+    void serve(){
+        Bytes reply{0x62,0xf1,0x90};reply.insert(reply.end(),vin.begin(),vin.end());
+        serve({{Bytes{0x22,0xf1,0x90},reply}});
     }
 };
 void native_stream(){
@@ -1095,6 +1110,84 @@ void cli_trace_contract(const char* binary){
     assert(cd::json::parse(load(stdout_path)).at("verified_count").unsigned_integer()==1);
     assert(load(stderr_path).find("\"inventory_progress\"")!=std::string::npos);
     assert(load(stderr_path).find("\"direction\"")==std::string::npos);
+    // Validate the actual console's argument rejection before creating a
+    // trace or transmitting any discovery packet. No TLS credentials exist.
+    const std::vector<std::string> scope{"--vin",std::string(vin),"--tester","0E00","--ecu","1235"};
+    const auto args=[&](std::initializer_list<std::string> suffix){
+        auto result=scope;result.insert(result.end(),suffix);return result;
+    };
+    const std::vector<std::vector<std::string>> invalid{
+        {"--host=127.0.0.2","discover"},{"--hos","127.0.0.1","discover"},
+        {"--tcp","discover"},{"--tester","0E00","status"},
+        args({"did","--di","F190"}),args({"did","--did","F190","--did=F187"}),
+        args({"--ca-file",(temp.root/"missing.pem").string(),"vin"}),
+        args({"--tcp","stored-records"}),args({"--tcp","dtcs","--mask","100"}),
+        args({"--tcp","count","--mask","-1"}),args({"--tcp","dtcs","--mask","true"}),
+        {"--vin",std::string(vin),"--tester","0E00","--tcp","ecu-inventory","--ecus","1235,1235"},
+        {"--vin",std::string(vin),"--tester","0E00","--tcp","ecu-inventory","--ecus","1235-1236"}
+    };
+    const auto rejected_trace=temp.root/"rejected.jsonl";
+    for(const auto& flags:invalid){
+        assert(invoke(rejected_trace,flags)==2&&load(stdout_path).empty());
+        assert(!fs::exists(rejected_trace)&&!udp.pending());
+    }
+    // Exact wire requests for the former mocked CLI contracts.
+    Bytes vin_reply{0x62,0xf1,0x90};vin_reply.insert(vin_reply.end(),vin.begin(),vin.end());
+    const TcpServer::Exchange check{{0x22,0xf1,0x90},vin_reply};
+    const auto run=[&](std::string name,const std::vector<std::string>& flags,
+                       const std::vector<TcpServer::Exchange>& exchanges,int expected,bool nack=false){
+        TcpServer tcp(13400);
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread datagrams([&]{for(unsigned i=0;i<2;++i)udp.respond(selected,reply);});
+        std::jthread stream([&]{tcp.serve(exchanges,nack);});
+        assert(invoke(temp.root/(name+".jsonl"),flags)==expected);
+        datagrams.join();stream.join();
+        assert(!udp.pending());
+    };
+    run("permanent",args({"--tcp","permanent-dtcs"}),
+        {check,{{0x19,0x15},{0x59,0x15,0x08}},check},0);
+    const auto permanent=cd::json::parse(load(stdout_path));
+    assert(permanent.at("kind").string()=="permanent-dtcs"&&permanent.at("service_protocol").string()=="UDS");
+    assert(permanent.at("records").array().empty()&&permanent.at("availability_mask").unsigned_integer()==8);
+    run("stored",args({"--tcp","stored-records","--did-lengths","F40D:1"}),
+        {check,{{0x19,5,0xff},{0x59,5,0xff,1,2,3,8,1,0xf4,0x0d,42}},check},0);
+    assert(cd::json::parse(load(stdout_path)).at("records").array().size()==1);
+    for(bool nack:{false,true}){
+        run(nack?"refusal":"nrc",args({"--tcp","did","--did","F190"}),
+            {{{0x22,0xf1,0x90},{0x7f,0x22,0x31}}},2,nack);
+        assert(load(stdout_path).empty());
+        const auto err=load(stderr_path);
+        const auto failure=cd::json::parse(err.substr(0,err.find('\n'))).at("diagnostic_error");
+        assert(!failure.at("complete").boolean());
+        assert(failure.at("reason").string()==(nack?"diagnostic_nack":"uds_negative_response"));
+        assert(failure.at("failure_code").unsigned_integer()==(nack?6u:0x31u));
+    }
+    const TcpServer::Exchange sample{{0x22,0xf4,0x0d},{0x62,0xf4,0x0d,42}};
+    auto changed=check;changed.second.back()='7';
+    for(bool drift:{false,true}){
+        run(drift?"monitor-drift":"monitor",args({"--tcp","monitor","--did","F40D","--samples","2","--interval","0.25"}),
+            {check,sample,check,sample,drift?changed:check},drift?2:0);
+        std::istringstream events(load(stderr_path));std::string line;unsigned count=0,summaries=0;
+        while(std::getline(events,line)){
+            if(!line.starts_with("{"))continue;
+            const auto event=cd::json::parse(line);
+            if(const auto* row=event.find("partial_sample")){
+                assert(row->at("index").unsigned_integer()==++count&&row->at("vin").string()==vin);
+                assert(row->at("ecu").unsigned_integer()==0x1235&&row->at("tester").unsigned_integer()==0x0e00);
+                assert(row->at("gateway_logical_address").unsigned_integer()==0x1234&&row->at("transport").string()=="TCP");
+                assert(row->at("data").string()=="2A");
+            }
+            if(const auto* row=event.find("monitor_summary")){
+                ++summaries;assert(!row->at("capture_complete").boolean()&&row->at("verified_samples").unsigned_integer()==1);
+            }
+        }
+        assert(count==(drift?1u:2u)&&summaries==(drift?1u:0u));
+        if(drift)assert(load(stdout_path).empty());
+        else{
+            const auto result=cd::json::parse(load(stdout_path));
+            assert(result.at("capture_complete").boolean()&&result.at("verified_samples").unsigned_integer()==2);
+        }
+    }
     // A trace path cannot reserve the backup itself or an input profile.
     const auto profile=temp.root/"profile.json",archive=temp.root/"backup.zip";
     const auto profile_text=R"({"vin":"1G1FA1RXXR0123456","gateway":"1234","tester":"0e80","ecu":"1235","identityDid":"1235","identityHex":"a1b2","startAddress":"100","lengthBytes":4,"blockSize":2,"region":"CALIBRATION"})";
