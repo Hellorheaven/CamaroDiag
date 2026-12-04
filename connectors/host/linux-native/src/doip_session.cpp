@@ -1,4 +1,5 @@
 #include "doip_session.hpp"
+#include "native_evidence_io.hpp"
 #include <algorithm>
 #include <thread>
 #include <ctime>
@@ -263,10 +264,7 @@ V Session::monitor(std::string_view expected,std::optional<std::uint16_t> did,co
                 auto values=decode_did_layout(reply,layout);
                 require_sample_identity(values,expected,obd);row["dids"]=std::move(values);
             }
-            const auto stamp=std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-            std::tm time{};char text[32]{};
-            require(gmtime_r(&stamp,&time)&&std::strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%SZ",&time),"Cannot format sample timestamp");
-            row["utc"]=str(text);
+            row["utc"]=str(cd::evidenceio::utc_timestamp());
             row["elapsed_ms"]=num(static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-started).count()));
             identity_owned(expected,obd);
             require(!route_.current||route_.current(),"CANCELLED");
