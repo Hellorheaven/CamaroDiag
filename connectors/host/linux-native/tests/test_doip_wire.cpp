@@ -1157,6 +1157,46 @@ void routed(){
     }
 }
 
+void final_transport_parity(){
+    const auto request=discovery_request(std::string(vin)),reply=identity();
+    {
+        auto r=route();Server server;Discovery d;d.host=r.gateway.host;d.vin=std::string(vin);d.port=server.port();d.timeout_ms=1000;
+        const std::array<std::uint16_t,4> targets{0x1235,0x1236,0x1237,0x1238};
+        std::jthread peer([&]{for(unsigned i=0;i<9;++i)server.respond(request,reply);});
+        unsigned calls=0;
+        StreamFactory factory=[&](const Route&,std::uint16_t)->std::unique_ptr<Stream>{
+            switch(calls++){
+            case 0:throw Refusal("header_nack",2);
+            case 1:throw Refusal("routing_denied",6);
+            case 2:throw Refusal("diagnostic_nack",6);
+            default:throw NegativeResponse(0x22,0x31);
+            }
+        };
+        const auto report=inventory_ecus(r,targets,d,factory,false);
+        const auto& rows=report.at("targets").array();
+        assert(rows.size()==4&&calls==4&&report.at("verified_count").unsigned_integer()==0);
+        const std::array<std::string_view,4> reasons{"header_nack","routing_denied","diagnostic_nack","uds_negative_response"};
+        const std::array<unsigned,4> codes{2,6,6,0x31};
+        for(unsigned i=0;i<4;++i){
+            assert(rows[i].at("reason").string()==reasons[i]&&rows[i].at("failure_code").unsigned_integer()==codes[i]);
+            assert(bool(rows[i].find("nrc"))==(i==3));
+        }
+        assert(rows[3].at("requested_service").unsigned_integer()==0x22);
+        peer.join();
+    }
+    {
+        StreamFixture f;f.pending_nrc=true;
+        auto r=route();std::vector<std::pair<std::string,unsigned>> trace;
+        r.trace=[&](auto direction,auto,auto,View raw){trace.emplace_back(direction,decode(raw).header.kind);};
+        Session s(r,std::make_unique<FakeStream>(f));
+        DtcRead count;count.sub=1;f.dtc_reply=fixture_hex("5901FF041234");
+        assert(s.read_dtc(vin,count).at("count").unsigned_integer()==0x1234);
+        assert(std::find(trace.begin(),trace.end(),std::pair<std::string,unsigned>{"TX",8})!=trace.end());
+        assert(std::find(trace.begin(),trace.end(),std::pair<std::string,unsigned>{"RX",0x8002})!=trace.end());
+        assert(f.dtc_reads==1&&f.vin_reads==2);
+        s.finish();
+    }
+}
 void session_timing_and_sequence_parity(){
     auto approve=[](const Route& r){
         unsigned answers=0;
@@ -2065,4 +2105,4 @@ void cli_trace_contract(const char* binary){
 
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();final_read_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();final_read_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();final_transport_parity();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
