@@ -308,13 +308,13 @@ install: $(TARGET)
 install-compat-cli: install
 	@set -eu; dir="$(DESTDIR)$(PREFIX)/bin"; \
 	for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do \
-	    dest="$dir/$name"; \
-	    if test -L "$dest"; then \
-	        test "$(readlink "$dest")" = "$(TARGET)" || { echo "Existing launcher: $dest" >&2; exit 1; }; \
-	    elif test -e "$dest"; then echo "Existing launcher: $dest" >&2; exit 1; fi; \
+	    dest="$$dir/$$name"; \
+	    if test -L "$$dest"; then \
+	        test "$$(readlink "$$dest")" = "$(TARGET)" || { echo "Existing launcher: $$dest" >&2; exit 1; }; \
+	    elif test -e "$$dest"; then echo "Existing launcher: $$dest" >&2; exit 1; fi; \
 	done; \
 	for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do \
-	    dest="$dir/$name"; test -L "$dest" || ln -s "$(TARGET)" "$dest"; \
+	    dest="$$dir/$$name"; test -L "$$dest" || ln -s "$(TARGET)" "$$dest"; \
 	done
 
 deb: $(TARGET)
