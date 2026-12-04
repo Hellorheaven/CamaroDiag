@@ -302,7 +302,7 @@ object DoIpDirectRead {
      * Inventory attribution is explicit and never guessed from the address. */
     internal fun traceRecord(event:ControlTrace,inventoryTarget:Int?=null):String {
         require(event.direction in setOf("TX","RX")&&event.transport in setOf("UDP","TCP","TLS"))
-        require(event.host.isNotBlank()&&event.payloadHex.length in 2..131088&&
+        require(event.host.isNotBlank()&&event.payloadHex.length<=131088&&
             event.payloadHex.length%2==0&&event.payloadHex.all { it in '0'..'9'||it in 'A'..'F' })
         require(inventoryTarget==null||inventoryTarget in 0..65535)
         return org.json.JSONObject().put("direction",event.direction).put("transport",event.transport)
