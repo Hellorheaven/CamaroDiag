@@ -15,6 +15,26 @@ class ObdJ1979ScalingContextTest {
     private val configuration=listOf(row("014F","414F0410004D","RAW"),
         row("0150","415064000000","RAW"))
 
+    @Test fun legacyProjectionDoesNotBorrowConfiguration() {
+        fun row(q:String,source:String?,vararg records:String)=
+            ObdJ1979ScalingContext.LegacyObservation(q,source,records.toList(),"PASSED")
+        val c=ObdJ1979ScalingContext
+        val pages=inventory.map { row(it.requestHex,"10",it.responseHex!!) }
+        val sample=row("0110","10","4110FFFF")
+        val foreign=row("0150","12","415064000000")
+        val missing=c.legacyProject(pages+sample+foreign,"10")
+        assertEquals("UNVERIFIED",missing.configuration[1].state)
+        assertNull(missing.records.single().signals.single().number)
+        val local=row("0150","10","415064000000")
+        val selected=c.legacyProject(pages+sample+local,"10")
+        assertEquals("ECU_CONFIGURATION",selected.configuration[1].state)
+        assertEquals(1000.0,selected.records.single().signals.single().number!!,1e-9)
+        assertNull(c.legacyProject(pages+sample+local+local,"10").records.single().signals.single().number)
+        assertTrue(c.legacyProject(pages+sample+local,null).records.isEmpty())
+        assertEquals("UNVERIFIED",c.legacyContext(pages+row("0150","10","415064000000","415064000000"),"10")
+            .configuration(0x50).state)
+    }
+
     @Test fun customRanges() {
         val context=ObdJ1979ScalingContext.build(inventory+configuration)
         assertEquals("ECU_CONFIGURATION",context.configuration(0x4F).state)
