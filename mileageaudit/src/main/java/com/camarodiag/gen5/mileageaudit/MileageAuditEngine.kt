@@ -554,9 +554,10 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated".split(',')
-    private fun exportRows(report:Exploration):List<List<Any?>> {
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales".split(',')
+    private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
+        val comparisons=correlateHistory(history,report).groupBy { it.did }
         fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
             width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean,wire:DiagnosticWireEvidence?=null,candidate:Boolean=false)=listOf(
             timestamp,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
@@ -575,17 +576,25 @@ object MileageAuditEngine {
             },
             candidate,
             wire?.transport,wire?.text,wire?.originalCharacters,wire?.truncated)
-        val rows=report.context.map { c->
+        fun contextRow(c:ContextObservation):List<Any?> =
             row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
                 c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false,c.wireEvidence)
-        }+report.attempts.map { a->
+        // The wall clock may jump or have identical timestamps. Preserve
+        // actual phase order rather than sorting evidence by wall time.
+        val rows=report.context.filter { it.kind!=ContextKind.FINAL_VIN }.map(::contextRow)+report.attempts.map { a->
             row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
                 a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,a.unsignedBe,a.detail,
                 "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62,a.wireEvidence,
                 candidateConversions(report,a).isNotEmpty())
-        }
+        }+report.context.filter { it.kind==ContextKind.FINAL_VIN }.map(::contextRow)
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
-            null,null,null,null,null,"PASS",null,false)) }.sortedBy { it[0] as Long }
+            null,null,null,null,null,"PASS",null,false)) }.mapIndexed { index,values->
+            val did=(values[exportColumns.indexOf("did_hex")] as? String)?.toIntOrNull(16)
+            val candidates=if(values[exportColumns.indexOf("candidate_correlation_eligible")]==true)comparisons[did].orEmpty() else emptyList()
+            val first=candidates.firstOrNull()
+            values+listOf(index+1,first?.beforeTimestampMs,first?.beforeRaw,first?.afterRaw,
+                first?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name})
+        }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
     fun explorationsCsv(reports:List<Exploration>):String {
@@ -598,7 +607,7 @@ object MileageAuditEngine {
         }
         return buildString {
             append(exportColumns.joinToString(","));append("\r\n")
-            reports.forEach { report->exportRows(report).forEach { row->
+            reports.forEachIndexed { index,report->exportRows(report,reports.take(index)).forEach { row->
                 append(row.joinToString(","){cell(it)});append("\r\n")
             } }
         }
@@ -620,7 +629,7 @@ object MileageAuditEngine {
             }
         }
         return buildString {
-            reports.forEach { report->exportRows(report).forEach { row->
+            reports.forEachIndexed { index,report->exportRows(report,reports.take(index)).forEach { row->
                 append(exportColumns.zip(row).joinToString(",",prefix="{",postfix="}"){(key,value)->
                     json(key)+":"+json(value)
                 });append('\n')
