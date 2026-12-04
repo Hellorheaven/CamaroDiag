@@ -89,6 +89,13 @@ class J2534BridgeProtocolTest {
     }
 
     @Test
+    fun onlyExplicitNonTerminalObservationTimeoutIsClassifiedAsTimeout() {
+        org.junit.Assert.assertTrue(J2534BridgeProtocol.isObservationTimeout(true,false))
+        for (pair in listOf(true to true,true to null,"true" to false,false to false,true to "false"))
+            org.junit.Assert.assertFalse(J2534BridgeProtocol.isObservationTimeout(pair.first,pair.second))
+    }
+
+    @Test
     fun observationOperationRequiresNegotiatedBridgeCapability() {
         assertEquals("exchange",J2534BridgeProtocol.mileageObservationOperation(false))
         assertEquals("observeMileageRead",J2534BridgeProtocol.mileageObservationOperation(true))
