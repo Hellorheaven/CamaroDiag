@@ -47,7 +47,8 @@ class ObdScanOperatingContextExportTest {
                     unresolvedResponders = setOf("7EE"),
                     headerlessValues = listOf("ANONYMOUS"),
                     physicalResponse = "7EA1013490401",
-                    headerlessResponse = "013\n0:490401414E4F"
+                    headerlessResponse = "013\n0:490401414E4F",
+                    physicalAttributionIncomplete = true
                 )
             ),
             liveData = listOf(
@@ -65,6 +66,7 @@ class ObdScanOperatingContextExportTest {
         assertEquals("ANONYMOUS", field.getJSONArray("unattributedValues").getString(0))
         assertEquals("013\n0:490401414E4F", field.getString("headerlessResponse"))
         assertEquals("7EA1013490401", field.getString("physicalResponse"))
+        assertTrue(field.getBoolean("physicalAttributionIncomplete"))
         assertFalse(field.getBoolean("oemIdentityVerified"))
         assertFalse(root.getBoolean("combustionParameterApplicabilityVerified"))
         assertTrue(root.getJSONArray("liveData").getJSONObject(0).getBoolean("temperatureAtEncodingLimit"))
