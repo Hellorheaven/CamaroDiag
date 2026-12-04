@@ -144,7 +144,7 @@ std::vector<Gateway> collect(const Discovery& d){
         auto datagram=receive(s,end,d);
         if(!datagram)break;
         const auto& peer=datagram->peer;
-        if(peer.port()!=d.port||(v6&&(!peer.link_local()||peer.scope()!=d.interface_index)))continue;
+        if(!detail::discovery_peer(peer,d.port,v6,d.interface_index))continue;
         const auto name=peer.name();
         // Trace sink failure is not a malformed packet and cannot be ignored.
         emit(d,"RX",name,datagram->raw);
