@@ -464,8 +464,9 @@ object MileageAuditEngine {
                 report.initialVin==p.vin -> "INITIAL_ONLY"
                 else -> "UNVERIFIED"
             },
-            kind=="DID" && numeric && width in 3..4 && !report.identityConflict &&
-                number!=null && number>=0 && number<(if(width==3)0xFFFFFFL else 0xFFFFFFFFL))
+            kind=="DID" && numeric && did!=null && raw!=null && !report.identityConflict &&
+                report.attempts.count { it.did==did.toInt(16) && it.status==ReplyStatus.POSITIVE_62 }==1 &&
+                decodeCandidate(ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,did.toInt(16),raw))!=null)
         val rows=report.context.map { c->
             row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
                 c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false)
