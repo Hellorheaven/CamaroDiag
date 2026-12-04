@@ -39,6 +39,48 @@ class ElmUdsPayloadTransportTest {
         }.isFailure)
     }
 
+    @Test fun observationPreservesCompleteWrongServiceAndPendingButNotInvalidFraming() = runBlocking {
+        for ((wire, expected) in listOf(
+            "7E8 02 52 01" to byteArrayOf(0x52,1),
+            "7E8 03 7F 22 78" to byteArrayOf(0x7F,0x22,0x78)
+        )) {
+            var requests=0
+            val transport=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+                if(command=="03221234"){requests++;wire}else "OK"
+            }
+            val q=byteArrayOf(0x22,0x12,0x34)
+            assertArrayEquals(expected,transport.observeRead(q,1000))
+            assertEquals(1,requests)
+            assertTrue(runCatching { transport.exchange(q,1000) }.isFailure)
+            assertTrue(runCatching { transport.observeRead(byteArrayOf(0x2E,0x12,0x34,1),1000) }.isFailure)
+            assertEquals(2,requests)
+        }
+        val invalid=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            if(command=="03221234")"7E8 04 62 12" else "OK"
+        }
+        assertTrue(runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.isFailure)
+    }
+
+    @Test fun stnObservationPreservesPendingWithoutStartingMonitor() = runBlocking {
+        val commands=mutableListOf<String>()
+        val transport=StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            commands+=command
+            when {
+                command=="STI" -> "STN1170"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX ") -> "7E8 7F 22 78"
+                command.startsWith("STMA ") -> error("unexpected monitor")
+                else -> "OK"
+            }
+        }
+        assertArrayEquals(byteArrayOf(0x7F,0x22,0x78),
+            transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000))
+        assertEquals(1,commands.count { it.startsWith("STPX ") })
+        assertFalse(commands.any { it.startsWith("STMA ") })
+        assertTrue(runCatching { transport.observeRead(byteArrayOf(0x14,0xFF.toByte(),0xFF.toByte(),0xFF.toByte()),1000) }.isFailure)
+        assertEquals(1,commands.count { it.startsWith("STPX ") })
+    }
+
     @Test fun configurationFailureAndMutatingRequestsNeverSendEcuPayload() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
