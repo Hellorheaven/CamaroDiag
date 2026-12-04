@@ -1,5 +1,14 @@
 # Remplacement des composants Python — CamaroDiag
 
+## État de référence après V49 — 04/12/2026
+
+**La suppression du Python first-party est terminée et a été validée avant la V49.** Les paragraphes historiques ci-dessous décrivent les états intermédiaires (dont les inventaires de 20 fichiers) et ne constituent pas le backlog actuel.
+
+- SHA de validation : `e081375bdd1e0d5719419f1dd3c349b66235fe05`. [Validation native Linux/Windows](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47392141271) : les deux jobs réussis, contrôle strict zéro Python, inventaire des références exécutables, tests de parité natifs et alias CLI natifs. [Préflight Android](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47392141267) : contrôle zéro Python, tests, lint et APK Debug réussis. Le fichier `.github/release-v49-request.txt` lie ces deux campagnes au SHA exact de la V49.
+- Les sources et points d'entrée Python historiques ne doivent pas être réintroduits. Les outils externes de compilation restent distincts des sources propriétaires.
+- La clôture de la migration de langage n'est pas la clôture de SAE J1979 ni de toutes les extensions GM/Chevrolet. Les fonctions documentées non couvertes, les limites des transports et la qualification physique restent à traiter selon AGENTS.md.
+- Les correctifs Android postérieurs à la V49 (VIN, Mode 09, ISO-TP, kilométrage et exports) nécessitent leur propre validation logicielle ; les succès au SHA de la V49 ne les valident pas. USB Live, lecture seule et PR #117 restent préservés.
+
 ## J1979 CAN physique : moteur Kotlin et rapport natif — 04/12/2026
 
 Windows et Linux du précédent checkpoint 47305433084 sont réussis ; Android 47305444265 a échoué sur Files.readString dans un autotest legacy (remplacé par readAllBytes). Le moteur de diagnostic Android expose désormais le parcours physique traduit de j1979.scan, sans broadcast, avec confirmation de canal et VIN déclaré, filtre ISO-TP, vérification du VIN initial/final et du protocole, restauration du profil et arrêt sur réponse pending non continuable. Le rapport natif Android possède un schéma distinct du Python historique ; les projections arithmétiques restent explicitement historiques, avec preuves applicatives brutes et données dérivées. La destination est réservée avant la campagne, sans écrasement ; un échec de transport/restauration conserve le préfixe et ne devient pas un succès. Le checkpoint Android inclut les tests du moteur et de persistance, résultat à confirmer. Aucun Python supprimé (20 restants), aucune modification USB Live, aucune qualification physique ni clôture.
