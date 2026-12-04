@@ -1314,6 +1314,35 @@ void inventory_callback_isolation(){
     peer.join();
 }
 
+void inventory_fatal_scope(){
+    const std::array<std::uint16_t,2> targets{0x1235,0x1236};
+    const auto request=discovery_request(std::string(vin)),reply=identity();
+    for(bool tls_failure:{false,true}){
+        auto r=route();r.tls=tls_failure;
+        Server server;Discovery d;d.host=r.gateway.host;d.vin=std::string(vin);d.port=server.port();d.timeout_ms=1000;
+        auto changed=reply;changed[27]^=1;
+        std::jthread peer([&]{server.respond(request,reply);if(!tls_failure)server.respond(request,changed);});
+        StreamFixture f;unsigned calls=0,progress=0;
+        StreamFactory factory=[&](const Route&,std::uint16_t)->std::unique_ptr<Stream>{
+            ++calls;
+            if(tls_failure)throw TlsError("fixture certificate verification failure");
+            return std::make_unique<FakeStream>(f);
+        };
+        bool rejected=false;
+        try{(void)inventory_ecus(r,targets,d,factory,true,{},[&](const auto&,auto){++progress;});}
+        catch(const TlsError&){assert(tls_failure);rejected=true;}
+        catch(const Error&){assert(!tls_failure);rejected=true;}
+        peer.join();
+        assert(rejected&&calls==1&&progress==0&&!server.pending());
+        if(!tls_failure)assert(f.closed);
+    }
+    {
+        StreamFixture f;f.vin_override=Bytes{0xff};
+        Session s(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{s.verify_vin(vin);});assert(s.closed()&&f.close_calls==1);
+    }
+}
+
 void inventory_historical_parity(){
     const auto base=route();
     const auto request=discovery_request(std::string(vin));
@@ -1767,4 +1796,4 @@ void cli_trace_contract(const char* binary){
 
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
