@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "j1979_can_cli.h"
+#include "native_evidence_io.hpp"
 #include "j1979_can.h"
 #include "j1979_isotp.h"
 #include "j1979_live.h"
@@ -191,17 +192,6 @@ bool journal_wait(void* context,unsigned ms){
 }
 // The former Python CLI's report metadata belongs to the acquisition,
 // not to the date on which a historical export is reviewed.
-std::string utc_timestamp(){
-    timespec now{};
-    if(clock_gettime(CLOCK_REALTIME,&now)!=0)throw std::runtime_error("Cannot read report wall clock");
-    tm utc{};
-    if(!gmtime_r(&now.tv_sec,&utc))throw std::runtime_error("Cannot format report wall clock");
-    char text[32]{},fraction[24]{};
-    if(!strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%S",&utc)||
-        snprintf(fraction,sizeof(fraction),".%06ld+00:00",now.tv_nsec/1000)!=13)
-        throw std::runtime_error("Cannot format report timestamp");
-    return std::string(text)+fraction;
-}
 bool historical_alias(const char* invoked){
     const std::string_view path(invoked?invoked:"");
     const auto slash=path.find_last_of('/');
@@ -248,7 +238,7 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
     // and derived fields without false certification of that traversal.
     report["physical_channel_confirmed_by_operator"]=V{true};
     report["started_at_utc"]=V{start};
-    report["finished_at_utc"]=V{utc_timestamp()};
+    report["finished_at_utc"]=V{cd::evidenceio::utc_timestamp()};
     report["native_migration"]=V{true};
     report["historical_recipe_executed"]=V{false};
     report["historical_arithmetic_only"]=V{true};
@@ -381,7 +371,7 @@ int j1979_can_cli(int argc, char **argv) {
     }
     std::string scan_started;
     if(compat_scan){
-        try{scan_started=utc_timestamp();}catch(const std::exception& e){
+        try{scan_started=cd::evidenceio::utc_timestamp();}catch(const std::exception& e){
             fprintf(stderr,"Native J1979: %s\n",e.what());fclose(stream);return 2;
         }
     }
