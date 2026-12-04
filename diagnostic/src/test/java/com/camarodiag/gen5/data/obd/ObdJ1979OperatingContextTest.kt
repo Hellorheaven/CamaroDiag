@@ -5,6 +5,24 @@ import org.junit.Test
 
 class ObdJ1979OperatingContextTest {
     private val c=ObdJ1979OperatingContext
+    @Test fun legacyPythonProjectionNeverBorrowsAnonymousOrForeignLayout() {
+        fun row(q:String,source:String?,vararg records:String)=
+            ObdJ1979OperatingContext.LegacyObservation(q,source,records.toList(),"PASSED")
+        val steps=listOf(row("0106","10","41068090"),row("011D","12","411D30"),
+            row("011D",null,"411D30"),row("0101","10","410180070100"),
+            row("0141","10","414100110101"))
+        val isolated=c.legacyProject(steps,"10")
+        assertNull(isolated.fuelTrims.single().signals[1].number)
+        assertTrue(isolated.driveCycle!!.supportVerified)
+        val selected=steps+row("011D","10","411D30")
+        assertEquals(12.5,c.legacyProject(selected,"10").fuelTrims.single().signals[1].number!!,0.0)
+        assertNull(c.legacyProject(selected+row("011D","10","411D30"),"10").fuelTrims.single().signals[1].number)
+        assertTrue(c.legacyProject(selected,null).fuelTrims.isEmpty())
+        assertNull(c.legacyProject(selected,null).driveCycle)
+        assertNull(c.legacyProject(steps+row("011D","10","411D30","411D30"),"10")
+            .fuelTrims.single().signals[1].number)
+    }
+
     @Test fun physicalScanOperatingContextNeverBorrowsAnotherEcusBankLayout() {
         fun read(pid:Int,raw:String,vararg rows:Pair<String,List<Int>>) =
             ObdMode01Read(pid,raw,rows.map { (source,bytes) ->
