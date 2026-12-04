@@ -367,8 +367,29 @@ internal static class DoIpScopedBackup
     }
 
     internal static void SaveNew(string destination, Capture capture, CancellationToken token)
+        => _=SaveNewCore(destination,capture,token,null);
+
+    internal sealed record PublishedCapture(string Archive,Verification Verification)
+    {
+        public string Action=>"capture-doip";
+        public bool IndependentReadsEqual=>true;
+        public bool ArchiveIntegrityVerified=>true;
+        public bool PhysicalReadVerified=>false;
+        public bool WriteAuthorized=>false;
+    }
+
+    // Native counterpart of Python save_capture: the independently selected
+    // profile is checked both before staging and immediately before publication.
+    internal static PublishedCapture SaveCapture(string destination,string profile,Capture capture,CancellationToken token)
+        =>new(Path.GetFullPath(destination),SaveNewCore(destination,capture,token,()=>DoIpBackupScope.Load(profile)));
+
+    private static Verification SaveNewCore(string destination,Capture capture,CancellationToken token,
+        Func<DoIpBackupScope>? approvedScope)
     {
         ValidateCaptureBudget(capture.Scope);
+        token.ThrowIfCancellationRequested();
+        if(approvedScope is not null&&approvedScope()!=capture.Scope)
+            throw new InvalidDataException("DoIP profile changed before publication.");
         var first = capture.First.ToArray();
         var second = capture.Second.ToArray();
         if (ReferenceEquals(capture.First, capture.Second) || first.Length != capture.Scope.Length ||
@@ -423,9 +444,12 @@ internal static class DoIpScopedBackup
                 Verify("original.bin", first);
                 Verify("verification.bin", second);
             }
-            _ = VerifyZip(staged, capture.Scope, token);
+            var verified=VerifyZip(staged, capture.Scope, token);
+            if(approvedScope is not null&&approvedScope()!=capture.Scope)
+                throw new InvalidDataException("DoIP profile changed before publication.");
             token.ThrowIfCancellationRequested();
             File.Move(staged, full, overwrite: false);
+            return verified;
         }
         finally { if (File.Exists(staged)) File.Delete(staged); }
     }
