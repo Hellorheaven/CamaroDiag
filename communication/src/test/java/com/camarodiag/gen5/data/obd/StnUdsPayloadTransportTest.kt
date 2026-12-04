@@ -292,6 +292,21 @@ class StnUdsPayloadTransportTest {
         }
     }
 
+    @Test fun rejectsOutOfRangeExtendedCanHeaderEvenAfterValidPayload() = runBlocking {
+        val raw="18DAF110 62 12 34 01\n20000000 62 12 34 02"
+        val transport=StnUdsPayloadTransport(0x18DA10F1,0x18DAF110,34) { command,_ ->
+            when {
+                command=="STI" -> "STN2255"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX") -> raw
+                else -> "OK"
+            }
+        }
+        val error=runCatching { transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+        assertTrue(error is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        assertEquals(raw,(error as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence.text)
+    }
+
     @Test fun rejectsCanIdentifierAndProtocolFormatMismatch() {
         assertTrue(runCatching { StnUdsPayloadTransport(0x7E0, 0x7E8, 34) { _, _ -> "OK" } }.isFailure)
         assertTrue(runCatching { StnUdsPayloadTransport(0x18DA10F1, 0x18DAF110, 34) { _, _ -> "OK" } }.isSuccess)
