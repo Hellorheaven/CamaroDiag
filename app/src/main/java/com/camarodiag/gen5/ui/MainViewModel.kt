@@ -8057,11 +8057,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val commandChannel = !simulated && obdManager.isObdCommandChannelAvailable
         val passiveCandidates = if (commandChannel) obdManager.availableMonitorCanProfiles().sorted()
             else emptyList()
+        val passiveMonitorRefused = commandChannel && obdManager.passiveCanMonitorExplicitlyRefused
         fun currentResponders() = (scan?.respondingEcuAddresses ?: (_observedObdResponders.value +
             FunctionalTestPlanner.currentResponders(_functionalTestState.value, epoch, profile.vin))).distinct().sorted()
         fun current() = canResumeExport(account, owner) && hasPremiumLicense() &&
             currentResponders() == responders && _connectionGeneration.value == epoch && _vehicle.value == profile &&
             _adapter.value == adapter && _obdScanReport.value === scan &&
+            passiveMonitorRefused == (commandChannel && obdManager.passiveCanMonitorExplicitlyRefused) &&
             _modules.value == topology && !_isObdScanning.value &&
             _observedStandardVin.value == observedVin
         if (!current() || (topology.isEmpty() && responders.isEmpty())) return
@@ -8085,6 +8087,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         put("rawCanTransmissionCandidate", !simulated && adapter.supportsCanTransmit)
                         put("reportedElmProtocol", adapter.reportedElmProtocol ?: JSONObject.NULL)
                         put("passiveMonitorCandidates", JSONArray(passiveCandidates))
+                        put("passiveMonitorExplicitlyRefused", passiveMonitorRefused)
+                        put("passiveMonitorCapability", if (passiveMonitorRefused) "COMMAND_REJECTED"
+                            else if (passiveCandidates.isNotEmpty()) "CANDIDATE_ONLY" else "UNAVAILABLE")
                         put("rawCanCaptureVerifiedByThisExport", false)
                         put("scope", "adapter-negotiation-only; not an ECU discovery or CAN capture")
                         put("probeReplies", JSONArray(adapter.rawProbeLog.take(32).map { it.take(384) }))
@@ -8094,6 +8099,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             put("address", address)
                             put("source", if (simulated) "simulation" else "standard-diagnostic-observation")
                             put("oemIdentityVerified", false)
+                            scan?.mode09IdentityEvidence?.let { fields ->
+                                fun addField(type: Int, name: String) {
+                                    val field = fields[type] ?: return
+                                    field.recordsByResponder[address]?.let { put(name, JSONArray(it)) }
+                                    if (address in field.unresolvedResponders) put(name + "Unresolved", true)
+                                }
+                                addField(0x0A, "declaredEcuNames")
+                                addField(0x04, "calibrationIds")
+                                addField(0x06, "cvns")
+                            }
                             scan?.supportedPidsByResponder?.get(address)?.let {
                                 put("supportedPids", JSONArray(it.sorted()))
                             }
@@ -8113,9 +8128,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             put("notes", module.notesEn)
                         }
                     }))
-                    put("unattributedMode09EcuNames", JSONArray(scan?.ecuNames.orEmpty()))
-                    put("unattributedCalibrationIds", JSONArray(scan?.calibrationIds.orEmpty()))
-                    put("unattributedCvns", JSONArray(scan?.calibrationVerificationNumbers.orEmpty()))
+                    put("unattributedMode09EcuNames", JSONArray(
+                        scan?.mode09IdentityEvidence?.get(0x0A)?.unattributedValues ?: scan?.ecuNames.orEmpty()))
+                    put("unattributedCalibrationIds", JSONArray(
+                        scan?.mode09IdentityEvidence?.get(0x04)?.unattributedValues ?: scan?.calibrationIds.orEmpty()))
+                    put("unattributedCvns", JSONArray(
+                        scan?.mode09IdentityEvidence?.get(0x06)?.unattributedValues ?: scan?.calibrationVerificationNumbers.orEmpty()))
+                    put("mode09HeaderlessObservations", JSONObject().apply {
+                        scan?.mode09IdentityEvidence?.forEach { (type, field) ->
+                            put("%02X".format(java.util.Locale.ROOT, type), JSONArray(field.headerlessValues))
+                        }
+                    })
                 }
                 val path = CamaroDiagExportStorage.write(getApplication<Application>(),
                     "CamaroDiag_ECU_inventory_$timestamp.json", "application/json",
