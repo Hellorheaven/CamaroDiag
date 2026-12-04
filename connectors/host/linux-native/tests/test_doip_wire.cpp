@@ -342,6 +342,8 @@ struct StreamFixture {
     std::vector<Deadline> read_deadlines;
     std::optional<Deadline> diagnostic_sent_deadline;
     bool fail_read{};
+    bool late_read{};
+    unsigned pending_replies{1},idle_polls{};
     std::uint8_t activation_type{};
     std::optional<std::array<std::uint8_t,4>> activation_oem;
 
@@ -381,7 +383,7 @@ public:
         if(fixture_.before_diagnostic)fixture_.before_diagnostic();
         if(fixture_.nrc){diag(Bytes{0x7f,request[0],*fixture_.nrc});return;}
         if(fixture_.negative){diag(Bytes{0x7f,request[0],0x31});return;}
-        if(fixture_.pending_nrc)diag(Bytes{0x7f,request[0],0x78});
+        if(fixture_.pending_nrc)for(unsigned i=0;i<fixture_.pending_replies;++i)diag(Bytes{0x7f,request[0],0x78});
         if(request[0]==0x19){++fixture_.dtc_reads;diag(fixture_.dtc_reply);return;}
         if(request[0]==0x23){
             assert(request.size()==7||request.size()==8);
@@ -425,11 +427,12 @@ public:
     std::size_t read(std::span<std::uint8_t> target,Deadline deadline)override{
         fixture_.read_deadlines.push_back(deadline);
         if(fixture_.fail_read)throw DeadlineError("fixture deadline");
+        if(fixture_.late_read){fixture_.late_read=false;std::this_thread::sleep_until(deadline+std::chrono::milliseconds(2));}
         const auto count=std::min({target.size(),fixture_.queue.size(),std::size_t{3}});
         std::copy_n(fixture_.queue.begin(),count,target.begin());
         fixture_.queue.erase(fixture_.queue.begin(),fixture_.queue.begin()+static_cast<std::ptrdiff_t>(count));return count;
     }
-    bool pending(Deadline)override{return !fixture_.queue.empty()||fixture_.stale;}
+    bool pending(Deadline)override{if(fixture_.queue.empty())++fixture_.idle_polls;return !fixture_.queue.empty()||fixture_.stale;}
     void finish()override{
         ++fixture_.close_calls;fixture_.closed=true;
         if(fixture_.close_error)throw Error("fixture close failed");
@@ -1157,6 +1160,39 @@ void routed(){
     }
 }
 
+void final_deadline_and_idle_parity(){
+    // The test transport can deliver bytes after the caller's deadline.
+    // The session must reject them even if the transport doesn't throw.
+    {
+        auto r=route();r.timeout_ms=300;r.p2_ms=40;r.p2_star_ms=150;
+        StreamFixture f;Session s(r,std::make_unique<FakeStream>(f));
+        f.late_read=true;
+        bool expired=false;try{s.verify_vin(vin);}catch(const DeadlineError&){expired=true;}
+        assert(expired&&s.closed()&&f.close_calls==1);
+    }
+    {
+        auto r=route();r.timeout_ms=500;r.p2_ms=100;r.p2_star_ms=500;
+        StreamFixture f;f.pending_nrc=true;f.pending_replies=3;
+        Session s(r,std::make_unique<FakeStream>(f));f.read_deadlines.clear();
+        assert(s.verify_vin(vin)==vin&&f.diagnostic_sent_deadline);
+        assert(f.read_deadlines.front()<*f.diagnostic_sent_deadline);
+        assert(f.read_deadlines.back()==*f.diagnostic_sent_deadline);
+        assert(std::all_of(f.read_deadlines.begin(),f.read_deadlines.end(),
+            [&](auto d){return d<=*f.diagnostic_sent_deadline;}));
+        s.finish();
+    }
+    {
+        StreamFixture f;Session s(route(),std::make_unique<FakeStream>(f));
+        const auto report=s.monitor(vin,0xf40d,{},2,250,false);
+        assert(report.at("samples").array().size()==2&&f.idle_polls>3&&!s.closed());
+        // No idle read occurs without a pending PDU. The exact diagnostic
+        // request count is VIN, sample, VIN, sample, VIN, plus routing/alive.
+        unsigned requests=0;
+        for(const auto& raw:f.sent)if(decode(raw).header.kind==0x8001)++requests;
+        assert(requests==5&&f.vin_reads==3&&f.queue.empty());
+        s.finish();
+    }
+}
 void final_transport_parity(){
     const auto request=discovery_request(std::string(vin)),reply=identity();
     {
@@ -2023,6 +2059,47 @@ void cli_trace_contract(const char* binary){
         }
         assert(sent&&!udp.pending());
     }
+    {
+        // UDS inventory with one verified target and one negative reply.
+        StreamFixture first,second;second.ecu=0x1236;second.nrc=0x31;
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{for(unsigned i=0;i<7;++i)udp.respond(selected,reply);});
+        unsigned calls=0;
+        const auto prepare=[&](const StreamOptions& options)->StreamFactory{
+            assert(options.tls);
+            return [&](const Route& target,std::uint16_t port){
+                assert(target.tls&&port==3496&&target.ecu==(calls==0?0x1235:0x1236));
+                return std::make_unique<FakeStream>(calls++==0?first:second);
+            };
+        };
+        assert(invoke_injected({"--vin",std::string(vin),"--tester","0E00","ecu-inventory","--ecus","1235,1236"},prepare)==0);
+        peer.join();assert(calls==2&&first.closed&&second.closed&&!udp.pending());
+        const auto report=cd::json::parse(load(stdout_path));
+        assert(report.at("identification").string()=="F190"&&report.at("verified_count").unsigned_integer()==1);
+        assert(report.at("targets").array()[0].at("status").string()=="vin_verified");
+        assert(report.at("targets").array()[1].at("status").string()=="unverified");
+        assert(report.at("targets").array()[1].at("nrc").unsigned_integer()==0x31);
+    }
+    {
+        StreamFixture f;f.dtc_reply=fixture_hex("59160101020308AABB01020400CCDD");
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread peer([&]{udp.respond(selected,reply);udp.respond(selected,reply);});
+        const auto prepare=[&](const StreamOptions& options)->StreamFactory{
+            assert(options.tls);return [&](const Route& target,std::uint16_t port){
+                assert(target.tls&&port==3496);return std::make_unique<FakeStream>(f);
+            };
+        };
+        assert(invoke_injected(args({"extended-record-data","--record","01","--size","2"}),prepare)==0);
+        peer.join();assert(f.closed&&f.dtc_reads==1);
+        const auto report=cd::json::parse(load(stdout_path));
+        assert(report.at("records").array()[1].at("data").string()=="CCDD");
+        bool sent=false;for(const auto& raw:f.sent){
+            const auto p=decode(raw);if(p.header.kind==0x8001&&p.body[4]==0x19){
+                assert(hex(p.body.subspan(4))=="191601");sent=true;
+            }
+        }
+        assert(sent&&!udp.pending());
+    }
     // The real console requires two confirmations on a terminal, not
     // piped input. Exercise read-only command sequences on loopback only.
     const auto sequence_args=args({"--tcp","sequence","--commands","22F40D;22F40C"});
@@ -2117,4 +2194,4 @@ void cli_trace_contract(const char* binary){
 
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();final_read_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();final_transport_parity();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();final_read_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();final_transport_parity();final_deadline_and_idle_parity();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
