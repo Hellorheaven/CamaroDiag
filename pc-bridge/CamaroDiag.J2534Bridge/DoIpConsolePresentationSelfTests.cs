@@ -26,9 +26,9 @@ internal static class DoIpConsolePresentationSelfTests
                 journal.RecordDatagramForEcu(0x1234,"RX",endpoint,pdu);
                 string[] lines;
                 using(var reader=new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))){
-                    var observed=new List<string>();
-                    while(reader.ReadLine() is {} line)observed.Add(line);
-                    lines=observed.ToArray();
+                    var journalLines=new List<string>();
+                    while(reader.ReadLine() is {} line)journalLines.Add(line);
+                    lines=journalLines.ToArray();
                 }
                 Check(lines.Length==2&&lines.SequenceEqual(echo.ToString().TrimEnd().Split(Environment.NewLine)),
                     "Python trace writes and flushes both sinks");
