@@ -337,6 +337,80 @@ PlanInspection summarize_observations(std::span<const Step> steps){
             if(auto m=scalar(s))result.measurements.push_back(std::move(*m));
     return result;
 }
+std::string observed_scan_export(std::span<const Step> rows,bool identity_rechecked,
+    bool completed,std::string_view stop_reason){
+    require(rows.size()<=1100,"Too many native scan steps");
+    require(completed==stop_reason.empty(),"Native terminal state differs");
+    using V=json::Value;
+    std::vector<Step> projected;
+    V::Array observations;
+    std::size_t byte_count=0;
+    const auto encode=[](const Bytes& bytes){
+        constexpr char digits[]="0123456789ABCDEF";
+        std::string out;out.reserve(bytes.size()*2);
+        for(auto b:bytes){out+=digits[b>>4];out+=digits[b&15];}
+        return out;
+    };
+    for(const auto& native:rows){
+        require(!native.request.empty()&&native.request.size()<=3&&
+            cd_j1979_native_read_only(native.request.data(),native.request.size()),
+            "Unexpected native scan service");
+        if(native.response){
+            require(native.response->size()<=4095,"Native scan payload limit");
+            byte_count+=native.response->size();
+            require(byte_count<=4*1024*1024,"Native scan byte budget");
+        }
+        V application;
+        auto step=native;
+        if(identity_rechecked&&step.response&&
+            (step.status=="PASSED"||step.status=="RAW"||step.status=="NEGATIVE"||
+             (step.status=="NOT_TESTED"&&step.detail.starts_with("NRC_")))){
+            // The former Python catalogue can classify a modern PASSED
+            // observation as RAW (or vice versa). Decode only admitted
+            // responses; do not reclassify failed or late native replies.
+            application=json::parse_report(decode_historical_application(step.request,*step.response));
+            if(!application.null()){
+                step.status=application.at("shape").string();
+                if(historical_application_admitted(step))projected.push_back(step);
+                else application=V{};
+            }
+        }
+        observations.push_back(V{V::Object{
+            {"request_hex",V{encode(native.request)}},
+            {"response_hex",native.response?V{encode(*native.response)}:V{}},
+            {"status",V{native.status}},
+            {"detail",native.detail.empty()?V{}:V{native.detail}},
+            {"duration_ms",V{json::Integer{std::to_string(native.duration_ms)}}},
+            {"application_evidence",std::move(application)}}});
+    }
+    auto summary=summarize_observations(projected);
+    summary.steps=std::move(projected);
+    verify_derived_summary(V{V::Object{}},summary);
+    V::Array inventory;
+    for(const auto& inv:summary.inventories){
+        V::Array ids;
+        for(auto id:inv.ids)ids.push_back(V{json::Integer{std::to_string(id)}});
+        inventory.push_back(V{V::Object{
+            {"mode",V{json::Integer{std::to_string(inv.mode)}}},
+            {"state",V{inv.state}},
+            {"verified_pages",V{json::Integer{std::to_string(inv.pages)}}},
+            {"advertised_ids",V{std::move(ids)}}}});
+    }
+    return json::serialize(V{V::Object{
+        {"schema",V{std::string("camarodiag-j1979-native-historical-projections-v1")}},
+        {"protocol",V{std::string("SAE-J1979")}},
+        {"completed",V{completed}},
+        {"stop_reason",stop_reason.empty()?V{}:V{std::string(stop_reason)}},
+        {"native_identity_rechecked",V{identity_rechecked}},
+        {"historical_recipe_executed",V{false}},
+        {"historical_arithmetic_only",V{true}},
+        {"physical_vehicle_verified",V{false}},
+        {"permits_programming",V{false}},
+        {"steps",V{std::move(observations)}},
+        {"inventory",V{std::move(inventory)}},
+        {"basic_summary",json::parse_report(basic_summary_json(summary))},
+        {"derived_summary",json::parse_report(summary.derived_summary)}}})+"\n";
+}
 void verify_basic_summary(const Value& body,PlanInspection& plan){
     const auto& source=field(body,"steps").array();
     require(source.size()==plan.steps.size(),"Physical step count differs");

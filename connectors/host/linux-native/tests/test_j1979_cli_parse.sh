@@ -119,7 +119,11 @@ if command -v script >/dev/null 2>&1; then
         test -L symlink.json
         grep -qx KEEP existing.json
 
-        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --output raw.json --confirm-physical-channel'
+        run_scan '"$native" scan-can --interface "$iface" --tx 7E0 --rx 7E8 --output raw.json --historical-output historical-projections.json --confirm-physical-channel'
+        grep -q '"schema":"camarodiag-j1979-native-historical-projections-v1"' historical-projections.json
+        grep -q '"historical_recipe_executed":false' historical-projections.json
+        grep -q '"native_identity_rechecked":false' historical-projections.json
+        grep -q '"steps":\[\]' historical-projections.json
         grep -q 'ISO-TP unavailable' terminal-unix.txt
         grep -qx '{"completed":false,"steps":0,"stop_reason":"TRANSPORT_UNAVAILABLE"}' terminal-unix.txt
         grep -q '"interface":"cdnoif0000"' raw.json

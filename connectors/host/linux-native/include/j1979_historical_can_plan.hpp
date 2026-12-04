@@ -55,6 +55,11 @@ PlanInspection inspect_socketcan_export(const json::Value&,std::optional<std::st
 // configuration-dependent numerical claims. Compare saved basic summaries.
 void verify_basic_summary(const json::Value&,PlanInspection&);
 std::string basic_summary_json(const PlanInspection&);
+// Compatibility projections from the actual modern native scan. The request
+// sequence is NOT the original Python recipe. No additional bus I/O, and no
+// historical projection when the native identity has not been rechecked.
+std::string observed_scan_export(std::span<const Step>,bool identity_rechecked,
+    bool completed,std::string_view stop_reason);
 // Independent support-chain summary; does not certify traversal or identity.
 PlanInspection summarize_observations(std::span<const Step>);
 // Reconstruct the former Python application evidence from an inspected step.

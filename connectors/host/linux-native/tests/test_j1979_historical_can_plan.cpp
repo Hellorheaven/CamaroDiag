@@ -75,6 +75,27 @@ int main(){
     assert(decode({2,2,7},{0x42,2,7,3,1}).null());
     assert(decode({1,0xe0},{0x41,0xe0,0,0,0,1}).null());
     }
+    {
+        // Same native observations, former Python arithmetic, never replay
+        // failed/late samples or claim the historical traversal was executed.
+        const std::vector<Step> rows{
+            {{1,0x0c},Bytes{0x41,0x0c,0x1a,0xf8},"PASSED","",1},
+            {{1,0x0c},Bytes{0x41,0x0c,0x0f,0xa0},"FAILED","EXCHANGE_DEADLINE_EXCEEDED",20},
+            {{1,5},Bytes{0x7f,1,0x31},"NOT_TESTED","NRC_31",1},
+            {{1,0x41},Bytes{0x41,0x41,0,7,1,0},"RAW","",1}
+        };
+        const auto bound=cd::json::parse_report(observed_scan_export(rows,true,false,"OBSERVATION_INCOMPLETE"));
+        assert(!bound.at("historical_recipe_executed").boolean());
+        assert(!bound.at("physical_vehicle_verified").boolean());
+        assert(bound.at("steps").array()[0].at("application_evidence").at("measurement").at("number").finite_number()==1726);
+        assert(bound.at("steps").array()[1].at("application_evidence").null());
+        assert(bound.at("steps").array()[2].at("application_evidence").at("negative_response_code").unsigned_integer()==0x31);
+        assert(bound.at("derived_summary").at("operating_context").at("drive_cycle").at("support_verified").boolean()==false);
+        const auto raw=cd::json::parse_report(observed_scan_export(rows,false,false,"VIN_UNVERIFIED"));
+        for(const auto& step:raw.at("steps").array())assert(step.at("application_evidence").null());
+        assert(raw.at("basic_summary").at("measurements").array().empty());
+        assert(raw.at("derived_summary").at("operating_context").at("drive_cycle").null());
+    }
     const auto v=row("0902","4902013147314646334433364339313034313939");
     const auto support=row("0100","410008000000");
     const auto temp=row("0105","410564");

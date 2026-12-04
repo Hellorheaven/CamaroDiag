@@ -10,6 +10,7 @@
 #include "j1979_live_progress.hpp"
 #include "j1979_measurement.h"
 #include "j1979_multi.hpp"
+#include "j1979_historical_can_plan.hpp"
 #include <time.h>
 #include <memory>
 #include <exception>
@@ -116,7 +117,7 @@ static bool parse(int argc, char **argv, options *o) {
         } else if (!strcmp(flag,"--projection-output") && o->live) {
             if(o->projection)return false;
             o->projection=value;
-        } else if (!strcmp(flag,"--historical-output") && o->live) {
+        } else if (!strcmp(flag,"--historical-output") && (o->live||o->scan_command)) {
             if(o->historical)return false;
             o->historical=value;
         } else if (!strcmp(flag,"--csv") && o->live) {
@@ -152,7 +153,7 @@ static bool parse(int argc, char **argv, options *o) {
     // vocabulary while using native discovery and its raw-only projection.
     if(o->scan_command&&!o->vin&&!o->journal)o->discover_vin=true;
     // Numeric exports require a durable independently replayed campaign.
-    if((o->projection||o->csv||o->historical)&&!o->journal&&!o->compatibility)return false;
+    if((o->projection||o->csv||(o->historical&&!o->scan_command))&&!o->journal&&!o->compatibility)return false;
     if(o->compatibility&&!o->raw_only)for(unsigned i=0;i<o->pid_count;++i){
         const auto pid=o->pids[i];
         if(!j1979_measurement_width(pid)&&!cd::j1979::multi_width(pid)&&!cd::j1979::trim_pid(pid))return false;
@@ -199,6 +200,7 @@ int j1979_can_cli(int argc, char **argv) {
     if(argc==3&&!strcmp(argv[1],"scan-can")&&(!strcmp(argv[2],"--help")||!strcmp(argv[2],"-h"))){
         puts("scan-can --interface IFACE --tx HEX --rx HEX --output NEW.json --confirm-physical-channel\n"
              "  [--vin VIN | --discover-vin] [--budget SECONDS | --budget-ms MS]\n"
+             "  [--historical-output NEW.json] (former Python projections from the same native observations)\n"
              "  Read-only SocketCAN; interactive consent required. Without VIN, output is raw discovery.\n"
              "  Writes the native CAN report and prints a JSON summary. Exits 0 on completion, 2 otherwise.");
         return 0;
@@ -462,6 +464,30 @@ int j1979_can_cli(int argc, char **argv) {
     if (fclose(stream)!=0) saved=false;
     int status=opened && scan_status==0 && saved &&
         (o.live ? live_result.completed : result.completed) ? 0:2;
+    if(o.scan_command&&historical->requested()&&saved){
+        try{
+            using cd::network::history::Step;
+            using cd::network::history::Bytes;
+            std::vector<Step> steps;
+            steps.reserve(result.step_count);
+            for(std::size_t i=0;i<result.step_count;++i){
+                const auto& row=result.steps[i];
+                Step step{};
+                step.request.assign(row.request,row.request+row.request_size);
+                if(row.response_size)step.response=Bytes(row.response,row.response+row.response_size);
+                step.status=row.status;step.detail=row.detail;step.duration_ms=row.duration_ms;
+                steps.push_back(std::move(step));
+            }
+            const bool identity=plan.expected_vin&&result.vin_valid&&result.final_vin_valid&&
+                result.final_vin_checked&&!strcmp(plan.expected_vin,result.observed_vin)&&
+                !strcmp(result.observed_vin,result.final_vin);
+            historical->persist(cd::network::history::observed_scan_export(
+                steps,identity,result.completed,result.stop_reason));
+        }catch(const std::exception& e){
+            fprintf(stderr,"Native J1979 historical projection: %s\\n",e.what());
+            status=2;
+        }
+    }
     if (!saved) fprintf(stderr,"Native J1979: output was not persisted completely\n");
     if(o.scan_command&&saved){
         // Machine-readable status follows durable publication. The native
