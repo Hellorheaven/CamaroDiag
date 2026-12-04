@@ -206,7 +206,7 @@ jobs:
             assert.ok(console.includes('"steps":0'));
           }
           NODE
-      - name: Verify native Debian CLI package carries both retired J1979 launchers
+      - name: Verify native Debian CLI package carries J1979 and DoIP launchers
         run: |
           set -euo pipefail
           make -C connectors/host/linux-native deb CXXFLAGS="-O0 -g0"
@@ -215,7 +215,7 @@ jobs:
           package=$(find connectors/host/linux-native/out -maxdepth 1 -name 'camarodiag-native-j1979_*.deb' -print -quit)
           test -n "$package"
           dpkg-deb -x "$package" "$scratch"
-          for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy; do
+          for name in camarodiagconnectors-j1979 camarodiagconnectors-j1979-legacy camarodiagconnectors-doip; do
             test "$(readlink "$scratch/usr/bin/$name")" = camarodiag-native
             "$scratch/usr/bin/$name" --help >/dev/null
           done
