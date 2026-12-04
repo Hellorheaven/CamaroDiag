@@ -1306,6 +1306,8 @@ class BluetoothObdManager(context: Context) {
                     try{
                         if(!fixed(command("ATDPN",1500L)))
                             report=report.copy(completed=false,stopReason="FINAL_PROTOCOL_UNVERIFIED")
+                        if(remaining()<=0&&report.completed)
+                            report=report.copy(completed=false,stopReason="BUDGET_EXHAUSTED")
                         guard()
                     }catch(e:Exception){
                         report=report.copy(completed=false,stopReason=if(e is CancellationException)
@@ -1327,6 +1329,19 @@ class BluetoothObdManager(context: Context) {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** Persist the native scan receipt before returning it to application callers.
+     * The output must be a new private file. No document-provider overwrite. */
+    suspend fun runJ1979PhysicalScanToFile(target:J1979LiveTarget,budgetMs:Long,
+        physicalChannelConfirmed:Boolean,output:java.nio.file.Path,version:String,
+        isCurrent:()->Boolean):org.json.JSONObject {
+        require(physicalChannelConfirmed&&target.valid&&!target.legacy&&budgetMs in 1..600000)
+        return withContext(Dispatchers.IO){
+            J1979NetworkCampaign.persistPhysicalScan(target,output,version) { retain->
+                runJ1979PhysicalScan(target,budgetMs,physicalChannelConfirmed,isCurrent,retain)
             }
         }
     }

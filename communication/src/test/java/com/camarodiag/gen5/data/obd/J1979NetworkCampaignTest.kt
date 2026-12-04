@@ -105,6 +105,39 @@ class J1979NetworkCampaignTest {
         assertTrue(mismatch.finalVinChecked)
     }
 
+    @Test fun physicalReceiptIsExclusiveAndRetainsFailureEvidence()=runBlocking {
+        val folder=java.nio.file.Files.createTempDirectory("physical-receipt").toFile()
+        val target=J1979LiveTarget(6,0x7E8,vin)
+        val request=bytes("0902")
+        val response=bytes("490201")+vin.toByteArray()
+        val step=J1979NetworkStep("0902",ElmJ1979EvapTest.hex(response),null,"PASSED",null,1,
+            com.camarodiag.connectors.J1979CampaignSemantics.decodeObservation(request,response))
+        val retained=J1979PhysicalScanResult(0x7E0,0x7E8,vin,vin,listOf(step),false,"TRANSPORT_ERROR",1)
+        try{
+            val path=folder.resolve("scan.json").toPath()
+            var calls=0
+            try{
+                J1979NetworkCampaign.persistPhysicalScan(target,path,"test"){ retain->
+                    calls++;assertTrue(java.nio.file.Files.exists(path));retain(retained)
+                    throw java.io.IOException("closed")
+                }
+                fail("Failure swallowed")
+            }catch(_:java.io.IOException){}
+            val prior=java.nio.file.Files.readAllBytes(path)
+            val receipt=org.json.JSONObject(String(prior,Charsets.UTF_8))
+            assertFalse(receipt.getBoolean("completed"))
+            assertFalse(receipt.getBoolean("physical_vehicle_verified"))
+            assertEquals("IOException",receipt.getString("transport_error"))
+            assertEquals(vin,receipt.getJSONArray("steps").getJSONObject(0)
+                .getJSONObject("application_evidence").getString("observed_vin"))
+            assertTrue(runCatching {
+                J1979NetworkCampaign.persistPhysicalScan(target,path,"test"){ calls++;retained }
+            }.isFailure)
+            assertEquals(1,calls)
+            assertArrayEquals(prior,java.nio.file.Files.readAllBytes(path))
+        }finally{folder.deleteRecursively()}
+    }
+
     @Test fun discoveryPreservesAllAndRejectsConflicts(){
         val r=J1979NetworkCampaign.decodeDiscovery(plan,reply(two+"\r7E8 03 7F 01 11 00 00 00 00"))
         assertEquals(listOf(0x7E9),r.eligibleResponseIds)

@@ -493,6 +493,46 @@ internal object J1979NetworkCampaign {
         return J1979NetworkReport(plan,discovery,reports,stop==null,stop,total)
     }
 
+    /** Exclusive native receipt lifecycle: reserve before any adapter setup,
+     * persist retained observations on cancellation or restoration failure. */
+    suspend fun persistPhysicalScan(target:J1979LiveTarget,output:java.nio.file.Path,version:String,
+        run:suspend ((J1979PhysicalScanResult)->Unit)->J1979PhysicalScanResult):org.json.JSONObject {
+        require(target.valid&&!target.legacy&&version.isNotBlank())
+        val tx=requireNotNull(target.requestId)
+        val started=java.time.Instant.now().toString()
+        val file=java.nio.channels.FileChannel.open(output,
+            setOf(java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE),
+            java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))
+        return file.use {
+            var result:J1979PhysicalScanResult?=null
+            var failure:Exception?=null
+            try{
+                currentCoroutineContext().ensureActive()
+                result=run { retained->result=retained }
+            }catch(e:Exception){
+                failure=e
+                val prior=result
+                val reason=prior?.stopReason?:if(e is CancellationException)"CANCELLED"else e.javaClass.simpleName
+                result=prior?.copy(completed=false,stopReason=reason)
+                    ?:J1979PhysicalScanResult(tx,target.responseId,target.vin,null,emptyList(),false,reason,0)
+            }
+            val report=requireNotNull(result)
+            val json=J1979DerivedEvidenceJson.physicalScan(report,target,version,started,
+                java.time.Instant.now().toString(),failure?.javaClass?.simpleName)
+            try{
+                val bytes=java.nio.ByteBuffer.wrap((json.toString(2)+"\n").toByteArray(Charsets.UTF_8))
+                while(bytes.hasRemaining())if(file.write(bytes)<=0)throw java.io.IOException("Incomplete physical scan receipt")
+                file.force(true)
+            }catch(e:Exception){
+                failure?.let { it.addSuppressed(e);throw it }
+                throw e
+            }
+            failure?.let { throw it }
+            json
+        }
+    }
+
     fun pythonPhysicalPair(tx:Int,rx:Int):Boolean {
         if(tx in 0x7E0..0x7E7)return rx==tx+8
         if(tx !in 0..0x1FFFFFFF || (tx and 0xFF00.inv())!=0x18DA00F1)return false
@@ -645,6 +685,7 @@ internal object J1979NetworkCampaign {
                 stop=if(finalVin==null)"FINAL_VIN_UNVERIFIED"else "FINAL_VIN_MISMATCH"
         }
         val duration=elapsed()
+        if(requireFinalIdentity&&stop==null&&duration>=budgetMs)stop="BUDGET_EXHAUSTED"
         return J1979PhysicalScanResult(tx,rx,expectedVin,vin,steps.toList(),stop==null,stop,duration,
             finalVin,finalChecked)
     }
