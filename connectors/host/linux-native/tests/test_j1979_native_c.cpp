@@ -3,7 +3,60 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace {
+void support_catalogue(){
+    using cd::j1979::support_page;
+    using cd::j1979::freeze_trigger;
+    using cd::j1979::valid_can_dtcs;
+    for(unsigned mode:{1u,2u,6u,8u,9u}){
+        for(unsigned base=0;base<=0xe0;base+=32){
+            const std::array<std::uint8_t,3> q{
+                static_cast<std::uint8_t>(mode),static_cast<std::uint8_t>(base),0x07};
+            const unsigned prefix=mode==2?3u:2u;
+            const auto req=std::span(q).first(prefix);
+            for(unsigned bit=0;bit<32;++bit){
+                std::array<std::uint8_t,7> r{};
+                r[0]=static_cast<std::uint8_t>(mode+0x40);
+                r[1]=q[1];
+                if(mode==2)r[2]=q[2];
+                r[prefix+bit/8]=static_cast<std::uint8_t>(0x80u>>(bit%8));
+                const auto res=std::span(r).first(prefix+4);
+                const auto page=support_page(req,res);
+                if(bit==31&&base==0xe0){assert(!page);continue;}
+                assert(page&&page->mode==mode&&page->base==base);
+                assert(page->frame==(mode==2?7u:0u));
+                assert(page->next==(bit==31));
+                assert(page->count==(bit==31?0u:1u));
+                if(bit!=31)assert(page->ids[0]==base+bit+1);
+                assert(!support_page(req,res.first(res.size()-1)));
+                r[1]^=1;assert(!support_page(req,res));r[1]^=1;
+                if(mode==2){r[2]^=1;assert(!support_page(req,res));}
+            }
+        }
+    }
+    for(unsigned frame:{0u,1u,255u}){
+        const std::array<std::uint8_t,3> q{2,2,static_cast<std::uint8_t>(frame)};
+        std::array<std::uint8_t,5> r{0x42,2,q[2],0,0};
+        assert(freeze_trigger(q,r)&&!freeze_trigger(q,r)->present);
+        r[3]=3;r[4]=1;
+        assert(freeze_trigger(q,r)&&freeze_trigger(q,r)->present);
+        assert(strcmp(freeze_trigger(q,r)->code.data(),"P0301")==0);
+        r[2]^=1;assert(!freeze_trigger(q,r));
+        r[2]^=1;assert(!freeze_trigger(q,std::span(r).first(4)));
+    }
+    for(unsigned mode:{3u,7u,10u}){
+        std::array<std::uint8_t,6> r{static_cast<std::uint8_t>(mode+0x40),2,3,1,0x42,7};
+        assert(valid_can_dtcs(mode,r));
+        assert(!valid_can_dtcs(mode,std::span(r).first(5)));
+        r[4]=r[5]=0;assert(!valid_can_dtcs(mode,r));
+        const std::array<std::uint8_t,2> empty{static_cast<std::uint8_t>(mode+0x40),0};
+        assert(valid_can_dtcs(mode,empty));
+        assert(!valid_can_dtcs(4,empty));
+    }
+}
+}
 int main(void) {
+    support_catalogue();
     assert(cd_j1979_native_physical_pair(0x7e0,0x7e8,false));
     assert(cd_j1979_native_physical_pair(0x7e7,0x7ef,false));
     assert(cd_j1979_native_physical_pair(0x18da10f1,0x18daf110,true));
