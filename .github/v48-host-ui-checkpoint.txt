@@ -115,3 +115,4 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: native legacy portable CLI and report parity; recheck Windows trace test compilation.
 2026-12-04: validate native C# direct CAN portable argument and receipt translation and exclusive output tests.
 2026-12-04: targeted native Windows J1979 scan-can routing, physical J2534 profile and driver evidence, budget aliases, cancellation and parser self-tests; source 18227ff40dc6820ba5223f63e7114c7edffa1d75. No final gate or release.
+2026-12-04: recheck Windows CS0136 correction, native legacy ELM dedicated CLI dispatch, parser aliases and source scope admission at b7916622daba3301b1aad930a014b82bb6d26429; targeted Linux/Windows only, no final gate or release.
