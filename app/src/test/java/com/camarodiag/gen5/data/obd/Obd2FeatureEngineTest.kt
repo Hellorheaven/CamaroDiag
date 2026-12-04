@@ -200,6 +200,25 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun unmatchedAnonymousMode09ValuesSurvivePartialPhysicalAttribution() = runBlocking {
+        var reads = 0
+        val anonymous = "49060101020304\n49060111223344"
+        val physical = "7EA0749060101020304\n7EC100B490602112233"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (++reads == 1) anonymous else physical
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("01020304", "11223344"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(mapOf("7EA" to listOf("01020304")), field.recordsByResponder)
+        assertEquals(setOf("7EC"), field.unresolvedResponders)
+        assertEquals(listOf("11223344"), field.unattributedValues)
+        assertEquals(anonymous, field.headerlessResponse)
+        assertEquals(physical, field.physicalResponse)
+    }
+
+    @Test
     fun realOdometerAndEvEncodingLimitsRemainRawEvidence() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
