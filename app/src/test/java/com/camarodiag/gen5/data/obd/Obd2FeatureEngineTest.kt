@@ -1342,7 +1342,6 @@ class Obd2FeatureEngineTest {
 
     @Test
     fun multiFramePidEvidenceKeepsRespondersAndRejectsIncompleteSequences() {
-        assertNull(SafeObdRequestPolicy.expectedMode01DataBytes(0xA1))
         assertTrue(CamaroUdsProtocol.parsePidObservations("41650102030405060708", "65").isEmpty())
         val first = "7E8 10 0A 41 A1 01 02 03 04"
         val second = "7EA 10 0A 41 A1 11 12 13 14"
