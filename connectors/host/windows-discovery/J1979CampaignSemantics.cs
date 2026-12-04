@@ -200,6 +200,57 @@ internal static class J1979CampaignSemantics
                 s.Identification,s.MonitorReadiness,s.InventoryPage,s.FreezeFrameTrigger,s.ObservedVin);
         }catch(IOException){return null;}
     }
+    internal sealed record InventorySummary(int Mode,string State,IReadOnlyList<int> AdvertisedIds,int VerifiedPages);
+    internal sealed record DtcSummary(int Mode,IReadOnlyList<string>? Codes,string? Status);
+    internal sealed record ObservationSummary(IReadOnlyList<InventorySummary> Inventory,
+        IReadOnlyList<DtcSummary> DtcModes,IReadOnlyList<Measurement> Measurements);
+    internal sealed record ObservationRow(string RequestHex,string? ResponseHex,string Status)
+    {
+        internal Observation? Positive()
+        {
+            if(Status!="PASSED"||RequestHex.Length is <2 or >6||ResponseHex is null||
+                ResponseHex.Length is <2 or >8190)return null;
+            try{
+                var result=DecodeObservation(Convert.FromHexString(RequestHex),Convert.FromHexString(ResponseHex));
+                return result?.Shape=="PASSED"?result:null;
+            }catch(FormatException){return null;}
+        }
+    }
+
+    internal static ObservationSummary SummarizeObservations(IReadOnlyList<ObservationRow> steps)
+    {
+        if(steps.Count>4096)throw new ArgumentOutOfRangeException(nameof(steps));
+        var byRequest=new Dictionary<string,ObservationRow>(StringComparer.Ordinal);
+        foreach(var row in steps)byRequest[row.RequestHex]=row;
+        var trigger=byRequest.GetValueOrDefault("020200")?.Positive()?.FreezeTrigger;
+        var inventories=new List<InventorySummary>();
+        foreach(int mode in new[]{1,2,6,8,9}){
+            if(mode==2&&trigger?.Present==false){
+                inventories.Add(new(mode,"NOT_APPLICABLE",Array.Empty<int>(),0));
+                continue;
+            }
+            var ids=new SortedSet<int>();
+            int pages=0;
+            bool complete=false;
+            for(int b=0;b<=224;b+=32){
+                string request=$"{mode:X2}{b:X2}"+(mode==2?"00":"");
+                var page=byRequest.GetValueOrDefault(request)?.Positive()?.SupportedPage;
+                if(page is null||page.Mode!=mode||page.Base!=b)break;
+                ids.UnionWith(page.SupportedIds);
+                pages++;
+                if(!page.HasNextPage){complete=true;break;}
+            }
+            inventories.Add(new(mode,complete?"COMPLETE":pages>0?"PARTIAL":"UNAVAILABLE",
+                Array.AsReadOnly(ids.ToArray()),pages));
+        }
+        var dtcs=new[]{3,7,10}.Select(mode=>{
+            var row=byRequest.GetValueOrDefault($"{mode:X2}");
+            return new DtcSummary(mode,row?.Positive()?.DtcCodes,row?.Status);
+        }).ToArray();
+        var measurements=steps.Select(row=>row.Positive()?.Measurement).OfType<Measurement>().ToArray();
+        return new(inventories.AsReadOnly(),Array.AsReadOnly(dtcs),Array.AsReadOnly(measurements));
+    }
+
     private static bool ReadOnly(byte[] r){
         if(r.Length==0)return false;int m=r[0];
         return r.Length==1&&(m is 3 or 7 or 10)||r.Length==2&&((m is 1 or 6 or 9)||m==8&&r[1]%32==0)||r.Length==3&&m==2&&r[2]==0;
