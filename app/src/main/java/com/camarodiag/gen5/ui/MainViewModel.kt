@@ -5962,9 +5962,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }finally{
                 if(current()){
                     _mileageExploration.value?.let { report->
-                        val previous=MileageAuditEngine.selectComparisonBaseline(mileageExploreHistory,report)
-                        if(previous!=null)_mileageCandidates.value=runCatching {
-                            MileageAuditEngine.correlateOdometer(previous.capture,report.capture)
+                        _mileageCandidates.value=runCatching {
+                            MileageAuditEngine.correlateHistory(mileageExploreHistory,report)
                         }.getOrDefault(emptyList())
                         if(report.attempts.isNotEmpty()||report.context.isNotEmpty()){
                             mileageExploreHistory.add(report)
