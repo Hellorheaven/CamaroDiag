@@ -216,6 +216,22 @@ object CamaroUdsProtocol {
     ): IntArray? = parsePidObservations(response, pid, primaryPowertrainResponderOnly)
         .firstOrNull()?.bytes?.toIntArray()
 
+    /**
+     * The LFX fuel survey publishes one byte per selected PID. General SAE
+     * J1979 scans also preserve legitimate A+B trim responses; do not narrow
+     * those generic records to fit this vehicle-specific screen.
+     * Reject ambiguous or conflicting primary-channel observations.
+     */
+    fun parseLfxFuelPidBytes(response: String, pid: Int): IntArray? {
+        if (pid != 0x52 && pid !in 0x06..0x09) return null
+        val observations = parsePidObservations(
+            response, "%02X".format(Locale.ROOT, pid), primaryPowertrainResponderOnly = true
+        )
+        if (observations.isEmpty() || observations.any { it.bytes.size != 1 }) return null
+        val values = observations.map { it.bytes.single() }.distinct()
+        return values.singleOrNull()?.let { intArrayOf(it) }
+    }
+
     data class PidObservation(val responder: String?, val bytes: List<Int>)
 
     /** Keep each validated Mode 01 response attached to its actual responder. */
