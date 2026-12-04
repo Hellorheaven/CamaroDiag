@@ -1,9 +1,10 @@
 scope: android-apk-only
-release: v2.0.48
-versionCode: 65
+release: v2.0.49
+versionCode: 66
 protocol-closure: pending
+python-migration: complete
 pull-request: 117
-source-baseline: 030470561b39489d06b379f6603f1408790c7619
-reason: Owner-authorized V48 intermediate release; validate Android unit tests, lint and Debug APK with keyless firmware update, first-install owner gate, functional screens and distribution fixes. Physical qualification deferred; no merge.
+source-baseline: c2133fbe037f701d595c347dcd48c92260866ebc
+reason: Owner-authorized V49 after removal of all first-party Python sources. Validate exact source with native Linux and Windows checkpoint and Android preflight; physical qualification deferred; no merge.
 
 trigger: exact same-repository PR synchronization or push
