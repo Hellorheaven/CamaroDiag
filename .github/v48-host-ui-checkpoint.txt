@@ -128,3 +128,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: J1979 source retirement after successful 47336566478; validate zero J1979 Python sources/entrypoints, both native Debian aliases and remaining DoIP references. Targeted host checkpoint only; V49 remains conditional on full Python removal.
 
 2026-12-04: native DoIP loopback CLI exact admission, DTC/stored record read, typed refusals, UDS/OBDonUDS monitor success and identity drift; validate shared UTC sample timestamp and five retired Python test methods; V49 still conditional, no publication.
+
+2026-12-04: validate native DoIP scoped discovery, actual pre-routing drift rejection, historical DTC/records decoder fixtures and UDS/OBDonUDS final identity guards; seven historical Python tests retired after CI 47340288371. No release.
