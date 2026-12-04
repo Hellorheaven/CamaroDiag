@@ -96,6 +96,43 @@ class UdsClientTest {
         assertArrayEquals(byteArrayOf(4,0x62,0x12,0x34,1),wire.receive(1000)?.data)
     }
 
+    @Test fun rawCanObservationUsesOneDeadlineAcrossConsecutiveFrames() = runBlocking {
+        var now=0L
+        val timeouts=mutableListOf<Long>()
+        val frames=ArrayDeque(listOf(
+            CanFrame(0x7E8,byteArrayOf(0x10,0x0A,0x62,0x12,0x34,1,2,3)),
+            CanFrame(0x7E8,byteArrayOf(0x21,4,5,6,7))
+        ))
+        val transport=object:RawCanFrameTransport {
+            override suspend fun send(frame:CanFrame) {}
+            override suspend fun receive(timeoutMs:Long):CanFrame? {
+                timeouts+=timeoutMs
+                now+=if(timeouts.size==1)600_000_000L else 500_000_000L
+                return frames.pollFirst()
+            }
+        }
+        val channel=IsoTpChannel(transport,0x7E0,0x7E8,clock={now})
+        val failure=runCatching { channel.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+        assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        val evidence=(failure as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence
+        assertEquals(listOf(1000L,400L),timeouts)
+        assertEquals("CAN_ISOTP",evidence.transport)
+        assertEquals("7E8 10 0A 62 12 34 01 02 03\n7E8 21 04 05 06 07",evidence.text)
+    }
+
+    @Test fun rawCanObservationRetainsOnlySelectedResponderWhenFramingFails() = runBlocking {
+        val wire=FakeTransport(listOf(
+            CanFrame(0x7E9,byteArrayOf(0x04,0x62,0x12,0x34,0x55)),
+            CanFrame(0x7E8,byteArrayOf(0x04,0x62,0x12))
+        ))
+        val client=UdsClient(wire,0x7E0,0x7E8,policy=UdsAccessPolicy.readOnly(setOf(0x1234)))
+        val failure=runCatching { client.observeDataByIdentifier(0x1234,1000) }.exceptionOrNull()
+        assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        assertEquals("7E8 04 62 12",
+            (failure as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence.text)
+        assertEquals(1,wire.sent.size)
+    }
+
     @Test fun callerCannotExpandVerifiedWritePermissionsOrSessionsAfterAdmission() = runBlocking {
         val writes = mutableSetOf(0x1234)
         val sessions = mutableSetOf(0x01, 0x02)
