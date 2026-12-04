@@ -32,6 +32,7 @@ internal object ObdScanJsonExport {
                         put("headerlessValues", JSONArray(evidence.headerlessValues))
                         put("unattributedValues", JSONArray(evidence.unattributedValues))
                         put("headerlessResponse", evidence.headerlessResponse ?: JSONObject.NULL)
+                        put("physicalAttributionIncomplete", evidence.physicalAttributionIncomplete)
                         put("physicalResponse", evidence.physicalResponse ?: JSONObject.NULL)
                         put("oemIdentityVerified", false)
                     })
