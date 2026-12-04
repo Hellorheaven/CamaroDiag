@@ -233,9 +233,43 @@ fun ObdScanScreen(
             item {
                 InfoCard(title = stringResource(R.string.obd_vehicle_ecu_identification)) {
                     InfoLine(stringResource(R.string.obd_vin), report.vin ?: unavailable)
-                    InfoLine(stringResource(R.string.obd_cal_id), report.calibrationIds.joinToString(" | ").ifBlank { unavailable })
-                    InfoLine(stringResource(R.string.obd_cvn), report.calibrationVerificationNumbers.joinToString(" | ").ifBlank { unavailable })
-                    InfoLine(stringResource(R.string.obd_ecu_name), report.ecuNames.joinToString(" | ").ifBlank { unavailable })
+                    val identityFields = report.mode09IdentityEvidence
+                    val fieldLabels = listOf(0x0A to stringResource(R.string.obd_ecu_name),
+                        0x04 to stringResource(R.string.obd_cal_id), 0x06 to stringResource(R.string.obd_cvn))
+                    if (identityFields.isEmpty()) {
+                        InfoLine(stringResource(R.string.obd_cal_id), report.calibrationIds.joinToString(" | ").ifBlank { unavailable })
+                        InfoLine(stringResource(R.string.obd_cvn), report.calibrationVerificationNumbers.joinToString(" | ").ifBlank { unavailable })
+                        InfoLine(stringResource(R.string.obd_ecu_name), report.ecuNames.joinToString(" | ").ifBlank { unavailable })
+                    } else {
+                        Text(stringResource(R.string.obd_mode09_addressed_notice), color = TextMuted, fontSize = 11.sp)
+                        val addresses = identityFields.values.flatMap {
+                            it.recordsByResponder.keys + it.unresolvedResponders
+                        }.distinct().sorted()
+                        addresses.forEach { address ->
+                            fieldLabels.forEach { (type, label) ->
+                                identityFields[type]?.let { field ->
+                                    field.recordsByResponder[address]?.let { records ->
+                                        InfoLine("$address · $label", records.joinToString(" | "))
+                                    }
+                                    if (address in field.unresolvedResponders) {
+                                        Text("$label: " + stringResource(R.string.obd_mode09_addressed_partial, address),
+                                            color = CamaroAmber, fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                        if (identityFields.values.any { it.headerlessValues.isNotEmpty() }) {
+                            Text(stringResource(R.string.obd_mode09_headerless_notice), color = TextMuted, fontSize = 11.sp)
+                            fieldLabels.forEach { (type, label) ->
+                                val values = identityFields[type]?.headerlessValues.orEmpty()
+                                if (values.isNotEmpty()) InfoLine(label, values.joinToString(" | "))
+                            }
+                        }
+                    }
+                    if (report.liveData.any { it.pid == 0x5B }) {
+                        Text(stringResource(R.string.obd_combustion_applicability_notice),
+                            color = CamaroAmber, fontSize = 11.sp)
+                    }
                     if (report.vehicleInfoSupportComplete != null) {
                         InfoLine(stringResource(R.string.obd_mode09_types),
                             report.vehicleInfoSupportedTypes.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { unavailable })
@@ -511,9 +545,14 @@ private fun ObdValueCard(value: ObdValue) {
                         value.raw.joinToString(" ") { "%02X".format(it) }),
                         color = CamaroAmber, fontSize = 11.sp)
                 }
+                if (value.fuelTrimAtEncodingLimit) {
+                    Text(stringResource(R.string.obd_fuel_trim_encoding_limit,
+                        value.raw.joinToString(" ") { "%02X".format(it) }),
+                        color = CamaroAmber, fontSize = 11.sp)
+                }
             }
             Text("${value.value} ${value.unit}",
-                color = if (value.temperatureAtEncodingLimit) CamaroAmber else TextPrimary,
+                color = if (value.temperatureAtEncodingLimit || value.fuelTrimAtEncodingLimit) CamaroAmber else TextPrimary,
                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
         }
     }
