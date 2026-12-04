@@ -39,6 +39,34 @@ class ObdScanOperatingContextExportTest {
             freezeFrameReads=freezeReads
         )
 
+    @Test fun exportKeepsMode09SourceAndUnresolvedRecordsSeparateFromRawLimits() {
+        val scan = report(emptyList(), mapOf("7EA" to emptySet(), "7EE" to emptySet())).copy(
+            mode09IdentityEvidence = mapOf(
+                4 to com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(
+                    recordsByResponder = mapOf("7EA" to listOf("CAL-TEST")),
+                    unresolvedResponders = setOf("7EE"),
+                    headerlessValues = listOf("ANONYMOUS"),
+                    physicalResponse = "7EA1013490401"
+                )
+            ),
+            liveData = listOf(
+                com.camarodiag.gen5.data.obd.ObdValue(5, "Coolant", "215.00", "°C", listOf(255), "7EE"),
+                com.camarodiag.gen5.data.obd.ObdValue(7, "Trim", "-100.0", "%", listOf(0), "7EA")
+            )
+        )
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        val field = root.getJSONObject("mode09IdentityEvidence").getJSONObject("04")
+        val mapped = field.getJSONObject("recordsByResponder")
+        assertEquals("CAL-TEST", mapped.getJSONArray("7EA").getString(0))
+        assertFalse(mapped.has("7EE"))
+        assertEquals("7EE", field.getJSONArray("unresolvedResponders").getString(0))
+        assertEquals("ANONYMOUS", field.getJSONArray("headerlessValues").getString(0))
+        assertFalse(field.getBoolean("oemIdentityVerified"))
+        assertFalse(root.getBoolean("combustionParameterApplicabilityVerified"))
+        assertTrue(root.getJSONArray("liveData").getJSONObject(0).getBoolean("temperatureAtEncodingLimit"))
+        assertTrue(root.getJSONArray("liveData").getJSONObject(1).getBoolean("fuelTrimAtEncodingLimit"))
+    }
+
     @Test fun exportRetainsSourceScopedCycleAndUnverifiedUpperBank() {
         val reads=listOf(
             read(0x01,"7E8 06 41 01 80 07 01 00","7E8",listOf(128,7,1,0)),
