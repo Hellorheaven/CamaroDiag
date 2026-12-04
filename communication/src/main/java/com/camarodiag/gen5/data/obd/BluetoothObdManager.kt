@@ -79,6 +79,10 @@ class BluetoothObdManager(context: Context) {
     private val transportSessionEpoch = ObdTransportSessionEpoch()
     private var activeAdapterCapabilities: AdapterCapabilities? = null
     @Volatile private var standardElmProfile = ElmObdSessionProfile.AUTO
+    /** Definitive command rejection is scoped to this adapter connection, not
+     * to the negotiated CAN route or active diagnostic capability. */
+    @Volatile private var passiveMonitorRefused = false
+    val passiveCanMonitorExplicitlyRefused: Boolean get() = passiveMonitorRefused
 
     /** Capture the active transport before disconnect() resets its identity. */
     val currentTransportKind: String
@@ -123,7 +127,7 @@ class BluetoothObdManager(context: Context) {
     fun availableMonitorCanProfiles(): Set<Int> {
         val adapter = activeAdapterCapabilities ?: return emptySet()
         if (!isObdCommandChannelAvailable || !adapter.supportsCanHeaders ||
-            isDemoMode || isSimulationActive) return emptySet()
+            isDemoMode || isSimulationActive || passiveMonitorRefused) return emptySet()
         return standardElmProfile.passiveMonitorProfiles(availableRawCanProfiles())
     }
 
@@ -1703,6 +1707,12 @@ class BluetoothObdManager(context: Context) {
                     monitorErrors.append(chunk)
                     onChunk(chunk)
                 }
+                if (ElmObdSessionProfile.monitorCommandExplicitlyRejected(monitorResponse, monitorCommand)) {
+                    synchronized(adapterLifecycleLock) {
+                        if (transportSessionEpoch.isCurrent(requestedEpoch)) passiveMonitorRefused = true
+                    }
+                    onDiagnostic("Passive CAN monitor unsupported ($monitorCommand: ?); active OBD remains available", false)
+                }
                 check(CanMonitorCompletionPolicy.accepted(monitorResponse) &&
                     !monitorErrors.hasFailureAtEnd()) {
                     "The connected adapter failed or rejected CAN monitor command: $monitorCommand"
@@ -2645,6 +2655,7 @@ class BluetoothObdManager(context: Context) {
             isDemoMode = true
             isSimulationActive = false
             activeAdapterCapabilities = null
+            passiveMonitorRefused = false
             standardElmProfile = ElmObdSessionProfile.AUTO
         }
     }
