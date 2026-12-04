@@ -1,3 +1,14 @@
+## Reprise actuelle après V49 — 04/12/2026
+
+**Cette section remplace les états historiques de reprise ci-dessous.** PR #117, branche `chore/unified-ci`, à conserver ouverte. Reprendre son HEAD réel avant toute modification.
+
+- V49 : version 2.0.49 / versionCode 66. La migration de langage (zéro source/entrée Python first-party) a été validée à `e081375bdd1e0d5719419f1dd3c349b66235fe05` par les campagnes [native Linux/Windows](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47392141271) et [Android](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47392141267). Ne pas reprendre une ancienne liste de modules Python comme des travaux actuels.
+- Priorité immédiate propriétaire : terminer et valider le parcours kilométrage Camaro 2012 en lecture seule pour la recette du lundi 07/12. L'ancien [Debug e6dd1f5](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47424466959) est validé mais antérieur aux corrections suivantes. Générer uniquement un nouveau Debug propriétaire après succès des tests ciblés autorisés. Ne pas modifier le canal Release V49.
+- Les corrections post-V49 couvrent l'attribution Mode 09, les réponses ISO-TP, la cohérence VIN, l'admission de `19 02 FF`, les délais et preuves brutes, ainsi que l'exclusion de VIN non corroborés. Les tests ajoutés ne constituent pas une qualification physique, ni une preuve de couverture constructeur intégrale.
+- Après cette validation prioritaire, poursuivre la clôture fonctionnelle SAE J1979, en conservant toutes les fonctions natives et USB Live ; puis traiter #120 et #121 dans le lot prioritaire suivant selon AGENTS.md. Aucun merge, nouvelle Release ou changement d'ordre non autorisé.
+
+---
+
 ## Ordre d'exécution obligatoire — décision propriétaire du 28/11/2026 (priorité maximale)
 
 1. Reprendre la PR #117 et son HEAD réel, sans créer une autre branche ou PR.
