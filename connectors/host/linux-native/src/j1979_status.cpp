@@ -12,6 +12,9 @@ constexpr Code loop[]={{0,"RESERVED"},{1,"OPEN_LOOP"},{2,"CLOSED_LOOP"},{3,"FAUL
 constexpr Code fuel_loop[]={{0,"UNAVAILABLE"},{1,"OPEN_WARMUP"},{2,"CLOSED_FEEDBACK"},
     {4,"OPEN_DRIVING"},{8,"OPEN_FAULT"},{16,"CLOSED_SENSOR_FAULT"}};
 constexpr Code on[]={{0,"INACTIVE"},{1,"ACTIVE"}};
+constexpr Code automatic_gear[]={{0,"PARK_OR_NEUTRAL"},{1,"IN_GEAR"}};
+constexpr Code manual_gear[]={{0,"NEUTRAL"},{1,"IN_GEAR"}};
+constexpr Code lamp[]={{0,"OFF"},{1,"ON"}};
 constexpr Code present[]={{0,"ABSENT"},{1,"PRESENT"}};
 constexpr Code induce[]={{0,"INACTIVE"},{1,"ENABLED"},{2,"ACTIVE"},{3,"UNSUPPORTED"}};
 constexpr Code air[]={{1,"UPSTREAM"},{2,"DOWNSTREAM"},{4,"ATMOSPHERE_OR_OFF"},{8,"DIAGNOSTIC"}};
@@ -38,7 +41,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
+    {0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -86,6 +89,13 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         if(r.reserved({{0,0xfe}}))return {};
         r.field("power-take-off",0,0,1,on);break;
     case 0x51:r.field("current-fuel-type",0,0,255,fuel_codes);break;
+    case 0x65:
+        if(r.reserved({{0,0xf0},{1,0xf0}}))return {};
+        r.field("aux-power-take-off",1,0,1,on,0);
+        r.field("automatic-transmission-gear-state",1,1,1,automatic_gear,1);
+        r.field("manual-transmission-gear-state",1,2,1,manual_gear,2);
+        r.field("glow-plug-lamp",1,3,1,lamp,3);
+        break;
     case 0x70:case 0x71:{
         const unsigned at=pid==0x70?9:5;
         if(r.reserved({{0,0xc0},{at,0xf0}}))return {};
