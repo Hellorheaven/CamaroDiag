@@ -567,4 +567,139 @@ internal object ElmJ1979LegacyRead {
             dtcs.toList(),measurements.toList(),multi.toList(),states.toList(),freeze,monitors.toList(),controls,
             (clock()-start).coerceAtLeast(0))
     }
+
+    // Historical Python report shape, separate from the existing UI's
+    // camelCase export. These helpers never initiate ECU traffic.
+    private fun nullable(value:Any?):Any=value?:org.json.JSONObject.NULL
+    private fun json(vararg fields:Pair<String,Any?>)=org.json.JSONObject().also { obj ->
+        fields.forEach { (key,value)->obj.put(key,nullable(value)) }
+    }
+    private fun array(values:Collection<*>)=org.json.JSONArray(values)
+    private fun attributed(record:org.json.JSONObject,source:String?,index:Int?=null)=record
+        .put("source",nullable(source))
+        .put("responder_attribution",if(source==null)"ANONYMOUS" else "SELECTED_RESPONSE_HEADER")
+        .also{if(index!=null)it.put("response_index",index)}
+    private fun frameJson(f:LegacyReadFrame)=json("source" to f.source,"raw_hex" to f.rawHex,"payload_hex" to f.payloadHex)
+    private fun discoveryFrame(f:ElmLegacyResponseFrames.Frame)=frameJson(
+        LegacyReadFrame(ElmLegacyResponseFrames.hex(f.source),f.rawHex,hex(f.payload)))
+    private fun stepJson(step:LegacyReadStep,source:String?)=json(
+        "request_hex" to step.requestHex,"raw_response" to step.rawResponse,
+        "frames" to array(step.frames.map(::frameJson)),"records_hex" to array(step.acceptedRecords),
+        "status" to step.status,"detail" to step.detail,"duration_ms" to step.durationMs,
+        "selected_response_source" to source)
+    private fun inventoryJson(i:LegacyReadInventory,source:String?)=attributed(json(
+        "mode" to i.mode,"sensor_mask" to i.sensorMask,"state" to i.state,
+        "verified_pages" to i.verifiedPages,"advertised_ids" to array(i.advertisedIds)),source)
+    private fun measurementJson(m:LegacyReadMeasurement)=json(
+        "mode" to m.mode,"pid" to m.pid,"name" to m.name,"number" to m.number,"unit" to m.unit)
+    private fun signalsJson(m:ObdJ1979MultiSignal.Record)=json("request_hex" to m.requestHex,
+        "signals" to array(m.signals.map { s -> json("pid" to s.pid,"name" to s.name,
+            "unit" to s.unit,"number" to s.number,"raw_encoded" to s.rawEncoded) }))
+    private fun statusJson(s:ObdJ1979Status.Record)=J1979DerivedEvidenceJson.states(listOf(s)).getJSONObject(0)
+    private fun freezeJson(f:LegacyReadFreeze)=json("present" to f.present,"dtc" to f.dtc)
+    private fun monitorJson(m:LegacyReadMonitor)=json("mode" to m.mode,"test_id" to m.testId).also {
+        if(m.mode==5)it.put("sensor_mask",nullable(m.sensorMask)).put("encoded_data_hex",m.encodedDataHex)
+        else it.put("component_and_limit_encoded",nullable(m.componentAndLimitEncoded))
+            .put("value_encoded",nullable(m.valueEncoded)).put("limit_encoded",nullable(m.limitEncoded))
+    }
+    private fun monitorProjection(p:ObdLegacyMonitorValues.Projected):org.json.JSONObject {
+        val r=p.record
+        return json("request_hex" to p.requestHex,"record_index" to p.recordIndex,
+            "mode" to r.mode,"test_id" to r.testId,"sensor_mask" to r.sensorMask,
+            "encoded_data_hex" to r.encodedDataHex,"value_encoded" to r.valueEncoded,
+            "monitor_verdict" to null).also {
+            if(r.mode==5)it.put("minimum_encoded",nullable(r.minimumEncoded))
+                .put("maximum_encoded",nullable(r.maximumEncoded))
+            else it.put("component_and_limit_encoded",nullable(r.componentAndLimitEncoded))
+                .put("component_id",nullable(r.componentId)).put("limit_type",nullable(r.limitType))
+                .put("limit_encoded",nullable(r.limitEncoded)).put("encoded_relation",nullable(r.encodedRelation))
+            it.put("scaled",nullable(r.scaled?.let { s -> json("definition" to s.definition,
+                "name" to s.name,"unit" to s.unit,"value" to s.value,"minimum" to s.minimum,
+                "maximum" to s.maximum,"numeric_relation" to s.numericRelation) }))
+        }
+    }
+    private fun extendedJson(r:ObdJ1979ExtendedVehicleInfo.Result,source:String)=
+        json("info_type" to r.infoType,"source" to source).also {
+            if(r.values.isNotEmpty())it.put("values",array(r.values))
+            else it.put("general_denominator",nullable(r.generalDenominator))
+                .put("ignition_cycles",nullable(r.ignitionCycles)).put("counter_count",nullable(r.counterCount))
+                .put("regulatory_verdict",org.json.JSONObject.NULL)
+                .put("monitors",array(r.monitors.map { m -> json("monitor" to m.monitor,
+                    "numerator" to m.numerator,"denominator" to m.denominator,"ratio" to m.ratio) }))
+        }
+    private fun commonReport(protocol:Int,actual:Int?,scope:String,complete:Boolean,stop:String?,duration:Long)=json(
+        "expected_protocol" to protocol,"observed_protocol" to actual,
+        "protocol_name" to listOf("SAE J1850 PWM","SAE J1850 VPW","ISO 9141-2",
+            "ISO 14230-4 slow init","ISO 14230-4 fast init")[protocol-1],
+        "scope" to scope,"completed" to complete,"stop_reason" to stop,"cancelled" to (stop=="CANCELLED"),
+        "duration_ms" to duration,"physical_vehicle_verified" to false,"whole_vehicle_coverage_verified" to false,
+        "not_executed" to array(listOf("MODE_04_CLEAR","MODE_08_CONTROL")))
+
+    fun portableDiscovery(d:ElmLegacyResponseFrames.DiscoveryEvidence)=commonReport(d.expectedProtocol,
+        d.observedProtocol,d.scope,d.completed,d.stopReason,d.durationMs)
+        .put("observed_vin",org.json.JSONObject.NULL)
+        .put("responders",array(d.responders.map { r -> json("source" to r.source,"status" to r.status,
+            "detail" to r.detail,"supported_pids" to r.supportedPids?.let(::array),
+            "has_next_page" to r.hasNextPage,"frames" to array(r.frames.map(::discoveryFrame))) }))
+        .put("steps",array(listOf(json("request_hex" to d.requestHex,"raw_response" to d.rawResponse,
+            "frames" to array(d.frames.map(::discoveryFrame)),"status" to d.stepStatus,
+            "detail" to d.stopReason,"duration_ms" to d.durationMs))))
+
+    fun portableSelected(r:LegacyReadReport):org.json.JSONObject {
+        val source=r.target.sourceHex
+        val monitorIndices=mutableMapOf<Triple<Int,Int,Int?>,Int>()
+        return commonReport(r.target.protocol,r.observedProtocol,"FUNCTIONAL_SELECTED_RESPONSE",
+            r.completed,r.stopReason,r.durationMs)
+            .put("responder_attribution","SELECTED_RESPONSE_HEADER").put("selected_response_source",source)
+            .put("other_response_sources",array(r.otherSources)).put("declared_vin",nullable(r.target.expectedVin))
+            .put("observed_vin",nullable(r.observedVin)).put("anonymous_vin_candidate",org.json.JSONObject.NULL)
+            .put("vin_match",r.vinMatch).put("steps",array(r.steps.map { stepJson(it,source) }))
+            .put("inventory",array(r.inventory.map { inventoryJson(it,source) }))
+            .put("dtc_modes",array(r.dtcModes.map { attributed(json("mode" to it.mode,
+                "codes" to it.codes?.sorted()?.let(::array),"anonymous_records" to null),source) }))
+            .put("measurements",array(r.measurements.map { attributed(measurementJson(it),source,0) }))
+            .put("multi_signal_records",array(r.multiSignalRecords.map { attributed(signalsJson(it),source,0) }))
+            .put("status_records",array(r.statusRecords.map { attributed(statusJson(it),source,0) }))
+            .put("identification",array(r.identification.filter { it.values.isNotEmpty() }.map {
+                json("info_type" to it.infoType,"values" to array(it.values),"source" to source) }))
+            .put("extended_vehicle_info",array(r.identification.mapNotNull { it.extended?.let { e -> extendedJson(e,source) } }))
+            .put("readiness",nullable(r.readiness?.let { json("mil_on" to it.milOn,
+                "confirmed_dtc_count" to it.confirmedDtcCount,"compression_ignition" to it.compressionIgnition,
+                "byte_b" to it.byteB,"byte_c" to it.byteC,"byte_d" to it.byteD,
+                "supported_monitors" to org.json.JSONObject(it.supportedMonitors)) }))
+            .put("freeze_triggers",nullable(r.freezeTrigger?.let { array(listOf(attributed(freezeJson(it),source,0))) }))
+            .put("monitor_records",array(r.monitors.map {
+                val key=Triple(it.mode,it.testId,it.sensorMask)
+                val index=monitorIndices.getOrDefault(key,0)
+                monitorIndices[key]=index+1
+                attributed(monitorJson(it),source,index)
+            }))
+            .put("legacy_monitor_results",array(r.legacyMonitorResults.map(::monitorProjection)))
+            .put("advertised_control_tests",array(r.inventory.firstOrNull { it.mode==8 }?.advertisedIds.orEmpty()))
+            .put("contextual_measurements",J1979ScalingJson.encode(r.contextualMeasurements))
+            .put("operating_context",J1979OperatingContextJson.encode(r.operatingContext))
+    }
+
+    fun portableAnonymous(r:AnonymousReport)=commonReport(r.expectedProtocol,r.observedProtocol,r.scope,
+        r.completed,r.stopReason,r.durationMs)
+        .put("responder_attribution","ANONYMOUS").put("selected_response_source",org.json.JSONObject.NULL)
+        .put("other_response_sources",array(emptyList<String>())).put("declared_vin",org.json.JSONObject.NULL)
+        .put("observed_vin",org.json.JSONObject.NULL).put("anonymous_vin_candidate",nullable(r.anonymousVinCandidate))
+        .put("vin_match",r.vinMatch).put("steps",array(r.steps.map { stepJson(it,null) }))
+        .put("inventory",array(r.inventory.map { inventoryJson(it,null) }))
+        .put("dtc_modes",array(r.dtcModes.map { attributed(json("mode" to it.mode,"codes" to null,
+            "anonymous_records" to it.anonymousRecords?.let { rows -> array(rows.map(::array)) }),null) }))
+        .put("measurements",array(r.measurements.map { attributed(measurementJson(it.value),null,it.responseIndex) }))
+        .put("multi_signal_records",array(r.multiSignalRecords.map { attributed(signalsJson(it.value),null,it.responseIndex) }))
+        .put("status_records",array(r.statusRecords.map { attributed(statusJson(it.value),null,it.responseIndex) }))
+        .put("identification",org.json.JSONArray()).put("extended_vehicle_info",org.json.JSONArray())
+        .put("readiness",org.json.JSONObject.NULL)
+        .put("freeze_triggers",nullable(r.freezeTriggers?.let { rows -> array(rows.map {
+            attributed(freezeJson(it.value),null,it.responseIndex) }) }))
+        .put("monitor_records",array(r.monitorRecords.map { attributed(monitorJson(it.value),null,it.responseIndex) }))
+        .put("legacy_monitor_results",array(r.legacyMonitorResults.map(::monitorProjection)))
+        .put("advertised_control_tests",array(r.advertisedControlTests))
+        .put("contextual_measurements",J1979ScalingJson.encode(ObdJ1979ScalingContext.legacyProject(
+            r.steps.map { ObdJ1979ScalingContext.LegacyObservation(it.requestHex,null,it.acceptedRecords,it.status) },null)))
+        .put("operating_context",J1979OperatingContextJson.encode(ObdJ1979OperatingContext.project(emptyList())))
 }
