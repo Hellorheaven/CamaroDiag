@@ -112,6 +112,12 @@ internal static class ObdJ1979LegacyScanSelfTests
                     Check(root.GetProperty("inventory")[0].GetProperty("advertised_ids")[0].GetInt32()==1,
                         "PID inventory exports numeric JSON values rather than binary data");
                 }
+                var wrongScope=options with{Output=Path.Combine(folder,"wrong-scope.json")};
+                var wrongWire=new PythonSerialFixture(1);
+                var rejectedScope=ObdJ1979LegacyCli.ExecuteElm(wrongScope,
+                    _=>new(wrongWire,1,wrongScope.Baud,true,()=>wrongWire.Now),CancellationToken.None);
+                Check(Equals(rejectedScope["completed"],false)&&wrongWire.Sent.Count==0&&wrongWire.CloseCount==1,
+                    "opened adapter scope mismatch rejected before reset or TX");
                 var failed=options with{Output=Path.Combine(folder,"failed.json")};
                 var error=ObdJ1979LegacyCli.ExecuteElm(failed,_=>throw new IOException("port offline"),CancellationToken.None);
                 Check(Equals(error["completed"],false)&&Equals(error["transport_error"],"IOException"),

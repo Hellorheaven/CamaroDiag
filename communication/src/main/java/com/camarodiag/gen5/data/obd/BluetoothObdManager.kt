@@ -381,32 +381,36 @@ class BluetoothObdManager(context: Context) {
             return@withContext Result.failure(invalid)
         }
         val epoch = beginAdapterConnection()
-        try {
-            // Re-check the currently enumerated USB device at the manager boundary.
-            // Neither a legacy UI entry nor a saved ELM profile may bypass discovery.
-            val labels = usbTransport.availableDevices()
-            if (CamaroDiagConnectorDiscovery.requiresLegacyKklIsolation(deviceId, labels)) {
-                return@withContext Result.failure(IllegalStateException("KKL requires its own qualified transport"))
-            }
-            if (CamaroDiagConnectorDiscovery.requiresDedicatedUsbDiscovery(deviceId, labels)) {
-                return@withContext Result.failure(IllegalStateException("CamaroDiagConnectors requires dedicated USB discovery"))
-            }
-            val connected = usbTransport.connect(deviceId, baudRate)
-            if (connected.isFailure) {
+        // Wait until a retired dedicated USB owner has closed its handle.
+        connectorDiscoveryMutex.withLock {
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            try {
+                // Re-check the currently enumerated USB device at the manager boundary.
+                // Neither a legacy UI entry nor a saved ELM profile may bypass discovery.
+                val labels = usbTransport.availableDevices()
+                if (CamaroDiagConnectorDiscovery.requiresLegacyKklIsolation(deviceId, labels)) {
+                    return@withContext Result.failure(IllegalStateException("KKL requires its own qualified transport"))
+                }
+                if (CamaroDiagConnectorDiscovery.requiresDedicatedUsbDiscovery(deviceId, labels)) {
+                    return@withContext Result.failure(IllegalStateException("CamaroDiagConnectors requires dedicated USB discovery"))
+                }
+                val connected = usbTransport.connect(deviceId, baudRate)
+                if (connected.isFailure) {
+                    disconnectIfCurrent(epoch)
+                    return@withContext Result.failure(connected.exceptionOrNull()!!)
+                }
+                synchronized(adapterLifecycleLock) {
+                    transportSessionEpoch.requireQueuedCurrent(epoch)
+                    activeTransport = "USB"
+                }
+                probeConnectedAdapter("ELM327 USB #$deviceId", "USB:$deviceId", epoch)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 disconnectIfCurrent(epoch)
-                return@withContext Result.failure(connected.exceptionOrNull()!!)
+                throw cancelled
+            } catch (error: Exception) {
+                disconnectIfCurrent(epoch)
+                Result.failure(error)
             }
-            synchronized(adapterLifecycleLock) {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
-                activeTransport = "USB"
-            }
-            probeConnectedAdapter("ELM327 USB #$deviceId", "USB:$deviceId", epoch)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            disconnectIfCurrent(epoch)
-            throw cancelled
-        } catch (error: Exception) {
-            disconnectIfCurrent(epoch)
-            Result.failure(error)
         }
     }
 
