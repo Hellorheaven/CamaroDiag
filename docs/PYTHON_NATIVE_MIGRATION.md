@@ -1,5 +1,9 @@
 # Remplacement des composants Python — CamaroDiag
 
+## J1979 CAN : raccordement du CLI natif Windows — 04/12/2026
+
+La commande `scan-can` appelle le portage C# de `j1979_cli.run` via le moteur J2534 déjà existant, sans découverte fonctionnelle ni repli sur un autre ECU. L'adaptateur et le profil CAN sont explicites et inscrits dans le rapport historique, le VIN reste facultatif comme dans le contrat Python, les budgets en secondes ou millisecondes sont exclusifs et le fichier est réservé avant ouverture du canal. Les confirmations et la politique de lecture seule restent obligatoires. Les tests de parseur, de capture synthétique et de conservation des preuves sur échec sont présents ; le checkpoint CI est demandé, résultat non attesté à cette révision. Aucun fichier Python supprimé (20 restants, dont 14 J1979), aucune modification USB Live ni validation matérielle. Le CLI Python reste une référence jusqu'à rapprochement intégral des contrats et des consommateurs.
+
 ## J1979 et identification constructeur GM/Chevrolet — 03/12/2026
 
 - Les identifications CAN Mode 09 VIN/CALID/CVN/nom ECU ont un décodeur C++20 commun aux rapports natifs, au CLI d'inspection et au rejeu des anciennes données Python. La lecture actuelle conserve ses limites ; la compatibilité des anciens rapports natifs v1 accepte uniquement l'ancien champ d'identification nul et reconstruit les valeurs depuis les octets. Toute valeur fournie est comparée.
