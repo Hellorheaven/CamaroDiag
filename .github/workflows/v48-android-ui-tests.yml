@@ -115,6 +115,7 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.ElmObdSessionProfileTest' \
             --tests 'com.camarodiag.gen5.data.obd.ElmUdsPayloadTransportTest' \
             --tests 'com.camarodiag.gen5.data.obd.StnUdsPayloadTransportTest' \
+            --tests 'com.camarodiag.gen5.data.obd.J2534BridgeProtocolTest' \
             :app:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.Obd2FeatureEngineTest' \
             --tests 'com.camarodiag.gen5.ui.ObdScanOperatingContextExportTest' \
