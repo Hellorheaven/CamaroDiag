@@ -28,6 +28,7 @@
 #include <unistd.h>
 #include <algorithm>
 #include <array>
+#include <string_view>
 
 static volatile sig_atomic_t cancel_requested;
 static void cancel_handler(int signal_number) {
@@ -188,6 +189,89 @@ bool journal_wait(void* context,unsigned ms){
     }
     return j1979_isotp_current(context);
 }
+// The former Python CLI's report metadata belongs to the acquisition,
+// not to the date on which a historical export is reviewed.
+std::string utc_timestamp(){
+    timespec now{};
+    if(clock_gettime(CLOCK_REALTIME,&now)!=0)throw std::runtime_error("Cannot read report wall clock");
+    tm utc{};
+    if(!gmtime_r(&now.tv_sec,&utc))throw std::runtime_error("Cannot format report wall clock");
+    char text[32]{},fraction[24]{};
+    if(!strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%S",&utc)||
+        snprintf(fraction,sizeof(fraction),".%06ld+00:00",now.tv_nsec/1000)!=13)
+        throw std::runtime_error("Cannot format report timestamp");
+    return std::string(text)+fraction;
+}
+bool historical_alias(const char* invoked){
+    const std::string_view path(invoked?invoked:"");
+    const auto slash=path.find_last_of('/');
+    return path.substr(slash==path.npos?0:slash+1)=="camarodiagconnectors-j1979";
+}
+std::string scan_projection(const j1979_can_plan& plan,const j1979_can_result& result){
+    using cd::network::history::Step;
+    using cd::network::history::Bytes;
+    std::vector<Step> steps;
+    steps.reserve(result.step_count);
+    for(std::size_t i=0;i<result.step_count;++i){
+        const auto& row=result.steps[i];
+        Step step{};
+        step.request.assign(row.request,row.request+row.request_size);
+        if(row.response_size)step.response=Bytes(row.response,row.response+row.response_size);
+        step.status=row.status;step.detail=row.detail;step.duration_ms=row.duration_ms;
+        steps.push_back(std::move(step));
+    }
+    const bool identity=plan.expected_vin&&result.vin_valid&&result.final_vin_valid&&
+        result.final_vin_checked&&!strcmp(plan.expected_vin,result.observed_vin)&&
+        !strcmp(result.observed_vin,result.final_vin);
+    return cd::network::history::observed_scan_export(
+        steps,identity,result.completed,result.stop_reason);
+}
+bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_can_result& result,
+    const char* interface_name,const std::string& start){
+    // Use the existing validated serializer and shared historical projection,
+    // not an independent scan or parallel protocol implementation.
+    char* buffer=nullptr;std::size_t size=0;
+    FILE* memory=open_memstream(&buffer,&size);
+    if(!memory)return false;
+    const bool encoded=j1979_can_write_json(memory,&plan,&result,interface_name);
+    const bool closed=fclose(memory)==0;
+    const std::unique_ptr<char,decltype(&free)> owned(buffer,&free);
+    if(!encoded||!closed||!buffer)return false;
+    using V=cd::json::Value;
+    constexpr std::size_t max=64u*1024u*1024u;
+    auto report=cd::json::parse_report({buffer,size},max).object();
+    const auto historical=cd::json::parse_report(scan_projection(plan,result),max);
+    // Keep the modern report schema and sequence explicit: the former
+    // Python traversal differed. Old consumers get the familiar metadata
+    // and derived fields without false certification of that traversal.
+    report["physical_channel_confirmed_by_operator"]=V{true};
+    report["started_at_utc"]=V{start};
+    report["finished_at_utc"]=V{utc_timestamp()};
+    report["native_migration"]=V{true};
+    report["historical_recipe_executed"]=V{false};
+    report["historical_arithmetic_only"]=V{true};
+    report["native_identity_rechecked"]=historical.at("native_identity_rechecked");
+    const auto& derived=historical.at("derived_summary");
+    for(const auto name:{"scaled_monitor_records","extended_vehicle_info","status_records",
+            "multi_signal_records","contextual_measurements"})
+        report[name]=derived.at(name);
+    report["historical_operating_context"]=derived.at("operating_context");
+    const auto& basic=historical.at("basic_summary");
+    report["measurements"]=basic.at("measurements");
+    report["dtc_modes"]=basic.at("dtc_modes");
+    report["historical_inventory"]=historical.at("inventory");
+    auto steps=report.at("steps").array();
+    const auto& evidence=historical.at("steps").array();
+    if(steps.size()!=evidence.size())return false;
+    for(std::size_t i=0;i<steps.size();++i){
+        auto row=steps[i].object();
+        row["application_evidence"]=evidence[i].at("application_evidence");
+        steps[i]=V{std::move(row)};
+    }
+    report["steps"]=V{std::move(steps)};
+    const auto output=cd::json::serialize(V{std::move(report)},max)+"\n";
+    return fwrite(output.data(),1,output.size(),destination)==output.size();
+}
 cd::socketcampaign::Plan journal_plan(const options& o){
     cd::socketcampaign::Plan p{};
     p.operation=o.live?cd::socketcampaign::Operation::live:cd::socketcampaign::Operation::scan;
@@ -205,6 +289,7 @@ int j1979_can_cli(int argc, char **argv) {
              "  Writes the native CAN report and prints a JSON summary. Exits 0 on completion, 2 otherwise.");
         return 0;
     }
+    const bool compat_scan=historical_alias(argv[0]);
     options o{};
     if (!parse(argc,argv,&o)) {
         fprintf(stderr,"Native J1979: --interface, --tx, --rx, --output "
@@ -283,6 +368,12 @@ int j1979_can_cli(int argc, char **argv) {
         }catch(const std::exception& e){
             fprintf(stderr,"SocketCAN journal unavailable: %s\n",e.what());
             fclose(stream);return 2;
+        }
+    }
+    std::string scan_started;
+    if(compat_scan){
+        try{scan_started=utc_timestamp();}catch(const std::exception& e){
+            fprintf(stderr,"Native J1979: %s\n",e.what());fclose(stream);return 2;
         }
     }
     cancel_requested=0;
@@ -451,7 +542,10 @@ int j1979_can_cli(int argc, char **argv) {
     } else if (!o.live) {
         if(!result.steps)
             j1979_can_startup_failure(&result,plan.expected_vin!=nullptr,!opened);
-        saved=j1979_can_write_json(stream,&plan,&result,o.interface_name);
+        try{
+            saved=compat_scan?write_compat_scan(stream,plan,result,o.interface_name,scan_started):
+                j1979_can_write_json(stream,&plan,&result,o.interface_name);
+        }catch(const std::exception& e){fprintf(stderr,"Native J1979 compatibility report: %s\n",e.what());}
     } else {
         saved=fputs(
             "{\"schema\":\"camarodiag-j1979-live-linux-c-v1\","
@@ -466,23 +560,7 @@ int j1979_can_cli(int argc, char **argv) {
         (o.live ? live_result.completed : result.completed) ? 0:2;
     if(o.scan_command&&historical->requested()&&saved){
         try{
-            using cd::network::history::Step;
-            using cd::network::history::Bytes;
-            std::vector<Step> steps;
-            steps.reserve(result.step_count);
-            for(std::size_t i=0;i<result.step_count;++i){
-                const auto& row=result.steps[i];
-                Step step{};
-                step.request.assign(row.request,row.request+row.request_size);
-                if(row.response_size)step.response=Bytes(row.response,row.response+row.response_size);
-                step.status=row.status;step.detail=row.detail;step.duration_ms=row.duration_ms;
-                steps.push_back(std::move(step));
-            }
-            const bool identity=plan.expected_vin&&result.vin_valid&&result.final_vin_valid&&
-                result.final_vin_checked&&!strcmp(plan.expected_vin,result.observed_vin)&&
-                !strcmp(result.observed_vin,result.final_vin);
-            historical->persist(cd::network::history::observed_scan_export(
-                steps,identity,result.completed,result.stop_reason));
+            historical->persist(scan_projection(plan,result));
         }catch(const std::exception& e){
             fprintf(stderr,"Native J1979 historical projection: %s\n",e.what());
             status=2;
