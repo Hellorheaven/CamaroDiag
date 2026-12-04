@@ -92,12 +92,8 @@ cd_j1979_native_shape cd_j1979_native_classify(const uint8_t *req,
     if (answer[0]!=(uint8_t)(request[0]+0x40u))
         return CD_J1979_NATIVE_INVALID;
     if (qlen==1 && (request[0]==3 || request[0]==7 || request[0]==10)) {
-        if (n<2 || n!=2u+2u*answer[1])
-            return CD_J1979_NATIVE_INVALID;
-        for (size_t i=2;i<n;i+=2)
-            if (answer[i]==0 && answer[i+1]==0)
-                return CD_J1979_NATIVE_INVALID;
-        return CD_J1979_NATIVE_DTC;
+        return cd::j1979::valid_can_dtcs(request[0],answer)?
+            CD_J1979_NATIVE_DTC:CD_J1979_NATIVE_INVALID;
     }
     if (n<qlen+1 || answer[1]!=request[1] ||
         (qlen==3 && answer[2]!=request[2]))
@@ -114,11 +110,11 @@ cd_j1979_native_shape cd_j1979_native_classify(const uint8_t *req,
     if (request[1]%32u==0 &&
         (request[0]==1 || request[0]==2 || request[0]==6 ||
          request[0]==8 || request[0]==9)) {
-        return n==qlen+4 && (request[1]!=0xe0 ||
-               (answer[n-1]&1u)==0) ?
-               CD_J1979_NATIVE_BITMAP:CD_J1979_NATIVE_INVALID;
+        return cd::j1979::support_page(request,answer)?
+            CD_J1979_NATIVE_BITMAP:CD_J1979_NATIVE_INVALID;
     }
     if (request[0]==2 && request[1]==2)
-        return n==5 ? CD_J1979_NATIVE_RAW:CD_J1979_NATIVE_INVALID;
+        return cd::j1979::freeze_trigger(request,answer)?
+            CD_J1979_NATIVE_RAW:CD_J1979_NATIVE_INVALID;
     return CD_J1979_NATIVE_RAW;
 }
