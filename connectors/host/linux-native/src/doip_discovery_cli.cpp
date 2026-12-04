@@ -245,7 +245,15 @@ public:
             require(fd_>=0,"Cannot exclusively create DoIP trace");
         }
     }
-    ~TraceFile(){if(fd_>=0)(void)close(fd_);}
+    ~TraceFile(){
+        // Preserve the already recorded prefix on timeout, cancellation or
+        // another failure. Do not throw from unwinding or mask the original
+        // network/diagnostic error. Successful paths use checked finish().
+        if(fd_>=0){
+            while(fsync(fd_)<0&&errno==EINTR){}
+            (void)close(fd_);
+        }
+    }
     TraceFile(const TraceFile&)=delete;
     TraceFile& operator=(const TraceFile&)=delete;
     void append(std::string_view text){
