@@ -389,6 +389,23 @@ class MileageAuditEngineTest {
         assertTrue(MileageAuditEngine.explorationCsv(empty).contains("CANCELLED"))
     }
 
+    @Test fun exportedIdentityAndCandidateFlagsKeepRawValuesSeparateFromVerifiedMileage(){
+        val p=plan(0x1234).copy(notes="\tplain")
+        val row=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x62,0x12,0x34,0,1,0))
+        val report=MileageAuditEngine.Exploration(p,0,listOf(row),true,null)
+        fun json(r:MileageAuditEngine.Exploration)=MileageAuditEngine.explorationsJsonl(listOf(r))
+        assertTrue(json(report).contains("\"context_vin_status\":\"UNVERIFIED\""))
+        assertTrue(json(report).contains("\"candidate_correlation_eligible\":true"))
+        assertTrue(json(report).contains("\"independent_storage_verified\":false"))
+        val conflict=report.copy(completed=false,stopReason="VIN_MISMATCH")
+        assertTrue(json(conflict).contains("\"identity_conflict\":true"))
+        assertTrue(json(conflict).contains("\"candidate_correlation_eligible\":false"))
+        assertTrue(json(conflict).contains("\"raw_hex\":\"621234000100\""))
+        val duplicate=report.copy(attempts=listOf(row,row))
+        assertFalse(json(duplicate).contains("\"candidate_correlation_eligible\":true"))
+        assertTrue(MileageAuditEngine.explorationCsv(report).contains("\"'\tplain\""))
+    }
+
     @Test fun bridgeRouteMismatchIsNotAnUnsupportedHardwareClaim()=runBlocking {
         for(reason in listOf(MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED,
             MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION)){
