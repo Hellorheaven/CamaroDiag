@@ -29,6 +29,42 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    @Test fun pythonDiscoveryWorkflowParity()=runBlocking {
+        for(protocol in 1..5) {
+            val good=frame(protocol,0x10,listOf(0x41,0,0x80,0,0,1))
+            var calls=0
+            var checks=0
+            var now=0L
+            val evidence=ElmLegacyResponseFrames.discoverEvidence(protocol,
+                { req, timeout -> assertEquals("0100",req);assertEquals(4000L,timeout);calls++;good },
+                { checks++;protocol },clock={now})
+            assertTrue(evidence.completed)
+            assertEquals(1,calls)
+            assertEquals(1,checks)
+            assertEquals(protocol,evidence.observedProtocol)
+            assertEquals("PASSED",evidence.stepStatus)
+            assertFalse(evidence.wholeVehicleCoverageVerified)
+            assertNull(evidence.observedVin)
+            val late=ElmLegacyResponseFrames.discoverEvidence(protocol,
+                { _,timeout -> now+=timeout;good },{ fail("Late response must not confirm protocol");protocol },
+                budgetMs=200,clock={now})
+            assertEquals("BUDGET_EXHAUSTED",late.stopReason)
+            assertEquals("NOT_TESTED",late.stepStatus)
+            assertTrue(late.frames.isEmpty())
+            assertNull(late.observedProtocol)
+            val empty=ElmLegacyResponseFrames.discoverEvidence(protocol,{_,_->"NO DATA"},
+                {fail("No response must not confirm protocol");protocol},clock={now})
+            assertEquals("NO_RESPONSE",empty.stopReason)
+            val conflict=ElmLegacyResponseFrames.discoverEvidence(protocol,{_,_->"$good\n$good"},
+                {protocol},clock={now})
+            assertEquals("NO_VERIFIED_SOURCE",conflict.stopReason)
+            assertEquals(2,conflict.responders.single().frames.size)
+            val mismatch=ElmLegacyResponseFrames.discoverEvidence(protocol,{_,_->good},{0},clock={now})
+            assertEquals("PROTOCOL_MISMATCH",mismatch.stopReason)
+            assertTrue(mismatch.responders.isEmpty())
+        }
+    }
+
     @Test fun pythonPid00ClassifierParity() {
         for (protocol in 1..5) {
             val good = frame(protocol,0x10,listOf(0x41,0,0x80,0,0,1))
