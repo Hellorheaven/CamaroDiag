@@ -548,10 +548,34 @@ class MileageAuditEngineTest {
         assertEquals(mapOf(0x1234 to 1L,0x1235 to 2L),
             candidates.associate { it.did to it.beforeTimestampMs })
         assertTrue(candidates.all { it.afterTimestampMs==4L && !it.independentStorageVerified })
+        val exported=MileageAuditEngine.explorationsJsonl(listOf(first,second,after)).lines()
+            .filter { it.contains("\"pass_started_ms\":4") }
+        assertEquals(2,exported.size)
+        assertTrue(exported.first { it.contains("\"did_hex\":\"1234\"") }
+            .contains("\"comparison_before_started_ms\":1"))
+        assertTrue(exported.first { it.contains("\"did_hex\":\"1235\"") }
+            .contains("\"comparison_before_started_ms\":2"))
+        assertTrue(exported.all { it.contains("\"comparison_scales\":\"KM\"") })
+        val csv=MileageAuditEngine.explorationsCsv(listOf(first,second,after))
+        assertTrue(csv.contains("event_index,comparison_before_started_ms,comparison_before_raw"))
+
         val contradictory=pass(3,100002.0,0x1234 to 90000)
         val remaining=MileageAuditEngine.correlateHistory(listOf(first,second,contradictory),after)
         assertTrue(remaining.none { it.did==0x1234 })
         assertTrue(remaining.any { it.did==0x1235 })
+    }
+
+    @Test fun exportPreservesActualAcquisitionPhaseAcrossWallClockRegression() {
+        val p=plan(0x1234)
+        val row=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x62,0x12,0x34,0,1,0))
+        val vin=MileageAuditEngine.ContextObservation(3,MileageAuditEngine.ContextKind.VIN,
+            "1A90","5A90"+p.vin.map { "%02X".format(it.code) }.joinToString(""),"POSITIVE",p.vin)
+        val final=vin.copy(timestampMs=0,kind=MileageAuditEngine.ContextKind.FINAL_VIN)
+        val report=MileageAuditEngine.Exploration(p,0,listOf(row),true,null,listOf(vin,final))
+        val lines=MileageAuditEngine.explorationsJsonl(listOf(report)).trimEnd().lines()
+        assertTrue(lines[0].contains("\"kind\":\"VIN\"")&&lines[0].contains("\"event_index\":1"))
+        assertTrue(lines[1].contains("\"kind\":\"DID\"")&&lines[1].contains("\"event_index\":2"))
+        assertTrue(lines[2].contains("\"kind\":\"FINAL_VIN\"")&&lines[2].contains("\"event_index\":3"))
     }
 
     @Test fun noDataDoesNotInventMileage() {
