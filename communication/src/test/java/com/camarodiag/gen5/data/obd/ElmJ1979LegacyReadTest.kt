@@ -105,6 +105,72 @@ class ElmJ1979LegacyReadTest {
         broken.close()
     }
 
+    @Test fun nativePortableLegacyCliTranslation()=runBlocking {
+        val dir=java.nio.file.Files.createTempDirectory("legacy-portable-").toFile()
+        try{
+            val dest=dir.resolve("discovery.json").toPath()
+            val args=listOf("--port","usb:7","--protocol","2","--output",dest.toString(),
+                "--source","discover","--budget","1.25","--confirm-dedicated-adapter")
+            val options=ElmJ1979LegacyRead.parsePortableOptions(args)
+            assertEquals(1250L,options.budgetMs)
+            assertEquals(38400,options.baud)
+            assertTrue(options.discovery&&options.headered)
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args+listOf("--vin","1G1FA1RXXR0123456")) }.isFailure)
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args+listOf("--budget","2")) }.isFailure)
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args.map { if(it=="1.25")"NaN" else it }) }.isFailure)
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args.filter { it!="--confirm-dedicated-adapter" }) }.isFailure)
+            val wire=PythonSerialFixture(2)
+            var opens=0
+            fun open(o:ElmJ1979LegacyRead.PortableOptions):ElmLegacyResponseFrames.SerialSession{
+                opens++
+                assertTrue(java.nio.file.Files.exists(o.output))
+                return ElmLegacyResponseFrames.SerialSession(wire,o.protocol,o.baud,o.headered,{wire.now})
+            }
+            val report=ElmJ1979LegacyRead.executePortable(options,"test",::open,clock={wire.now})
+            assertFalse(report.getBoolean("completed"))
+            assertEquals("INVALID_RESPONSE_OR_PROTOCOL",report.getString("stop_reason"))
+            assertEquals(1,wire.closeCount)
+            assertEquals(1,opens)
+            val bytes=java.nio.file.Files.readAllBytes(dest)
+            val stored=org.json.JSONObject(String(bytes,Charsets.UTF_8))
+            assertEquals("camarodiag-functional-j1979-legacy-discovery-v1",stored.getString("schema"))
+            assertEquals("ELM_SERIAL_LEGACY_HEADERED",stored.getString("transport"))
+            assertEquals(1,stored.getJSONArray("steps").length())
+            assertEquals(0,stored.getJSONArray("responders").length())
+            assertTrue(stored.isNull("selected_response_source"))
+            assertFalse(stored.getBoolean("physical_vehicle_verified"))
+            assertTrue(runCatching {
+                ElmJ1979LegacyRead.executePortable(options,"test",::open,clock={wire.now})
+            }.isFailure)
+            assertEquals(1,opens)
+            assertArrayEquals(bytes,java.nio.file.Files.readAllBytes(dest))
+            val anonymous=options.copy(discovery=false,output=dir.resolve("anonymous.json").toPath())
+            val second=PythonSerialFixture(2)
+            val anonymousReport=ElmJ1979LegacyRead.executePortable(anonymous,"test",{o->
+                ElmLegacyResponseFrames.SerialSession(second,o.protocol,o.baud,o.headered,{second.now})
+            },clock={second.now})
+            assertEquals("FUNCTIONAL_ANONYMOUS",anonymousReport.getString("scope"))
+            assertTrue(anonymousReport.isNull("observed_vin"))
+            assertTrue(anonymousReport.isNull("selected_response_source"))
+            assertEquals(1,anonymousReport.getJSONArray("inventory").getJSONObject(0)
+                .getJSONArray("advertised_ids").getInt(0))
+            assertEquals(0,anonymousReport.getJSONArray("identification").length())
+            val offline=options.copy(output=dir.resolve("offline.json").toPath())
+            val failed=ElmJ1979LegacyRead.executePortable(offline,"test",{throw java.io.IOException("offline")})
+            assertFalse(failed.getBoolean("completed"))
+            assertEquals("IOException",failed.getString("transport_error"))
+            val cancelled=options.copy(output=dir.resolve("cancelled.json").toPath())
+            try{
+                ElmJ1979LegacyRead.executePortable(cancelled,"test",{error("unexpected open")},
+                    requireCurrent={throw kotlinx.coroutines.CancellationException("ended")})
+                fail("cancellation swallowed")
+            }catch(_:kotlinx.coroutines.CancellationException){}
+            val interrupted=org.json.JSONObject(java.nio.file.Files.readString(cancelled.output))
+            assertTrue(interrupted.getBoolean("cancelled"))
+            assertEquals("CANCELLED",interrupted.getString("stop_reason"))
+        }finally{dir.deleteRecursively()}
+    }
+
     @Test fun nativeSerialTranslation()=runBlocking {
         for(protocol in 1..5)for(headered in listOf(false,true)){
             val wire=PythonSerialFixture(protocol)
