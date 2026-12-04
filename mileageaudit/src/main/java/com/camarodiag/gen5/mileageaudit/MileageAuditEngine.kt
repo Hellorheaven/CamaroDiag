@@ -43,7 +43,8 @@ object MileageAuditEngine {
     }
     data class Candidate(val route:Route,val did:Int,val width:Int,val scale:CandidateScale,
         val beforeRaw:Long,val afterRaw:Long,val beforeKm:Double,val afterKm:Double,
-        val displayDeltaKm:Double,val decodedDeltaKm:Double,val maxAbsoluteErrorKm:Double) {
+        val displayDeltaKm:Double,val decodedDeltaKm:Double,val maxAbsoluteErrorKm:Double,
+        val beforeTimestampMs:Long?=null,val afterTimestampMs:Long?=null) {
         // Correlation is not a manufacturer definition, nor proof of physical
         // origin or independent nonvolatile storage. Never promote to HIGH.
         val independentStorageVerified get()=false
@@ -98,7 +99,8 @@ object MileageAuditEngine {
                 val error=maxOf(kotlin.math.abs(x-before.displayedKm),
                     kotlin.math.abs(y-after.displayedKm))
                 if(error>toleranceKm||kotlin.math.abs(change-delta)>toleranceKm)null
-                else Candidate(key.route,key.did,a.width,scale,a.value,b.value,x,y,delta,change,error)
+                else Candidate(key.route,key.did,a.width,scale,a.value,b.value,x,y,delta,change,error,
+                    before.timestampMs,after.timestampMs)
             }
         }.sortedWith(compareBy<Candidate> { it.maxAbsoluteErrorKm }.thenBy { it.route.ordinal }
             .thenBy { it.did }.thenBy { it.scale.ordinal })
@@ -359,6 +361,37 @@ object MileageAuditEngine {
         }.sortedByDescending { it.startedAtMs }.firstOrNull {
             it.capture.observations.any { row->(row.did to decodeCandidate(row)?.width) in keys }
         }
+    }
+
+    /** Each counter may have been collected in a different partial pass.
+     * Use the newest comparable baseline per DID/width, never cherry-pick
+     * an older agreeing value when the newest comparable reading disagrees. */
+    fun correlateHistory(history:List<Exploration>,after:Exploration):List<Candidate> {
+        val current=after.capture
+        if(current.observations.isEmpty())return emptyList()
+        val claimed=mutableSetOf<Pair<Int,Int>>()
+        val result=mutableListOf<Candidate>()
+        val eligible=history.filter {
+            it.plan.vin==after.plan.vin && it.plan.route==after.plan.route &&
+                it.vinRechecked==after.vinRechecked && !it.identityConflict &&
+                it.startedAtMs<after.startedAtMs &&
+                after.plan.displayedKm-it.plan.displayedKm>=2.0
+        }.sortedByDescending { it.startedAtMs }
+        val wanted=current.observations.mapNotNull { row->
+            decodeCandidate(row)?.let { row.did to it.width }
+        }.toSet()
+        for (prior in eligible) {
+            val capture=prior.capture
+            val subset=capture.observations.filter { row->
+                val key=row.did to (decodeCandidate(row)?.width?:0)
+                key in wanted && claimed.add(key)
+            }
+            if(subset.isNotEmpty())
+                result+=correlateOdometer(capture.copy(observations=subset),current)
+            if(claimed.containsAll(wanted))break
+        }
+        return result.sortedWith(compareBy<Candidate>{it.maxAbsoluteErrorKm}
+            .thenBy { it.route.ordinal }.thenBy { it.did }.thenBy { it.scale.ordinal })
     }
 
     private fun vinFromContext(row:ContextObservation):String? {
