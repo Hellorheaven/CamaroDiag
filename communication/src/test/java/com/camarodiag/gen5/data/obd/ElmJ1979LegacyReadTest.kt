@@ -29,6 +29,25 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    @Test fun pythonPid00ClassifierParity() {
+        for (protocol in 1..5) {
+            val good = frame(protocol,0x10,listOf(0x41,0,0x80,0,0,1))
+            val negative = frame(protocol,0x12,listOf(0x7F,1,0x11))
+            val pending = frame(protocol,0x13,listOf(0x7F,1,0x78))
+            val duplicate = frame(protocol,0x11,listOf(0x41,0,0,0,0,0))
+            val raw = listOf(good,negative,pending,duplicate,duplicate).joinToString("\n")
+            val rows = ElmLegacyResponseFrames.decode(protocol,"0100",raw)
+            val classified = ElmLegacyResponseFrames.classifyPid00(rows)
+            assertEquals(listOf("10","11","12","13"),classified.map { it.source })
+            assertEquals(listOf("PASSED","FAILED","NOT_TESTED","FAILED"),classified.map { it.status })
+            assertEquals(listOf(1),classified[0].supportedPids)
+            assertEquals(true,classified[0].hasNextPage)
+            assertEquals(2,classified[1].frames.size)
+            assertEquals("NRC_11",classified[2].detail)
+            assertNull(classified[3].supportedPids)
+        }
+    }
+
     @Test fun fiveVariantsAreScopedToSelectedHeader()=runBlocking {
         for(protocol in 1..5) {
             val sent=mutableListOf<String>()
