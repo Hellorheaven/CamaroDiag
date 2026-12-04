@@ -18,6 +18,9 @@ internal static class ObdJ1979FunctionalScan
             ObservedVin is null ? "UNVERIFIED" :
             ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
         public bool Cancelled => StopReason=="CANCELLED";
+        public long DurationMs {get;init;}
+        public bool PhysicalVehicleVerified => false;
+        public IReadOnlyList<int> AdvertisedControlTests => Inventory.Single(i=>i.Mode==8).AdvertisedIds;
         public IReadOnlyList<InventorySummary> Inventory => SummarizeInventory(Steps);
         public IReadOnlyList<DtcModeSummary> DtcModes => new[]{3,7,10}.Select(mode=>{
             var step=Steps.SingleOrDefault(s=>s.RequestHex==mode.ToString("X2"));
@@ -82,7 +85,7 @@ internal static class ObdJ1979FunctionalScan
     {
         ArgumentNullException.ThrowIfNull(exchange);
         ArgumentNullException.ThrowIfNull(requireActive);
-        if (budget <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(budget));
+        if (budget <= TimeSpan.Zero || budget > TimeSpan.FromMinutes(10)) throw new ArgumentOutOfRangeException(nameof(budget));
         if(expectedVin is not null && !System.Text.RegularExpressions.Regex.IsMatch(expectedVin,@"\A[A-HJ-NPR-Z0-9]{17}\z"))
             throw new ArgumentException("Invalid expected VIN.",nameof(expectedVin));
         var watch = Stopwatch.StartNew();
@@ -301,6 +304,6 @@ internal static class ObdJ1979FunctionalScan
             stopReason="CANCELLED";
         }
         return new(vin, steps.ToArray(), !expired,
-            ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin);
+            ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){DurationMs=watch.ElapsedMilliseconds};
     }
 }
