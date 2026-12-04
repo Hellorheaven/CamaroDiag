@@ -991,14 +991,16 @@ class BluetoothObdManager(context: Context) {
                 // Permission and device-family admission are checked before
                 // the report path is reserved. No device is opened by preflight.
                 usbTransport.requireDedicatedLegacyUsb(deviceId)
-                ElmJ1979LegacyRead.executePortable(options,version,open={ scope ->
-                    guard()
-                    withContext(Dispatchers.IO) {
+                // Keep opening, ownership, receipt persistence and closing
+                // inside one IO context. Never return an unowned handle
+                // across a cancellable dispatcher boundary.
+                withContext(Dispatchers.IO) {
+                    ElmJ1979LegacyRead.executePortable(options,version,open={ scope ->
                         guard()
                         usbTransport.openDedicatedLegacyUsb(deviceId,scope.protocol,scope.baud,
                             scope.headered,current={guard();true})
-                    }
-                },requireCurrent=::guard)
+                    },requireCurrent=::guard)
+                }
             }
         }
     }

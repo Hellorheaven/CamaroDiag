@@ -55,9 +55,10 @@ class ElmUsbTransport(private val context: Context) {
             .filter { it.device.deviceId==deviceId }
         require(candidates.size==1) { "USB serial adapter is missing or ambiguously enumerated" }
         val driver=candidates.single()
+        val labels=availableDevices()
         require(CamaroDiagConnectorDiscovery.allowsUsbDriverFamily(driver.device.productName,false)&&
-            !CamaroDiagConnectorDiscovery.requiresLegacyKklIsolation(deviceId,availableDevices())&&
-            !CamaroDiagConnectorDiscovery.requiresDedicatedUsbDiscovery(deviceId,availableDevices())) {
+            !CamaroDiagConnectorDiscovery.requiresLegacyKklIsolation(deviceId,labels)&&
+            !CamaroDiagConnectorDiscovery.requiresDedicatedUsbDiscovery(deviceId,labels)) {
             "Selected USB device is not an admitted dedicated ELM adapter"
         }
         require(driver.ports.size==1) { "Dedicated legacy USB requires one explicit serial interface" }

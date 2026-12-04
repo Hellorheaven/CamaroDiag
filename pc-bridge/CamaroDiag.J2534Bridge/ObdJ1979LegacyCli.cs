@@ -129,7 +129,7 @@ internal static class ObdJ1979LegacyCli
                 }
                 Console.WriteLine(report.Result is null ? report.Error :
                     $"SAE J1979 {report.Variant}: {report.Result.Steps.Count} observations; {report.Result.StopReason ?? "campaign completed"}.");
-                return report.Result is { Completed: true, TransportObserved: true } ? 0 : 7;
+                return report.Error is null && report.Result is { Completed: true, TransportObserved: true } ? 0 : 7;
             }
             finally { Console.CancelKeyPress -= cancel; }
         }
@@ -355,6 +355,8 @@ internal static class ObdJ1979LegacyCli
         try{
             token.ThrowIfCancellationRequested();
             using var session=open(options);
+            if(session.Protocol!=options.Protocol||session.Baud!=options.Baud||session.Headered!=options.Headered)
+                throw new ArgumentException("Opened ELM session differs from approved scope");
             session.Configure();
             if(options.Discovery)ProjectDiscovery(fields,ObdJ1979LegacyDiscovery.DiscoverElm(
                 options.Protocol,session.Exchange,()=>session.ObservedProtocol(),options.BudgetMs,
