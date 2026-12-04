@@ -29,6 +29,13 @@ struct Address {
         return s;
     }
 };
+// Shared admission rule for passive and active announcements. Scope IDs
+// come from recvfrom(), not from an untrusted string in a received PDU.
+inline bool discovery_peer(const Address& peer,std::uint16_t port,bool ipv6,unsigned interface_index){
+    if(peer.port()!=port)return false;
+    if(ipv6)return peer.family()==AF_INET6&&peer.link_local()&&peer.scope()==interface_index;
+    return peer.family()==AF_INET;
+}
 inline unsigned scope_index(std::string_view s){
     require_address(!s.empty()&&s.size()<IF_NAMESIZE,"Invalid IPv6 interface scope");
     unsigned n{};
