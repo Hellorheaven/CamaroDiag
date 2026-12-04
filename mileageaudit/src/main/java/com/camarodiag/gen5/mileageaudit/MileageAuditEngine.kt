@@ -121,20 +121,22 @@ object MileageAuditEngine {
         val unsignedBe:Long?,val detail:String?)
     data class Exploration(val plan:ExplorePlan,val startedAtMs:Long,val attempts:List<Attempt>,
         val completed:Boolean,val stopReason:String?,val context:List<ContextObservation> = emptyList()) {
-        val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull { it.vin }).distinct().singleOrNull()
+        val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull(::vinFromContext)).distinct().singleOrNull()
         // A correlated positive or negative reply proves communication only.
         // It does not prove the physical wiring or an independent odometer.
         val linkResponseObserved get()=context.any { it.kind==ContextKind.VIN&&it.status in
             setOf("POSITIVE","NEGATIVE_7F","VIN_MISMATCH","VIN_INVALID") }
         val initialVin get()=context.filter { it.kind==ContextKind.VIN&&it.status=="POSITIVE" }
-            .mapNotNull { it.vin }.distinct().singleOrNull()
+            .mapNotNull(::vinFromContext).distinct().singleOrNull()
         val finalVin get()=context.filter { it.kind==ContextKind.FINAL_VIN&&it.status=="POSITIVE" }
-            .mapNotNull { it.vin }.distinct().singleOrNull()
+            .mapNotNull(::vinFromContext).distinct().singleOrNull()
         val vinRechecked get()=completed&&!identityConflict&&stopReason==null&&
             initialVin==plan.vin&&finalVin==plan.vin&&observedVin==plan.vin
         val identityConflict get()=stopReason in setOf("VIN_MISMATCH","VIN_INVALID","FINAL_VIN_MISMATCH","FINAL_VIN_INVALID")||
             context.any { it.status in setOf("VIN_MISMATCH","VIN_INVALID") }||
             context.mapNotNull { it.vin }.any { it!=plan.vin }||
+            context.any { it.kind in setOf(ContextKind.VIN,ContextKind.FINAL_VIN) &&
+                it.status=="POSITIVE" && vinFromContext(it)!=plan.vin }||
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
             attempts.filter { it.status==ReplyStatus.POSITIVE_62 && !identityConflict }.mapNotNull { row->
@@ -189,6 +191,16 @@ object MileageAuditEngine {
             val timeout=minOf(remaining,plan.timeoutMs)
             val reply=try{exchange(q.copyOf(),timeout)}
                 catch(e:java.util.concurrent.CancellationException){throw e}
+                catch(e:java.util.concurrent.TimeoutException){
+                    stop="CONTEXT_TIMEOUT"
+                    append(ContextObservation(stamp,kind,contextHex(q),null,"TIMEOUT",detail=e.javaClass.simpleName))
+                    return null
+                }
+                catch(e:java.net.SocketTimeoutException){
+                    stop="CONTEXT_TIMEOUT"
+                    append(ContextObservation(stamp,kind,contextHex(q),null,"TIMEOUT",detail=e.javaClass.simpleName))
+                    return null
+                }
                 catch(e:Exception){
                     stop="CONTEXT_TRANSPORT_ERROR"
                     append(ContextObservation(stamp,kind,contextHex(q),null,"TRANSPORT_ERROR",detail=e.javaClass.simpleName))
@@ -213,7 +225,8 @@ object MileageAuditEngine {
             }
             if(reply.size !in 2..4095||!valid(reply)){
                 stop="INVALID_CONTEXT_RESPONSE"
-                append(ContextObservation(stamp,kind,contextHex(q),raw,"INVALID_RESPONSE"));return null
+                append(ContextObservation(stamp,kind,contextHex(q),raw,"INVALID_RESPONSE",
+                    detail=if(reply.size>4095)"APPLICATION_OVERSIZE" else "APPLICATION_CORRELATION"));return null
             }
             val vin=if(kind==ContextKind.VIN)reply.copyOfRange(q.size,reply.size).toString(Charsets.US_ASCII)else null
             if(vin!=null&&!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))stop="VIN_INVALID"
@@ -305,6 +318,21 @@ object MileageAuditEngine {
         return CandidateScale.entries.associateWith { raw*it.kmPerCount }
     }
 
+    private fun vinFromContext(row:ContextObservation):String? {
+        if(row.kind !in setOf(ContextKind.VIN,ContextKind.FINAL_VIN) ||
+            row.status !in setOf("POSITIVE","VIN_MISMATCH"))return null
+        val prefix=when(row.requestHex.uppercase(java.util.Locale.ROOT)){
+            "22F190"->"62F190"
+            "1A90"->"5A90"
+            else->return null
+        }
+        val raw=row.responseHex?:return null
+        if(raw.length!=prefix.length+34 || !raw.startsWith(prefix,ignoreCase=true) ||
+            !raw.matches(Regex("[0-9A-Fa-f]+")))return null
+        val vin=raw.substring(prefix.length).chunked(2).map { it.toInt(16).toChar() }.joinToString("")
+        return vin.takeIf { it==row.vin && it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+    }
+
     private fun vinFromAttempt(row:Attempt):String? {
         if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17)return null
         val raw=row.rawHex?:return null
@@ -332,7 +360,8 @@ object MileageAuditEngine {
         val raw=if(reply.size<=4095)reply.joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 255) } else null
         fun row(status:ReplyStatus,nrc:Int?=null,width:Int?=null,number:Long?=null,detail:String?=null)=
             Attempt(timestamp,did,attempt,status,raw,nrc,width,number,detail)
-        if(reply.size !in 3..4095)return row(ReplyStatus.INVALID_RESPONSE,detail="APPLICATION_LENGTH")
+        if(reply.size !in 3..4095)return row(ReplyStatus.INVALID_RESPONSE,detail=
+            if(reply.size>4095)"APPLICATION_OVERSIZE" else "APPLICATION_LENGTH")
         val sid=reply[0].toInt() and 255
         if(sid==0x7F){
             if(reply.size!=3||reply[1]!=0x22.toByte()||reply[2]==0.toByte())
