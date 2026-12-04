@@ -125,10 +125,7 @@ l'interface graphique ni du paquet de livraison définitif.
 
 ## SAE J1979 SocketCAN / ISO-TP directement en C++20 (sans Python)
 
-La commande native `scan-can` reprend les options usuelles de la commande
-Python `j1979_cli` avec un résumé JSON `completed`, `stop_reason`, `steps`
-sur stdout. Elle écrit le rapport **natif** versionné, pas l'ancien schéma
-Python. Sans `--vin`, elle utilise la découverte du VIN et garde les valeurs
+La commande native `scan-can` reprend les options usuelles de l'ancien CLI CAN avec un résumé JSON `completed`, `stop_reason`, `steps` sur stdout. Elle écrit le rapport **natif** versionné. L'alias `camarodiagconnectors-j1979`, livré dans les paquets Debian et installable avec `make install-compat-cli`, ajoute dans le même rapport les projections historiques et dates UTC, sans deuxième acquisition ni revendication de schéma Python identique. Sans `--vin`, elle utilise la découverte du VIN et garde les valeurs
 en brut. Elle n'active ni journal SCJ ni accès USB. Pour le journal natif,
 utiliser `--j1979-can` avec un VIN documenté. L'interface CAN (`can0`, `can1`, ...), la
 paire physique de CAN IDs et le VIN attendu sont sélectionnés **avant** toute
