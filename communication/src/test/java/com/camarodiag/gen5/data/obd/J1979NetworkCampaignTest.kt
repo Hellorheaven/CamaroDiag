@@ -12,6 +12,70 @@ class J1979NetworkCampaignTest {
     private fun reply(raw:String,protocol:String="6")=J1979NetworkCampaign.DiscoveryReply(raw,protocol)
     private val two="7E8 06 41 00 08 00 00 00 CC\r7E9 06 41 00 08 00 00 00 CC"
 
+    @Test fun translatedPythonPhysicalScan()=runBlocking {
+        val sent=mutableListOf<String>()
+        val result=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{request,timeout->
+            val q=ElmJ1979EvapTest.hex(request)
+            sent+=q
+            assertTrue(timeout in 1..2500)
+            when(q){
+                "0902"->bytes("490201")+vin.toByteArray()
+                "03"->bytes("43010301")
+                "07"->bytes("4700")
+                "0A"->bytes("7F0A11")
+                "0100"->bytes("410008000001")
+                "0120"->bytes("412080000000")
+                "0105"->bytes("41055A")
+                "0121"->bytes("41210001")
+                "020200"->bytes("4202000000")
+                "0600"->bytes("460080000000")
+                "0601"->bytes("460101240064000000C8")
+                "0800"->bytes("480080000000")
+                "0900"->bytes("490050000000")
+                "0904"->bytes("490401")+"CALID-123".padEnd(16,'\u0000').toByteArray()
+                else->error("Unexpected request $q")
+            }
+        },{})
+        assertTrue(result.completed)
+        assertEquals("MATCH",result.vinMatch)
+        assertEquals(listOf("0902","03","07","0A","0100","0120","0105","0121","020200",
+            "0600","0601","0800","0900","0904"),sent)
+        assertEquals(listOf(5,33),result.summary.inventory.first().advertisedIds)
+        assertEquals("NOT_APPLICABLE",result.summary.inventory[1].state)
+        assertEquals(listOf("P0301"),result.summary.dtcModes[0].codes)
+        assertEquals(emptyList<String>(),result.summary.dtcModes[1].codes)
+        assertNull(result.summary.dtcModes[2].codes)
+        assertEquals("NOT_TESTED",result.summary.dtcModes[2].status)
+        assertEquals(listOf(50.0,1.0),result.summary.measurements.map{it.number})
+        assertEquals(listOf(1),result.advertisedControlTests)
+        assertEquals(1,result.scaledMonitorRecords.size)
+        assertFalse(result.physicalVehicleVerified)
+        assertFalse("04" in sent||"0801" in sent)
+    }
+
+    @Test fun translatedPhysicalScanStopsOnVinMismatchAndTransportFault()=runBlocking {
+        val wrong=J1979NetworkCampaign.runPhysicalRecipe(0x18DA10F1,0x18DAF110,vin,
+            {q,_->assertEquals("0902",ElmJ1979EvapTest.hex(q));bytes("490201")+"1G1FA1RXXR0123456".toByteArray()},{})
+        assertEquals("VIN_MISMATCH",wrong.stopReason)
+        assertEquals(1,wrong.steps.size)
+        assertTrue(J1979NetworkCampaign.pythonPhysicalPair(0x18DAFDF1,0x18DAF1FD))
+        assertFalse(J1979NetworkCampaign.pythonPhysicalPair(0x18DAF1F1,0x18DAF1F1))
+        assertFalse(J1979NetworkCampaign.pythonPhysicalPair(0x18DAFEF1,0x18DAF1FE))
+        assertFalse(J1979NetworkCampaign.pythonPhysicalPair(0x7DF,0x7E8))
+        var calls=0
+        val broken=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
+            {_,_->calls++;if(calls==1)bytes("490201")+vin.toByteArray() else throw java.io.IOException("offline")},{})
+        assertEquals(2,calls)
+        assertEquals("TRANSPORT_ERROR",broken.stopReason)
+        assertEquals("FAILED",broken.steps.last().status)
+        var now=0L
+        val late=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
+            {_,timeout->now+=timeout;bytes("490201")+vin.toByteArray()},{},budgetMs=200,clock={now})
+        assertEquals("BUDGET_EXHAUSTED",late.stopReason)
+        assertEquals("LATE_RESPONSE",late.steps.single().detail)
+        assertNull(late.observedVin)
+    }
+
     @Test fun discoveryPreservesAllAndRejectsConflicts(){
         val r=J1979NetworkCampaign.decodeDiscovery(plan,reply(two+"\r7E8 03 7F 01 11 00 00 00 00"))
         assertEquals(listOf(0x7E9),r.eligibleResponseIds)
