@@ -4,6 +4,13 @@
 #include <cassert>
 #include <chrono>
 #include <condition_variable>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <fcntl.h>
+#include <iterator>
+#include <sys/wait.h>
+#include <sys/stat.h>
 #include <mutex>
 #include <exception>
 #include <poll.h>
@@ -160,23 +167,28 @@ class Server {
     int fd_;
     std::uint16_t port_{};
 public:
-    Server():fd_(socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0)){
+    explicit Server(std::uint16_t requested_port=0):fd_(socket(AF_INET,SOCK_DGRAM|SOCK_CLOEXEC,0)){
         assert(fd_>=0);sockaddr_in local{};local.sin_family=AF_INET;
-        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);local.sin_port=htons(requested_port);
         assert(bind(fd_,reinterpret_cast<const sockaddr*>(&local),sizeof(local))==0);
         socklen_t len=sizeof(local);assert(getsockname(fd_,reinterpret_cast<sockaddr*>(&local),&len)==0);
         port_=ntohs(local.sin_port);assert(port_);
     }
     ~Server(){close(fd_);}
     std::uint16_t port()const{return port_;}
-    void respond(View expected,View reply){
+    bool pending(int timeout_ms=50)const{
+        pollfd p{fd_,POLLIN,0};const auto ready=poll(&p,1,timeout_ms);assert(ready>=0);
+        return ready>0&&(p.revents&POLLIN);
+    }
+    void receive(View expected,std::optional<View> reply){
         pollfd p{fd_,POLLIN,0};assert(poll(&p,1,1500)==1&&(p.revents&POLLIN));
         sockaddr_in peer{};socklen_t n=sizeof(peer);std::array<std::uint8_t,65536> buffer{};
         const auto got=recvfrom(fd_,buffer.data(),buffer.size(),0,reinterpret_cast<sockaddr*>(&peer),&n);
         assert(got>=0&&static_cast<std::size_t>(got)==expected.size());
         assert(std::equal(expected.begin(),expected.end(),buffer.begin()));
-        assert(sendto(fd_,reply.data(),reply.size(),0,reinterpret_cast<const sockaddr*>(&peer),n)==static_cast<ssize_t>(reply.size()));
+        if(reply)assert(sendto(fd_,reply->data(),reply->size(),0,reinterpret_cast<const sockaddr*>(&peer),n)==static_cast<ssize_t>(reply->size()));
     }
+    void respond(View expected,View reply){receive(expected,reply);}
 };
 void loopback(){
     Server server;
@@ -937,9 +949,9 @@ class TcpServer {
         assert(h.length<=4096);raw.resize(8+h.length);exact(fd,std::span<std::uint8_t>(raw).subspan(8));return raw;
     }
 public:
-    TcpServer():fd_(socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0)){
+    explicit TcpServer(std::uint16_t requested_port=0):fd_(socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0)){
         assert(fd_>=0);sockaddr_in local{};local.sin_family=AF_INET;
-        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+        local.sin_addr.s_addr=htonl(INADDR_LOOPBACK);local.sin_port=htons(requested_port);
         assert(bind(fd_,reinterpret_cast<const sockaddr*>(&local),sizeof(local))==0);
         socklen_t len=sizeof(local);assert(getsockname(fd_,reinterpret_cast<sockaddr*>(&local),&len)==0);
         port_=ntohs(local.sin_port);assert(port_&&listen(fd_,1)==0);
@@ -987,5 +999,111 @@ void native_stream(){
     tls.client_key.clear();tls.ca_file="/nonexistent-camarodiag-ca.pem";
     rejects([&]{(void)prepare_stream(tls);});
 }
+// Exercise the installed C++ console, not a mocked Python dispatcher.
+void cli_trace_contract(const char* binary){
+    namespace fs=std::filesystem;
+    using V=cd::json::Value;
+    struct Temp {
+        fs::path root;
+        Temp(){char name[]="/tmp/cd-doip-trace-XXXXXX";const auto* p=mkdtemp(name);assert(p);root=p;}
+        ~Temp(){std::error_code ec;fs::remove_all(root,ec);}
+    } temp;
+    const auto load=[](const fs::path& p){
+        std::ifstream in(p,std::ios::binary);assert(in);
+        return std::string(std::istreambuf_iterator<char>(in),std::istreambuf_iterator<char>());
+    };
+    const auto lines=[](const fs::path& p){
+        std::ifstream in(p);assert(in);std::vector<V> result;
+        for(std::string row;std::getline(in,row);){
+            const auto entry=cd::json::parse(row);
+            const auto& timestamp=entry.at("utc").string();
+            assert(timestamp.size()==32&&timestamp[19]=='.'&&timestamp.ends_with("+00:00"));
+            assert(std::all_of(timestamp.begin()+20,timestamp.begin()+26,[](char ch){return ch>='0'&&ch<='9';}));
+            assert(entry.at("host").string()=="127.0.0.1");
+            result.push_back(entry);
+        }
+        assert(in.eof());return result;
+    };
+    const auto stdout_path=temp.root/"stdout",stderr_path=temp.root/"stderr";
+    const auto invoke=[&](const fs::path& trace,const std::vector<std::string>& extra){
+        std::vector<std::string> args{binary,"doip","--host","127.0.0.1","--timeout","1","--trace-file",trace.string()};
+        args.insert(args.end(),extra.begin(),extra.end());
+        std::vector<char*> argv;for(auto& arg:args)argv.push_back(arg.data());argv.push_back(nullptr);
+        const auto child=fork();assert(child>=0);
+        if(child==0){
+            const auto out=open(stdout_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
+            const auto err=open(stderr_path.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
+            if(out<0||err<0||dup2(out,STDOUT_FILENO)<0||dup2(err,STDERR_FILENO)<0)_exit(126);
+            close(out);close(err);execv(binary,argv.data());_exit(127);
+        }
+        int status=0;assert(waitpid(child,&status,0)==child&&WIFEXITED(status));return WEXITSTATUS(status);
+    };
+    // The product CLI uses the assigned DoIP port; the peer is loopback
+    // only, and all file paths are private fixture destinations.
+    Server udp(13400);
+    const auto trace=temp.root/"trace.jsonl";
+    const auto query=discovery_request(),reply=identity();
+    {
+        std::jthread remote([&]{udp.respond(query,reply);});
+        assert(invoke(trace,{"discover"})==0);remote.join();
+    }
+    const auto original=load(trace);
+    const auto rows=lines(trace);
+    assert(rows.size()==2&&rows[0].at("direction").string()=="TX"&&rows[1].at("direction").string()=="RX");
+    assert(rows[0].at("transport").string()=="UDP"&&rows[1].at("transport").string()=="UDP");
+    assert(rows[0].at("pdu").string()==hex(query)&&rows[1].at("pdu").string()==hex(reply));
+    assert(!rows[0].object().contains("inventory_target")&&!rows[1].object().contains("inventory_target"));
+    assert(cd::json::parse(load(stdout_path)).at("gateway").at("host").string()=="127.0.0.1");
+    assert(load(stderr_path).empty());
+    struct stat mode{};assert(stat(trace.c_str(),&mode)==0&&(mode.st_mode&0777)==0600);
+    assert(invoke(trace,{"discover"})==2&&!udp.pending()&&load(trace)==original);
+    const auto link=temp.root/"link.jsonl";fs::create_symlink(trace,link);
+    assert(invoke(link,{"discover"})==2&&!udp.pending()&&fs::is_symlink(link)&&load(trace)==original);
+    const auto partial=temp.root/"partial.jsonl";
+    {
+        std::jthread remote([&]{udp.receive(query,std::nullopt);});
+        assert(invoke(partial,{"discover"})==2);remote.join();
+    }
+    const auto prefix=lines(partial);
+    assert(prefix.size()==1&&prefix[0].at("direction").string()=="TX"&&prefix[0].at("pdu").string()==hex(query));
+    assert(load(stdout_path).empty()&&!udp.pending());
+    const auto saved=temp.root/"partial.saved";fs::rename(partial,saved);
+    assert(load(saved).size()>0&&!fs::exists(partial));
+    // A complete physical-scope inventory on a synthetic TCP peer must
+    // attribute only target traffic, even without the stderr trace flag.
+    const auto inventory_path=temp.root/"inventory.jsonl";
+    {
+        TcpServer tcp(13400);
+        const auto selected=discovery_request(std::string(vin));
+        std::jthread datagrams([&]{for(unsigned i=0;i<5;++i)udp.respond(selected,reply);});
+        std::jthread stream([&]{tcp.serve();});
+        assert(invoke(inventory_path,{"--vin",std::string(vin),"--tester","0E00","--tcp",
+            "ecu-inventory","--ecus","1235"})==0);
+        datagrams.join();stream.join();
+    }
+    const auto inventory_rows=lines(inventory_path);
+    unsigned attributed_tcp=0,attributed_udp=0,global_udp=0;
+    for(const auto& row:inventory_rows){
+        const auto transport=row.at("transport").string();
+        if(row.object().contains("inventory_target")){
+            assert(row.at("inventory_target").string()=="1235");
+            if(transport=="TCP")++attributed_tcp;
+            else {assert(transport=="UDP");++attributed_udp;}
+        }else{assert(transport=="UDP");++global_udp;}
+    }
+    assert(attributed_tcp>=4&&attributed_udp==4&&global_udp==6);
+    assert(cd::json::parse(load(stdout_path)).at("verified_count").unsigned_integer()==1);
+    assert(load(stderr_path).find("\"inventory_progress\"")!=std::string::npos);
+    assert(load(stderr_path).find("\"direction\"")==std::string::npos);
+    // A trace path cannot reserve the backup itself or an input profile.
+    const auto profile=temp.root/"profile.json",archive=temp.root/"backup.zip";
+    const auto profile_text=R"({"vin":"1G1FA1RXXR0123456","gateway":"1234","tester":"0e80","ecu":"1235","identityDid":"1235","identityHex":"a1b2","startAddress":"100","lengthBytes":4,"blockSize":2,"region":"CALIBRATION"})";
+    {std::ofstream out(profile);out<<profile_text;assert(out);}
+    assert(invoke(archive,{"backup","--profile",profile.string(),"--output",archive.string()})==2);
+    assert(!fs::exists(archive)&&!udp.pending());
+    assert(load(stderr_path).find("Trace aliases profile, backup or TLS credential")!=std::string::npos);
+    assert(invoke(profile,{"backup","--profile",profile.string(),"--output",archive.string()})==2);
+    assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();}
+}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
