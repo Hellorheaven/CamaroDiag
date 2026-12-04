@@ -61,6 +61,8 @@ std::string historical_application_json(const Step&);
 // Validate a correlated historical step before exposing its application evidence.
 // This reuses the same read-only admission and shape rules as archive replay.
 bool historical_application_admitted(const Step&);
+// Standalone byte decoder, no inferred physical source or live scale verification.
+std::string decode_historical_application(cd::j1979::Bytes request,cd::j1979::Bytes response);
 // Common historical arithmetic projections, never an authorization for live values.
 struct HistoricalProjections {
     std::string status,multi,old_multi,context,operating;
