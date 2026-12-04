@@ -273,7 +273,9 @@ class UdsClient private constructor(
         }
         require(attemptTimeoutMs in 1..timeoutMs)
         val response=channel.exchange(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
-        require(response.size in 3..4095) { "Malformed DID reply" }
+        // The mileage engine owns application-level classification; retain
+        // short malformed PDUs as evidence instead of converting them into
+        // transport exceptions. The channel still owns ISO-TP framing.
         return response.copyOf()
     }
 
@@ -281,7 +283,9 @@ class UdsClient private constructor(
     suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
         val request=payload.copyOf()
         require(isMileageContextRead(request)&&attemptTimeoutMs in 1..timeoutMs)
-        return channel.exchange(request,attemptTimeoutMs).also { require(it.size in 2..4095) }.copyOf()
+        // Do not discard malformed application bytes before the history
+        // engine can classify and record the actual response.
+        return channel.exchange(request,attemptTimeoutMs).copyOf()
     }
 
     suspend fun readDataByIdentifier(did: Int): ByteArray {
