@@ -17,6 +17,9 @@ internal static class ObdJ1979FunctionalScan
         public string VinMatch => DeclaredVin is null ? "NOT_REQUESTED" :
             ObservedVin is null ? "UNVERIFIED" :
             ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
+        public string? FinalVin {get;init;}
+        public bool FinalVinChecked {get;init;}
+        public bool IdentityRechecked => Completed && DeclaredVin is not null && ObservedVin==DeclaredVin && FinalVinChecked && FinalVin==DeclaredVin;
         public bool CancellationObserved {get;init;}
         public bool Cancelled => CancellationObserved||StopReason=="CANCELLED";
         public long DurationMs {get;init;}
@@ -82,7 +85,8 @@ internal static class ObdJ1979FunctionalScan
     }
 
     internal static Result Run(Func<byte[], int, byte[]> exchange,
-        Action requireActive, TimeSpan budget, bool retainCancelledEvidence=false, string? expectedVin=null)
+        Action requireActive, TimeSpan budget, bool retainCancelledEvidence=false, string? expectedVin=null,
+        bool requireFinalIdentity=false)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         ArgumentNullException.ThrowIfNull(requireActive);
@@ -91,7 +95,8 @@ internal static class ObdJ1979FunctionalScan
             throw new ArgumentException("Invalid expected VIN.",nameof(expectedVin));
         var watch = Stopwatch.StartNew();
         var steps = new List<Step>();
-        string? vin = null;
+        string? vin = null, finalVin=null;
+        bool finalVinChecked=false;
         bool expired = false;
         string? stopReason = null;
 
@@ -203,7 +208,7 @@ internal static class ObdJ1979FunctionalScan
         // Prioritize VIN and DTC evidence before the potentially large
         // supported-PID inventory consumes the campaign budget.
         Read([9, 2], data => vin = ObdJ1979Vin.DecodeIsoTp(data));
-        if(!expired && expectedVin is not null && vin!=expectedVin){
+        if(!expired && ((expectedVin is not null && vin!=expectedVin)||(requireFinalIdentity&&vin is null))){
             expired=true;
             stopReason=vin is null?"VIN_UNVERIFIED":"VIN_MISMATCH";
         }
@@ -299,13 +304,23 @@ internal static class ObdJ1979FunctionalScan
             if (expired) break;
             Read([9, type]);
         }
+        if(!expired&&requireFinalIdentity){
+            requireActive();
+            finalVinChecked=true;
+            Read([9,2],data=>finalVin=ObdJ1979Vin.DecodeIsoTp(data));
+            if(!expired && (finalVin is null||finalVin!=vin)){
+                expired=true;
+                stopReason=finalVin is null?"FINAL_VIN_UNVERIFIED":"FINAL_VIN_MISMATCH";
+            }
+        }
         requireActive();
         } catch(OperationCanceledException) when(retainCancelledEvidence) {
             expired=true;
             stopReason="CANCELLED";
         }
         return new(vin, steps.ToArray(), !expired,
-            ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){DurationMs=watch.ElapsedMilliseconds};
+            ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){
+                DurationMs=watch.ElapsedMilliseconds,FinalVin=finalVin,FinalVinChecked=finalVinChecked};
     }
 
     // Python j1979.physical_pair: distinguish direct addressing from
@@ -401,6 +416,10 @@ internal static class ObdJ1979FunctionalScan
     internal static Dictionary<string,object?> PortableReport(Result result)
         =>new(){
             ["observed_vin"]=result.ObservedVin,["declared_vin"]=result.DeclaredVin,["vin_match"]=result.VinMatch,
+            ["final_vin"]=result.FinalVin,["final_vin_checked"]=result.FinalVinChecked,
+            ["vin_rechecked"]=result.IdentityRechecked,
+            ["measurement_scope"]="HISTORICAL_ARITHMETIC_ONLY",
+            ["permits_programming"]=false,
             ["steps"]=result.Steps.Select(s=>new{
                 request_hex=s.RequestHex,response_hex=s.ResponseHex,status=s.Status,
                 detail=s.Status=="PASSED"||s.Status=="RAW"?null:s.Detail,
@@ -512,7 +531,7 @@ internal static class ObdJ1979FunctionalScan
             token.ThrowIfCancellationRequested();
             using var session=open(options);
             result=Run(session.Exchange,token.ThrowIfCancellationRequested,TimeSpan.FromMilliseconds(options.BudgetMs),
-                retainCancelledEvidence:true,expectedVin:options.ExpectedVin);
+                retainCancelledEvidence:true,expectedVin:options.ExpectedVin,requireFinalIdentity:true);
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or
             InvalidOperationException or TimeoutException or OperationCanceledException or DllNotFoundException or
             EntryPointNotFoundException or BadImageFormatException or System.Runtime.InteropServices.SEHException){
@@ -523,7 +542,12 @@ internal static class ObdJ1979FunctionalScan
                     CancellationObserved=result.Cancelled||e is OperationCanceledException};
         }
         var fields=PortableReport(result??throw new InvalidOperationException("Missing physical report"));
+        // Keep the historical envelope for existing Windows consumers, but
+        // explicitly identify the additional native VIN recheck. This is not
+        // an original Python traversal or a claim of a verified vehicle.
         fields["schema"]="camarodiag-functional-j1979-can-v1";
+        fields["native_final_identity_required"]=true;
+        fields["historical_recipe_executed"]=false;
         fields["protocol"]="SAE-J1979";
         fields["transport"]=transport;
         fields["version"]=typeof(ObdJ1979FunctionalScan).Assembly.GetName().Version?.ToString()??"";

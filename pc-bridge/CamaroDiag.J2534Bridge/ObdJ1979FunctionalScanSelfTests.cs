@@ -83,6 +83,8 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 sent.Clear();
                 var receipt=ObdJ1979FunctionalScan.ExecutePortable(options,"SYNTHETIC",Open,CancellationToken.None);
                 Assert(Equals(receipt["completed"],true)&&opens==1&&closes==1,"portable physical receipt after close");
+                Assert(Equals(receipt["vin_rechecked"],true)&&Equals(receipt["final_vin"],options.ExpectedVin)&&
+                    sent.Count(x=>x=="0902")==2&&sent.Last()=="0902","same ECU VIN required at end of portable scan");
                 using(var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(path))){
                     var root=doc.RootElement;
                     Assert(root.GetProperty("schema").GetString()=="camarodiag-functional-j1979-can-v1"&&
@@ -106,6 +108,27 @@ internal static class ObdJ1979FunctionalScanSelfTests
                 Assert(Equals(failed["completed"],false)&&Equals(failed["transport_error"],"IOException")&&
                     ((System.Collections.IEnumerable)failed["steps"]!).Cast<object>().Any(),
                     "close failure preserves acquired evidence and marks campaign incomplete");
+                int vinReads=0;
+                var changed=options with{Output=Path.Combine(dir,"changed-vin.json")};
+                var changedReport=ObdJ1979FunctionalScan.ExecutePortable(changed,"SYNTHETIC",
+                    _=>new PortableSession((request,timeout)=>{
+                        if(request.SequenceEqual(new byte[]{9,2})&&++vinReads==2)
+                            return [0x49,2,1,..System.Text.Encoding.ASCII.GetBytes("1G1FF3D36C9104199")];
+                        return Exchange(request,timeout);
+                    },()=>{}),CancellationToken.None);
+                Assert(Equals(changedReport["completed"],false)&&Equals(changedReport["vin_rechecked"],false)&&
+                    Equals(changedReport["stop_reason"],"FINAL_VIN_MISMATCH")&&vinReads==2,
+                    "changed final VIN retains raw receipt without identity claim");
+                var absent=options with{Output=Path.Combine(dir,"no-final-vin.json")};
+                vinReads=0;
+                var absentReport=ObdJ1979FunctionalScan.ExecutePortable(absent,"SYNTHETIC",
+                    _=>new PortableSession((request,timeout)=>{
+                        if(request.SequenceEqual(new byte[]{9,2})&&++vinReads==2)
+                            return [0x7F,9,0x31];
+                        return Exchange(request,timeout);
+                    },()=>{}),CancellationToken.None);
+                Assert(Equals(absentReport["completed"],false)&&Equals(absentReport["stop_reason"],"FINAL_VIN_UNVERIFIED")&&
+                    Equals(absentReport["vin_rechecked"],false),"missing final VIN is incomplete");
                 var cancel=options with{Output=Path.Combine(dir,"cancel.json")};
                 var interrupted=ObdJ1979FunctionalScan.ExecutePortable(cancel,"SYNTHETIC",
                     _=>throw new Exception("unexpected open"),new CancellationToken(true));
