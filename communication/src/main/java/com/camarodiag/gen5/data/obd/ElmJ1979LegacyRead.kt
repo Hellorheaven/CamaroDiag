@@ -702,4 +702,116 @@ internal object ElmJ1979LegacyRead {
         .put("contextual_measurements",J1979ScalingJson.encode(ObdJ1979ScalingContext.legacyProject(
             r.steps.map { ObdJ1979ScalingContext.LegacyObservation(it.requestHex,null,it.acceptedRecords,it.status) },null)))
         .put("operating_context",J1979OperatingContextJson.encode(ObdJ1979OperatingContext.project(emptyList())))
+
+    /** Native argument contract from j1979_legacy_cli.py. Android callers
+     * supply an explicit USB endpoint label rather than a Linux tty path.
+     * No hardware is opened by parsing. */
+    data class PortableOptions(val port:String,val baud:Int,val protocol:Int,
+        val output:java.nio.file.Path,val budgetMs:Long,val source:Int?,val discovery:Boolean,
+        val expectedVin:String?) {
+        val headered get()=discovery||source!=null
+        init{
+            require(port.isNotBlank()&&port.length<=512&&port.none { it.isISOControl() })
+            require(baud in setOf(9600,19200,38400,57600,115200,230400)&&protocol in 1..5)
+            require(budgetMs in 1..600000&&!(discovery&&source!=null))
+            require(source==null||ElmLegacyResponseFrames.validSource(source))
+            require(expectedVin==null||source!=null&&expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+        }
+    }
+    fun parsePortableOptions(args:List<String>):PortableOptions{
+        val values=mutableMapOf<String,String>()
+        var confirmed=false
+        var index=0
+        while(index<args.size){
+            val flag=args[index++]
+            if(flag=="--confirm-dedicated-adapter"&&!confirmed){confirmed=true;continue}
+            require(flag in setOf("--port","--baud","--protocol","--output","--budget","--source","--vin")&&
+                index<args.size&&!args[index].startsWith("--")&&flag !in values){"Unexpected or duplicate legacy option"}
+            values[flag]=args[index++]
+        }
+        require(confirmed){"Dedicated adapter confirmation required"}
+        fun mandatory(key:String)=requireNotNull(values[key]){"Missing $key"}
+        val budget=values["--budget"]?.let {
+            val seconds=it.toBigDecimalOrNull()?:throw IllegalArgumentException("Invalid budget")
+            require(seconds>java.math.BigDecimal.ZERO&&seconds<=java.math.BigDecimal(600))
+            seconds.movePointRight(3).setScale(0,java.math.RoundingMode.CEILING).longValueExact()
+        }?:180000L
+        val selected=values["--source"]
+        val discover=selected.equals("discover",ignoreCase=true)
+        val source=selected?.takeUnless{discover}?.let {
+            require(it.matches(Regex("[0-9A-Fa-f]{2}")))
+            it.toInt(16)
+        }
+        return PortableOptions(mandatory("--port"),values["--baud"]?.toInt()?:38400,
+            mandatory("--protocol").toInt(),java.nio.file.Paths.get(mandatory("--output")),
+            budget,source,discover,values["--vin"])
+    }
+
+    /** Port of the standalone Python execution/receipt lifecycle.
+     * Reserve the private file before opening the dedicated wire. No fallback
+     * to an existing shared adapter or a nonexclusive document-provider write. */
+    suspend fun executePortable(options:PortableOptions,version:String,
+        open:suspend (PortableOptions)->ElmLegacyResponseFrames.SerialSession,
+        requireCurrent:()->Unit={},clock:()->Long={System.nanoTime()/1000000}):org.json.JSONObject {
+        require(version.isNotBlank())
+        val file=java.nio.channels.FileChannel.open(options.output,
+            setOf(java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE),
+            java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------")))
+        return file.use {
+            val started=java.time.Instant.now().toString()
+            var result=commonReport(options.protocol,null,
+                if(options.discovery)"FUNCTIONAL_DISCOVERY" else if(options.headered)"FUNCTIONAL_SELECTED_RESPONSE"
+                    else "FUNCTIONAL_ANONYMOUS",false,null,0)
+                .put("observed_vin",org.json.JSONObject.NULL).put("steps",org.json.JSONArray())
+            var cancellation:CancellationException?=null
+            val start=clock()
+            try{
+                currentCoroutineContext().ensureActive()
+                requireCurrent()
+                open(options).use { session ->
+                    require(session.protocol==options.protocol&&session.baud==options.baud&&
+                        session.headered==options.headered){"Opened adapter differs from approved scope"}
+                    session.configure()
+                    result=when{
+                        options.discovery->portableDiscovery(ElmLegacyResponseFrames.discoverEvidence(
+                            options.protocol,session::exchange,{session.observedProtocol()},options.budgetMs,clock))
+                        options.source!=null->portableSelected(run(LegacyReadTarget(options.protocol,options.source,
+                            options.expectedVin),session::exchange,{ms->session.observedProtocol(ms).toString()},
+                            requireCurrent,options.budgetMs,clock))
+                        else->portableAnonymous(runAnonymous(options.protocol,session::exchange,
+                            {ms->session.observedProtocol(ms).toString()},requireCurrent,options.budgetMs,clock))
+                    }
+                }
+            }catch(e:Exception){
+                if(e is CancellationException)cancellation=e
+                if(e !is CancellationException&&e !is java.io.IOException&&e !is IllegalArgumentException&&
+                    e !is IllegalStateException&&e !is SecurityException&&e !is java.util.concurrent.TimeoutException)throw e
+                result.put("completed",false).put("transport_error",e.javaClass.simpleName)
+                    .put("cancelled",e is CancellationException||result.optBoolean("cancelled"))
+                if(result.isNull("stop_reason"))result.put("stop_reason",
+                    if(e is CancellationException)"CANCELLED" else e.javaClass.simpleName)
+                if(result.optLong("duration_ms")==0L)result.put("duration_ms",(clock()-start).coerceAtLeast(0))
+            }
+            result.put("schema",if(options.discovery)"camarodiag-functional-j1979-legacy-discovery-v1"
+                else "camarodiag-functional-j1979-legacy-v1")
+                .put("protocol","SAE-J1979").put("version",version)
+                .put("transport",if(options.headered)"ELM_SERIAL_LEGACY_HEADERED" else "ELM_SERIAL_LEGACY")
+                .put("selected_response_source",nullable(options.source?.let(ElmLegacyResponseFrames::hex)))
+                .put("declared_vin",nullable(options.expectedVin)).put("port",options.port).put("baud",options.baud)
+                .put("started_at_utc",started).put("finished_at_utc",java.time.Instant.now().toString())
+            // Synchronous bounded file persistence even when the coroutine was
+            // cancelled: retain incomplete evidence, then propagate cancellation.
+            try{
+                val bytes=java.nio.ByteBuffer.wrap((result.toString(2)+"\n").toByteArray(Charsets.UTF_8))
+                while(bytes.hasRemaining())if(file.write(bytes)<=0)throw java.io.IOException("Incomplete report write")
+                file.force(true)
+            }catch(e:Exception){
+                cancellation?.let { cancelled -> cancelled.addSuppressed(e);throw cancelled }
+                throw e
+            }
+            cancellation?.let { throw it }
+            result
+        }
+    }
 }
