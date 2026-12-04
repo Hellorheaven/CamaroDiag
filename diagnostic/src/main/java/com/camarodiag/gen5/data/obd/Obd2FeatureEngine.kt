@@ -57,10 +57,15 @@ data class ObdMode09IdentityEvidence(
     val recordsByResponder: Map<String, List<String>> = emptyMap(),
     val unresolvedResponders: Set<String> = emptySet(),
     val headerlessValues: List<String> = emptyList(),
-    val physicalResponse: String? = null
+    val physicalResponse: String? = null,
+    val headerlessResponse: String? = null
 ) {
-    val unattributedValues: List<String> get() =
-        if (recordsByResponder.isEmpty()) headerlessValues else emptyList()
+    // Exact value overlap is not an ECU association. Keep every distinct
+    // anonymous value that has no matching addressed observation.
+    val unattributedValues: List<String> get() {
+        val observed = recordsByResponder.values.flatten().toSet()
+        return headerlessValues.filterNot { it in observed }
+    }
 }
 
 data class ObdEcuIdentification(
@@ -690,8 +695,9 @@ class Obd2FeatureEngine(
             }
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed.toMap(), unresolved.toSet(),
-            anonymous, physical)
-        return addressed.values.flatten().ifEmpty { anonymous }
+            anonymous, physical, firstRaw.takeUnless { firstPhysical })
+        // A successful addressed read must not discard other anonymous values.
+        return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
 
     // Encode independently reassembled messages for the existing strict
