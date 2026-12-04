@@ -99,6 +99,7 @@ jobs:
           ./gradlew -PreleasePatch=48 :communication:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
             --tests 'com.camarodiag.gen5.data.obd.J1979NetworkCampaignTest' \
+            --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
             --stacktrace --warning-mode=fail
       - name: Retain targeted test reports
         if: always()
