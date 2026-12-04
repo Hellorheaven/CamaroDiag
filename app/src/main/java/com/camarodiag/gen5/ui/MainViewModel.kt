@@ -5907,7 +5907,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // Cancel this pass, never proceed to a different DID.
                         kotlinx.coroutines.withTimeoutOrNull(timeout){client.observeDataByIdentifier(did,timeout)}
                             ?:throw java.util.concurrent.TimeoutException("DID exchange deadline")
-                    }.copy(context=contextRows,startedAtMs=started).also(::retain).let { scan->
+                    }.copy(context=contextRows,startedAtMs=started).also { scan ->
+                        // Completion is not publishable until the final VIN exchange finishes.
+                        retain(if(scan.completed)scan.copy(completed=false) else scan)
+                    }.let { scan->
                         if(!scan.completed)scan else {
                             guard()
                             delay(plan.intervalMs)
@@ -5929,8 +5932,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 })
                             contextRows=initialRows+final.rows.map { it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN) }
                             val reason=final.stopReason?.let { "FINAL_"+it }?:
-                                if(scan.initialVin==plan.vin&&final.rows.none { it.vin==plan.vin&&it.status=="POSITIVE" })
-                                    "FINAL_VIN_UNVERIFIED" else null
+                                if(final.rows.none { it.vin==plan.vin&&it.status=="POSITIVE" })
+                                    "FINAL_VIN_UNVERIFIED" else if(scan.initialVin!=plan.vin)
+                                    "INITIAL_VIN_UNVERIFIED" else null
                             scan.copy(context=contextRows,completed=reason==null,stopReason=reason)
                         }
                     }
@@ -5960,7 +5964,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _mileageExploration.value?.let { report->
                         val previous=mileageExploreHistory.lastOrNull {
                             it.plan.route==plan.route&&it.plan.vin==plan.vin&&
-                                it.capture.observations.isNotEmpty()&&it.plan.displayedKm<plan.displayedKm
+                                it.capture.observations.isNotEmpty()&&it.plan.displayedKm<plan.displayedKm&&
+                                it.startedAtMs<report.startedAtMs&&
+                                it.vinRechecked==report.vinRechecked
                         }
                         if(previous!=null)_mileageCandidates.value=runCatching {
                             MileageAuditEngine.correlateOdometer(previous.capture,report.capture)
@@ -6047,28 +6053,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         val supportedPids = engine.discoverSupportedPids()
                         val a6 = engine.readMode01PidIfSupported(0xA6, supportedPids)
                         val d3 = engine.readMode01PidIfSupported(0xD3, supportedPids)
-                        val after = engine.readVin()
+                        val after = engine.readVinForVerification()
                         check(before == null || after == null || before == after) {
                             "Vehicle VIN changed during odometer read."
                         }
                         auditVin = before?.takeIf { it == after }
                         a6 to d3
                     }
+                    val vinMatchesSelection = auditVin != null &&
+                        auditVin == selectedVin.trim().uppercase(java.util.Locale.ROOT)
                     val a6Km = a6Response?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
                     readings += MileageSourceReading(
                         "ECM_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
                         "Mode 01 PID A6 • ${a6Response ?: "not advertised by ECU"}", a6Km,
-                        if (a6Km != null) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (a6Km != null) "ECU-reported OBD odometer value. It is one ECU datum, not an independent cross-module check." else "PID A6 was not advertised by the ECU or returned no valid response.",
-                        if (a6Km != null) "Valeur odométrique déclarée par l'ECU. Il s'agit d'une donnée d'un calculateur, pas d'une comparaison intermodules indépendante." else "PID A6 non annoncé par l'ECU ou réponse invalide."
+                        if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
+                        if (a6Km != null && !vinMatchesSelection) "Raw ECU odometer observation; VIN is unverified or differs from the selected vehicle." else if (a6Km != null) "ECU-reported OBD odometer value. It is one ECU datum, not an independent cross-module check." else "PID A6 was not advertised by the ECU or returned no valid response.",
+                        if (a6Km != null && !vinMatchesSelection) "Observation odométrique brute ; VIN non vérifié ou différent du véhicule sélectionné." else if (a6Km != null) "Valeur odométrique déclarée par l'ECU. Il s'agit d'une donnée d'un calculateur, pas d'une comparaison intermodules indépendante." else "PID A6 non annoncé par l'ECU ou réponse invalide."
                     )
                     val d3Km = d3Response?.let { CamaroUdsProtocol.parseOdometerPidD3(it) }
                     readings += MileageSourceReading(
                         "ECM_D3", "Engine odometer (PID D3)", "Odomètre moteur (PID D3)",
                         "Mode 01 PID D3 • ${d3Response ?: "not advertised by ECU"}", d3Km,
-                        if (d3Km != null) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (d3Km != null) "Engine ECU value only; not an independent BCM/IPC confirmation." else "PID D3 was not advertised by the ECU or returned no valid response.",
-                        if (d3Km != null) "Valeur du calculateur moteur uniquement ; ce n'est pas une confirmation indépendante BCM/IPC." else "PID D3 non annoncé par l'ECU ou réponse invalide."
+                        if (d3Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
+                        if (d3Km != null && !vinMatchesSelection) "Raw ECU observation; VIN is unverified or differs from the selected vehicle." else if (d3Km != null) "Engine ECU value only; not an independent BCM/IPC confirmation." else "PID D3 was not advertised by the ECU or returned no valid response.",
+                        if (d3Km != null && !vinMatchesSelection) "Observation brute ; VIN non vérifié ou différent du véhicule sélectionné." else if (d3Km != null) "Valeur du calculateur moteur uniquement ; ce n'est pas une confirmation indépendante BCM/IPC." else "PID D3 non annoncé par l'ECU ou réponse invalide."
                     )
                     // Explicitly report unavailable module sources instead of implying they were read.
                     readings += MileageSourceReading(
