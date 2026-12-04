@@ -5106,7 +5106,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 }
                                 val monitorProfiles = availableMonitorCanProfiles().sorted()
                                 appendCanConsoleSystemEvent(
-                                    "CAN monitor profiles: ${monitorProfiles.joinToString(", ").ifBlank { "none" }}; " +
+                                    "CAN monitor profiles: ${monitorProfiles.joinToString(", ").ifBlank { "none" }} (candidates only; streaming not verified); " +
                                         "CAN headers: ${capabilities.supportsCanHeaders}; " +
                                         "ELM protocol: ${capabilities.reportedElmProtocol ?: "unknown"}",
                                     succeeded = monitorProfiles.isNotEmpty()
