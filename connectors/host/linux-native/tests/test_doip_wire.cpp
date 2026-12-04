@@ -318,6 +318,9 @@ struct StreamFixture {
     std::optional<std::uint8_t> nrc;
     std::function<void()> before_diagnostic;
     std::optional<Bytes> vin_override;
+    std::optional<Bytes> scaling_override,multi_override;
+    std::vector<Bytes> multi_responses;
+    unsigned multi_reads{};
     std::vector<Deadline> read_deadlines;
     std::optional<Deadline> diagnostic_sent_deadline;
     bool fail_read{};
@@ -375,6 +378,14 @@ public:
             if(fixture_.short_memory)response.pop_back();
             if(fixture_.corrupt_second&&fixture_.memory_reads==3)response.back()^=1;
             diag(response);return;
+        }
+        if(request[0]==0x24&&fixture_.scaling_override){diag(*fixture_.scaling_override);return;}
+        if(request.size()>3){
+            if(fixture_.multi_override){diag(*fixture_.multi_override);return;}
+            if(!fixture_.multi_responses.empty()){
+                assert(fixture_.multi_reads<fixture_.multi_responses.size());
+                diag(fixture_.multi_responses[fixture_.multi_reads++]);return;
+            }
         }
         const auto did=static_cast<unsigned>(request[1])*256+request[2];
         Bytes response{static_cast<std::uint8_t>(request[0]+0x40),request[1],request[2]};
@@ -884,6 +895,87 @@ void verified_dtc_scope(){
     assert(session.closed()&&malformed.dtc_reads==1&&malformed.vin_reads==1);
     const auto sent=malformed.sent.size();
     rejects([&]{session.read_dtc(vin,request);});assert(malformed.sent.size()==sent);
+}
+
+void did_and_wwh_parity(){
+    {
+        StreamFixture f;Session s(route(),std::make_unique<FakeStream>(f));
+        assert(s.read_verified_did(vin,0xf190)==Bytes(vin.begin(),vin.end())&&f.vin_reads==1);
+        assert(s.read_verified_did(vin,0xf187)==Bytes({42})&&f.vin_reads==3&&f.identity_reads==1);
+        f.scaling_override=fixture_hex("64F40C0102");
+        assert(s.read_verified_did(vin,0xf40c,true)==Bytes({1,2})&&f.vin_reads==5);
+        s.finish();
+    }
+    for(auto raw:{"64F40D0102","64F40C","62F40C0102"}){
+        StreamFixture f;f.scaling_override=fixture_hex(raw);
+        Session s(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{s.read_verified_did(vin,0xf40c,true);});
+        assert(s.closed()&&f.vin_reads==1);
+    }
+    for(unsigned protocol:{1u,2u}){
+        StreamFixture f;f.protocol_value=static_cast<std::uint8_t>(protocol);
+        Session s(route(),std::make_unique<FakeStream>(f));
+        const auto identified=s.identify_obd(vin);
+        assert(identified.at("protocol_value").unsigned_integer()==protocol);
+        assert(identified.at("obd_on_uds").boolean()==(protocol==1));
+        f.sent.clear();
+        if(protocol==1)assert(s.read_obd_did(vin,0xf40c).at("data").string()=="2A");
+        else rejects([&]{s.read_obd_did(vin,0xf40c);});
+        std::vector<Bytes> requests;
+        for(const auto& wire:f.sent){const auto p=decode(wire);if(p.header.kind==0x8001)requests.emplace_back(p.body.begin()+4,p.body.end());}
+        assert(requests==(protocol==1?std::vector<Bytes>{{0x22,0xf8,2},{0x22,0xf8,0x10},{0x22,0xf4,0x0c},{0x22,0xf8,2},{0x22,0xf8,0x10}}:
+            std::vector<Bytes>{{0x22,0xf8,2},{0x22,0xf8,0x10}}));
+        assert(s.closed()==(protocol!=1));s.finish();
+    }
+    {
+        StreamFixture f;f.changed_protocol=true;Session s(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{s.read_obd_did(vin,0xf40c);});assert(s.closed()&&f.protocol_reads==2);
+    }
+    {
+        StreamFixture f;f.multi_override=fixture_hex("62F81002F40D56");
+        Session s(route(),std::make_unique<FakeStream>(f));
+        unsigned samples=0;
+        rejects([&]{s.monitor(vin,{},parse_did_layout("F810:1,F40D:1"),1,250,true,[&](const auto&){++samples;});});
+        assert(samples==0&&s.closed());
+    }
+    {
+        StreamFixture f;f.multi_responses={fixture_hex("62F40C1234F40D56"),fixture_hex("62F40C5678F40D90")};
+        Session s(route(),std::make_unique<FakeStream>(f));
+        auto result=s.monitor(vin,{},parse_did_layout("F40C:2,F40D:1"),2,250,true,[&](const auto& row){
+            const_cast<cd::json::Value&>(row)=cd::json::Value{};
+        });
+        assert(result.at("samples").array()[0].at("dids").array()[0].at("data").string()=="1234");
+        assert(result.at("samples").array()[1].at("dids").array()[0].at("data").string()=="5678");
+        assert(f.multi_reads==2&&f.vin_reads==3&&f.protocol_reads==3&&!s.closed());s.finish();
+    }
+    for(unsigned sub:{0x42u,0x55u,0x56u}){
+        DtcRead r;r.sub=sub;r.obd=true;
+        if(sub==0x42)r.mask=8;
+        if(sub==0x56)r.group=0x12;
+        const auto request=fixture_hex(sub==0x42?"194233FF08":sub==0x55?"195533":"19563312");
+        assert(r.request()==request);
+        StreamFixture f;f.dtc_reply=fixture_hex(sub==0x42?"594233FFFC04A012345608":sub==0x55?"595533FF0412345608":"595633FF041212345608");
+        Session s(route(),std::make_unique<FakeStream>(f));
+        const auto report=s.read_dtc(vin,r);const auto& row=report.at("records").array()[0];
+        assert(row.at("dtc").string()=="123456"&&row.at("status").unsigned_integer()==8&&row.at("status_flags").array()[0].string()=="confirmed_dtc");
+        assert(f.protocol_reads==2&&f.dtc_reads==1);
+        if(sub==0x42){
+            assert(report.at("effective_mask").unsigned_integer()==8&&report.at("effective_severity_mask").unsigned_integer()==0xfc);
+            assert(row.at("severity").unsigned_integer()==0xa0);
+        }else assert(row.at("severity").null()&&!report.find("effective_mask"));
+        s.finish();
+    }
+    DtcRead wwh;wwh.sub=0x42;wwh.obd=true;wwh.mask=8;wwh.severity=0x80;
+    const auto empty=wwh.decode(fixture_hex("594233010104"));
+    assert(!empty.at("filter_available").boolean()&&!empty.at("severity_filter_available").boolean()&&empty.at("records").array().empty());
+    wwh.sub=0x55;wwh.mask.reset();wwh.severity.reset();
+    const auto preserved=wwh.decode(fixture_hex("595533010412345608")).at("records").array()[0];
+    assert(preserved.at("status").unsigned_integer()==8&&preserved.at("status_flags").array().empty());
+    wwh.sub=0x56;wwh.group=0x12;
+    for(auto raw:{"595633FF041312345608","595633FF0412123456","595634FF0412"})
+        rejects([&]{wwh.decode(fixture_hex(raw));});
+    StreamFixture denied;denied.protocol_value=2;Session s(route(),std::make_unique<FakeStream>(denied));
+    rejects([&]{s.read_dtc(vin,wwh);});assert(denied.dtc_reads==0&&s.closed());
 }
 
 void dtc_and_monitor(){
@@ -1675,4 +1767,4 @@ void cli_trace_contract(const char* binary){
 
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
