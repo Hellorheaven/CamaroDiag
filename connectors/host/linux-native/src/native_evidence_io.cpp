@@ -3,6 +3,7 @@
 #include <array>
 #include <cerrno>
 #include <cstring>
+#include <cstdio>
 #include <filesystem>
 #include <fcntl.h>
 #include <limits>
@@ -81,6 +82,17 @@ bool verify_bytes(int fd,std::span<const unsigned char> expected)noexcept{
     }
     return true;
 }
+}
+std::string utc_timestamp(){
+    timespec now{};
+    if(clock_gettime(CLOCK_REALTIME,&now)!=0)throw std::runtime_error("Cannot read evidence wall clock");
+    tm utc{};
+    if(!gmtime_r(&now.tv_sec,&utc))throw std::runtime_error("Cannot format evidence wall clock");
+    char text[32]{},fraction[24]{};
+    if(!strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%S",&utc)||
+        snprintf(fraction,sizeof(fraction),".%06ld+00:00",now.tv_nsec/1000)!=13)
+        throw std::runtime_error("Cannot format evidence timestamp");
+    return std::string(text)+fraction;
 }
 bool sha256(std::span<const unsigned char> bytes,char (&digest)[65])noexcept{
     std::fill_n(digest,65,0);
