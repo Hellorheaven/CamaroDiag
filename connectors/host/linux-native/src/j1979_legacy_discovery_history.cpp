@@ -1,4 +1,5 @@
 #include "j1979_legacy_discovery_history.hpp"
+#include "j1979_policy.h"
 #include <algorithm>
 #include <map>
 #include <sstream>
@@ -102,7 +103,8 @@ std::vector<Responder> project(const std::vector<Frame>& frames,bool elm){
         Responder r{};r.source=id;
         const auto& first=rows.front().payload;
         const bool same=std::all_of(rows.begin(),rows.end(),[&](const Frame& f){return f.payload==first;});
-        const bool positive=same&&first.size()==6&&first[0]==0x41&&first[1]==0&&(!elm||rows.size()==1);
+        const auto page=cd::j1979::support_page(std::array<std::uint8_t,2>{1,0},first);
+        const bool positive=same&&page.has_value()&&(!elm||rows.size()==1);
         const bool negative=std::all_of(rows.begin(),rows.end(),[&](const Frame& f){
             return f.payload.size()==3&&f.payload[0]==0x7f&&f.payload[1]==1&&f.payload[2]!=0&&
                 (!elm||f.payload[2]!=0x78);
@@ -111,8 +113,8 @@ std::vector<Responder> project(const std::vector<Frame>& frames,bool elm){
         if(positive){
             std::array<std::uint8_t,4> bitmap{};
             std::copy_n(first.begin()+2,4,bitmap.begin());r.bitmap=bitmap;
-            for(unsigned i=0;i<31;++i)if(bitmap[i/8]&(0x80u>>(i%8)))r.supported.push_back(i+1);
-            r.next=(bitmap.back()&1)!=0;
+            for(unsigned i=0;i<page->count;++i)r.supported.push_back(page->ids[i]);
+            r.next=page->next;
         }else if(negative){
             r.detail=elm?"NRC_"+hex(Data{first[2]}):"NEGATIVE_RESPONSE";
         }else r.detail=elm?"AMBIGUOUS_OR_INVALID_PID00":"CONFLICTING_OR_MALFORMED_RESPONSE";
