@@ -47,6 +47,12 @@ struct Route {
 // A caller can prepare the factory before sending discovery datagrams.
 using StreamFactory=std::function<std::unique_ptr<Stream>(const Route&,std::uint16_t port)>;
 StreamFactory prepare_stream(const StreamOptions&);
+namespace detail {
+// Internal test seam: production passes prepare_stream, not user-provided
+// code. Allows failures during retirement to be tested at the real CLI boundary.
+using PrepareStream=std::function<StreamFactory(const StreamOptions&)>;
+int run_discovery_cli(int,char**,const PrepareStream&);
+}
 using InventoryTrace=std::function<void(std::uint16_t,std::string_view,std::string_view,std::string_view,View)>;
 using InventoryProgress=std::function<void(const json::Value::Array&,std::size_t)>;
 json::Value inventory_ecus(const Route&,std::span<const std::uint16_t>,const Discovery&,const StreamFactory&,bool obd,
