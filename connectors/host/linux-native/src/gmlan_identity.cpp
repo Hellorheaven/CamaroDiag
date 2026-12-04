@@ -1,6 +1,8 @@
 #include "gmlan_identity.hpp"
 #include "j1979_policy.h"
 #include <utility>
+#include <algorithm>
+#include <set>
 namespace cd::gmlan {
 Field decode(std::uint8_t did,Bytes r){
     Field out{};
@@ -60,6 +62,73 @@ Result read_stable(std::string_view expected,const Exchange& exchange,const Curr
     if(!pass(out.first)||!pass(out.second))return out;
     if(!current()){out.stop_reason="CONTEXT_CHANGED";return out;}
     if(out.first!=out.second){out.stop_reason="IDENTITY_CHANGED";return out;}
+    out.completed=true;return out;
+}
+
+bool decode_failure_index(Bytes reply,FailureIndex& index){
+    index={};
+    if(reply.size()<3||reply.size()>131||reply[0]!=0x52||reply[1]!=1||
+        reply[2]>1||(reply.size()-3)%4!=0)return false;
+    FailureIndex parsed{};parsed.status=reply[2];
+    std::set<RecordId> unique;
+    for(std::size_t i=3;i<reply.size();i+=4){
+        RecordId id{reply[i],reply[i+1],reply[i+2],reply[i+3]};
+        if(!unique.insert(id).second)return false;
+        parsed.ids.push_back(id);
+    }
+    index=std::move(parsed);return true;
+}
+bool matches_failure_record(const RecordId& id,Bytes reply) noexcept {
+    return reply.size()>=6&&reply.size()<=4095&&reply[0]==0x52&&reply[1]==2&&
+        std::equal(id.begin(),id.end(),reply.begin()+2);
+}
+FailureResult read_failure_records(std::string_view expected,const Exchange& exchange,const Current& current){
+    FailureResult out{};
+    if(!exchange||!current||!cd_j1979_native_vin(expected.data(),expected.size())){
+        out.stop_reason="INVALID_SCOPE";return out;
+    }
+    const auto read=[&](Data request)->const Data*{
+        if(!current()){out.stop_reason="CONTEXT_CHANGED";return nullptr;}
+        FailureObservation row{};row.request=std::move(request);
+        row.transport_result=exchange(row.request,row.response);
+        if(row.response.size()>4095){row.response.clear();row.transport_result=-1;}
+        out.steps.push_back(std::move(row));
+        const auto& saved=out.steps.back();
+        if(!current()){out.stop_reason="CONTEXT_CHANGED";return nullptr;}
+        if(saved.transport_result){out.stop_reason=saved.transport_result==1?"TIMEOUT":"TRANSPORT_ERROR";return nullptr;}
+        const auto& r=saved.response;
+        if(r.size()==3&&r[0]==0x7f&&r[1]==saved.request[0]&&r[2]&&r[2]!=0x78){
+            out.stop_reason=(r[2]==0x11||r[2]==0x12||r[2]==0x31)?"SERVICE_UNAVAILABLE":"SERVICE_DENIED";
+            return nullptr;
+        }
+        return &r;
+    };
+    const auto vin=[&](std::string& target){
+        const auto* r=read({0x1a,0x90});
+        if(!r)return false;
+        const auto field=decode(0x90,*r);
+        if(field.state!=State::positive){out.stop_reason="MALFORMED_VIN";return false;}
+        target=field.vin;
+        if(target!=expected){out.stop_reason="VIN_MISMATCH";return false;}
+        return true;
+    };
+    if(!vin(out.first_vin))return out;
+    const auto* index=read({0x12,1});
+    if(!index)return out;
+    if(!decode_failure_index(*index,out.index)){
+        out.stop_reason="MALFORMED_FAILURE_INDEX";return out;
+    }
+    out.index_observed=true;
+    for(const auto& id:out.index.ids){
+        Data request{0x12,2};request.insert(request.end(),id.begin(),id.end());
+        const auto* record=read(std::move(request));
+        if(!record)return out;
+        if(!matches_failure_record(id,*record)){
+            out.stop_reason="MALFORMED_FAILURE_RECORD";return out;
+        }
+    }
+    if(!vin(out.final_vin))return out;
+    if(!current()){out.stop_reason="CONTEXT_CHANGED";return out;}
     out.completed=true;return out;
 }
 }
