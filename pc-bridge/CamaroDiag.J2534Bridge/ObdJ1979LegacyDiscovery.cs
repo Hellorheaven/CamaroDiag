@@ -155,6 +155,72 @@ internal static class ObdJ1979LegacyDiscovery
         int ReadByte(int timeoutMs); // -1: no byte before the bounded read returns
     }
 
+    // Own an explicitly selected COM port using the same 8-N-1 defaults
+    // as Python pyserial. Never reuse the binary Connectors USB link.
+    private sealed class WindowsElmWire : IElmSerialWire
+    {
+        private readonly System.IO.Ports.SerialPort port;
+        private readonly Func<bool> current;
+        private bool closed;
+        internal WindowsElmWire(string portName,int baud,Func<bool> current)
+        {
+            this.current=current;
+            if(!System.Text.RegularExpressions.Regex.IsMatch(portName,
+                @"\ACOM[1-9][0-9]{0,4}\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                throw new ArgumentException("Explicit Windows COM port required");
+            if(!current())throw new OperationCanceledException("Legacy context ended");
+            port=new System.IO.Ports.SerialPort(portName,baud,System.IO.Ports.Parity.None,8,
+                System.IO.Ports.StopBits.One){
+                Handshake=System.IO.Ports.Handshake.None,ReadTimeout=100,WriteTimeout=1000,
+                DtrEnable=false,RtsEnable=false
+            };
+            try{port.Open();Active();}
+            catch{port.Dispose();throw;}
+        }
+        private void Active()
+        {
+            ObjectDisposedException.ThrowIf(closed,this);
+            if(!current())throw new OperationCanceledException("Legacy context ended");
+            if(!port.IsOpen)throw new IOException("ELM COM port closed");
+        }
+        public void ResetInput(){Active();port.DiscardInBuffer();}
+        public int Write(byte[] bytes,int timeoutMs)
+        {
+            Active();
+            if(bytes.Length==0||timeoutMs is <1 or >1000)throw new ArgumentException("Invalid serial write");
+            port.WriteTimeout=timeoutMs;
+            try{port.Write(bytes,0,bytes.Length);}
+            catch(TimeoutException e){throw new IOException("ELM COM write timeout",e);}
+            Active();
+            return bytes.Length;
+        }
+        public int ReadByte(int timeoutMs)
+        {
+            Active();
+            if(timeoutMs is <1 or >100)throw new ArgumentException("Invalid serial read");
+            port.ReadTimeout=timeoutMs;
+            try{int b=port.ReadByte();Active();return b;}
+            catch(TimeoutException){Active();return -1;}
+        }
+        public void Dispose()
+        {
+            if(closed)return;
+            closed=true;
+            port.Dispose();
+        }
+    }
+
+    internal static ElmSerialSession OpenElmSerial(string port,int protocol,int baud,bool headered,
+        Func<bool>? current=null)
+    {
+        if(protocol is <1 or >5||baud is not (9600 or 19200 or 38400 or 57600 or 115200 or 230400))
+            throw new ArgumentException("Unsupported legacy protocol or serial baud");
+        current??=()=>true;
+        var wire=new WindowsElmWire(port,baud,current);
+        try{return new ElmSerialSession(wire,protocol,baud,headered,current:current);}
+        catch{wire.Dispose();throw;}
+    }
+
     internal sealed class ElmSerialSession : IDisposable
     {
         private readonly IElmSerialWire wire;
