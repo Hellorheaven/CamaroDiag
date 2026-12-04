@@ -242,6 +242,16 @@ class CanConsolePrimaryActionsTest {
         assertTrue(model.contains("availableMonitorCanProfiles().isEmpty()"))
     }
 
+    @Test fun recentCaptureRefusalBelongsToCurrentCaptureNotCumulativeJournal() {
+        val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
+        val monitor = model.substringAfter("fun startCanMonitor(").substringBefore("private fun discardCanMonitor(")
+        assertTrue(monitor.contains("passiveMonitorCommandRejected = false"))
+        assertTrue(monitor.contains("passiveMonitorCommandRejected = obdManager.passiveCanMonitorExplicitlyRefused"))
+        assertTrue(model.contains("put(\"passiveMonitorCommandRejected\", snapshot.passiveMonitorCommandRejected)"))
+        assertFalse(model.contains("put(\"passiveMonitorCommandRejected\", snapshot.consoleHistory.any"))
+        assertTrue(model.contains("R.string.can_monitor_command_rejected"))
+    }
+
     @Test fun monitorAdmissionExplainsPhysicalChannelHeaderAndProfileFailures() {
         val model = File("src/main/java/com/camarodiag/gen5/ui/MainViewModel.kt").readText()
             .substringAfter("fun startCanMonitor(").substringBefore("fun stopCanMonitor(")
