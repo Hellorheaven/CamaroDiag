@@ -114,6 +114,25 @@ internal static class ObdJ1979FunctionalScanSelfTests
             }finally{Directory.Delete(dir,true);}
         }
 
+        {
+            string[] vendorArgs=["scan-can","--adapter-index","0","--protocol","33","--tx","7E0",
+                "--rx","7E8","--confirm-physical-channel","--output","scan.json","--budget","2.5"];
+            var vendor=ObdJ1979FunctionalScan.ParseVendor(vendorArgs);
+            Assert(vendor.AdapterIndex==0&&vendor.Profile==33&&vendor.Portable.BudgetMs==2500&&
+                vendor.Portable.Interface=="J2534:0","Windows physical command contract");
+            foreach(string[] invalid in new string[][]{
+                [..vendorArgs,"--adapter-index","1"],
+                [..vendorArgs,"--interface","can0"],
+                vendorArgs.Where(x=>x!="--confirm-physical-channel").ToArray(),
+                vendorArgs.Select(x=>x=="33"?"34":x).ToArray(),
+                vendorArgs.Select(x=>x=="7E0"?"7DF":x).ToArray()
+            }){
+                bool rejected=false;
+                try{ObdJ1979FunctionalScan.ParseVendor(invalid);}catch(ArgumentException){rejected=true;}
+                Assert(rejected,"Reject invalid vendor command without touching hardware");
+            }
+        }
+
         var rawReport=ObdJ1979FunctionalScan.Run((request,timeout)=>
             Convert.ToHexString(request) switch {
                 "0100"=>[0x41,0,0x80,0,0,0x01],

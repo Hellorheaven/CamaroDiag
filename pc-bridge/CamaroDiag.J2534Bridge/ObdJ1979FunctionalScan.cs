@@ -419,7 +419,71 @@ internal static class ObdJ1979FunctionalScan
 
     // Native replacement for j1979_cli.run. The host supplies the selected
     // transport factory, which must not perform discovery or fallback.
-    // The translated workflow is deliberately not registered as a new command yet.
+    internal const string Command="scan-can";
+    internal sealed record VendorOptions(int AdapterIndex,int Profile,PortableOptions Portable);
+
+    // The Windows host must select a J2534 driver and an explicit CAN bitrate
+    // profile; a SocketCAN interface name has no meaning on this platform.
+    internal static VendorOptions ParseVendor(string[] args)
+    {
+        if(args.Length==0||args[0]!=Command)throw new ArgumentException("Expected scan-can");
+        int? index=null,profile=null;
+        var portable=new List<string>();
+        for(int i=1;i<args.Length;i++){
+            string key=args[i];
+            if(key is "--adapter-index" or "--protocol"){
+                if(i+1>=args.Length||!int.TryParse(args[++i],System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture,out int value))
+                    throw new ArgumentException("Expected integer: "+key);
+                if(key=="--adapter-index"){
+                    if(index.HasValue)throw new ArgumentException("Duplicate adapter index");
+                    index=value;
+                }else{
+                    if(profile.HasValue)throw new ArgumentException("Duplicate profile");
+                    profile=value;
+                }
+                continue;
+            }
+            if(key=="--interface")throw new ArgumentException("Use --adapter-index on Windows");
+            if(key=="--confirm-physical-channel"){portable.Add(key);continue;}
+            if(key is not ("--tx" or "--rx" or "--output" or "--budget" or "--vin")||
+                i+1>=args.Length||args[i+1].StartsWith("--",StringComparison.Ordinal))
+                throw new ArgumentException("Unexpected scan-can option");
+            portable.Add(key);portable.Add(args[++i]);
+        }
+        if(index is null||profile is null||index<0)
+            throw new ArgumentException("Explicit adapter index and profile required");
+        portable.Add("--interface");portable.Add("J2534:"+index.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var options=ParsePortable(portable.ToArray());
+        if(!StandardObdPhysicalPolicy.SupportsChannel((int)options.Tx,(int)options.Rx,profile.Value))
+            throw new ArgumentException("Physical CAN pair and profile differ");
+        return new(index.Value,profile.Value,options);
+    }
+
+    internal static int RunVendor(string[] args)
+    {
+        try{
+            var options=ParseVendor(args);
+            var adapters=J2534Registry.Discover();
+            if(options.AdapterIndex>=adapters.Count)throw new ArgumentException("Adapter index out of range");
+            var adapter=adapters[options.AdapterIndex];
+            using var cancel=new CancellationTokenSource();
+            ConsoleCancelEventHandler handler=(_,e)=>{e.Cancel=true;cancel.Cancel();};
+            Console.CancelKeyPress+=handler;
+            try{
+                var report=ExecutePortable(options.Portable,"WINDOWS_J2534_ISOTP",
+                    p=>ObdJ1979CanNetwork.OpenPhysical(adapter,options.Profile,p.Tx,p.Rx),cancel.Token);
+                Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{
+                    completed=report["completed"],stop_reason=report["stop_reason"],
+                    steps=((System.Collections.IEnumerable)report["steps"]!).Cast<object>().Count()
+                }));
+                return Equals(report["completed"],true)?0:2;
+            }finally{Console.CancelKeyPress-=handler;}
+        }catch(Exception e) when(e is ArgumentException or IOException or UnauthorizedAccessException){
+            Console.Error.WriteLine("J1979: "+e.Message);return 2;
+        }
+    }
+
     internal static Dictionary<string,object?> ExecutePortable(PortableOptions options,string transport,
         Func<PortableOptions,ObdJ1979CanNetwork.IPhysicalSession> open,CancellationToken token)
     {
@@ -438,7 +502,7 @@ internal static class ObdJ1979FunctionalScan
                 retainCancelledEvidence:true,expectedVin:options.ExpectedVin);
         }catch(Exception e) when(e is IOException or UnauthorizedAccessException or ArgumentException or
             InvalidOperationException or TimeoutException or OperationCanceledException or DllNotFoundException or
-            EntryPointNotFoundException or BadImageFormatException){
+            EntryPointNotFoundException or BadImageFormatException or System.Runtime.InteropServices.SEHException){
             error=e.GetType().Name;
             string stop=result?.StopReason??(e is OperationCanceledException?"CANCELLED":error);
             result=result is null?new Result(null,[],false,["MODE_04_CLEAR","MODE_05_LEGACY","MODE_08_CONTROL"],

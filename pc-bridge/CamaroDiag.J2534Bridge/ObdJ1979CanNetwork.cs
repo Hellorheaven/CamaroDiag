@@ -51,6 +51,14 @@ internal static class ObdJ1979CanNetwork
         public void Dispose()=>device.Dispose();
     }
 
+    internal static IPhysicalSession OpenPhysical(J2534Adapter adapter,int profile,uint tx,uint rx)
+    {
+        if(tx>0x1FFFFFFF||rx>0x1FFFFFFF||
+            !StandardObdPhysicalPolicy.SupportsChannel((int)tx,(int)rx,profile))
+            throw new ArgumentException("Documented physical CAN channel required");
+        return new PhysicalSession(adapter,new Pair((int)tx,(int)rx),profile);
+    }
+
     internal static bool Extended(int profile)=>profile switch {
         33 or 35=>false,34 or 36=>true,_=>throw new ArgumentException("Expected classic OBD profile 33-36.")
     };
