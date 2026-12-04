@@ -22,6 +22,7 @@ void rejects(const std::string& s,PlanOrder order=PlanOrder::historical){
 }
 }
 int main(){
+    {
     const auto decode=[](Bytes q,Bytes r){
         return cd::json::parse_report(decode_historical_application(q,r));
     };
@@ -46,6 +47,7 @@ int main(){
     assert(decode({8,1},{0x48,1,0}).null());
     assert(decode({2,2,7},{0x42,2,7,3,1}).null());
     assert(decode({1,0xe0},{0x41,0xe0,0,0,0,1}).null());
+    }
     const auto v=row("0902","4902013147314646334433364339313034313939");
     const auto support=row("0100","410008000000");
     const auto temp=row("0105","410564");
