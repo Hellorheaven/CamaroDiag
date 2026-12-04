@@ -202,6 +202,93 @@ internal object ElmLegacyResponseFrames {
         fun close()
     }
 
+    /** Translate the pyserial byte reader over Android's chunk-oriented
+     * USB serial driver, without discarding unread bytes from a USB packet. */
+    internal class BufferedSerialWire(
+        private val purge:suspend ()->Unit,
+        private val transmit:suspend (ByteArray,Int)->Unit,
+        private val receive:suspend (ByteArray,Int)->Int,
+        private val release:()->Unit
+    ):SerialWire {
+        private val buffer=ByteArray(4096)
+        private var offset=0
+        private var size=0
+        private var closed=false
+        override suspend fun resetInput(){
+            check(!closed)
+            offset=0;size=0
+            purge()
+        }
+        override suspend fun write(bytes:ByteArray,timeoutMs:Long):Int {
+            check(!closed)
+            require(bytes.isNotEmpty()&&timeoutMs in 1..1000)
+            // Extra CR/LF/space after a prompt is harmless. A second frame
+            // buffered after a completed command is not a fresh response.
+            if((offset until size).any { (buffer[it].toInt() and 255) !in setOf(9,10,13,32) })
+                throw java.io.IOException("Unexpected buffered ELM bytes")
+            offset=0;size=0
+            transmit(bytes.copyOf(),timeoutMs.toInt())
+            // UsbSerialPort.write is a completion-or-exception API, not a
+            // physical ECU delivery measurement.
+            return bytes.size
+        }
+        override suspend fun readByte(timeoutMs:Long):Int {
+            check(!closed)
+            require(timeoutMs in 1..100)
+            if(offset==size){
+                offset=0
+                size=receive(buffer,timeoutMs.toInt())
+                if(size !in 0..buffer.size)throw java.io.IOException("Invalid USB read count")
+                if(size==0)return -1
+            }
+            return buffer[offset++].toInt() and 255
+        }
+        override fun close(){
+            if(closed)return
+            closed=true;offset=0;size=0
+            release()
+        }
+    }
+
+    /** Dedicated standalone port, not the connection manager's shared
+     * session. Ownership of the supplied USB connection transfers here. */
+    fun openUsbSerial(port:com.hoho.android.usbserial.driver.UsbSerialPort,
+        connection:android.hardware.usb.UsbDeviceConnection,protocol:Int,baud:Int,
+        headered:Boolean=false,current:()->Boolean={true}):SerialSession {
+        require(protocol in 1..5&&baud in setOf(9600,19200,38400,57600,115200,230400))
+        require(!port.isOpen){"Dedicated USB serial port must not already be open"}
+        fun active(){
+            if(!current())throw kotlinx.coroutines.CancellationException("Legacy context ended")
+            if(!port.isOpen)throw java.io.IOException("ELM USB port closed")
+        }
+        fun release(){
+            try{port.close()}finally{connection.close()}
+        }
+        try {
+            if(!current())throw kotlinx.coroutines.CancellationException("Legacy context ended")
+            port.open(connection)
+            port.setParameters(baud,8,
+                com.hoho.android.usbserial.driver.UsbSerialPort.STOPBITS_1,
+                com.hoho.android.usbserial.driver.UsbSerialPort.PARITY_NONE)
+            active()
+            val wire=BufferedSerialWire(
+                purge={kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    active();port.purgeHwBuffers(false,true);active()
+                }},
+                transmit={bytes,timeout->kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    active();port.write(bytes,timeout);active()
+                }},
+                receive={buffer,timeout->kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO){
+                    active();port.read(buffer,timeout).also { active() }
+                }},
+                release=::release)
+            return SerialSession(wire,protocol,baud,headered,current=current)
+        }catch(e:Throwable){
+            try{release()}catch(closeError:Throwable){e.addSuppressed(closeError)}
+            throw e
+        }
+    }
+
     class SerialSession(private val wire: SerialWire, val protocol: Int, val baud: Int,
         val headered: Boolean = false, private val clock: () -> Long = { System.nanoTime()/1000000 },
         private val current: () -> Boolean = { true }): AutoCloseable {
