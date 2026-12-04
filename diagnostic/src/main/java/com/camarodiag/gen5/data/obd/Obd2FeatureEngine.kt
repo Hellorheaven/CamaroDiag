@@ -45,12 +45,26 @@ data class PhysicalObdDtcSnapshot(
     val modeCounts: Map<Int, Int?> get() = linkedMapOf(3 to confirmed?.size, 7 to pending?.size, 10 to permanent?.size)
 }
 
+/** Standard Mode 09 evidence, not OEM ECU authentication. A headerless
+ * result never supplies a responder association. Incomplete streams remain
+ * explicitly unresolved, even if a different ECU answered successfully. */
+data class ObdMode09IdentityEvidence(
+    val recordsByResponder: Map<String, List<String>> = emptyMap(),
+    val unresolvedResponders: Set<String> = emptySet(),
+    val headerlessValues: List<String> = emptyList(),
+    val physicalResponse: String? = null
+) {
+    val unattributedValues: List<String> get() =
+        if (recordsByResponder.isEmpty()) headerlessValues else emptyList()
+}
+
 data class ObdEcuIdentification(
     val vin: String?,
     val calibrationIds: List<String>,
     val calibrationVerificationNumbers: List<String>,
     val ecuNames: List<String>,
-    val respondingEcuAddresses: List<String>
+    val respondingEcuAddresses: List<String>,
+    val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap()
 )
 
 /** Raw observations are evidence, not necessarily a valid or decoded measurement. */
@@ -111,7 +125,8 @@ data class ObdScanReport(
     // Distinguish verified empty results from absent evidence.
     val pidInventoryComplete: Boolean? = null,
     val verifiedDtcModes: Set<Int> = emptySet(),
-    val nativeUsbEvidence: String? = null
+    val nativeUsbEvidence: String? = null,
+    val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap()
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -177,6 +192,8 @@ class Obd2FeatureEngine(
 ) {
 
     private val log = mutableListOf<String>()
+    private val identityEvidence = linkedMapOf<Int, ObdMode09IdentityEvidence>()
+    fun mode09IdentityEvidenceSnapshot(): Map<Int, ObdMode09IdentityEvidence> = identityEvidence.toMap()
     private var freezeFrameSourcePinned = false
     private var freezeFrameSource: String? = null
     private var freezeFrameSupportComplete: Boolean? = null
@@ -634,34 +651,42 @@ class Obd2FeatureEngine(
         }
     }
 
-    // Some functional Mode 09 replies interleave numbered blocks from
-    // several ECUs once headers are removed. Never guess their association.
-    // A single retry with headers restores the source information.
+    // Prefer physically addressed evidence for ECU attribution. A successful
+    // anonymous reply is kept separately; it never becomes a guessed address.
     private suspend fun readIdentityField(command: String, decode: (String) -> List<String>): List<String> {
-        val first = withHeaderlessRecords { decode(ask(command, 3500L)) }
-        if (first.isNotEmpty() || !physicalElmHeaders) return first
-        // withHeaderlessRecords restored ATH1/ATS0 in its finally block.
-        val retry = ask(command, 3500L)
-        if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(retry)) return emptyList()
-        val decoded = decode(retry)
-        if (decoded.isNotEmpty() || command != "0904") return decoded
-        // Recover only independently complete physical calibration records.
-        // Never splice a truncated ECU stream onto another ECU's response.
-        val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(retry) ?: return emptyList()
-        val recovered = mutableListOf<String>()
-        val incomplete = mutableListOf<String>()
-        for ((address, records) in groups) {
-            if (records == null) {
-                incomplete += address
-                continue
-            }
-            val values = decode(groupsResponse(records))
-            if (values.isEmpty()) incomplete += address else recovered += values
+        val type = command.substring(2).toInt(16)
+        val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
+        val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
+        val anonymous = if (firstPhysical) emptyList() else decode(firstRaw)
+        val physical = when {
+            firstPhysical -> firstRaw
+            physicalElmHeaders -> ask(command, 3500L)
+            else -> null
         }
-        if (incomplete.isNotEmpty())
-            log += "Mode 09 PID 04: partial physical calibration response; unresolved ECU(s): " +
-                incomplete.joinToString(", ")
-        return recovered
+        val addressed = linkedMapOf<String, List<String>>()
+        val unresolved = linkedSetOf<String>()
+        if (physical != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(physical)
+            for ((address, records) in groups.orEmpty()) {
+                if (records == null || records.any {
+                        it.bytes.getOrNull(0) != 0x49 || it.bytes.getOrNull(1) != type
+                    }) {
+                    unresolved += address
+                    continue
+                }
+                val values = decode(groupsResponse(records))
+                if (values.isEmpty()) unresolved += address else addressed[address] = values
+            }
+            if (groups == null) log += "Mode 09 $command: physical response could not be separated safely"
+            if (unresolved.isNotEmpty()) {
+                val label = if (type == 4) "partial physical calibration response"
+                    else "partial physical identity response"
+                log += "Mode 09 $command: $label; unresolved ECU(s): " + unresolved.joinToString(", ")
+            }
+        }
+        identityEvidence[type] = ObdMode09IdentityEvidence(addressed.toMap(), unresolved.toSet(),
+            anonymous, physical)
+        return addressed.values.flatten().ifEmpty { anonymous }
     }
 
     // Encode independently reassembled messages for the existing strict
@@ -681,12 +706,13 @@ class Obd2FeatureEngine(
         readIdentityField("090A") { decodeAsciiRecords(it, 0x49, 0x0A, 20) }
     /** Reads standardized OBD identity fields independently; unsupported optional records do not abort the read. */
     suspend fun readEcuIdentification(): ObdEcuIdentification {
+        identityEvidence.clear()
         val responders = readOrDefault(emptyList()) { discoverFunctionalObdResponders() }
         val vin = readOrDefault<String?>(null) { readVin() }
         val calibrationIds = readOrDefault(emptyList()) { readCalibrationIds() }
         val cvns = readOrDefault(emptyList()) { readCalibrationVerificationNumbers() }
         val ecuNames = readOrDefault(emptyList()) { readEcuName() }
-        return ObdEcuIdentification(vin, calibrationIds, cvns, ecuNames, responders)
+        return ObdEcuIdentification(vin, calibrationIds, cvns, ecuNames, responders, mode09IdentityEvidenceSnapshot())
     }
 
     private suspend fun <T> readOrDefault(default: T, read: suspend () -> T): T =
@@ -917,6 +943,7 @@ class Obd2FeatureEngine(
         negotiatedProtocol: Int? = null,
         readDtcRecords: suspend () -> PhysicalObdDtcSnapshot
     ): ObdScanReport {
+        identityEvidence.clear()
         val discovery = discoverPidAvailability()
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
@@ -984,7 +1011,8 @@ class Obd2FeatureEngine(
             negotiatedElmProtocol = protocolNumber.takeIf { discovery.firstUnresolvedPid != 1 },
             anonymousLegacyVinCandidate = vehicleInfo.anonymousVin,
             pidInventoryComplete = discovery.firstUnresolvedPid == null,
-            verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet()
+            verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet(),
+            mode09IdentityEvidence = mode09IdentityEvidenceSnapshot()
         )
     }
 
