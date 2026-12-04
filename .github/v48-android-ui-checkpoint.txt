@@ -28,3 +28,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-04: validate explicit GMLAN 0x22 DID explorer, raw application response, transport-bound rate limits, mileage screen wiring and CSV, VIN mismatch and cancellation prefixes at f7c39a32cec174a3b4cdc40d83f2d368269e7e08. No hardware qualification or release.
 2026-12-04: validate GMW3110 exact 1A90, 1201 inventory/1202 record, UDS 1903/1904, physical explorer UI and CSV at 9b5d2d08c1207e0472592c806c45c955ea139960. No hardware verification or release.
 2026-12-04: compile UDS 1906 raw history, lifetime-vs-cycle mileage semantics, and physical J1979 Kotlin recipe UI/export at 4aad2eb6b38a305c2a6260a70edeee0ebc364d13; no hardware or release gate.
+
+2026-12-04: validate GMLAN 12 inventory/record read and VIN context guards, native DoIP inventory parity and JSONL timestamp compatibility; source cea1c63e21b416a4bc44135e2cf429d9eaf9a954. Targeted regression only; no final gate, hardware qualification or release.
