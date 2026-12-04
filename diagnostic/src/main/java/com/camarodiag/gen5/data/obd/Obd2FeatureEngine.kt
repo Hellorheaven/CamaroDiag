@@ -26,6 +26,11 @@ data class ObdValue(
         0x05, 0x0F, 0x46, 0x5C -> raw.singleOrNull() in setOf(0, 255)
         else -> false
     }
+
+    /** Preserve encoded extremes as wire evidence, not proof of actual
+     * fuel adaptation or a fault on a vehicle without verified engine scope. */
+    val fuelTrimAtEncodingLimit: Boolean get() =
+        ObdJ1979OperatingContext.isTrim(pid) && raw.any { it in setOf(0, 255) }
 }
 
 data class ObdDtc(val code: String, val status: String)
