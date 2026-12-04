@@ -724,18 +724,22 @@ internal object ElmJ1979LegacyRead {
         var index=0
         while(index<args.size){
             val flag=args[index++]
-            if(flag=="--confirm-dedicated-adapter"&&!confirmed){confirmed=true;continue}
-            require(flag in setOf("--port","--baud","--protocol","--output","--budget","--source","--vin")&&
+            if(flag in setOf("--confirm-dedicated-adapter","--confirm-physical-channel")){
+                require(!confirmed){"Duplicate dedicated confirmation"}
+                confirmed=true;continue
+            }
+            require(flag in setOf("--port","--baud","--protocol","--output","--budget","--budget-ms","--source","--vin")&&
                 index<args.size&&!args[index].startsWith("--")&&flag !in values){"Unexpected or duplicate legacy option"}
             values[flag]=args[index++]
         }
         require(confirmed){"Dedicated adapter confirmation required"}
         fun mandatory(key:String)=requireNotNull(values[key]){"Missing $key"}
+        require(!("--budget" in values&&"--budget-ms" in values)){"Duplicate campaign budget"}
         val budget=values["--budget"]?.let {
             val seconds=it.toBigDecimalOrNull()?:throw IllegalArgumentException("Invalid budget")
             require(seconds>java.math.BigDecimal.ZERO&&seconds<=java.math.BigDecimal(600))
             seconds.movePointRight(3).setScale(0,java.math.RoundingMode.CEILING).longValueExact()
-        }?:180000L
+        }?:values["--budget-ms"]?.toLong()?:180000L
         val selected=values["--source"]
         val discover=selected.equals("discover",ignoreCase=true)
         val source=selected?.takeUnless{discover}?.let {
@@ -775,7 +779,8 @@ internal object ElmJ1979LegacyRead {
                     session.configure()
                     result=when{
                         options.discovery->portableDiscovery(ElmLegacyResponseFrames.discoverEvidence(
-                            options.protocol,session::exchange,{session.observedProtocol()},options.budgetMs,clock))
+                            options.protocol,session::exchange,{session.observedProtocol()},options.budgetMs,clock,
+                            current={requireCurrent();true}))
                         options.source!=null->portableSelected(run(LegacyReadTarget(options.protocol,options.source,
                             options.expectedVin),session::exchange,{ms->session.observedProtocol(ms).toString()},
                             requireCurrent,options.budgetMs,clock))

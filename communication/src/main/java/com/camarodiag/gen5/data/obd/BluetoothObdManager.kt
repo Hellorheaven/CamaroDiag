@@ -962,6 +962,47 @@ class BluetoothObdManager(context: Context) {
         // ATH1 and the checksum-verified legacy records are checked in the
         // exclusive recipe before any potentially modifying command.
 
+    /** Dedicated USB port of the historical J1979 legacy receipt workflow.
+     * The caller explicitly selects a USB device and confirms that the adapter
+     * is dedicated to this campaign. Never reset an active shared ELM channel.
+     * No activity screen, simulated reply or implicit ECU selection is needed. */
+    suspend fun runDedicatedElmLegacyUsb(
+        deviceId: Int, protocol: Int, baud: Int, output: java.nio.file.Path,
+        budgetMs: Long, source: Int?, discovery: Boolean, expectedVin: String?,
+        version: String, dedicatedConfirmed: Boolean, isCurrent: () -> Boolean
+    ): org.json.JSONObject {
+        require(dedicatedConfirmed) { "Dedicated adapter confirmation required" }
+        UsbAdapterConnectParameters.requireValid(deviceId, baud)
+        val options=ElmJ1979LegacyRead.PortableOptions("USB:$deviceId",baud,protocol,
+            output,budgetMs,source,discovery,expectedVin)
+        val epoch=transportSessionEpoch.capture()
+        val context=currentCoroutineContext()
+        fun guard(){
+            context.ensureActive()
+            transportSessionEpoch.requireQueuedCurrent(epoch)
+            check(isCurrent()) { "Legacy USB campaign context changed" }
+            check(!isObdCommandChannelAvailable&&!usbTransport.isConnected) {
+                "Disconnect the active diagnostic channel before a dedicated USB campaign"
+            }
+        }
+        return connectorDiscoveryMutex.withLock {
+            commandSessionMutex.withLock {
+                guard()
+                // Permission and device-family admission are checked before
+                // the report path is reserved. No device is opened by preflight.
+                usbTransport.requireDedicatedLegacyUsb(deviceId)
+                ElmJ1979LegacyRead.executePortable(options,version,open={ scope ->
+                    guard()
+                    withContext(Dispatchers.IO) {
+                        guard()
+                        usbTransport.openDedicatedLegacyUsb(deviceId,scope.protocol,scope.baud,
+                            scope.headered,current={guard();true})
+                    }
+                },requireCurrent=::guard)
+            }
+        }
+    }
+
     /** Read-only discovery of legacy emissions sources. Does not select an
      * engine ECU or establish exhaustive vehicle coverage. */
     suspend fun discoverElmLegacySources(protocol: Int, isCurrent: () -> Boolean): LegacySourceDiscovery {

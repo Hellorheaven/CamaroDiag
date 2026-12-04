@@ -112,6 +112,11 @@ class ElmJ1979LegacyReadTest {
             val args=listOf("--port","usb:7","--protocol","2","--output",dest.toString(),
                 "--source","discover","--budget","1.25","--confirm-dedicated-adapter")
             val options=ElmJ1979LegacyRead.parsePortableOptions(args)
+            val alias=args.map { when(it){ "--budget"->"--budget-ms";"1.25"->"1250";
+                "--confirm-dedicated-adapter"->"--confirm-physical-channel";else->it } }
+            assertEquals(options,ElmJ1979LegacyRead.parsePortableOptions(alias))
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args+listOf("--budget-ms","1250")) }.isFailure)
+            assertTrue(runCatching { ElmJ1979LegacyRead.parsePortableOptions(args+"--confirm-physical-channel") }.isFailure)
             assertEquals(1250L,options.budgetMs)
             assertEquals(38400,options.baud)
             assertTrue(options.discovery&&options.headered)
