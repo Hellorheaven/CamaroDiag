@@ -461,7 +461,9 @@ object MileageAuditEngine {
             when {
                 report.identityConflict -> "CONFLICT"
                 report.vinRechecked -> "RECHECKED"
+                report.initialVin==p.vin && report.finalVin==p.vin -> "BOTH_OBSERVED_INCOMPLETE"
                 report.initialVin==p.vin -> "INITIAL_ONLY"
+                report.finalVin==p.vin -> "FINAL_ONLY"
                 else -> "UNVERIFIED"
             },
             kind=="DID" && numeric && did!=null && raw!=null && !report.identityConflict &&
@@ -521,7 +523,8 @@ object MileageAuditEngine {
 
     fun evaluate(vin: String, readings: List<MileageSourceReading>): MileageAuditReport {
         val valid = readings.filter { reading ->
-            reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
+            reading.confidence != ConfidenceLevel.UNAVAILABLE &&
+                reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
         }
 
         val eligible = valid.filter {
