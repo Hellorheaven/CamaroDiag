@@ -146,6 +146,120 @@ internal static class ObdJ1979LegacyDiscovery
             status,Math.Max(0,clock()-start));
     }
 
+    // Port of Python LegacyElmSerial. A platform-specific serial adapter
+    // supplies the wire, including exclusive access and bounded I/O.
+    internal interface IElmSerialWire : IDisposable
+    {
+        void ResetInput();
+        int Write(byte[] bytes,int timeoutMs);
+        int ReadByte(int timeoutMs); // -1: no byte before the bounded read returns
+    }
+
+    internal sealed class ElmSerialSession : IDisposable
+    {
+        private readonly IElmSerialWire wire;
+        private readonly Func<long> clock;
+        private readonly Func<bool> current;
+        private bool used,ready,closed;
+        public int Protocol {get;}
+        public int Baud {get;}
+        public bool Headered {get;}
+        internal ElmSerialSession(IElmSerialWire wire,int protocol,int baud,bool headered=false,
+            Func<long>? clock=null,Func<bool>? current=null)
+        {
+            ArgumentNullException.ThrowIfNull(wire);
+            if(protocol is <1 or >5||baud is not (9600 or 19200 or 38400 or 57600 or 115200 or 230400))
+                throw new ArgumentException("Unsupported legacy protocol or serial baud");
+            this.wire=wire;Protocol=protocol;Baud=baud;Headered=headered;
+            this.clock=clock??(()=>Environment.TickCount64);
+            this.current=current??(()=>true);
+        }
+        private void Active()
+        {
+            ObjectDisposedException.ThrowIf(closed,this);
+            if(!current())throw new OperationCanceledException("Legacy context ended");
+        }
+        private string Command(string request,int timeoutMs)
+        {
+            Active();
+            if(request.Length is <1 or >32||request.Any(c=>c is not (>= 'A' and <= 'Z' or >= '0' and <= '9'))||
+                timeoutMs is <1 or >4000)throw new ArgumentException("Invalid ELM command");
+            long start=clock();
+            int Remaining()
+            {
+                Active();
+                long left=timeoutMs-(clock()-start);
+                if(left<=0)throw new IOException("ELM prompt timeout");
+                return (int)left;
+            }
+            try{
+                var outgoing=System.Text.Encoding.ASCII.GetBytes(request+"\r");
+                if(wire.Write(outgoing,Math.Min(Remaining(),1000))!=outgoing.Length)
+                    throw new IOException("Incomplete ELM write");
+                var response=new System.Text.StringBuilder();
+                while(true){
+                    int b=wire.ReadByte(Math.Min(Remaining(),100));
+                    _=Remaining();
+                    if(b==-1)continue;
+                    if(b=='>')return response.ToString();
+                    if((b<32||b>126)&&b is not (9 or 10 or 13))
+                        throw new IOException("Non-ASCII ELM response");
+                    if(response.Length>=32768)throw new IOException("ELM response exceeds bound");
+                    response.Append((char)b);
+                }
+            }catch{ready=false;throw;}
+        }
+        private static string[] Lines(string raw,string echo)=>raw.Split(new[]{'\r','\n'},
+            StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim().ToUpperInvariant())
+            .Where(x=>x.Length!=0&&x!=echo).ToArray();
+
+        internal void Configure()
+        {
+            if(used||closed)throw new InvalidOperationException("ELM session cannot be reused");
+            used=true;
+            try{
+                Active();wire.ResetInput();
+                string banner=Command("ATZ",4000).ToUpperInvariant();
+                if(!banner.Contains("ELM")&&!banner.Contains("STN")&&!banner.Contains("OBDLINK"))
+                    throw new ArgumentException("Unrecognized ELM-compatible adapter reset");
+                var config=new List<string>{"ATE0","ATL0","ATS1",Headered?"ATH1":"ATH0",$"ATSP{Protocol}"};
+                if(Headered)config.Add("ATSH"+(Protocol switch{1=>"616AF1",4 or 5=>"C033F1",_=>"686AF1"}));
+                foreach(string request in config)
+                    if(!Lines(Command(request,2000),request).SequenceEqual(new[]{"OK"}))
+                        throw new ArgumentException("Adapter rejected configuration: "+request);
+                ready=true;
+            }catch{
+                try{Dispose();}catch(Exception){/* Preserve the original configuration failure. */}
+                throw;
+            }
+        }
+
+        internal string Exchange(string request,int timeoutMs)
+        {
+            if(!ready||timeoutMs is <1 or >4000||request.Length is <2 or >14||request.Length%2!=0||
+                request.Any(c=>c is not (>= '0' and <= '9' or >= 'A' and <= 'F'))||
+                !ObdLegacyJ2534Transport.AllowsRead(Convert.FromHexString(request)))
+                throw new ArgumentException("Unsupported legacy read");
+            return Command(request,timeoutMs);
+        }
+        internal int ObservedProtocol(int timeoutMs=2000)
+        {
+            if(!ready)throw new InvalidOperationException("No synchronized ELM session");
+            if(timeoutMs is <1 or >2000)throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+            if(!Lines(Command("ATDPN",timeoutMs),"ATDPN").SequenceEqual(new[]{Protocol.ToString(
+                System.Globalization.CultureInfo.InvariantCulture)})){
+                ready=false;
+                throw new ArgumentException("Adapter did not confirm the selected fixed protocol");
+            }
+            return Protocol;
+        }
+        public void Dispose()
+        {
+            if(closed)return;
+            closed=true;ready=false;wire.Dispose();
+        }
+    }
+
     internal static Result Run(Func<byte[], int, ObdLegacyJ2534Transport.Exchange> exchange, Action requireActive,
         int timeoutMs = 1800)
     {
