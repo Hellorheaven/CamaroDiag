@@ -51,6 +51,11 @@ internal static class ObdJ1979Status
         [0x1D]=new(1,[],Oxygen(2)),
         [0x1E]=new(1,[(0,0xFE)],[new("power-take-off",0,0,1,On)]),
         [0x51]=new(1,[],[new("current-fuel-type",0,0,255,Fuel)]),
+        [0x65]=new(2,[(0,0xF0),(1,0xF0)],[
+            new("aux-power-take-off",1,0,1,On,0),
+            new("automatic-transmission-gear-state",1,1,1,Enumerate("PARK_OR_NEUTRAL","IN_GEAR"),1),
+            new("manual-transmission-gear-state",1,2,1,Enumerate("NEUTRAL","IN_GEAR"),2),
+            new("glow-plug-lamp",1,3,1,Enumerate("OFF","ON"),3)]),
         [0x70]=new(10,[(0,0xC0),(9,0xF0)],[new("boost-control-a",9,0,3,Loop,2),
             new("boost-control-b",9,2,3,Loop,5)]),
         [0x71]=new(6,[(0,0xC0),(5,0xF0)],[new("vgt-control-a",5,0,3,Loop,2),
