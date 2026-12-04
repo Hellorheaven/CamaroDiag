@@ -178,6 +178,51 @@ class MileageAuditEngineTest {
         assertEquals("TIMEOUT",timeout.stopReason)
     }
 
+    @Test fun responseBeyondExchangeDeadlineIsRetainedButNotDecoded()=runBlocking {
+        var now=0L
+        var calls=0
+        val p=plan(0x1234,0x1235).copy(budgetMs=10000,timeoutMs=250)
+        val report=MileageAuditEngine.explore(p,true,{_,timeout->
+            assertEquals(250L,timeout)
+            calls++
+            now+=251
+            data(0x62,0x12,0x34,0,1,0)
+        },{now+=it},{},{now},{now})
+        assertEquals(1,calls)
+        assertFalse(report.completed)
+        assertEquals("TIMEOUT",report.stopReason)
+        assertEquals("621234000100",report.attempts.single().rawHex)
+        assertNull(report.attempts.single().unsignedBe)
+        assertTrue(report.capture.observations.isEmpty())
+        assertEquals(p.dids,report.remainingDids)
+    }
+
+    @Test fun lateHistoryIndexCannotTriggerRecordRequests()=runBlocking {
+        var now=0L
+        var calls=0
+        val p=plan(0x1234).copy(budgetMs=10000,timeoutMs=250)
+        val report=MileageAuditEngine.collectContext(p,true,{q,timeout->
+            assertEquals(250L,timeout)
+            when(++calls){
+                1->data(0x62,0xF1,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+                2->{assertEquals(0x12,q[0].toInt());now+=251;data(0x52,1,0,0,3,0,0)}
+                else->error("Late index must not schedule records")
+            }
+        },{now+=it},{},{now},{now})
+        assertEquals(2,calls)
+        assertEquals("CONTEXT_TIMEOUT",report.stopReason)
+        assertEquals("LATE_RESPONSE",report.rows.last().status)
+        assertEquals("52010000030000",report.rows.last().responseHex)
+    }
+
+    @Test fun terminalServiceFailureDoesNotMarkDidAsExhausted()=runBlocking {
+        val p=plan(0x1234,0x1235)
+        val report=MileageAuditEngine.explore(p,true,{_,_->data(0x7F,0x22,0x11)},
+            {},{},{0L},{0L})
+        assertEquals("NRC_11",report.stopReason)
+        assertEquals(p.dids,report.remainingDids)
+    }
+
     @Test fun vinMismatchStopsAndCannotCorrelateMileage()=runBlocking {
         var now=0L
         val result=MileageAuditEngine.explore(plan(0x1234,0xF190,0x1235),true,{did,_->
