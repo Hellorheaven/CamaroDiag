@@ -114,6 +114,7 @@ jobs:
           ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.ElmObdSessionProfileTest' \
             --tests 'com.camarodiag.gen5.data.obd.ElmUdsPayloadTransportTest' \
+            --tests 'com.camarodiag.gen5.data.obd.StnUdsPayloadTransportTest' \
             :app:testDebugUnitTest \
             --tests 'com.camarodiag.gen5.data.obd.Obd2FeatureEngineTest' \
             --tests 'com.camarodiag.gen5.ui.ObdScanOperatingContextExportTest' \
