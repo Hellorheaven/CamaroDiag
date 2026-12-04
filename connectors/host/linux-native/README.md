@@ -1333,3 +1333,15 @@ The installed `camarodiagconnectors-j1979-live-native` is a symlink to the C++20
 ### Historical legacy functional maintenance console
 
 `camarodiag-native legacy-mutation --help` (installed alias `camarodiagconnectors-j1979-legacy-mutation`) replaces the historical Python command for the five fixed legacy protocols. The native engine preserves the dedicated-adapter argument, selected responder set and engine VIN, French or English operator confirmation, durable baseline, durable intent and one admitted operation. The result uses the native schema; `REPORT.json.baseline.json` and `REPORT.json.intent.json` are retained alongside it (empty reserved files do not mean a command was attempted). The old format can still be inspected with `verify-legacy-mutation`; for a native attempted result supply `--report REPORT.json --baseline REPORT.json.baseline.json --intent REPORT.json.intent.json --vin VIN --output PROOF.json`. This offline proof verifies the recorded sequence, not physical provenance or authorization. No automatic retry. An EVAP preparation acknowledgment is not a leak-test result. No Python interpreter is called by the new command.
+
+### Décodage applicatif J1979 autonome
+
+`camarodiag-native --inspect-j1979-application 010C 410C1AF8 application.json`
+reconstruit la projection historique de `j1979_campaign_evidence.decode_observation`
+à partir des octets, sans Python ni accès à un véhicule. Le moteur est aussi accessible
+dans le catalogue graphique Linux, rubrique « Hors ligne — Réponse J1979 ».
+Les valeurs arithmétiques historiques ne sont pas des mesures live validées.
+Les réponses étrangères, les requêtes de mutation et les trames malformées sont refusées.
+Le fichier de sortie doit être nouveau. Les pages de disponibilité, DTC et déclencheurs
+Mode 02 utilisent désormais les décodeurs communs aux scans CAN et au rejeu historique.
+La suppression du module Python reste subordonnée à la clôture de ses consommateurs.
