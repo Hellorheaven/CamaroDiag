@@ -462,6 +462,78 @@ void dtc_codecs(){
     rejects([]{DtcRead bad;bad.sub=0x27;(void)bad.request();});
     rejects([]{DtcRead bad;bad.sub=23;bad.memory=1;(void)bad.request();});
     rejects([]{DtcRead bad;bad.sub=6;bad.record=0;bad.dtc=1;(void)bad.request();});
+    // Preserve all original Python inventory cases, including inactive
+    // supported/permanent codes and repeated snapshot DTCs with distinct records.
+    for(unsigned sub:{10u,21u}){
+        DtcRead inventory;inventory.sub=sub;
+        const auto sid=static_cast<std::uint8_t>(sub);
+        assert(inventory.request()==Bytes({0x19,sid}));
+        const auto empty=inventory.decode(Bytes{0x59,sid,8});
+        assert(empty.at("records").array().empty());
+        const auto rows=inventory.decode(Bytes{0x59,sid,8,1,2,3,0,1,2,4,8});
+        assert(rows.at("kind").string()==(sub==10?"supported-dtcs":"permanent-dtcs"));
+        assert(rows.at("records").array().size()==2&&rows.at("records").array()[0].at("status").unsigned_integer()==0);
+        for(const auto& bad:std::vector<Bytes>{{0x59,sid},{0x59,sid,8,1},{0x59,sid,8,1,2,3,1},
+                {0x59,sid,8,1,2,3,0,1,2,3,8}})
+            rejects([&]{inventory.decode(bad);});
+    }
+    rejects([&]{index.decode(Bytes{0x59,3,1});});
+    assert(index.decode(Bytes{0x59,3,1,2,3,1,1,2,3,2}).at("records").array()[1].at("record").unsigned_integer()==2);
+    DtcRead severity_count;severity_count.sub=7;severity_count.severity=0x80;severity_count.mask=8;
+    assert(severity_count.request()==Bytes({0x19,7,0x80,8}));
+    const auto counted=severity_count.decode(Bytes{0x59,7,8,1,0,2});
+    assert(counted.at("count").unsigned_integer()==2&&counted.at("format_identifier").unsigned_integer()==1);
+    rejects([&]{severity_count.decode(Bytes{0x59,7,8,1});});
+    severity.severity=0x80;severity.mask=8;
+    const auto severity_rows=severity.decode(Bytes{0x59,8,8,0x80,0x12,0x12,0x34,0x56,8});
+    assert(severity_rows.at("records").array()[0].at("functional_unit").unsigned_integer()==0x12);
+    rejects([&]{severity.decode(Bytes{0x59,8,8,0x80,0x12,0x12,0x34,0x56,1});});
+    DtcRead detail;detail.sub=9;detail.dtc=0x123456;
+    assert(detail.request()==Bytes({0x19,9,0x12,0x34,0x56}));
+    assert(detail.decode(Bytes{0x59,9,8}).at("records").array().empty());
+    assert(detail.decode(Bytes{0x59,9,8,0x40,0x12,0x12,0x34,0x56,0}).at("records").array()[0].at("functional_unit").unsigned_integer()==0x12);
+    rejects([&]{detail.decode(Bytes{0x59,9,8,0x80,0x12,0x12,0x34,0x57,8});});
+    for(unsigned sub:{15u,17u,18u,19u}){
+        DtcRead legacy;legacy.sub=sub;legacy.mask=8;
+        const auto sid=static_cast<std::uint8_t>(sub);
+        const bool counter=sub==17||sub==18;
+        assert(legacy.request()==Bytes({0x19,sid,8}));
+        const auto row=legacy.decode(counter?Bytes{0x59,sid,8,1,0,2}:Bytes{0x59,sid,8,1,2,3,8});
+        assert(row.at("legacy").boolean()&&row.at("scope").string()==(sub<=17?"mirror":"emissions"));
+        if(counter){
+            assert(row.at("count").unsigned_integer()==2);
+            rejects([&]{legacy.decode(Bytes{0x59,sid,8,1,0});});
+            rejects([&]{legacy.decode(Bytes{0x59,sid,8,1,0,2,0});});
+        }else{
+            assert(row.at("records").array()[0].at("dtc").string()=="010203");
+            rejects([&]{legacy.decode(Bytes{0x59,sid,8,1,2,3,1});});
+            rejects([&]{legacy.decode(Bytes{0x59,sid,8,1,2,3,8,1,2,3,8});});
+        }
+    }
+    DtcRead mirror;mirror.sub=16;mirror.dtc=0x010203;mirror.record=1;
+    assert(mirror.request()==Bytes({0x19,16,1,2,3,1}));
+    assert(mirror.decode(Bytes{0x59,16,1,2,3,8,1,0xaa,0xbb}).at("raw_records").string()=="01AABB");
+    rejects([&]{mirror.decode(Bytes{0x59,16,1,2,4,8,1});});
+    rejects([&]{mirror.decode(Bytes{0x59,16,1,2,3,8,2});});
+    mirror.record=0xf0;rejects([&]{mirror.request();});
+    assert(fdc.request()==Bytes({0x19,20}));
+    assert(fdc.decode(Bytes{0x59,20}).at("fault_counters").array().empty());
+    const auto counters=fdc.decode(Bytes{0x59,20,1,2,3,0x7f,1,2,4,0x80,1,2,5,0xff});
+    assert(counters.at("fault_counters").array()[0].at("counter").signed_integer()==127);
+    assert(counters.at("fault_counters").array()[1].at("counter").signed_integer()==-128);
+    assert(counters.at("fault_counters").array()[2].at("counter").signed_integer()==-1);
+    for(const auto& bad:std::vector<Bytes>{{0x59,20,1},{0x59,20,1,2,3,1,1,2,3,2},{0x59,3}})
+        rejects([&]{fdc.decode(bad);});
+    for(unsigned sub=11;sub<=14;++sub){
+        historical.sub=sub;const auto sid=static_cast<std::uint8_t>(sub);
+        assert(historical.request()==Bytes({0x19,sid}));
+        assert(historical.decode(Bytes{0x59,sid,8}).at("record").null());
+        const auto row=historical.decode(Bytes{0x59,sid,8,1,2,3,0}).at("record");
+        assert(row.at("dtc").string()=="010203"&&row.at("status").unsigned_integer()==0);
+        for(const auto& bad:std::vector<Bytes>{{0x59,sid,8,1},{0x59,sid,8,1,2,3,1},
+                {0x59,sid,8,1,2,3,0,4,5,6,0}})
+            rejects([&]{historical.decode(bad);});
+    }
     assert(dtc_action("obd-wwh-permanent")->obd);
     assert(!dtc_action("clear"));
 }
@@ -649,6 +721,53 @@ void sequence_confirmation(){
         assert(prompts==4);
     }
 }
+void verified_dtc_scope(){
+    // Every variant shares the exact same production identity/ownership
+    // guard. Check the four primary subfunctions on UDS and OBDonUDS.
+    for(bool obd:{false,true})for(unsigned sub:{1u,2u,4u,6u,10u,21u}){
+        if(obd&&sub>6)continue;
+        for(unsigned fault:{0u,1u,2u}){
+            StreamFixture f;
+            DtcRead read;read.sub=sub;read.obd=obd;
+            if(sub<=2)read.mask=8;
+            if(sub==4||sub==6){read.dtc=0x123456;read.record=1;}
+            const auto sid=static_cast<std::uint8_t>(sub);
+            if(sub==1)f.dtc_reply={0x59,sid,8,1,0,2};
+            else if(sub==4||sub==6)f.dtc_reply={0x59,sid,0x12,0x34,0x56,8,1,0xaa};
+            else f.dtc_reply={0x59,sid,8,0x12,0x34,0x56,8};
+            if(obd){
+                f.protocol_value=fault==1?2:1;
+                f.changed_protocol=fault==2;
+            }else{
+                f.wrong_vin=fault==2;
+                if(fault==1)f.vin_reads=1;
+                if(fault==1)f.wrong_vin=true;
+            }
+            Session session(route(),std::make_unique<FakeStream>(f));
+            if(fault==0){
+                const auto receipt=session.read_dtc(vin,read);
+                assert(receipt.at("service_protocol").string()==(obd?"OBDonUDS":"UDS"));
+                assert(receipt.at("vin").string()==vin&&f.dtc_reads==1&&!session.closed());
+                session.finish();
+            }else{
+                rejects([&]{session.read_dtc(vin,read);});
+                assert(f.dtc_reads==(fault==1?0u:1u)&&session.closed());
+            }
+            if(obd)assert(f.protocol_reads==(fault==1?1u:2u));
+            assert(f.closed);
+        }
+    }
+    // Decode rejection after the actual request retires the session, and
+    // cannot cause a second request or a VIN-labelled result.
+    StreamFixture malformed;malformed.dtc_reply={0x59,2,1,0x12,0x34,0x56,0x81};
+    Session session(route(),std::make_unique<FakeStream>(malformed));
+    DtcRead request;request.sub=2;request.mask=255;
+    rejects([&]{session.read_dtc(vin,request);});
+    assert(session.closed()&&malformed.dtc_reads==1&&malformed.vin_reads==1);
+    const auto sent=malformed.sent.size();
+    rejects([&]{session.read_dtc(vin,request);});assert(malformed.sent.size()==sent);
+}
+
 void dtc_and_monitor(){
     {
         StreamFixture f;Session session(route(),std::make_unique<FakeStream>(f));
@@ -1305,4 +1424,4 @@ void cli_trace_contract(const char* binary){
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
