@@ -226,6 +226,7 @@ struct StreamFixture {
     std::vector<Bytes> sent;
     bool closed{},bad_ack{},bad_route{},wrong_vin{},pending_nrc{},negative{},stale{},changed_protocol{};
     unsigned vin_reads{},protocol_reads{},dtc_reads{};
+    std::uint8_t protocol_value{1};
     Bytes dtc_reply{0x59,2,0xff,0x12,0x34,0x56,9};
     std::uint16_t ecu{0x1235};
     unsigned memory_reads{},identity_reads{};
@@ -292,7 +293,7 @@ public:
             if(fixture_.wrong_vin&&fixture_.vin_reads>=2)response.back()='7';
         }else if(did==0xf810){
             ++fixture_.protocol_reads;
-            response.push_back(fixture_.changed_protocol&&fixture_.protocol_reads>1?2:1);
+            response.push_back(fixture_.changed_protocol&&fixture_.protocol_reads>1?2:fixture_.protocol_value);
         }else if(did==0xf187){
             ++fixture_.identity_reads;
             response.push_back(fixture_.changed_identity_after_first&&fixture_.identity_reads>1?43:42);
@@ -806,6 +807,114 @@ void inventory_callback_isolation(){
     assert(result.at("targets").array()[1].at("ecu").string()=="1236");
     peer.join();
 }
+
+void inventory_historical_parity(){
+    const auto base=route();
+    const auto request=discovery_request(std::string(vin));
+    const auto response=identity();
+    const std::array<std::uint16_t,2> pair{0x1235,0x1236};
+    const auto discovery_for=[&](const Server& server){
+        Discovery d;d.host=base.gateway.host;d.vin=std::string(vin);
+        d.port=server.port();d.timeout_ms=1000;return d;
+    };
+    {
+        // Closing an otherwise successful connection must not duplicate the
+        // row or promote it as verified (historical Python inventory contract).
+        Server server;auto d=discovery_for(server);
+        std::jthread peer([&]{for(unsigned i=0;i<5;++i)server.respond(request,response);});
+        StreamFixture first,second;first.close_error=true;second.ecu=pair[1];
+        unsigned calls=0;
+        const StreamFactory factory=[&](const Route&,std::uint16_t){
+            return std::make_unique<FakeStream>(calls++==0?first:second);
+        };
+        const auto result=inventory_ecus(base,pair,d,factory,false);
+        const auto& rows=result.at("targets").array();
+        assert(calls==2&&rows.size()==2&&first.close_calls==1&&second.close_calls==1);
+        assert(rows[0].at("ecu").string()=="1235"&&rows[0].at("status").string()=="unverified");
+        assert(rows[1].at("ecu").string()=="1236"&&rows[1].at("status").string()=="vin_verified");
+        assert(result.at("verified_count").unsigned_integer()==1);
+        peer.join();
+    }
+    {
+        // A stable but different F810 value is not evidence of OBDonUDS.
+        // A negative UDS reply is not a routing refusal.
+        const std::array<std::uint16_t,3> targets{0x1235,0x1236,0x1237};
+        Server server;auto d=discovery_for(server);
+        std::jthread peer([&]{for(unsigned i=0;i<7;++i)server.respond(request,response);});
+        StreamFixture first,second,third;
+        second.ecu=targets[1];second.protocol_value=2;
+        third.ecu=targets[2];third.nrc=0x31;
+        unsigned calls=0;
+        const StreamFactory factory=[&](const Route& r,std::uint16_t){
+            assert(r.ecu==targets[calls]);
+            auto* f=calls==0?&first:calls==1?&second:&third;
+            ++calls;return std::make_unique<FakeStream>(*f);
+        };
+        const auto result=inventory_ecus(base,targets,d,factory,true);
+        const auto& rows=result.at("targets").array();
+        assert(calls==3&&rows.size()==3);
+        assert(result.at("identification").string()=="F802/F810");
+        assert(result.at("verified_count").unsigned_integer()==2);
+        assert(result.at("obd_on_uds_count").unsigned_integer()==1);
+        assert(rows[0].at("obd_on_uds").boolean());
+        assert(rows[1].at("protocol_value").unsigned_integer()==2&&!rows[1].at("obd_on_uds").boolean());
+        assert(rows[2].at("status").string()=="unverified");
+        assert(rows[2].at("reason").string()=="uds_negative_response");
+        assert(rows[2].at("nrc").unsigned_integer()==0x31);
+        assert(rows[2].at("requested_service").unsigned_integer()==0x22);
+        assert(!rows[2].object().contains("obd_on_uds")&&!rows[2].object().contains("protocol_value"));
+        for(const auto* f:{&first,&second,&third}){
+            for(const auto& raw:f->sent){
+                const auto p=decode(raw);
+                if(p.header.kind==0x8001)
+                    assert(p.body.size()==7&&p.body[4]==0x22&&
+                        ((p.body[5]==0xf8&&p.body[6]==2)||(p.body[5]==0xf8&&p.body[6]==0x10)));
+            }
+            assert(f->closed);
+        }
+        peer.join();
+    }
+    {
+        // Trace failure during actual TCP traffic is fatal and must never
+        // be transformed into an ordinary unverified row and next ECU.
+        Server server;auto d=discovery_for(server);
+        std::jthread peer([&]{server.respond(request,response);});
+        StreamFixture f;unsigned calls=0,progress=0;
+        const StreamFactory factory=[&](const Route&,std::uint16_t){
+            ++calls;return std::make_unique<FakeStream>(f);
+        };
+        bool failed=false;
+        try{
+            (void)inventory_ecus(base,pair,d,factory,false,
+                [&](auto target,auto,auto transport,auto,View){
+                    assert(target==pair[0]);
+                    if(transport=="TCP")throw std::runtime_error("trace output unavailable");
+                },[&](const auto&,auto){++progress;});
+        }catch(const InventoryTraceError&){failed=true;}
+        assert(failed&&calls==1&&progress==0&&f.closed);
+        peer.join();
+    }
+    {
+        // An output callback failure after revalidation is fatal as well.
+        Server server;auto d=discovery_for(server);
+        std::jthread peer([&]{server.respond(request,response);server.respond(request,response);});
+        StreamFixture f;unsigned calls=0,progress=0;
+        const StreamFactory factory=[&](const Route&,std::uint16_t){
+            ++calls;return std::make_unique<FakeStream>(f);
+        };
+        bool failed=false;
+        try{
+            (void)inventory_ecus(base,pair,d,factory,false,{},
+                [&](const auto& rows,auto total){
+                    assert(rows.size()==1&&total==2&&f.closed);
+                    ++progress;throw std::runtime_error("progress output unavailable");
+                });
+        }catch(const std::runtime_error& e){failed=std::string_view(e.what())=="progress output unavailable";}
+        assert(failed&&calls==1&&progress==1);
+        peer.join();
+    }
+}
+
 class TcpServer {
     int fd_;
     std::uint16_t port_{};
@@ -879,4 +988,4 @@ void native_stream(){
     rejects([&]{(void)prepare_stream(tls);});
 }
 }
-int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();}
+int main(){framing();identification();layouts();records();loopback();routed();native_stream();dtc_codecs();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();}
