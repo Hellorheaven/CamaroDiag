@@ -41,5 +41,32 @@ struct Result {
 using Exchange=std::function<int(Bytes,Data&)>;
 using Current=std::function<bool()>;
 Result read_stable(std::string_view expected_vin,const Exchange&,const Current&);
+
+/* GMW3110 failure-record inventory/read. Record IDs are opaque four-byte
+ * values, and no payload is interpreted without a documented layout. */
+using RecordId=std::array<std::uint8_t,4>;
+struct FailureIndex {
+    std::uint8_t status{};
+    std::vector<RecordId> ids;
+};
+inline bool allowed_failure_query(Bytes q) noexcept {
+    return (q.size()==2&&q[0]==0x12&&q[1]==1)||
+           (q.size()==6&&q[0]==0x12&&q[1]==2);
+}
+bool decode_failure_index(Bytes,FailureIndex&);
+bool matches_failure_record(const RecordId&,Bytes) noexcept;
+struct FailureObservation {
+    Data request,response;
+    int transport_result{};
+};
+struct FailureResult {
+    bool completed{};
+    std::string stop_reason,first_vin,final_vin;
+    FailureIndex index;
+    bool index_observed{};
+    std::vector<FailureObservation> steps;
+};
+FailureResult read_failure_records(std::string_view expected_vin,const Exchange&,const Current&);
+
 int cli(int argc,char** argv);
 }
