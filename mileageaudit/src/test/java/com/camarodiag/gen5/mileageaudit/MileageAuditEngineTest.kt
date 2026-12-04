@@ -531,6 +531,29 @@ class MileageAuditEngineTest {
         assertTrue(outsidePlan.capture.observations.isEmpty())
     }
 
+    @Test fun partialHistoricalPassesProduceIndependentBaselineTimestampsPerDid() {
+        fun pass(time:Long,km:Double,vararg counters:Pair<Int,Int>):MileageAuditEngine.Exploration {
+            val p=plan(*counters.map { it.first }.toIntArray()).copy(displayedKm=km)
+            val rows=counters.map { (did,value)->
+                MileageAuditEngine.classifyAttempt(did,1,time,
+                    data(0x62,did shr 8,did and 255,value shr 16,(value shr 8) and 255,value and 255))
+            }
+            return MileageAuditEngine.Exploration(p,time,rows,true,null)
+        }
+        val first=pass(1,100000.0,0x1234 to 100000)
+        val second=pass(2,100001.0,0x1235 to 100001)
+        val after=pass(4,100004.0,0x1234 to 100004,0x1235 to 100004)
+        val candidates=MileageAuditEngine.correlateHistory(listOf(first,second),after)
+            .filter { it.scale==MileageAuditEngine.CandidateScale.KM }
+        assertEquals(mapOf(0x1234 to 1L,0x1235 to 2L),
+            candidates.associate { it.did to it.beforeTimestampMs })
+        assertTrue(candidates.all { it.afterTimestampMs==4L && !it.independentStorageVerified })
+        val contradictory=pass(3,100002.0,0x1234 to 90000)
+        val remaining=MileageAuditEngine.correlateHistory(listOf(first,second,contradictory),after)
+        assertTrue(remaining.none { it.did==0x1234 })
+        assertTrue(remaining.any { it.did==0x1235 })
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
