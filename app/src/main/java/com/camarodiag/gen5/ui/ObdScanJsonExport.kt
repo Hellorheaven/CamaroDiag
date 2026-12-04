@@ -20,6 +20,22 @@ internal object ObdScanJsonExport {
             put("calibrationIds", JSONArray(report.calibrationIds))
             put("calibrationVerificationNumbers", JSONArray(report.calibrationVerificationNumbers))
             put("ecuNames", JSONArray(report.ecuNames))
+            put("mode09IdentityEvidence", JSONObject().apply {
+                report.mode09IdentityEvidence.toSortedMap().forEach { (type, evidence) ->
+                    put("%02X".format(java.util.Locale.ROOT, type), JSONObject().apply {
+                        put("recordsByResponder", JSONObject().apply {
+                            evidence.recordsByResponder.toSortedMap().forEach { (address, records) ->
+                                put(address, JSONArray(records))
+                            }
+                        })
+                        put("unresolvedResponders", JSONArray(evidence.unresolvedResponders.sorted()))
+                        put("headerlessValues", JSONArray(evidence.headerlessValues))
+                        put("physicalResponse", evidence.physicalResponse ?: JSONObject.NULL)
+                        put("oemIdentityVerified", false)
+                    })
+                }
+            })
+            put("combustionParameterApplicabilityVerified", false)
             put("respondingEcuAddresses", JSONArray(report.respondingEcuAddresses))
             put("physicalCanResponder", report.physicalCanResponder ?: JSONObject.NULL)
             put("negotiatedElmProtocol", report.negotiatedElmProtocol ?: JSONObject.NULL)
