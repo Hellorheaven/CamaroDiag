@@ -99,10 +99,122 @@ class Obd2FeatureEngineTest {
         }, physicalElmHeaders = true)
         assertEquals(listOf("LJ98-14F477-HC", "NJ98-14C197-AP"), engine.readCalibrationIds())
         assertEquals(2, reads)
+        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(mapOf("7EA" to listOf("LJ98-14F477-HC"), "7EC" to listOf("NJ98-14C197-AP")),
+            evidence.recordsByResponder)
+        assertEquals(setOf("7EE", "7EF"), evidence.unresolvedResponders)
         assertTrue(engine.rawExchangeLog().any {
             it.contains("partial physical calibration response") &&
                 it.contains("7EE") && it.contains("7EF")
         })
+    }
+
+    @Test
+    fun interleavedPhysicalEcuNamesAndCvnsRetainActualResponders() = runBlocking {
+        // Minimal replay of real multi-responder wire shapes. No vehicle VIN,
+        // personal identifier or captured timestamps are included.
+        val names = """
+            7EC1017490A01424543
+            7EE1017490A01485043
+            7EA1017490A01424343
+            7EF1017490A01544352
+            7EE214D2D4879627269
+            7EC214D2D422B456E65
+            7EF2144315F4D43424B
+            7EA214D2D422B436861
+            7EE226450744374726C
+            7EA2272676572437472
+            7EC227267794374726C
+            7EA236C0000
+            7EF2233583034000000
+            7EC23000000
+            7EE23000000
+            7EF23000000
+        """.trimIndent()
+        val cvns = """
+            7EA07490601B6FB74D0
+            7EE100B4906027B167A
+            7EF100B49060240B7BB
+            7EC074906015F570718
+            7EE21F800000000
+            7EF219700000000
+        """.trimIndent()
+        val calls = mutableMapOf<String,Int>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "090A", "0906" -> {
+                    val count = calls.getOrDefault(command, 0) + 1
+                    calls[command] = count
+                    if (count == 1) "NO DATA" else if (command == "090A") names else cvns
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(4, engine.readEcuName().size)
+        assertEquals(6, engine.readCalibrationVerificationNumbers().size)
+        val evidence = engine.mode09IdentityEvidenceSnapshot()
+        assertEquals(mapOf(
+            "7EA" to listOf("BCCM-B+ChargerCtrl"),
+            "7EC" to listOf("BECM-B+EnergyCtrl"),
+            "7EE" to listOf("HPCM-HybridPtCtrl"),
+            "7EF" to listOf("TCRD1_MCBK3X04")
+        ), evidence.getValue(10).recordsByResponder)
+        assertEquals(mapOf(
+            "7EA" to listOf("B6FB74D0"), "7EC" to listOf("5F570718"),
+            "7EE" to listOf("7B167AF8", "00000000"),
+            "7EF" to listOf("40B7BB97", "00000000")
+        ), evidence.getValue(6).recordsByResponder)
+        assertTrue(evidence.values.all { it.unresolvedResponders.isEmpty() })
+        assertTrue(evidence.values.all { it.headerlessValues.isEmpty() })
+
+        // Missing final ECU-name frame invalidates only that address.
+        var reads = 0
+        val partial = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "090A") {
+                if (++reads == 1) "NO DATA"
+                else names.lineSequence().filterNot { it == "7EE23000000" }.joinToString("\n")
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(3, partial.readEcuName().size)
+        val missing = partial.mode09IdentityEvidenceSnapshot().getValue(10)
+        assertEquals(setOf("7EE"), missing.unresolvedResponders)
+        assertFalse(missing.recordsByResponder.containsKey("7EE"))
+        assertEquals(listOf("BCCM-B+ChargerCtrl"), missing.recordsByResponder["7EA"])
+    }
+
+    @Test
+    fun successfulHeaderlessIdentityDoesNotBecomeAResponderGuess() = runBlocking {
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (++reads == 1) "49060101020304"
+                else "7EA0749060101020304"
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("01020304"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(listOf("01020304"), field.headerlessValues)
+        assertEquals(mapOf("7EA" to listOf("01020304")), field.recordsByResponder)
+        assertTrue(field.unattributedValues.isEmpty())
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun realOdometerAndEvEncodingLimitsRemainRawEvidence() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0105" -> "7EF034105FF\n7EC03410500\n7E803410537"
+                "0107" -> "7E803410700"
+                "01A6" -> "7E80641A6000BF7D8"
+                else -> "NO DATA"
+            }
+        })
+        val readings = engine.readLiveData(setOf(5, 7, 0xA6))
+        assertEquals("78434.40", readings.single { it.pid == 0xA6 }.value)
+        assertTrue(readings.single { it.pid == 7 }.fuelTrimAtEncodingLimit)
+        assertTrue(readings.single { it.pid == 5 && it.responder == "7EF" }.temperatureAtEncodingLimit)
+        assertTrue(readings.single { it.pid == 5 && it.responder == "7EC" }.temperatureAtEncodingLimit)
+        assertFalse(readings.single { it.pid == 5 && it.responder == "7E8" }.temperatureAtEncodingLimit)
     }
 
     @Test
