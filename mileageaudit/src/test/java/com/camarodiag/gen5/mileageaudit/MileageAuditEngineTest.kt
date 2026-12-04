@@ -252,6 +252,43 @@ class MileageAuditEngineTest {
         assertEquals(4.0,MileageAuditEngine.candidateConversions(counter)[MileageAuditEngine.CandidateScale.KM_DIV_64]!!,0.001)
     }
 
+    @Test fun exportRetainsMultiEcuPassesAndExplicitIdentityConflict(){
+        val p=plan(0x1234)
+        val observation=MileageAuditEngine.classifyAttempt(0x1234,1,11L,data(0x62,0x12,0x34,0,1,0))
+        fun vin(kind:MileageAuditEngine.ContextKind,value:String,status:String="POSITIVE")=
+            MileageAuditEngine.ContextObservation(10,kind,"1A90",null,status,value)
+        val first=MileageAuditEngine.Exploration(p,1,listOf(observation),true,null,listOf(
+            vin(MileageAuditEngine.ContextKind.VIN,p.vin),
+            vin(MileageAuditEngine.ContextKind.FINAL_VIN,p.vin)))
+        assertTrue(first.vinRechecked)
+        val wrong=first.copy(plan=p.copy(route=MileageAuditEngine.Route.IPC),startedAtMs=2,
+            completed=false,stopReason="FINAL_VIN_MISMATCH",
+            context=listOf(vin(MileageAuditEngine.ContextKind.FINAL_VIN,"1G1FA1RXXR0123456","VIN_MISMATCH")))
+        assertFalse(wrong.vinRechecked)
+        assertTrue(wrong.capture.observations.isEmpty())
+        val csv=MileageAuditEngine.explorationsCsv(listOf(first,wrong))
+        assertTrue(csv.contains("FINAL_VIN_MISMATCH"))
+        assertEquals(6,csv.trimEnd().lines().size)
+        val jsonl=MileageAuditEngine.explorationsJsonl(listOf(first,wrong))
+        assertEquals(5,jsonl.trimEnd().lines().size)
+        assertTrue(jsonl.contains("\"vin_rechecked\":true"))
+        assertTrue(jsonl.contains("\"independent_storage_verified\":false"))
+        assertTrue(jsonl.contains("\"ecu_name\":\"IPC\""))
+        val empty=first.copy(context=emptyList(),attempts=emptyList(),completed=false,stopReason="CANCELLED")
+        assertTrue(MileageAuditEngine.explorationCsv(empty).contains("CANCELLED"))
+    }
+
+    @Test fun bridgeRouteMismatchIsNotAnUnsupportedHardwareClaim()=runBlocking {
+        for(reason in listOf(MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED,
+            MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION)){
+            val report=MileageAuditEngine.explore(plan(0x1234),false,{_,_->error("Unexpected physical request")},
+                {},{},{0L},{0L},unavailableStatus=reason)
+            assertEquals(reason.name,report.stopReason)
+            assertEquals(reason,report.attempts.single().status)
+            assertFalse(report.linkResponseObserved)
+        }
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)

@@ -114,7 +114,7 @@ object MileageAuditEngine {
             intervalMs in 40..150 && budgetMs in 1000..180000 &&
             timeoutMs in 250..5000
     }
-    enum class ReplyStatus { POSITIVE_62, NEGATIVE_7F, TIMEOUT, HW_UNSUPPORTED,
+    enum class ReplyStatus { POSITIVE_62, NEGATIVE_7F, TIMEOUT, HW_UNSUPPORTED, ROUTE_RECONFIGURATION_REQUIRED, NO_PHYSICAL_CONNECTION,
         INVALID_RESPONSE, RESPONSE_PENDING_UNRESOLVED, TRANSPORT_ERROR, CANCELLED }
     data class Attempt(val timestampMs:Long,val did:Int,val attempt:Int,
         val status:ReplyStatus,val rawHex:String?,val nrc:Int?,val byteLength:Int?,
@@ -122,9 +122,20 @@ object MileageAuditEngine {
     data class Exploration(val plan:ExplorePlan,val startedAtMs:Long,val attempts:List<Attempt>,
         val completed:Boolean,val stopReason:String?,val context:List<ContextObservation> = emptyList()) {
         val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull { it.vin }).distinct().singleOrNull()
+        // A correlated positive or negative reply proves communication only.
+        // It does not prove the physical wiring or an independent odometer.
+        val linkResponseObserved get()=context.any { it.kind==ContextKind.VIN&&it.status in
+            setOf("POSITIVE","NEGATIVE_7F","VIN_MISMATCH","VIN_INVALID") }
+        val initialVin get()=context.filter { it.kind==ContextKind.VIN&&it.status=="POSITIVE" }
+            .mapNotNull { it.vin }.distinct().singleOrNull()
+        val finalVin get()=context.filter { it.kind==ContextKind.FINAL_VIN&&it.status=="POSITIVE" }
+            .mapNotNull { it.vin }.distinct().singleOrNull()
+        val vinRechecked get()=completed&&initialVin==plan.vin&&finalVin==plan.vin&&observedVin==plan.vin
+        val identityConflict get()=stopReason in setOf("VIN_MISMATCH","VIN_INVALID","FINAL_VIN_MISMATCH","FINAL_VIN_INVALID")||
+            context.any { it.status in setOf("VIN_MISMATCH","VIN_INVALID") }||
+            context.mapNotNull { it.vin }.any { it!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            attempts.filter { it.status==ReplyStatus.POSITIVE_62 && stopReason!="VIN_MISMATCH" &&
-                stopReason!="VIN_INVALID" }.mapNotNull { row->
+            attempts.filter { it.status==ReplyStatus.POSITIVE_62 && !identityConflict }.mapNotNull { row->
                 row.rawHex?.let { ParameterObservation(plan.route,plan.route.bus,plan.route.tx,plan.route.rx,row.did,it) }
             })
         val remainingDids get()=plan.dids.filter { did->attempts.none {
@@ -132,7 +143,7 @@ object MileageAuditEngine {
                 it.status==ReplyStatus.NEGATIVE_7F && it.nrc !in setOf(0x21,0x22))
         } }
     }
-    enum class ContextKind { VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
+    enum class ContextKind { VIN, FINAL_VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
         UDS_SNAPSHOT, UDS_DTC_INDEX, UDS_EXTENDED }
     data class ContextObservation(val timestampMs:Long,val kind:ContextKind,
         val requestHex:String,val responseHex:String?,val status:String,val vin:String?=null,
@@ -332,7 +343,8 @@ object MileageAuditEngine {
     suspend fun explore(plan:ExplorePlan,hardwareAvailable:Boolean,
         read:suspend (Int,Long)->ByteArray,wait:suspend (Long)->Unit,
         requireCurrent:()->Unit,clock:()->Long,wallClock:()->Long,
-        onUpdate:(Exploration)->Unit={}):Exploration {
+        onUpdate:(Exploration)->Unit={},
+        unavailableStatus:ReplyStatus=ReplyStatus.HW_UNSUPPORTED):Exploration {
         require(plan.valid)
         val scope=plan.copy(dids=plan.dids.toList())
         val started=clock()
@@ -349,8 +361,10 @@ object MileageAuditEngine {
         fun snapshot(done:Boolean=false)=Exploration(scope,wall,rows.toList(),done,stop)
         fun append(row:Attempt){rows+=row;onUpdate(snapshot())}
         if(!hardwareAvailable){
-            stop="UNSUPPORTED_HARDWARE"
-            scope.dids.forEach { append(Attempt(wall,it,1,ReplyStatus.HW_UNSUPPORTED,null,null,null,null,stop)) }
+            require(unavailableStatus in setOf(ReplyStatus.HW_UNSUPPORTED,ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED,
+                ReplyStatus.NO_PHYSICAL_CONNECTION))
+            stop=if(unavailableStatus==ReplyStatus.HW_UNSUPPORTED)"UNSUPPORTED_HARDWARE"else unavailableStatus.name
+            scope.dids.forEach { append(Attempt(wall,it,1,unavailableStatus,null,null,null,null,stop)) }
             return snapshot()
         }
         try{
@@ -412,35 +426,66 @@ object MileageAuditEngine {
         return snapshot(stop==null)
     }
 
-    /** CSV contains raw observations, never a claim of ECU identity or mileage.
-     * Escape spreadsheet formula prefixes in operator-supplied text. */
-    fun explorationCsv(report:Exploration):String {
+    // A single row model feeds CSV and JSONL. Keep the entire pass identity,
+    // including unsupported routes, cancelled passes and raw fault records.
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed".split(',')
+    private fun exportRows(report:Exploration):List<List<Any?>> {
+        val p=report.plan
+        fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
+            width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean)=listOf(
+            timestamp,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
+            p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
+            number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
+            number.takeIf { numeric&&width==4 },p.displayedKm,p.notes,detail,false,false,
+            report.completed,report.stopReason,kind,request,report.startedAtMs,report.initialVin,report.finalVin,report.vinRechecked,report.linkResponseObserved)
+        val rows=report.context.map { c->
+            row(c.timestampMs,null,1,c.status,c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2),
+                c.responseHex,c.responseHex?.length?.div(2),null,c.detail,c.kind.name,c.requestHex,false)
+        }+report.attempts.map { a->
+            row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
+                a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,a.unsignedBe,a.detail,
+                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62)
+        }
+        return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
+            null,null,null,null,null,"PASS",null,false)) }.sortedBy { it[0] as Long }
+    }
+    fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
+    fun explorationsCsv(reports:List<Exploration>):String {
+        require(reports.size in 1..12&&reports.map { it.plan.vin }.distinct().size==1)
         fun cell(value:Any?):String {
             val raw=value?.toString().orEmpty()
             val safe=if(raw.trimStart().firstOrNull() in listOf('=','+','-','@','\t','\r'))"'"+raw else raw
             return "\""+safe.replace("\"","\"\"")+"\""
         }
-        val p=report.plan
         return buildString {
-            append("timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex\r\n")
-            for(c in report.context){
-                val nrc=c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2)
-                append(listOf(c.timestampMs,p.vin,report.observedVin,p.route.name,
-                    p.route.tx.toString(16).uppercase(),p.route.rx.toString(16).uppercase(),p.route.bus.name,
-                    null,1,c.status,nrc,c.responseHex,c.responseHex?.length?.div(2),null,null,null,
-                    p.displayedKm,p.notes,c.detail,false,false,report.completed,report.stopReason,c.kind.name,c.requestHex)
-                    .joinToString(","){cell(it)})
-                append("\r\n")
+            append(exportColumns.joinToString(","));append("\r\n")
+            reports.forEach { report->exportRows(report).forEach { row->
+                append(row.joinToString(","){cell(it)});append("\r\n")
+            } }
+        }
+    }
+    fun explorationsJsonl(reports:List<Exploration>):String {
+        require(reports.size in 1..12&&reports.map { it.plan.vin }.distinct().size==1)
+        fun json(value:Any?):String=when(value){
+            null->"null"
+            is Boolean,is Int,is Long->value.toString()
+            is Double->if(value.isFinite())value.toString()else "null"
+            else->buildString {
+                append('"')
+                for(c in value.toString())when(c){
+                    '"'->append("\\\"")
+                    '\\'->append("\\\\")
+                    else->if(c.code<32||c.isSurrogate())append("\\u%04X".format(c.code))else append(c)
+                }
+                append('"')
             }
-            for(a in report.attempts){
-                append(listOf(a.timestampMs,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
-                    p.route.rx.toString(16).uppercase(),p.route.bus.name,a.did.toString(16).uppercase().padStart(4,'0'),
-                    a.attempt,a.status.name,a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,
-                    a.unsignedBe.takeIf { a.byteLength==2 },a.unsignedBe.takeIf { a.byteLength==3 },
-                    a.unsignedBe.takeIf { a.byteLength==4 },p.displayedKm,p.notes,a.detail,false,false,report.completed,report.stopReason,"DID", "22%04X".format(a.did))
-                    .joinToString(","){cell(it)})
-                append("\r\n")
-            }
+        }
+        return buildString {
+            reports.forEach { report->exportRows(report).forEach { row->
+                append(exportColumns.zip(row).joinToString(",",prefix="{",postfix="}"){(key,value)->
+                    json(key)+":"+json(value)
+                });append('\n')
+            } }
         }
     }
 

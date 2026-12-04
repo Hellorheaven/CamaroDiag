@@ -5843,19 +5843,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val started=System.currentTimeMillis()
             var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
             fun retain(report:MileageAuditEngine.Exploration){
-                if(current())_mileageExploration.value=report.copy(context=contextRows,startedAtMs=started)
+                if(current())_mileageExploration.value=report.copy(plan=plan,context=contextRows,startedAtMs=started)
             }
-            suspend fun pass(available:Boolean,read:suspend (Int,Long)->ByteArray)=
-                MileageAuditEngine.explore(plan,available,read,wait={delay(it)},requireCurrent=::guard,
-                    clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},onUpdate=::retain)
+            val deadline=System.nanoTime()/1000000+plan.budgetMs
+            fun remainingPlan():MileageAuditEngine.ExplorePlan? {
+                val left=deadline-System.nanoTime()/1000000
+                return if(left<1000)null else plan.copy(budgetMs=minOf(plan.budgetMs,left))
+            }
+            suspend fun pass(available:Boolean,
+                unavailable:MileageAuditEngine.ReplyStatus=MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED,
+                read:suspend (Int,Long)->ByteArray):MileageAuditEngine.Exploration {
+                val scoped=if(available)remainingPlan() else plan
+                if(scoped==null)return MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
+                return MileageAuditEngine.explore(scoped,available,read,wait={delay(it)},requireCurrent=::guard,
+                    clock={System.nanoTime()/1000000},wallClock={System.currentTimeMillis()},
+                    onUpdate=::retain,unavailableStatus=unavailable)
+            }
             try{
                 guard()
-                val available=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
-                    route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
-                val result=if(!available)pass(false){_,_->error("No physical route")}
+                val physical=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
+                    (obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())
+                val available=physical&&route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
+                val unavailable=when {
+                    !physical->MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION
+                    obdManager.isJ2534BridgeConnected()->MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED
+                    else->MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED
+                }
+                val result=if(!available)pass(false,unavailable){_,_->error("No physical route")}
                 else obdManager.withSelectedUdsReadSession(route.tx,route.rx,route.stnProtocol,
                     plan.timeoutMs,plan.dids.toSet()+0xF190) { client->
-                    val context=MileageAuditEngine.collectContext(plan,true,
+                    val initialPlan=remainingPlan()
+                        ?:return@withSelectedUdsReadSession MileageAuditEngine.Exploration(plan,started,emptyList(),false,"BUDGET_EXHAUSTED")
+                    val context=MileageAuditEngine.collectContext(initialPlan,true,
                         exchange={payload,timeout->
                             guard()
                             kotlinx.coroutines.withTimeoutOrNull(timeout){
@@ -5884,7 +5903,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             guard()
                             delay(plan.intervalMs)
                             val initialRows=contextRows
-                            val final=MileageAuditEngine.collectContext(plan,false,
+                            val finalPlan=remainingPlan()
+                                ?:return@withSelectedUdsReadSession scan.copy(completed=false,stopReason="BUDGET_EXHAUSTED")
+                            val final=MileageAuditEngine.collectContext(finalPlan,false,
                                 exchange={payload,timeout->
                                     guard()
                                     kotlinx.coroutines.withTimeoutOrNull(timeout){
