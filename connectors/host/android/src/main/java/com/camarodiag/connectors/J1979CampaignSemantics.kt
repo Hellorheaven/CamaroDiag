@@ -222,6 +222,60 @@ object J1979CampaignSemantics {
         if (state < 1) return null
         return try { Step(0, state, 0, request, response) } catch (_: IOException) { null }
     }
+    /** Classify bytes independently of transport status, as Python decode_observation did. */
+    @JvmStatic fun decodeObservation(request: ByteArray, response: ByteArray): Step? {
+        if (!readOnly(request) || response.size !in 1..4095) return null
+        val state = if (u(response[0]) == 0x7F) 3 else positive(request, response)
+        if (state == 0) return null
+        return try { Step(0, state, 0, request, response) } catch (_: IOException) { null }
+    }
+
+    data class InventorySummary(val mode: Int, val state: String,
+        val advertisedIds: List<Int>, val verifiedPages: Int)
+    data class DtcSummary(val mode: Int, val codes: List<String>?, val status: String?)
+    data class ObservationSummary(val inventory: List<InventorySummary>,
+        val dtcModes: List<DtcSummary>, val measurements: List<Measurement>)
+    /** Status-only rows retain timeouts and failures without manufacturing application evidence.
+     * All positive projections are recomputed from bytes by the existing Step decoder. */
+    data class ObservationRow(val requestHex: String, val responseHex: String?, val status: String) {
+        internal fun positive(): Step? = if (status == "PASSED")
+            decodePositive(requestHex, responseHex) else null
+    }
+
+    @JvmStatic fun summarizeObservations(steps: List<ObservationRow>): ObservationSummary {
+        require(steps.size <= 4096)
+        // Historical Python summaries use the last row for each request.
+        // The ordered scalar list, by contrast, retains all admitted rows.
+        val byRequest = steps.associateBy { it.requestHex }
+        val trigger = byRequest["020200"]?.positive()?.freezeTrigger()
+        val inventories = listOf(1,2,6,8,9).map { mode ->
+            if (mode == 2 && trigger?.present == false) {
+                InventorySummary(mode,"NOT_APPLICABLE",emptyList(),0)
+            } else {
+                val ids = sortedSetOf<Int>()
+                var pages = 0
+                var complete = false
+                for (base in 0..224 step 32) {
+                    val req = if (mode == 2) byteArrayOf(2,base.toByte(),0)
+                        else byteArrayOf(mode.toByte(),base.toByte())
+                    val page = byRequest[hex(req)]?.positive()?.supportedPage() ?: break
+                    if (page.mode != mode || page.base != base) break
+                    ids.addAll(page.supportedIds)
+                    pages++
+                    if (!page.hasNextPage) { complete = true; break }
+                }
+                InventorySummary(mode,if(complete) "COMPLETE" else if(pages > 0) "PARTIAL"
+                    else "UNAVAILABLE",frozen(ids.toList()),pages)
+            }
+        }
+        val dtcs = listOf(3,7,10).map { mode ->
+            val row = byRequest[hex(byteArrayOf(mode.toByte()))]
+            DtcSummary(mode,row?.positive()?.dtcCodes(),row?.status)
+        }
+        return ObservationSummary(frozen(inventories),frozen(dtcs),
+            frozen(steps.mapNotNull { it.positive()?.measurement() }))
+    }
+
     private fun parseHex(value: String?, maxBytes: Int): ByteArray? {
         if (value == null || value.length !in 2..maxBytes * 2 || value.length % 2 != 0) return null
         val out = ByteArray(value.length / 2)
