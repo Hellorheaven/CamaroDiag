@@ -45,6 +45,7 @@ class J2534BridgeTransport(
     @Volatile private var standardObdPhysicalReadEnabled = false
     @Volatile private var standardObdClearEnabled = false
     @Volatile private var rawUdsConsoleAvailable = false
+    @Volatile private var mileageObservationAvailable = false
 
     /** Explicit raw ECU requests on the paired J2534 ISO-TP channel. */
     val isRawUdsConsoleAvailable: Boolean
@@ -135,6 +136,7 @@ class J2534BridgeTransport(
                 ) { "The PC bridge did not confirm the selected read-only CAN channel." }
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
+                mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -480,8 +482,10 @@ class J2534BridgeTransport(
             // The current bridge contract has a 100 ms minimum. Never silently
             // enlarge a nearly exhausted mileage budget to that minimum.
             if (remaining < 100L) throw java.util.concurrent.TimeoutException("Insufficient J2534 observation budget.")
+            // Older bridges continue to use their existing strict read path.
+            // Never probe the new operation without a negotiated capability.
             val response = request(JSONObject()
-                .put("op", "exchange")
+                .put("op", J2534BridgeProtocol.mileageObservationOperation(mileageObservationAvailable))
                 .put("token", tlsPairing.token)
                 .put("payloadHex", payload.toHex())
                 .put("timeoutMs", J2534BridgeProtocol.boundedTimeoutMs(remaining)),
@@ -653,6 +657,7 @@ class J2534BridgeTransport(
         standardObdPhysicalReadEnabled = false
         standardObdClearEnabled = false
         rawUdsConsoleAvailable = false
+        mileageObservationAvailable = false
     }
 
     private fun ByteArray.toHex(): String =
@@ -684,6 +689,9 @@ internal object J2534BridgeProtocol {
     const val MAX_PAYLOAD_BYTES = 4091
 
     fun isTerminalFailureFlag(value: Any?): Boolean = value is Boolean && value
+
+    fun mileageObservationOperation(available: Boolean): String =
+        if (available) "observeMileageRead" else "exchange"
     private const val MAX_RESPONSE_LINE_CHARS = 32 * 1024
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()
