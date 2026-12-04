@@ -382,13 +382,22 @@ object MileageAuditEngine {
         }
         val p=report.plan
         return buildString {
-            append("timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason\r\n")
+            append("timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex\r\n")
+            for(c in report.context){
+                val nrc=c.responseHex?.takeIf { it.length==6&&it.startsWith("7F") }?.takeLast(2)
+                append(listOf(c.timestampMs,p.vin,report.observedVin,p.route.name,
+                    p.route.tx.toString(16).uppercase(),p.route.rx.toString(16).uppercase(),p.route.bus.name,
+                    null,1,c.status,nrc,c.responseHex,c.responseHex?.length?.div(2),null,null,null,
+                    p.displayedKm,p.notes,c.detail,false,false,report.completed,report.stopReason,c.kind.name,c.requestHex)
+                    .joinToString(","){cell(it)})
+                append("\r\n")
+            }
             for(a in report.attempts){
                 append(listOf(a.timestampMs,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
                     p.route.rx.toString(16).uppercase(),p.route.bus.name,a.did.toString(16).uppercase().padStart(4,'0'),
                     a.attempt,a.status.name,a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,
                     a.unsignedBe.takeIf { a.byteLength==2 },a.unsignedBe.takeIf { a.byteLength==3 },
-                    a.unsignedBe.takeIf { a.byteLength==4 },p.displayedKm,p.notes,a.detail,false,false,report.completed,report.stopReason)
+                    a.unsignedBe.takeIf { a.byteLength==4 },p.displayedKm,p.notes,a.detail,false,false,report.completed,report.stopReason,"DID", "22%04X".format(a.did))
                     .joinToString(","){cell(it)})
                 append("\r\n")
             }

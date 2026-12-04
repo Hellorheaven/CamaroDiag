@@ -3320,6 +3320,16 @@ fun MileageScreen(
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
+                        if(pass.context.isNotEmpty()){
+                            Text(tr("Identification / historiques de défauts (brut)",
+                                "Identity / fault records (raw)"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+                            pass.context.takeLast(10).forEach { row->
+                                Text(row.kind.name+" "+row.requestHex+" "+row.status+" "+
+                                    row.responseHex.orEmpty().take(96),fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                            }
+                            Text(tr("Les données figées ne sont pas des odomètres décodés.",
+                                "Frozen data are not decoded odometers."),fontSize=12.sp)
+                        }
                         pass.attempts.takeLast(10).forEach { row->
                             Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
                                 fontFamily=FontFamily.Monospace,fontSize=11.sp)
@@ -3341,7 +3351,7 @@ fun MileageScreen(
                         }
                     }
                     if(explorationMessage.isNotBlank())Text(explorationMessage,fontSize=12.sp,color=TextMuted)
-                    candidates.forEach { c->
+                    candidates.take(30).forEach { c->
                         Text("%s %04X %s : %.1f → %.1f km".format(c.route.name,c.did,c.scale.name,c.beforeKm,c.afterKm),
                             color=CamaroAmber,fontSize=12.sp)
                     }

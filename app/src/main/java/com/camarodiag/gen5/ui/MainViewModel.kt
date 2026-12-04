@@ -5841,8 +5841,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             beginBusyOperation()
             fun guard(){if(!current())throw CancellationException("Diagnostic context changed")}
             val started=System.currentTimeMillis()
+            var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
             fun retain(report:MileageAuditEngine.Exploration){
-                if(current())_mileageExploration.value=report
+                if(current())_mileageExploration.value=report.copy(context=contextRows)
             }
             suspend fun pass(available:Boolean,read:suspend (Int,Long)->ByteArray)=
                 MileageAuditEngine.explore(plan,available,read,wait={delay(it)},requireCurrent=::guard,
@@ -5853,13 +5854,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
                 val result=if(!available)pass(false){_,_->error("No physical route")}
                 else obdManager.withSelectedUdsReadSession(route.tx,route.rx,route.stnProtocol,
-                    plan.timeoutMs,plan.dids.toSet()) { client->
+                    plan.timeoutMs,plan.dids.toSet()+0xF190) { client->
+                    val context=MileageAuditEngine.collectContext(plan,true,
+                        exchange={payload,timeout->
+                            guard()
+                            kotlinx.coroutines.withTimeoutOrNull(timeout){
+                                if(payload.contentEquals(byteArrayOf(0x22,0xF1.toByte(),0x90.toByte())))
+                                    client.observeDataByIdentifier(0xF190,timeout)
+                                else client.observeMileageContext(payload,timeout)
+                            }?:throw java.util.concurrent.TimeoutException("Context exchange deadline")
+                        },wait={delay(it)},guard=::guard,clock={System.nanoTime()/1000000},
+                        wallClock={System.currentTimeMillis()},onUpdate={rows->
+                            contextRows=rows
+                            retain(MileageAuditEngine.Exploration(plan,started,emptyList(),false,null))
+                        })
+                    contextRows=context.rows
+                    if(context.stopReason!=null){
+                        MileageAuditEngine.Exploration(plan,started,emptyList(),false,context.stopReason,contextRows)
+                    }else{
+                    guard()
+                    delay(plan.intervalMs)
                     pass(true){did,timeout->
                         // A timeout may leave a late response in the adapter.
                         // Cancel this pass, never proceed to a different DID.
                         kotlinx.coroutines.withTimeoutOrNull(timeout){client.observeDataByIdentifier(did,timeout)}
                             ?:throw java.util.concurrent.TimeoutException("DID exchange deadline")
-                    }.also(::retain)
+                    }.copy(context=contextRows).also(::retain)
+                    }
                 }
                 guard()
                 retain(result)
@@ -5890,7 +5911,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if(previous!=null)_mileageCandidates.value=runCatching {
                             MileageAuditEngine.correlateOdometer(previous.capture,report.capture)
                         }.getOrDefault(emptyList())
-                        if(report.attempts.isNotEmpty()){
+                        if(report.attempts.isNotEmpty()||report.context.isNotEmpty()){
                             mileageExploreHistory.add(report)
                             if(mileageExploreHistory.size>12)mileageExploreHistory.removeAt(0)
                         }
