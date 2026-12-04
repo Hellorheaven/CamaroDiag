@@ -174,6 +174,57 @@ internal static class ObdJ1979LegacyScanSelfTests
             Reject(()=>session.Configure(),"unrecognized adapter");
             Check(wire.CloseCount==1,"configuration error closes link");
         }
+        for(int variant=1;variant<=5;variant++){
+            const string selectedVin="1G1FA1RXXR0123456";
+            string Frame(byte source,byte[] payload){
+                byte[] data=variant>=4?[(byte)(0x80|payload.Length),0xF1,source,..payload]:
+                    [(byte)(variant==1?0x41:0x48),0x6B,source,..payload];
+                return Convert.ToHexString(data)+ObdJ1979LegacyDiscovery.ElmChecksum(variant,data).ToString("X2");
+            }
+            var sent=new List<string>();
+            int confirms=0;
+            var reply=new Dictionary<string,string[]>{
+                ["0100"]=["410008000000"],["0105"]=["41055A"],
+                ["03"]=["43030100000000"],["07"]=["47000000000000"],["0A"]=["7F0A11"],
+                ["020200"]=["4202000000"],["0600"]=["4600FF80000000"],["0601"]=["46018100010002"],
+                ["08000000000000"]=["48000080000000"],["0900"]=["490001C0000000"],["0901"]=["490105"]};
+            byte[] vinBytes=[0,0,0,..System.Text.Encoding.ASCII.GetBytes(selectedVin)];
+            reply["0902"]=vinBytes.Chunk(4).Select((chunk,index)=>
+                Convert.ToHexString((byte[])[0x49,2,(byte)(index+1),..chunk])).ToArray();
+            string Exchange(string req,int timeout){
+                sent.Add(req);
+                Check(timeout is >=1 and <=4000,"bounded ELM exchange");
+                if(!reply.TryGetValue(req,out var rows))return "NO DATA";
+                var frames=rows.Select(row=>Frame(0x10,Convert.FromHexString(row))).ToList();
+                if(req=="0100")frames.Insert(0,Frame(0x12,[0x41,0,0x80,0,0,0]));
+                if(req=="0105")frames.Add(Frame(0x12,[0x41,5,0xFF]));
+                return string.Join("\r",frames);
+            }
+            var selected=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>{
+                confirms++;Check(sent.SequenceEqual(new[]{"0100"}),"protocol before identity");
+                return variant;
+            },()=>{},TimeSpan.FromSeconds(10),selectedVin);
+            Check(selected.Completed&&selected.ObservedProtocol==variant&&selected.ExpectedProtocol==variant&&
+                confirms==1&&selected.ObservedVin==selectedVin,"selected Python ELM identity and protocol");
+            Check(selected.OtherSources.SequenceEqual(new[]{"12"}),"other source retained but not selected");
+            Check(selected.Steps[0].ElmFrames?.Count==2&&selected.Steps[0].Responses.Count==0&&
+                selected.Steps[0].RawElmResponse is not null,"original ELM frames without invented driver timestamps");
+            Check(selected.Measurements.Single().Number==50,"selected coolant value only");
+            Check(selected.DtcModes[0].Codes!.SequenceEqual(new[]{"P0301"})&&selected.DtcModes[2].Codes is null,
+                "selected DTC evidence");
+            Check(selected.LegacyMonitorResults.Count==1&&selected.AdvertisedControlTests.SequenceEqual(new byte[]{1}),
+                "selected monitor and control availability");
+            Check(!selected.PhysicalVehicleVerified&&!selected.WholeVehicleCoverageVerified,"no physical attribution claim");
+            sent.Clear();
+            var mismatch=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,Exchange,_=>0,()=>{},TimeSpan.FromSeconds(10));
+            Check(mismatch.StopReason=="PROTOCOL_MISMATCH"&&mismatch.ObservedProtocol is null&&sent.Count==1,
+                "mismatched fixed protocol prevents subsequent requests");
+            var duplicate=ObdJ1979LegacyScan.RunElmSelected(variant,0x10,(req,_)=>{
+                var f=Frame(0x10,[0x41,0,0,0,0,0]);return f+"\r"+f;
+            },_=>throw new Exception("Protocol check after ambiguous page"),()=>{},TimeSpan.FromSeconds(10));
+            Check(!duplicate.Completed&&duplicate.Steps.Count==1&&duplicate.Steps[0].Status=="FAILED",
+                "duplicate selected PID00 cannot establish identity");
+        }
         usingScope();
         void usingScope()
         {
