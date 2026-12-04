@@ -44,9 +44,13 @@ class StnUdsPayloadTransport(
 
     private suspend fun exchangeInternal(payload: ByteArray, timeoutMs: Long, observation: Boolean): ByteArray = mutex.withLock {
         require(payload.isNotEmpty() && payload.size <= 4095)
-        ensureConfigured(timeoutMs)
-        val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${timeoutMs.coerceIn(1L, 65535L)}, r:1"
-        val output = sendCommand(command, timeoutMs)
+        val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
+        suspend fun commandWithinBudget(command: String, timeout: Long): String =
+            sendCommand(command, deadline?.remainingMs() ?: timeout)
+        ensureConfigured(timeoutMs, ::commandWithinBudget)
+        val remaining = deadline?.remainingMs() ?: timeoutMs
+        val command = "STPX h:${formatId(requestCanId)}, d:${payload.toHex()}, t:${remaining.coerceIn(1L, 65535L)}, r:1"
+        val output = sendCommand(command, remaining)
         var response = try {
             parseResponse(output, responseCanId)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -83,10 +87,10 @@ class StnUdsPayloadTransport(
         }
     }
 
-    private suspend fun ensureConfigured(timeoutMs: Long) {
+    private suspend fun ensureConfigured(timeoutMs: Long, command: suspend (String, Long) -> String = sendCommand) {
         if (configured) return
-        val firmware = sendCommand("STI", timeoutMs)
-        val hardware = sendCommand("STDI", timeoutMs)
+        val firmware = command("STI", timeoutMs)
+        val hardware = command("STDI", timeoutMs)
         // STPX/ISO-TP is a family feature, not an MX+-only feature.
         // Detect documented OBDLink models by complete token so e.g. an
         // "OBDLink MX+ clone" cannot be mistaken for an unrelated model.
@@ -104,18 +108,18 @@ class StnUdsPayloadTransport(
                 "GM SW-CAN cannot be selected on OBDLink $model; use supported hardware."
             }
         }
-        requireOk(sendCommand("STP $protocolNumber", timeoutMs), "select CAN protocol")
-        requireOk(sendCommand("ATH1", timeoutMs), "enable CAN headers")
-        requireOk(sendCommand("ATS1", timeoutMs), "enable separated output")
-        requireOk(sendCommand("ATD0", timeoutMs), "disable DLC output")
-        requireOk(sendCommand("STCAF 0", timeoutMs), "select normal CAN addressing")
-        requireOk(sendCommand("STCSEGR 1", timeoutMs), "enable ISO-TP receive reassembly")
-        requireOk(sendCommand("STCSEGT 1", timeoutMs), "enable ISO-TP transmit segmentation")
+        requireOk(command("STP $protocolNumber", timeoutMs), "select CAN protocol")
+        requireOk(command("ATH1", timeoutMs), "enable CAN headers")
+        requireOk(command("ATS1", timeoutMs), "enable separated output")
+        requireOk(command("ATD0", timeoutMs), "disable DLC output")
+        requireOk(command("STCAF 0", timeoutMs), "select normal CAN addressing")
+        requireOk(command("STCSEGR 1", timeoutMs), "enable ISO-TP receive reassembly")
+        requireOk(command("STCSEGT 1", timeoutMs), "enable ISO-TP transmit segmentation")
         requireOk(
-            sendCommand("STCFCPA ${formatId(requestCanId)}, ${formatId(responseCanId)}", timeoutMs),
+            command("STCFCPA ${formatId(requestCanId)}, ${formatId(responseCanId)}", timeoutMs),
             "configure ISO-TP flow-control address pair"
         )
-        requireOk(sendCommand("ATCRA ${formatId(responseCanId)}", timeoutMs), "filter ECU response CAN ID")
+        requireOk(command("ATCRA ${formatId(responseCanId)}", timeoutMs), "filter ECU response CAN ID")
         configured = true
     }
 
