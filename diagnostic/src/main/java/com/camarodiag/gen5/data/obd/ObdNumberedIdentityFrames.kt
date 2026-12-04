@@ -54,15 +54,7 @@ internal object ObdNumberedIdentityFrames {
             seen = true
             val address = match.groupValues[1]
             val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
-            val compact = if (body.firstOrNull()?.matches(Regex("[0-8]")) == true)
-                "0" + body.joinToString("") else body.joinToString("")
-            if (!compact.matches(Regex("(?:[0-9A-F]{2}){2,9}"))) return null
-            var frame = compact.chunked(2).map { it.toInt(16) }
-            // Explicit DLC (including a one-nibble DLC) is accepted only
-            // when it describes all following bytes and the PCI is plausible.
-            if (frame.size >= 3 && frame[0] == frame.size - 1 &&
-                frame[1] ushr 4 in 0..2 && (frame.size == 9 ||
-                    frame[1] ushr 4 != 0 || frame[2] in setOf(0x41, 0x42, 0x45, 0x46, 0x49, 0x7F))) frame = frame.drop(1)
+            val frame = physicalFrame(body) ?: return null
             if (frame.size !in 2..8) return null
             when (frame[0] ushr 4) {
                 0 -> {
@@ -96,17 +88,32 @@ internal object ObdNumberedIdentityFrames {
         return completed.takeIf { seen && pending.isEmpty() && it.isNotEmpty() }
     }
 
+    /** A separated one-nibble token is explicitly a DLC, not a PCI.
+     * Reject inconsistent lengths instead of treating the DLC as payload. */
+    private fun physicalFrame(body: List<String>): List<Int>? {
+        val explicitDlc = body.firstOrNull()?.takeIf { it.matches(Regex("[0-8]")) }
+        val compact = if (explicitDlc != null) body.drop(1).joinToString("")
+            else body.joinToString("")
+        if (!compact.matches(Regex("(?:[0-9A-F]{2}){2,9}"))) return null
+        val bytes = compact.chunked(2).map { it.toInt(16) }
+        if (explicitDlc != null) {
+            return bytes.takeIf { it.size == explicitDlc.toInt() && it.size in 2..8 }
+        }
+        // Two-digit or compact DLC is ambiguous; retain existing recognition
+        // only if the following bytes agree with the declared length and PCI.
+        return if (bytes.size >= 3 && bytes[0] == bytes.size - 1 &&
+            bytes[1] ushr 4 in 0..2 && (bytes.size == 9 ||
+                bytes[1] ushr 4 != 0 || bytes[2] in setOf(0x41, 0x42, 0x45, 0x46, 0x49, 0x7F)))
+            bytes.drop(1) else bytes
+    }
+
     /** A segmented physical response must not fall back to individual lines.
      * Check PCI after an optional DLC, including compact ELM headers. */
     fun hasSegmentedPhysical(response: String): Boolean = physicalLines(response).any { line ->
         val match = canHeader.find(line) ?: return@any false
         val body = line.drop(match.value.length).trim().split(Regex("\\s+"))
-        val compact = if (body.firstOrNull()?.matches(Regex("[0-8]")) == true)
-            "0" + body.joinToString("") else body.joinToString("")
-        if (!compact.matches(Regex("(?:[0-9A-F]{2}){2,9}"))) return@any false
-        val bytes = compact.chunked(2).map { it.toInt(16) }
-        bytes[0] ushr 4 in 1..2 ||
-            (bytes.size >= 3 && bytes[0] == bytes.size - 1 && bytes[1] ushr 4 in 1..2)
+        val frame = physicalFrame(body) ?: return@any false
+        frame[0] ushr 4 in 1..2
     }
 
     fun parseAll(response: String): List<List<Int>>? {
