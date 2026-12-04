@@ -915,6 +915,73 @@ void verified_dtc_scope(){
     rejects([&]{session.read_dtc(vin,request);});assert(malformed.sent.size()==sent);
 }
 
+void final_read_parity(){
+    const auto layout=parse_did_layout("F40C:2,F40D:1");
+    for(bool valid:{false,true}){
+        StreamFixture f;f.multi_override=fixture_hex(valid?"62F40C1234F40D56":"62F40C1234F40D5600");
+        Session s(route(),std::make_unique<FakeStream>(f));
+        if(valid){
+            const auto report=s.read_dids(vin,layout,true);
+            assert(report.at("dids").array()[0].at("data").string()=="1234"&&f.protocol_reads==2);
+            s.finish();
+        }else{rejects([&]{s.read_dids(vin,layout,true);});assert(s.closed());}
+    }
+    for(auto raw:{"62F40D56F40C1234","62F40C1234F40D"}){
+        StreamFixture f;f.multi_override=fixture_hex(raw);Session s(route(),std::make_unique<FakeStream>(f));
+        rejects([&]{s.read_dids(vin,layout,true);});assert(s.closed());
+    }
+    for(unsigned failure:{0u,1u,2u,3u}){
+        StreamFixture f;f.protocol_value=failure==1?2:1;
+        Session s(route(),std::make_unique<FakeStream>(f));unsigned samples=0;
+        f.changed_protocol=failure==2;
+        if(failure==0){
+            const auto report=s.monitor(vin,0xf40c,{},2,250,true,[&](const auto&){++samples;});
+            assert(report.at("service_protocol").string()=="OBDonUDS"&&samples==2&&f.protocol_reads==3);
+            s.finish();
+        }else{
+            rejects([&]{s.monitor(vin,0xf40c,{},2,250,true,[&](const auto&){
+                ++samples;if(failure==3)f.changed_protocol=true;
+            });});
+            assert(s.closed()&&samples==(failure==3?1u:0u));
+        }
+    }
+    // Final identity validation applies equally to decoded snapshots,
+    // extended records and stored records, not just raw DTC reads.
+    for(unsigned sub:{4u,5u,6u}){
+        for(bool obd:{false,true}){
+            if(sub==5&&obd)continue;
+            for(bool drift:{false,true}){
+                StreamFixture f;DtcRead d;d.sub=sub;d.obd=obd;d.record=255;
+                if(sub!=5)d.dtc=0x010203;
+                d.catalog=sub==6?parse_extended_record_lengths("01:2,90:1"):parse_stored_did_lengths("F40D:1");
+                f.dtc_reply=fixture_hex(sub==4?"5904010203080101F40D78":sub==5?"5905010102030801F40D78":"59060102030801123490AA");
+                f.wrong_vin=drift&&!obd;f.changed_protocol=drift&&obd;
+                Session s(route(),std::make_unique<FakeStream>(f));
+                if(drift){rejects([&]{s.read_dtc(vin,d);});assert(s.closed());}
+                else{
+                    const auto report=s.read_dtc(vin,d);
+                    assert(!report.at("records").array().empty()&&report.at("vin").string()==vin);
+                    s.finish();
+                }
+                assert(f.dtc_reads==1&&f.vin_reads==2);
+            }
+        }
+    }
+    {
+        // A cancellation from the last RX observer must prevent publishing
+        // or replaying the accepted response.
+        StreamFixture f;auto r=route();bool active=true;
+        r.current=[&]{return active;};
+        r.trace=[&](auto direction,auto,auto,View raw){
+            if(direction=="RX"&&decode(raw).header.kind==0x8001)active=false;
+        };
+        Session s(r,std::make_unique<FakeStream>(f));
+        rejects([&]{s.verify_vin(vin);});
+        const auto count=f.sent.size();
+        assert(s.closed()&&f.close_calls==1);
+        rejects([&]{s.verify_vin(vin);});assert(f.sent.size()==count);
+    }
+}
 void did_and_wwh_parity(){
     {
         StreamFixture f;Session s(route(),std::make_unique<FakeStream>(f));
@@ -1998,4 +2065,4 @@ void cli_trace_contract(const char* binary){
 
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();did_and_wwh_parity();final_read_parity();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_timing_and_sequence_parity();session_retirement_and_isolation();inventory_callback_isolation();inventory_fatal_scope();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
