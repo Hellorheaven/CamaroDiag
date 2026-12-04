@@ -87,6 +87,33 @@ internal object ElmLegacyResponseFrames {
         }
     }
 
+    // Native port of j1979_legacy_discovery.classify_pid00. Keep the
+    // strict ELM rule separate from the existing J2534-style discovery
+    // view, which may consolidate identical replies.
+    data class Pid00Evidence(val source: String, val status: String, val detail: String?,
+        val supportedPids: List<Int>?, val hasNextPage: Boolean?, val frames: List<Frame>)
+
+    fun validSource(source: Int): Boolean = source in 1..254 && source != 0xF1
+
+    fun classifyPid00(frames: List<Frame>): List<Pid00Evidence> {
+        require(frames.size <= 128 && frames.all { validSource(it.source) })
+        return frames.groupBy { it.source }.toSortedMap().map { (source, rows) ->
+            val data = rows.singleOrNull()?.payload
+            when {
+                data != null && data.size == 6 && data.take(2) == listOf(0x41, 0) ->
+                    Pid00Evidence(hex(source), "PASSED", null,
+                        (0..30).filter { data[2 + it / 8] and (0x80 shr (it % 8)) != 0 }
+                            .map { it + 1 }, data.last() and 1 != 0, rows.toList())
+                data != null && data.size == 3 && data.take(2) == listOf(0x7F, 1) &&
+                    data[2] !in setOf(0, 0x78) ->
+                    Pid00Evidence(hex(source), "NOT_TESTED", "NRC_" + hex(data[2]),
+                        null, null, rows.toList())
+                else -> Pid00Evidence(hex(source), "FAILED", "AMBIGUOUS_OR_INVALID_PID00",
+                    null, null, rows.toList())
+            }
+        }
+    }
+
     fun hex(value: Int) = "%02X".format(Locale.ROOT, value)
     fun dtcs(mode: Int, frames: List<List<Int>>): List<String>? {
         require(mode in setOf(3, 7, 10))
