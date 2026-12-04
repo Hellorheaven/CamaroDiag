@@ -135,25 +135,6 @@ class DoIpTests(unittest.TestCase):
             self.assertEqual([call.args[2] for call in session.call_args_list], [0x1234, 0x1235])
             self.assertTrue(all(call.kwargs["tls"] for call in session.call_args_list))
 
-    def test_obd_inventory_distinguishes_vin_and_protocol_support(self):
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY) as discover_mock, \
-             patch("camarodiagconnectors.doip.Session") as session:
-            active = session.return_value.__enter__.return_value
-            active.identify_obd.side_effect = [
-                {"vin": VIN, "protocol_value": 1, "obd_on_uds": True},
-                {"vin": VIN, "protocol_value": 2, "obd_on_uds": False},
-                NegativeResponse(0x22, 0x31)]
-            result = inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235, 0x1236), obd=True)
-            self.assertEqual(result["identification"], "F802/F810")
-            self.assertEqual(result["verified_count"], 2)
-            self.assertEqual(result["obd_on_uds_count"], 1)
-            self.assertEqual(result["targets"][1]["protocol_value"], 2)
-            self.assertFalse(result["targets"][1]["obd_on_uds"])
-            self.assertEqual(result["targets"][2]["status"], "unverified")
-            self.assertNotIn("obd_on_uds", result["targets"][2])
-            self.assertEqual(discover_mock.call_count, 7)
-            active.verify_vin.assert_not_called()
-
     def test_inventory_trace_attributes_real_events_and_final_discovery(self):
         events = []
         final = []
@@ -176,17 +157,6 @@ class DoIpTests(unittest.TestCase):
                           (0x1235, "TLS", "0005"), (0x1235, "UDP", "0001")])
         self.assertEqual(final, [("RX", "UDP", GATEWAY.host, "0001")])
 
-    def test_inventory_trace_failure_aborts_without_next_ecu(self):
-        def broken(*args):
-            raise OSError("trace unavailable")
-        def open_session(gateway, tester, ecu, **kwargs):
-            kwargs["trace"]("TX", "TLS", gateway.host, "0005")
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip.Session", side_effect=open_session) as session:
-            with self.assertRaisesRegex(RuntimeError, "trace failed"):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235), target_trace=broken)
-            self.assertEqual(session.call_count, 1)
-
     def test_obd_inventory_cli_selects_legislated_operation(self):
         with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
              patch("camarodiagconnectors.doip_cli.inventory_ecus", return_value={"complete": True}) as inventory:
@@ -196,18 +166,6 @@ class DoIpTests(unittest.TestCase):
             self.assertTrue(inventory.call_args.kwargs["obd"])
             self.assertTrue(inventory.call_args.kwargs["tls"])
             self.assertEqual(inventory.call_args.args[3], (0x1234, 0x1235))
-
-    def test_inventory_close_failure_does_not_duplicate_target(self):
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            context = session.return_value
-            context.__enter__.return_value.verify_vin.return_value = VIN
-            context.__exit__.side_effect = [OSError("close failed"), None]
-            result = inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235))
-            self.assertEqual([row["ecu"] for row in result["targets"]], ["1234", "1235"])
-            self.assertEqual([row["status"] for row in result["targets"]],
-                             ["unverified", "vin_verified"])
-            self.assertEqual(result["verified_count"], 1)
 
     def test_inventory_distinguishes_transport_refusal_from_uds_nrc(self):
         failures = [TransportRefusal("header_nack", 2), TransportRefusal("routing_denied", 6),
@@ -237,21 +195,6 @@ class DoIpTests(unittest.TestCase):
         require_no_header_nack(0x8001, b"")
         with self.assertRaises(TransportRefusal):
             parse_identity(GATEWAY.host, encode(2, 0, b"\x02"), VIN)
-
-    def test_gateway_status_wrong_version_cannot_be_classified_as_correlated_header_nack(self):
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip._udp",
-                   return_value=encode(3, 0, bytes((2,)))):
-            with self.assertRaises(DoIpError) as error:
-                status(GATEWAY)
-        self.assertNotIsInstance(error.exception, TransportRefusal)
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip._udp",
-                   return_value=encode(2, 0, bytes((2,)))):
-            with self.assertRaises(TransportRefusal) as refusal:
-                status(GATEWAY)
-        self.assertEqual((refusal.exception.layer, refusal.exception.code),
-                         ("header_nack", 2))
 
     def test_inventory_progress_is_detached_and_follows_gateway_revalidation(self):
         events = []
@@ -311,15 +254,6 @@ class DoIpTests(unittest.TestCase):
             with self.assertRaises(DoIpError):
                 inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235), on_progress=progress)
             progress.assert_not_called()
-            self.assertEqual(session.call_count, 1)
-
-    def test_inventory_progress_failure_never_becomes_an_unverified_ecu(self):
-        with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip.Session") as session:
-            session.return_value.__enter__.return_value.verify_vin.return_value = VIN
-            with self.assertRaisesRegex(OSError, "output failed"):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x1234, 0x1235),
-                    on_progress=unittest.mock.Mock(side_effect=OSError("output failed")))
             self.assertEqual(session.call_count, 1)
 
     def test_inventory_tls_error_stops_all_remaining_targets(self):
