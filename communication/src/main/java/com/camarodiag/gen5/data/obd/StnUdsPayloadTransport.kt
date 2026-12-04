@@ -185,8 +185,10 @@ class StnUdsPayloadTransport(
             val hasHeader = normalizedFirst.length == headerWidth &&
                 normalizedFirst.all { it.digitToIntOrNull(16) != null }
             if (hasHeader) {
-                val id = normalizedFirst.toLongOrNull(16)?.toInt()
-                accepting = id == expectedCanId
+                val id = normalizedFirst.toLong(16)
+                val maxId = if (headerWidth == 8) 0x1FFFFFFFL else 0x7FFL
+                check(id in 0L..maxId) { "Invalid CAN identifier in STN diagnostic response." }
+                accepting = id == expectedCanId.toLong()
                 if (!accepting) continue
                 matched = true
             } else if (!accepting) {
