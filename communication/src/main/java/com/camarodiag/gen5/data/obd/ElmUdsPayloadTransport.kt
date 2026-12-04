@@ -46,13 +46,16 @@ internal class ElmUdsPayloadTransport(
         require(payload.size in 2..7 && ((payload[0].toInt() and 255) in setOf(0x19, 0x22) || isMileageContextRead(payload))) {
             "ELM UDS supports single-frame diagnostic read requests only."
         }
+        val deadline = if (observation) DiagnosticReadDeadline(timeoutMs) else null
+        suspend fun commandWithinBudget(command: String): String =
+            send(command, deadline?.remainingMs() ?: timeoutMs)
         if (!configured) {
             // ELM327 AT command reference: CAF0 does not disable CFC1.
             // Explicit FC mode 1 is needed for manufacturer physical ID pairs.
             for (command in listOf("ATSP$elmProtocol", "ATH1", "ATS1", "ATD0",
                 "ATCAF0", "ATSH ${id(requestCanId)}", "ATCRA ${id(responseCanId)}",
                 "ATFCSH ${id(requestCanId)}", "ATFCSD 30 00 00", "ATFCSM1", "ATCFC1")) {
-                check(CanConsoleAdapterRestorationPolicy.accepted(send(command, timeoutMs))) {
+                check(CanConsoleAdapterRestorationPolicy.accepted(commandWithinBudget(command))) {
                     "ELM adapter rejected diagnostic configuration: $command"
                 }
             }
@@ -60,7 +63,7 @@ internal class ElmUdsPayloadTransport(
         }
         val frame = byteArrayOf(payload.size.toByte()) + payload
         val command = frame.joinToString("") { "%02X".format(Locale.ROOT, it.toInt() and 255) }
-        val output = send(command, timeoutMs)
+        val output = commandWithinBudget(command)
         val response = try {
             decode(output, responseCanId, extended)
         } catch (e: kotlinx.coroutines.CancellationException) {
