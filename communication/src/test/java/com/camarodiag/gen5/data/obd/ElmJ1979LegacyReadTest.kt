@@ -170,7 +170,7 @@ class ElmJ1979LegacyReadTest {
                     requireCurrent={throw kotlinx.coroutines.CancellationException("ended")})
                 fail("cancellation swallowed")
             }catch(_:kotlinx.coroutines.CancellationException){}
-            val interrupted=org.json.JSONObject(java.nio.file.Files.readString(cancelled.output))
+            val interrupted=org.json.JSONObject(String(java.nio.file.Files.readAllBytes(cancelled.output),Charsets.UTF_8))
             assertTrue(interrupted.getBoolean("cancelled"))
             assertEquals("CANCELLED",interrupted.getString("stop_reason"))
         }finally{dir.deleteRecursively()}
