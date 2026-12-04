@@ -516,11 +516,14 @@ internal static class ObdJ1979LegacyScan
         if(first.Length>0){
             try{
                 requireActive();
-                int? actual=protocolCheck((int)Math.Min(Math.Max(Remaining(),1),2000));
-                requireActive();
                 if(Remaining()<=0)stop="BUDGET_EXHAUSTED";
-                else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH";
-                else protocol=actual;
+                else{
+                    int? actual=protocolCheck((int)Math.Min(Remaining(),2000));
+                    requireActive();
+                    if(Remaining()<=0)stop="BUDGET_EXHAUSTED";
+                    else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH";
+                    else protocol=actual;
+                }
             }catch(OperationCanceledException){stop="CANCELLED";}
             catch(Exception e) when(e is IOException or ArgumentException or InvalidOperationException or TimeoutException){
                 stop="PROTOCOL_UNVERIFIED";
@@ -540,7 +543,7 @@ internal static class ObdJ1979LegacyScan
             string command=Hex(request);
             var rows=Read(command,row=>{
                 var evidence=J1979CampaignSemantics.DecodeObservation(request,row);
-                return evidence?.Shape is "PASSED" or "RAW" &&
+                return (evidence?.Shape is "PASSED" or "RAW") &&
                     (mode!=1||ObdJ1979MultiSignal.Width(pid) is null||ObdJ1979MultiSignal.DecodeResponse(request,row) is not null)&&
                     (mode!=1||pid==0x65||ObdJ1979Status.Width(pid) is null||ObdJ1979Status.DecodeResponse(request,row) is not null)&&
                     (mode!=1||!ObdJ1979ScalingContext.IsConfiguration(pid)||ObdJ1979ScalingContext.ValidConfiguration(pid,row.AsSpan(2)))&&
