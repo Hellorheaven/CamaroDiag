@@ -142,6 +142,16 @@ struct LegacyProjection {
 LegacyProjection project_legacy_source(std::span<const LegacySourceObservation> records,
                                        unsigned selected_source);
 
+// Python scaling_context._collect retains attempted pages/configs even if
+// their response is missing, ambiguous or from the wrong source. Separate
+// this historical contract from the existing live operating-context gate.
+struct LegacyScalingProjection {
+    ScalingContext context;
+    struct Record {std::vector<std::uint8_t> request;ScalingRecord value;};
+    std::vector<Record> records;
+};
+LegacyScalingProjection project_legacy_scaling(std::span<const LegacySourceObservation>,unsigned source);
+
 /* Write a JSON object (without leading separator). It supplements raw data,
  * never replaces it and never asserts physical ECU provenance. */
 bool write_json_number(std::FILE* stream, double value);
