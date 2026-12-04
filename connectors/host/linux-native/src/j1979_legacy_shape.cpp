@@ -1,4 +1,5 @@
 #include "j1979_legacy_shape.hpp"
+#include "j1979_policy.h"
 #include "j1979_measurement.h"
 #include "j1979_projection.hpp"
 #include "j1979_context.hpp"
@@ -11,8 +12,8 @@ ApplicationShape pid_shape(Bytes q,Bytes r){
     if(r[0]==0x7f)return r.size()==3&&r[1]==q[0]&&r[2]&&r[2]!=0x78?S::negative:S::invalid;
     const auto mode=q[0],pid=q[1];const size_t off=q.size();
     if(r.size()<=off||r[0]!=mode+64||!std::equal(q.begin()+1,q.end(),r.begin()+1))return S::invalid;
-    if(pid%32==0)return r.size()==off+4&&!(pid==224&&(r.back()&1))?S::positive:S::invalid;
-    if(mode==2&&pid==2)return r.size()==5?S::positive:S::invalid;
+    if(pid%32==0)return cd::j1979::support_page(q,r)?S::positive:S::invalid;
+    if(mode==2&&pid==2)return cd::j1979::freeze_trigger(q,r)?S::positive:S::invalid;
     const auto width=j1979_measurement_width(pid);
     const auto count=r.size()-off;
     const bool trim=cd::j1979::trim_pid(pid);
