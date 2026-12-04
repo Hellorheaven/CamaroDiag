@@ -23,3 +23,4 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-04: verify native legacy ELM transport and standalone Windows report CLI, scoped operating and scaling adapters, and Windows trace-test sharing fix.
 2026-12-04: native legacy portable CLI and report parity; recheck Windows trace test compilation.
 2026-12-04: validate Kotlin legacy J1979 portable report and dedicated USB diagnostic-manager integration, scope/permission/ownership guards and parser alias tests at b7916622daba3301b1aad930a014b82bb6d26429. No physical qualification or final gate.
+2026-12-04: fix unsupported Files.readString in Android test; validate migrated direct physical J1979 Kotlin manager route, final VIN and protocol, exclusive native receipt and cancellation/failure retention, source f44e34b6e80f8e202d91999de16c496c6afe8905. Existing ElmJ1979LegacyReadTest and J1979NetworkCampaignTest. No final gate or release.
