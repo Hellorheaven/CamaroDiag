@@ -4,6 +4,21 @@
 
 **DoIP ISO 13400 — validation logicielle réussie.** Campagne de clôture [#45805147429](https://github.com/Hellorheaven/CamaroDiag/actions/runs/45805147429), SHA testé `e3b5f2a5a0ef704da7a5d622ef8b11116f337d96`. Le job Android `testDebugUnitTest lintDebug app:assembleDebug`, le pont Windows Debug/autotests, les suites Python Connectors 3.11/3.12/3.13, les contrôles ECU natifs, client USB et firmware ESP32/STM32 sont tous réussis. Les essais matériels sur réseau/passerelle, ECU, certificat OEM et restauration restent à qualifier lors de la recette Release ; **C6 reste actif** et le volet programmation complète n'est pas déclaré fonctionnel sur du matériel réel.
 
+## Migration native Linux du 4 décembre 2026
+
+Les recettes historiques du client Python sont désormais accessibles avec
+`camarodiag-native doip` et l'alias `camarodiagconnectors-doip` (paquet
+Debian natif, ou `make install-compat-cli`). L'alias n'appelle aucun
+interpréteur. Le pont Windows C# et le client Android Kotlin restent distincts.
+La CI ciblée [47375828325](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47375828325)
+a réussi les régressions Linux et Windows, y compris les refus de publication
+après erreur de fermeture de session, les lectures et la sauvegarde simulée.
+Les derniers scénarios d'admission IPv6 et de temporisation restent en
+validation ; les modules Python sont conservés jusqu'à la clôture du portage.
+Les paragraphes ci-dessous documentent aussi l'historique de C6 ; les
+mentions de l'ancien client Python n'impliquent pas son utilisation dans
+les nouvelles recettes. Aucun test matériel sur véhicule n'est revendiqué.
+
 ## Français
 
 Le pont Windows CamaroDiag utilise le transport standard **Diagnostics over IP (DoIP)** pour échanger des requêtes UDS avec une passerelle connue. L'existence du transport DoIP ne garantit ni compatibilité constructeur, ni programmation de calculateur, ni accès aux services protégés.
