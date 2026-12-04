@@ -29,6 +29,59 @@ class ElmJ1979LegacyReadTest {
             "08000000000000" to row(0x10,"48000080000000"))
     }
 
+    @Test fun anonymousPythonCampaignParity()=runBlocking {
+        for(protocol in 1..5){
+            val sent=mutableListOf<String>()
+            val rows=mutableMapOf(
+                "0100" to "410008000000\n410000100000",
+                "0105" to "41055A\n410564", "010C" to "410C0FA0\n410C1AF8",
+                "03" to "43030100000000\n43420700000000","07" to "47000000000000",
+                "020200" to "4202000000\n4202000301",
+                "020000" to "42000008000000","020500" to "42050050",
+                "0600" to "4600FF80000000","0601" to "46018100010002",
+                "08000000000000" to "48000080000000","0900" to "490001C0000000",
+                "0901" to "490105")
+            rows["0902"]=(listOf(0,0,0)+vin.map(Char::code)).chunked(4)
+                .mapIndexed{i,data->(listOf(0x49,2,i+1)+data).joinToString("",transform=ElmLegacyResponseFrames::hex)}
+                .joinToString("\n")
+            val report=ElmJ1979LegacyRead.runAnonymous(protocol,{req,_->
+                sent+=req;assertTrue(ElmJ1979LegacyRead.allowsRead(req));rows[req]?:"NO DATA"
+            },{protocol.toString()},{})
+            assertTrue(report.completed)
+            assertEquals(protocol,report.observedProtocol)
+            assertEquals(vin,report.anonymousVinCandidate)
+            assertNull(report.observedVin)
+            assertNull(report.selectedResponseSource)
+            assertNull(report.readiness)
+            assertEquals(listOf("0100","03","07","0A","0105","010C"),sent.take(6))
+            assertEquals(listOf("0900","0901","0902"),sent.takeLast(3))
+            assertEquals(listOf(listOf("P0301"),listOf("C0207")),report.dtcModes.first().anonymousRecords)
+            assertEquals(listOf(50.0,60.0,1000.0,1726.0,40.0),report.measurements.map{it.value.number})
+            assertEquals(listOf(0,1,0,1,0),report.measurements.map{it.responseIndex})
+            assertEquals(listOf(false,true),report.freezeTriggers!!.map{it.value.present})
+            assertEquals(listOf(1),report.advertisedControlTests)
+            assertEquals(1,report.legacyMonitorResults.size)
+            assertFalse(report.wholeVehicleCoverageVerified)
+            assertFalse("04" in sent||"08010000000000" in sent)
+            assertTrue(report.steps.all{it.frames.isEmpty()})
+        }
+    }
+
+    @Test fun anonymousMixedResponseCannotSupplyPartialMeasurements()=runBlocking {
+        val report=ElmJ1979LegacyRead.runAnonymous(2,{req,_->when(req){
+            "0100"->"410008000000"
+            "0105"->"41055A\n410D20"
+            else->"NO DATA"
+        }},{"2"},{})
+        assertTrue(report.measurements.isEmpty())
+        assertEquals("FAILED",report.steps.single{it.requestHex=="0105"}.status)
+        assertTrue(report.steps.single{it.requestHex=="0105"}.acceptedRecords.isEmpty())
+        val noResponse=ElmJ1979LegacyRead.runAnonymous(2,{_,_->"NO DATA"},
+            {fail("Must not probe protocol");"2"},{})
+        assertEquals("NO_POSITIVE_PID00",noResponse.stopReason)
+        assertEquals(1,noResponse.steps.size)
+    }
+
     @Test fun pythonDiscoveryWorkflowParity()=runBlocking {
         for(protocol in 1..5) {
             val good=frame(protocol,0x10,listOf(0x41,0,0x80,0,0,1))
