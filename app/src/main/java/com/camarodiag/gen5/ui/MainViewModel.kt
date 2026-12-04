@@ -5843,7 +5843,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val started=System.currentTimeMillis()
             var contextRows=emptyList<MileageAuditEngine.ContextObservation>()
             fun retain(report:MileageAuditEngine.Exploration){
-                if(current())_mileageExploration.value=report.copy(context=contextRows)
+                if(current())_mileageExploration.value=report.copy(context=contextRows,startedAtMs=started)
             }
             suspend fun pass(available:Boolean,read:suspend (Int,Long)->ByteArray)=
                 MileageAuditEngine.explore(plan,available,read,wait={delay(it)},requireCurrent=::guard,
@@ -5879,7 +5879,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // Cancel this pass, never proceed to a different DID.
                         kotlinx.coroutines.withTimeoutOrNull(timeout){client.observeDataByIdentifier(did,timeout)}
                             ?:throw java.util.concurrent.TimeoutException("DID exchange deadline")
-                    }.copy(context=contextRows).also(::retain)
+                    }.copy(context=contextRows,startedAtMs=started).also(::retain).let { scan->
+                        if(!scan.completed)scan else {
+                            guard()
+                            delay(plan.intervalMs)
+                            val initialRows=contextRows
+                            val final=MileageAuditEngine.collectContext(plan,false,
+                                exchange={payload,timeout->
+                                    guard()
+                                    kotlinx.coroutines.withTimeoutOrNull(timeout){
+                                        if(payload.contentEquals(byteArrayOf(0x22,0xF1.toByte(),0x90.toByte())))
+                                            client.observeDataByIdentifier(0xF190,timeout)
+                                        else client.observeMileageContext(payload,timeout)
+                                    }?:throw java.util.concurrent.TimeoutException("Final VIN deadline")
+                                },wait={delay(it)},guard=::guard,clock={System.nanoTime()/1000000},
+                                wallClock={System.currentTimeMillis()},onUpdate={rows->
+                                    contextRows=initialRows+rows.map { it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN) }
+                                    retain(scan.copy(completed=false))
+                                })
+                            contextRows=initialRows+final.rows.map { it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN) }
+                            val reason=final.stopReason?.let { "FINAL_"+it }?:
+                                if(scan.initialVin==plan.vin&&final.rows.none { it.vin==plan.vin&&it.status=="POSITIVE" })
+                                    "FINAL_VIN_UNVERIFIED" else null
+                            scan.copy(context=contextRows,completed=reason==null,stopReason=reason)
+                        }
+                    }
                     }
                 }
                 guard()
@@ -5927,9 +5951,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if(_mileageExploreBusy.value)enhancedUdsJob?.cancel()
     }
 
-    fun exportMileageExploration(){
+    fun exportMileageExploration(jsonl:Boolean=false){
         if(!requirePremiumLicense()||_mileageExploreBusy.value)return
         val report=_mileageExploration.value?:return
+        val reports=(mileageExploreHistory.toList().filter { it.plan.vin==report.plan.vin }+
+            report).distinctBy { it.startedAtMs to it.plan.route }.takeLast(12)
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
         fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
@@ -5938,9 +5964,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try{
                 check(current())
                 val path=CamaroDiagExportStorage.write(getApplication<Application>(),
-                    "CamaroDiag_DID_${report.plan.route.name}_${report.startedAtMs}.csv","text/csv",
+                    "CamaroDiag_DID_${report.startedAtMs}."+(if(jsonl)"jsonl"else "csv"),
+                    if(jsonl)"application/x-ndjson"else "text/csv",
                     category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
-                    it.write(MileageAuditEngine.explorationCsv(report).toByteArray(Charsets.UTF_8))
+                    val encoded=if(jsonl)MileageAuditEngine.explorationsJsonl(reports)
+                        else MileageAuditEngine.explorationsCsv(reports)
+                    it.write(encoded.toByteArray(Charsets.UTF_8))
                 }
                 if(current())_mileageExploreMessage.value=path
             }catch(cancelled:CancellationException){throw cancelled}

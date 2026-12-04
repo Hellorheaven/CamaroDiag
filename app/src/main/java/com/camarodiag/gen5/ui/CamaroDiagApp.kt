@@ -878,7 +878,7 @@ fun CamaroDiagApp(
                     { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
                     mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
-                    { withExportFolder { viewModel.exportMileageExploration() } })
+                    { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } })
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3253,7 +3253,7 @@ fun MileageScreen(
     candidates:List<MileageAuditEngine.Candidate> = emptyList(),
     onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean)->Unit={_,_,_,_,_,_->},
     onStop:()->Unit={},
-    onExportExploration:()->Unit={}
+    onExportExploration:(Boolean)->Unit={}
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3315,12 +3315,18 @@ fun MileageScreen(
                             Text(tr("Explorer","Explore"))
                         }
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
-                        OutlinedButton(onClick=onExportExploration,enabled=!exploring&&exploration!=null){Text("CSV")}
+                        OutlinedButton(onClick={onExportExploration(false)},enabled=!exploring&&exploration!=null){Text("CSV")}
+                    }
+                    OutlinedButton(onClick={onExportExploration(true)},enabled=!exploring&&exploration!=null,
+                        modifier=Modifier.fillMaxWidth()){
+                        Text("JSONL")
                     }
                     exploration?.let { pass->
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
+                        Text(if(pass.vinRechecked)tr("VIN contrôlé avant/après","VIN checked before/after")
+                            else tr("Identité non revérifiée","Identity not rechecked"),fontSize=11.sp)
                         if(pass.context.isNotEmpty()){
                             Text(tr("Identification / historiques de défauts (brut)",
                                 "Identity / fault records (raw)"),fontWeight=FontWeight.Bold,fontSize=12.sp)
