@@ -282,4 +282,25 @@ void correlation(){
     assert(out.str().find("\"state\":\"DIESEL\"")!=std::string::npos);
 }
 }
-int main(){multi_catalogue();measurements();statuses();readiness_parity();configuration_shapes();correlation();}
+int main(){
+    assert(status_width(0x65)==2);
+    constexpr std::array<std::string_view,4> names{"aux-power-take-off",
+        "automatic-transmission-gear-state","manual-transmission-gear-state","glow-plug-lamp"};
+    constexpr std::array<std::string_view,4> off{"INACTIVE","PARK_OR_NEUTRAL","NEUTRAL","OFF"};
+    constexpr std::array<std::string_view,4> on{"ACTIVE","IN_GEAR","IN_GEAR","ON"};
+    for(unsigned mask=0;mask<16;++mask)for(unsigned bits=0;bits<16;++bits){
+        const auto row=sample(0x65,Data{static_cast<std::uint8_t>(mask),static_cast<std::uint8_t>(bits)});
+        const auto decoded=status_record(row.view());assert(decoded&&known_shape(row.view()));
+        unsigned index=0;
+        for(unsigned bit=0;bit<4;++bit)if(mask&(1u<<bit)){
+            const auto& field=decoded->states.at(index++);
+            assert(field.name==names[bit]&&field.raw==((bits>>bit)&1));
+            assert(field.state==(field.raw?on[bit]:off[bit]));
+        }
+        assert(index==decoded->states.size());
+    }
+    for(auto raw:{"10FF","0110","01","010000"}){
+        const auto row=sample(0x65,raw);
+        assert(!status_record(row.view())&&!known_shape(row.view()));
+    }
+multi_catalogue();measurements();statuses();readiness_parity();configuration_shapes();correlation();}
