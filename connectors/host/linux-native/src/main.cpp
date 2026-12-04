@@ -4925,6 +4925,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --verify-j1979-mode09-data-report PHYSICAL.json NEW_REVIEW.json\n"
         "  camarodiag-native --inspect-j1979-mode09-availability 0920 492080000001 mode09.json\n"
         "  camarodiag-native --inspect-j1979-mode06-availability 0600 460080000001 availability.json\n"
+        "  camarodiag-native --inspect-j1979-application 010C 410C1AF8 application.json\n"
         "  camarodiag-native --inspect-j1979-mode06-tests 0621 462180240064000000C82181240065000000C8 tests.json\n"
         "  camarodiag-native --inspect-j1979-live-portable CAPTURE.cl VIN REPORT.json\n"
         "  camarodiag-native --verify-j1979-live-portable CAPTURE.cl VIN REPORT.json PROOF.json\n"
@@ -6225,7 +6226,27 @@ static int mode06_tests_cli(int argc,char** argv){
     }catch(const std::exception& e){return error(e.what());}
 }
 
-
+static int application_evidence_cli(int argc,char** argv){
+    if(argc!=5)return error("Expected J1979 request hex, response hex and new output JSON");
+    const std::size_t qlen=strnlen(argv[2],7),rlen=strnlen(argv[3],8191);
+    if(qlen<2||qlen>6||qlen%2||rlen<2||rlen>8190||rlen%2)
+        return error("Invalid application evidence width");
+    std::vector<std::uint8_t> request(qlen/2),response(rlen/2);
+    if(!mode06_parse_hex(argv[2],request)||!mode06_parse_hex(argv[3],response))
+        return error("Malformed application evidence hex");
+    try{
+        const auto evidence=cd::network::history::decode_historical_application(request,response);
+        if(evidence=="null")return error("Invalid or unrelated historical J1979 response");
+        const auto output=std::string("{\"schema\":\"camarodiag-j1979-application-offline-v1\",")+
+            "\"protocol\":\"SAE-J1979\",\"historical_arithmetic_only\":true,"+
+            "\"physical_vehicle_verified\":false,\"ecu_identity_verified\":false,"+
+            "\"permits_programming\":false,\"request_hex\":"+cd::json::quote(argv[2])+
+            ",\"response_hex\":"+cd::json::quote(argv[3])+",\"application_evidence\":"+evidence+"}\n";
+        if(!atomic_create(argv[4],output.data(),output.size()))
+            return error("A new application evidence file is required");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
 
 int main(int argc, char **argv) {
     // Historical console names share the native dispatch and argument parsers.
@@ -6308,6 +6329,7 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-data"))return cd::j1979::mode09::inspect_data_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode09-availability"))return cd::j1979::mode09::inspect_offline(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-availability"))return mode06_availability_cli(argc,argv);
+    if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-application"))return application_evidence_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"--inspect-j1979-mode06-tests"))return mode06_tests_cli(argc,argv);
     if(argc>=2&&!strcmp(argv[1],"verify-legacy-discovery"))return historical_discovery_compat_cli(argc,argv,false);
     if(argc>=2&&!strcmp(argv[1],"compare-legacy-discovery-scan"))return historical_discovery_compat_cli(argc,argv,true);
