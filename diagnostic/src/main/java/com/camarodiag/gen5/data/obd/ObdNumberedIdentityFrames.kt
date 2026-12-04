@@ -32,7 +32,7 @@ internal object ObdNumberedIdentityFrames {
     fun parsePhysicalByResponder(response: String): Map<String, List<AddressedRecord>?>? {
         val groups = linkedMapOf<String, MutableList<String>>()
         for (line in physicalLines(response)) {
-            if (line in setOf("SEARCHING...", "0904")) continue
+            if (line in setOf("SEARCHING...", "0902", "0904", "0906", "090A")) continue
             val match = canHeader.find(line) ?: return null
             groups.getOrPut(match.groupValues[1]) { mutableListOf() }.add(line)
         }
