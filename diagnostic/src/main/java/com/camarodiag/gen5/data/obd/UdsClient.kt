@@ -273,7 +273,7 @@ class UdsClient private constructor(
             "Exploration requires an explicit DID allowlist."
         }
         require(attemptTimeoutMs in 1..timeoutMs)
-        val response=channel.exchange(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
+        val response=channel.observeRead(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
         // The mileage engine owns application-level classification; retain
         // short malformed PDUs as evidence instead of converting them into
         // transport exceptions. The channel still owns ISO-TP framing.
@@ -286,7 +286,7 @@ class UdsClient private constructor(
         require(isMileageContextRead(request)&&attemptTimeoutMs in 1..timeoutMs)
         // Do not discard malformed application bytes before the history
         // engine can classify and record the actual response.
-        return boundedMileageReply(channel.exchange(request,attemptTimeoutMs))
+        return boundedMileageReply(channel.observeRead(request,attemptTimeoutMs))
     }
 
     // Preserve every byte within the classic ISO-TP application limit. A
