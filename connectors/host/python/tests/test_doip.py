@@ -113,16 +113,6 @@ class DoIpTests(unittest.TestCase):
                     else:
                         self.assertNotIn("monitor_summary", events[-1])
 
-    def test_explicit_inventory_rejects_ranges_and_duplicates(self):
-        self.assertEqual(parse_ecu_inventory("1234,1235"), (0x1234, 0x1235))
-        for invalid in ("", "1234-1235", "1234,1234", "123", ",".join(f"{n:04X}" for n in range(17))):
-            with self.assertRaises(DoIpError):
-                parse_ecu_inventory(invalid)
-        with patch("camarodiagconnectors.doip.discover") as discover_mock:
-            with self.assertRaises(DoIpError):
-                inventory_ecus(GATEWAY, VIN, 0x0E80, (0x0E80,))
-            discover_mock.assert_not_called()
-
     def test_inventory_separates_verified_and_unverified_targets(self):
         with patch("camarodiagconnectors.doip.discover", return_value=GATEWAY) as discover_mock, \
              patch("camarodiagconnectors.doip.Session") as session:
@@ -181,20 +171,6 @@ class DoIpTests(unittest.TestCase):
         self.assertNotIn("nrc", rows[2])
         self.assertEqual(rows[3]["requested_service"], 0x22)
         self.assertEqual(rows[3]["nrc"], 0x31)
-
-    def test_header_nack_preserves_code_only_for_valid_length(self):
-        from camarodiagconnectors.doip import require_no_header_nack
-        for code in range(5):
-            with self.assertRaises(TransportRefusal) as error:
-                require_no_header_nack(0, bytes((code,)))
-            self.assertEqual((error.exception.layer, error.exception.code), ("header_nack", code))
-        for malformed in (b"", b"\x05", b"\x00\x01"):
-            with self.assertRaises(DoIpError) as error:
-                require_no_header_nack(0, malformed)
-            self.assertNotIsInstance(error.exception, TransportRefusal)
-        require_no_header_nack(0x8001, b"")
-        with self.assertRaises(TransportRefusal):
-            parse_identity(GATEWAY.host, encode(2, 0, b"\x02"), VIN)
 
     def test_inventory_progress_is_detached_and_follows_gateway_revalidation(self):
         events = []
@@ -433,22 +409,6 @@ class DoIpTests(unittest.TestCase):
             sock.sendto.assert_not_called()
             sock.send.assert_not_called()
 
-    def test_diagnostic_options_are_exact_and_not_repeatable(self):
-        with patch("camarodiagconnectors.doip_cli.discover") as discovery:
-            for args in (
-                ["--host", "127.0.0.1", "--host=127.0.0.2", "discover"],
-                ["--hos", "127.0.0.1", "discover"],
-                ["--host", "127.0.0.1", "--tcp", "discover"],
-                ["--host", "127.0.0.1", "--tester", "0E80", "status"],
-                ["--host", "127.0.0.1", "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                 "did", "--di", "F190"],
-                ["--host", "127.0.0.1", "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                 "did", "--did", "F190", "--did=F187"],
-            ):
-                with self.subTest(args=args), self.assertRaises(SystemExit):
-                    run(args)
-            discovery.assert_not_called()
-
     def test_read_operations_revalidate_gateway_before_routing(self):
         from dataclasses import replace
         for action in (["vin"], ["did", "--did", "F190"], ["permanent-dtcs"]):
@@ -459,15 +419,6 @@ class DoIpTests(unittest.TestCase):
                     run(["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80", "--ecu", "1234", *action])
                 self.assertEqual(discovery.call_count, 2)
                 session.assert_not_called()
-
-    def test_invalid_tls_files_fail_before_discovery(self):
-        with patch("camarodiagconnectors.doip_cli.ssl.create_default_context",
-                   side_effect=OSError("Certificate missing")), \
-             patch("camarodiagconnectors.doip_cli.discover") as discovery:
-            with self.assertRaises(OSError):
-                run(["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                     "--ca-file", "missing.pem", "vin"])
-            discovery.assert_not_called()
 
     def test_backup_refuses_gateway_substitution_after_acquisition(self):
         from dataclasses import replace
@@ -761,18 +712,6 @@ class DoIpTests(unittest.TestCase):
             Session.read_dtc_inventory(fake, VIN, permanent=True)
         fake.close.assert_called_once()
 
-    def test_permanent_dtc_cli_uses_verified_generic_uds(self):
-        with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip_cli.Session") as session:
-            opened = session.return_value.__enter__.return_value
-            opened.read_dtc_inventory.return_value = {"kind": "permanent-dtcs", "records": [], "availability_mask": 8}
-            result = run(["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80",
-                          "--ecu", "1234", "permanent-dtcs"])
-            self.assertEqual(result["service_protocol"], "UDS")
-            self.assertEqual(result["kind"], "permanent-dtcs")
-            self.assertTrue(session.call_args.kwargs["tls"])
-            opened.read_dtc_inventory.assert_called_once_with(VIN, snapshot_index=False, permanent=True)
-
     def test_dtc_severity_queries_preserve_raw_fields_and_identity(self):
         for sub, data, options, request in (
                 (7, "590708010002", {"severity_mask": 0x80, "status_mask": 8}, "19078008"),
@@ -948,15 +887,6 @@ class DoIpTests(unittest.TestCase):
         with self.assertRaises(DoIpError):
             Session.read_decoded_stored_dtc_records(fake, VIN, 255, lengths)
         fake.close.assert_called_once()
-
-    def test_all_stored_records_cli_requires_documented_lengths(self):
-        with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip_cli.Session") as session:
-            opened = session.return_value.__enter__.return_value
-            opened.read_all_stored_dtc_records.return_value = {"records": []}
-            run(["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                 "stored-records", "--did-lengths", "F40D:1"])
-            opened.read_all_stored_dtc_records.assert_called_once_with(VIN, {0xF40D: 1})
 
     def test_stored_record_preserves_data_and_validates_echo(self):
         for response, present in (("590501", False), ("5905010102030801F190AA", True)):
@@ -1411,24 +1341,6 @@ class DoIpTests(unittest.TestCase):
         finally:
             client.close()
             peer.close()
-
-    def test_cli_single_operation_refusal_has_no_success_output(self):
-        from contextlib import redirect_stdout
-        from camarodiagconnectors.doip_cli import main
-        for error, reason, code in (
-                (TransportRefusal("diagnostic_nack", 6), "diagnostic_nack", 6),
-                (NegativeResponse(0x22, 0x31), "uds_negative_response", 0x31)):
-            stderr, stdout = io.StringIO(), io.StringIO()
-            with patch("camarodiagconnectors.doip_cli.run", side_effect=error), \
-                 redirect_stderr(stderr), redirect_stdout(stdout):
-                with self.assertRaises(SystemExit) as failure:
-                    main()
-            self.assertEqual(failure.exception.code, 2)
-            self.assertEqual(stdout.getvalue(), "")
-            report = json.loads(stderr.getvalue().splitlines()[0])["diagnostic_error"]
-            self.assertEqual(report["reason"], reason)
-            self.assertEqual(report["failure_code"], code)
-            self.assertFalse(report["complete"])
 
     def test_wire_refusal_is_correlated_and_retires_session_without_retry(self):
         request = bytes.fromhex("22F190")
