@@ -1748,6 +1748,9 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     LegacyOptions o;
     if(!parse_legacy(argc,argv,o,scan))return error("Legacy requires port, protocol 1..5, output and explicit confirmation; VIN and capture require a selected source");
     const bool anonymous=scan&&!o.source_set;
+    const std::string_view invocation(argv[0]);
+    const auto slash=invocation.find_last_of('/');
+    const bool compatibility=invocation.substr(slash==invocation.npos?0:slash+1)=="camarodiagconnectors-j1979-legacy";
     if(!isatty(STDIN_FILENO))return error("Local interactive consent required");
     fputs(anonymous?"Confirm dedicated adapter and stationary vehicle, read-only anonymous scan. Type yes: ":
         scan?(o.vin?"Confirm selected legacy ECU, documented VIN and stationary vehicle. Type yes: ":
@@ -1760,6 +1763,8 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
     struct Output{int fd;~Output(){if(fd>=0)close(fd);}} output{fd};
     Output capture{o.capture?open(o.capture,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600):-1};
     if(o.capture&&capture.fd<0)return error("Scan capture destination unavailable");
+    std::string started;
+    if(compatibility){try{started=cd::evidenceio::utc_timestamp();}catch(const std::exception& e){return error(e.what());}}
     legacy_cancelled=0;
     struct Signals{
         struct sigaction oldint{},oldterm{};
@@ -1822,7 +1827,58 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
             const auto replay=cd::legacy::inspect_scan_capture({original.bytes.get(),original.length},s.protocol,s.source,s.expected_vin);
             if(cd::legacy::scan_report(s)!=cd::legacy::scan_report(replay))return error("Scan result differs from independent replay");
         }
-        const auto report=scan?cd::legacy::scan_report(s):cd::legacy::discovery_report(d);
+        auto report=scan?cd::legacy::scan_report(s):cd::legacy::discovery_report(d);
+        std::string summary;bool compat_complete=true;
+        if(compatibility){
+            try{
+                using V=cd::json::Value;
+                auto fields=cd::json::parse_report(report,64u*1024u*1024u).object();
+                const auto number=[](std::uint64_t n){return V{cd::json::Integer{std::to_string(n)}};};
+                fields["native_migration"]=V{true};
+                fields["historical_recipe_executed"]=V{false};
+                fields["port"]=V{std::string(o.port)};
+                fields["baud"]=number(o.baud);
+                fields["started_at_utc"]=V{started};
+                fields["finished_at_utc"]=V{cd::evidenceio::utc_timestamp()};
+                fields["transport"]=V{std::string(anonymous?"ELM_SERIAL_LEGACY":"ELM_SERIAL_LEGACY_HEADERED")};
+                if(!scan){
+                    fields["expected_protocol"]=number(static_cast<unsigned>(o.protocol));
+                    fields["observed_protocol"]=d.probed&&cd::legacy::fixed_protocol(d.probe)==o.protocol?
+                        number(static_cast<unsigned>(o.protocol)):V{};
+                    fields["scope"]=V{std::string("FUNCTIONAL_DISCOVERY")};
+                    fields["completed"]=V{d.complete};
+                    fields["stop_reason"]=d.error.empty()?V{}:V{d.error};
+                    fields["cancelled"]=V{d.error=="CANCELLED"};
+                    fields["declared_vin"]=V{};
+                    fields["observed_vin"]=V{};
+                    fields["selected_response_source"]=V{};
+                    fields["whole_vehicle_coverage_verified"]=V{false};
+                    V::Array steps;
+                    if(d.queried){
+                        // The actual query was attempted. Keep its raw reply
+                        // and all frame observations; no fabricated duration.
+                        const auto status=d.complete?"PASSED":
+                            (d.error=="NO_RESPONSE"||d.error=="NO_UNAMBIGUOUS_POSITIVE_SOURCE"||
+                             d.error=="CANCELLED"||d.error=="TRANSPORT_OR_BUDGET")?"NOT_TESTED":"FAILED";
+                        steps.push_back(V{V::Object{{"request_hex",V{std::string("0100")}},
+                            {"raw_response",d.response.empty()?V{}:V{d.response}},
+                            {"frames",fields.at("observations")},{"status",V{std::string(status)}},
+                            {"detail",fields.at("stop_reason")},{"duration_ms",V{}}}});
+                    }
+                    fields["steps"]=V{std::move(steps)};
+                    fields["not_executed"]=V{V::Array{V{std::string("MODE_04_CLEAR")},V{std::string("MODE_08_CONTROL")}}};
+                }
+                summary=cd::json::serialize(V{V::Object{
+                    {"completed",fields.at("completed")},{"stop_reason",fields.at("stop_reason")},
+                    {"observed_protocol",fields.at("observed_protocol")},{"steps",number(fields.at("steps").array().size())}}})+"\n";
+                report=cd::json::serialize(V{std::move(fields)},64u*1024u*1024u)+"\n";
+            }catch(const std::exception& e){
+                // Preserve the existing native evidence if a historical
+                // projection cannot be produced. Never return success.
+                fprintf(stderr,"Legacy historical export incomplete: %s\n",e.what());
+                compat_complete=false;
+            }
+        }
         size_t written=0;
         while(written<report.size()){
             const auto n=write(output.fd,report.data()+written,report.size()-written);
@@ -1833,7 +1889,9 @@ static int legacy_discovery_cli(int argc,char** argv,bool scan=false){
         if(fsync(output.fd))return error("Discovery report sync failed");
         const int result=close(output.fd);output.fd=-1;
         if(result)return error("Discovery report close failed");
-        return (scan?s.completed:d.complete)?0:2;
+        if(compatibility&&compat_complete&&
+            (fputs(summary.c_str(),stdout)==EOF||fflush(stdout)==EOF))return error("Legacy summary output failed");
+        return compat_complete&&(scan?s.completed:d.complete)?0:2;
     }catch(const std::exception& e){return error(e.what());}
 }
 static int replay_legacy_discovery(const char* protocol,const char* response,const char* probe,const char* output){
