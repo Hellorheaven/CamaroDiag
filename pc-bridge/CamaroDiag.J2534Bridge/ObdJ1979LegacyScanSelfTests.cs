@@ -2,6 +2,35 @@ namespace CamaroDiag.J2534Bridge;
 
 internal static class ObdJ1979LegacyScanSelfTests
 {
+    private sealed class PythonSerialFixture(int protocol):ObdJ1979LegacyDiscovery.IElmSerialWire
+    {
+        internal readonly List<string> Sent=[];
+        internal int ResetCount,CloseCount;
+        internal long Now;
+        internal bool ShortWrite;
+        internal string? ResponseOverride;
+        private readonly Queue<byte> input=new();
+        public void ResetInput(){ResetCount++;input.Clear();}
+        public int Write(byte[] bytes,int timeoutMs){
+            if(timeoutMs is <1 or >1000)throw new Exception("Invalid write budget");
+            string cmd=System.Text.Encoding.ASCII.GetString(bytes);
+            if(!cmd.EndsWith("\r"))throw new Exception("Missing ELM delimiter");
+            string request=cmd[..^1];Sent.Add(request);
+            if(ShortWrite)return bytes.Length-1;
+            string reply=ResponseOverride??(request switch{
+                "ATZ"=>"ELM327 v1.5\r>","ATDPN"=>$"{protocol}\r>","0100"=>"41 00 80 00 00 00\r>",
+                _=>request+"\rOK\r>"});
+            foreach(byte b in System.Text.Encoding.ASCII.GetBytes(reply))input.Enqueue(b);
+            return bytes.Length;
+        }
+        public int ReadByte(int timeoutMs){
+            if(timeoutMs is <1 or >100)throw new Exception("Invalid read budget");
+            if(input.Count==0){Now+=timeoutMs;return -1;}
+            return input.Dequeue();
+        }
+        public void Dispose()=>CloseCount++;
+    }
+
     internal static int Run()
     {
         int checks = 0;
@@ -105,6 +134,46 @@ internal static class ObdJ1979LegacyScanSelfTests
         var emptyAnonymous=ObdJ1979LegacyScan.RunAnonymous(2,(_,_)=>"NO DATA",
             _=>throw new Exception("Protocol probe after empty PID00"),()=>{});
         Check(emptyAnonymous.StopReason=="NO_POSITIVE_PID00"&&emptyAnonymous.Steps.Count==1,"empty anonymous abort");
+        for(int protocol=1;protocol<=5;protocol++)foreach(bool headered in new[]{false,true}){
+            var wire=new PythonSerialFixture(protocol);
+            using var session=new ObdJ1979LegacyDiscovery.ElmSerialSession(wire,protocol,38400,headered,()=>wire.Now);
+            session.Configure();
+            var config=new List<string>{"ATZ","ATE0","ATL0","ATS1",headered?"ATH1":"ATH0",$"ATSP{protocol}"};
+            if(headered)config.Add("ATSH"+(protocol switch{1=>"616AF1",4 or 5=>"C033F1",_=>"686AF1"}));
+            Check(wire.Sent.SequenceEqual(config)&&wire.ResetCount==1,"Python serial configuration");
+            Check(session.Exchange("0100",1000)=="41 00 80 00 00 00\r"&&session.ObservedProtocol()==protocol,
+                "Python serial exchange and fixed protocol");
+            int count=wire.Sent.Count;
+            Reject(()=>session.Exchange("04",1000),"serial read-only admission");
+            Check(wire.Sent.Count==count,"no rejected write");
+            session.Dispose();session.Dispose();
+            Check(wire.CloseCount==1,"single serial close");
+        }
+        {
+            var wire=new PythonSerialFixture(2);
+            using var session=new ObdJ1979LegacyDiscovery.ElmSerialSession(wire,2,9600,clock:()=>wire.Now);
+            session.Configure();wire.ShortWrite=true;
+            bool failed=false;
+            try{session.Exchange("0100",100);}catch(IOException){failed=true;}
+            Check(failed,"partial serial write rejected");
+            int count=wire.Sent.Count;
+            Reject(()=>session.Exchange("0100",100),"retired session");
+            Check(wire.Sent.Count==count,"no serial retry");
+        }
+        {
+            var wire=new PythonSerialFixture(2);
+            using var session=new ObdJ1979LegacyDiscovery.ElmSerialSession(wire,2,115200,clock:()=>wire.Now);
+            session.Configure();wire.ResponseOverride="410080000000";
+            bool failed=false;
+            try{session.Exchange("0100",200);}catch(IOException){failed=true;}
+            Check(failed&&wire.Now==200,"missing serial prompt retires session");
+        }
+        {
+            var wire=new PythonSerialFixture(2){ResponseOverride="UNKNOWN>"};
+            using var session=new ObdJ1979LegacyDiscovery.ElmSerialSession(wire,2,38400,clock:()=>wire.Now);
+            Reject(()=>session.Configure(),"unrecognized adapter");
+            Check(wire.CloseCount==1,"configuration error closes link");
+        }
         usingScope();
         void usingScope()
         {
