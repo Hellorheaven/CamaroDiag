@@ -56,6 +56,39 @@ class J2534BridgeProtocolTest {
 
 
     @Test
+    fun observationPreservesShortApplicationBytesAndRejectsMalformedBridgeField() {
+        val protocol=J2534BridgeProtocol
+        org.junit.Assert.assertArrayEquals(byteArrayOf(0x62,0x12),protocol.decodeObservedPayload("6212"))
+        org.junit.Assert.assertArrayEquals(byteArrayOf(0x7F,0x22,0x78),protocol.decodeObservedPayload("7f2278"))
+        for (invalid in listOf<Any?>(null,123,"","621","AA".repeat(4092),"token=private")) {
+            val error=assertThrows(com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException::class.java) {
+                protocol.decodeObservedPayload(invalid)
+            }
+            assertEquals("J2534_PAYLOAD",error.evidence.transport)
+            org.junit.Assert.assertFalse(error.evidence.text.contains("private"))
+        }
+        val odd=assertThrows(com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException::class.java) {
+            protocol.decodeObservedPayload("621")
+        }
+        assertEquals("621",odd.evidence.text)
+    }
+
+    @Test
+    fun responseLineChecksAbsoluteDeadlineBeforeEachByteAndCrLf() {
+        val input=BufferedReader(StringReader("abc\r\n"))
+        var now=0L
+        val deadline=DiagnosticReadDeadline(4){now}
+        assertThrows(java.util.concurrent.TimeoutException::class.java) {
+            J2534BridgeProtocol.readBoundedLine(input) {
+                deadline.remainingMs()
+                now+=1_000_000L
+            }
+        }
+        // CR has been consumed, but the LF cannot extend the read deadline.
+        assertEquals('\n'.code,input.read())
+    }
+
+    @Test
     fun clampsBridgeOperationTimeoutToSafeBounds() {
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(0))
         assertEquals(100, J2534BridgeProtocol.boundedTimeoutMs(25))
