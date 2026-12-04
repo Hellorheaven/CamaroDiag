@@ -63,19 +63,20 @@ internal static class ObdJ1979LegacyMonitorValues
     {
         var results=new List<Projected>();
         foreach(var step in steps){
-            if(step.Status!="PASSED"||step.Responses.Count>128||
-                step.RequestHex.Length is not (4 or 6))continue;
+            if(step.Status!="PASSED"||step.RequestHex.Length is not (4 or 6))continue;
+            var records=step.SelectedRecords(source);
+            if(records.Length>128)continue;
             var group=new List<Projected>();
             try{
                 byte[] request=Convert.FromHexString(step.RequestHex);
-                foreach(var frame in step.Responses){
-                    if(frame.Source!=source||frame.PayloadHex.Length>14)break;
-                    var record=Decode(request,Convert.FromHexString(frame.PayloadHex));
+                foreach(var payload in records){
+                    if(payload.Length>14)break;
+                    var record=Decode(request,Convert.FromHexString(payload));
                     if(record is null)break;
                     group.Add(new(step.RequestHex,group.Count,record));
                 }
             }catch(FormatException){continue;}
-            if(group.Count==step.Responses.Count)results.AddRange(group);
+            if(group.Count==records.Length)results.AddRange(group);
         }
         return results;
     }
