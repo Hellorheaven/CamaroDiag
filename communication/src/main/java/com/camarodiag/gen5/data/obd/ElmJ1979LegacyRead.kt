@@ -417,7 +417,6 @@ internal object ElmJ1979LegacyRead {
         var vin: String?=null
         var protocol: Int?=null
         var stop: String?=null
-        var controls=emptyList<Int>()
         fun remaining()=budgetMs-(clock()-start)
         suspend fun active(){currentCoroutineContext().ensureActive();requireCurrent()}
         suspend fun read(request: String,valid:(List<Int>)->Boolean):List<List<Int>> {
@@ -475,11 +474,14 @@ internal object ElmJ1979LegacyRead {
         if(first.isNotEmpty()){
             try{
                 active()
-                val actual=ElmLegacyResponseFrames.fixedProtocol(protocolCheck(minOf(remaining().coerceAtLeast(1),2000)))
-                active()
                 if(remaining()<=0)stop="BUDGET_EXHAUSTED"
-                else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH"
-                else protocol=actual
+                else {
+                    val actual=ElmLegacyResponseFrames.fixedProtocol(protocolCheck(minOf(remaining(),2000)))
+                    active()
+                    if(remaining()<=0)stop="BUDGET_EXHAUSTED"
+                    else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH"
+                    else protocol=actual
+                }
             }catch(e:CancellationException){throw e}
             catch(_:Exception){stop="PROTOCOL_UNVERIFIED"}
         }else if(stop==null)stop="NO_POSITIVE_PID00"
@@ -537,7 +539,7 @@ internal object ElmJ1979LegacyRead {
             rows.forEachIndexed{index,row->monitors+=AnonymousRecord(request,index,
                 LegacyReadMonitor(6,tid,null,hex(row.drop(2)),row[2],word(row,3),word(row,5)))}
         }
-        controls=inventory(8,3,0){cmd(8,it,0,0,0,0,0)}
+        val controls=inventory(8,3,0){cmd(8,it,0,0,0,0,0)}
         // Anonymous identity is acquired last, and only a complete sequence
         // of one VIN candidate is projected. No other InfoType is attributed.
         val counts=mutableMapOf<Int,Int>()
