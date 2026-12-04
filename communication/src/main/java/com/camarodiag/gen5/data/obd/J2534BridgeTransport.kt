@@ -621,6 +621,10 @@ class J2534BridgeTransport(
                 closeInternal()
                 throw J2534SessionRevokedException(reason)
             }
+            if (deadline != null && J2534BridgeProtocol.isObservationTimeout(response.opt("observationTimeout"),
+                    response.opt("sessionTerminated"))) {
+                throw java.util.concurrent.TimeoutException("J2534 mileage observation deadline exceeded.")
+            }
             throw IllegalStateException(reason)
         }
         return response
@@ -689,6 +693,9 @@ internal object J2534BridgeProtocol {
     const val MAX_PAYLOAD_BYTES = 4091
 
     fun isTerminalFailureFlag(value: Any?): Boolean = value is Boolean && value
+
+    fun isObservationTimeout(value: Any?, terminal: Any?): Boolean =
+        value == true && terminal == false
 
     fun mileageObservationOperation(available: Boolean): String =
         if (available) "observeMileageRead" else "exchange"
