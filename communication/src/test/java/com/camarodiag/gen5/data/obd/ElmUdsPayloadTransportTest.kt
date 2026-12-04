@@ -5,6 +5,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ElmUdsPayloadTransportTest {
+    @Test fun adapterObservationDeadlineNeverRestartsForConfigurationCommands() {
+        var now=0L
+        val deadline=DiagnosticReadDeadline(1000){now}
+        assertEquals(1000L,deadline.remainingMs())
+        now=600_000_000L
+        assertEquals(400L,deadline.remainingMs())
+        now=999_999_999L
+        assertEquals(1L,deadline.remainingMs())
+        now=1_000_000_000L
+        assertTrue(runCatching { deadline.remainingMs() }.exceptionOrNull() is java.util.concurrent.TimeoutException)
+    }
+
     @Test fun physicalReadOn250kReassemblesOnlySelectedResponder() = runBlocking {
         val commands = mutableListOf<String>()
         val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 35) { command, _ ->
