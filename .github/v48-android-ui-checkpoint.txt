@@ -42,3 +42,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-04: owner Debug 2.1.0 (versionCode 67) grouped mileage transport validation: ELM/STN/raw CAN observation, unresolved NRC 78, rejected wire evidence CSV/JSONL, STN terminal errors and selected identifier width, updater transition from V49. Source 3e524584ae1aa110726ce8f580aa603054afd35e. Build owner Debug only after targeted tests; no public release, no merge, no physical qualification.
 
 2026-12-04: 2.1.0 owner Debug rerun after failing STN terminal-response regression in 47429569399. Reject out-of-range CAN IDs, validate shared monotonic ELM/STN observation deadline, absolute raw ISO-TP deadline and selected-frame rejection evidence. Source 6ad8eb505ffad999f54f965b1b15011c38ada44f. Same grouped mileage and updater scope; no public release, no merge, no physical qualification.
+
+2026-12-04: 2.1.0 owner Debug: J2534 absolute read deadline, malformed payload evidence, negotiated observation operation and compatibility with older bridges; include J2534BridgeProtocolTest. Source 43d1e46379f2ca1e2287bef659e0ac3d7c23e809. No public release, no merge, no physical qualification.
