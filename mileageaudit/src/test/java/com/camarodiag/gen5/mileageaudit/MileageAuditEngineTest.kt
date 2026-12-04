@@ -417,6 +417,27 @@ class MileageAuditEngineTest {
         }
     }
 
+    @Test fun unverifiedRawOdometerDoesNotCountAsUsableMileage() {
+        val raw = reading("ECM_A6", 100000.0, ConfidenceLevel.UNAVAILABLE)
+        val report = MileageAuditEngine.evaluate("", listOf(raw))
+        assertEquals(listOf(raw),report.readings)
+        assertFalse(report.hasDiscrepancy)
+        assertTrue(report.summaryEn.contains("No reliable total-odometer"))
+    }
+
+    @Test fun exportDistinguishesFinalOnlyAndInterruptedVinChecks() {
+        val p=plan(0x1234)
+        val initial=MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,
+            "1A90",null,"POSITIVE",p.vin)
+        val final=initial.copy(timestampMs=2,kind=MileageAuditEngine.ContextKind.FINAL_VIN)
+        val report=MileageAuditEngine.Exploration(p,0,emptyList(),false,"INITIAL_VIN_UNVERIFIED",listOf(final))
+        fun json(r:MileageAuditEngine.Exploration)=MileageAuditEngine.explorationsJsonl(listOf(r))
+        assertTrue(json(report).contains("\"context_vin_status\":\"FINAL_ONLY\""))
+        assertTrue(json(report.copy(context=listOf(initial,final)))
+            .contains("\"context_vin_status\":\"BOTH_OBSERVED_INCOMPLETE\""))
+        assertFalse(report.vinRechecked)
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
