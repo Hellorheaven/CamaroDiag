@@ -8,6 +8,8 @@
 #include <sys/types.h>
 #include <time.h>
 namespace cd::evidenceio {
+// Wall clock label for observed evidence; never use as a transport deadline.
+std::string utc_timestamp();
 // Move-only snapshot of a bounded regular input. Timestamps are part of
 // the observed identity, not a claim of authenticity.
 struct Snapshot {
