@@ -51,6 +51,22 @@ class UdsClientTest {
         )
     }
 
+    @Test fun mileageContextAdmitsOnlyDocumentedReadShapes()=runBlocking {
+        fun b(vararg x:Int)=x.map(Int::toByte).toByteArray()
+        for(q in listOf(b(0x1A,0x90),b(0x12,1),b(0x12,2,0,3,0,0),
+            b(0x19,3),b(0x19,4,3,0,0,1),b(0x19,6,3,0,0,1)))
+            assertTrue(isMileageContextRead(q))
+        for(q in listOf(b(0x12,1,1),b(0x12,2,1),b(0x1A,0x91),b(0x14,0xFF,0xFF,0xFF),
+            b(0x27,1),b(0x2E,0x12,0x34,1),b(0x31,1,0,0),b(0x19,4)))
+            assertFalse(isMileageContextRead(q))
+        val wire=FakeTransport(listOf(response(0x52,1,0)))
+        val client=UdsClient(wire,0x7E0,0x7E8)
+        assertTrue(runCatching { client.observeMileageContext(b(0x12,1,1),1000) }.isFailure)
+        assertTrue(wire.sent.isEmpty())
+        assertArrayEquals(b(0x52,1,0),client.observeMileageContext(b(0x12,1),1000))
+        assertEquals(1,wire.sent.size)
+    }
+
     @Test fun explorerRequiresExplicitReadAllowlistAndReturnsNegativeBytes()=runBlocking {
         val wire=FakeTransport(listOf(response(0x7F,0x22,0x31)))
         val client=UdsClient(wire,0x7E0,0x7E8,policy=UdsAccessPolicy.readOnly(setOf(0x1234)))

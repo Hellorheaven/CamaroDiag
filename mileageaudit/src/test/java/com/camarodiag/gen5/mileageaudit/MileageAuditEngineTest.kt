@@ -175,6 +175,68 @@ class MileageAuditEngineTest {
         assertEquals(2,result.attempts.size)
     }
 
+    @Test fun gmVinFallbackAndFailureRecordIndexUseExactGmwShapes()=runBlocking {
+        var now=0L
+        val requests=mutableListOf<String>()
+        val p=plan(0x1234).copy(budgetMs=10000)
+        val report=MileageAuditEngine.collectContext(p,true,{q,_->
+            val key=q.joinToString(""){"%02X".format(it.toInt() and 255)}
+            requests+=key
+            when(key){
+                "22F190"->data(0x7F,0x22,0x31)
+                "1A90"->data(0x5A,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+                "1201"->data(0x52,1,0,0,3,0,0)
+                "120200030000"->data(0x52,2,0,3,0,0,0x12,0x34,0x56)
+                else->error("Unadvertised record: $key")
+            }
+        },{now+=it},{},{now},{now})
+        assertNull(report.stopReason)
+        assertEquals(listOf("22F190","1A90","1201","120200030000"),requests)
+        assertEquals(p.vin,report.rows[1].vin)
+        assertEquals("520200030000123456",report.rows.last().responseHex)
+        val scan=MileageAuditEngine.Exploration(p,0,emptyList(),true,null,report.rows)
+        assertEquals(p.vin,scan.observedVin)
+        assertTrue(scan.capture.observations.isEmpty())
+        assertTrue(MileageAuditEngine.explorationCsv(scan).contains("GM_FAILURE_RECORD"))
+    }
+
+    @Test fun unsupportedGmHistoryFallsBackToExplicitUdsSnapshotAndNoGuessedRecord()=runBlocking {
+        var now=0L
+        val requests=mutableListOf<String>()
+        val p=plan(0x1234).copy(budgetMs=10000)
+        val report=MileageAuditEngine.collectContext(p,true,{q,_->
+            val key=q.joinToString(""){"%02X".format(it.toInt() and 255)}
+            requests+=key
+            when(key){
+                "22F190"->data(0x62,0xF1,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+                "1201"->data(0x7F,0x12,0x11)
+                "1903"->data(0x59,3,3,0,0,1)
+                "190403000001"->data(0x59,4,3,0,0,0x28,1,1,0x12,0x34,0x56)
+                else->error("Unexpected request: $key")
+            }
+        },{now+=it},{},{now},{now})
+        assertNull(report.stopReason)
+        assertEquals(listOf("22F190","1201","1903","190403000001"),requests)
+        assertEquals(MileageAuditEngine.ContextKind.UDS_SNAPSHOT,report.rows.last().kind)
+    }
+
+    @Test fun wrongVinOrMalformedInventoryStopsBeforeReadingRecords()=runBlocking {
+        var now=0L
+        var calls=0
+        val p=plan(0x1234).copy(budgetMs=10000)
+        val mismatch=MileageAuditEngine.collectContext(p,true,{_,_->
+            calls++;data(0x62,0xF1,0x90)+"1G1FA1RXXR0123456".toByteArray()
+        },{now+=it},{},{now},{now})
+        assertEquals("VIN_MISMATCH",mismatch.stopReason)
+        assertEquals(1,calls)
+        val malformed=MileageAuditEngine.collectContext(p,true,{q,_->
+            if(q[0]==0x22.toByte())data(0x62,0xF1,0x90)+p.vin.toByteArray()
+            else data(0x52,1,0,1)
+        },{now+=it},{},{now},{now})
+        assertEquals("INVALID_CONTEXT_RESPONSE",malformed.stopReason)
+        assertEquals(2,malformed.rows.size)
+    }
+
     @Test fun noDataDoesNotInventMileage() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(reading("BCM", null, ConfidenceLevel.UNAVAILABLE)))
         assertFalse(report.hasDiscrepancy)
