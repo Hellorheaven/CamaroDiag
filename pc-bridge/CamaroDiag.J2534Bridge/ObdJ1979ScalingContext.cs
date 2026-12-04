@@ -129,6 +129,24 @@ internal static class ObdJ1979ScalingContext
         }
     }
 
+    internal sealed record LegacyObservation(string RequestHex,string? SelectedResponseSource,
+        IReadOnlyList<string>? RecordsHex,string Status);
+
+    private static IEnumerable<Observation> LegacyRows(IEnumerable<LegacyObservation> steps,string? source)
+    {
+        bool valid=source is {Length:2}&&byte.TryParse(source,
+            System.Globalization.NumberStyles.AllowHexSpecifier,System.Globalization.CultureInfo.InvariantCulture,
+            out byte address)&&address is not (0 or 0xF1 or 0xFF)&&source==address.ToString("X2");
+        foreach(var row in steps)
+            yield return new(row.RequestHex,valid&&row.SelectedResponseSource==source&&row.RecordsHex?.Count==1
+                ?row.RecordsHex[0]:null,row.Status);
+    }
+
+    internal static Context LegacyContext(IEnumerable<LegacyObservation> steps,string? source)
+        =>Context.Build(LegacyRows(steps,source));
+    internal static Projection LegacyProject(IEnumerable<LegacyObservation> steps,string? source)
+        =>Project(LegacyRows(steps,source));
+
     internal static Projection Project(IEnumerable<Observation> observations)
     {
         var rows=observations.ToArray();
