@@ -134,3 +134,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: validate native DoIP P2/P2-star bounds, OEM routing, sequence ownership and invalid VIN, real CLI double-read backup publication and final gateway drift. Fourteen Python tests retired after green 47347880601. No release.
 
 2026-12-04: verify native DoIP DID/OBDonUDS/WWH fixtures, fatal inventory TLS/drift, unique VIN deduplication and real terminal-confirmed read-only sequence CLI progress/refusal. Eighteen Python test methods removed after green 47348592148; 42 remain. No release.
+
+2026-12-04: validate final native DoIP CLI retirement failures, injected TLS-default inventory and memory selectors, final decoded identity guards and trace/refusal contracts. 22 Python tests retired after green 47352402469; 20 remain. No release.
