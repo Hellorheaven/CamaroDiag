@@ -2606,10 +2606,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         // still advertising the PID. Show 'no valid response',
                         // never 0% or a simulated measurement in that case.
                         runCatching {
-                            CamaroUdsProtocol.parsePidBytes(
-                                response, "%02X".format(java.util.Locale.ROOT, pid),
-                                primaryPowertrainResponderOnly = true
-                            )
+                            CamaroUdsProtocol.parseLfxFuelPidBytes(response, pid)
                         }.getOrNull()
                     }
                 }
