@@ -25,6 +25,14 @@ internal data class ElmObdSessionProfile(val protocol: Int) {
     companion object {
         val AUTO = ElmObdSessionProfile(0)
 
+        /** Only a definitive standalone unknown-command reply disables passive
+         * monitor admission. Silence, timeout, STOPPED or bus errors do not. */
+        fun monitorCommandExplicitlyRejected(raw: String, command: String): Boolean {
+            val lines = raw.lineSequence().map { it.trim().removeSuffix(">").trim() }
+                .filter { it.isNotEmpty() && !it.equals(command, ignoreCase = true) }.toList()
+            return lines == listOf("?")
+        }
+
         /** ATDPN returns one protocol number, optionally prefixed by A (auto). */
         fun parseProtocolNumber(raw: String): Int? {
             val lines = raw.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(java.util.Locale.ROOT) }
