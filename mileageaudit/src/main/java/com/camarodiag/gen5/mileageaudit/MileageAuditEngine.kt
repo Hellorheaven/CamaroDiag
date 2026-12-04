@@ -142,7 +142,7 @@ object MileageAuditEngine {
             })
         val remainingDids get()=plan.dids.filter { did->attempts.none {
             it.did==did && (it.status==ReplyStatus.POSITIVE_62 ||
-                it.status==ReplyStatus.NEGATIVE_7F && it.nrc !in setOf(0x21,0x22))
+                it.status==ReplyStatus.NEGATIVE_7F && it.nrc==0x31)
         } }
     }
     enum class ContextKind { VIN, FINAL_VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
@@ -185,7 +185,9 @@ object MileageAuditEngine {
             val remaining=left()
             if(remaining<=0){if(stop==null)stop="CONTEXT_BUDGET";return null}
             val stamp=wallClock()
-            val reply=try{exchange(q.copyOf(),minOf(remaining,plan.timeoutMs))}
+            val requestStart=tick
+            val timeout=minOf(remaining,plan.timeoutMs)
+            val reply=try{exchange(q.copyOf(),timeout)}
                 catch(e:java.util.concurrent.CancellationException){throw e}
                 catch(e:Exception){
                     stop="CONTEXT_TRANSPORT_ERROR"
@@ -198,6 +200,11 @@ object MileageAuditEngine {
                 append(ContextObservation(stamp,kind,contextHex(q),raw,"LATE_RESPONSE"));return null
             }
             guard()
+            if(tick-requestStart>=timeout){
+                stop="CONTEXT_TIMEOUT"
+                append(ContextObservation(stamp,kind,contextHex(q),raw,"LATE_RESPONSE",detail="EXCHANGE_DEADLINE"))
+                return null
+            }
             if(reply.size==3&&reply[0]==0x7F.toByte()&&reply[1]==q[0]&&reply[2]!=0.toByte()){
                 val nrc=reply[2].toInt() and 255
                 append(ContextObservation(stamp,kind,contextHex(q),raw,"NEGATIVE_7F",detail="NRC_%02X".format(nrc)))
@@ -384,12 +391,18 @@ object MileageAuditEngine {
                     val left=remaining()
                     if(left<=0){if(stop==null)stop="BUDGET_EXHAUSTED";break@outer}
                     val stamp=wallClock()
+                    val requestStart=lastTick
+                    val timeout=minOf(left,scope.timeoutMs)
                     val row=try{
-                        val reply=read(did,minOf(left,scope.timeoutMs))
+                        val reply=read(did,timeout)
                         requireCurrent()
                         if(remaining()<=0){
                             if(stop==null)stop="BUDGET_EXHAUSTED"
                             classifyAttempt(did,attempt,stamp,reply).copy(status=ReplyStatus.INVALID_RESPONSE,
+                                unsignedBe=null,detail="LATE_RESPONSE")
+                        }else if(lastTick-requestStart>=timeout){
+                            stop="TIMEOUT"
+                            classifyAttempt(did,attempt,stamp,reply).copy(status=ReplyStatus.TIMEOUT,
                                 unsignedBe=null,detail="LATE_RESPONSE")
                         }else classifyAttempt(did,attempt,stamp,reply)
                     }catch(e:java.util.concurrent.CancellationException){throw e}
@@ -460,7 +473,8 @@ object MileageAuditEngine {
         require(reports.size in 1..12&&reports.map { it.plan.vin }.distinct().size==1)
         fun cell(value:Any?):String {
             val raw=value?.toString().orEmpty()
-            val safe=if(raw.trimStart().firstOrNull() in listOf('=','+','-','@','\t','\r'))"'"+raw else raw
+            val safe=if(raw.firstOrNull() in listOf('\t','\r','\n') ||
+                raw.trimStart().firstOrNull() in listOf('=','+','-','@'))"'"+raw else raw
             return "\""+safe.replace("\"","\"\"")+"\""
         }
         return buildString {
