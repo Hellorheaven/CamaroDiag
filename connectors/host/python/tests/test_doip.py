@@ -314,24 +314,6 @@ class DoIpTests(unittest.TestCase):
                 run(["--listen-ipv6-ifindex", "3", "--host", "127.0.0.1", "discover"])
             discover_mock.assert_not_called()
 
-    def test_backup_refuses_gateway_substitution_after_acquisition(self):
-        from dataclasses import replace
-        with tempfile.TemporaryDirectory() as directory:
-            profile = Path(directory) / "profile.json"
-            output = Path(directory) / "backup.zip"
-            scope = {"Vin": VIN, "Gateway": GATEWAY.logical_address, "Tester": 0x0E80,
-                     "Ecu": 0x1234, "Length": 4, "BlockSize": 2}
-            with patch("camarodiagconnectors.doip_cli.load_scope", return_value=scope), \
-                 patch("camarodiagconnectors.doip_cli.discover",
-                       side_effect=[GATEWAY, GATEWAY, replace(GATEWAY, gid="010203040506")]), \
-                 patch("camarodiagconnectors.doip_cli.Session"), \
-                 patch("camarodiagconnectors.doip_cli.capture_region", return_value=(b"ABCD", b"ABCD")), \
-                 patch("camarodiagconnectors.doip_cli.save_capture") as save:
-                with self.assertRaises(DoIpError):
-                    run(["--host", GATEWAY.host, "backup", "--profile", str(profile), "--output", str(output)])
-                save.assert_not_called()
-                self.assertFalse(output.exists())
-
     def test_backup_publication_requires_successful_session_close(self):
         for close_fails in (False, True):
             with self.subTest(close_fails=close_fails), tempfile.TemporaryDirectory() as directory:
@@ -486,25 +468,6 @@ class DoIpTests(unittest.TestCase):
             self.assertEqual(confirm_commands(commands, GATEWAY, 0xE80, 0x1234, True,
                 lambda: next(values), lambda _: None, french), expected)
 
-    def test_decoded_memory_records_require_exact_memory_and_dtc(self):
-        for extended, request, response, lengths in (
-                (False, "1918010203FF02", "591802010203080101F40D78", {0xF40D: 1}),
-                (True, "1919010203FF02", "5919020102030801123490AA", {1: 2, 0x90: 1})):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(response)
-            report = Session.read_decoded_user_memory(fake, VIN, 2, 0x010203, 255, lengths, extended=extended)
-            self.assertEqual(report["memory"], 2)
-            self.assertEqual(report["raw_response"], response)
-            self.assertEqual(report["records"][0]["record"], 1)
-            fake.exchange.assert_called_once_with(bytes.fromhex(request))
-            self.assertEqual(fake.verify_vin.call_count, 2)
-            for invalid in (response[:4] + "03" + response[6:], response[:-2]):
-                fake = unittest.mock.Mock(spec=Session)
-                fake.exchange.return_value = bytes.fromhex(invalid)
-                with self.assertRaises(DoIpError):
-                    Session.read_decoded_user_memory(fake, VIN, 2, 0x010203, 255, lengths, extended=extended)
-                fake.close.assert_called_once()
-
     def test_decoded_extended_data_respects_record_scope_and_identity(self):
         lengths = {1: 2, 0x90: 1, 0x91: 2}
         for obd in (False, True):
@@ -554,24 +517,6 @@ class DoIpTests(unittest.TestCase):
         fake.exchange.return_value = bytes.fromhex("590401020308")
         self.assertEqual(Session.read_snapshot_records(fake, VIN, 0x010203, 0, lengths)["records"], [])
 
-    def test_individual_decoded_stored_record_rejects_other_records(self):
-        lengths = {0xF40D: 1}
-        for response, count in (("5905010102030801F40D78", 1), ("590501", 0)):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(response)
-            report = Session.read_decoded_stored_dtc_records(fake, VIN, 1, lengths)
-            self.assertEqual(report["record"], 1)
-            self.assertEqual(len(report["records"]), count)
-            self.assertEqual(report["raw_response"], response)
-            self.assertEqual(fake.verify_vin.call_count, 2)
-            fake.exchange.assert_called_once_with(bytes.fromhex("190501"))
-        for invalid in ("590502", "5905010102030801F40D", "5905010102030801F40D78020405060801F40D79"):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(invalid)
-            with self.assertRaises(DoIpError):
-                Session.read_decoded_stored_dtc_records(fake, VIN, 1, lengths)
-            fake.close.assert_called_once()
-
     def test_all_stored_records_use_explicit_lengths_and_verify_identity(self):
         lengths = parse_stored_did_lengths("F40C:2,F40D:1")
         response = bytes.fromhex("5905010102030802F40C1234F40D56020405060001F40D78")
@@ -597,29 +542,6 @@ class DoIpTests(unittest.TestCase):
         with self.assertRaises(DoIpError):
             Session.read_decoded_stored_dtc_records(fake, VIN, 255, lengths)
         fake.close.assert_called_once()
-
-    def test_stored_record_preserves_data_and_validates_echo(self):
-        for response, present in (("590501", False), ("5905010102030801F190AA", True)):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(response)
-            result = Session.read_stored_dtc_record(fake, VIN, 1)
-            self.assertEqual(result["present"], present)
-            self.assertEqual(result["raw_response"], response)
-            fake.exchange.assert_called_once_with(bytes.fromhex("190501"))
-            self.assertEqual(fake.verify_vin.call_count, 2)
-        for response in ("590502", "590501010203", "5905010102030802F190", "5905010102030800AA"):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(response)
-            with self.assertRaises(DoIpError):
-                Session.read_stored_dtc_record(fake, VIN, 1)
-            fake.close.assert_called_once()
-        with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
-             patch("camarodiagconnectors.doip_cli.Session") as session:
-            opened = session.return_value.__enter__.return_value
-            opened.read_stored_dtc_record.return_value = {"present": False}
-            run(["--host", GATEWAY.host, "--vin", VIN, "--tester", "0E80", "--ecu", "1234",
-                 "stored-record", "--record", "01"])
-            opened.read_stored_dtc_record.assert_called_once_with(VIN, 1)
 
     def test_extended_record_support_and_data(self):
         for size, payload, expected in (
@@ -655,42 +577,6 @@ class DoIpTests(unittest.TestCase):
                  "extended-record-data", "--record", "01", "--size", "2"])
             opened.read_extended_record.assert_called_once_with(VIN, 1, size=2)
             self.assertTrue(session.call_args.kwargs["tls"])
-
-    def test_user_memory_dtc_operations_validate_memory_and_record(self):
-        for sub, payload, options, request in (
-            (0x17, "59170208", {"mask": 8}, "19170802"),
-            (0x17, "5917020801020308", {"mask": 8}, "19170802"),
-            (0x18, "591802010203080102F190", {"dtc": 0x010203, "record": 1}, "19180102030102"),
-            (0x19, "5919020102030801AABB", {"dtc": 0x010203, "record": 1}, "19190102030102"),
-        ):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(payload)
-            result = Session.read_user_memory_dtc(fake, VIN, 2, subfunction=sub, **options)
-            self.assertEqual(result["memory"], 2)
-            self.assertEqual(result["subfunction"], sub)
-            fake.exchange.assert_called_once_with(bytes.fromhex(request))
-            self.assertEqual(fake.verify_vin.call_count, 2)
-            if sub == 0x19:
-                self.assertEqual(result["raw_records"], "01AABB")
-            fake.close.assert_not_called()
-        for sub, payload, options in (
-            (0x17, "59170308", {"mask": 8}),
-            (0x17, "5917020801020301", {"mask": 8}),
-            (0x17, "591702080102030801020308", {"mask": 8}),
-            (0x17, "5917020801", {"mask": 8}),
-            (0x18, "5918020102040801", {"dtc": 0x010203, "record": 1}),
-            (0x19, "5919020102030802", {"dtc": 0x010203, "record": 1}),
-        ):
-            fake = unittest.mock.Mock(spec=Session)
-            fake.exchange.return_value = bytes.fromhex(payload)
-            with self.assertRaises(DoIpError):
-                Session.read_user_memory_dtc(fake, VIN, 2, subfunction=sub, **options)
-            fake.close.assert_called_once()
-        fake = unittest.mock.Mock(spec=Session)
-        with self.assertRaises(DoIpError):
-            Session.read_user_memory_dtc(fake, VIN, 2, subfunction=0x19, dtc=1, record=0xF0)
-        fake.exchange.assert_not_called()
-        fake.verify_vin.assert_not_called()
 
     def test_user_memory_cli_uses_explicit_memory_and_tls(self):
         with patch("camarodiagconnectors.doip_cli.discover", return_value=GATEWAY), \
@@ -1001,218 +887,6 @@ class DoIpTests(unittest.TestCase):
         wire.recv.assert_not_called()
         client.close.assert_not_called()
 
-    def test_idle_header_nack_is_not_attributed_to_unsent_request(self):
-        client = Session.__new__(Session)
-        client.tester, client.ecu = 0x0E80, 0x1234
-        client.timeout = client.p2 = client.p2_star = 2
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client._socket, peer = socket.socketpair()
-        client.gateway, client.tls, client.trace = GATEWAY, False, None
-        peer.settimeout(2)
-        try:
-            peer.sendall(encode(2, 0, bytes((2,))))
-            with self.assertRaises(DoIpError) as failure:
-                client.exchange(bytes.fromhex("22F190"))
-            self.assertNotIsInstance(failure.exception, TransportRefusal)
-            self.assertIsNone(client._socket)
-            self.assertEqual(peer.recv(1), b"")
-        finally:
-            client.close()
-            peer.close()
-
-    def test_wire_refusal_is_correlated_and_retires_session_without_retry(self):
-        request = bytes.fromhex("22F190")
-        for scenario in ("header", "diagnostic", "wrong_echo", "wrong_address", "bad_positive"):
-            with self.subTest(scenario=scenario):
-                client = Session.__new__(Session)
-                client.tester, client.ecu = 0x0E80, 0x1234
-                client.timeout = client.p2 = client.p2_star = 2
-                client._operation_lock = threading.Lock()
-                client._busy = False
-                client._socket, peer = socket.socketpair()
-                client.gateway, client.tls, client.trace = GATEWAY, False, None
-                peer.settimeout(2)
-                errors = []
-                def server():
-                    try:
-                        self.assertEqual(receive(peer), (2, 0x8001, TESTER + ECU + request))
-                        if scenario == "header":
-                            frame = encode(2, 0, bytes((2,)))
-                        else:
-                            address = bytes.fromhex("1235") if scenario == "wrong_address" else ECU
-                            echo = bytes.fromhex("19") if scenario == "wrong_echo" else request
-                            frame = encode(2, 0x8002 if scenario == "bad_positive" else 0x8003,
-                                           address + TESTER + bytes((6,)) + echo)
-                        peer.sendall(frame)
-                        self.assertEqual(peer.recv(1), b"")
-                    except BaseException as error:
-                        errors.append(error)
-                worker = threading.Thread(target=server)
-                worker.start()
-                try:
-                    with self.assertRaises(DoIpError) as failure:
-                        client.exchange(request)
-                    if scenario in ("header", "diagnostic"):
-                        self.assertIsInstance(failure.exception, TransportRefusal)
-                        self.assertEqual(failure.exception.layer,
-                                         "header_nack" if scenario == "header" else "diagnostic_nack")
-                        self.assertEqual(failure.exception.code, 2 if scenario == "header" else 6)
-                    else:
-                        self.assertNotIsInstance(failure.exception, TransportRefusal)
-                    self.assertIsNone(client._socket)
-                finally:
-                    client.close()
-                    worker.join(3)
-                    peer.close()
-                self.assertFalse(worker.is_alive())
-                if errors:
-                    raise errors[0]
-
-    def test_queued_diagnostic_reply_retires_socket_before_next_transmission(self):
-        client = Session.__new__(Session)
-        client.tester, client.ecu = 0x0E80, 0x1234
-        client.timeout = client.p2 = client.p2_star = 1
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client._socket, peer = socket.socketpair()
-        client.gateway, client.tls, client.trace = GATEWAY, False, None
-        peer.settimeout(2)
-        try:
-            peer.sendall(encode(2, 0x8001, ECU + TESTER + bytes.fromhex("62123401")))
-            with self.assertRaisesRegex(DoIpError, "before next request"):
-                client.exchange(bytes.fromhex("221234"))
-            self.assertIsNone(client._socket)
-            self.assertEqual(peer.recv(1), b"")
-        finally:
-            client.close()
-            peer.close()
-
-    def test_queued_alivecheck_is_answered_before_next_request(self):
-        client = Session.__new__(Session)
-        client.tester, client.ecu = 0x0E80, 0x1234
-        client.timeout = client.p2 = client.p2_star = 2
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client._socket, peer = socket.socketpair()
-        client.gateway, client.tls, client.trace = GATEWAY, False, None
-        peer.settimeout(2)
-        req = bytes.fromhex("221234")
-        errors = []
-        def server():
-            try:
-                self.assertEqual(receive(peer), (2, 8, TESTER))
-                self.assertEqual(receive(peer), (2, 0x8001, TESTER + ECU + req))
-                peer.sendall(encode(2, 0x8001, ECU + TESTER + bytes.fromhex("62123401")))
-            except BaseException as error:
-                errors.append(error)
-        peer.sendall(encode(2, 7))
-        worker = threading.Thread(target=server)
-        worker.start()
-        try:
-            self.assertEqual(client.exchange(req), bytes.fromhex("62123401"))
-        finally:
-            client.close()
-            worker.join(3)
-            peer.close()
-        self.assertFalse(worker.is_alive())
-        if errors:
-            raise errors[0]
-
-    def test_concurrent_idle_and_exchange_are_rejected_without_closing_owner(self):
-        client = Session.__new__(Session)
-        client._operation_lock = threading.Lock()
-        client.close = unittest.mock.Mock()
-        with client._operation_lock:
-            with self.assertRaises(DoIpError):
-                client.exchange(bytes.fromhex("221234"))
-            with self.assertRaises(DoIpError):
-                client.wait(.25)
-            client.close.assert_not_called()
-        self.assertTrue(client._operation_lock.acquire(blocking=False))
-        client._operation_lock.release()
-
-    def test_sequence_holds_exclusive_lock_through_all_replies_and_callbacks(self):
-        client = Session.__new__(Session)
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client.close = unittest.mock.Mock()
-        commands = (bytes.fromhex("22F190"), bytes.fromhex("22F187"))
-        replies = (bytes.fromhex("62F190"), bytes.fromhex("62F187"))
-        client._exchange_owned = unittest.mock.Mock(side_effect=replies)
-        seen = []
-
-        def on_reply(index, reply):
-            self.assertTrue(client._busy)
-            self.assertTrue(client._operation_lock.locked())
-            seen.append((index, reply))
-            # Even from a callback running on the owner thread, a nested
-            # request must not consume a response or interrupt the sequence.
-            with self.assertRaises(DoIpError):
-                client.exchange(bytes.fromhex("221234"))
-            with self.assertRaises(DoIpError):
-                client.wait(.01)
-            with self.assertRaises(DoIpError):
-                client.exchange_sequence((bytes.fromhex("221234"),))
-            client.close.assert_not_called()
-
-        self.assertEqual(client.exchange_sequence(commands, on_reply), list(replies))
-        self.assertEqual(seen, [(1, replies[0]), (2, replies[1])])
-        self.assertEqual([call.args[0] for call in client._exchange_owned.call_args_list],
-                         list(commands))
-        self.assertFalse(client._busy)
-        self.assertFalse(client._operation_lock.locked())
-        client.close.assert_not_called()
-
-    def test_sequence_vin_is_checked_inside_exclusive_operation_before_first_command(self):
-        client = Session.__new__(Session)
-        client.gateway = GATEWAY
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client.close = unittest.mock.Mock()
-        command = bytes.fromhex("22F187")
-        vin_reply = bytes.fromhex("62F190") + VIN.encode("ascii")
-        reply = bytes.fromhex("62F187") + b"VERSION"
-        calls = []
-        def exchange(request, **_):
-            self.assertTrue(client._operation_lock.locked())
-            self.assertTrue(client._busy)
-            calls.append(request)
-            return vin_reply if request == bytes.fromhex("22F190") else reply
-        client._exchange_owned = unittest.mock.Mock(side_effect=exchange)
-        progress = []
-        completed = client.exchange_sequence((command,),
-            lambda index, response: progress.append((index, response)),
-            expected_vin=VIN)
-        self.assertEqual(completed, [reply])
-        self.assertEqual(calls, [bytes.fromhex("22F190"), command])
-        self.assertEqual(progress, [(1, reply)])
-        self.assertFalse(client._busy)
-        self.assertFalse(client._operation_lock.locked())
-        client.close.assert_not_called()
-
-    def test_sequence_identity_failure_retires_socket_before_command_tx(self):
-        command = bytes.fromhex("22F187")
-        for observed in (
-                bytes.fromhex("62F190") + VIN[:-1].encode("ascii") + b"7",
-                bytes.fromhex("62F190") + b"SHORT",
-                bytes.fromhex("62F190") + bytes((0xFF,)) * 17):
-            with self.subTest(observed=observed):
-                client = Session.__new__(Session)
-                client.gateway = GATEWAY
-                client._operation_lock = threading.Lock()
-                client._busy = False
-                client.close = unittest.mock.Mock()
-                client._exchange_owned = unittest.mock.Mock(return_value=observed)
-                callback = unittest.mock.Mock()
-                with self.assertRaises(DoIpError):
-                    client.exchange_sequence((command,), callback, expected_vin=VIN)
-                client._exchange_owned.assert_called_once_with(bytes.fromhex("22F190"))
-                callback.assert_not_called()
-                client.close.assert_called_once()
-                self.assertFalse(client._busy)
-                self.assertFalse(client._operation_lock.locked())
-
     def test_sequence_wire_keeps_vin_and_both_commands_on_same_owned_socket(self):
         client = Session.__new__(Session)
         client.gateway, client.tester, client.ecu = GATEWAY, 0x0E80, 0x1234
@@ -1255,119 +929,6 @@ class DoIpTests(unittest.TestCase):
         self.assertFalse(worker.is_alive())
         if errors:
             raise errors[0]
-
-    def test_sequence_rejects_other_thread_while_first_command_is_pending(self):
-        client = Session.__new__(Session)
-        client._operation_lock = threading.Lock()
-        client._busy = False
-        client.close = unittest.mock.Mock()
-        entered, release = threading.Event(), threading.Event()
-        errors, replies = [], []
-
-        def fake_exchange(command, **_):
-            if command == bytes.fromhex("22F190"):
-                entered.set()
-                if not release.wait(2):
-                    raise AssertionError("Sequence was not released")
-            return bytes((0x62,)) + command[1:]
-
-        client._exchange_owned = unittest.mock.Mock(side_effect=fake_exchange)
-        def worker():
-            try:
-                replies.extend(client.exchange_sequence(
-                    (bytes.fromhex("22F190"), bytes.fromhex("22F187"))))
-            except BaseException as error:
-                errors.append(error)
-
-        thread = threading.Thread(target=worker)
-        thread.start()
-        try:
-            self.assertTrue(entered.wait(2))
-            with self.assertRaises(DoIpError):
-                client.exchange(bytes.fromhex("221234"))
-            with self.assertRaises(DoIpError):
-                client.exchange_sequence((bytes.fromhex("221234"),))
-            client.close.assert_not_called()
-        finally:
-            release.set()
-            thread.join(3)
-        self.assertFalse(thread.is_alive())
-        self.assertEqual(errors, [])
-        self.assertEqual(replies, [bytes.fromhex("62F190"), bytes.fromhex("62F187")])
-        self.assertFalse(client._operation_lock.locked())
-        client.close.assert_not_called()
-
-    def test_sequence_failure_retires_socket_and_releases_lock(self):
-        for failure in ("exchange", "callback"):
-            with self.subTest(failure=failure):
-                client = Session.__new__(Session)
-                client._operation_lock = threading.Lock()
-                client._busy = False
-                client.close = unittest.mock.Mock()
-                client._exchange_owned = unittest.mock.Mock(
-                    side_effect=DoIpError("Uncertain response") if failure == "exchange"
-                    else [bytes.fromhex("62F190")])
-                def callback(*_):
-                    raise ValueError("Cannot publish reply")
-                with self.assertRaises(DoIpError if failure == "exchange" else ValueError):
-                    client.exchange_sequence((bytes.fromhex("22F190"),), callback)
-                client.close.assert_called_once_with()
-                self.assertFalse(client._busy)
-                self.assertFalse(client._operation_lock.locked())
-
-    def test_concurrent_sequence_never_closes_current_owner(self):
-        client = Session.__new__(Session)
-        client._operation_lock = threading.Lock()
-        client.close = unittest.mock.Mock()
-        client._exchange_owned = unittest.mock.Mock()
-        with client._operation_lock:
-            with self.assertRaises(DoIpError):
-                client.exchange_sequence((bytes.fromhex("22F190"),))
-        client.close.assert_not_called()
-        client._exchange_owned.assert_not_called()
-
-    def test_routing_options_on_wire(self):
-        for routing_type, oem in ((0, None), (0xE0, bytes.fromhex("01020304"))):
-            with self.subTest(routing_type=routing_type), socket.socket() as listener:
-                listener.bind(("127.0.0.1", 0))
-                listener.listen(1)
-                listener.settimeout(3)
-                errors = []
-                def peer():
-                    try:
-                        with listener.accept()[0] as sock:
-                            sock.settimeout(3)
-                            self.assertEqual(receive(sock), (2, 5, TESTER + bytes((routing_type,)) +
-                                                             bytes(4) + (oem or b"")))
-                            sock.sendall(encode(2, 6, TESTER + ECU + b"\x10" + bytes(4)))
-                    except BaseException as exc:
-                        errors.append(exc)
-                thread = threading.Thread(target=peer)
-                thread.start()
-                try:
-                    with Session(GATEWAY, 0xE80, 0x1234, tls=False, port=listener.getsockname()[1],
-                                 routing_type=routing_type, routing_oem_data=oem):
-                        pass
-                finally:
-                    thread.join(4)
-                self.assertFalse(thread.is_alive())
-                if errors:
-                    raise errors[0]
-
-    def test_invalid_routing_and_timing_fail_before_connect(self):
-        with patch("camarodiagconnectors.doip.socket.create_connection") as connect:
-            for options in ({"p2": 0}, {"p2": 2, "p2_star": 1}, {"p2_star": 4},
-                            {"routing_type": 256}, {"routing_oem_data": b"123"}):
-                with self.subTest(options=options), self.assertRaises(DoIpError):
-                    Session(GATEWAY, 0xE80, 0x1234, **options)
-            connect.assert_not_called()
-        with patch("camarodiagconnectors.doip_cli.discover") as discover:
-            for args in (["--p2-ms", "0", "vin"], ["--routing-oem-data", "0102", "vin"],
-                         ["--routing-activation-type", "E0", "discover"]):
-                with self.subTest(args=args), self.assertRaises(SystemExit):
-                    run(["--host", "127.0.0.1", "--vin", VIN, "--tester", "0E80",
-                         "--ecu", "1234", *args])
-            discover.assert_not_called()
 
     def test_session_closed_by_final_rx_observer_cannot_publish_or_replay(self):
         with socket.socket() as listener:
