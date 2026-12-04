@@ -2,6 +2,12 @@ namespace CamaroDiag.J2534Bridge;
 
 internal static class ObdJ1979FunctionalScanSelfTests
 {
+    private sealed class PortableSession(Func<byte[],int,byte[]> exchange,Action close):ObdJ1979CanNetwork.IPhysicalSession
+    {
+        public byte[] Exchange(byte[] request,int timeoutMs)=>exchange(request,timeoutMs);
+        public void Dispose()=>close();
+    }
+
     internal static int Run()
     {
         var checks = 0;
@@ -55,6 +61,58 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(report.Measurements.Single(x=>x.Pid==12).Number==0,"Decoded zero RPM retained");
         Assert(report.Steps.Single(x=>x.RequestHex=="0101").ApplicationEvidence?.Readiness?.MilOn==false,
             "Readiness structured without claiming test results");
+
+        {
+            string dir=Path.Combine(Path.GetTempPath(),"j1979-portable-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try{
+                string path=Path.Combine(dir,"report.json");
+                string[] args=["--interface","explicit-adapter","--tx","7E0","--rx","7E8","--output",path,
+                    "--confirm-physical-channel","--budget","2.5","--vin","1G1FA1RXXR0123456"];
+                var options=ObdJ1979FunctionalScan.ParsePortable(args);
+                Assert(options is {Tx:0x7E0,Rx:0x7E8,BudgetMs:2500},"translated physical CLI arguments");
+                Assert(ObdJ1979FunctionalScan.PythonPhysicalPair(0x18DAFDF1,0x18DAF1FD),"historical extended pair");
+                Assert(!ObdJ1979FunctionalScan.PythonPhysicalPair(0x18DAF1F1,0x18DAF1F1)&&
+                    !ObdJ1979FunctionalScan.PythonPhysicalPair(0x7DF,0x7E8),"functional broadcast and tester destination rejected");
+                int opens=0,closes=0;
+                ObdJ1979CanNetwork.IPhysicalSession Open(ObdJ1979FunctionalScan.PortableOptions o){
+                    opens++;
+                    Assert(File.Exists(o.Output),"output reserved before opening physical session");
+                    return new PortableSession(Exchange,()=>closes++);
+                }
+                sent.Clear();
+                var receipt=ObdJ1979FunctionalScan.ExecutePortable(options,"SYNTHETIC",Open,CancellationToken.None);
+                Assert(Equals(receipt["completed"],true)&&opens==1&&closes==1,"portable physical receipt after close");
+                using(var doc=System.Text.Json.JsonDocument.Parse(File.ReadAllText(path))){
+                    var root=doc.RootElement;
+                    Assert(root.GetProperty("schema").GetString()=="camarodiag-functional-j1979-can-v1"&&
+                        root.GetProperty("transport").GetString()=="SYNTHETIC"&&
+                        !root.GetProperty("physical_vehicle_verified").GetBoolean(),"native receipt does not invent Linux or hardware evidence");
+                    Assert(root.GetProperty("steps")[0].GetProperty("decoded").GetString()==options.ExpectedVin,
+                        "historical VIN decoded field");
+                    var nrc=root.GetProperty("steps")[3].GetProperty("application_evidence");
+                    Assert(nrc.GetProperty("shape").GetString()=="NEGATIVE"&&nrc.GetProperty("negative_response_code").GetInt32()==17&&
+                        nrc.EnumerateObject().Count()==2,"historical negative response shape");
+                    Assert(root.GetProperty("advertised_control_tests")[0].GetInt32()==1,"control discovery only");
+                }
+                var prior=File.ReadAllBytes(path);
+                bool collided=false;
+                try{ObdJ1979FunctionalScan.ExecutePortable(options,"SYNTHETIC",Open,CancellationToken.None);}
+                catch(IOException){collided=true;}
+                Assert(collided&&opens==1&&File.ReadAllBytes(path).SequenceEqual(prior),"exclusive physical report");
+                var closeFailure=options with{Output=Path.Combine(dir,"close-failure.json")};
+                var failed=ObdJ1979FunctionalScan.ExecutePortable(closeFailure,"SYNTHETIC",
+                    _=>new PortableSession(Exchange,()=>throw new IOException("close failure")),CancellationToken.None);
+                Assert(Equals(failed["completed"],false)&&Equals(failed["transport_error"],"IOException")&&
+                    ((System.Collections.IEnumerable)failed["steps"]!).Cast<object>().Any(),
+                    "close failure preserves acquired evidence and marks campaign incomplete");
+                var cancel=options with{Output=Path.Combine(dir,"cancel.json")};
+                var interrupted=ObdJ1979FunctionalScan.ExecutePortable(cancel,"SYNTHETIC",
+                    _=>throw new Exception("unexpected open"),new CancellationToken(true));
+                Assert(Equals(interrupted["cancelled"],true)&&Equals(interrupted["stop_reason"],"CANCELLED"),
+                    "cancelled before opening physical channel");
+            }finally{Directory.Delete(dir,true);}
+        }
 
         var rawReport=ObdJ1979FunctionalScan.Run((request,timeout)=>
             Convert.ToHexString(request) switch {
