@@ -20,6 +20,11 @@ struct Discovery {
 };
 std::string endpoint(std::string_view);
 std::vector<Gateway> discover(const Discovery&);
+namespace detail {
+// Shared unique-VIN selection; the production entry point always passes
+// the standard broadcast destination. Tests use an isolated loopback peer.
+std::vector<Gateway> discover_unique_vin(const Discovery&,std::string_view destination);
+}
 json::Value status(const Gateway&,bool power,const Discovery&);
 int discovery_cli(int,char**);
 }
