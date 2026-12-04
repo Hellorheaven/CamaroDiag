@@ -1562,4 +1562,10 @@
     <string name="can_console_connection_candidates_only">Candidate CAN profiles require adapter ATSP/ATDPN confirmation before monitoring. This log is not proof of ECU CAN traffic.</string>
     <string name="can_console_connection_no_probe">No physical ELM/STN negotiation log for the current adapter.</string>
     <string name="can_sniffer_dlc_unavailable">Adapter rejected ATD1: raw monitor text is preserved, but CAN frames and DLC cannot be verified.</string>
+    <string name="can_monitor_command_rejected">This adapter rejected the passive CAN monitor command. Standard OBD diagnostic reads remain available; reconnect to retry.</string>
+    <string name="obd_mode09_addressed_notice">Names, CAL IDs and CVNs below are standard ECU-reported records, not OEM authentication.</string>
+    <string name="obd_mode09_addressed_partial">Incomplete or invalid response from %1$s; identity not assigned.</string>
+    <string name="obd_mode09_headerless_notice">Headerless identity records are shown separately; no CAN address can be inferred.</string>
+    <string name="obd_combustion_applicability_notice">Combustion-engine PID applicability is not verified for this vehicle. Zero and encoding-limit values may not represent a physical sensor or engine condition.</string>
+    <string name="obd_fuel_trim_encoding_limit">Fuel trim encoding limit (raw %1$s); verify applicability and operating conditions before interpreting.</string>
 </resources>
