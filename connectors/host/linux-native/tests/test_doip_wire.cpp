@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <cassert>
 #include <chrono>
+#include <charconv>
 #include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
@@ -721,6 +722,110 @@ void sequence_confirmation(){
         assert(prompts==4);
     }
 }
+// Historical Python fixture bytes, expressed as data for the single native
+// decoder. This is test data only; it is not a second protocol implementation.
+Bytes fixture_hex(std::string_view text){
+    assert(text.size()%2==0);Bytes out;
+    for(std::size_t i=0;i<text.size();i+=2){
+        unsigned value{};const auto first=text.data()+i;
+        const auto [end,ec]=std::from_chars(first,first+2,value,16);
+        assert(ec==std::errc{}&&end==first+2);out.push_back(static_cast<std::uint8_t>(value));
+    }
+    return out;
+}
+void dtc_record_parity(){
+    const std::pair<std::string_view,std::string_view> good[]{
+        {"1903","5903"},{"190A","590A08"},{"190412345601","5904123456080100"},
+        {"1906123456FE","5906123456089001"},{"19563307","595633FF0407"},{"241234","64123400"}};
+    for(const auto& [request,response]:good){
+        const auto q=fixture_hex(request),r=fixture_hex(response);
+        const auto checked=positive(q,r);assert(Bytes(checked.begin(),checked.end())==r);
+    }
+    const std::pair<std::string_view,std::string_view> bad[]{
+        {"1903","590301"},{"190A","590A"},{"190A","590A0801"},{"190412345601","5904123456080200"},
+        {"190612345690","5906123457089001"},{"195533","595534FF04"},{"19563307","595633FF0408"},{"241234","64123500"}};
+    for(const auto& [request,response]:bad)rejects([&]{positive(fixture_hex(request),fixture_hex(response));});
+    DtcRead stored;stored.sub=5;stored.record=1;
+    for(auto reply:{"590501","5905010102030801F190AA"}){
+        const auto row=stored.decode(fixture_hex(reply));
+        assert(row.at("raw_response").string()==reply&&row.at("present").boolean()==(std::string_view(reply).size()>6));
+    }
+    for(auto reply:{"590502","590501010203","5905010102030802F190","5905010102030800AA"})
+        rejects([&]{stored.decode(fixture_hex(reply));});
+    stored.catalog=parse_stored_did_lengths("F40C:2,F40D:1");
+    for(auto reply:{"590501","5905010102030801F40D78"}){
+        const auto row=stored.decode(fixture_hex(reply));
+        assert(row.at("record").unsigned_integer()==1&&row.at("raw_response").string()==reply);
+        assert(row.at("records").array().size()==(std::string_view(reply).size()>6?1u:0u));
+    }
+    for(auto reply:{"590502","5905010102030801F40D","5905010102030801F40D78020405060801F40D79"})
+        rejects([&]{stored.decode(fixture_hex(reply));});
+    stored.record=255;
+    const auto all=stored.decode(fixture_hex("5905010102030802F40C1234F40D56020405060001F40D78"));
+    assert(all.at("records").array()[0].at("dids").array()[0].at("data").string()=="1234");
+    assert(all.at("records").array()[1].at("record").unsigned_integer()==2);
+    assert(all.at("records").array()[1].at("dids").array()[0].at("data").string()=="78");
+    assert(stored.decode(fixture_hex("5905FF")).at("records").array().empty());
+    for(auto reply:{"590501","5905010102030801F40C12","5905010102030801FFFFAA",
+                    "5905010102030800010405060000","590501010203080000"})
+        rejects([&]{stored.decode(fixture_hex(reply));});
+    for(auto catalog:{"F40D:0","F40D:1,F40D:2","F40D:4097","F40G:1"})
+        rejects([&]{parse_stored_did_lengths(catalog);});
+    for(bool extended:{false,true}){
+        DtcRead r;r.sub=extended?6:4;r.dtc=0x010203;r.record=255;
+        r.catalog=extended?parse_extended_record_lengths("01:2,90:1,91:2"):parse_stored_did_lengths("F40C:2,F40D:1");
+        const auto reply=extended?"59060102030801123490AA91BBCC":"5904010203080102F40C1234F40D560201F40D78";
+        const auto row=r.decode(fixture_hex(reply));
+        assert(row.at("raw_response").string()==reply);
+        assert(row.at("records").array().size()==(extended?3u:2u));
+        if(extended){
+            assert(row.at("records").array()[2].at("data").string()=="BBCC");
+            for(auto bad:{"59060102030890AA90BB","5906010203080112","59060102030802AA","59060102040890AA"})
+                rejects([&]{r.decode(fixture_hex(bad));});
+            r.record=254;rejects([&]{r.decode(fixture_hex("590601020308011234"));});
+            r.record=1;rejects([&]{r.decode(fixture_hex("59060102030801123490AA"));});
+        }else{
+            assert(row.at("records").array()[1].at("dids").array()[0].at("data").string()=="78");
+            for(auto bad:{"59040102030801","5904010203080101F40C12","5904010203080101FFFFAA",
+                          "59040102030801000100","5904010204080100"})
+                rejects([&]{r.decode(fixture_hex(bad));});
+            r.record=0;assert(r.decode(fixture_hex("590401020308")).at("records").array().empty());
+        }
+        // User memory uses the same decoder with an independently
+        // checked memory selector and the original unnormalized reply.
+        r.sub=extended?25:24;r.memory=2;r.record=255;
+        const auto raw=extended?"5919020102030801123490AA":"591802010203080101F40D78";
+        const auto decoded=r.decode(fixture_hex(raw));
+        assert(decoded.at("memory").unsigned_integer()==2&&decoded.at("raw_response").string()==raw);
+        auto incorrect=fixture_hex(raw);incorrect[2]=3;
+        rejects([&]{r.decode(incorrect);});
+        incorrect=fixture_hex(raw);incorrect.pop_back();rejects([&]{r.decode(incorrect);});
+    }
+    DtcRead ext;ext.sub=26;ext.record=1;
+    assert(ext.decode(fixture_hex("591A0801")).at("records").array().empty());
+    assert(ext.decode(fixture_hex("591A08010102030001020408")).at("records").array().size()==2);
+    for(auto bad:{"591A0802","591A080101020301","591A08010102030801020300"})rejects([&]{ext.decode(fixture_hex(bad));});
+    ext.sub=22;ext.size=2;
+    assert(ext.decode(fixture_hex("591601")).at("records").array().empty());
+    assert(ext.decode(fixture_hex("59160101020308AABB01020400CCDD")).at("records").array()[1].at("data").string()=="CCDD");
+    for(auto bad:{"59160101020308AA","591602","59160101020308AABB01020308CCDD"})rejects([&]{ext.decode(fixture_hex(bad));});
+    ext.record=255;rejects([&]{ext.request();});
+    DtcRead mem;mem.sub=23;mem.memory=2;mem.mask=8;
+    assert(mem.request()==fixture_hex("19170802"));
+    assert(mem.decode(fixture_hex("59170208")).at("records").array().empty());
+    assert(mem.decode(fixture_hex("5917020801020308")).at("memory").unsigned_integer()==2);
+    for(auto bad:{"59170308","5917020801020301","591702080102030801020308","5917020801"})rejects([&]{mem.decode(fixture_hex(bad));});
+    mem.mask.reset();mem.dtc=0x010203;mem.record=1;mem.sub=24;
+    assert(mem.request()==fixture_hex("19180102030102"));
+    assert(mem.decode(fixture_hex("591802010203080102F190")).at("memory").unsigned_integer()==2);
+    rejects([&]{mem.decode(fixture_hex("5918020102040801"));});
+    mem.sub=25;
+    assert(mem.request()==fixture_hex("19190102030102"));
+    assert(mem.decode(fixture_hex("5919020102030801AABB")).at("raw_records").string()=="01AABB");
+    rejects([&]{mem.decode(fixture_hex("5919020102030802"));});
+    mem.record=0xf0;rejects([&]{mem.request();});
+}
+
 void verified_dtc_scope(){
     // Every variant shares the exact same production identity/ownership
     // guard. Check the four primary subfunctions on UDS and OBDonUDS.
@@ -1424,4 +1529,4 @@ void cli_trace_contract(const char* binary){
     assert(load(profile)==profile_text&&!fs::exists(archive)&&!udp.pending());
 }
 }
-int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
+int main(int argc,char** argv){assert(argc<=2);framing();identification();layouts();records();loopback();discovery_scope();routed();native_stream();dtc_codecs();dtc_record_parity();verified_dtc_scope();dtc_and_monitor();inventory();capture_region();sequence_confirmation();session_retirement_and_isolation();inventory_callback_isolation();inventory_historical_parity();if(argc==2)cli_trace_contract(argv[1]);}
