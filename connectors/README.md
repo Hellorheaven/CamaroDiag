@@ -4,7 +4,7 @@ Sous-projet logiciel de **[CamaroDiag](https://github.com/Hellorheaven/CamaroDia
 
 > **Prototype initial non validé sur matériel.** Aucun pilotage CAN, aucune lecture/écriture EEPROM, aucun pilote J2534 ni programmation ECU réelle n'est implémenté. Ne connecter ce firmware ni à un véhicule, ni à une puce ou à une alimentation automobile.
 
-## Migration native en cours (27/11/2026)
+## Migration native — retrait des sources Python (04/12/2026)
 
 L'architecture cible est désormais **Android Kotlin, Windows C#, Linux ARM/x64 C++20
 et firmware ESP32-S3 natif (C++ moderne privilégié)** (C++ conservé uniquement en attendant remplacement
@@ -15,11 +15,7 @@ CDC avec confirmation locale et préparation d'un paquet Debian. Les nouvelles
 preuves natives utilisent des schémas distincts tant que l'interopérabilité des
 rapports entre plateformes n'est pas rapprochée.
 
-**Ce portage est partiel et non validé au gate final.** Les fonctions historiques
-`host/python` ne peuvent pas encore être supprimées sans perdre des opérations
-actives ; elles sont figées pour les nouvelles évolutions protocolaires et
-seront retirées au fur et à mesure de leurs équivalents natifs complets.
-Aucune APK Release ni paquet .deb compilé n'est revendiqué pour ce lot.
+Les sources Python propriétaires et leur paquet historique ont été retirés après les régressions natives Linux et Windows réussies ([CI 47377060319](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47377060319)). Le contrôle strict après retrait reste à valider. Les anciens formats de preuve restent documentés et les sources sont conservées dans Git. Ce retrait ne constitue ni une qualification physique, ni un gate global de clôture, ni une nouvelle Release.
 
 ## Objectifs
 - **Véhicule** : HS CAN (DLC 6/14), GM Single-Wire CAN/SAE J2411 (DLC 1) et autres réseaux *après vérification par modèle et année*.
@@ -28,15 +24,15 @@ Aucune APK Release ni paquet .deb compilé n'est revendiqué pour ce lot.
 - **Banc** : EEPROM externes I²C 24xx, SPI 25xx, Microwire 93xx, NOR SPI et adaptateurs spécifiques, lecture double, sauvegarde, comparaison, écriture ciblée et relecture *après validation*.
 - **MCU internes** : méthodes BOOT/BDM/Nexus/JTAG distinctes des EEPROM externes ; ne pas supposer de compatibilité à partir du nom d'un ECU.
 
-Les recettes DoIP ci-dessous utilisent désormais le CLI Linux C++20 `camarodiag-native doip` (ou `camarodiagconnectors-doip`, alias natif du paquet Debian et de `make install-compat-cli`). Les anciens lanceurs Python installés localement doivent être désinstallés avant installation des alias ; ne pas écraser un lanceur existant. La migration logicielle ne vaut pas qualification sur véhicule. Les tests Python encore présents restent provisoires jusqu'à validation finale.
+Les recettes DoIP ci-dessous utilisent désormais le CLI Linux C++20 `camarodiag-native doip` (ou `camarodiagconnectors-doip`, alias natif du paquet Debian et de `make install-compat-cli`). Les anciens lanceurs Python installés localement doivent être désinstallés avant installation des alias ; ne pas écraser un lanceur existant. La migration logicielle ne vaut pas qualification sur véhicule. Les tests de régression sont maintenant natifs.
 
 ## État actuel
-Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Les clients natifs Linux C++20 et Windows C# proposent la découverte USB ASCII/binaire isolée, tandis que le client Python transitoire conserve d'autres références de simulation, TLS et protocoles encore en migration. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
+Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent uniquement `PING`, `CAPS` et `STATUS`. L'export matériel de checkpoints CDJ/USB/1 est différé au chantier Connectors C5 ; l'inspection hors ligne reste disponible. Toutes les fonctions véhicule et les commandes d’écriture restent désactivées. Le prototype STM32G474 démarre avec signaux cibles inactifs et diagnostic ST-LINK. Les clients natifs Linux C++20 et Windows C# proposent la découverte USB ASCII/binaire isolée, et les outils natifs reprennent les opérations historiques de simulation, TLS et protocoles. Le client Android USB Host CDC est un prototype de découverte autonome, à qualifier sur carte réelle. Aucun accès physique ECU, SPI interprocesseur ou CAN réel n'est activé.
 
 | Dossier | Contenu |
 |---|---|
 | `firmware/esp32s3` | Prototype série USB en lecture seule |
-| `host/python` | Modules historiques de protocoles, simulateurs et tests non encore portés |
+| `host/linux-native` | CLI et tests C++20, dont J1979 et DoIP |
 | `host/windows-j2534` | Spécification du pilote Windows futur |
 | `host/android` | Client natif de découverte USB CDC, non intégré à l'application |
 | `firmware/stm32g4` | Prototype Nucleo G474RE isolé |
@@ -46,8 +42,8 @@ Les variantes de découverte ASCII et binaire du firmware ESP32-S3 fournissent u
 
 ## Tests logiciels
 ```shell
-cd host/python
-python -m unittest discover -s tests -v
+make -C host/linux-native -j2 test
+# Depuis la racine du dépôt : node tools/admin/verify-python-migration.cjs --strict --check-references --consumers --embedded
 ```
 Voir [découverte USB binaire](docs/user/usb-binary-discovery.md), [Android](host/android/README.md) et [images de développement ESP32-S3 pour banc uniquement](docs/user/flasher-prototype-esp32s3.md). Pour tenter la découverte USB sur une carte ESP32-S3 **isolée du véhicule** : flasher `firmware/esp32s3` avec PlatformIO (compilation et qualification physique distinctes), puis utiliser les clients natifs. Sur Windows : `dotnet run --project host/windows-discovery -- --port COM5 ping` (ASCII) ou `--port COM5 verify --binary` (prototype binaire). Sur Linux : `camarodiag-native discover-connector --port /dev/ttyACM0 verify` ou `verify --binary` (carte isolée et mode binaire explicite). La découverte ne nécessite pas Python et n'autorise aucun accès ECU.
 
