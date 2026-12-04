@@ -621,44 +621,75 @@ class Obd2FeatureEngine(
         return result to reads
     }
 
-    private suspend fun readVinRecord(timeoutMs: Long): String? =
-        decodeAsciiRecords(ask("0902", timeoutMs), 0x49, 0x02, 17).distinct().singleOrNull()
-            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+    private data class VinRead(val value: String? = null, val rejected: Boolean = false,
+        val physical: Boolean = false)
 
-    suspend fun readVin(): String? {
-        // The anonymous, headerless ELM reply remains the preferred read for
-        // adapters that assemble Mode 09 autonomously. A complete conflicting
-        // identity is terminal, not a reason to cherry-pick another responder.
-        val headerless = withHeaderlessRecords {
-            val first = decodeAsciiRecords(ask("0902", 3500L), 0x49, 0x02, 17).distinct()
-            if (first.isNotEmpty() || !physicalElmHeaders) first
-            else decodeAsciiRecords(ask("0902", 5000L), 0x49, 0x02, 17).distinct()
+    private fun classifyVinRead(raw: String): VinRead {
+        val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
+        val messages = ObdNumberedIdentityFrames.parseAll(raw)
+            ?: return VinRead(physical = physical)
+        // Never ignore an unexpected positive service, a negative response
+        // from another responder, or a malformed VIN beside a valid VIN.
+        val vins = mutableListOf<String>()
+        for (message in messages) {
+            if (message.size == 3 && message[0] == 0x7F && message[1] == 0x09)
+                continue
+            if (message.getOrNull(0) != 0x49 || message.getOrNull(1) != 0x02)
+                return VinRead(rejected = true, physical = physical)
+            val records = recordData(message.drop(2), 17)
+            val record = records?.singleOrNull()
+                ?: return VinRead(rejected = true, physical = physical)
+            val vin = record.map(Int::toChar).joinToString("")
+            if (!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+                return VinRead(rejected = true, physical = physical)
+            vins += vin
         }
-        if (headerless.isNotEmpty() || !physicalElmHeaders)
-            return headerless.singleOrNull()?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
-
-        // Headerless numbered frames can interleave between ECUs. Only after
-        // both reads yielded zero complete records, retry with ATH1 restored.
-        // Physical ISO-TP frames are reassembled per responder. Even one
-        // truncated responder invalidates the response; no cross-ECU splice.
-        val physical = ask("0902", 5000L)
-        if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) return null
-        return decodeAsciiRecords(physical, 0x49, 0x02, 17).distinct().singleOrNull()
-            ?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
+        // A negative reply alone is not identity. When mixed with a VIN it
+        // leaves the overall multi-responder observation unresolved.
+        if (vins.isEmpty()) return VinRead(physical = physical)
+        if (vins.distinct().size != 1 || vins.size != messages.size)
+            return VinRead(rejected = true, physical = physical)
+        return VinRead(vins.first(), physical = physical)
     }
 
-    /** A fresh VIN observation with normal ELM formatting and one bounded retry.
-     * Never substitutes the saved or previously displayed VIN for a new response.
-     */
+    private suspend fun readVinRecord(timeoutMs: Long): VinRead =
+        classifyVinRead(ask("0902", timeoutMs))
+
+    private suspend fun readVinInternal(requirePhysicalConfirmation: Boolean): String? {
+        val first = withHeaderlessRecords {
+            val observation = readVinRecord(3500L)
+            if (observation.value != null || observation.rejected || !physicalElmHeaders)
+                observation
+            else readVinRecord(5000L)
+        }
+        if (first.rejected) return null
+        if (!physicalElmHeaders) return first.value
+        if (first.value != null && (!requirePhysicalConfirmation || first.physical))
+            return first.value
+        // Header-bearing confirmation cannot be replaced by an anonymous
+        // repeat. Both complete observations must agree when available.
+        val confirmed = readVinRecord(5000L)
+        if (!confirmed.physical || confirmed.rejected || confirmed.value == null) return null
+        if (first.value != null && first.value != confirmed.value) {
+            log += "Mode 09 VIN: anonymous and physical observations disagree"
+            return null
+        }
+        return confirmed.value
+    }
+
+    suspend fun readVin(): String? = readVinInternal(requirePhysicalConfirmation = false)
+
+    /** Fresh verification never retries away a complete contradictory VIN.
+     * With physical ELM headers available, corroborate an anonymous identity
+     * before it is used for a vehicle-scoped operation. */
     suspend fun readVinForVerification(): String? {
-        // Use the same responder-isolated recovery as standard Mode 09 scans.
-        // Never allow a partial or conflicting multi-ECU identity to authorize
-        // a vehicle-scoped operation.
-        if (physicalElmHeaders) return readVin()
+        if (physicalElmHeaders) return readVinInternal(requirePhysicalConfirmation = true)
         return withHeaderlessRecords {
             ask("ATH0")
             ask("ATS0")
-            readVinRecord(3500L) ?: readVinRecord(5000L)
+            val first = readVinRecord(3500L)
+            if (first.rejected || first.value != null) first.value
+            else readVinRecord(5000L).value
         }
     }
 
