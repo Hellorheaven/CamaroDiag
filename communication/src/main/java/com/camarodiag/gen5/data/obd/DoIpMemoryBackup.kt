@@ -163,10 +163,8 @@ object DoIpMemoryBackup {
         current()
         require(approvedScope()==capture.scope){"DoIP profile changed before publication"}
         // Freeze the independent buffers and manifest across callbacks.
-        val frozen=Capture(capture.scope,capture.first.copyOf(),capture.second.copyOf(),
-            capture.sha256,capture.manifest.copyOf())
-        require(frozen.first.size==frozen.scope.length&&
-            MessageDigest.isEqual(frozen.first,frozen.second)&&sha(frozen.first)==frozen.sha256)
+        val frozen=createCapture(capture.scope,capture.first,capture.second)
+        require(frozen.sha256==capture.sha256){"DoIP capture changed before publication"}
         val full=destination.toAbsolutePath().normalize()
         val parent=requireNotNull(full.parent).toRealPath()
         val name=requireNotNull(full.fileName)
@@ -180,6 +178,7 @@ object DoIpMemoryBackup {
                 // ZipOutputStream must finish its central directory before
                 // fsync, but must not close the underlying file before sync.
                 write(object: FilterOutputStream(out) {
+                    override fun write(bytes:ByteArray,offset:Int,length:Int){out.write(bytes,offset,length)}
                     override fun close(){flush()}
                 },frozen)
                 out.fd.sync()
