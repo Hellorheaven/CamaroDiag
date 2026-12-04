@@ -89,13 +89,12 @@ Page decode(std::span<const std::uint8_t> tx,std::span<const std::uint8_t> rx){
         rx.size()==tx.size()+4&&rx[0]==mode+0x40&&
         std::equal(tx.begin()+1,tx.end(),rx.begin()+1),"Unrelated PID support response");
     Page page{base,hex(tx),hex(rx),{},false};
-    for(unsigned bit=0;bit<32;++bit){
-        if(!(rx[tx.size()+bit/8]&(0x80u>>(bit%8))))continue;
-        const unsigned p=base+bit+1;
-        require(p<=255,"PID support bit exceeds FF");
-        page.pids.push_back(static_cast<std::uint8_t>(p));
-    }
-    page.next=base<0xe0&&(rx.back()&1)!=0;
+    const auto decoded=cd::j1979::support_page(tx,rx);
+    require(decoded.has_value(),"Invalid PID support bitmap");
+    for(unsigned i=0;i<decoded->count;++i)
+        page.pids.push_back(static_cast<std::uint8_t>(decoded->ids[i]));
+    page.next=decoded->next;
+    if(page.next)page.pids.push_back(static_cast<std::uint8_t>(base+32));
     return page;
 }
 Inventory discover(Exchange exchange,std::function<bool()> current,
