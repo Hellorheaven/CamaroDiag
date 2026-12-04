@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire — prochaine Release 2.1.0 (04/12/2026)
+
+- La prochaine version publique est **v2.1.0**, et non v2.0.50. Base Android 67, patch 0, au-dessus du versionCode 66 de la V49.
+- Continuer le développement sur la PR #117. Conserver la Release V49 publiée et ne pas créer de marqueur de publication avant la validation de la future version et l'accord de livraison. Les modifications de préparation de version n'autorisent ni fusion ni publication immédiate.
+- Priorités maintenues : fiabilité du parcours kilométrique en lecture seule, finalisation fonctionnelle SAE J1979, puis #120 et #121 selon l'ordre propriétaire. La suppression du Python first-party a déjà été validée sur la V49 ; ne pas réintroduire ce code. USB Live reste une capacité existante à conserver, pas un défaut constaté.
+- Préparation Android : préflight exact 2.1.0, contrôles natifs, tests et lint, signature identique à la V49, contrôle versionName/versionCode et intégrité des assets. Une éventuelle publication de pont ou firmware exige son périmètre et sa validation propres.
+
 ## Décision propriétaire du 04/12/2026 — APK Release V49 après migration Python
 
 - Le propriétaire autorise explicitement l'APK Android Release v2.0.49, versionCode 66 (à vérifier dans version.properties et la dernière Release), **uniquement après la migration intégrale du code Python first-party**, y compris raccordement des consommateurs aux moteurs natifs et retrait des anciens modules/points d'entrée après validation de parité.
