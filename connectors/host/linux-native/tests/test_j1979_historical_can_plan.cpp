@@ -22,6 +22,30 @@ void rejects(const std::string& s,PlanOrder order=PlanOrder::historical){
 }
 }
 int main(){
+    const auto decode=[](Bytes q,Bytes r){
+        return cd::json::parse_report(decode_historical_application(q,r));
+    };
+    const auto rpm=decode({1,0x0c},{0x41,0x0c,0x1a,0xf8});
+    assert(rpm.at("measurement").at("number").finite_number()==1726);
+    const auto trigger=decode({2,2,0},{0x42,2,0,3,1});
+    assert(trigger.at("freeze_trigger").at("dtc").string()=="P0301");
+    for(unsigned mode:{3u,7u,10u}){
+        const auto dtc=decode({static_cast<std::uint8_t>(mode)},
+            {static_cast<std::uint8_t>(mode+0x40),1,0x42,7});
+        assert(dtc.at("dtc_codes").array().front().string()=="C0207");
+    }
+    assert(decode({6,0x21},{0x46,0x21,1,0x24,0,1,0,0,0,2})
+        .at("monitor_records").array().front().at("value_encoded").unsigned_integer()==1);
+    assert(decode({8,0},{0x48,0,0x80,0,0,1}).at("supported_page").at("has_next_page").boolean());
+    assert(decode({9,6},{0x49,6,1,0x12,0x34,0x56,0x78})
+        .at("vehicle_info").at("values").array().front().string()=="12345678");
+    assert(decode({1,0xc1},{0x41,0xc1,1}).at("shape").string()=="RAW");
+    assert(decode({1,5},{0x7f,1,0x11}).at("negative_response_code").unsigned_integer()==17);
+    assert(decode({1,5},{0x7f,1,0x78}).null());
+    assert(decode({4},{0x44}).null());
+    assert(decode({8,1},{0x48,1,0}).null());
+    assert(decode({2,2,7},{0x42,2,7,3,1}).null());
+    assert(decode({1,0xe0},{0x41,0xe0,0,0,0,1}).null());
     const auto v=row("0902","4902013147314646334433364339313034313939");
     const auto support=row("0100","410008000000");
     const auto temp=row("0105","410564");
