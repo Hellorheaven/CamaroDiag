@@ -1,4 +1,5 @@
 #include "doip_session.hpp"
+#include "native_evidence_io.hpp"
 #include <filesystem>
 #include "native_interrupt.hpp"
 #include <charconv>
@@ -220,22 +221,6 @@ Options parse(std::span<const std::string_view> args){
     }
     return o;
 }
-std::string utc(){
-    // Preserve the Python JSONL timestamp contract and subsecond ordering.
-    // Flooring before conversion avoids rounding to the following second.
-    const auto now=std::chrono::system_clock::now();
-    const auto whole=std::chrono::floor<std::chrono::seconds>(now);
-    const auto seconds=std::chrono::system_clock::to_time_t(whole);
-    const auto micros=std::chrono::duration_cast<std::chrono::microseconds>(now-whole).count();
-    std::tm time{};
-    require(gmtime_r(&seconds,&time)!=nullptr,"Cannot generate trace timestamp");
-    char text[32]{};
-    require(std::strftime(text,sizeof(text),"%Y-%m-%dT%H:%M:%S",&time)>0,"Cannot format trace timestamp");
-    char suffix[24]{};
-    const auto n=std::snprintf(suffix,sizeof(suffix),".%06ld+00:00",static_cast<long>(micros));
-    require(n==13,"Cannot format trace timestamp fraction");
-    return std::string(text)+suffix;
-}
 class TraceFile {
     int fd_{-1};
 public:
@@ -360,7 +345,7 @@ int discovery_cli(int argc,char** argv){
         if(options.trace||!options.trace_file.empty()){
             auto emit=[&](std::optional<std::uint16_t> target,std::string_view direction,std::string_view transport,std::string_view host,View raw){
                 Object event{{"direction",str(direction)},{"transport",str(transport)},
-                    {"host",str(host)},{"utc",str(utc())},{"pdu",str(hex(raw))}};
+                    {"host",str(host)},{"utc",str(cd::evidenceio::utc_timestamp())},{"pdu",str(hex(raw))}};
                 if(target)event.emplace("inventory_target",str(hex_number(*target,4)));
                 const auto line=json::serialize(V{std::move(event)});
                 file.append(line+"\n");
