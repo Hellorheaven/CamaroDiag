@@ -58,16 +58,22 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$VALIDATED_SHA"
           grep -Fx 'scope: android-apk-only' .github/android-release-preflight-request.txt
-          grep -Ex 'release: v2\.0\.(47|48)' .github/android-release-preflight-request.txt
+          grep -Ex 'release: v2\.0\.(47|48|49)' .github/android-release-preflight-request.txt
           grep -Fx 'protocol-closure: pending' .github/android-release-preflight-request.txt
           marker=.github/android-release-preflight-request.txt
-          patch="$(sed -nE 's/^release: v2\.0\.(47|48)$/\1/p' "$marker")"
-          case "$patch" in 47) expected=64;; 48) expected=65;; *) exit 1;; esac
+          patch="$(sed -nE 's/^release: v2\.0\.(47|48|49)$/\1/p' "$marker")"
+          case "$patch" in 47) expected=64;; 48) expected=65;; 49) expected=66;; *) exit 1;; esac
           grep -Fx "versionCode: $expected" "$marker"
+          if test "$patch" = 49; then grep -Fx "python-migration: complete" "$marker"; fi
           echo "RELEASE_PATCH=$patch" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
+      - name: Verify zero first-party Python for V49
+        if: env.RELEASE_PATCH == '49'
+        run: |
+          node --test tools/admin/verify-python-migration.test.cjs
+          node tools/admin/verify-python-migration.cjs --strict --check-references --consumers --embedded
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
