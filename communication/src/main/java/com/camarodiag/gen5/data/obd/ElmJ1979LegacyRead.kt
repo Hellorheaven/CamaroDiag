@@ -353,4 +353,216 @@ internal object ElmJ1979LegacyRead {
         if (remaining() <= 0 && stop == null) stop = "BUDGET_EXHAUSTED"
         return finish()
     }
+
+    /** Headerless legacy records from the former Python ELM scan. A record
+     * index is not an ECU address, including when only one record is returned. */
+    data class AnonymousRecord<T>(val requestHex: String,val responseIndex: Int,val value: T)
+    data class AnonymousDtc(val mode: Int,val anonymousRecords: List<List<String>>?)
+    data class AnonymousReport(val expectedProtocol: Int,val observedProtocol: Int?,
+        val anonymousVinCandidate: String?,val completed: Boolean,val stopReason: String?,
+        val steps: List<LegacyReadStep>,val inventory: List<LegacyReadInventory>,
+        val dtcModes: List<AnonymousDtc>,
+        val measurements: List<AnonymousRecord<LegacyReadMeasurement>>,
+        val multiSignalRecords: List<AnonymousRecord<ObdJ1979MultiSignal.Record>>,
+        val statusRecords: List<AnonymousRecord<ObdJ1979Status.Record>>,
+        val freezeTriggers: List<AnonymousRecord<LegacyReadFreeze>>?,
+        val monitorRecords: List<AnonymousRecord<LegacyReadMonitor>>,
+        val advertisedControlTests: List<Int>,val durationMs: Long) {
+        val responderAttribution = "ANONYMOUS"
+        val scope = "FUNCTIONAL_ANONYMOUS"
+        val selectedResponseSource: String? = null
+        val observedVin: String? = null
+        val readiness: LegacyReadReadiness? = null
+        val wholeVehicleCoverageVerified = false
+        val physicalVehicleVerified = false
+        val vinMatch = "NOT_REQUESTED"
+        val notExecuted = listOf("MODE_04_CLEAR","MODE_08_CONTROL")
+        val legacyMonitorResults get()=ObdLegacyMonitorValues.project(steps.map {
+            ObdLegacyMonitorValues.Observation(it.requestHex,it.status,it.acceptedRecords)
+        })
+    }
+
+    fun anonymousRecords(command: String,raw: String): List<List<Int>> {
+        require(allowsRead(command)&&raw.length<=32768)
+        val records=raw.replace('>','\n').lineSequence()
+            .map { it.uppercase(Locale.ROOT).filterNot(Char::isWhitespace) }
+            .filter { it.isNotEmpty()&&it!=command&&it!="SEARCHING..." }
+            .toList()
+        require(records.isNotEmpty()&&records.size<=128) { "No or excessive legacy responses" }
+        return records.map { row ->
+            require(row.matches(Regex("(?:[0-9A-F]{2}){1,7}"))) { "Malformed or unavailable legacy response" }
+            row.chunked(2).map { it.toInt(16) }
+        }
+    }
+
+    /** Native translation of j1979_legacy.scan with source=None.
+     * Keep the anonymous order and all record indices. Do not reuse the
+     * selected-source context or turn a candidate VIN into an observed VIN. */
+    suspend fun runAnonymous(expectedProtocol: Int,
+        exchange: suspend (String,Long)->String,
+        protocolCheck: suspend (Long)->String,
+        requireCurrent: ()->Unit,
+        budgetMs: Long=180000,
+        clock: ()->Long={System.nanoTime()/1000000}): AnonymousReport {
+        require(expectedProtocol in 1..5&&budgetMs in 1..600000)
+        val start=clock()
+        val steps=mutableListOf<LegacyReadStep>()
+        val inventories=mutableListOf<LegacyReadInventory>()
+        val dtcs=mutableListOf<AnonymousDtc>()
+        val measurements=mutableListOf<AnonymousRecord<LegacyReadMeasurement>>()
+        val multi=mutableListOf<AnonymousRecord<ObdJ1979MultiSignal.Record>>()
+        val states=mutableListOf<AnonymousRecord<ObdJ1979Status.Record>>()
+        val monitors=mutableListOf<AnonymousRecord<LegacyReadMonitor>>()
+        var freeze: List<AnonymousRecord<LegacyReadFreeze>>?=null
+        var vin: String?=null
+        var protocol: Int?=null
+        var stop: String?=null
+        var controls=emptyList<Int>()
+        fun remaining()=budgetMs-(clock()-start)
+        suspend fun active(){currentCoroutineContext().ensureActive();requireCurrent()}
+        suspend fun read(request: String,valid:(List<Int>)->Boolean):List<List<Int>> {
+            if(stop!=null)return emptyList()
+            check(allowsRead(request))
+            if(remaining()<=0){stop="BUDGET_EXHAUSTED";return emptyList()}
+            val begun=clock()
+            var raw:String?=null
+            var accepted=emptyList<List<Int>>()
+            var status="NOT_TESTED"
+            var detail:String?=null
+            try{
+                active()
+                raw=exchange(request,minOf(remaining().coerceAtLeast(1),4000))
+                active()
+                if(remaining()<=0){stop="BUDGET_EXHAUSTED";detail="LATE_RESPONSE"}
+                else{
+                    val parsed=anonymousRecords(request,raw)
+                    val matches=parsed.filter(valid)
+                    if(matches.size==parsed.size&&matches.isNotEmpty()){
+                        accepted=matches;status="PASSED"
+                    }else{
+                        detail="MIXED_OR_UNMATCHED_RECORDS"
+                        if(matches.isNotEmpty())status="FAILED"
+                    }
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:IllegalArgumentException){detail=e.message?:"INVALID_RESPONSE"}
+            catch(e:Exception){stop="TRANSPORT_ERROR";status="FAILED";detail=e.javaClass.simpleName}
+            steps+=LegacyReadStep(request,raw,emptyList(),accepted.map(::hex),status,detail,
+                (clock()-begun).coerceAtLeast(0))
+            return accepted
+        }
+        suspend fun inventory(mode:Int,offset:Int,filler:Int?=null,
+            first:List<List<Int>>?=null,request:(Int)->String):List<Int>{
+            val ids=sortedSetOf<Int>()
+            var pages=0
+            var complete=false
+            for(base in 0..224 step 32){
+                val rows=if(base==0&&first!=null)first else read(request(base)){
+                    it.size==offset+4&&it.take(2)==listOf(mode+0x40,base)&&
+                        (filler==null||it[2]==filler)&&(base!=224||it.last() and 1==0)
+                }
+                if(rows.isEmpty())break
+                pages++
+                for(row in rows)for(bit in 0..30)
+                    if(row[offset+bit/8] and (0x80 shr(bit%8))!=0)ids+=base+bit+1
+                if(rows.none{it.last() and 1!=0}){complete=true;break}
+            }
+            inventories+=LegacyReadInventory(mode,filler.takeIf{mode==5},
+                if(complete)"COMPLETE" else if(pages>0)"PARTIAL" else "UNAVAILABLE",pages,ids.toList())
+            return ids.toList()
+        }
+        val first=read("0100"){it.size==6&&it.take(2)==listOf(0x41,0)}
+        if(first.isNotEmpty()){
+            try{
+                active()
+                val actual=ElmLegacyResponseFrames.fixedProtocol(protocolCheck(minOf(remaining().coerceAtLeast(1),2000)))
+                active()
+                if(remaining()<=0)stop="BUDGET_EXHAUSTED"
+                else if(actual!=expectedProtocol)stop="PROTOCOL_MISMATCH"
+                else protocol=actual
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){stop="PROTOCOL_UNVERIFIED"}
+        }else if(stop==null)stop="NO_POSITIVE_PID00"
+        val pids=if(stop==null)inventory(1,2,first=first){cmd(1,it)} else emptyList()
+        for(mode in listOf(3,7,10)){
+            val rows=read(cmd(mode)){it.size==7&&it[0]==mode+0x40}
+            dtcs+=AnonymousDtc(mode,rows.takeIf{it.isNotEmpty()}?.map{
+                ElmLegacyResponseFrames.dtcs(mode,listOf(it))?:emptyList()
+            })
+        }
+        suspend fun readPid(mode:Int,pid:Int):List<List<Int>>{
+            val request=if(mode==2)cmd(2,pid,0) else cmd(1,pid)
+            fun evidence(row:List<Int>)=J1979CampaignSemantics.decodeObservation(
+                request.chunked(2).map{it.toInt(16).toByte()}.toByteArray(),row.map{it.toByte()}.toByteArray())
+            val rows=read(request){row->
+                val decoded=evidence(row)
+                decoded?.status in setOf("PASSED","RAW")&&
+                    (mode!=1||ObdJ1979MultiSignal.width(pid)==null||ObdJ1979MultiSignal.decodeResponse(request,hex(row))!=null)&&
+                    (mode!=1||pid==0x65||ObdJ1979Status.width(pid)==null||ObdJ1979Status.tryRecord(request,hex(row),"RAW")!=null)&&
+                    (mode!=1||!ObdJ1979ScalingContext.isConfiguration(pid)||ObdJ1979ScalingContext.validConfiguration(pid,row.drop(2)))&&
+                    (mode!=1||pid!=0x41||ObdJ1979OperatingContext.decodeCycle(row.drop(2),null)!=null)
+            }
+            for((index,row) in rows.withIndex()){
+                evidence(row)?.measurement()?.let{m->measurements+=AnonymousRecord(request,index,
+                    LegacyReadMeasurement(m.mode,m.pid,m.name,m.number,m.unit))}
+                ObdJ1979MultiSignal.tryRecord(request,hex(row),"PASSED")?.let{multi+=AnonymousRecord(request,index,it)}
+                if(pid!=0x65)ObdJ1979Status.tryRecord(request,hex(row),"PASSED")?.let{states+=AnonymousRecord(request,index,it)}
+            }
+            return rows
+        }
+        val sensors=sortedSetOf<Int>()
+        for(pid in pids){
+            val rows=readPid(1,pid)
+            if(pid in setOf(0x13,0x1D))for(row in rows)for(bit in 0..7)
+                if(row[2] and (1 shl bit)!=0)sensors+=1 shl bit
+        }
+        val triggers=read("020200"){it.size==5&&it.take(3)==listOf(0x42,2,0)}
+        if(triggers.isNotEmpty())freeze=triggers.mapIndexed{index,row->
+            val value=word(row,3)
+            AnonymousRecord("020200",index,LegacyReadFreeze(value!=0,
+                if(value==0)null else "PCBU"[value ushr 14].toString()+((value ushr 12)and 3)+
+                    "%03X".format(Locale.ROOT,value and 0xFFF)))
+        }
+        if(freeze?.any{it.value.present}==true)
+            for(pid in inventory(2,3,0){cmd(2,it,0)})if(pid!=2)readPid(2,pid)
+        for(sensor in sensors)for(tid in inventory(5,3,sensor){cmd(5,it,sensor)}){
+            val request=cmd(5,tid,sensor)
+            val rows=read(request){it.size==(if(tid in 1..4)4 else 6)&&it.take(3)==listOf(0x45,tid,sensor)}
+            rows.forEachIndexed{index,row->monitors+=AnonymousRecord(request,index,
+                LegacyReadMonitor(5,tid,sensor,hex(row.drop(3))))}
+        }
+        for(tid in inventory(6,3,255){cmd(6,it)}){
+            val request=cmd(6,tid)
+            val rows=read(request){it.size==7&&it.take(2)==listOf(0x46,tid)}
+            rows.forEachIndexed{index,row->monitors+=AnonymousRecord(request,index,
+                LegacyReadMonitor(6,tid,null,hex(row.drop(2)),row[2],word(row,3),word(row,5)))}
+        }
+        controls=inventory(8,3,0){cmd(8,it,0,0,0,0,0)}
+        // Anonymous identity is acquired last, and only a complete sequence
+        // of one VIN candidate is projected. No other InfoType is attributed.
+        val counts=mutableMapOf<Int,Int>()
+        for(kind in inventory(9,3,1){cmd(9,it)}){
+            if(kind in ObdJ1979ExtendedVehicleInfo.legacyCountTypes){
+                read(cmd(9,kind)){it.size==3&&it.take(2)==listOf(0x49,kind)&&it[2]>0}
+                    .singleOrNull()?.let{counts[kind]=it[2]}
+                continue
+            }
+            val rows=read(cmd(9,kind)){it.size==7&&it.take(2)==listOf(0x49,kind)&&it[2]>0}
+            if(rows.isEmpty())continue
+            val count=counts[ObdJ1979ExtendedVehicleInfo.countType(kind)]
+            if(count==null||rows.size!=count||rows.map{it[2]}!=(1..count).toList()){
+                steps[steps.lastIndex]=steps.last().copy(status="NOT_TESTED",detail="INCOMPLETE_OR_AMBIGUOUS_SEQUENCE")
+                continue
+            }
+            if(kind==2){
+                val data=rows.flatMap{it.drop(3)}
+                val candidate=data.drop(3).map(Int::toChar).joinToString("")
+                if(count==5&&data.take(3)==listOf(0,0,0)&&candidate.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))vin=candidate
+                else steps[steps.lastIndex]=steps.last().copy(status="FAILED",detail="INVALID_VIN_RECORD")
+            }
+        }
+        return AnonymousReport(expectedProtocol,protocol,vin,stop==null,stop,steps.toList(),inventories.toList(),
+            dtcs.toList(),measurements.toList(),multi.toList(),states.toList(),freeze,monitors.toList(),controls,
+            (clock()-start).coerceAtLeast(0))
+    }
 }
