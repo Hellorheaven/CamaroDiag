@@ -1141,6 +1141,29 @@ internal static class DoIpDiagnosticSessionSelfTests
                 DoIpScopedBackup.SaveNew(path, capture, CancellationToken.None);
                 var verified = DoIpScopedBackup.VerifyZip(path, backupScope, CancellationToken.None);
                 Check(verified.Sha256 == capture.Sha256, "DoIP backup verifies against original profile.");
+                var profilePath=Path.Combine(folder,"approved.json");
+                void WriteProfile(DoIpBackupScope scope)=>File.WriteAllText(profilePath,
+                    System.Text.Json.JsonSerializer.Serialize(new {
+                        vin=scope.Vin,gateway=scope.Gateway.ToString("X4"),tester=scope.Tester.ToString("X4"),
+                        ecu=scope.Ecu.ToString("X4"),identityDid=scope.IdentityDid.ToString("X4"),
+                        identityHex=scope.IdentityHex,startAddress=scope.Start.ToString("X8"),
+                        lengthBytes=scope.Length,blockSize=scope.BlockSize,region=scope.Region}));
+                WriteProfile(backupScope);
+                var publishedPath=Path.Combine(folder,"published.zip");
+                var published=DoIpScopedBackup.SaveCapture(publishedPath,profilePath,capture,CancellationToken.None);
+                Check(published.IndependentReadsEqual&&published.ArchiveIntegrityVerified&&
+                    !published.PhysicalReadVerified&&!published.WriteAuthorized&&published.Verification.Sha256==capture.Sha256,
+                    "Python capture publication verifies independent profile and never certifies hardware.");
+                var publishedBytes=File.ReadAllBytes(publishedPath);
+                await Expect<IOException>(()=>Task.Run(()=>DoIpScopedBackup.SaveCapture(
+                    publishedPath,profilePath,capture,CancellationToken.None)),"Translated save cannot overwrite.");
+                Check(File.ReadAllBytes(publishedPath).SequenceEqual(publishedBytes),"Existing capture preserved.");
+                WriteProfile(backupScope with{Start=0x200});
+                var changedPath=Path.Combine(folder,"changed.zip");
+                await Expect<InvalidDataException>(()=>Task.Run(()=>DoIpScopedBackup.SaveCapture(
+                    changedPath,profilePath,capture,CancellationToken.None)),"Changed independent profile prevents capture publication.");
+                Check(!File.Exists(changedPath)&&!Directory.EnumerateFiles(folder,"*.partial").Any(),
+                    "Rejected capture leaves no partial archive.");
                 var validZip = File.ReadAllBytes(path);
                 var central = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(
                     validZip.AsSpan(validZip.Length - 6, 4));
