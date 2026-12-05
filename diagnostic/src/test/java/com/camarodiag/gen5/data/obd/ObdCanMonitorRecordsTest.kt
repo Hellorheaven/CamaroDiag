@@ -19,6 +19,22 @@ class ObdCanMonitorRecordsTest {
         assertNull(ObdCanMonitorRecords.Result(1,1,0xFF,1,0,2).additionalScaled2011())
     }
 
+    @Test fun gmHeaterPurgeAndAirCandidatesRetainExactScalingAndRestrictions() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        assertEquals("vent-restriction-pressure",lookup(0x3D,0xC7,0xFD)?.key)
+        assertEquals("vent-restriction-volume",lookup(0x3D,0xC7,0x31)?.key)
+        assertEquals(5,lookup(0x3D,0xC6,0x11)?.footnote)
+        assertEquals(16,lookup(0x3D,0xF1,0x20)?.footnote)
+        assertEquals("heater-resistance-deviation",lookup(0x45,0xD3,0x84)?.key)
+        assertEquals("heater-readiness-duration",lookup(0x45,0xD3,0x11)?.key)
+        assertEquals(8,lookup(0x42,0x81,0x14)?.footnote)
+        assertEquals("secondary-air-interbank-pressure-difference",lookup(0x72,0xE4,0xFD)?.key)
+        assertEquals(21,lookup(0x81,0x90,0x9C)?.footnote)
+        assertNull(lookup(0x71,0xE4,0xFD))
+        assertNull(lookup(0x48,0xD3,0x84))
+        assertNull(lookup(0x3D,0xC7,0x32))
+    }
+
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
