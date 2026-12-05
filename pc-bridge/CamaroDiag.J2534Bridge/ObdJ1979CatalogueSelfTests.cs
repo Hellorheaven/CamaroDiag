@@ -295,6 +295,30 @@ internal static class ObdJ1979CatalogueSelfTests
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(9)),Vin),"missing final VIN in complete report");
         var cancelled=ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["completed"]=false),Vin);
         Check(!cancelled.Completed&&cancelled.FinalIdentityVerified,"outer cancellation preserved");
+        // Synthetic address-space capacity, not a normative PID assignment list.
+        var full=JsonNode.Parse(cat)!.AsObject();
+        var template=full["definitions"]!.AsArray()[0]!.AsObject();
+        var slots=new JsonArray();
+        for(int pid=1;pid<=255;pid++)
+        {
+            if(pid%32==0)continue;
+            foreach(string protocol in new[]{"CAN","LEGACY"})
+            {
+                var definition=template.DeepClone().AsObject();
+                definition["pid"]=pid;
+                definition["protocols"]=new JsonArray(JsonValue.Create(protocol));
+                slots.Add(definition);
+            }
+        }
+        full["definitions"]=slots;
+        byte[] FullBytes()=>Encoding.UTF8.GetBytes(full.ToJsonString());
+        Check(slots.Count==496&&ObdJ1979DocumentedCatalogue.Parse(FullBytes(),pin).Inventory().Length==496,
+            "Full disjoint CAN/legacy catalogue admitted");
+        slots.Add(slots[0]!.DeepClone());
+        Reject(()=>ObdJ1979DocumentedCatalogue.Parse(FullBytes(),pin),"over-capacity catalogue");
+        slots.RemoveAt(slots.Count-1);
+        slots[slots.Count-1]=slots[0]!.DeepClone();
+        Reject(()=>ObdJ1979DocumentedCatalogue.Parse(FullBytes(),pin),"overlapping PID/protocol scope");
         Reject(()=>ObdJ1979DocumentedCatalogue.Parse(cat,new string('b',64)),"wrong independent reference digest");
         Reject(()=>ObdJ1979DocumentedCatalogue.Parse(Encoding.UTF8.GetBytes(Catalogue(pin).Replace(
             "\"pid\":241","\"pid\":241,\"pid\":242",StringComparison.Ordinal)),pin),"duplicate JSON key");
