@@ -6,7 +6,8 @@ package com.camarodiag.gen5.ui
  * No untrusted recursion beyond 32 containers, no comments, non-JSON
  * whitespace, trailing separators, unquoted keys, or duplicate decoded keys.
  */
-internal class StrictEvidenceJson(private val source: String) {
+internal class StrictEvidenceJson(private val source: String,
+                                  private val unsignedIntegersOnly: Boolean = false) {
     private var index = 0
     private fun invalid(): Nothing =
         throw IllegalArgumentException("Invalid portable JSON at character $index")
@@ -82,11 +83,12 @@ internal class StrictEvidenceJson(private val source: String) {
         if (index == start) invalid()
     }
     private fun number() {
-        take('-')
+        if (take('-') && unsignedIntegersOnly) invalid()
         if (!take('0')) {
             if (peek()?.let { it in '1'..'9' } != true) invalid()
             digits()
         }
+        if (unsignedIntegersOnly && peek() in listOf('.', 'e', 'E')) invalid()
         if (take('.')) digits()
         if (take('e') || take('E')) {
             if (!take('+')) take('-')
