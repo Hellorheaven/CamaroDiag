@@ -204,6 +204,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_liveRecordingState.value.isRecording) stopLiveRecording()
             discardCanMonitor()
             detachCanRequest()
+        } else if (previous.profile != next.profile) {
+            // A preview change is a new permission context even when both
+            // profiles admit Premium reads. Stop older diagnostic work.
+            invalidateEnhancedUdsReads()
+            _mileageReport.value=null
         }
     }
 
@@ -623,6 +628,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _mileageReport = MutableStateFlow<MileageAuditReport?>(null)
     val mileageReport: StateFlow<MileageAuditReport?> = _mileageReport.asStateFlow()
+    private val _mileageAuditBusy=MutableStateFlow(false)
+    val mileageAuditBusy=_mileageAuditBusy.asStateFlow()
+    private var mileageAuditJob:Job?=null
+    @Volatile private var mileageAuditGeneration=0L
     private val _mileageExploration=MutableStateFlow<MileageAuditEngine.Exploration?>(null)
     val mileageExploration=_mileageExploration.asStateFlow()
     private val _mileageExploreBusy=MutableStateFlow(false)
@@ -1213,6 +1222,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         enhancedUdsJob?.cancel()
         enhancedUdsJob = null
+        mileageAuditGeneration++
+        mileageAuditJob?.cancel()
+        _mileageAuditBusy.value=false
         _mileageExploreBusy.value=false
         _mileageExploration.value=null
         _mileageCandidates.value=emptyList()
@@ -1234,7 +1246,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // Cancellation propagates through the adapter session and prevents queued
     // work or returned bytes from being attached to a replacement vehicle.
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
-        if (enhancedUdsJob?.isActive == true || functionalTestJob?.isCompleted == false) return
+        if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            mileageAuditJob?.isCompleted == false) return
         if (journalDoIp && (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
                 detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false)) return
@@ -1242,9 +1255,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val account = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val vehicle = _vehicle.value
+        val profile = currentSimulationProfile
         fun current() = generation == enhancedUdsGeneration &&
             isCurrentAccountGeneration(account) && connection == connectionAttemptGeneration &&
-            vehicle == _vehicle.value && hasPremiumLicense()
+            vehicle == _vehicle.value && profile == currentSimulationProfile && hasPremiumLicense()
         if (journalDoIp) _liveCanMonitorState.update {
             it.copy(isDoIpActive = true, consoleContextGeneration = ++canConsoleContextGeneration)
         }
@@ -5849,7 +5863,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exploreMileageDids(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean=true) {
-        if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value)return
+        if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value||
+            mileageAuditJob?.isCompleted==false)return
         val selected=_vehicle.value
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
@@ -6112,19 +6127,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun runMileageAudit() {
-        if (!requirePremiumLicense()) return
+        if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false) return
+        val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
-        val selectedVin = _vehicle.value.vin
+        val selectedVehicle = _vehicle.value
+        val selectedVin = selectedVehicle.vin
         val startedProfile = currentSimulationProfile
-        fun current() = isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
+        fun current() = generation==mileageAuditGeneration &&
+            isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
             startedProfile == currentSimulationProfile &&
-            connection == connectionAttemptGeneration && selectedVin == _vehicle.value.vin
+            connection == connectionAttemptGeneration && selectedVehicle == _vehicle.value
         fun guard() {
             if (!current()) throw CancellationException("Mileage audit context changed")
         }
-        viewModelScope.launch {
+        mileageAuditJob=viewModelScope.launch {
             if (!current()) return@launch
+            _mileageAuditBusy.value=true
             beginBusyOperation()
             _mileageReport.value = null
             val readings = mutableListOf<MileageSourceReading>()
@@ -6210,6 +6230,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _connectionMessage.value = localizedContext.getString(R.string.msg_mileage_audit_failed)
                 }
             } finally {
+                if(generation==mileageAuditGeneration)_mileageAuditBusy.value=false
                 endBusyOperation()
             }
         }
