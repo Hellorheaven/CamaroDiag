@@ -1,0 +1,772 @@
+#include "j1979_can.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <initializer_list>
+
+static const char *vin = "1G1FA1RXXR0123456";
+typedef struct {
+    uint64_t now;
+    bool current;
+    unsigned count,current_checks_after_first;
+    uint8_t emitted[24][3];
+    size_t emitted_size[24];
+    bool force_bad_vin, force_malformed_vin, force_final_vin_mismatch, force_partial_mode06;
+    bool force_nrc, force_dtc, force_monitor, force_info, force_measurement, force_late, force_transport, refuse_mutation;
+    bool boundary_reply, late_timeout, exact_timeout, truncate_info, fuel_status, truncate_status;
+    bool coolant_pair, bad_coolant_mask;
+    bool odometer_pages, advertise_odometer, truncate_odometer;
+    bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
+    bool info_count_available,mode08_control_available;
+} stub;
+static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
+static bool current_fake(void *ctx) {
+    auto* s=static_cast<stub *>(ctx);
+    if(!s->current)return false;
+    // The first VIN response can be accepted by read_one's post-exchange
+    // current() check, then the operator cancels before the next request.
+    if(s->cancel_after_vin&&s->count>=1)
+        return ++s->current_checks_after_first==1;
+    return true;
+}
+static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
+                        uint8_t *reply, size_t *length, unsigned timeout) {
+    auto *s = static_cast<stub *>(ctx);
+    assert(timeout > 0 && timeout <= 2500);
+    assert(j1979_can_allowed_read(req,n));
+    if (s->count < 24) {
+        memcpy(s->emitted[s->count], req, n);
+        s->emitted_size[s->count] = n;
+    }
+    ++s->count;
+    if (s->force_transport && s->count == 2) return -1;
+    if ((s->late_timeout || s->exact_timeout) && s->count == 2) {
+        s->now += timeout + (s->late_timeout ? 1u : 0u);
+        return 1;
+    }
+    if (s->boundary_reply && s->count == 1) s->now += timeout;
+    if (s->force_partial_mode06 && n == 2 && req[0] == 6 && req[1] == 0)
+        return 1;
+    if (s->force_late) s->now += timeout + 1;
+    const uint8_t *bytes = NULL;
+    size_t size = 0;
+    static uint8_t v[20];
+    if (req[0] == 9 && req[1] == 2) {
+        v[0]=0x49;v[1]=2;v[2]=1;
+        memcpy(v+3,s->force_malformed_vin?"1G1FA1RXXR012345Q":
+            s->force_bad_vin?"1FA6P8TH0L5100000":
+            s->force_final_vin_mismatch && s->count > 1 ?
+            "2G1FA1RXXR0123456" : vin,17);
+        bytes=v;size=s->truncate_vin?3u:20u;
+    } else if (n == 1 && (req[0] == 3 || req[0] == 7 || req[0] == 10)) {
+        if (s->pending_nrc && req[0] == 7) {
+            static const uint8_t pending[3]={0x7f,7,0x78};
+            bytes=pending;size=sizeof(pending);
+        } else if (s->truncate_dtc && req[0] == 3) {
+            static const uint8_t missing[4]={0x43,1,0,0};
+            bytes=missing;size=sizeof(missing);
+        } else if (s->force_nrc && req[0] == 7) {
+            static const uint8_t negative[3] = {0x7f,7,0x11};
+            bytes=negative;size=sizeof(negative);
+        } else if (s->force_dtc && req[0] == 3) {
+            static const uint8_t one_dtc[4]={0x43,1,0x03,0x01};
+            bytes=one_dtc;size=sizeof(one_dtc);
+        } else {
+            static uint8_t dtc[2];
+            dtc[0]=(uint8_t)(req[0]+0x40); dtc[1]=0;
+            bytes=dtc;size=2;
+        }
+    } else if (n == 2 && (req[0] == 1 || req[0] == 6 ||
+                          req[0] == 8 || req[0] == 9) && req[1] == 0) {
+        static uint8_t bitmap[6];
+        memset(bitmap, 0, sizeof(bitmap));
+        bitmap[0]=(uint8_t)(req[0]+0x40);bitmap[1]=0;
+        bitmap[2]=req[0] == 1 ? 0x80 :
+            (s->force_monitor && req[0] == 6 ? 0x00 : 0);
+        if (s->force_monitor && req[0]==6) bitmap[5]=1;
+        if (s->force_measurement && req[0]==1) bitmap[3]=0x10;
+        if (s->fuel_status && req[0]==1) bitmap[2]|=0x20;
+        if (s->coolant_pair && req[0]==1) bitmap[5]=1;
+        if (s->odometer_pages && req[0]==1) bitmap[5]=1;
+        if (s->info_count_available && req[0]==9) bitmap[2]=0x80;
+        if (s->mode08_control_available && req[0]==8) bitmap[2]=0x80;
+        if (s->force_info && req[0]==9) {
+            bitmap[2]=0x01; /* InfoType 08 */
+            bitmap[3]=0x08; /* InfoType 0D */
+        }
+        bytes=bitmap;size=6;
+    } else if(n==2&&req[0]==1&&s->odometer_pages&&req[1]%0x20==0&&req[1]<=0xa0){
+        static uint8_t page[6]={0x41,0,0,0,0,0};
+        page[1]=req[1];
+        page[2]=req[1]==0xa0&&s->advertise_odometer?4:0;
+        page[5]=req[1]!=0xa0;
+        bytes=page;size=sizeof(page);
+    } else if(n==2&&req[0]==1&&req[1]==0xa6&&s->odometer_pages){
+        assert(s->advertise_odometer);
+        static const uint8_t reading[]={0x41,0xa6,0,0x12,0xd6,0x87};
+        bytes=reading;size=sizeof(reading)-(s->truncate_odometer?1u:0u);
+    } else if(n==2&&req[0]==1&&s->coolant_pair&&(req[1]==0x20||req[1]==0x40||req[1]==0x60)){
+        static uint8_t page[6]={0x41,0,0,0,0,0};
+        page[1]=req[1];page[2]=req[1]==0x60?2:0;page[5]=req[1]!=0x60;
+        bytes=page;size=sizeof(page);
+    } else if(n==2&&req[0]==1&&req[1]==0x67&&s->coolant_pair){
+        static const uint8_t good[]={0x41,0x67,3,0x5a,0x28},bad[]={0x41,0x67,4,0x5a,0x28};
+        bytes=s->bad_coolant_mask?bad:good;size=sizeof(good);
+    } else if (n==2 && req[0]==1 && req[1]==3 && s->fuel_status) {
+        static const uint8_t fuel[4]={0x41,3,2,8};
+        bytes=fuel;size=sizeof(fuel)-(s->truncate_status?1u:0u);
+    } else if (n == 2 && req[0] == 6 && req[1] == 0x20 &&
+               s->force_monitor) {
+        static const uint8_t next_page[6]={0x46,0x20,0x80,0,0,0};
+        bytes=next_page;size=sizeof(next_page);
+    } else if (n == 2 && req[0] == 6 && req[1] == 0x21 &&
+               s->force_monitor) {
+        static const uint8_t test_record[10]={
+            0x46,0x21,0x01,0x07,0x03,0xE8,0x00,0x00,0x07,0xD0
+        };
+        bytes=test_record;size=sizeof(test_record);
+    } else if (s->info_count_available && n==2 && req[0]==9 && req[1]==1) {
+        static const uint8_t count_record[3]={0x49,1,1};
+        bytes=count_record;size=sizeof(count_record);
+    } else if (s->force_info && n==2 && req[0]==9 && req[1]==8) {
+        static uint8_t counters[35]={0x49,8,16};
+        memset(counters+3,0,32);
+        counters[4]=10; /* general denominator */
+        counters[6]=20; /* ignition cycles */
+        counters[8]=3; counters[10]=6; /* catalyst bank 1 ratio=0.5 */
+        bytes=counters;size=sizeof(counters)-(s->truncate_info?1u:0u);
+    } else if (s->force_info && n==2 && req[0]==9 && req[1]==13) {
+        static const uint8_t info[20]={
+            0x49,13,1,0,0,'E','C','U','-','C','A','M','A','R',
+            'O','-','E','N','G','1'
+        };
+        bytes=info;size=sizeof(info);
+    } else if (n==2 && req[0]==1 && req[1]==0x0c &&
+               s->force_measurement) {
+        static const uint8_t rpm[4]={0x41,0x0c,0x1a,0xf8};
+        static const uint8_t different_pid[3]={0x41,0x0d,0x00};
+        bytes=s->wrong_rpm_pid?different_pid:rpm;
+        size=s->wrong_rpm_pid?sizeof(different_pid):sizeof(rpm);
+    } else if (n == 2 && req[0] == 1 && req[1] == 1) {
+        static const uint8_t status[6]={0x41,1,0,0,0,0};
+        bytes=status;size=6;
+    } else if (n == 3 && req[0] == 2 && req[1] == 2) {
+        static const uint8_t frame[5]={0x42,2,0,0,0};
+        bytes=frame;size=5;
+    }
+    assert(bytes && size <= *length);
+    memcpy(reply,bytes,size);*length=size;return 0;
+}
+static j1979_can_plan plan(stub *s) {
+    j1979_can_plan p{};
+    p.exchange=exchange_fake;p.clock=clock_fake;p.current=current_fake;
+    p.context=s;p.tx=0x7e0;p.rx=0x7e8;p.budget_ms=30000;p.expected_vin=vin;
+    return p;
+}
+int main(void) {
+    assert(j1979_can_valid_vin(vin));
+    char unterminatedVin[18];
+    memcpy(unterminatedVin, vin, 17);
+    unterminatedVin[17]='X';
+    assert(!j1979_can_valid_vin(unterminatedVin));
+    assert(!j1979_can_valid_vin("1G1FA1RXXR0123456X"));
+    assert(j1979_can_physical_pair(0x7e0,0x7e8));
+    assert(j1979_can_physical_pair(0x18da10f1,0x18daf110));
+    assert(!j1979_can_physical_pair(0x7df,0x7e8));
+    assert(!j1979_can_physical_pair(0x18dafff1,0x18daf1ff));
+    const uint8_t bad1[]={4},bad2[]={8,1},bad3[]={2,2,1};
+    const uint8_t good[]={2,2,0};
+    assert(!j1979_can_allowed_read(bad1,1));
+    assert(!j1979_can_allowed_read(bad2,2));
+    assert(!j1979_can_allowed_read(bad3,3));
+    assert(j1979_can_allowed_read(good,3));
+
+    // The application classifier never opens a transport or upgrades a
+    // malformed Mode 06/41/50 record to a successful raw observation.
+    j1979_can_step check{};
+    const uint8_t q6[]{6,1}, r6[]{0x46,1,1,7,0,1,0,0,0,2};
+    assert(j1979_can_classify_read(q6,2,r6,sizeof(r6),&check));
+    assert(!strcmp(check.status,"RAW"));
+    assert(!j1979_can_classify_read(q6,2,r6,sizeof(r6)-1,&check));
+    assert(!strcmp(check.status,"FAILED")&&!strcmp(check.detail,"INVALID_MODE06_RECORDS"));
+    const uint8_t q21[]{1,0x21},r21[]{0x41,0x21,0x01,0x02};
+    assert(j1979_can_classify_read(q21,2,r21,sizeof(r21),&check));
+    assert(!j1979_can_classify_read(q21,2,r21,3,&check));
+    assert(!strcmp(check.detail,"INVALID_PID_WIDTH"));
+    // Classification is the path used by live CAN scans and journals, not
+    // just the standalone C++ measurement decoder. The four secondary O2
+    // trims must retain exact widths and the selected freeze-frame echo.
+    for (unsigned i=0;i<4;++i) {
+        const uint8_t pid=static_cast<uint8_t>(0x55+i);
+        const uint8_t q[2]={1,pid}, single[3]={0x41,pid,128};
+        const uint8_t dual[4]={0x41,pid,128,144};
+        assert(j1979_can_classify_read(q,2,single,sizeof(single),&check));
+        assert(!strcmp(check.status,"RAW"));
+        assert(j1979_can_classify_read(q,2,dual,sizeof(dual),&check));
+        assert(!strcmp(check.status,"RAW"));
+        const uint8_t bad[5]={0x41,pid,128,144,128};
+        assert(!j1979_can_classify_read(q,2,bad,sizeof(bad),&check));
+        assert(!strcmp(check.detail,"INVALID_PID_WIDTH"));
+        const uint8_t fq[3]={2,pid,0}, fr[5]={0x42,pid,0,128,144};
+        assert(j1979_can_classify_read(fq,3,fr,sizeof(fr),&check));
+        const uint8_t wrong_frame[5]={0x42,pid,1,128,144};
+        assert(!j1979_can_classify_read(fq,3,wrong_frame,sizeof(wrong_frame),&check));
+    }
+    const uint8_t qfreeze[]{2,0x21,0},rfreeze[]{0x42,0x21,0,0x01,0x02};
+    assert(j1979_can_classify_read(qfreeze,3,rfreeze,sizeof(rfreeze),&check));
+    assert(!j1979_can_classify_read(qfreeze,3,rfreeze,4,&check));
+    const uint8_t q50[]{1,0x50},r50[]{0x41,0x50,1,0,0,1};
+    assert(!j1979_can_classify_read(q50,2,r50,sizeof(r50),&check));
+    assert(!strcmp(check.detail,"INVALID_PID50_CONFIGURATION"));
+    assert(!j1979_can_classify_read(q50,2,r50,3,&check));
+    const uint8_t q41[]{1,0x41},r41[]{0x41,0x41,1,0,0,0};
+    assert(!j1979_can_classify_read(q41,2,r41,sizeof(r41),&check));
+    assert(!strcmp(check.detail,"INVALID_DRIVE_CYCLE_RECORD"));
+    // The physical CAN campaign must enforce the same Mode 09 data rules
+    // before labelling any received application data as an observation.
+    const uint8_t qcal[2]={9,4},qcvn[2]={9,6},qname[2]={9,10};
+    uint8_t cal[19]={0x49,4,1};
+    memcpy(cal+3,"CALID123",8);
+    assert(j1979_can_classify_read(qcal,2,cal,sizeof(cal),&check));
+    assert(!strcmp(check.status,"RAW"));
+    cal[8]=0;
+    assert(!j1979_can_classify_read(qcal,2,cal,sizeof(cal),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_DATA"));
+    uint8_t number[7]={0x49,6,1,1,2,3,4};
+    assert(j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    number[2]=0;
+    assert(!j1979_can_classify_read(qcvn,2,number,sizeof(number),&check));
+    uint8_t label[23]={0x49,10,1};
+    memcpy(label+3,"ECM1-",5);
+    memcpy(label+8,"Powertrain",10);
+    assert(j1979_can_classify_read(qname,2,label,sizeof(label),&check));
+    label[7]='/';
+    assert(!j1979_can_classify_read(qname,2,label,sizeof(label),&check));
+    const uint8_t qvin[2]={9,2};
+    uint8_t observed_vin[20]={0x49,2,1};
+    memcpy(observed_vin+3,"1G1FA1RXXR0123456",17);
+    assert(j1979_can_classify_read(qvin,2,observed_vin,sizeof(observed_vin),&check));
+    observed_vin[19]='Q';
+    assert(!j1979_can_classify_read(qvin,2,observed_vin,sizeof(observed_vin),&check));
+    assert(!strcmp(check.detail,"INVALID_MODE09_DATA"));
+    assert(!j1979_can_classify_read(bad1,1,r6,sizeof(r6),&check));
+    assert(!strcmp(check.detail,"UNSAFE_SERVICE_REJECTED"));
+
+    stub s{}; s.current=true;
+    j1979_can_plan p=plan(&s);
+    j1979_can_result refused{};
+    j1979_can_plan missing=p;
+    missing.current=NULL;
+    assert(j1979_can_scan(&missing,&refused)!=0);
+    assert(refused.steps==NULL);
+    missing=p;missing.expected_vin="";
+    assert(j1979_can_scan(&missing,&refused)!=0);
+    assert(refused.steps==NULL);
+    missing=p;missing.expected_vin="NOT-A-VIN";
+    assert(j1979_can_scan(&missing,&refused)!=0);
+    assert(refused.steps==NULL);
+    j1979_can_result r{};
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.vin_valid && !strcmp(r.observed_vin,vin));
+    assert(!strcmp(r.vin_match,"MATCH"));
+    assert(r.step_count==11);
+    assert(s.count==11);
+    assert(r.final_vin_valid && r.final_vin_checked);
+    assert(!strcmp(r.final_vin,vin) && !strcmp(r.final_vin_match,"MATCH"));
+    assert(r.advertised_count[1]==1);
+    assert(r.inventory_state[1]==1 && r.inventory_state[2]==0);
+    assert(!r.freeze_present && r.freeze_trigger_verified);
+    for (unsigned i=0;i<s.count;++i)
+        assert(!(s.emitted[i][0]==4 || (s.emitted[i][0]==8 && s.emitted[i][1]!=0)));
+    // Invalid external result metadata must be rejected before any output,
+    // even if the step pointer only references one allocated record.
+    const auto rejects_report=[&](const j1979_can_result& candidate){
+        FILE* rejected=tmpfile();assert(rejected);
+        assert(!j1979_can_write_json(rejected,&p,&candidate,"vcan0"));
+        assert(ftell(rejected)==0);
+        fclose(rejected);
+    };
+    auto invalid=r;
+    invalid.step_count=J1979_CAN_MAX_STEPS+1u;
+    rejects_report(invalid);
+    invalid=r;
+    memset(invalid.vin_match,'X',sizeof(invalid.vin_match));
+    rejects_report(invalid);
+    invalid=r;
+    invalid.observed_vin[17]='X';
+    rejects_report(invalid);
+    invalid=r;
+    memcpy(invalid.observed_vin,"2G1FA1RXXR0123456",18);
+    rejects_report(invalid);
+    invalid=r;
+    memcpy(invalid.final_vin,"2G1FA1RXXR0123456",18);
+    rejects_report(invalid);
+    invalid=r;invalid.final_vin_checked=false;
+    rejects_report(invalid);
+    invalid=r;invalid.final_vin_valid=false;
+    rejects_report(invalid);
+    invalid=r;strcpy(invalid.stop_reason,"CONTEXT_CHANGED");
+    rejects_report(invalid);
+    invalid=r;invalid.cancelled=true;
+    rejects_report(invalid);
+    auto wrong_plan=p;
+    wrong_plan.expected_vin=nullptr;
+    FILE* refused_output=tmpfile();assert(refused_output);
+    assert(!j1979_can_write_json(refused_output,&wrong_plan,&r,"vcan0"));
+    assert(ftell(refused_output)==0);fclose(refused_output);
+    wrong_plan=p;wrong_plan.rx=0x7e9;
+    refused_output=tmpfile();assert(refused_output);
+    assert(!j1979_can_write_json(refused_output,&wrong_plan,&r,"vcan0"));
+    assert(ftell(refused_output)==0);fclose(refused_output);
+    auto bad_step=r.steps[0];
+    invalid=r;invalid.steps=&bad_step;invalid.step_count=1;
+    bad_step.request_size=sizeof(bad_step.request)+1;
+    rejects_report(invalid);
+    bad_step=r.steps[0];bad_step.response_size=J1979_CAN_MAX_PAYLOAD+1u;
+    rejects_report(invalid);
+    bad_step=r.steps[0];bad_step.response=nullptr;bad_step.response_size=1;
+    rejects_report(invalid);
+    bad_step=r.steps[0];memset(bad_step.status,'X',sizeof(bad_step.status));
+    rejects_report(invalid);
+    bad_step=r.steps[0];memset(bad_step.detail,'X',sizeof(bad_step.detail));
+    rejects_report(invalid);
+
+    FILE *output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);char text[8192]={0};
+    size_t read_size=fread(text,1,sizeof(text)-1,output);
+    assert(read_size>0 && strstr(text,"\"vin_match\":\"MATCH\""));
+    assert(strstr(text,"\"MODE_04_CLEAR\""));
+    assert(strstr(text,"\"final_vin_match\":\"MATCH\""));
+    assert(strstr(text,"\"final_vin_checked\":true"));
+    assert(strstr(text,"\"readiness\":{\"mil_on\":false,\"confirmed_dtc_count\":0"));
+    assert(strstr(text,"\"advertised_control_tests\":[]"));
+    fclose(output);
+    // Port the Python test_cli_preserves_observations_on_close_failure:
+    // the physical channel may fail to close after all replies were read.
+    // Keep every immutable wire observation and valid VIN evidence, but
+    // withdraw successful campaign completion before serializing JSON.
+    const size_t observed_count=r.step_count;
+    const uint8_t observed_response_first=r.steps[0].response[0];
+    j1979_can_note_transport_close_failure(&r);
+    assert(!r.completed&&!strcmp(r.stop_reason,"TRANSPORT_CLOSE_ERROR"));
+    assert(r.step_count==observed_count&&r.vin_valid&&r.final_vin_valid&&
+           !strcmp(r.observed_vin,vin)&&!strcmp(r.final_vin,vin));
+    assert(r.steps[0].response&&r.steps[0].response[0]==observed_response_first);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"completed\":false")&&
+           strstr(text,"\"stop_reason\":\"TRANSPORT_CLOSE_ERROR\"")&&
+           strstr(text,"\"observed_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"final_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"physical_vehicle_verified\":false"));
+    assert(strstr(text,"\"request_hex\":\"0902\"")&&
+           strstr(text,"\"request_hex\":\"03\""));
+    fclose(output);
+    j1979_can_result_free(&r);
+
+    // Python legacy CAN "RAW InfoType" parity: Mode09 count values and
+    // Mode08 advertised controls are observations, not actuation rights.
+    s=stub{};s.current=true;
+    s.info_count_available=true;s.mode08_control_available=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed&&r.advertised_count[8]==1&&r.advertised[8][1]);
+    bool saw_count=false,saw_mode08_page=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request[0]==8){
+            assert(step.request_size==2&&step.request[1]==0);
+            saw_mode08_page=true;
+        }
+        if(step.request_size==2&&step.request[0]==9&&step.request[1]==1){
+            assert(!strcmp(step.status,"RAW")&&step.response_size==3&&
+                   step.response[0]==0x49&&step.response[1]==1&&step.response[2]==1);
+            saw_count=true;
+        }
+        assert(step.request[0]!=4);
+    }
+    assert(saw_count&&saw_mode08_page);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"request_hex\":\"0901\"")&&
+           strstr(text,"\"response_hex\":\"490101\""));
+    assert(strstr(text,"\"completed\":true")&&
+           strstr(text,"\"MODE_08_CONTROL\"")&&
+           strstr(text,"\"advertised_control_tests\":[1]"));
+    fclose(output);j1979_can_result_free(&r);
+
+    // The pure read-only scanner may discover the first VIN on an already
+    // pinned physical channel; the interactive CLI still requires --vin.
+    s = stub{}; s.current=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.vin_valid && r.final_vin_valid);
+    assert(!strcmp(r.observed_vin,vin) && !strcmp(r.final_vin,vin));
+    assert(!strcmp(r.vin_match,"NOT_REQUESTED"));
+    assert(!strcmp(r.final_vin_match,"MATCH"));
+    assert(s.count==11);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"declared_vin\":null"));
+    assert(strstr(text,"\"vin_match\":\"NOT_REQUESTED\""));
+    assert(strstr(text,"\"readiness\":null"));
+    fclose(output);j1979_can_result_free(&r);
+
+    // A valid but different VIN is observational evidence, not a mismatch
+    // against a declaration the caller never made.
+    s = stub{}; s.current=true; s.force_bad_vin=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && !strcmp(r.observed_vin,"1FA6P8TH0L5100000"));
+    assert(!strcmp(r.vin_match,"NOT_REQUESTED"));
+    j1979_can_result_free(&r);
+
+    // Malformed observed identity must stop all further ECU requests.
+    s = stub{}; s.current=true; s.force_malformed_vin=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_UNVERIFIED"));
+    assert(s.count==1);j1979_can_result_free(&r);
+
+    // Final identity continuity is mandatory even without a supplied VIN.
+    s = stub{}; s.current=true; s.force_final_vin_mismatch=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_CHANGED"));
+    assert(!strcmp(r.final_vin_match,"MISMATCH"));
+    assert(s.count==11);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"readiness\":null"));
+    fclose(output);j1979_can_result_free(&r);
+
+    s = stub{}; s.current=true; s.force_bad_vin=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_MISMATCH"));
+    assert(s.count==1);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_dtc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.step_count==11);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"dtc_codes\":[\"P0301\"]"));
+    fclose(output);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_monitor=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"monitor_records\":[{\"record_index\":0"));
+    assert(strstr(text,"\"unit_scaling_id\":7"));
+    assert(strstr(text,"\"numeric_relation\":\"WITHIN\""));
+    assert(strstr(text,"\"monitor_verdict\":null"));
+    fclose(output);j1979_can_result_free(&r);
+    for(const bool malformed:{false,true}){
+        s=stub{};s.current=true;s.fuel_status=true;s.truncate_status=malformed;
+        p=plan(&s);assert(j1979_can_scan(&p,&r)==0&&r.completed==!malformed);
+        bool found_status=false;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=3)continue;
+            assert(!strcmp(step.status,malformed?"FAILED":"RAW"));
+            found_status=true;
+        }
+        assert(found_status);
+        output=tmpfile();assert(output);
+        assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        if(malformed)assert(strstr(text,"\"status_records\":[]"));
+        else{
+            assert(strstr(text,"\"raw_encoded\":2,\"state\":\"CLOSED_FEEDBACK\""));
+            assert(strstr(text,"\"raw_encoded\":8,\"state\":\"OPEN_FAULT\""));
+        }
+        fclose(output);j1979_can_result_free(&r);
+    }
+    for(const bool malformed:{false,true}){
+        s=stub{};s.current=true;s.coolant_pair=true;s.bad_coolant_mask=malformed;
+        p=plan(&s);assert(j1979_can_scan(&p,&r)==0&&r.completed==!malformed);
+        unsigned readings=0;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=0x67)continue;
+            ++readings;assert(!strcmp(step.status,malformed?"FAILED":"RAW"));
+        }
+        assert(readings==1);
+        output=tmpfile();assert(output);assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        if(malformed)assert(strstr(text,"\"multi_signal_records\":[]"));
+        else{
+            const auto* fields=strstr(text,"\"multi_signal_records\":[{\"request_hex\":\"0167\"");
+            assert(fields&&strstr(fields,"\"number\":50")&&strstr(fields,"\"number\":0"));
+        }
+        fclose(output);j1979_can_result_free(&r);
+    }
+    // Migration of the Python PID A6 recipe: respect the support pages
+    // and exact width, and verify the reported kilometre projection.
+    for(unsigned variant=0;variant<3;++variant){
+        s=stub{};s.current=true;s.odometer_pages=true;
+        s.advertise_odometer=variant!=0;s.truncate_odometer=variant==2;
+        p=plan(&s);
+        assert(j1979_can_scan(&p,&r)==0&&r.completed==(variant!=2));
+        unsigned readings=0;
+        for(size_t i=0;i<r.step_count;++i){
+            const auto& step=r.steps[i];
+            if(step.request_size!=2||step.request[0]!=1||step.request[1]!=0xa6)continue;
+            ++readings;
+            assert(!strcmp(step.status,variant==2?"FAILED":"RAW"));
+            assert(step.response_size==(variant==2?5u:6u));
+        }
+        assert(readings==(s.advertise_odometer?1u:0u));
+        output=tmpfile();assert(output);assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+        rewind(output);memset(text,0,sizeof(text));
+        assert(fread(text,1,sizeof(text)-1,output)>0);
+        const auto* decoded=strstr(text,"\"name\":\"odometer\"");
+        if(variant==1)assert(decoded&&strstr(decoded,"123456.7")&&strstr(decoded,"\"unit\":\"km\""));
+        else assert(!decoded);
+        fclose(output);j1979_can_result_free(&r);
+    }
+    s = stub{}; s.current=true; s.force_info=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.inventory_state[9]==1);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"vehicle_info\":{\"info_type\":8"));
+    assert(strstr(text,"\"general_denominator\":10"));
+    assert(strstr(text,"\"ignition_cycles\":20"));
+    assert(strstr(text,"\"ratio\":0.5"));
+    assert(strstr(text,"\"vehicle_info\":{\"info_type\":13"));
+    assert(strstr(text,"ECU-CAMARO-ENG1"));
+    fclose(output);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_info=true; s.truncate_info=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed);
+    bool found_bad_info=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request_size!=2||step.request[0]!=9||step.request[1]!=8)continue;
+        assert(!strcmp(step.status,"FAILED")&&!strcmp(step.detail,"INVALID_MODE09_INFO"));
+        assert(step.response_size==34);
+        found_bad_info=true;
+    }
+    assert(found_bad_info);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(!strstr(text,"\"vehicle_info\":{\"info_type\":8"));
+    fclose(output);j1979_can_result_free(&r);
+    // Mode 09 counters remain raw and exact, but their calculated ratio is
+    // not attributed to an ECU when the reference VIN is unknown.
+    s = stub{}; s.current=true; s.force_info=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && r.inventory_state[9]==1);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"vehicle_info\":{\"info_type\":8"));
+    assert(strstr(text,"\"general_denominator\":10"));
+    assert(strstr(text,"\"ignition_cycles\":20"));
+    assert(strstr(text,"\"ratio\":null"));
+    assert(!strstr(text,"\"ratio\":0.5"));
+    fclose(output);j1979_can_result_free(&r);
+
+    // Discovery without a reference VIN is raw evidence. Even a complete
+    // scan must not attribute an interpreted RPM value or an ECU context.
+    s = stub{}; s.current=true; s.force_measurement=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed && !strcmp(r.vin_match,"NOT_REQUESTED"));
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"request_hex\":\"010C\""));
+    assert(strstr(text,"\"response_hex\":\"410C1AF8\""));
+    const char *rpm_discovery=strstr(text,"\"name\":\"engine-rpm\"");
+    assert(rpm_discovery && strstr(rpm_discovery,"\"number\":null"));
+    assert(strstr(text,"\"identity_rechecked\":false"));
+    fclose(output);j1979_can_result_free(&r);
+
+    // Mode 06 monitor records preserve encoded values but no interpreted
+    // physical scaling until the declared VIN has been checked twice.
+    s = stub{}; s.current=true; s.force_monitor=true;
+    p=plan(&s);p.expected_vin=NULL;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    const char *monitor_discovery=strstr(text,"\"monitor_records\":[{\"record_index\":0");
+    assert(monitor_discovery && strstr(monitor_discovery,"\"unit_scaling_id\":7"));
+    assert(strstr(monitor_discovery,"\"scaled\":null"));
+    assert(!strstr(monitor_discovery,"\"numeric_relation\":\"WITHIN\""));
+    fclose(output);j1979_can_result_free(&r);
+
+    s = stub{}; s.current=true; s.force_measurement=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(r.completed);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"measurement\":{\"mode\":1,\"pid\":12"));
+    assert(strstr(text,"\"name\":\"engine-rpm\""));
+    assert(strstr(text,"\"number\":1726"));
+    fclose(output);j1979_can_result_free(&r);
+    // An identity change on the final VIN must not leave any previously
+    // observed physical measurement attributed to the old ECU identity.
+    s = stub{}; s.current=true;
+    s.force_final_vin_mismatch=true;s.force_measurement=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"VIN_CHANGED"));
+    assert(!strcmp(r.final_vin_match,"MISMATCH"));
+    assert(s.count==12);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"response_hex\":\"410C1AF8\""));
+    const char *late_mismatch_rpm=strstr(text,"\"name\":\"engine-rpm\"");
+    assert(late_mismatch_rpm && strstr(late_mismatch_rpm,"\"number\":null"));
+    assert(strstr(text,"\"identity_rechecked\":false"));
+    fclose(output);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_partial_mode06=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"INVENTORY_INCOMPLETE"));
+    assert(r.timeout_responses==1);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_nrc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(r.negative_responses==1);j1979_can_result_free(&r);
+    // Remaining Python J1979 regression: do not turn malformed VIN/DTC,
+    // pending-only NRCs or a PID-swapped RPM into verified observations.
+    s=stub{};s.current=true;s.truncate_vin=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!r.vin_valid&&
+           !strcmp(r.stop_reason,"VIN_UNVERIFIED")&&s.count==1);
+    assert(r.step_count==1&&r.steps[0].response_size==3&&
+           !strcmp(r.steps[0].status,"FAILED"));
+    j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.truncate_dtc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(r.step_count==11&&r.steps[1].request[0]==3&&
+           !strcmp(r.steps[1].status,"FAILED")&&
+           !strcmp(r.steps[1].detail,"INVALID_DTC_RECORDS"));
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"response_hex\":\"43010000\""));
+    assert(!strstr(text,"\"dtc_codes\":[\"P0000\"]"));
+    fclose(output);j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.pending_nrc=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(r.steps[2].request[0]==7&&
+           !strcmp(r.steps[2].status,"FAILED")&&
+           !strcmp(r.steps[2].detail,"INVALID_NEGATIVE_RESPONSE"));
+    assert(r.steps[2].response_size==3&&r.steps[2].response[2]==0x78);
+    j1979_can_result_free(&r);
+
+    s=stub{};s.current=true;s.force_measurement=true;s.wrong_rpm_pid=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    bool saw_wrong_pid=false;
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        if(step.request_size==2&&step.request[0]==1&&step.request[1]==0x0c){
+            assert(!strcmp(step.status,"FAILED")&&
+                   !strcmp(step.detail,"WRONG_ECU_SERVICE_OR_PID"));
+            saw_wrong_pid=true;
+        }
+    }
+    assert(saw_wrong_pid);
+    j1979_can_result_free(&r);
+
+    // Python interrupt-after-VIN parity: preserve the first valid reply and
+    // stop before any Mode03, Mode01 inventory or other new ECU request.
+    s=stub{};s.current=true;s.cancel_after_vin=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"CONTEXT_CHANGED")&&
+           s.count==1&&r.step_count==1&&
+           r.vin_valid&&!strcmp(r.observed_vin,vin));
+    assert(!strcmp(r.steps[0].status,"PASSED")&&
+           r.steps[0].response_size==20);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
+    rewind(output);memset(text,0,sizeof(text));
+    assert(fread(text,1,sizeof(text)-1,output)>0);
+    assert(strstr(text,"\"observed_vin\":\"1G1FA1RXXR0123456\"")&&
+           strstr(text,"\"stop_reason\":\"CONTEXT_CHANGED\"")&&
+           strstr(text,"\"readiness\":null"));
+    assert(!strstr(text,"\"request_hex\":\"03\""));
+    fclose(output);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_transport=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(s.count==2);j1979_can_result_free(&r);
+    s = stub{}; s.current=false;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"CONTEXT_CHANGED"));
+    assert(s.count==0);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_late=true;
+    p=plan(&s);p.budget_ms=100;
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"BUDGET_EXHAUSTED"));
+    assert(s.count==1);j1979_can_result_free(&r);
+    s = stub{}; s.current=true; s.force_late=true;
+    p=plan(&s);
+    assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(s.count==1 && !strcmp(r.steps[0].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    assert(!r.vin_valid && r.steps[0].response_size==20);
+    j1979_can_result_free(&r);
+    s = stub{};s.current=true;s.boundary_reply=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && !r.vin_valid && s.count==1);
+    assert(!strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(!strcmp(r.steps[0].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    assert(r.steps[0].response_size==20);
+    j1979_can_result_free(&r);
+
+    s = stub{};s.current=true;s.late_timeout=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && s.count==2);
+    assert(!strcmp(r.stop_reason,"TRANSPORT_ERROR"));
+    assert(!strcmp(r.steps[1].detail,"EXCHANGE_DEADLINE_EXCEEDED"));
+    assert(!r.steps[1].response && !r.steps[1].response_size);
+    j1979_can_result_free(&r);
+
+    s = stub{};s.current=true;s.exact_timeout=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed && r.final_vin_valid && s.count==11);
+    assert(!strcmp(r.stop_reason,"OBSERVATION_INCOMPLETE"));
+    assert(!strcmp(r.steps[1].detail,"TIMEOUT"));
+    assert(r.timeout_responses==1);
+    j1979_can_result_free(&r);
+    puts("Native C++20 J1979 physical CAN scan policy: synthetic checks passed");
+    return 0;
+}

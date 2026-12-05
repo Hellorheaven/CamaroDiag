@@ -1,0 +1,189 @@
+package com.camarodiag.gen5.ui
+
+import com.camarodiag.gen5.data.obd.ObdFreezeFrameRead
+import com.camarodiag.gen5.data.obd.ObdMode01Observation
+import com.camarodiag.gen5.data.obd.ObdMode01Read
+import com.camarodiag.gen5.data.obd.ObdScanReport
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/** The UI export consumes the same native, source-scoped scan data; no Python or ECU I/O. */
+class ObdScanOperatingContextExportTest {
+    private fun read(pid:Int,raw:String,source:String,data:List<Int>) =
+        ObdMode01Read(pid,raw,listOf(ObdMode01Observation(source,data,true,1)))
+
+    private fun report(reads:List<ObdMode01Read>,support:Map<String,Set<Int>>,
+        freezeSource:String?=null, freezeReads:List<ObdFreezeFrameRead> = emptyList(),
+        freezeSupported:Set<Int> = emptySet()) =
+        ObdScanReport(
+            supportedPids=support.values.flatten().toSet(),
+            liveData=emptyList(),
+            confirmedDtcs=emptyList(),
+            pendingDtcs=emptyList(),
+            permanentDtcs=emptyList(),
+            vin=null,
+            calibrationIds=emptyList(),
+            calibrationVerificationNumbers=emptyList(),
+            ecuNames=emptyList(),
+            readiness=null,
+            freezeFrame=emptyMap(),
+            monitorTestRaw=null,
+            adapterInfo=mapOf("IDENTIFICATION" to "ELM327 physical"),
+            respondingEcuAddresses=support.keys.toList(),
+            rawLog=listOf("> 0106"),
+            supportedPidsByResponder=support,
+            mode01Reads=reads,
+            freezeFrameResponder=freezeSource,
+            freezeFrameSupportedPids=freezeSupported,
+            freezeFrameReads=freezeReads
+        )
+
+    @Test fun exportKeepsMode09SourceAndUnresolvedRecordsSeparateFromRawLimits() {
+        val scan = report(emptyList(), mapOf("7EA" to emptySet(), "7EE" to emptySet())).copy(
+            mode09IdentityEvidence = mapOf(
+                4 to com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(
+                    recordsByResponder = mapOf("7EA" to listOf("CAL-TEST")),
+                    unresolvedResponders = setOf("7EE"),
+                    headerlessValues = listOf("ANONYMOUS"),
+                    physicalResponse = "7EA1013490401",
+                    headerlessResponse = "013\n0:490401414E4F",
+                    physicalAttributionIncomplete = true
+                )
+            ),
+            liveData = listOf(
+                com.camarodiag.gen5.data.obd.ObdValue(5, "Coolant", "215.00", "°C", listOf(255), "7EE"),
+                com.camarodiag.gen5.data.obd.ObdValue(7, "Trim", "-100.0", "%", listOf(0), "7EA")
+            )
+        )
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        val field = root.getJSONObject("mode09IdentityEvidence").getJSONObject("04")
+        val mapped = field.getJSONObject("recordsByResponder")
+        assertEquals("CAL-TEST", mapped.getJSONArray("7EA").getString(0))
+        assertFalse(mapped.has("7EE"))
+        assertEquals("7EE", field.getJSONArray("unresolvedResponders").getString(0))
+        assertEquals("ANONYMOUS", field.getJSONArray("headerlessValues").getString(0))
+        assertEquals("ANONYMOUS", field.getJSONArray("unattributedValues").getString(0))
+        assertEquals("013\n0:490401414E4F", field.getString("headerlessResponse"))
+        assertEquals("7EA1013490401", field.getString("physicalResponse"))
+        assertTrue(field.getBoolean("physicalAttributionIncomplete"))
+        assertFalse(field.getBoolean("oemIdentityVerified"))
+        assertFalse(root.getBoolean("combustionParameterApplicabilityVerified"))
+        assertTrue(root.getJSONArray("liveData").getJSONObject(0).getBoolean("temperatureAtEncodingLimit"))
+        assertTrue(root.getJSONArray("liveData").getJSONObject(1).getBoolean("fuelTrimAtEncodingLimit"))
+    }
+
+    @Test fun exportRetainsSourceScopedCycleAndUnverifiedUpperBank() {
+        val reads=listOf(
+            read(0x01,"7E8 06 41 01 80 07 01 00","7E8",listOf(128,7,1,0)),
+            read(0x41,"7E8 06 41 41 00 11 01 01","7E8",listOf(0,17,1,1)),
+            read(0x06,"7E8 04 41 06 80 90","7E8",listOf(128,144)),
+            read(0x1D,"7E8 03 41 1D 30","7E8",listOf(48))
+        )
+        val support=mapOf("7E8" to setOf(0x01,0x06,0x1D,0x41))
+        val root=JSONObject(ObdScanJsonExport.encode(report(reads,support),42))
+        assertEquals("camarodiag-obd-scan-v1",root.getString("schema"))
+        assertEquals(42L,root.getLong("exportedAtMillis"))
+        assertEquals(4,root.getJSONArray("mode01Reads").length())
+        val context=root.getJSONObject("operatingContextsByResponder").getJSONObject("7E8")
+        val cycle=context.getJSONObject("drive_cycle")
+        assertTrue(cycle.getBoolean("support_verified"))
+        assertEquals("0141",cycle.getString("request_hex"))
+        assertEquals("misfire",cycle.getJSONArray("monitors").getJSONObject(0).getString("name"))
+        val trim=context.getJSONArray("fuel_trims").getJSONObject(0)
+        assertTrue(trim.getBoolean("upper_bank_verified"))
+        assertEquals(12.5,trim.getJSONArray("signals").getJSONObject(1).getDouble("number"),0.0)
+
+        // Same raw PID 1D cannot authorize an upper bank without same-ECU support.
+        val unsupported=JSONObject(ObdScanJsonExport.encode(
+            report(reads,mapOf("7E8" to setOf(0x01,0x06,0x41))),42
+        )).getJSONObject("operatingContextsByResponder").getJSONObject("7E8")
+            .getJSONArray("fuel_trims").getJSONObject(0)
+        assertTrue(unsupported.isNull("layout_1d"))
+        assertTrue(unsupported.getJSONArray("signals").getJSONObject(1).isNull("number"))
+    }
+
+    @Test fun freezeFrameFuelTrimKeepsMode02IdentityAndRequiresSameEcuLayout() {
+        val layout=read(0x1D,"7E8 03 41 1D 30","7E8",listOf(48))
+        val frozen=ObdFreezeFrameRead(0x06,
+            "7E8 05 42 06 00 80 90",listOf(128,144))
+        val report=report(listOf(layout),mapOf("7E8" to setOf(0x1D,0x06)),
+            freezeSource="7E8",freezeReads=listOf(frozen),freezeSupported=setOf(0x06))
+        val json=JSONObject(ObdScanJsonExport.encode(report,42))
+        val trim=json.getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertEquals("020600",trim.getString("request_hex"))
+        assertEquals(0,trim.getInt("frame"))
+        assertTrue(trim.getBoolean("upper_bank_verified"))
+        assertEquals(12.5,trim.getJSONArray("signals").getJSONObject(1).getDouble("number"),0.0)
+
+        val unsupported=report.copy(supportedPidsByResponder=mapOf("7E8" to setOf(0x06)))
+        val incomplete=JSONObject(ObdScanJsonExport.encode(unsupported,42))
+            .getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertTrue(incomplete.getJSONArray("signals").getJSONObject(1).isNull("number"))
+        assertTrue(incomplete.isNull("layout_1d"))
+        assertEquals(0,report.copy(freezeFrameResponder=null).freezeFrameFuelTrims.size)
+        assertEquals(0,report.copy(freezeFrameSupportedPids=emptySet()).freezeFrameFuelTrims.size)
+
+        // A physically pinned USB/J2534 ECU may emit headerless records.
+        // Its Mode 01 layout and Mode 02 freeze data must correlate to that
+        // selected transport, not be silently discarded or borrowed.
+        val physical=report.copy(
+            physicalCanResponder="7E8",
+            mode01Reads=listOf(read(0x1D,"411D30","7E8",listOf(48))),
+            freezeFrameReads=listOf(ObdFreezeFrameRead(0x06,"4206008090",listOf(128,144)))
+        )
+        val physicalTrim=JSONObject(ObdScanJsonExport.encode(physical,43))
+            .getJSONArray("freezeFrameFuelTrims").getJSONObject(0)
+        assertTrue(physicalTrim.getBoolean("upper_bank_verified"))
+        assertEquals(12.5,physicalTrim.getJSONArray("signals")
+            .getJSONObject(1).getDouble("number"),0.0)
+    }
+
+    @Test fun unrelatedOrConflictingFreezeResponsesAreNeverAccepted() {
+        val layout=read(0x1D,"7E8 03 41 1D 30","7E8",listOf(48))
+        val support=mapOf("7E8" to setOf(0x1D,0x06))
+        fun scan(raw:String,data:List<Int> = listOf(128,144))=report(listOf(layout),support,
+            freezeSource="7E8",freezeReads=listOf(ObdFreezeFrameRead(0x06,raw,data)),
+            freezeSupported=setOf(0x06))
+        assertTrue(scan("7E9 05 42 06 00 80 90").freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 00 80 90\r7E8 05 42 06 00 80 90")
+            .freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 00 80 90",listOf(128,145))
+            .freezeFrameFuelTrims.isEmpty())
+        assertTrue(scan("7E8 05 42 06 01 80 90").freezeFrameFuelTrims.isEmpty())
+    }
+
+    @Test fun pinnedPhysicalUsbProviderExportsHeaderlessJ1979Context() {
+        val records=listOf(
+            read(0x01,"410180070100","7E8",listOf(128,7,1,0)),
+            read(0x1D,"411D30","7E8",listOf(48)),
+            read(0x41,"414100110101","7E8",listOf(0,17,1,1)),
+            read(0x06,"41068090","7E8",listOf(128,144))
+        )
+        val support=mapOf("7E8" to setOf(0x01,0x1D,0x41,0x06))
+        // Functional anonymous responses cannot be assigned a physical ECU;
+        // J2534/USB can only when its transport has selected a physical ECU.
+        val ordinary=JSONObject(ObdScanJsonExport.encode(report(records,support),42))
+        assertEquals(0,ordinary.getJSONObject("operatingContextsByResponder").length())
+        val pinned=report(records,support).copy(physicalCanResponder="7E8")
+        val json=JSONObject(ObdScanJsonExport.encode(pinned,42))
+            .getJSONObject("operatingContextsByResponder").getJSONObject("7E8")
+        assertTrue(json.getJSONObject("drive_cycle").getBoolean("support_verified"))
+        val trim=json.getJSONArray("fuel_trims").getJSONObject(0)
+        assertEquals("0106",trim.getString("request_hex"))
+        assertEquals(12.5,trim.getJSONArray("signals").getJSONObject(1).getDouble("number"),0.0)
+    }
+
+    @Test fun unaddressedOrUnverifiedEvidenceNeverCreatesAnEcuProjection() {
+        val anonymous=ObdMode01Read(0x06,"41 06 80 90",
+            listOf(ObdMode01Observation(null,listOf(128,144),true,1)))
+        val invalid=read(0x06,"7E9 04 41 06 80 90","7E9",listOf(128,144))
+            .copy(observations=listOf(ObdMode01Observation("7E9",listOf(128,144),false,0)))
+        val root=JSONObject(ObdScanJsonExport.encode(
+            report(listOf(anonymous,invalid),mapOf("7E9" to setOf(0x06))),42
+        ))
+        assertEquals(0,root.getJSONObject("operatingContextsByResponder").length())
+        assertEquals(2,root.getJSONArray("mode01Reads").length())
+        assertEquals(1,root.getJSONArray("rawLog").length())
+    }
+}

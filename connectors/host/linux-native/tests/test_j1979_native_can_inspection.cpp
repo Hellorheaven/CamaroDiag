@@ -1,0 +1,291 @@
+#include "j1979_native_can_inspection.hpp"
+#include "j1979_network_history.hpp"
+#include "j1979_can.h"
+#include <algorithm>
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
+
+using namespace cd::network;
+namespace {
+constexpr char vin[]="1G1FA1RXXR0123456";
+constexpr Pair pair{0x7e0,0x7e8};
+struct Fake {
+    unsigned count{};
+    bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
+    unsigned dtc{};
+    bool close_fault{},classic_info{};
+};
+bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
+std::uint64_t clock(void*){return 0;}
+int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::size_t* size,unsigned){
+    auto& f=*static_cast<Fake*>(p);++f.count;
+    if(f.oversized&&f.count==2){*size=J1979_CAN_MAX_PAYLOAD+1;return 0;}
+    if(f.bad_error_length&&f.count==2){*size=SIZE_MAX;return -1;}
+    if(f.transport_fault&&f.count==2)return -1;
+    std::vector<std::uint8_t> out;
+    if(n==2&&q[0]==9&&q[1]==2){
+        out={0x49,2,1};
+        const std::string_view identity=f.alternate_vin||(f.mismatch&&f.count>1)?"2G1FA1RXXR0123456":vin;
+        out.insert(out.end(),identity.begin(),identity.end());
+    }else if(n==1){
+        if(q[0]==3&&f.dtc){
+            out={0x43,1,static_cast<std::uint8_t>(f.dtc>>8),static_cast<std::uint8_t>(f.dtc)};
+        }else out={static_cast<std::uint8_t>(q[0]+0x40),0};
+    }
+    else if(q[0]==2)out={0x42,2,0,0,0};
+    else if(q[1]==0){
+        if(q[0]==6&&f.partial)return 1;
+        out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:0),
+            static_cast<std::uint8_t>(q[0]==9&&f.classic_info?0x40:0),0,0};
+    }else if(q[0]==9&&f.classic_info&&q[1]==4){
+        out={0x49,4,1};const std::string_view id="CAL-A";
+        out.insert(out.end(),id.begin(),id.end());out.resize(19,0);
+    }else if(q[0]==9&&f.classic_info&&q[1]==6)out={0x49,6,1,0x12,0x34,0x56,0x78};
+    else if(q[0]==9&&f.classic_info&&q[1]==10){
+        out={0x49,10,1};const std::string_view name="ECM1-Powertrain";
+        out.insert(out.end(),name.begin(),name.end());out.resize(23,0);
+    }else if(q[0]==1&&q[1]==5)out={0x41,5,100};
+    else assert(false);
+    assert(out.size()<=*size);std::copy(out.begin(),out.end(),r);*size=out.size();return 0;
+}
+std::string fixture(Fake f,const char* expected=vin,Pair channel=pair){
+    j1979_can_plan plan{exchange,clock,current,&f,channel.tx,channel.rx,10000,expected};
+    j1979_can_result result{};assert(j1979_can_scan(&plan,&result)==0);
+    if(f.close_fault)j1979_can_note_transport_close_failure(&result);
+    char* buffer=nullptr;std::size_t count=0;
+    auto* file=open_memstream(&buffer,&count);assert(file);
+    assert(j1979_can_write_json(file,&plan,&result,"vcan0"));
+    assert(fclose(file)==0);
+    std::string output(buffer,count);std::free(buffer);j1979_can_result_free(&result);
+    return output;
+}
+std::string replace(std::string s,std::string_view old,std::string_view replacement){
+    const auto p=s.find(old);assert(p!=std::string::npos);
+    s.replace(p,old.size(),replacement);return s;
+}
+void rejects(const std::string& s,Pair scope=pair){
+    bool failed=false;
+    try{(void)history::inspect_native_plan(cd::json::parse_report(s),scope,vin);}
+    catch(const std::exception&){failed=true;}
+    assert(failed);
+}
+}
+int main(){
+    const auto raw=fixture({});
+    const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
+    assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
+    Fake classic{};classic.classic_info=true;
+    const auto classic_report=fixture(classic);
+    const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);
+    assert(classic_verified.completed&&classic_verified.steps==14);
+    auto classic_json=cd::json::parse_report(classic_verified.canonical);
+    auto old=classic_json;
+    auto& rows=std::get<cd::json::Value::Array>(
+        std::get<cd::json::Value::Object>(old.data).at("steps").data);
+    unsigned identities=0;
+    for(auto& row:rows){
+        const auto& req=row.at("request_hex").string();
+        if(req!="0902"&&req!="0904"&&req!="0906"&&req!="090A")continue;
+        const auto& info=row.at("vehicle_info");
+        assert(info.at("values").array().size()==1);
+        const auto wanted=req=="0902"?vin:req=="0904"?"CAL-A":req=="0906"?"12345678":"ECM1-Powertrain";
+        assert(info.at("values").array().front().string()==wanted);
+        assert(!info.at("physical_ecu_verified").boolean());
+        ++identities;
+        std::get<cd::json::Value::Object>(row.data).at("vehicle_info")=cd::json::Value{};
+    }
+    assert(identities==5);
+    const auto old_verified=history::inspect_native_plan(old,pair,vin);
+    assert(old_verified.canonical==classic_verified.canonical);
+    rejects(replace(classic_report,"CAL-A","CAL-Z"));
+    rejects(replace(classic_report,"12345678","12345679"));
+    Fake closing{};closing.close_fault=true;
+    const auto close_report=fixture(closing);
+    const auto closed=history::inspect_native_plan(cd::json::parse_report(close_report),pair,vin);
+    assert(!closed.completed&&closed.steps==ok.steps&&closed.stop_reason=="TRANSPORT_CLOSE_ERROR");
+    const auto closed_data=cd::json::parse_report(closed.canonical);
+    assert(closed_data.at("observed_vin").string()==vin&&closed_data.at("final_vin_match").string()=="MATCH");
+    assert(closed_data.at("steps").array().size()==ok.steps);
+    assert(!cd::json::parse_report(history::native_plan_report(closed)).at("transport_provenance_verified").boolean());
+    closing.transport_fault=true;
+    const auto earlier=history::inspect_native_plan(cd::json::parse_report(fixture(closing)),pair,vin);
+    assert(!earlier.completed&&earlier.steps==2&&earlier.stop_reason=="TRANSPORT_ERROR");
+    rejects(replace(earlier.canonical,R"("stop_reason":"TRANSPORT_ERROR")",R"("stop_reason":"TRANSPORT_CLOSE_ERROR")"));
+    rejects(replace(close_report,"LINUX_SOCKETCAN_ISOTP","ELM_SERIAL_CLASSIC_ISOTP"));
+    const auto proof=cd::json::parse_report(history::native_plan_report(ok));
+    assert(!proof.at("physical_vehicle_verified").boolean()&&!proof.at("transport_provenance_verified").boolean());
+    rejects(replace(raw,"\"number\":60","\"number\":61"));
+    rejects(replace(raw,"\"request_hex\":\"0105\"","\"request_hex\":\"04\""));
+    rejects(replace(raw,"\"final_vin_checked\":true","\"final_vin_checked\":false"));
+    rejects(replace(raw,"\"advertised_ids\":[5]","\"advertised_ids\":[6]"));
+    rejects(replace(raw,"\"physical_vehicle_verified\":false","\"physical_vehicle_verified\":true"));
+    rejects(replace(raw,"\"duration_ms\":0","\"duration_ms\":-1"));
+    rejects(raw,{0x7e1,0x7e9});
+    // Raw discovery has its own explicit entry point; strict replay and
+    // network verification must not silently treat it as a declared VIN.
+    const auto discovery=fixture({},nullptr);
+    rejects(discovery);
+    const auto inspect_discovery=[](const std::string& input){
+        return history::inspect_native_discovery(cd::json::parse_report(input),pair);
+    };
+    const auto reject_discovery=[&](const std::string& input){
+        bool refused=false;
+        try{(void)inspect_discovery(input);}catch(const std::exception&){refused=true;}
+        assert(refused);
+    };
+    const auto discovered=inspect_discovery(discovery);
+    assert(discovered.completed&&discovered.vin.empty()&&discovered.steps==11);
+    const auto discovered_report=cd::json::parse_report(discovered.canonical);
+    assert(discovered_report.at("declared_vin").null());
+    assert(discovered_report.at("observed_vin").string()==vin);
+    assert(discovered_report.at("vin_match").string()=="NOT_REQUESTED");
+    assert(discovered_report.at("final_vin_match").string()=="MATCH");
+    reject_discovery(raw);
+    reject_discovery(replace(discovery,"\"vin_match\":\"NOT_REQUESTED\"","\"vin_match\":\"MATCH\""));
+    reject_discovery(replace(discovery,"\"transport\":\"LINUX_SOCKETCAN_ISOTP\"","\"transport\":\"ELM_SERIAL_CLASSIC_ISOTP\""));
+    reject_discovery(replace(discovery,"\"final_vin_checked\":true","\"final_vin_checked\":false"));
+    Fake discovery_changed{};discovery_changed.mismatch=true;
+    const auto changed=inspect_discovery(fixture(discovery_changed,nullptr));
+    assert(!changed.completed&&changed.stop_reason=="VIN_CHANGED");
+    Fake discovery_inactive{};discovery_inactive.inactive=true;
+    const auto unavailable=inspect_discovery(fixture(discovery_inactive,nullptr));
+    assert(!unavailable.completed&&unavailable.steps==0&&unavailable.stop_reason=="CONTEXT_CHANGED");
+    Frame frame{pair.rx,false,false,false,{6,0x41,0,8,0,0,0,0}};
+    Scan network{};
+    network.discovery=replay_discovery(false,true,std::array{frame},"",0);
+    network.vin=vin;network.completed=true;network.selected={pair.rx};
+    network.ecus={{pair,"PASSED","",raw}};
+    auto network_json=report(network);
+    auto inspected=history::inspect_network(cd::json::parse_report(network_json),std::string(vin));
+    assert(inspected.completed&&inspected.rows[0].native_plan&&inspected.rows[0].native_plan->steps==11);
+    // The independent verifier accepts a raw network only through its null
+    // VIN declaration, with separately replayed raw reports for every ECU.
+    const Pair second_pair{0x7e1,0x7e9};
+    auto second_frame=frame;second_frame.id=second_pair.rx;
+    // Port the former Python multi-ECU DTC-isolation regression using the
+    // real native scanner and independent raw replay, not invented JSON.
+    Fake firstDtc{},secondDtc{};
+    firstDtc.dtc=0x0123;secondDtc.dtc=0x0456;
+    auto third_frame=frame;third_frame.id=0x7ea;
+    auto two=network;
+    two.discovery=replay_discovery(false,true,std::array{frame,second_frame,third_frame},"",0);
+    two.selected={pair.rx,second_pair.rx};
+    two.ecus={{pair,"PASSED","",fixture(firstDtc)},{second_pair,"PASSED","",fixture(secondDtc,vin,second_pair)}};
+    const auto two_json=report(two);
+    const auto isolated=history::inspect_network(cd::json::parse_report(two_json),std::string(vin));
+    assert(isolated.completed&&isolated.rows.size()==2&&isolated.selected==two.selected);
+    assert(isolated.admission.discovery.eligible.size()==3);
+    const auto code=[](const history::NativeInspection& plan){
+        const auto report=cd::json::parse_report(plan.canonical);
+        for(const auto& step:report.at("steps").array())
+            if(step.at("request_hex").string()=="03")
+                return step.at("dtc_codes").array().at(0).string();
+        throw std::runtime_error("Mode 03 result missing");
+    };
+    assert(code(*isolated.rows[0].native_plan)=="P0123");
+    assert(code(*isolated.rows[1].native_plan)=="P0456");
+    auto wrong=two;
+    wrong.ecus[1].json=wrong.ecus[0].json;
+    bool mixed_denied=false;
+    try{(void)history::inspect_network(cd::json::parse_report(report(wrong)),std::string(vin));}
+    catch(const std::exception&){mixed_denied=true;}
+    assert(mixed_denied);
+    Fake alternate{};alternate.alternate_vin=true;
+    const auto second_discovery=fixture(alternate,nullptr,second_pair);
+    auto raw_network=network;
+    raw_network.discovery=replay_discovery(false,true,std::array{frame,second_frame},"",0);
+    raw_network.vin.clear();
+    raw_network.selected={pair.rx,second_pair.rx};
+    raw_network.ecus={{pair,"PASSED","",discovery},{second_pair,"PASSED","",second_discovery}};
+    const auto raw_network_json=report(raw_network);
+    const auto checked_raw=history::inspect_network(cd::json::parse_report(raw_network_json),{});
+    assert(checked_raw.completed&&!checked_raw.vin&&checked_raw.rows.size()==2);
+    for(const auto& row:checked_raw.rows)assert(row.native_plan&&row.native_plan->vin.empty());
+    const auto raw_proof=cd::json::parse_report(history::report(checked_raw));
+    assert(raw_proof.at("verification_scope").string()=="RAW_VIN_DISCOVERY_SELECTED_ECUS");
+    assert(raw_proof.at("declared_vin").null()&&!raw_proof.at("physical_vehicle_verified").boolean());
+    assert(cd::json::parse_report(checked_raw.rows[1].native_plan->canonical).at("observed_vin").string()=="2G1FA1RXXR0123456");
+    const auto rejects_network=[](const std::string& candidate,std::optional<std::string> expected={}){
+        bool refused=false;
+        try{(void)history::inspect_network(cd::json::parse_report(candidate),expected);}
+        catch(const std::exception&){refused=true;}
+        assert(refused);
+    };
+    // New budget metadata is optional for historical native reports, but
+    // every present field must agree with the selected campaign chronology.
+    assert(!checked_raw.budget_ms&&checked_raw.duration_ms==0);
+    auto budgeted=raw_network;
+    budgeted.discovery=replay_discovery(false,true,std::array{frame,second_frame},"",100);
+    budgeted.duration_ms=200;
+    budgeted.budget_ms=1000;
+    budgeted.budget_includes_discovery=true;
+    const auto budgeted_report=report(budgeted);
+    const auto checked_budget=history::inspect_network(cd::json::parse_report(budgeted_report),{});
+    assert(checked_budget.completed&&checked_budget.budget_ms==1000&&
+        checked_budget.duration_ms==200&&checked_budget.budget_includes_discovery);
+    const auto budget_proof=cd::json::parse_report(history::report(checked_budget));
+    assert(budget_proof.at("declared_budget_ms").unsigned_integer()==1000);
+    assert(budget_proof.at("network_duration_ms").unsigned_integer()==200);
+    const CaptureMetadata context{"vcan0","2026-11-30T14:00:00Z","2026-11-30T14:00:01Z",100,1000};
+    const auto contextual=report(budgeted,&context);
+    auto verified_context=history::inspect_network(cd::json::parse_report(contextual),{});
+    assert(verified_context.completed&&verified_context.admission.acquisition==context);
+    rejects_network(replace(contextual,"\"acquisition\":"+capture_metadata_json(context),
+        "\"acquisition\":"+capture_metadata_json(CaptureMetadata{"other0",context.started_at_utc,context.finished_at_utc,100,1000})));
+    auto wrong_budget=context;wrong_budget.budget_ms=999;
+    rejects_network(replace(contextual,"\"acquisition\":"+capture_metadata_json(context),
+        "\"acquisition\":"+capture_metadata_json(wrong_budget)));
+    rejects_network(replace(contextual,"\"physical_context_verified\":false","\"physical_context_verified\":true"));
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":200"));
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":0"));
+    rejects_network(replace(budgeted_report,"\"budget_ms\":1000","\"budget_ms\":600001"));
+    rejects_network(replace(budgeted_report,"\"budget_scope\":\"TOTAL_DISCOVERY_AND_PHYSICAL\"","\"budget_scope\":\"UNKNOWN\""));
+    rejects_network(replace(budgeted_report,"\"budget_scope\":","\"missing_scope\":"));
+    rejects_network(replace(budgeted_report,"\"duration_ms\":200","\"duration_ms\":99"));
+    rejects_network(replace(budgeted_report,"\"duration_ms\":200","\"duration_ms\":3600001"));
+    budgeted.budget_includes_discovery=false;budgeted.duration_ms=99;
+    assert(history::inspect_network(cd::json::parse_report(report(budgeted)),{}).completed);
+    rejects_network(raw_network_json,std::string(vin));
+    rejects_network(replace(raw_network_json,"\"declared_vin\":null","\"missing_vin\":null"));
+    auto mixed=raw_network;mixed.ecus[0].json=raw;
+    rejects_network(report(mixed));
+    mixed=raw_network;mixed.vin=vin;
+    rejects_network(report(mixed),std::string(vin));
+    auto invalid_network=replace(network_json,"\"number\":60","\"number\":61");
+    bool rejected=false;
+    try{(void)history::inspect_network(cd::json::parse_report(invalid_network),std::string(vin));}
+    catch(const std::exception&){rejected=true;}
+    assert(rejected);
+    network.completed=false;network.stop="CANCELLED";
+    network.ecus[0].status="NOT_TESTED";network.ecus[0].error="CANCELLED";
+    inspected=history::inspect_network(cd::json::parse_report(report(network)),std::string(vin));
+    assert(!inspected.completed&&inspected.rows[0].native_plan->completed);
+    Fake f{};f.partial=true;
+    const auto partial=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
+    assert(!partial.completed&&partial.stop_reason=="INVENTORY_INCOMPLETE");
+    f={};f.mismatch=true;
+    const auto mismatch=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
+    assert(!mismatch.completed&&mismatch.stop_reason=="VIN_CHANGED");
+    f={};f.transport_fault=true;
+    const auto fault=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
+    assert(!fault.completed&&fault.stop_reason=="TRANSPORT_ERROR"&&fault.steps==2);
+    f={};f.oversized=true;
+    const auto too_large=fixture(f);
+    const auto rejected_length=history::inspect_native_plan(cd::json::parse_report(too_large),pair,vin);
+    assert(!rejected_length.completed&&rejected_length.stop_reason=="TRANSPORT_ERROR"&&rejected_length.steps==2);
+    assert(too_large.find("UNBOUNDED_TRANSPORT_REPLY")!=std::string::npos);
+    f={};f.bad_error_length=true;
+    const auto error_length=fixture(f);
+    assert(error_length.find("UNBOUNDED_TRANSPORT_REPLY")==std::string::npos);
+    assert(history::inspect_native_plan(cd::json::parse_report(error_length),pair,vin).stop_reason=="TRANSPORT_ERROR");
+    f={};f.inactive=true;
+    const auto inactive=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
+    assert(!inactive.completed&&inactive.stop_reason=="CONTEXT_CHANGED"&&inactive.steps==0);
+    auto cancelled=replace(fixture(f),"\"cancelled\":false","\"cancelled\":true");
+    auto interrupted=history::inspect_native_plan(cd::json::parse_report(cancelled),pair,vin);
+    assert(!interrupted.completed&&interrupted.stop_reason=="CONTEXT_CHANGED");
+    rejects(replace(raw,"\"cancelled\":false","\"cancelled\":true"));
+}

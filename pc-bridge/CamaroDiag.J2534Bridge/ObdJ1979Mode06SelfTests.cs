@@ -19,11 +19,151 @@ internal static class ObdJ1979Mode06SelfTests
             Check(rejected, name);
         }
 
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.MonitorKey((byte)i)!=null)==70,
+            "Historical MID catalogue count");
+        Check(ObdJ1979Mode06.MonitorKey(0x10)=="o2-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey(0x50)=="o2-heater-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey(0x3C)=="evap-leak-020in"&&
+            ObdJ1979Mode06.MonitorKey(0xAD)=="misfire-cylinder-12",
+            "Historical monitor family and ordinal boundaries");
+        Check(new byte[]{0,0x20,0xAE,0xE1,0xFF}.All(i=>ObdJ1979Mode06.MonitorKey(i)==null),
+            "No fabricated identity for bitmap or unknown monitor");
+
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.TestKey(1,(byte)i,0x0B)!=null)==10,
+            "Historical oxygen sensor TIDs");
+        Check(ObdJ1979Mode06.TestKey(0xA2,0x0B,0x24)=="misfire-ewma"&&
+            ObdJ1979Mode06.TestKey(0xAD,0x0C,0x24)=="misfire-cycle-count",
+            "Cylinder-specific misfire TIDs");
+        Check(ObdJ1979Mode06.TestKey(0x21,1,0x0B)==null&&
+            ObdJ1979Mode06.TestKey(0xA1,0x0B,0x24)==null&&
+            ObdJ1979Mode06.TestKey(0xA2,0x0C,0xFF)==null&&
+            ObdJ1979Mode06.TestKey(1,0x80,0x0B)==null,
+            "No out-of-context or invented OEM names");
+        Check(ObdJ1979Mode06.TestNamespace(0x0C)=="STANDARD_2006"&&
+            ObdJ1979Mode06.TestNamespace(0xFE)=="MANUFACTURER_DEFINED_2006"&&
+            ObdJ1979Mode06.TestNamespace(0xFF)=="RESERVED_2006",
+            "Versioned historical TID namespaces");
+
+        var additionalIds=Enumerable.Range(0,256).Where(i=>
+            ObdJ1979Mode06.DecodeAdditional2011((byte)i,1,0,2)!=null).ToArray();
+        Check(additionalIds.SequenceEqual(new[]{0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC}),
+            "2011 additional UASID coverage");
+        Check(additionalIds.All(i=>ObdJ1979Mode06.DecodeScale((byte)i,1,0,2)==null),
+            "Historical portable scaling contract remains unchanged");
+        var injectionTiming=ObdJ1979Mode06.DecodeAdditional2011(0x3C,60000,0,65535);
+        Check(injectionTiming is {Unit:"us",Definition:ObdJ1979Mode06.Scale2011Definition}&&
+            Math.Abs(injectionTiming.Value-6000)<0.000001,"2011 injection timing scale");
+        var signedPressure=ObdJ1979Mode06.DecodeAdditional2011(0xFC,65535,32768,32767);
+        Check(signedPressure is {Unit:"kPa",NumericRelation:"WITHIN"}&&
+            Math.Abs(signedPressure.Value+0.01)<0.000001&&
+            Math.Abs(signedPressure.Minimum+327.68)<0.000001,"2011 signed pressure scale");
+
+        Check(ObdJ1979Mode06.FindGmCandidate(0x35,0x9E,0x9C) is
+            {Key:"vvt-intake-angle-error",Footnote:8}&&
+            ObdJ1979Mode06.FindGmCandidate(0x36,0x9E,0x9C)?.Footnote==9&&
+            ObdJ1979Mode06.FindGmCandidate(0x22,0xA1,1)?.Footnote==16,
+            "GM reference notes retained");
+        Check(ObdJ1979Mode06.FindGmCandidate(1,0x83,5)?.Key=="lambda-dynamic-response"&&
+            ObdJ1979Mode06.FindGmCandidate(1,0x83,0x0A)?.Key=="lambda-half-period-low-threshold"&&
+            ObdJ1979Mode06.FindGmCandidate(0x3A,0xC0,0x3F)?.Key=="evap-weak-vacuum-volume",
+            "GM tests distinguish scaling variants");
+        Check(ObdJ1979Mode06.FindGmCandidate(0x35,0x9E,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x37,0x9E,0x9C)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x31,0xAE,0x24)==null&&
+            ObdJ1979Mode06.TestKey(0x35,0x9E,0x9C)==null,
+            "Ambiguous and nonstandard identifiers not mislabeled");
+
+        // Windows uses the same four-argument command as Linux. No adapter is opened.
+        {
+        var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
+        try
+        {
+            string jsonPath=Path.Combine(folder.FullName,"availability.json");
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",jsonPath])==0,
+                "Mode 06 offline report exported");
+            using(var document=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(jsonPath)))
+            {
+                var json=document.RootElement;
+                Check(json.GetProperty("schema").GetString()=="camarodiag-j1979-mode06-availability-v1"&&
+                    json.GetProperty("request_hex").GetString()=="0600"&&
+                    json.GetProperty("response_hex").GetString()=="460080000001"&&
+                    json.GetProperty("monitor_ids").EnumerateArray().Select(x=>x.GetInt32()).SequenceEqual([1,32])&&
+                    json.GetProperty("next_page_advertised").GetBoolean()&&
+                    !json.GetProperty("physical_vehicle_verified").GetBoolean()&&
+                    json.GetProperty("monitor_verdict").ValueKind==System.Text.Json.JsonValueKind.Null,
+                    "Mode 06 cross-platform report fields and provenance bounds");
+            }
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",jsonPath])==2,
+                "Existing report is never overwritten");
+            foreach(var invalid in new[]{new[]{"0600","462080000001"},
+                new[]{"06E0","46E000000001"},new[]{"0621","462180000001"},
+                new[]{"060","460080000001"},new[]{"0600","46008000000G"}})
+            {
+                string candidate=Path.Combine(folder.FullName,Guid.NewGuid().ToString("N")+".json");
+                Check(ObdJ1979Mode06AvailabilityCli.Run(
+                    [ObdJ1979Mode06AvailabilityCli.Command,invalid[0],invalid[1],candidate])==2&&
+                    !File.Exists(candidate),"Wrong echo, overflow, test MID, truncated and bad hex rejected");
+            }
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.Command,"0600","460080000001",
+                    Path.Combine(folder.FullName,"mixed.json"),"--j2534"])==2,
+                "Mixed active diagnostic flags rejected before opening a driver");
+        }
+        finally
+        {
+            folder.Delete(recursive:true);
+        }
+        }
+
+        {
+        var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-tests-");
+        try
+        {
+            string path=Path.Combine(folder.FullName,"tests.json");
+            string raw="462180240064000000C82181240065000000C8";
+            Check(ObdJ1979Mode06AvailabilityCli.Run(
+                [ObdJ1979Mode06AvailabilityCli.TestsCommand,"0621",raw,path])==0,
+                "Mode 06 multiple test values exported by offline bridge");
+            using(var report=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)))
+            {
+                var root=report.RootElement;
+                Check(root.GetProperty("schema").GetString()=="camarodiag-j1979-mode06-tests-v1"&&
+                    root.GetProperty("record_count").GetInt32()==2&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("unit").GetString()=="count"&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("value").GetDouble()==100d&&
+                    root.GetProperty("records")[1].GetProperty("value_encoded").GetInt32()==101&&
+                    root.GetProperty("records")[0].GetProperty("scaled").GetProperty("monitor_verdict").ValueKind==
+                        System.Text.Json.JsonValueKind.Null&&
+                    root.GetProperty("ecu_attribution_verified").GetBoolean()==false,
+                    "Mode 06 raw fields, scaling and absence of physical or diagnostic verdict");
+            }
+            foreach(var invalid in new[]{
+                new[]{"0620",raw},new[]{"0621",raw[..^2]},
+                new[]{"0621","462280240064000000C8"},
+                new[]{"0621","462180240064000000C8G0"},
+                new[]{"0621",raw+"00"}})
+            {
+                string rejectedPath=Path.Combine(folder.FullName,Guid.NewGuid().ToString("N")+".json");
+                Check(ObdJ1979Mode06AvailabilityCli.Run(
+                    [ObdJ1979Mode06AvailabilityCli.TestsCommand,invalid[0],invalid[1],rejectedPath])==2&&
+                    !File.Exists(rejectedPath),"Mode 06 wrong MID or malformed bounded tests rejected");
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive:true);
+        }
+        }
         var availability = ObdJ1979Mode06.DecodeAvailability(
             [0x06, 0x00], [0x46, 0x00, 0x80, 0, 0, 0x01]);
         Check(availability.BaseId == 0 &&
             availability.MonitorIds.SequenceEqual(new byte[] { 1, 0x20 }) &&
             availability.HasNextPage, "MID bitmap and continuation bit.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)availability.MonitorIds)[0] = 0x7F,
+            "Decoded Mode 06 MID bitmap is immutable.");
         var last = ObdJ1979Mode06.DecodeAvailability(
             [0x06, 0xE0], [0x46, 0xE0, 0x80, 0, 0, 0]);
         Check(last.MonitorIds.SequenceEqual(new byte[] { 0xE1 }) &&
@@ -49,6 +189,10 @@ internal static class ObdJ1979Mode06SelfTests
                 Value: 100, Minimum: 0, Maximum: 200 } &&
             records[1] is { TestId: 0x81, Value: 101 },
             "Two nine-byte test records are decoded without assumed scaling.");
+        Reject<NotSupportedException>(() =>
+            ((IList<ObdJ1979Mode06.Test>)records).Clear(),
+            "Decoded Mode 06 test records cannot be erased by a caller.");
+        Check(records.Count == 2, "Mode 06 test records survive mutation attempt.");
         Reject<InvalidDataException>(() =>
             ObdJ1979Mode06.DecodeTests([0x06, 0x21],
                 [0x46, 0x22, 0x80, 0x24, 0x00, 0x64, 0, 0, 0, 0xC8]),
@@ -61,6 +205,32 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.DecodeTests([0x06, 0x20],
                 [0x46, 0x20, 0x80, 0x24, 0, 0, 0, 0, 0, 0]),
             "Availability MID is not decoded as test record.");
+        Check(records[0].Scaled is { Unit: "count", Value: 100,
+            Minimum: 0, Maximum: 200, NumericRelation: "WITHIN" },
+            "Known count scale is decoded independently from monitor verdict.");
+        Check(ObdJ1979Mode06.DecodeScale(0x90, 0xFFFF, 0x8000, 0x0000)
+            is { Unit: "ms", Value: -1, Minimum: -32768, Maximum: 0, NumericRelation: "WITHIN" },
+            "Signed monitor values and signed limits are interpreted as two's complement.");
+        Check(ObdJ1979Mode06.DecodeScale(0x24, 2, 3, 1)?.NumericRelation=="INVERTED_LIMITS",
+            "Inverted limits have no in-range comparison.");
+        Check(ObdJ1979Mode06.DecodeScale(0xFF, 1, 0, 2) is null,
+            "Unknown scaling remains raw.");
+        Check(Math.Abs(ObdJ1979Mode06.DecodeScale(0x0A, 1000, 0, 2000)!.Value - 122d)<1e-10,
+            "Voltage scale converts encoded counts into mV.");
+        Check(ObdJ1979Interpretation.Interpret([6,0x21],
+            [0x46,0x21,0x80,0x24,0,100,0,0,0,200]).Description.Contains("unit=count"),
+            "Windows console includes the decoded unit.");
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.DecodeScale((byte)i,0,0,1)!=null)==79,
+            "Historical Annex E definitions, excluding reserved codes.");
+        Check(ObdJ1979Mode06.DecodeScale(0x99,0,0,1)==null,
+            "Later revision identifiers are not implicitly recognized.");
+        Check(ObdJ1979Mode06.DecodeScale(0x16,400,0,1000) is
+            { Unit: "degC", Value: 0, Minimum: -40, Maximum: 60 },
+            "Unsigned temperature offset.");
+        Check(Math.Abs(ObdJ1979Mode06.DecodeScale(0x39,32768,0,65535)!.Value)<1e-9,
+            "Percentage offset.");
+        Check(ObdJ1979Mode06.DecodeScale(0x2E,2,0,1)==null,
+            "Reserved boolean encoding stays raw.");
         return checks;
     }
 }

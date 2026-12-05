@@ -22,12 +22,20 @@ internal static class ObdJ1979PidSupportSelfTests
 
         var request = ObdJ1979PidSupport.BuildRequest(0x01, 0x00);
         Check(request.SequenceEqual(new byte[] {0x01, 0x00}), "Mode 01 supported page query.");
+        Reject<ArgumentException>(() =>
+            ObdJ1979PidSupport.BuildRequest(0x01, 0x00, 0x01),
+            "Core builder must reject Mode 01 freeze-frame arguments.");
         var page = ObdJ1979PidSupport.Decode(request,
             [0x41, 0x00, 0x80, 0x10, 0x00, 0x01]);
         Check(page.Mode == 1 && page.RequestedBase == 0 &&
             page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
             page.HasNextPage,
             "MSB-first bit numbering and next page indicated only by PID 20.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)page.SupportedPids)[0] = 0x7F,
+            "Observed supported PIDs cannot be replaced by a caller.");
+        Check(page.SupportedPids.SequenceEqual(new byte[] {0x01, 0x0C, 0x20}) &&
+            page.HasNextPage, "Attempted mutation does not change support selection.");
         var noNext = ObdJ1979PidSupport.Decode(
             [0x01, 0x20], [0x41, 0x20, 0x80, 0, 0, 0]);
         Check(noNext.SupportedPids.SequenceEqual(new byte[] {0x21}) &&

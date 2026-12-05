@@ -1,0 +1,121 @@
+// Cross-host Mode 09 physical evidence replay synthetic fixtures.
+#include "j1979_mode09_data_review.hpp"
+#include "j1979_mode09_data.hpp"
+#include <cassert>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace {
+std::string mutate(std::string input,std::string_view from,std::string_view to){
+    const auto pos=input.find(from);
+    assert(pos!=std::string::npos);
+    input.replace(pos,from.size(),to);
+    return input;
+}
+void reject(std::string_view evidence){
+    cd::j1979::mode09::DataReview out;
+    assert(!cd::j1979::mode09::replay_physical_data(evidence,out));
+    assert(out.values.empty()&&out.source_sha256.empty());
+}
+}
+int main(){
+    using namespace cd::j1979::mode09;
+    Capture available{};
+    Page page{};
+    assert(decode("0900","490004000000",page));
+    available.pages.push_back(page);
+    available.supported.push_back(6);
+    DataRecord data{};
+    assert(decode_data("0906","49060101234567",data));
+    const auto evidence=socket_data_report({available,data},
+        0x7e0,0x7e8,500000,"can0");
+    DataReview review{};
+    assert(replay_physical_data(evidence,review));
+    assert(review.info_type==6&&review.availability_pages==1&&
+        review.values.size()==1&&review.values[0]=="01234567"&&
+        review.source_sha256.size()==64);
+    const auto proof=physical_data_review_report(review);
+    assert(proof.find("\"result\":\"CONSISTENT_OFFLINE\"")!=
+        std::string::npos);
+    assert(proof.find("\"authenticity_verified\":false")!=
+        std::string::npos);
+    // Replay the complete physical IPT record, not a made-up monitor verdict.
+    Page sparkPage{};
+    assert(decode("0900","490001000000",sparkPage));
+    Capture sparkCapture{};
+    sparkCapture.pages.push_back(sparkPage);
+    sparkCapture.supported.push_back(8);
+    DataRecord sparkData{};
+    const auto sparkRaw=std::string("490810")+std::string(64,'0');
+    assert(decode_data("0908",sparkRaw,sparkData));
+    const auto sparkEvidence=socket_data_report(
+        {sparkCapture,sparkData},0x7e0,0x7e8,500000,"can0");
+    DataReview sparkReview{};
+    assert(replay_physical_data(sparkEvidence,sparkReview));
+    assert(sparkReview.info_type==8&&sparkReview.values.size()==9&&
+        sparkReview.values.front()=="general_denominator=0");
+    reject(mutate(sparkEvidence,"general_denominator=0",
+        "general_denominator=1"));
+    reject(mutate(sparkEvidence,"\"info_type\":8",
+        "\"info_type\":9"));
+    reject(mutate(evidence,"\"request_hex\":\"0906\"",
+        "\"request_hex\":\"0904\""));
+    reject(mutate(evidence,"\"response_hex\":\"49060101234567\"",
+        "\"response_hex\":\"49060101234568\""));
+    reject(mutate(evidence,"\"values\":[\"01234567\"]",
+        "\"values\":[\"DEADBEEF\"]"));
+    reject(mutate(evidence,"\"supported_info_types\":[6]",
+        "\"supported_info_types\":[1]"));
+    reject(mutate(evidence,"\"physical_vehicle_verified\":false",
+        "\"physical_vehicle_verified\":true"));
+    reject(mutate(evidence,"\"source\":\"SOCKETCAN_PHYSICAL_LINK\"",
+        "\"source\":\"UNKNOWN\""));
+    reject(mutate(evidence,"\"request_hex\":\"0906\"",
+        "\"request_hex\":\"0906\",\"request_hex\":\"0906\""));
+    reject(mutate(evidence,"\"ecu_rx_can_id\":2024",
+        "\"ecu_rx_can_id\":2025"));
+    Page campaignPage{};assert(decode("0900","4900C4000000",campaignPage));
+    Capture campaignInventory{{campaignPage},{1,2,6}};
+    DataRecord vin{};
+    assert(decode_data("0902","4902013147314641315258585230313233343536",vin));
+    DataCampaign campaign{campaignInventory,{vin,data}};
+    const auto campaignJson=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
+    std::string campaignProof;
+    assert(replay_data_campaign(campaignJson,campaignProof));
+    assert(campaignProof.find("\"observed_info_types\":[2,6]")!=std::string::npos);
+    assert(campaignProof.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    const auto selected=extract_data_campaign(campaignJson,6);
+    assert(replay_physical_data(selected,review)&&review.info_type==6);
+    const auto altered=mutate(campaignJson,"\"observed_count\":2","\"observed_count\":1");
+    assert(!replay_data_campaign(altered,campaignProof)&&campaignProof.empty());
+    assert(!replay_data_campaign(mutate(campaignJson,"\"unimplemented_info_types\":[1]","\"unimplemented_info_types\":[]"),campaignProof));
+    bool rejected=false;
+    try{(void)extract_data_campaign(mutate(campaignJson,"1G1FA1RXXR0123456","2G1FA1RXXR0123456"),6);}
+    catch(const std::invalid_argument&){rejected=true;}
+    assert(rejected);
+    char folder[]="/tmp/camarodiag-mode09-physical-review-XXXXXX";
+    assert(mkdtemp(folder)!=nullptr);
+    const auto source=(std::filesystem::path(folder)/"physical.json").string();
+    const auto dest=(std::filesystem::path(folder)/"review.json").string();
+    {std::ofstream file(source,std::ios::binary);file<<evidence;assert(file.good());}
+    std::vector<char> a(source.begin(),source.end());a.push_back(0);
+    std::vector<char> b(dest.begin(),dest.end());b.push_back(0);
+    char app[]="camarodiag-native",command[]="--verify-j1979-mode09-data-report";
+    char* args[]{app,command,a.data(),b.data()};
+    assert(verify_physical_data_cli(4,args)==0);
+    std::ifstream file(dest,std::ios::binary);
+    const std::string written((std::istreambuf_iterator<char>(file)),
+                               std::istreambuf_iterator<char>());
+    assert(written==proof);
+    assert(verify_physical_data_cli(4,args)==2);
+    assert(verify_physical_data_cli(3,args)==2);
+    assert(std::filesystem::remove(dest));
+    assert(std::filesystem::remove(source));
+    assert(std::filesystem::remove(folder));
+    return 0;
+}

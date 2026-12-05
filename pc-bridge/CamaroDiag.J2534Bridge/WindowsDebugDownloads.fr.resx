@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="SignIn" xml:space="preserve"><value>Connexion Google</value></data>
+  <data name="Refresh" xml:space="preserve"><value>Actualiser Windows Debug</value></data>
+  <data name="Download" xml:space="preserve"><value>Télécharger Windows Debug</value></data>
+  <data name="PrivateAccount" xml:space="preserve"><value>Compte propriétaire</value></data>
+  <data name="Authorized" xml:space="preserve"><value>Session propriétaire active.</value></data>
+  <data name="NotAuthorized" xml:space="preserve"><value>Connexion Google propriétaire requise.</value></data>
+  <data name="Searching" xml:space="preserve"><value>Recherche GitHub Actions…</value></data>
+  <data name="Empty" xml:space="preserve"><value>Aucune archive Windows Debug valide pour la PR active.</value></data>
+  <data name="Details" xml:space="preserve"><value>Windows Debug (archive x64/x86)
+Commit : {0}
+Création : {1}
+Expiration : {2}</value></data>
+  <data name="Error" xml:space="preserve"><value>Impossible de récupérer ou ouvrir l’archive Windows Debug.</value></data>
+  <data name="Unavailable" xml:space="preserve"><value>Reconnectez-vous ou actualisez les versions.</value></data>
+  <data name="RomTitle" xml:space="preserve"><value>ESP32-S3 première installation — inspection ROM</value></data>
+  <data name="RomRefresh" xml:space="preserve"><value>Actualiser les ports USB natifs</value></data>
+  <data name="RomIsolated" xml:space="preserve"><value>Je confirme que la carte est débranchée de tout câblage et de toute alimentation du véhicule.</value></data>
+  <data name="RomProbe" xml:space="preserve"><value>Lire l’identité ROM (aucun flash)</value></data>
+  <data name="RomBusy" xml:space="preserve"><value>Arrêtez le pont, déconnectez l’interface véhicule et terminez les tests actifs.</value></data>
+  <data name="RomInstructions" xml:space="preserve"><value>Placez la carte manuellement en mode de téléchargement ROM. Ce test n’authentifie pas la carte et ne prouve pas que la mémoire est vierge.</value></data>
+  <data name="RomError" xml:space="preserve"><value>Connexion propriétaire, sélection USB native ou inspection ROM échouée.</value></data>
+  <data name="RomResult" xml:space="preserve"><value>ROM ESP32-S3 : puce {0}, révision ECO {1}, indicateurs 0x{2:X}, compteur de chiffrement flash {3}. Aucun flash autorisé.</value></data>
+  <data name="PackageInspect" xml:space="preserve"><value>Inspecter un paquet firmware local</value></data>
+  <data name="PackageReviewed" xml:space="preserve"><value>Structure contrôlée ; signature non vérifiée, aucun flash autorisé.</value></data>
+  <data name="PackageInvalid" xml:space="preserve"><value>Paquet firmware invalide ou illisible.</value></data>
+  <data name="UsbUpdateStart" xml:space="preserve"><value>Mettre à jour ESP32-S3 par USB-C</value></data>
+  <data name="UsbUpdateCancel" xml:space="preserve"><value>Annuler l’opération firmware</value></data>
+  <data name="UsbUpdateNoTrust" xml:space="preserve"><value>Aucun identifiant de carte ni confiance éditeur provisionnés indépendamment.</value></data>
+  <data name="UsbUpdateBoard" xml:space="preserve"><value>Sélectionner l’identité de carte provisionnée</value></data>
+  <data name="UsbUpdateChallenge" xml:space="preserve"><value>Défi USB courant pour signature hors ligne</value></data>
+  <data name="UsbUpdateCopy" xml:space="preserve"><value>Copier le défi</value></data>
+  <data name="UsbUpdatePackage" xml:space="preserve"><value>Choisir le paquet signé</value></data>
+  <data name="UsbUpdateTransfer" xml:space="preserve"><value>Confirmer le transfert du firmware signé et vérifié vers la partition inactive ?</value></data>
+  <data name="UsbUpdateActivate" xml:space="preserve"><value>Confirmer l’activation du firmware préparé, puis débrancher et rebrancher le connecteur isolé ?</value></data>
+  <data name="UsbUpdateReconnect" xml:space="preserve"><value>Sélectionner le port USB natif reconnecté pour authentification</value></data>
+  <data name="UsbUpdateSuccess" xml:space="preserve"><value>Version du firmware {0} authentifiée après redémarrage.</value></data>
+  <data name="UsbUpdateFailed" xml:space="preserve"><value>Mise à jour échouée ou annulée. Inspectez le connecteur avant toute nouvelle tentative ; ne réutilisez pas un ancien paquet.</value></data>
+  <data name="IntegrityTitle" xml:space="preserve"><value>Mise à jour du firmware USB-C</value></data>
+  <data name="IntegrityIntro" xml:space="preserve"><value>Téléchargez le firmware et son empreinte SHA-256 depuis GitHub. Débranchez le véhicule, redémarrez le connecteur sur USB-C uniquement, puis lancez la mise à jour avant toute découverte.</value></data>
+  <data name="IntegrityImage" xml:space="preserve"><value>Choisir le firmware (.bin)</value></data>
+  <data name="IntegrityChecksum" xml:space="preserve"><value>Choisir le fichier SHA-256</value></data>
+  <data name="IntegritySuccess" xml:space="preserve"><value>Mémoire flash vérifiée. Nouvelle partition sélectionnée. Redémarrez et vérifiez le fonctionnement.</value></data>
+  <data name="IntegrityFailed" xml:space="preserve"><value>Mise à jour interrompue ou refusée. Vérifiez la situation avant de redémarrer.</value></data>
+  <data name="FirstInstallStart" xml:space="preserve"><value>Installer le premier firmware</value></data>
+  <data name="FirstInstallDirectory" xml:space="preserve"><value>Choisir le dossier des composants téléchargés depuis GitHub</value></data>
+  <data name="FirstInstallConfirm" xml:space="preserve"><value>Installer sur la carte vierge isolée du véhicule, en mode ROM USB-C ?</value></data>
+  <data name="FirstInstallSuccess" xml:space="preserve"><value>Mémoire flash vérifiée. Redémarrez le connecteur et vérifiez son fonctionnement.</value></data>
+</root>

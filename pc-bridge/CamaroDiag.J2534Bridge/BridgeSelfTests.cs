@@ -10,6 +10,7 @@ internal static class BridgeSelfTests
     public static int Run()
     {
         BridgeCommandLineHelpSelfTests.Run();
+        WindowsDebugCatalogSelfTests.Run();
         BridgeLaunchArgumentsSelfTests.Run();
         ConnectorTlsReferenceSelfTests.Run();
         if (ConnectorDiscoverySelfTests.Run() != 0) return 1;
@@ -18,12 +19,62 @@ internal static class BridgeSelfTests
         var checks = DoIpDiagnosticSessionSelfTests.Run();
         checks += DoIpUdpDiscoverySelfTests.Run();
         checks += DoIpConsolePresentationSelfTests.Run();
+        checks += ObdJ1979FunctionalScanSelfTests.Run();
+        checks += ObdJ1979FreezeSelfTests.Run();
+        checks += ObdJ1979CanNetworkSelfTests.Run();
+        checks += ObdJ1979LiveRecorderSelfTests.Run();
+        checks += ObdJ1979CatalogueSelfTests.Run();
+        checks += ObdJ1979LegacyLiveSelfTests.Run();
+        checks += ObdJ1979EvapTestSelfTests.Run();
+        checks += ObdJ1979ClearRecipeSelfTests.Run();
+        checks += ObdJ1979LegacyScanSelfTests.Run();
+        checks += ObdJ1979LegacyMutationSelfTests.Run();
         void Assert(bool condition, string name)
         {
             checks++;
             if (!condition) throw new InvalidOperationException("Bridge self-test failed: " + name);
         }
 
+        // Android-only publications must not mask a compatible Windows update.
+        using (var catalog = JsonDocument.Parse("""
+            [
+              {"draft":false,"prerelease":false,"tag_name":"v2.0.47","assets":[{"name":"CamaroDiag-release.apk"}]},
+              {"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","size":4096,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]},
+              {"draft":true,"prerelease":false,"tag_name":"v2.0.48","assets":[]}
+            ]
+            """))
+        {
+            var candidate = BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 45), "win-x64");
+            Assert(candidate?.Latest == new Version(2, 0, 46), "Android-only release does not mask Windows installer");
+            Assert(candidate?.Size == 4096 && candidate?.Sha256 == new string('a', 64), "Windows installer integrity metadata");
+            Assert(BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 46), "win-x64") is null, "No Windows downgrade");
+            Assert(BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 45), "win-x86") is null, "No cross-architecture installer");
+        }
+        using (var catalog = JsonDocument.Parse("""
+            [{"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Other/Repo/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe"}]}]
+            """))
+        {
+            var refused = false;
+            try { BridgeUpdateManager.SelectCandidate(catalog.RootElement, new Version(2, 0, 45), "win-x64"); }
+            catch (InvalidDataException) { refused = true; }
+            Assert(refused, "Windows installer must come from exact official repository and tag");
+        }
+
+        using (var missingDigest = JsonDocument.Parse("""
+            [{"draft":false,"prerelease":false,"tag_name":"v2.0.46","assets":[{"name":"CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","browser_download_url":"https://github.com/Hellorheaven/CamaroDiag/releases/download/v2.0.46/CamaroDiag-J2534-Bridge-Setup-release-win-x64.exe","size":4096}]}]
+            """))
+            Assert(BridgeUpdateManager.SelectCandidate(missingDigest.RootElement, new Version(2, 0, 45), "win-x64") is null,
+                "Windows installer without integrity metadata rejected");
+
+        Assert(J2534Device.ProfileBaudRate(33)==500000 &&
+            J2534Device.ProfileBaudRate(34)==500000 &&
+            J2534Device.ProfileBaudRate(35)==250000 &&
+            J2534Device.ProfileBaudRate(36)==250000,
+            "J2534 HS CAN rates preserved");
+        Assert(J2534Device.ProfileBaudRate(63)==33333 &&
+            J2534Device.ProfileBaudRate(64)==33333 &&
+            J2534Device.GmSingleWirePins==0x0100,
+            "GM SW CAN normal bitrate and J1962 pin 1");
         Assert(J2534Device.IsWellFormedReadOnlyDiagnosticPayload(
             [0x22, 0xF1, 0x90]), "J2534 UDS single DID shape");
         Assert(!J2534Device.IsWellFormedReadOnlyDiagnosticPayload(
@@ -189,6 +240,7 @@ internal static class BridgeSelfTests
             "{\"token\":\"x\",\"op\":\"identify\"}",
             "{\"token\":\"x\",\"op\":\"identifyGmlan\"}",
             "{\"token\":\"x\",\"op\":\"exchange\",\"payloadHex\":\"22F190\",\"timeoutMs\":3000}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\",\"timeoutMs\":3000}",
             "{\"token\":\"x\",\"op\":\"sendOnly\",\"payloadHex\":\"3E80\"}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF19000\",\"timeoutMs\":3000,\"warningAcknowledged\":true,\"writeConfirmed\":true}",
             "{\"token\":\"x\",\"op\":\"sendRaw\",\"payloadHex\":\"2701\",\"warningAcknowledged\":true,\"writeConfirmed\":true}",
@@ -215,6 +267,8 @@ internal static class BridgeSelfTests
         }
         foreach (var forged in new[] {
             "{\"token\":\"x\",\"op\":\"exchange\",\"payloadHex\":\"22F190\",\"payloadHex\":\"27AA\"}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\"}",
+            "{\"token\":\"x\",\"op\":\"observeMileageRead\",\"payloadHex\":\"22F190\",\"timeoutMs\":1000,\"writeConfirmed\":true}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF190\",\"payloadHex\":\"27AA\"}",
             "{\"token\":\"x\",\"op\":\"sendRaw\",\"payloadHex\":\"3601\",\"unexpectedFlag\":true}",
             "{\"token\":\"x\",\"op\":\"exchangeRaw\",\"payloadHex\":\"2EF19000\"}",
@@ -364,6 +418,26 @@ internal static class BridgeSelfTests
         Assert(Decode(frame: [0, 0, 7, 0xE8, 0x7F, 0x19, 0x78]) is null, "Foreign pending response rejected");
         Assert(Decode(frame: [0, 0, 7, 0xE8, 0x7F, 0x22, 0x78]) is not null, "Matching pending response accepted");
 
+        foreach (byte[] query in new byte[][] {
+            [0x22,0xF1,0x90], [0x1A,0x90], [0x12,1], [0x12,2,0,0,0,1],
+            [0x19,2,0xFF], [0x19,3], [0x19,4,0,0,0,1], [0x19,6,0,0,0,1] })
+            Assert(J2534Device.IsMileageObservationRequest(query), "Exact mileage read admitted");
+        foreach (byte[] query in new byte[][] {
+            [], [0x22], [0x22,0xF1,0x90,0], [0x1A,0xC1], [0x19,2,0], [0x19,4],
+            [0x10,3], [0x14,0xFF,0xFF,0xFF], [0x27,1], [0x2E,0xF1,0x90,0] })
+            Assert(!J2534Device.IsMileageObservationRequest(query), "Non-mileage read/write denied");
+        byte[]? Observe(byte[] frame, uint rx = 0, byte[]? query = null) =>
+            J2534Device.DecodeReceivedPayload(6,rx,(uint)frame.Length,0,frame,6,0x7E8,
+                query ?? vinQuery,observation:true);
+        Assert(Observe([0,0,7,0xE8,0x62,0xF1])!.SequenceEqual(new byte[]{0x62,0xF1}),
+            "Short PDU retained as evidence, not a valid VIN");
+        Assert(Observe([0,0,7,0xE8,0x7F,0x22,0x78])!.SequenceEqual(new byte[]{0x7F,0x22,0x78}),
+            "Pending PDU retained instead of waiting for another response");
+        Assert(Observe([0,0,7,0xE9,0x62,0xF1]) is null, "Observation never accepts foreign CAN ID");
+        Assert(Observe([0,0,7,0xE8,0x62,0xF1],rx:1) is null, "Observation rejects native indication");
+        Assert(Observe([0,0,7,0xE8,0x6E,0xF1,0x90],query:[0x2E,0xF1,0x90,0]) is null,
+            "Observation decoder cannot be reused for a mutating request");
+
         Assert(NativeE39BenchReply.Matches([0x36,0x80,0,0,0,0], [0x99]),
             "Native RAM execute acknowledgement is 99, not ordinary 76");
         Assert(!NativeE39BenchReply.Matches([0x36,0x80,0,0,0,0], [0x76]),
@@ -386,6 +460,13 @@ internal static class BridgeSelfTests
 
         Assert(StandardObdPhysicalPolicy.SupportsChannel(0x7E0,0x7E8,33), "Standard primary 11-bit OBD channel");
         Assert(StandardObdPhysicalPolicy.SupportsChannel(0x18DA10F1,0x18DAF110,34), "Standard primary 29-bit OBD channel");
+        Assert(StandardObdPhysicalPolicy.SupportsChannel(0x7E7,0x7EF,35), "Explicit secondary physical OBD channel");
+        Assert(StandardObdPhysicalPolicy.SupportsChannel(0x18DA11F1,0x18DAF111,36), "Explicit secondary 29-bit physical OBD channel");
+        Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x7E1,0x7E8,33), "Mismatching responder denied");
+        Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x18DA11F1,0x18DAF110,34), "Mismatching extended responder denied");
+        Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x18DB33F1,0x18DAF110,34), "Functional 29-bit broadcast denied");
+        Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x18DAF1F1,0x18DAF1F1,34), "Tester self-address denied");
+        Assert(!StandardObdPhysicalPolicy.SupportsPrimaryChannel(0x7E1,0x7E9,33), "Secondary read capability does not extend clear authorization");
         Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x7DF,0x7E8,33), "Functional broadcasts not authorized");
         Assert(!StandardObdPhysicalPolicy.SupportsChannel(0x7E0,0x7E8,63), "SW-CAN not standard ISO 15765-4");
         foreach (byte[] req in new byte[][] { [1,0], [1,0x52], [3], [7], [0x0A] })
@@ -411,8 +492,22 @@ internal static class BridgeSelfTests
 
         Assert(StandardObdPhysicalPolicy.AllowsRead([2,2,0]), "Standard freeze-frame DTC request");
         Assert(StandardObdPhysicalPolicy.AllowsRead([6,0]), "Standard Mode 06 supported monitor query");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([8,0]), "Mode 08 control-test inventory");
+        Assert(J2534Device.DecodeReceivedPayload(6,0,10,0,[0,0,7,0xE8,0x48,0x20,0,0,0,0],6,0x7E8,[8,0]) is null,
+            "Mode 08 reply for another identifier rejected");
+        Assert(J2534Device.DecodeReceivedPayload(6,0,10,0,[0,0,7,0xE8,0x48,0,0,0,0,0],6,0x7E8,[8,0]) is not null,
+            "Matching Mode 08 inventory reply accepted");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([8,0xE0]), "Mode 08 continuation inventory");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([8,1]), "Mode 08 actuation is not a read");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([8,0,0]), "Malformed Mode 08 inventory rejected");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([9,0]), "Mode 09 information inventory");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([9,8]), "Mode 09 advertised information read");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([9,8,0]), "Malformed Mode 09 rejected");
         Assert(!StandardObdPhysicalPolicy.AllowsRead([2,2,1]), "Only freeze frame 00 is scoped");
-        Assert(!StandardObdPhysicalPolicy.AllowsRead([6,1]), "Unimplemented monitor read scope rejected");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([6,1]), "Standard monitor read supported");
+        Assert(StandardObdPhysicalPolicy.AllowsRead([6,0xE0]), "Monitor continuation bitmap supported");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([6]), "Missing monitor identifier rejected");
+        Assert(!StandardObdPhysicalPolicy.AllowsRead([6,1,0]), "Extra monitor request parameter rejected");
         Assert(J2534Device.DecodeReceivedPayload(6,0,9,0,[0,0,7,0xE8,0x42,2,1,3,0],6,0x7E8,[2,2,0]) is null,
             "Wrong freeze-frame number rejected");
         Assert(J2534Device.DecodeReceivedPayload(6,0,7,0,[0,0,7,0xE8,0x46,1,0],6,0x7E8,[6,0]) is null,
@@ -562,11 +657,18 @@ internal static class BridgeSelfTests
         checks += ObdJ1979DtcSelfTests.Run();
         checks += ObdJ1979InterpretationSelfTests.Run();
         checks += ObdJ1979PidDiscoverySelfTests.Run();
+        checks += ObdJ1979BoundedEvidenceFileSelfTests.Run();
         checks += ObdJ1979PidValuesSelfTests.Run();
         checks += ObdJ1979FunctionalCanDiscoverySelfTests.Run();
         checks += ObdJ1979VehicleInfoSelfTests.Run();
+        checks += ObdJ1979Mode09DataSelfTests.Run();
+        checks += ObdJ1979Mode09PhysicalDataSelfTests.Run();
+        checks += ObdJ1979Mode09PhysicalDataReviewSelfTests.Run();
+        checks += ObdJ1979VehicleInfoDiscoverySelfTests.Run();
         checks += ObdJ1979MonitorStatusSelfTests.Run();
         checks += ObdJ1979Mode06SelfTests.Run();
+        checks += ObdJ1979Mode06PhysicalSelfTests.Run();
+        checks += ObdJ1979Mode06PhysicalReviewSelfTests.Run();
         checks += ObdCanProtocolDetectionSelfTests.Run();
         checks += ObdOnUdsVehicleIdentificationSelfTests.Run();
         checks += ObdOnUdsDtcCountSelfTests.Run();
@@ -585,6 +687,8 @@ internal static class BridgeSelfTests
         checks += UdsResponseDeadlineSelfTests.Run();
         checks += ObdOnUdsCanDiscoverySelfTests.Run();
         checks += EcuPostFlashAssessmentSelfTests.Run();
+        checks += BridgeRecoveryPresentationSelfTests.Run();
+        checks += NativeE39RecoveryImageAssessmentSelfTests.Run();
         checks += NativeEcuSectorSelfTests.Run();
         checks += NativeMpc5566FlashMapSelfTests.Run();
         checks += NativeE39RamLoaderSelfTests.Run();

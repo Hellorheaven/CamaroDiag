@@ -1,0 +1,312 @@
+package com.camarodiag.gen5.data.obd
+
+import java.util.Locale
+
+/** SAE J1979 CAN Mode 06: support pages and complete 9-byte test records.
+ * The functional ELM channel is anonymous, so never invent an ECU address. */
+object ObdCanMonitorRecords {
+    // ISO 15031-5:2006 Annex E, explicitly supported subset.
+    // No legacy or OEM-specific scaling; no monitor verdict inferred.
+    private data class Scale(val unit: String, val factor: Double, val signed: Boolean, val offset: Double)
+    private val scales = mapOf(
+        0x01 to Scale("1", 1.0, false, 0.0),
+        0x02 to Scale("1", 0.1, false, 0.0),
+        0x03 to Scale("1", 0.01, false, 0.0),
+        0x04 to Scale("1", 0.001, false, 0.0),
+        0x05 to Scale("1", 0.0000305, false, 0.0),
+        0x06 to Scale("1", 0.000305, false, 0.0),
+        0x07 to Scale("rpm", 0.25, false, 0.0),
+        0x08 to Scale("km/h", 0.01, false, 0.0),
+        0x09 to Scale("km/h", 1.0, false, 0.0),
+        0x0A to Scale("mV", 0.122, false, 0.0),
+        0x0B to Scale("V", 0.001, false, 0.0),
+        0x0C to Scale("V", 0.01, false, 0.0),
+        0x0D to Scale("mA", 0.00390625, false, 0.0),
+        0x0E to Scale("A", 0.001, false, 0.0),
+        0x0F to Scale("A", 0.01, false, 0.0),
+        0x10 to Scale("ms", 1.0, false, 0.0),
+        0x11 to Scale("ms", 100.0, false, 0.0),
+        0x12 to Scale("s", 1.0, false, 0.0),
+        0x13 to Scale("mOhm", 1.0, false, 0.0),
+        0x14 to Scale("ohm", 1.0, false, 0.0),
+        0x15 to Scale("kOhm", 1.0, false, 0.0),
+        0x16 to Scale("degC", 0.1, false, -40.0),
+        0x17 to Scale("kPa", 0.01, false, 0.0),
+        0x18 to Scale("kPa", 0.0117, false, 0.0),
+        0x19 to Scale("kPa", 0.079, false, 0.0),
+        0x1A to Scale("kPa", 1.0, false, 0.0),
+        0x1B to Scale("kPa", 10.0, false, 0.0),
+        0x1C to Scale("deg", 0.01, false, 0.0),
+        0x1D to Scale("deg", 0.5, false, 0.0),
+        0x1E to Scale("ratio", 0.0000305, false, 0.0),
+        0x1F to Scale("ratio", 0.05, false, 0.0),
+        0x20 to Scale("ratio", 0.00390625, false, 0.0),
+        0x21 to Scale("mHz", 1.0, false, 0.0),
+        0x22 to Scale("Hz", 1.0, false, 0.0),
+        0x23 to Scale("kHz", 1.0, false, 0.0),
+        0x24 to Scale("count", 1.0, false, 0.0),
+        0x25 to Scale("km", 1.0, false, 0.0),
+        0x26 to Scale("mV/ms", 0.1, false, 0.0),
+        0x27 to Scale("g/s", 0.01, false, 0.0),
+        0x28 to Scale("g/s", 1.0, false, 0.0),
+        0x29 to Scale("Pa/s", 0.25, false, 0.0),
+        0x2A to Scale("kg/h", 0.001, false, 0.0),
+        0x2B to Scale("count", 1.0, false, 0.0),
+        0x2C to Scale("g/cyl", 0.01, false, 0.0),
+        0x2D to Scale("mg/stroke", 0.01, false, 0.0),
+        0x2E to Scale("bool", 1.0, false, 0.0),
+        0x2F to Scale("%", 0.01, false, 0.0),
+        0x30 to Scale("%", 0.001526, false, 0.0),
+        0x31 to Scale("L", 0.001, false, 0.0),
+        0x32 to Scale("in", 0.0000305, false, 0.0),
+        0x33 to Scale("ratio", 0.00024414, false, 0.0),
+        0x34 to Scale("min", 1.0, false, 0.0),
+        0x35 to Scale("ms", 10.0, false, 0.0),
+        0x36 to Scale("g", 0.01, false, 0.0),
+        0x37 to Scale("g", 0.1, false, 0.0),
+        0x38 to Scale("g", 1.0, false, 0.0),
+        0x39 to Scale("%", 0.01, false, -327.68),
+        0x81 to Scale("1", 1.0, true, 0.0),
+        0x82 to Scale("1", 0.1, true, 0.0),
+        0x83 to Scale("1", 0.01, true, 0.0),
+        0x84 to Scale("1", 0.001, true, 0.0),
+        0x85 to Scale("1", 0.0000305, true, 0.0),
+        0x86 to Scale("1", 0.000305, true, 0.0),
+        0x8A to Scale("mV", 0.122, true, 0.0),
+        0x8B to Scale("V", 0.001, true, 0.0),
+        0x8C to Scale("V", 0.01, true, 0.0),
+        0x8D to Scale("mA", 0.00390625, true, 0.0),
+        0x8E to Scale("A", 0.001, true, 0.0),
+        0x90 to Scale("ms", 1.0, true, 0.0),
+        0x96 to Scale("degC", 0.1, true, 0.0),
+        0x9C to Scale("deg", 0.01, true, 0.0),
+        0x9D to Scale("deg", 0.5, true, 0.0),
+        0xA8 to Scale("g/s", 1.0, true, 0.0),
+        0xA9 to Scale("Pa/s", 0.25, true, 0.0),
+        0xAF to Scale("%", 0.01, true, 0.0),
+        0xB0 to Scale("%", 0.003052, true, 0.0),
+        0xB1 to Scale("mV/s", 2.0, true, 0.0),
+        0xFD to Scale("kPa", 0.001, true, 0.0),
+        0xFE to Scale("Pa", 0.25, true, 0.0),
+    )
+    // J1979-DA OCT2011 Annex E additions. Keep the 2006 projection
+    // stable for version-one portable evidence and expose newer arithmetic separately.
+    const val SCALE_2011_DEFINITION = "SAE-J1979DA:2011-ANNEX-E-ADDITIONS"
+    private val additionalScales2011 = mapOf(
+        0x3A to Scale("g", 0.001, false, 0.0),
+        0x3B to Scale("g", 0.0001, false, 0.0),
+        0x3C to Scale("us", 0.1, false, 0.0),
+        0x3D to Scale("mA", 0.01, false, 0.0),
+        0x3E to Scale("mm2", 0.00006103516, false, 0.0),
+        0x3F to Scale("L", 0.01, false, 0.0),
+        0x40 to Scale("ppm", 1.0, false, 0.0),
+        0x41 to Scale("uA", 0.01, false, 0.0),
+        0x87 to Scale("ppm", 1.0, true, 0.0),
+        0x99 to Scale("kPa", 0.1, true, 0.0),
+        0xAD to Scale("mg/stroke", 0.01, true, 0.0),
+        0xAE to Scale("mg/stroke", 0.1, true, 0.0),
+        0xFC to Scale("kPa", 0.01, true, 0.0),
+    )
+    /** Historical ISO 15031-5:2006 Annex D monitor identities. Unknown IDs
+     * remain unnamed; a later edition or OEM profile may define them. */
+    fun monitorKey(mid: Int): String? = when (mid) {
+        in 0x01..0x10 -> "o2-b${(mid-1)/4+1}-s${(mid-1)%4+1}"
+        in 0x21..0x24 -> "catalyst-b${mid-0x20}"
+        in 0x31..0x34 -> "egr-b${mid-0x30}"
+        0x39 -> "evap-cap-off"
+        0x3A -> "evap-leak-090in"
+        0x3B -> "evap-leak-040in"
+        0x3C -> "evap-leak-020in"
+        0x3D -> "evap-purge-flow"
+        in 0x41..0x50 -> "o2-heater-b${(mid-0x41)/4+1}-s${(mid-0x41)%4+1}"
+        in 0x61..0x64 -> "heated-catalyst-b${mid-0x60}"
+        in 0x71..0x74 -> "secondary-air-${mid-0x70}"
+        in 0x81..0x84 -> "fuel-system-b${mid-0x80}"
+        0xA1 -> "misfire-general"
+        in 0xA2..0xAD -> "misfire-cylinder-${mid-0xA1}"
+        else -> null
+    }
+
+    /** ISO 15031-5:2006 tables 161–162. Apply labels only to the
+     * historical monitor family; preserve unknown and OEM TIDs as raw. */
+    fun testKey(mid:Int,tid:Int,uasid:Int):String? = when {
+        mid in 1..0x10 -> when(tid) {
+            1 -> "rich-lean-threshold"
+            2 -> "lean-rich-threshold"
+            3 -> "switch-voltage-low"
+            4 -> "switch-voltage-high"
+            5 -> "rich-lean-time"
+            6 -> "lean-rich-time"
+            7 -> "cycle-voltage-min"
+            8 -> "cycle-voltage-max"
+            9 -> "transition-interval"
+            10 -> "sensor-period"
+            else -> null
+        }
+        mid in 0xA2..0xAD && uasid==0x24 -> when(tid) {
+            0x0B -> "misfire-ewma"
+            0x0C -> "misfire-cycle-count"
+            else -> null
+        }
+        else -> null
+    }
+    fun testNamespace(tid:Int):String = when(tid) {
+        in 1..12 -> "STANDARD_2006"
+        in 0x80..0xFE -> "MANUFACTURER_DEFINED_2006"
+        in 0..255 -> "RESERVED_2006"
+        else -> "INVALID"
+    }
+
+    // GM GMLAN rev4, pp. 1, 14–18. Exact triples only. A candidate is
+    // not proof of OEM applicability; consult the original vehicle footnotes.
+    const val GM_MODE06_REFERENCE = "GM-GMLAN-MODE06-REV4"
+    data class GmCandidate(val key:String,val footnote:Int?)
+    private val gmCandidates=mapOf(
+        0x018220 to GmCandidate("lambda-transition-ratio",null),
+        0x018305 to GmCandidate("lambda-dynamic-response",null),
+        0x01830A to GmCandidate("lambda-half-period-low-threshold",null),
+        0x01840A to GmCandidate("lambda-half-period-high-threshold",null),
+        0x018485 to GmCandidate("lambda-secondary-trim",null),
+        0x018510 to GmCandidate("lambda-half-period-rich-to-lean",null),
+        0x018610 to GmCandidate("lambda-half-period-lean-to-rich",null),
+        0x018710 to GmCandidate("lambda-half-period-sum",null),
+        0x018890 to GmCandidate("lambda-transition-asymmetry",3),
+        0x018906 to GmCandidate("wideband-slow-response",null),
+        0x018EB1 to GmCandidate("lambda-average-slope",null),
+        0x218405 to GmCandidate("catalyst-normalized-ewma",8),
+        0x21A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x21A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x21A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x21A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x21A101 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x228405 to GmCandidate("catalyst-normalized-ewma",9),
+        0x22A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x22A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x22A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x22A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x22A101 to GmCandidate("catalyst-fuel-cut-exit",16),
+        0x359A9C to GmCandidate("vvt-exhaust-response",8),
+        0x359B9C to GmCandidate("vvt-exhaust-angle-error",8),
+        0x359D9C to GmCandidate("vvt-intake-response",8),
+        0x359E9C to GmCandidate("vvt-intake-angle-error",8),
+        0x35B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x35B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x369A9C to GmCandidate("vvt-exhaust-response",9),
+        0x369B9C to GmCandidate("vvt-exhaust-angle-error",9),
+        0x369D9C to GmCandidate("vvt-intake-response",9),
+        0x369E9C to GmCandidate("vvt-intake-angle-error",9),
+        0x36B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x36B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x398081 to GmCandidate("evap-tank-gross-leak",null),
+        0x39B0FE to GmCandidate("evap-gross-leak-pressure",null),
+        0x39B132 to GmCandidate("evap-gross-leak-diameter",null),
+        0x3AC031 to GmCandidate("evap-weak-vacuum-volume",12),
+        0x3AC03F to GmCandidate("evap-weak-vacuum-volume",null),
+        0x3AC0FD to GmCandidate("evap-weak-vacuum-pressure",null),
+        0x3AC111 to GmCandidate("evap-weak-vacuum-followup",null),
+        0x3BC232 to GmCandidate("evap-small-leak-diameter",null),
+        0x3BC2B0 to GmCandidate("evap-small-leak-slope",null),
+        0x3C8005 to GmCandidate("evap-natural-vacuum-ewma",null),
+    )
+    fun gmCandidate(mid:Int,tid:Int,uasid:Int):GmCandidate? {
+        if(mid !in 0..255||tid !in 0..255||uasid !in 0..255)return null
+        return gmCandidates[(mid shl 16) or (tid shl 8) or uasid]
+    }
+
+    data class Scaled(val unit: String, val value: Double, val minimum: Double,
+        val maximum: Double, val numericRelation: String)
+    data class Support(val mids: Set<Int>, val more: Boolean)
+    data class Result(val mid: Int, val tid: Int, val uasid: Int,
+        val value: Int, val minimum: Int, val maximum: Int) {
+        fun scaled(): Scaled? = scales[uasid]?.let(::projectScale)
+        fun additionalScaled2011(): Scaled? = additionalScales2011[uasid]?.let(::projectScale)
+        private fun projectScale(scale: Scale): Scaled? {
+            if (listOf(value, minimum, maximum).any { it !in 0..65535 }) return null
+            if (uasid == 0x2E && listOf(value, minimum, maximum).any { it !in 0..1 }) return null
+            fun decode(raw: Int): Double =
+                (if (scale.signed && raw >= 32768) raw - 65536 else raw) * scale.factor + scale.offset
+            val observed = decode(value)
+            val low = decode(minimum)
+            val high = decode(maximum)
+            val relation = when {
+                low > high -> "INVERTED_LIMITS"
+                observed < low -> "BELOW"
+                observed > high -> "ABOVE"
+                else -> "WITHIN"
+            }
+            return Scaled(scale.unit, observed, low, high, relation)
+        }
+        fun rawText(): String {
+            val encoded = "MID=%02X TID=%02X UASID=%02X RAW=%04X MIN_RAW=%04X MAX_RAW=%04X"
+                .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
+            val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
+            val original = scaled()
+            val decoded = original ?: additionalScaled2011() ?: return identified
+            val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""
+            return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
+                .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit) + suffix
+        }
+    }
+
+    data class EngineeringRecord(val requestHex:String,val recordIndex:Int,val result:Result)
+
+    /** Original correlated CAN payload, not an adapter-formatted legacy reply. */
+    fun project(requestHex:String,responseHex:String?,status:String):List<EngineeringRecord> {
+        if(status!="PASSED"||!requestHex.matches(Regex("06[0-9A-Fa-f]{2}"))||
+            responseHex==null||responseHex.length>8190||responseHex.length%2!=0||
+            !responseHex.matches(Regex("[0-9A-Fa-f]+")))return emptyList()
+        val mid=requestHex.takeLast(2).toInt(16)
+        if(mid%32==0)return emptyList()
+        val bytes=responseHex.chunked(2).map { it.toInt(16) }
+        if(bytes.size<10||bytes[0]!=0x46||(bytes.size-1)%9!=0)return emptyList()
+        val data=bytes.drop(1).chunked(9)
+        if(data.any { it[0]!=mid })return emptyList()
+        return data.mapIndexed { index,row->
+            fun word(offset:Int)=(row[offset] shl 8) or row[offset+1]
+            EngineeringRecord(requestHex.uppercase(Locale.ROOT),index,
+                Result(mid,row[1],row[2],word(3),word(5),word(7)))
+        }
+    }
+
+    private fun messages(response: String, mid: Int): List<List<Int>>? {
+        // Remove only the exact command echo, not a prefix of a response.
+        val command = "06%02X".format(Locale.ROOT, mid)
+        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        val records = ObdNumberedIdentityFrames.parseAll(clean) ?: return null
+        return records.takeIf { it.isNotEmpty() && it.all { record ->
+            record.firstOrNull() == 0x46
+        } }
+    }
+
+    fun support(response: String, base: Int): Support? {
+        if (base !in 0..0xE0 || base % 32 != 0) return null
+        val records = messages(response, base) ?: return null
+        if (records.any { it.size != 6 || it[1] != base }) return null
+        // E0 is the last representable page: continuation would require MID 0x100.
+        if (base == 0xE0 && records.any { it[5] and 1 != 0 }) return null
+        val mids = linkedSetOf<Int>()
+        for (r in records) for (bit in 0 until 31) {
+            if ((r[2 + bit / 8] and (1 shl (7 - bit % 8))) != 0)
+                mids += base + bit + 1
+        }
+        return Support(mids, records.any { it[5] and 1 != 0 })
+    }
+
+    fun results(response: String, mid: Int): List<Result>? {
+        if (mid !in 1..255 || mid % 32 == 0) return null
+        val messages = messages(response, mid) ?: return null
+        val result = mutableListOf<Result>()
+        for (message in messages) {
+            val data = message.drop(1)
+            if (data.isEmpty() || data.size % 9 != 0) return null
+            for (r in data.chunked(9)) {
+                if (r[0] != mid) return null
+                fun word(i: Int) = (r[i] shl 8) or r[i + 1]
+                result += Result(mid, r[1], r[2], word(3), word(5), word(7))
+            }
+        }
+        return result
+    }
+}

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +21,7 @@ internal static class BridgeUpdateManager
     private static readonly HttpClient Http = CreateHttp();
 
     internal sealed record Candidate(Version Current, Version Latest,
-        string Architecture, Uri InstallerUrl, string FileName);
+        string Architecture, Uri InstallerUrl, string FileName, long Size, string Sha256);
 
     internal static Version InstalledVersion
     {
@@ -51,48 +53,71 @@ internal static class BridgeUpdateManager
             _ => null
         };
         if (arch is null) return null;
-        using var response = await Http.GetAsync(Api, cancellationToken);
+        // APK-only releases must not hide a compatible Windows release.
+        // Bound the search to 100 published releases; never install another product.
+        using var response = await Http.GetAsync(Api.Replace("/latest", "?per_page=100"),
+            cancellationToken);
         response.EnsureSuccessStatusCode();
         await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var document = await JsonDocument.ParseAsync(remote,
             cancellationToken: cancellationToken);
-        var root = document.RootElement;
-        if (root.GetProperty("draft").GetBoolean() ||
-            root.GetProperty("prerelease").GetBoolean())
-            return null;
+        return SelectCandidate(document.RootElement, InstalledVersion, arch);
+    }
 
-        var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
-        if (!Version.TryParse(tag, out var release))
-            throw new InvalidDataException("Latest CamaroDiag release has no valid version.");
-        var latest = new Version(release.Major, release.Minor,
-            Math.Max(0, release.Build));
-        var current = InstalledVersion;
-        if (latest <= current) return null;
-
+    internal static Candidate? SelectCandidate(JsonElement releases, Version current, string arch)
+    {
+        if (arch is not ("win-x64" or "win-x86")) return null;
+        if (releases.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException("Invalid CamaroDiag release catalogue.");
+        Candidate? best = null;
         var expected = $"CamaroDiag-J2534-Bridge-Setup-release-{arch}.exe";
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        foreach (var root in releases.EnumerateArray())
         {
-            if (!string.Equals(asset.GetProperty("name").GetString(),
-                expected, StringComparison.Ordinal)) continue;
-            var uriText = asset.GetProperty("browser_download_url").GetString();
-            if (!Uri.TryCreate(uriText, UriKind.Absolute, out var uri) ||
-                uri.Scheme != Uri.UriSchemeHttps ||
-                !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException(
-                    "Refusing an update installer outside GitHub HTTPS.");
-            return new Candidate(current, latest, arch, uri, expected);
+            if (root.GetProperty("draft").GetBoolean() ||
+                root.GetProperty("prerelease").GetBoolean()) continue;
+            var tag = root.GetProperty("tag_name").GetString();
+            if (tag is null || !tag.StartsWith('v') ||
+                !Version.TryParse(tag[1..], out var release) ||
+                release.Build < 0 || release.Revision >= 0 ||
+                tag != $"v{release.Major}.{release.Minor}.{release.Build}") continue;
+            if (release <= current || (best is not null && release <= best.Latest)) continue;
+            foreach (var asset in root.GetProperty("assets").EnumerateArray())
+            {
+                if (!string.Equals(asset.GetProperty("name").GetString(), expected,
+                    StringComparison.Ordinal)) continue;
+                var url = asset.GetProperty("browser_download_url").GetString();
+                var canonical = $"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{expected}";
+                if (!string.Equals(url, canonical, StringComparison.Ordinal))
+                    throw new InvalidDataException("Invalid official Windows installer URL.");
+                if (!asset.TryGetProperty("size", out var sizeElement) ||
+                    !sizeElement.TryGetInt64(out var size) || size < 1024 || size > MaximumInstallerBytes ||
+                    !asset.TryGetProperty("digest", out var digestElement) ||
+                    digestElement.ValueKind != JsonValueKind.String ||
+                    digestElement.GetString() is not string digest ||
+                    !Regex.IsMatch(digest, @"\Asha256:[a-f0-9]{64}\z", RegexOptions.CultureInvariant))
+                    continue;
+                best = new Candidate(current, release, arch, new Uri(canonical), expected, size, digest[7..]);
+                break;
+            }
         }
-        return null; // No compatible official Windows installer in this release.
+        return best;
     }
 
     internal static async Task<string> DownloadAndScheduleInstallAsync(
         Candidate candidate, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(candidate);
-        if (candidate.Latest <= InstalledVersion ||
-            candidate.InstallerUrl.Scheme != Uri.UriSchemeHttps ||
-            !string.Equals(candidate.InstallerUrl.Host,
-                "github.com", StringComparison.OrdinalIgnoreCase) ||
+        var expectedArchitecture = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => "win-x64",
+            Architecture.X86 => "win-x86",
+            _ => null
+        };
+        if (candidate.Architecture != expectedArchitecture || candidate.Size < 1024 ||
+            candidate.Size > MaximumInstallerBytes || !Regex.IsMatch(candidate.Sha256, @"\A[a-f0-9]{64}\z") ||
+            candidate.Latest <= InstalledVersion ||
+            candidate.InstallerUrl.AbsoluteUri !=
+                $"https://github.com/Hellorheaven/CamaroDiag/releases/download/v{candidate.Latest}/{candidate.FileName}" ||
             candidate.Architecture is not ("win-x64" or "win-x86") ||
             candidate.FileName !=
                 $"CamaroDiag-J2534-Bridge-Setup-release-{candidate.Architecture}.exe")
@@ -110,26 +135,30 @@ internal static class BridgeUpdateManager
                 HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 response.EnsureSuccessStatusCode();
-                if (response.Content.Headers.ContentLength > MaximumInstallerBytes)
-                    throw new InvalidDataException("Installer exceeds the maximum allowed size.");
+                if (response.RequestMessage?.RequestUri?.Scheme != Uri.UriSchemeHttps ||
+                    (response.Content.Headers.ContentLength is long declared && declared != candidate.Size))
+                    throw new InvalidDataException("Installer metadata or HTTPS redirect is invalid.");
                 await using var stream = new FileStream(temp, FileMode.CreateNew,
                     FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough);
                 await using var remote = await response.Content.ReadAsStreamAsync(cancellationToken);
                 var buffer = new byte[65536];
                 long total = 0;
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 while (true)
                 {
                     var count = await remote.ReadAsync(buffer, cancellationToken);
                     if (count == 0) break;
                     total += count;
-                    if (total > MaximumInstallerBytes)
-                        throw new InvalidDataException("Installer exceeds the maximum allowed size.");
+                    if (total > candidate.Size)
+                        throw new InvalidDataException("Installer exceeds the declared size.");
+                    hash.AppendData(buffer, 0, count);
                     await stream.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
                 }
                 await stream.FlushAsync(cancellationToken);
                 stream.Flush(flushToDisk: true);
-                if (total < 1024)
-                    throw new InvalidDataException("Downloaded installer is implausibly small.");
+                if (total != candidate.Size || !CryptographicOperations.FixedTimeEquals(
+                    hash.GetHashAndReset(), Convert.FromHexString(candidate.Sha256)))
+                    throw new InvalidDataException("Installer length or SHA-256 mismatch.");
             }
 
             // A downloaded error page must not be launched as a Windows setup.
@@ -152,6 +181,7 @@ internal static class BridgeUpdateManager
                 $"  Wait-Process -Id {Environment.ProcessId} -ErrorAction SilentlyContinue\n" +
                 $"  $installer='{Ps(temp)}'\n" +
                 $"  $target='{Ps(destination)}'\n" +
+                $"  if ((Get-Item -LiteralPath $installer).Length -ne {candidate.Size} -or (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne '{candidate.Sha256}') {{ throw 'Installer integrity changed' }}\n" +
                 "  $arguments=@('/SILENT','/NORESTART',('/DIR=' + [char]34 + $target + [char]34))\n" +
                 "  $result=Start-Process -FilePath $installer -ArgumentList $arguments -PassThru -Wait\n" +
                 "  if ($result.ExitCode -ne 0) { throw ('Installer exit code: ' + $result.ExitCode) }\n" +

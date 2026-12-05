@@ -1,5 +1,7 @@
 package com.camarodiag.gen5.data.obd
 
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -43,6 +45,7 @@ class J2534BridgeTransport(
     @Volatile private var standardObdPhysicalReadEnabled = false
     @Volatile private var standardObdClearEnabled = false
     @Volatile private var rawUdsConsoleAvailable = false
+    @Volatile private var mileageObservationAvailable = false
 
     /** Explicit raw ECU requests on the paired J2534 ISO-TP channel. */
     val isRawUdsConsoleAvailable: Boolean
@@ -133,6 +136,7 @@ class J2534BridgeTransport(
                 ) { "The PC bridge did not confirm the selected read-only CAN channel." }
                 connectedResponseCanId = responseLabel
                 rawUdsConsoleAvailable = response.opt("rawUdsConsoleAvailable") == true
+                mileageObservationAvailable = response.opt("mileageObservationAvailable") == true
                 val memoryAllowed = response.opt("scopedPhysicalMemoryRead") == true
                 approvedMemoryReadScope = if (memoryAllowed) runCatching {
                     // Older or malformed PC bridges may not supply physical
@@ -169,7 +173,9 @@ class J2534BridgeTransport(
                 scopedMemoryReadEnabled = approvedMemoryReadScope != null
                 standardObdPhysicalReadEnabled = response.opt("standardObdPhysicalRead") == true &&
                     J2534StandardObd.supportsChannel(requestCanId, responseCanId, protocolNumber)
-                standardObdClearEnabled = standardObdPhysicalReadEnabled && response.opt("standardObdClear") == true
+                standardObdClearEnabled = standardObdPhysicalReadEnabled &&
+                    J2534StandardObd.supportsPrimaryChannel(requestCanId, responseCanId, protocolNumber) &&
+                    response.opt("standardObdClear") == true
                 opened = true
                 val adapter = response.optString("adapter", "J2534")
                 val voltage = response.optLong("batteryMillivolts", -1L)
@@ -277,6 +283,13 @@ class J2534BridgeTransport(
         return supported
     }
 
+    suspend fun readStandardObdVin(): String? {
+        check(isStandardObdPhysicalReadEnabled)
+        val reply = exchange(byteArrayOf(9, 2), 3500)
+        check(isStandardObdPhysicalReadEnabled)
+        return J2534StandardObd.vinData(reply)
+    }
+
     suspend fun readStandardObdPid(pid: Int): String {
         check(isStandardObdPhysicalReadEnabled)
         require(pid in 1..255)
@@ -306,7 +319,9 @@ class J2534BridgeTransport(
         check(isStandardObdPhysicalReadEnabled) {
             "J2534 disconnected before the physical console response was accepted."
         }
-        return reply.toHex()
+        // exchange() already verified the configured physical response ID;
+        // retain it alongside the assembled payload for console provenance.
+        return checkNotNull(connectedResponseCanId) + " " + reply.toHex()
     }
 
     internal companion object {
@@ -362,8 +377,8 @@ class J2534BridgeTransport(
         check(isStandardObdPhysicalReadEnabled)
         // An absent/refused read is not equivalent to a confirmed empty list.
         suspend fun read(mode: Int): List<ObdDtc>? =
-            J2534StandardObd.optionalDtcs(mode, exchange(byteArrayOf(mode.toByte()), 2500))
-        return PhysicalObdDtcSnapshot(requireNotNull(read(3)), read(7), read(10))
+            J2534StandardObd.evidenceDtcs(mode, exchange(byteArrayOf(mode.toByte()), 2500))
+        return PhysicalObdDtcSnapshot(read(3), read(7), read(10))
     }
 
     /** Physical scan uses only exact read payloads, never AT commands. */
@@ -378,13 +393,14 @@ class J2534BridgeTransport(
                 1 -> payload.size == 2
                 2 -> payload.size == 3 && payload[2] == 0.toByte()
                 3,7,10 -> payload.size == 1
-                6 -> payload.size == 2 && payload[1] == 0.toByte()
-                9 -> payload.size == 2 && (payload[1].toInt() and 0xFF) in setOf(2,4,6,10)
+                6 -> payload.size == 2
+                8 -> payload.size == 2 && (payload[1].toInt() and 0xFF) % 32 == 0
+                9 -> payload.size == 2
                 else -> false
             }) { "Unsupported physical OBD scan command." }
             val reply = exchange(payload, timeout)
             if (J2534StandardObd.isExplicitlyUnsupported(mode, reply) &&
-                mode != 3 && !(mode == 1 && payload[1] == 0.toByte())) {
+                !(mode == 1 && payload[1] == 0.toByte())) {
                 // Keep the actual negative response in the scan log; the
                 // read decoder treats the requested service as unavailable.
                 reply.toHex()
@@ -401,7 +417,7 @@ class J2534BridgeTransport(
             }
         })
         return engine.fullPhysicalCanScan(responder, standardObdAdapterInfo) { mode, raw ->
-            J2534StandardObd.optionalDtcs(mode, raw.hexToBytes())
+            J2534StandardObd.evidenceDtcs(mode, raw.hexToBytes())
         }
     }
 
@@ -454,6 +470,32 @@ class J2534BridgeTransport(
                 throw IllegalStateException("Réponse UDS vide, trop longue ou mal formée du pont J2534.")
             }
             hex.hexToBytes()
+        }
+    }
+
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        val deadline = DiagnosticReadDeadline(timeoutMs)
+        mutex.withLock {
+            ensureOpen()
+            val remaining = deadline.remainingMs()
+            // The current bridge contract has a 100 ms minimum. Never silently
+            // enlarge a nearly exhausted mileage budget to that minimum.
+            if (remaining < 100L) throw java.util.concurrent.TimeoutException("Insufficient J2534 observation budget.")
+            // Older bridges continue to use their existing strict read path.
+            // Never probe the new operation without a negotiated capability.
+            val response = request(JSONObject()
+                .put("op", J2534BridgeProtocol.mileageObservationOperation(mileageObservationAvailable))
+                .put("token", tlsPairing.token)
+                .put("payloadHex", payload.toHex())
+                .put("timeoutMs", J2534BridgeProtocol.boundedTimeoutMs(remaining)),
+                remaining.coerceAtMost(15_000L).toInt(), deadline)
+            try {
+                J2534BridgeProtocol.decodeObservedPayload(response.opt("payloadHex"))
+            } catch (e: DiagnosticWireRejectedException) {
+                closeInternal()
+                throw e
+            }
         }
     }
 
@@ -543,17 +585,22 @@ class J2534BridgeTransport(
         }
     }
 
-    private fun request(json: JSONObject, timeoutMs: Int): JSONObject {
+    private fun request(json: JSONObject, timeoutMs: Int, deadline: DiagnosticReadDeadline? = null): JSONObject {
         val activeSocket = socket ?: error("Pont PC J2534 non connecté.")
-        activeSocket.soTimeout = timeoutMs.coerceIn(1000, 15_000)
+        activeSocket.soTimeout = deadline?.remainingMs()?.coerceAtMost(15_000L)?.toInt()
+            ?: timeoutMs.coerceIn(1000, 15_000)
         val output = writer ?: error("Canal d'écriture du pont PC indisponible.")
         val input = reader ?: error("Canal de lecture du pont PC indisponible.")
         val line = try {
             output.write(json.toString())
             output.newLine()
             output.flush()
-            J2534BridgeProtocol.readBoundedLine(input)
-                ?: throw java.io.EOFException("Le pont PC a fermé la connexion.")
+            J2534BridgeProtocol.readBoundedLine(input) {
+                if (deadline != null) {
+                    val remaining = deadline.remainingMs().coerceAtMost(15_000L).toInt()
+                    if (activeSocket.soTimeout != remaining) activeSocket.soTimeout = remaining
+                }
+            } ?: throw java.io.EOFException("Le pont PC a fermé la connexion.")
         } catch (error: Exception) {
             val wasClosedByApp = externallyClosed
             closeInternal()
@@ -573,6 +620,10 @@ class J2534BridgeTransport(
             if (J2534BridgeProtocol.isTerminalFailureFlag(response.opt("sessionTerminated"))) {
                 closeInternal()
                 throw J2534SessionRevokedException(reason)
+            }
+            if (deadline != null && J2534BridgeProtocol.isObservationTimeout(response.opt("observationTimeout"),
+                    response.opt("sessionTerminated"))) {
+                throw java.util.concurrent.TimeoutException("J2534 mileage observation deadline exceeded.")
             }
             throw IllegalStateException(reason)
         }
@@ -610,6 +661,7 @@ class J2534BridgeTransport(
         standardObdPhysicalReadEnabled = false
         standardObdClearEnabled = false
         rawUdsConsoleAvailable = false
+        mileageObservationAvailable = false
     }
 
     private fun ByteArray.toHex(): String =
@@ -641,13 +693,38 @@ internal object J2534BridgeProtocol {
     const val MAX_PAYLOAD_BYTES = 4091
 
     fun isTerminalFailureFlag(value: Any?): Boolean = value is Boolean && value
+
+    fun isObservationTimeout(value: Any?, terminal: Any?): Boolean =
+        value == true && terminal == false
+
+    fun mileageObservationOperation(available: Boolean): String =
+        if (available) "observeMileageRead" else "exchange"
     private const val MAX_RESPONSE_LINE_CHARS = 32 * 1024
 
     fun boundedTimeoutMs(timeoutMs: Long): Int = timeoutMs.coerceIn(100L, 10_000L).toInt()
 
-    fun readBoundedLine(input: BufferedReader): String? {
+    /** Preserve only the application field, never the authenticated JSON
+     * envelope, token, or arbitrary non-hex text from the bridge. */
+    fun decodeObservedPayload(value: Any?): ByteArray {
+        val hex = value as? String
+        if (hex != null && hex.isNotEmpty() && hex.length % 2 == 0 &&
+            hex.length <= MAX_PAYLOAD_BYTES * 2 &&
+            hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' }) {
+            return hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        }
+        val safe = when {
+            hex == null -> "[missing or non-string payloadHex]"
+            hex.all { it in '0'..'9' || it in 'A'..'F' || it in 'a'..'f' } -> hex
+            else -> "[non-hex payloadHex redacted; characters=${hex.length}]"
+        }
+        throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("J2534_PAYLOAD", safe),
+            IllegalArgumentException("Invalid bridge application field"))
+    }
+
+    fun readBoundedLine(input: BufferedReader, beforeRead: () -> Unit = {}): String? {
         val line = StringBuilder()
         while (true) {
+            beforeRead()
             val next = input.read()
             if (next == -1) {
                 if (line.isEmpty()) return null
@@ -655,6 +732,7 @@ internal object J2534BridgeProtocol {
             }
             if (next == '\n'.code) break
             if (next == '\r'.code) {
+                beforeRead()
                 if (input.read() != '\n'.code)
                     throw java.io.IOException("Invalid J2534 response frame terminator.")
                 break

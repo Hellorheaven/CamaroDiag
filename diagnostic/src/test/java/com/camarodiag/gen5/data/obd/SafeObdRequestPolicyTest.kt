@@ -177,6 +177,31 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun fuelTrimAcceptsOneOrTwoBytesButNeverPromotesExtraOrTruncatedRecords() {
+        for (pid in listOf(0x06, 0x07, 0x08, 0x09, 0x55, 0x56, 0x57, 0x58)) {
+            val command = "01%02X".format(java.util.Locale.ROOT, pid)
+            val echo = "41%02X".format(java.util.Locale.ROOT, pid)
+            val request = SafeObdRequestPolicy.parse(command)
+            if (request != null) {
+                assertEquals(command, true,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "80"))
+                assertEquals(command, true,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "8090"))
+                assertEquals(command, false,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo + "809001"))
+                assertEquals(command, false,
+                    SafeObdRequestPolicy.hasPositiveResponse(request, echo))
+            }
+            assertEquals(command, true, SafeObdRequestPolicy.validMode01DataWidth(pid, 1))
+            assertEquals(command, true, SafeObdRequestPolicy.validMode01DataWidth(pid, 2))
+            assertEquals(command, false, SafeObdRequestPolicy.validMode01DataWidth(pid, 3))
+        }
+        assertEquals(false, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 1))
+        assertEquals(true, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 2))
+        assertEquals(false, SafeObdRequestPolicy.validMode01DataWidth(0x0C, 3))
+    }
+
+    @Test
     fun liveMode01ReadRequiresTheExactSaePayloadLength() {
         val cases = listOf(
             Triple("010C", "41 0C 1A F8", "41 0C 1A"),
@@ -193,6 +218,43 @@ class SafeObdRequestPolicyTest {
             assertEquals(command, true, SafeObdRequestPolicy.hasPositiveResponse(request, valid))
             assertEquals(command, false, SafeObdRequestPolicy.hasPositiveResponse(request, invalid))
         }
+    }
+
+    @Test
+    fun allNativeCategoricalJ1979DefinitionsAreReachableFromReadOnlyConsole() {
+        val categorical=listOf(
+            0x03,0x12,0x13,0x1C,0x1D,0x1E,0x51,0x70,0x71,
+            0x7D,0x7E,0x8B,0x8F,0x90,0x91,0x92,0x94
+        )
+        for (pid in categorical) {
+            val command="01%02X".format(java.util.Locale.ROOT,pid)
+            val request=SafeObdRequestPolicy.parse(command)
+            assertEquals(command,command,request?.elmCommand)
+            assertEquals(command,ObdJ1979Status.width(pid),
+                SafeObdRequestPolicy.expectedMode01DataBytes(pid))
+        }
+        // Already native decoded, now a positive console read can be verified.
+        val obd=requireNotNull(SafeObdRequestPolicy.parse("011C"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(obd,"41 1C 03"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(obd,"41 1C 03 04"))
+        val fuel=requireNotNull(SafeObdRequestPolicy.parse("0103"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(fuel,"41 03 02 04"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(fuel,"41 03 02"))
+        assertNull(SafeObdRequestPolicy.parse("04"))
+        assertNull(SafeObdRequestPolicy.parse("08"))
+        assertNull(SafeObdRequestPolicy.parse("2E F190"))
+    }
+
+    @Test
+    fun secondaryFuelTrimsAreAccessibleButNeverAuthorizeMutatingServices() {
+        for (pid in 0x55..0x58) {
+            val request=requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(java.util.Locale.ROOT,pid)))
+            val echo="41%02X".format(java.util.Locale.ROOT,pid)
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"80"))
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"8090"))
+            assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"8090FF"))
+        }
+        assertNull(SafeObdRequestPolicy.parse("04"))
     }
 
     @Test
@@ -216,6 +278,47 @@ class SafeObdRequestPolicyTest {
         assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(name, "49 04 01 45 43 4D"))
         assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(name, "7F 09 12"))
         assertEquals(true, SafeObdRequestPolicy.hasNegativeResponse(name, "7F 09 12"))
+    }
+
+    @Test
+    fun extendedMode09ReadOnlyInfoTypesUseNativeBoundedDecoder() {
+        val allowed=listOf(0x08,0x0B,0x0D,0x0F)
+        for (type in allowed) {
+            assertEquals("09%02X".format(java.util.Locale.ROOT,type),
+                SafeObdRequestPolicy.parse("09%02X".format(java.util.Locale.ROOT,type))?.elmCommand)
+        }
+        fun hex(data:List<Int>)=data.joinToString("") { "%02X".format(java.util.Locale.ROOT,it) }
+        fun vector(type:Int,count:Int)=listOf(0x49,type,count)+List(count*2){0}
+        val spark=requireNotNull(SafeObdRequestPolicy.parse("0908"))
+        val diesel=requireNotNull(SafeObdRequestPolicy.parse("090B"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,16))))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            diesel,hex(vector(11,18))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,18))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            diesel,hex(vector(11,20))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(8,16).dropLast(1))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            spark,hex(vector(11,16))))
+
+        val id=listOf(0x49,0x0D,1)+List(11){0}+"SER123".map(Char::code)
+        val serial=requireNotNull(SafeObdRequestPolicy.parse("090D"))
+        val other=requireNotNull(SafeObdRequestPolicy.parse("090F"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(serial,hex(id)))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(
+            other,hex(id.toMutableList().also { it[1]=0x0F })))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.dropLast(1))))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.toMutableList().also { it[2]=2 })))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(
+            serial,hex(id.toMutableList().also { it[4]=0x1F })))
+        assertNull(SafeObdRequestPolicy.parse("0909"))
+        assertNull(SafeObdRequestPolicy.parse("04"))
+        assertNull(SafeObdRequestPolicy.parse("08"))
     }
 
     @Test
@@ -273,7 +376,7 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
-    fun unrelatedTwentyNineBitResponderMustNotConfirmPhysicalIdentityOrEthanol() {
+    fun genericTwentyNineBitResponderIsAcceptedButPhysicalIdentityRequiresExactAddress() {
         val ethanol = requireNotNull(SafeObdRequestPolicy.parse("0152"))
         val vin = requireNotNull(SafeObdRequestPolicy.parse("0902"))
         val payload = "49 02 01 " + "1G1FA1RXXR0123456"
@@ -282,14 +385,35 @@ class SafeObdRequestPolicyTest {
             }
         assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(
             ethanol, "18DAF110 41 52 80"))
-        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(
+        assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(
             ethanol, "18DAF111 41 52 80"))
-        assertEquals(false, SafeObdRequestPolicy.hasNegativeResponse(
+        assertEquals(true, SafeObdRequestPolicy.hasNegativeResponse(
             ethanol, "18DAF111 7F 01 11"))
-        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(
+        assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(
             vin, "18DAF111 $payload"))
+        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(
+            vin, "18DAF111 $payload", expectedResponder = "18DAF110"))
+        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(
+            vin, payload, expectedResponder = "18DAF110"))
+        assertEquals(false, SafeObdRequestPolicy.hasNegativeResponse(
+            ethanol, "18DAF111 7F 01 11", expectedResponder = "18DAF110"))
         assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(
             vin, "18DAF110 $payload"))
+    }
+
+    @Test
+    fun secondaryCanConsoleAcceptsExplicitDlcAndCompletePhysicalPadding() {
+        val request = requireNotNull(SafeObdRequestPolicy.parse("015B"))
+        for (reply in listOf("18DAF111 8 03 41 5B 80 AA AA AA AA",
+            "7E9 08 03 41 5B 80 00 00 00 00", "18DAF11103415B80AAAAAAAA")) {
+            assertEquals(reply, true, SafeObdRequestPolicy.hasPositiveResponse(request, reply))
+        }
+        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(request,
+            "18DAF111 7 03 41 5B 80 AA AA AA AA"))
+        assertEquals(true, SafeObdRequestPolicy.hasNegativeResponse(request,
+            "18DAF111 08 03 7F 01 11 AA AA AA AA"))
+        assertEquals(false, SafeObdRequestPolicy.hasPositiveResponse(request,
+            "18DB33F1 03 41 5B 80"))
     }
 
     @Test

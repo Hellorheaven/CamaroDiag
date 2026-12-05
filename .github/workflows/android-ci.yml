@@ -1,8 +1,7 @@
 name: Android CI
 # Heavy tests are never triggered by pull_request synchronize.
-# Run manually at ~50-commit checkpoints and before merging; ready_for_review is a final gate.
-# Full Android validation remains available manually. For draft PRs,
-# evaluate the configurable 50-Android-commit checkpoint automatically.
+# Execute only at completed workstream/protocol acceptance; never at commit-count intervals.
+# Manual Android validation only at acceptance, not in parallel with the full gate.
 on:
   # Manual component checkpoint only. Full PR check is orchestrated by pr-unit-tests.yml.
   # Disabled implicit PR triggers to prevent duplicate Debug validation.
@@ -299,24 +298,7 @@ jobs:
       - name: Require complete French and English resource coverage
         shell: bash
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import xml.etree.ElementTree as ET
-          import sys
-
-          def keys(path):
-              return {entry.attrib["name"] for entry in ET.parse(path).getroot().findall("string")}
-
-          english = keys("app/src/main/res/values/strings.xml")
-          french = keys("app/src/main/res/values-fr/strings.xml")
-          missing = sorted(english - french)
-          extra = sorted(french - english)
-          if missing or extra:
-              print("Missing French strings:", ", ".join(missing), file=sys.stderr)
-              print("Orphan French strings:", ", ".join(extra), file=sys.stderr)
-              sys.exit(1)
-          print(f"FR/EN parity verified for {len(english)} strings.")
-          PY
+          ./gradlew verifyFrenchEnglishStrings --stacktrace --warning-mode=fail
 
       - name: Run Android lint across every Android module
         run: ./gradlew lintDebug --stacktrace --warning-mode=fail
@@ -324,39 +306,7 @@ jobs:
       - name: Reject Android lint warnings
         shell: bash
         run: |
-          python3 - <<'PY'
-          import pathlib
-          import sys
-          import xml.etree.ElementTree as ET
-
-          modules = ("app", "core", "diagnostic", "communication", "storage", "control", "mileageaudit")
-          findings = []
-          missing = []
-          for module in modules:
-              report = pathlib.Path(module) / "build/reports/lint-results-debug.xml"
-              if not report.is_file():
-                  missing.append(str(report))
-                  continue
-              root = ET.parse(report).getroot()
-              for issue in root.findall("issue"):
-                  if issue.get("severity", "").lower() in {"warning", "error", "fatal"}:
-                      findings.append((module, issue))
-          for module, issue in findings:
-              locations = issue.findall("location")
-              rendered = ", ".join(
-                  f"{loc.get('file', '?')}:{loc.get('line', '?')}:{loc.get('column', '?')}"
-                  for loc in locations[:3]
-              ) or "no location"
-              print(
-                  f"{module}: {issue.get('severity')}: {issue.get('id')}: "
-                  f"{issue.get('message')} @ {rendered}"
-              )
-          for report in missing:
-              print(f"Missing Android lint report: {report}", file=sys.stderr)
-          if findings or missing:
-              sys.exit(f"Android lint rejected: {len(findings)} finding(s), {len(missing)} missing report(s).")
-          print("All seven Android modules: zero lint warnings/errors.")
-          PY
+          ./gradlew verifyAndroidLintDebugReports --stacktrace --warning-mode=fail
 
       - name: Upload Android lint report
         if: always()
@@ -383,14 +333,15 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --Werr \
             app/build/outputs/apk/debug/CamaroDiag-debug.apk
           test -s app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          python3 - <<'PY'
-          import pathlib
-          import sys
-          reports = list(pathlib.Path(".").glob("*/build/test-results/testDebugUnitTest/TEST-*.xml"))
-          if not reports:
-              sys.exit("No Android unit test result reports found.")
-          print(f"Verified {len(reports)} Android unit-test result files.")
-          PY
+          # Match the historical Python glob exactly; nullglob rejects an
+          # empty result instead of treating the literal wildcard as a file.
+          shopt -s nullglob
+          reports=(*/build/test-results/testDebugUnitTest/TEST-*.xml)
+          if ((${#reports[@]} == 0)); then
+            echo "No Android unit test result reports found." >&2
+            exit 1
+          fi
+          printf 'Verified %d Android unit-test result files.\n' "${#reports[@]}"
 
       - name: Upload debug APK for this PR commit
         uses: actions/upload-artifact@v7

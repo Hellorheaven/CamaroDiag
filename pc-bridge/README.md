@@ -273,3 +273,59 @@ Pour examiner un checkpoint CDJ/1 local de 64 octets : onglet Récupération ECU
 
 ### Journal du boîtier en USB (prototype isolé)
 Dans l'onglet CamaroDiagConnectors, sélectionner explicitement un port COM et le firmware de service `esp32s3-journal-export`, sans ECU ni véhicule connecté, puis exporter un fichier `.cdj` inédit. En ligne de commande : `CamaroDiag.J2534Bridge.exe --capture-connector-checkpoint COM5 checkpoint.cdj --isolated`. Les fichiers existants ne sont jamais écrasés. Le journal 64 octets est compatible avec le lecteur hors ligne Android/Windows. Absence de journal, corruption et état de récupération ne donnent aucune autorisation de programmation. Ne jamais reflasher un boîtier en opération ni effacer NVS. Qualification réelle sur carte encore requise.
+
+### SAE J1979 Mode 09 physical InfoType discovery
+
+The Windows bridge supports a read-only, physically addressed J2534 CAN/ISO-TP
+discovery of Mode 09 InfoType availability pages, without broadcasting or
+assuming an absent ECU supports a feature:
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000
+```
+
+The example CAN IDs are illustrative, not confirmed for any vehicle. The
+command requests 09 00 followed by 09 20, 09 40, etc. **only** when the ECU
+advertises the next page. It rejects mismatched replies and does not imply
+calibration-write permission, ECU compatibility, or hardware validation.
+
+
+### SAE J1979 Mode 09 — données d'identification / identification data
+
+Après découverte des pages annoncées par **un seul ECU physique**, le pont
+Windows peut lire un InfoType explicitement choisi parmi `02` (VIN),
+`04` (CALID), `06` (CVN) et `0A` (nom ECU). La lecture est refusée
+si le bit de disponibilité du calculateur ne l'annonce pas ; le délai total
+inclut découverte et réception. Le format JSON conserve les requêtes et
+réponses exactes, le contexte J2534 et les pages de disponibilité.
+
+After discovering **one selected physical ECU's** advertised pages, Windows
+may read a single explicitly selected InfoType. A response-pending NRC 78 is
+bounded without retransmission. All evidence remains unqualified until tested
+on real hardware.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json cvn-new.json
+CamaroDiag.J2534Bridge.exe --inspect-j1979-mode09-data 0906 49060101234567 cvn-offline-new.json
+```
+
+Les identifiants CAN et CVN sont des **exemples fictifs** ; un CVN ne
+constitue pas une preuve d'authenticité de calibration. L'inspection hors
+ligne n'ouvre aucun pilote. Aucun des deux parcours ne commande les Modes
+04 ou 08 ni ne valide l'identité d'un véhicule.
+
+### SAE J1979 Mode 09 — vérification indépendante / independent replay
+
+Le rapport d'une lecture physique `--j1979-mode09-read` inclut les
+réponses brutes 09 00/20/... et la réponse au type sélectionné : le pont peut
+les recalculer **indépendamment** sans se connecter à l'adaptateur. Toute
+incohérence de valeur décodée, InfoType annoncé, ECU, source ou adresse CAN
+est rejetée. The SHA-256 binds the review to the original file bytes, not to
+a manufacturer-signed calibration or verified ECU identity.
+
+```text
+CamaroDiag.J2534Bridge.exe --verify-j1979-mode09-data-report cvn-new.json cvn-reviewed-new.json
+```
+
+Un fichier existant ne sera pas écrasé. Les tests de cette fonctionnalité
+restent écrits mais non exécutés jusqu'au gate de clôture SAE J1979.

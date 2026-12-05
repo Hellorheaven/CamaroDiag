@@ -1,0 +1,18 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace cd::j1979::mode09 {
+struct DataRecord {
+    std::uint8_t info_type{};
+    std::string request_hex, response_hex;
+    std::vector<std::string> values;
+};
+// Decode one complete reassembled ISO-TP Mode 09 application response.
+// No CAN address or physical provenance is inferred from a raw record.
+bool decode_data(std::string_view request, std::string_view reply, DataRecord& out);
+std::string data_report(const DataRecord& record);
+int inspect_data_cli(int argc, char** argv) noexcept;
+}

@@ -1,0 +1,112 @@
+package com.camarodiag.gen5.data.obd
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ElmUdsPayloadTransportTest {
+    @Test fun adapterObservationDeadlineNeverRestartsForConfigurationCommands() {
+        var now=0L
+        val deadline=DiagnosticReadDeadline(1000){now}
+        assertEquals(1000L,deadline.remainingMs())
+        now=600_000_000L
+        assertEquals(400L,deadline.remainingMs())
+        now=999_999_999L
+        assertEquals(1L,deadline.remainingMs())
+        now=1_000_000_000L
+        assertTrue(runCatching { deadline.remainingMs() }.exceptionOrNull() is java.util.concurrent.TimeoutException)
+    }
+
+    @Test fun physicalReadOn250kReassemblesOnlySelectedResponder() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 35) { command, _ ->
+            commands += command
+            if (command == "03221234")
+                "7E9 04 62 12 34 FF\r7E8 10 0A 62 12 34 01 02 03\r7E8 21 04 05 06 07"
+            else "OK"
+        }
+        assertArrayEquals(byteArrayOf(0x62,0x12,0x34,1,2,3,4,5,6,7),
+            transport.exchange(byteArrayOf(0x22,0x12,0x34), 3000))
+        assertTrue(commands.containsAll(listOf("ATSP8", "ATSH 7E0", "ATCRA 7E8", "ATFCSH 7E0", "ATCFC1")))
+    }
+
+    @Test fun supportsSplitAndCompact29BitHeaders() {
+        val expected = byteArrayOf(0x62,0x12,0x34,0x55)
+        for (header in listOf("18 DA F1 10", "18DAF110")) {
+            assertArrayEquals(expected, ElmUdsPayloadTransport.decode(
+                "$header 04 62 12 34 55", 0x18DAF110, true))
+        }
+    }
+
+    @Test fun rejectsMissingWrongSequenceDuplicateOrWrongResponder() {
+        for (input in listOf(
+            "7E9 04 62 12 34 55",
+            "7E8 10 0A 62 12 34 01 02 03",
+            "7E8 10 0A 62 12 34 01 02 03\n7E8 22 04 05 06 07",
+            "7E8 04 62 12 34 55\n7E8 04 62 12 34 55",
+            "7E8 04 62 12",
+            "7E8 04 62 12 34 55\nBUFFER FULL"
+        )) assertTrue(input, runCatching {
+            ElmUdsPayloadTransport.decode(input, 0x7E8, false)
+        }.isFailure)
+    }
+
+    @Test fun observationPreservesCompleteWrongServiceAndPendingButNotInvalidFraming() = runBlocking {
+        for ((wire, expected) in listOf(
+            "7E8 02 52 01" to byteArrayOf(0x52,1),
+            "7E8 03 7F 22 78" to byteArrayOf(0x7F,0x22,0x78)
+        )) {
+            var requests=0
+            val transport=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+                if(command=="03221234"){requests++;wire}else "OK"
+            }
+            val q=byteArrayOf(0x22,0x12,0x34)
+            assertArrayEquals(expected,transport.observeRead(q,1000))
+            assertEquals(1,requests)
+            assertTrue(runCatching { transport.exchange(q,1000) }.isFailure)
+            assertTrue(runCatching { transport.observeRead(byteArrayOf(0x2E,0x12,0x34,1),1000) }.isFailure)
+            assertEquals(2,requests)
+        }
+        val invalid=ElmUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            if(command=="03221234")"7E8 04 62 12" else "OK"
+        }
+        val failure=runCatching { invalid.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+        assertTrue(failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        val evidence=(failure as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence
+        assertEquals("ELM",evidence.transport)
+        assertEquals("7E8 04 62 12",evidence.text)
+        assertFalse(evidence.truncated)
+    }
+
+    @Test fun stnObservationPreservesPendingWithoutStartingMonitor() = runBlocking {
+        val commands=mutableListOf<String>()
+        val transport=StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            commands+=command
+            when {
+                command=="STI" -> "STN1170"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX ") -> "7E8 7F 22 78"
+                command.startsWith("STMA ") -> error("unexpected monitor")
+                else -> "OK"
+            }
+        }
+        assertArrayEquals(byteArrayOf(0x7F,0x22,0x78),
+            transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000))
+        assertEquals(1,commands.count { it.startsWith("STPX ") })
+        assertFalse(commands.any { it.startsWith("STMA ") })
+        assertTrue(runCatching { transport.observeRead(byteArrayOf(0x14,0xFF.toByte(),0xFF.toByte(),0xFF.toByte()),1000) }.isFailure)
+        assertEquals(1,commands.count { it.startsWith("STPX ") })
+    }
+
+    @Test fun configurationFailureAndMutatingRequestsNeverSendEcuPayload() = runBlocking {
+        val commands = mutableListOf<String>()
+        val transport = ElmUdsPayloadTransport(0x7E0, 0x7E8, 33) { command, _ ->
+            commands += command
+            if (command == "ATCRA 7E8") "?" else "OK"
+        }
+        assertTrue(runCatching { transport.exchange(byteArrayOf(0x2E,0x12,0x34,0x55), 1000) }.isFailure)
+        assertTrue(commands.isEmpty())
+        assertTrue(runCatching { transport.exchange(byteArrayOf(0x22,0x12,0x34), 1000) }.isFailure)
+        assertFalse(commands.any { it == "03221234" })
+    }
+}

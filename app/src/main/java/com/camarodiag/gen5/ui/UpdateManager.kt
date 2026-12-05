@@ -18,6 +18,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,14 +70,17 @@ private object CamaroDiagUpdateChecker {
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
         val installedCode = info.longVersionCode
-        val channel = if (BuildConfig.DEBUG) "debug" else "release"
-        val wanted = if (channel == "debug") "CamaroDiag-debug.apk" else "CamaroDiag-release.apk"
+        check(!BuildConfig.DEBUG) { "Debug downloads require the owner catalogue." }
+        val channel = "release"
+        val wanted = "CamaroDiag-release.apk"
         val connection = URL(API).openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
         connection.connectTimeout = 15_000
         connection.readTimeout = 15_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
         connection.setRequestProperty("User-Agent", "CamaroDiag-Updater")
         try {
+            check(connection.responseCode == HttpURLConnection.HTTP_OK) { "GitHub release HTTP ${connection.responseCode}" }
             val jsonBytes = connection.inputStream.use { input ->
                 java.io.ByteArrayOutputStream().use { output ->
                     // A GitHub release manifest is small; never parse an unlimited
@@ -95,16 +99,15 @@ private object CamaroDiagUpdateChecker {
             if (versionCode <= installedCode) return@withContext CamaroDiagUpdateCheck(null, false)
 
             val assets = json.optJSONArray("assets") ?: return@withContext CamaroDiagUpdateCheck(null, true)
-            var downloadUrl: String? = null
+            val matchingUrls = mutableListOf<String>()
             for (index in 0 until assets.length()) {
                 val asset = assets.optJSONObject(index) ?: continue
                 if (asset.optString("name") == wanted) {
-                    downloadUrl = asset.optString("browser_download_url")
-                    break
+                    matchingUrls += asset.optString("browser_download_url")
                 }
             }
             val releaseTag = json.optString("tag_name")
-            val safeUrl = downloadUrl?.takeIf {
+            val safeUrl = matchingUrls.singleOrNull()?.takeIf {
                 CamaroDiagReleaseAssetPolicy.accepts(it, wanted, releaseTag)
             }
                 ?: return@withContext CamaroDiagUpdateCheck(null, true)
@@ -165,7 +168,13 @@ private object CamaroDiagUpdateChecker {
             ?.map { it.toCharsString() }?.toSet()
         val installedSigners = installed.signingInfo?.apkContentsSigners
             ?.map { it.toCharsString() }?.toSet()
-        return !downloadedSigners.isNullOrEmpty() && downloadedSigners == installedSigners
+        return CamaroDiagReleaseAssetPolicy.acceptsReplacement(
+            packageName = downloaded.packageName, installedPackage = context.packageName,
+            debuggable = (downloaded.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            downloadedCode = downloaded.longVersionCode, expectedCode = expectedVersionCode,
+            installedCode = installed.longVersionCode, downloadedSigners = downloadedSigners.orEmpty(),
+            installedSigners = installedSigners.orEmpty()
+        )
     }
 
     /** Return the DownloadManager state without requiring direct public-file access. */
@@ -217,7 +226,33 @@ private object CamaroDiagUpdateChecker {
 }
 
 @Composable
-fun AboutUpdateCard() {
+fun AboutAppCard() {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.about_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
+            Text(stringResource(R.string.about_build, BuildConfig.VERSION_CODE))
+        }
+    }
+}
+
+// Firmware maintenance and first install have one operator entry point:
+ // FirmwareUsbUpdateCard in FirmwareRomInspectionCard.kt. Do not duplicate it here.
+
+@Composable
+fun AboutUpdateCard(ownerTestsAllowed: Boolean = false) {
+    // The Debug application has its own owner-only GitHub Actions catalogue.
+    // Never discover or install a Debug APK via the public Release endpoint.
+    if (BuildConfig.DEBUG) {
+        if (!ownerTestsAllowed) return
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.debug_builds_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.about_debug_owner_channel), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        return
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -231,10 +266,13 @@ fun AboutUpdateCard() {
     var openInstallerOnCompletion by remember { mutableStateOf(false) }
     var downloadedApk by remember { mutableStateOf<File?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var showStorageDetails by remember { mutableStateOf(false) }
     var installRequested by remember { mutableStateOf(false) }
+    var verifyingInstall by remember { mutableStateOf(false) }
 
     val latestInstallRequested = rememberUpdatedState(installRequested)
     val latestDownloadedApk = rememberUpdatedState(downloadedApk)
+    val latestDownloadId = rememberUpdatedState(downloadId)
     var awaitingFolder by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         awaitingFolder = false
@@ -278,7 +316,21 @@ fun AboutUpdateCard() {
         recoveringDownload = false
     }
 
-    fun launchInstaller(file: File) {
+    suspend fun launchInstaller(file: File, id: Long) {
+        if (verifyingInstall) return
+        verifyingInstall = true
+        try {
+            val valid = withContext(Dispatchers.IO) {
+                val target = CamaroDiagUpdateCleanup.targetVersion(context, id)
+                id > 0 && target != null && file.isFile &&
+                    file.canonicalFile == CamaroDiagUpdateCleanup.verifiedInstallFile(context, id).canonicalFile &&
+                    CamaroDiagUpdateChecker.signatureMatches(context, file, target)
+            }
+            if (!valid || downloadId != id || downloadedApk != file) {
+                installRequested = false
+                status = context.getString(R.string.update_download_invalid_signature)
+                return
+            }
         if (!context.packageManager.canRequestPackageInstalls()) {
             installRequested = true
             context.startActivity(
@@ -297,6 +349,9 @@ fun AboutUpdateCard() {
                 .setDataAndType(uri, "application/vnd.android.package-archive")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+        } finally {
+            verifyingInstall = false
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -306,7 +361,13 @@ fun AboutUpdateCard() {
                 latestDownloadedApk.value?.isFile == true &&
                 context.packageManager.canRequestPackageInstalls()
             ) {
-                latestDownloadedApk.value?.let { launchInstaller(it) }
+                val staged = latestDownloadedApk.value
+                val id = latestDownloadId.value
+                if (staged != null) scope.launch {
+                    try { launchInstaller(staged, id) }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { status = context.getString(R.string.update_download_failed) }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -361,7 +422,9 @@ fun AboutUpdateCard() {
         status = context.getString(if (launch) R.string.update_download_complete else R.string.update_ready_to_install)
         if (launch) {
             try {
-                launchInstaller(staged)
+                launchInstaller(staged, id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 status = context.getString(R.string.update_download_failed)
             }
@@ -393,10 +456,14 @@ fun AboutUpdateCard() {
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(stringResource(R.string.about_title))
+            Text(stringResource(R.string.app_update_title), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME))
-            Text(stringResource(R.string.about_build, BuildConfig.VERSION_CODE))
-            Text(archivePath)
+            Text(stringResource(R.string.app_update_intro))
+            TextButton(onClick = { showStorageDetails = !showStorageDetails }) {
+                Text(stringResource(if (showStorageDetails) R.string.app_update_hide_storage
+                    else R.string.app_update_show_storage))
+            }
+            if (showStorageDetails) Text(archivePath)
             if (downloading && !showDownloadDialog) {
                 TextButton(onClick = { showDownloadDialog = true }) {
                     Text(stringResource(R.string.update_downloading))
@@ -406,8 +473,9 @@ fun AboutUpdateCard() {
             update?.let {
                 Text(stringResource(R.string.update_version_available, it.version))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = !recoveringDownload && !checking && !downloading,
                     onClick = {
                         scope.launch {
@@ -426,6 +494,8 @@ fun AboutUpdateCard() {
                                         else -> R.string.about_up_to_date
                                     }
                                 )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (_: Exception) {
                                 status = context.getString(R.string.about_check_failed)
                             } finally {
@@ -443,6 +513,7 @@ fun AboutUpdateCard() {
                 }
                 if (update != null && downloadedApk == null) {
                     Button(
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = !recoveringDownload && !downloading,
                         onClick = {
                             val available = update
@@ -482,7 +553,8 @@ fun AboutUpdateCard() {
                 val staged = downloadedApk
                 if (staged != null && staged.isFile) {
                     Button(
-                        enabled = !checking && !downloading,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !checking && !downloading && !verifyingInstall,
                         onClick = {
                             scope.launch {
                                 if (CamaroDiagExportStorage.availableTree(context) == null) {
@@ -494,7 +566,9 @@ fun AboutUpdateCard() {
                                     return@launch
                                 }
                                 try {
-                                    launchInstaller(staged)
+                                    launchInstaller(staged, downloadId)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (_: Exception) {
                                     status = context.getString(R.string.update_download_failed)
                                 }

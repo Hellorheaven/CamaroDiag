@@ -1,0 +1,168 @@
+name: V48 native connector firmware targeted tests
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v48-native-firmware-tests
+  cancel-in-progress: false
+jobs:
+  checkpoint:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq '.github/v48-firmware-native-checkpoint.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
+  native-firmware-codecs:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - name: Install native HTTPS development dependency
+        run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev
+      - name: C++20 Linux host and firmware endpoint integration
+        run: |
+          set -euo pipefail
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_connector_firmware_update.cpp -lcrypto -o /tmp/cdu-host
+          /tmp/cdu-host
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_integrity_test.cpp -lcrypto -o /tmp/cd-integrity-test
+          /tmp/cd-integrity-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_auth_test.cpp -lcrypto -o /tmp/firmware_update_auth_test
+          /tmp/firmware_update_auth_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_secure_usb_test.cpp -lcrypto -o /tmp/firmware_update_secure_usb_test
+          /tmp/firmware_update_secure_usb_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_session_test.cpp -lcrypto -o /tmp/firmware_update_session_test
+          /tmp/firmware_update_session_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_trust_test.cpp -lcrypto -o /tmp/firmware_update_trust_test
+          /tmp/firmware_update_trust_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_wire_test.cpp -lcrypto -o /tmp/firmware_update_wire_test
+          /tmp/firmware_update_wire_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic connectors/firmware/esp32s3/native-tests/firmware_update_usb_pump_test.cpp -lcrypto -o /tmp/firmware_update_usb_pump_test
+          /tmp/firmware_update_usb_pump_test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install.cpp -lcrypto -o /tmp/cd-first-install
+          /tmp/cd-first-install
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_esp32_first_install_rom.cpp -lcrypto -o /tmp/cd-first-install-rom
+          /tmp/cd-first-install-rom
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_usb_serial.cpp -o /tmp/cd-firmware-usb
+          /tmp/cd-firmware-usb
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_update_cli.cpp -lcrypto -o /tmp/cd-update-cli-test
+          /tmp/cd-update-cli-test
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include -Iconnectors/firmware/shared -c connectors/host/linux-native/src/main.cpp -o /tmp/cd-main.o
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include -c connectors/host/linux-native/src/linux_debug_auth.cpp -o /tmp/cd-debug-auth.o
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Kotlin firmware transfer fixtures
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/cdu-kotlin.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/test/java/com/camarodiag/connectors/ConnectorFirmwareUpdateTest.kt
+          java -ea -cp /tmp/cdu-kotlin.jar com.camarodiag.connectors.ConnectorFirmwareUpdateTest
+          kotlinc -Werror -jvm-target 17 -include-runtime -d /tmp/first-install.jar connectors/host/android/src/main/java/com/camarodiag/connectors/ConnectorFirmwareUpdate.kt connectors/host/android/src/main/java/com/camarodiag/connectors/Esp32*.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirstInstallTest.kt connectors/host/android/src/test/java/com/camarodiag/connectors/Esp32FirmwareIntegrityTest.kt
+          java -ea -cp /tmp/first-install.jar com.camarodiag.connectors.Esp32FirstInstallTest
+          java -ea -cp /tmp/first-install.jar com.camarodiag.connectors.Esp32FirmwareIntegrityTest
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: C# firmware and Windows artifact policy fixtures
+        run: |
+          set -euo pipefail
+          dotnet new console -o /tmp/cdu-csharp --framework net8.0 --no-restore
+          cp connectors/host/windows-discovery/ConnectorFirmwareUpdate*.cs connectors/host/windows-discovery/Esp32*.cs connectors/host/windows-discovery/FirmwareUsbSerial.cs /tmp/cdu-csharp/
+          dotnet add /tmp/cdu-csharp package System.IO.Ports --version 8.0.0
+          cp pc-bridge/CamaroDiag.J2534Bridge/WindowsDebugCatalog*.cs /tmp/cdu-csharp/
+          cp pc-bridge/CamaroDiag.J2534Bridge/BridgeUpdateManager.cs /tmp/cdu-csharp/
+          cat > /tmp/cdu-csharp/Program.cs <<'EOF'
+          CamaroDiagConnectors.Windows.ConnectorFirmwareUpdateSelfTests.Run();
+          CamaroDiagConnectors.Windows.Esp32FirstInstallSelfTests.Run();
+          CamaroDiagConnectors.Windows.Esp32FirmwareIntegritySelfTests.Run();
+          CamaroDiag.J2534Bridge.WindowsDebugCatalogSelfTests.Run();
+          EOF
+          dotnet run --project /tmp/cdu-csharp -c Release -p:TreatWarningsAsErrors=true
+  linux-firmware-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - name: Install native Qt and HTTPS headers
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev
+      - name: Compile actual Qt desktop including firmware screen
+        run: make -C connectors/host/linux-native -j2 gui
+      - name: Smoke test GUI offscreen
+        run: QT_QPA_PLATFORM=offscreen connectors/host/linux-native/camarodiag-j1979-desktop --self-test-ui
+  windows-firmware-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile Windows bridge including firmware operator screen
+        run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj -c Release
+  esp32s3-usb-target:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned PlatformIO build tooling
+        run: python -m pip install platformio==6.1.18
+      - name: Compile normal and maintenance USB firmware (no hardware or publication)
+        run: |
+          set -euo pipefail
+          pio run -d connectors/firmware/esp32s3 -e esp32s3-secure-usb-update
+          test -s connectors/firmware/esp32s3/.pio/build/esp32s3-secure-usb-update/firmware.elf
+          test -s connectors/firmware/esp32s3/.pio/build/esp32s3-secure-usb-update/firmware.bin
+          pio run -d connectors/firmware/esp32s3 -e esp32s3-integrity-usb-update
+          test -s connectors/firmware/esp32s3/.pio/build/esp32s3-integrity-usb-update/firmware.bin
+          test -s connectors/firmware/esp32s3/.pio/build/esp32s3-integrity-usb-update/firmware.elf
+          for variant in esp32s3 esp32s3-binary-discovery; do
+            pio run -d connectors/firmware/esp32s3 -e "$variant"
+            test -s "connectors/firmware/esp32s3/.pio/build/$variant/firmware.bin"
+          done

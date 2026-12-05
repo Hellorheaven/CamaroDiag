@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_compare_cl1_title">Comparer les acquisitions CL/1</string>
+    <string name="j1979_compare_cl1_select">Sélectionner 2 à 16 captures originales (%1$d sélectionnées)</string>
+    <string name="j1979_compare_cl1_tx">Identifiant CAN requête (hex)</string>
+    <string name="j1979_compare_cl1_rx">Identifiant CAN réponse (hex)</string>
+    <string name="j1979_compare_cl1_extended">Identifiants CAN 29 bits</string>
+    <string name="j1979_compare_cl1_confirm">Je confirme le VIN %1$s et le couple CAN sélectionné</string>
+    <string name="j1979_compare_cl1_run">Comparer et exporter en JSON</string>
+    <string name="j1979_compare_cl1_scope">Comparaison scalaire hors ligne. Les valeurs inconnues restent indisponibles. Aucun alignement temporel ni diagnostic véhicule.</string>
+    <string name="j1979_compare_cl1_saved">Comparaison enregistrée. Toutes les mesures scalaires demandées sont disponibles.</string>
+    <string name="j1979_compare_cl1_partial">Comparaison enregistrée. Certaines mesures ou identités restent non vérifiées.</string>
+    <string name="j1979_compare_cl1_rejected">Comparaison refusée. Vérifiez les captures originales, le VIN et les identifiants CAN.</string>
+    <string name="j1979_compare_cl1_verify_mode">Vérifier une comparaison existante</string>
+    <string name="j1979_compare_cl1_select_report">Sélectionner le JSON de comparaison</string>
+    <string name="j1979_compare_cl1_report_selected">JSON de comparaison sélectionné</string>
+    <string name="j1979_compare_cl1_verify_run">Recalculer et exporter la preuve de vérification</string>
+    <string name="j1979_compare_cl1_verified">Comparaison vérifiée à partir des captures originales.</string>
+    <string name="j1979_compare_cl1_verified_partial">Comparaison conforme aux originaux ; certaines mesures ou identités restent non vérifiées.</string>
+</resources>

@@ -1,0 +1,26 @@
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace cd::j1979 {
+// Historical Annex D identity; nullopt for unknown or newer definitions.
+std::optional<std::string> test_key(unsigned mid,unsigned tid,unsigned uasid);
+const char* test_namespace(unsigned tid)noexcept;
+// GM rev4 documentation candidate; footnote 0 means no numbered note.
+struct GmMonitorCandidate{std::string key;unsigned footnote;};
+std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid,unsigned uasid);
+std::optional<std::string> monitor_key(unsigned mid);
+/** Read-only classic CAN Mode 06 MID inventory for one independently selected ECU.
+ * Missing advertising bytes never certify that another ECU lacks a monitor.
+ */
+struct MonitorAvailability {
+    std::uint8_t base_mid{};
+    std::vector<std::uint8_t> monitor_ids;
+    bool next_page_advertised{};
+};
+std::optional<MonitorAvailability> decode_mode06_availability(
+    std::span<const std::uint8_t> request,std::span<const std::uint8_t> response);
+}

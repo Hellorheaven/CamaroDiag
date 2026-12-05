@@ -1,0 +1,123 @@
+name: Android intermediate release preflight
+# Explicit owner-authorized Android-only exception. Never satisfies the full PR review gate.
+on:
+  push:
+    branches: [chore/unified-ci]
+    paths:
+      - '.github/android-release-preflight-request.txt'
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+    paths:
+      - '.github/android-release-preflight-request.txt'
+permissions:
+  contents: read
+concurrency:
+  group: android-intermediate-release-preflight-${{ github.event_name }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+jobs:
+  checkpoint:
+    if: github.event_name == 'push' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if git diff --name-only HEAD^ HEAD | grep -Fxq '.github/android-release-preflight-request.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
+  android-preflight:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VALIDATED_SHA: ${{ needs.checkpoint.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - name: Verify explicit APK-only request and exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$VALIDATED_SHA"
+          grep -Fx 'scope: android-apk-only' .github/android-release-preflight-request.txt
+          marker=.github/android-release-preflight-request.txt
+          grep -Fx 'release: v2.1.0' "$marker"
+          grep -Fx 'versionCode: 67' "$marker"
+          grep -Fx 'python-migration: complete' "$marker"
+          grep -Ex 'protocol-closure: (pending|complete)' "$marker"
+          grep -Fx 'VERSION_PREFIX=2.1' version.properties
+          grep -Fx 'VERSION_CODE_BASE=67' version.properties
+          echo "RELEASE_PATCH=0" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Verify zero first-party Python for 2.1.0
+        run: |
+          node --test tools/admin/verify-python-migration.test.cjs
+          node tools/admin/verify-python-migration.cjs --strict --check-references --consumers --embedded
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Generate project wrapper
+        run: gradle wrapper --gradle-version 8.11.1
+      - name: Assert GitHub-only distribution
+        run: node --test tools/admin/github-distribution-boundary.test.cjs
+      - name: Check Firebase owner and license backend
+        run: |
+          node --check functions/index.js
+          node --check functions/account-admin.js
+          node --check functions/license-status.js
+          node --check functions/entitlement-policy.js
+          node --test tools/admin/enroll-functional-test-owner.test.mjs functions/entitlement-policy.test.js functions/account-policy.test.js
+      - name: Run targeted Debug catalogue and owner menu regressions
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" :app:testDebugUnitTest --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' --stacktrace --warning-mode=fail
+      - name: Recheck DoIP mutual TLS regression
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" :communication:testDebugUnitTest --tests 'com.camarodiag.gen5.data.obd.DoIpClientTlsTest' --stacktrace --warning-mode=fail
+      - name: Recheck physical LFX fuel PID admission and odometer parsing
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" :app:testDebugUnitTest --tests 'com.camarodiag.gen5.data.obd.CamaroUdsProtocolTest' --stacktrace --warning-mode=fail
+      - name: Validate Android unit tests, lint and Debug APK
+        run: ./gradlew -PreleasePatch="$RELEASE_PATCH" testDebugUnitTest lintDebug app:assembleDebug --stacktrace --warning-mode=fail
+      - name: Retain validated Android Debug APK for the active PR
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-debug-pr-117-${{ needs.checkpoint.outputs.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Collect test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-preflight-${{ needs.checkpoint.outputs.sha }}
+          path: |
+            **/build/reports/tests/testDebugUnitTest/**
+            **/build/test-results/testDebugUnitTest/**
+            **/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
+          retention-days: 14

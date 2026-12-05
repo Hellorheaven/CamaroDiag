@@ -1,9 +1,45 @@
 #include <Arduino.h>
 
-#ifdef CD_BINARY_DISCOVERY
+#if defined(CD_INTEGRITY_USB_UPDATE)
+#include "firmware_update_native_runtime.h"
+#include "firmware_integrity_usb_runtime.h"
+#if defined(CD_UPDATE_ISOLATION_GPIO)
+static cd::firmware_update::NativeUpdateUsb integrity_usb(
+    static_cast<gpio_num_t>(CD_UPDATE_ISOLATION_GPIO));
+static std::unique_ptr<cd::firmware_integrity::UsbRuntime> integrity_runtime;
+void setup(){
+    if(integrity_usb.begin())integrity_runtime.reset(
+        new(std::nothrow) cd::firmware_integrity::UsbRuntime(integrity_usb,millis()));
+    if(!integrity_runtime)integrity_usb.close();
+}
+void loop(){if(integrity_runtime)integrity_runtime->poll(millis());delay(1);}
+#else
+// Generic build: no invented wiring profile or implied physical qualification.
+void setup(){}
+void loop(){delay(100);}
+#endif
+
+#elif defined(CD_SECURE_USB_UPDATE)
+#include "firmware_update_native_runtime.h"
+
+// No guessed pin assignment. The board build must provide the dedicated
+// independent hardware interlock. Missing profile stays inert.
+#if defined(CD_UPDATE_ISOLATION_GPIO)
+static cd::firmware_update::NativeUpdateRuntime updater(
+    static_cast<gpio_num_t>(CD_UPDATE_ISOLATION_GPIO));
+void setup(){(void)updater.begin(millis());}
+void loop(){updater.poll(millis());delay(1);}
+#else
+void setup(){}
+void loop(){delay(100);}
+#endif
+
+#elif defined(CD_BINARY_DISCOVERY)
 #include "frame_receiver.h"
 #include "discovery_session.h"
+#include "firmware_integrity_bench_router.h"
 
+static cd::firmware_integrity::BenchRouter maintenance;
 static cd::FrameReceiver receiver;
 static cd::DiscoverySession session;
 static uint8_t reply[256]{};
@@ -15,23 +51,24 @@ void loop() {
   if (receiver.poll(millis()) == R::Fault) session.close();
   // Development build: after a protocol error, stop responding until reset.
   // No automatic downgrade, no physical commands.
-  for(unsigned n=0;n<64 && Serial.available()>0;++n) {
-    const int b=Serial.read();
-    if(b<0 || session.closed()) continue;
-    const auto result=receiver.feed(static_cast<uint8_t>(b),millis());
-    if(result==R::Fault) { session.close(); continue; }
-    if(result==R::Ready) {
+  maintenance.poll(millis(),[](uint8_t b){
+    if(session.closed())return;
+    const auto result=receiver.feed(b,millis());
+    if(result==R::Fault){session.close();return;}
+    if(result==R::Ready){
       const auto* frame=receiver.frame();
-      if(!frame) { session.close(); continue; }
+      if(!frame){session.close();return;}
       const size_t length=session.dispatch(*frame,reply,sizeof(reply));
-      if(!length || Serial.write(reply,length)!=length) session.close();
-      if(!receiver.consume()) session.close();
+      if(!length||Serial.write(reply,length)!=length)session.close();
+      if(!receiver.consume())session.close();
     }
-  }
+  });
 }
 #else
 #include "discovery_parser.h"
+#include "firmware_integrity_bench_router.h"
 
+static cd::firmware_integrity::BenchRouter maintenance;
 static DiscoveryParser parser;
 
 static void respond(DiscoveryParser::Result result) {
@@ -53,10 +90,7 @@ void setup() { Serial.begin(115200); }
 void loop() {
   parser.expire(millis());
   // Limit each iteration so sustained USB traffic cannot monopolize the loop.
-  for (unsigned n = 0; n < 64 && Serial.available() > 0; ++n) {
-    const int byte = Serial.read();
-    if (byte >= 0) respond(parser.feed(static_cast<uint8_t>(byte), millis()));
-  }
+  maintenance.poll(millis(),[](uint8_t byte){respond(parser.feed(byte,millis()));});
 }
 
 #endif

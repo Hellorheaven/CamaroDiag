@@ -5,9 +5,294 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Test
 
 class Obd2FeatureEngineTest {
+
+    @Test
+    fun duplicatedPid1dCannotAuthorizeASecondFuelTrimBank() = runBlocking {
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when(command) {
+                "011D" -> "7E8 03 41 1D 30\r7E8 03 41 1D 30"
+                "0106" -> "7E8 04 41 06 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val values=engine.readLiveData(setOf(0x1D,0x06),
+            mapOf("7E8" to setOf(0x1D,0x06)))
+        val trims=values.filter { it.pid==0x06 }
+        assertEquals(1,trims.size)
+        assertEquals("short-term-fuel-trim-bank-1",trims.single().name)
+        assertEquals("0.0",trims.single().value)
+    }
+
+    @Test
+    fun secondaryOxygenFuelTrimsStayScopedToTheirOwnEcuLayout() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when(command) {
+                // 7E8 advertises upper bank 3 for bank 1, not upper bank 4
+                // for bank 2. A different ECU's bitmap cannot change that.
+                "011D" -> "7E8 03 41 1D 30\r7E9 03 41 1D C0"
+                "0155" -> "7E8 04 41 55 80 90"
+                "0157" -> "7E8 04 41 57 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val values = engine.readLiveData(
+            setOf(0x1D, 0x55, 0x57),
+            mapOf("7E8" to setOf(0x1D, 0x55, 0x57), "7E9" to setOf(0x1D))
+        )
+        val first = values.filter { it.pid == 0x55 }
+        assertEquals(listOf("short-term-secondary-o2-fuel-trim-bank-1",
+            "short-term-secondary-o2-fuel-trim-bank-3"), first.map { it.name })
+        assertEquals(listOf("0.0", "12.5"), first.map { it.value })
+        assertTrue(first.all { it.responder == "7E8" })
+        val second = values.filter { it.pid == 0x57 }
+        assertEquals(listOf("short-term-secondary-o2-fuel-trim-bank-2"),
+            second.map { it.name })
+        assertEquals("0.0", second.single().value)
+        assertTrue(values.none { it.name.endsWith("-bank-4") })
+    }
+
+    @Test
+    fun disabledCycleMonitorIsNotReportedAsComplete() = runBlocking {
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when(command) {
+                "0101" -> "7E8 06 41 01 80 01 01 00"
+                "0141" -> "7E8 06 41 41 00 00 01 00"
+                else -> "NO DATA"
+            }
+        })
+        val values=engine.readLiveData(setOf(0x01,0x41),
+            mapOf("7E8" to setOf(0x01,0x41)))
+        val monitor=values.single { it.pid==0x41&&it.name=="misfire" }
+        assertEquals("NOT_ENABLED",monitor.value)
+        assertEquals("7E8",monitor.responder)
+    }
+
+    @Test
+    fun machEPartialCalibrationKeepsOnlyCompletePhysicalResponders() = runBlocking {
+        val physical = """
+            7EE1023490402504847
+            7EA10134904014C4A39
+            7EF10234904024D4848
+            7EC10134904014E4A39
+            7EE2153392D30424139
+            7EF2153312D39333330
+            7EA21382D3134463437
+            7EC21382D3134433139
+            7EA22372D48430000
+            7EE220000000000003F
+            7EC22372D41500000
+            7EF220000000000003F
+            7EF233F3F3F3F3F3F3F
+            7EE233F3F3F3F3F3F3F
+            7EF243F3F3F3F3F3F3F
+            7EE243F3F3F3F3F3F3F
+        """.trimIndent()
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0904" -> if (++reads == 1) "013\n0:4904014C4A39" else physical
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("LJ98-14F477-HC", "NJ98-14C197-AP"), engine.readCalibrationIds())
+        assertEquals(2, reads)
+        val evidence = engine.mode09IdentityEvidenceSnapshot().getValue(4)
+        assertEquals(mapOf("7EA" to listOf("LJ98-14F477-HC"), "7EC" to listOf("NJ98-14C197-AP")),
+            evidence.recordsByResponder)
+        assertEquals(setOf("7EE", "7EF"), evidence.unresolvedResponders)
+        assertTrue(engine.rawExchangeLog().any {
+            it.contains("partial physical calibration response") &&
+                it.contains("7EE") && it.contains("7EF")
+        })
+    }
+
+    @Test
+    fun interleavedPhysicalEcuNamesAndCvnsRetainActualResponders() = runBlocking {
+        // Minimal replay of real multi-responder wire shapes. No vehicle VIN,
+        // personal identifier or captured timestamps are included.
+        val names = """
+            7EC1017490A01424543
+            7EE1017490A01485043
+            7EA1017490A01424343
+            7EF1017490A01544352
+            7EE214D2D4879627269
+            7EC214D2D422B456E65
+            7EF2144315F4D43424B
+            7EA214D2D422B436861
+            7EE226450744374726C
+            7EA2272676572437472
+            7EC227267794374726C
+            7EA236C0000
+            7EF2233583034000000
+            7EC23000000
+            7EE23000000
+            7EF23000000
+        """.trimIndent()
+        val cvns = """
+            7EA07490601B6FB74D0
+            7EE100B4906027B167A
+            7EF100B49060240B7BB
+            7EC074906015F570718
+            7EE21F800000000
+            7EF219700000000
+        """.trimIndent()
+        val calls = mutableMapOf<String,Int>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "090A", "0906" -> {
+                    val count = calls.getOrDefault(command, 0) + 1
+                    calls[command] = count
+                    if (count == 1) "NO DATA" else if (command == "090A") names else cvns
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(4, engine.readEcuName().size)
+        assertEquals(6, engine.readCalibrationVerificationNumbers().size)
+        val evidence = engine.mode09IdentityEvidenceSnapshot()
+        assertEquals(mapOf(
+            "7EA" to listOf("BCCM-B+ChargerCtrl"),
+            "7EC" to listOf("BECM-B+EnergyCtrl"),
+            "7EE" to listOf("HPCM-HybridPtCtrl"),
+            "7EF" to listOf("TCRD1_MCBK3X04")
+        ), evidence.getValue(10).recordsByResponder)
+        assertEquals(mapOf(
+            "7EA" to listOf("B6FB74D0"), "7EC" to listOf("5F570718"),
+            "7EE" to listOf("7B167AF8", "00000000"),
+            "7EF" to listOf("40B7BB97", "00000000")
+        ), evidence.getValue(6).recordsByResponder)
+        assertTrue(evidence.values.all { it.unresolvedResponders.isEmpty() })
+        assertTrue(evidence.values.all { it.headerlessValues.isEmpty() })
+
+        // Missing final ECU-name frame invalidates only that address.
+        var reads = 0
+        val partial = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "090A") {
+                if (++reads == 1) "NO DATA"
+                else names.lineSequence().filterNot { it == "7EE23000000" }.joinToString("\n")
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(3, partial.readEcuName().size)
+        val missing = partial.mode09IdentityEvidenceSnapshot().getValue(10)
+        assertEquals(setOf("7EE"), missing.unresolvedResponders)
+        assertFalse(missing.recordsByResponder.containsKey("7EE"))
+        assertEquals(listOf("BCCM-B+ChargerCtrl"), missing.recordsByResponder["7EA"])
+    }
+
+    @Test
+    fun successfulHeaderlessIdentityDoesNotBecomeAResponderGuess() = runBlocking {
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (++reads == 1) "49060101020304"
+                else "7EA0749060101020304"
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("01020304"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(listOf("01020304"), field.headerlessValues)
+        assertEquals(mapOf("7EA" to listOf("01020304")), field.recordsByResponder)
+        assertTrue(field.unattributedValues.isEmpty())
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun unmatchedAnonymousMode09ValuesSurvivePartialPhysicalAttribution() = runBlocking {
+        var reads = 0
+        val anonymous = "49060101020304\n49060111223344"
+        val physical = "7EA0749060101020304\n7EC100B490602112233"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (++reads == 1) anonymous else physical
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("01020304", "11223344"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(mapOf("7EA" to listOf("01020304")), field.recordsByResponder)
+        assertEquals(setOf("7EC"), field.unresolvedResponders)
+        assertEquals(listOf("11223344"), field.unattributedValues)
+        assertEquals(anonymous, field.headerlessResponse)
+        assertEquals(physical, field.physicalResponse)
+    }
+
+    @Test
+    fun explicitOneNibbleDlcCannotMasqueradeAsSingleFramePci() = runBlocking {
+        val raw = "7EA 7 49 06 01 01 02 03 04\n7EC 8 07 49 06 01 11 22 33 44"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertEquals(listOf("11223344"), engine.readCalibrationVerificationNumbers())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(setOf("7EA"), field.unresolvedResponders)
+        assertEquals(mapOf("7EC" to listOf("11223344")), field.recordsByResponder)
+        assertTrue(field.physicalAttributionIncomplete)
+    }
+
+    @Test
+    fun unclassifiedPhysicalLineNeverProducesCompleteAttribution() = runBlocking {
+        val raw = "7EA0749060101020304\nBUFFER FULL"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") raw else "OK"
+        }, physicalElmHeaders = true)
+        assertTrue(engine.readCalibrationVerificationNumbers().isEmpty())
+        val field = engine.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertTrue(field.physicalAttributionIncomplete)
+        assertEquals(raw, field.physicalResponse)
+    }
+
+    @Test
+    fun failedFreshIdentityReadDoesNotRetainPreviousField() = runBlocking {
+        var shouldFail = false
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0906") {
+                if (shouldFail) throw IllegalStateException("transport unavailable")
+                "49060101020304"
+            } else "OK"
+        })
+        assertEquals(listOf("01020304"), engine.readCalibrationVerificationNumbers())
+        shouldFail = true
+        try {
+            engine.readCalibrationVerificationNumbers()
+            fail("Expected the transport failure to propagate")
+        } catch (_: IllegalStateException) {
+            assertFalse(engine.mode09IdentityEvidenceSnapshot().containsKey(6))
+        }
+    }
+
+    @Test
+    fun realOdometerAndEvEncodingLimitsRemainRawEvidence() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0105" -> "7EF034105FF\n7EC03410500\n7E803410537"
+                "0107" -> "7E803410700"
+                "01A6" -> "7E80641A6000BF7D8"
+                else -> "NO DATA"
+            }
+        })
+        val readings = engine.readLiveData(setOf(5, 7, 0xA6))
+        assertEquals("78434.40", readings.single { it.pid == 0xA6 }.value)
+        assertTrue(readings.single { it.pid == 7 }.fuelTrimAtEncodingLimit)
+        assertTrue(readings.single { it.pid == 5 && it.responder == "7EF" }.temperatureAtEncodingLimit)
+        assertTrue(readings.single { it.pid == 5 && it.responder == "7EC" }.temperatureAtEncodingLimit)
+        assertFalse(readings.single { it.pid == 5 && it.responder == "7E8" }.temperatureAtEncodingLimit)
+    }
+
+    @Test
+    fun pid01ExposesMilAndCountWithoutCombiningResponders() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0101") "7E806410182278000\n7EC06410100040000" else "NO DATA"
+        })
+        val values = engine.readLiveData(setOf(1))
+        assertEquals("ON", values.single { it.responder == "7E8" && it.name == "MIL" }.value)
+        assertEquals("2", values.single { it.responder == "7E8" && it.name == "DTC count" }.value)
+        assertEquals("OFF", values.single { it.responder == "7EC" && it.name == "MIL" }.value)
+        assertEquals("0", values.single { it.responder == "7EC" && it.name == "DTC count" }.value)
+    }
+
 
     @Test
     fun physicalScanNeverIssuesElmOrFunctionalDiscoveryCommands() = runBlocking {
@@ -77,6 +362,7 @@ class Obd2FeatureEngineTest {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             commands += command
             when (command) {
+                "ATDPN" -> "6"
                 "0100", "0101" -> if (command == "0101") "NO DATA" else "4100000000"
                 else -> "NO DATA"
             }
@@ -85,11 +371,53 @@ class Obd2FeatureEngineTest {
         val report = engine.fullReadOnlyScan()
 
         assertTrue(report.supportedPids.isEmpty())
-        assertTrue(commands.containsAll(listOf("ATZ", "ATSP6", "ATI", "AT@1", "03", "07", "0A", "0902", "0904", "0906", "090A", "0600")))
+        assertTrue(commands.containsAll(listOf("ATI", "AT@1", "03", "07", "0A", "0902", "0904", "0906", "090A", "0600")))
+        assertTrue(commands.none { it == "ATZ" || it.startsWith("ATSP") || it.startsWith("ATTP") })
+        assertEquals(setOf(3, 7, 10), report.unavailableDtcModes)
         assertTrue(commands.none { command ->
             command == "04" || command.startsWith("2E") || command.startsWith("31") ||
                 command.startsWith("34") || command.startsWith("36") || command.startsWith("11")
         })
+    }
+
+    @Test
+    fun fullScanKeepsPartialDtcEvidenceAndExistingProtocol() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "ATDP" -> "ISO 15765-4 CAN (29 bit ID, 250 kbaud)"
+                "0100" -> "410000000000"
+                "03" -> "NO DATA"
+                "07" -> "47010100"
+                "0A" -> "4A00"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(setOf(3), report.unavailableDtcModes)
+        assertEquals(listOf(ObdDtc("P0100", "pending")), report.pendingDtcs)
+        assertTrue(report.confirmedDtcs.isEmpty())
+        assertTrue(report.adapterInfo.getValue("PROTOCOL").contains("29 bit"))
+        assertTrue(commands.none { it == "ATZ" || it.startsWith("ATSP") })
+    }
+
+    @Test
+    fun physicalScanKeepsOtherModesWhenConfirmedIsExplicitlyUnavailable() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0100") "410000000000" else "NO DATA"
+        })
+        val report = engine.fullPhysicalCanScan("7E8", emptyMap()) { mode, _ ->
+            when (mode) {
+                3 -> null
+                7 -> listOf(ObdDtc("P0100", "pending"))
+                else -> emptyList()
+            }
+        }
+        assertEquals(setOf(3), report.unavailableDtcModes)
+        assertEquals(setOf(7,10), report.verifiedDtcModes)
+        assertEquals(true, report.pidInventoryComplete)
+        assertEquals("P0100", report.pendingDtcs.single().code)
     }
 
     @Test
@@ -137,6 +465,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanPreservesUnknownAdvertisedFreezeFrameAndPartialDiscovery() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0100" -> "410000000000"
+                "020200" -> "4202000171"
+                "020000" -> "42000008000001"
+                "022000" -> "42200000000001"
+                "024000" -> "42400080000001"
+                "026000" -> "NO DATA"
+                "020500" -> "4205007F"
+                "024100" -> "42410001020304"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(setOf(5, 0x41), report.freezeFrameSupportedPids)
+        assertEquals(false, report.freezeFrameSupportComplete)
+        assertTrue("024100" in commands)
+        assertEquals(listOf(0x7F), report.freezeFrame[5])
+        assertEquals("42410001020304", report.freezeFrameReads.single { it.pid == 0x41 }.rawResponse)
+        assertTrue("020C00" !in commands)
+        Unit
+    }
+
+    @Test
     fun doesNotQueryFreezeFrameValuesWhenNoTriggerDtcIsStored() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -156,6 +511,111 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun fullScanRunsMode05OnlyOnNegotiatedLegacyProtocol() = runBlocking {
+        suspend fun scan(protocol: String): Pair<ObdScanReport, List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                commands += command
+                when (command) {
+                    "ATDPN" -> protocol
+                    "0100" -> "410000002000"
+                    "0113" -> "411301"
+                    "050001" -> "45000180000000"
+                    "050101" -> "4501015A"
+                    "0600" -> if (protocol == "A3") "4600FF80000000" else "460080000000"
+                    "0601" -> if (protocol == "A3") "46018400100000" else "460101240064000000C8"
+                    else -> "NO DATA"
+                }
+            })
+            return engine.fullReadOnlyScan() to commands
+        }
+        val (legacy, legacyCommands) = scan("A3")
+        assertEquals(3, legacy.mode05?.protocolNumber)
+        assertTrue(legacy.mode05?.hasTestResults == true)
+        assertTrue(legacy.mode05?.complete == true)
+        assertTrue(legacyCommands.containsAll(listOf("050001", "050101")))
+        assertTrue("0600" in legacyCommands)
+        assertTrue(legacy.monitorTestRaw?.contains("CID=04 LIMIT_TYPE=MIN") == true)
+        val (can, canCommands) = scan("A6")
+        assertNull(can.mode05)
+        assertFalse(canCommands.any { it.startsWith("05") })
+        assertTrue("0600" in canCommands)
+        val (unknown, unknownCommands) = scan("NO DATA")
+        assertNull(unknown.mode05)
+        assertFalse(unknownCommands.any { it.startsWith("05") })
+        Unit
+    }
+
+    @Test
+    fun mode09InventoryReadsOnlyAdvertisedExtraInformationTypes() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "490041000000"
+                "0908" -> "49080100010002"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(setOf(2,8), report.vehicleInfoSupportedTypes)
+        assertEquals(true, report.vehicleInfoSupportComplete)
+        assertEquals(listOf(0x49,8,1,0,1,0,2), report.vehicleInfoReads.single { it.infoType == 8 }.positiveRecords.single())
+        assertFalse("090B" in commands)
+        assertEquals(1, commands.count { it == "0902" })
+        Unit
+    }
+
+    @Test
+    fun mode09InventoryAcceptsExactEchoAndPreservesRawEvidence() = runBlocking {
+        val report = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "09 00\r490001000000\r>"
+                "0908" -> "0908\r49080100010002\r>"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        assertEquals(setOf(8), report.vehicleInfoSupportedTypes)
+        assertEquals(true, report.vehicleInfoSupportComplete)
+        val read = report.vehicleInfoReads.single { it.infoType == 8 }
+        assertEquals(listOf(0x49, 8, 1, 0, 1, 0, 2), read.positiveRecords.single())
+        assertTrue(read.rawResponse.startsWith("0908"))
+    }
+
+    @Test
+    fun mode09MixedMalformedResponderCannotCertifyCompleteInventory() = runBlocking {
+        val report = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "490001000000\r490080"
+                "0908" -> "49080100010002"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        assertEquals(setOf(8), report.vehicleInfoSupportedTypes)
+        assertEquals(false, report.vehicleInfoSupportComplete)
+        assertEquals(1, report.vehicleInfoReads.first().positiveRecords.size)
+    }
+
+    @Test
+    fun mode09MissingContinuationIsNotACompleteInventory() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "490000000001"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(false, report.vehicleInfoSupportComplete)
+        assertTrue(report.vehicleInfoSupportedTypes.isEmpty())
+        assertEquals(listOf(0,0x20), report.vehicleInfoReads.map { it.infoType })
+        Unit
+    }
+
+    @Test
     fun decodesMode09CalibrationIdAndCvnRecords() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -170,6 +630,36 @@ class Obd2FeatureEngineTest {
         assertEquals(listOf("ABCDEFGH12345678"), engine.readCalibrationIds())
         assertEquals(listOf("9F3E61C2"), engine.readCalibrationVerificationNumbers())
         assertTrue(commands.containsAll(listOf("0904", "0906")))
+    }
+
+    @Test
+    fun machEObservedPidValuesAndOdometerRemainSeparate() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0105" -> "7E8 03 41 05 FF 7EA 03 41 05 00 7EC 03 41 05 37"
+                "0131" -> "7E8 04 41 31 39 3D"
+                "01A6" -> "41A6000BD967"
+                "011C" -> "411C03 411C03"
+                "0101" -> "410100040000 410100278000"
+                else -> "NO DATA"
+            }
+        })
+        val rows = engine.readLiveData(setOf(5, 0x31, 0xA6, 0x1C))
+        assertEquals(setOf("7E8", "7EA", "7EC"), rows.filter { it.pid == 5 }.map { it.responder }.toSet())
+        val temperatures = rows.filter { it.pid == 5 }.associateBy { it.responder }
+        assertEquals("215.00", temperatures["7E8"]?.value)
+        assertEquals(true, temperatures["7E8"]?.temperatureAtEncodingLimit)
+        assertEquals("-40.00", temperatures["7EA"]?.value)
+        assertEquals(true, temperatures["7EA"]?.temperatureAtEncodingLimit)
+        assertEquals("15.00", temperatures["7EC"]?.value)
+        assertEquals(false, temperatures["7EC"]?.temperatureAtEncodingLimit)
+        assertEquals(false, rows.single { it.pid == 0xA6 }.temperatureAtEncodingLimit)
+        assertEquals("77655.10", rows.single { it.pid == 0xA6 }.value)
+        assertEquals("14653.00", rows.single { it.pid == 0x31 }.value)
+        assertEquals(listOf(3), rows.single { it.pid == 0x1C }.raw)
+        assertEquals(2, engine.readReadiness()?.lines()?.size)
+        assertEquals(77655.1, CamaroUdsProtocol.parseOdometerPidA6("41A6000BD967") ?: -1.0, 0.0001)
+        assertNull(CamaroUdsProtocol.parseOdometerPidA6("41A6000BD967\\r41A600000001".replace("\\r", "\r")))
     }
 
     @Test
@@ -205,12 +695,145 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalElmRecordsRestoreHeadersAndRetainIndependentReplies() = runBlocking {
+        val commands = mutableListOf<String>()
+        val vin = "3FMTK3SU0PMA00001"
+        var vinReads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0902" -> if (++vinReads == 1) "490201" + vin.toByteArray().joinToString("") { "%02X".format(it) }
+                    else physicalVinFrames(vin, "7E8").joinToString("\n")
+                "03" -> "43 01 03 00\r43 01 01 00"
+                "07" -> "47 00"
+                "0A" -> "NO DATA"
+                "010C" -> "7E8 04 41 0C 1A F8\r7E9 04 41 0C 00 00"
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(vin, engine.readVinForVerification())
+        assertEquals(listOf("ATH0", "ATS0", "0902", "ATH1", "ATS0", "0902"), commands)
+        commands.clear()
+        val modes = engine.readDtcModeEvidence()
+        assertEquals(setOf("P0300", "P0100"), modes[3]?.map { it.code }?.toSet())
+        assertEquals(emptyList<ObdDtc>(), modes[7])
+        assertNull(modes[10])
+        assertEquals(listOf("ATH0", "ATS0", "03", "07", "0A", "ATH1", "ATS0"), commands)
+        val rpm = engine.readLiveData(setOf(0x0C)).associateBy { it.responder }
+        assertEquals("1726.00", rpm["7E8"]?.value)
+        assertEquals("0.00", rpm["7E9"]?.value)
+    }
+
+    @Test
+    fun failedFormattingRestorationCannotBeReportedAsSuccessfulIdentity() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            if (command == "ATH1") "?" else "OK"
+        }, physicalElmHeaders = true)
+        var failed = false
+        try { engine.readVinForVerification() }
+        catch (_: ObdElmFormattingException) { failed = true }
+        assertTrue(failed)
+        assertEquals(listOf("ATH1", "ATS0"), commands.takeLast(2))
+    }
+
+    @Test
+    fun verifiesFreshVinWithBoundedRetryAndNoSavedFallback() = runBlocking {
+        val commands = mutableListOf<String>()
+        val vin = "3FMTK3SU0PMA00001"
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0902" -> if (++reads == 1) "NO DATA" else "490201" + vin.toByteArray().joinToString("") { "%02X".format(it) }
+                else -> "OK"
+            }
+        })
+        assertEquals(vin, engine.readVinForVerification())
+        assertEquals(listOf("ATH0", "ATS0", "0902", "0902"), commands)
+    }
+
+    @Test
+    fun distinguishesZeroPidBitmapAndZeroDtcResponseFromNoResponse() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410000000000"
+                "03" -> "4300"
+                "07" -> "NO DATA"
+                "0A" -> "4A00"
+                else -> "NO DATA"
+            }
+        })
+        val bitmap = engine.discoverPidAvailability()
+        assertTrue(bitmap.supported.isEmpty())
+        assertNull(bitmap.firstUnresolvedPid)
+        val modes = engine.readDtcModeEvidence()
+        assertEquals(emptyList<ObdDtc>(), modes[3])
+        assertNull(modes[7])
+        assertEquals(emptyList<ObdDtc>(), modes[10])
+    }
+
+    @Test
+    fun terminalBitmapContinuationRemainsUnresolved() = runBlocking {
+        val requested = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            requested += command
+            "41" + command.substring(2) + "00000001"
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(listOf("0100","0120","0140","0160","0180","01A0","01C0","01E0"),requested)
+        assertEquals(0xE1,result.firstUnresolvedPid)
+        assertTrue(result.supported.isEmpty())
+    }
+
+    @Test
     fun doesNotTreatFunctionalObdRequestIdAsAnEcuResponse() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             if (command == "0100") "7DF 06 41 00 FF FF FF FF" else "OK"
         })
 
         assertTrue(engine.discoverFunctionalObdResponders().isEmpty())
+    }
+
+    @Test
+    fun machEHeaderlessBitmapsRemainAUnionNotOneEcu() = runBlocking {
+        val replies = mapOf(
+            "0100" to "410098180013 410000000000 410098180003 410098180003 4100AA082013",
+            "0120" to "412080018001 412080018001 412080018001 41208003A001",
+            "0140" to "4140D4C08001 414040800000 414040800000 414040800020",
+            "0160" to "416002000001",
+            "0180" to "418000000049",
+            "01A0" to "41A004000000",
+            "01A6" to "41A6000BD967",
+            "0105" to "4105FF 410500 410537 4105FF"
+        )
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ -> replies[command] ?: "NO DATA" })
+        val result = engine.discoverPidAvailability()
+        assertTrue(result.attributionIncomplete)
+        assertTrue(result.byResponder.isEmpty())
+        assertTrue(0xA6 in result.supported)
+        assertNull(result.firstUnresolvedPid)
+        val measured = engine.readLiveData(result.supported)
+        assertEquals("77655.10", measured.single { it.pid == 0xA6 }.value)
+        assertTrue(measured.none { it.pid == 5 }) // anonymous conflicting values
+        assertTrue(engine.discoverPidAvailability(primaryPowertrainResponderOnly = true).supported.isEmpty())
+    }
+
+    @Test
+    fun taggedBitmapsKeepEmptyResponderAndRejectAnonymousMeasurement() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 08 00 00 00\r7EA 06 41 00 00 00 00 00"
+                "0105" -> "410537"
+                else -> "NO DATA"
+            }
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(setOf(5), result.byResponder["7E8"])
+        assertEquals(emptySet<Int>(), result.byResponder["7EA"])
+        assertFalse(result.attributionIncomplete)
+        assertTrue(engine.readLiveData(result.supported, result.byResponder).isEmpty())
     }
 
     @Test
@@ -274,6 +897,171 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun retriesTruncatedPhysicalElmVinAsIndependentRead() = runBlocking {
+        val full = "014\n0:490201314731\n1:46413152585852\n2:30313233343536"
+        val commands = mutableListOf<String>()
+        val timeouts = mutableListOf<Long>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
+            commands += command
+            when (command) {
+                "0902" -> {
+                    timeouts += timeout
+                    if (timeouts.size == 1) full.substringBeforeLast("\n") else full
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals("1G1FA1RXXR0123456", engine.readVin())
+        assertEquals(listOf(3500L, 5000L), timeouts)
+        assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0"), commands)
+    }
+
+    private fun physicalVinFrames(vin: String, responder: String): List<String> {
+        require(vin.length == 17 && responder.matches(Regex("7E[8-F]")))
+        val bytes = listOf(0x49, 0x02, 0x01) + vin.map { it.code }
+        val frames = listOf(
+            listOf(0x10, bytes.size) + bytes.take(6),
+            listOf(0x21) + bytes.drop(6).take(7),
+            listOf(0x22) + bytes.drop(13)
+        )
+        return frames.map { frame ->
+            "$responder 8 " + frame.joinToString(" ") { "%02X".format(it) }
+        }
+    }
+
+    @Test
+    fun mode09VinFallsBackToIndependentPhysicalRespondersAfterTwoIncompleteElmReads() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val response = physicalVinFrames(vin, "7E8")
+            .zip(physicalVinFrames(vin, "7EA")).flatMap { (first, second) -> listOf(first, second) }
+            .joinToString("\n")
+        val commands = mutableListOf<String>()
+        val timeouts = mutableListOf<Long>()
+        var attempts = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
+            commands += command
+            when (command) {
+                "0902" -> {
+                    timeouts += timeout
+                    if (++attempts < 3) "014\n0:490201314731" else response
+                }
+                else -> "OK"
+            }
+        }, physicalElmHeaders = true)
+        assertEquals(vin, engine.readVin())
+        assertEquals(listOf(3500L, 5000L, 5000L), timeouts)
+        assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0", "0902"), commands)
+    }
+
+    @Test
+    fun mode09PhysicalVinFallbackRejectsConflictingOrIncompleteResponders() = runBlocking {
+        val firstVin = "1G1FA1RXXR0123456"
+        val secondVin = "3FMTK3SU0PMA00001"
+        val complete = physicalVinFrames(firstVin, "7E8")
+        val other = physicalVinFrames(secondVin, "7EA")
+        for (physical in listOf(
+            (complete + other).joinToString("\n"),
+            (complete + other.take(2)).joinToString("\n")
+        )) {
+            var attempts = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++attempts < 3) "NO DATA" else physical
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertNull(engine.readVin())
+            assertEquals(3, attempts)
+        }
+    }
+
+    @Test
+    fun freshVinVerificationUsesTheSamePhysicalResponderIntegrityChecks() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        for ((response, accepted) in listOf(
+            physicalVinFrames(expected, "7E8").joinToString("\n") to true,
+            (physicalVinFrames(expected, "7E8") + physicalVinFrames(conflicting, "7EA"))
+                .joinToString("\n") to false
+        )) {
+            var reads = 0
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                commands += command
+                if (command == "0902") {
+                    if (++reads < 3) "NO DATA" else response
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertEquals(if (accepted) expected else null, engine.readVinForVerification())
+            assertEquals(3, reads)
+            assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0", "0902"), commands)
+        }
+    }
+
+    @Test
+    fun mode09CompleteButConflictingHeaderlessVinsDoNotTriggerARetry() = runBlocking {
+        val first = "1G1FA1RXXR0123456"
+        val second = "3FMTK3SU0PMA00001"
+        val response = listOf(first, second).joinToString("\n") { vin ->
+            "490201" + vin.toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it) }
+        }
+        var attempts = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            if (command == "0902") {
+                attempts++
+                response
+            } else "OK"
+        }, physicalElmHeaders = true)
+        assertNull(engine.readVin())
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun verificationRequiresAgreementBetweenAnonymousAndPhysicalVin() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        val anonymous = "490201" + expected.map { "%02X".format(it.code) }.joinToString("")
+        val cases = listOf(
+            physicalVinFrames(expected, "7E8").joinToString("\n") to expected,
+            physicalVinFrames(conflicting, "7E8").joinToString("\n") to null,
+            anonymous to null,
+            "NO DATA" to null,
+            (physicalVinFrames(expected, "7E8") + "7EA 8 03 7F 09 11 00 00 00 00")
+                .joinToString("\n") to null
+        )
+        for ((confirmation, result) in cases) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++reads == 1) anonymous else confirmation
+                } else "OK"
+            }, physicalElmHeaders = true)
+            assertEquals(result, engine.readVinForVerification())
+            assertEquals(2, reads)
+        }
+    }
+
+    @Test
+    fun headerlessVerificationDoesNotRetryAwayConflictingCompleteVinRecords() = runBlocking {
+        val expected = "1G1FA1RXXR0123456"
+        val conflicting = "3FMTK3SU0PMA00001"
+        fun encode(vin: String) = "490201" + vin.map { "%02X".format(it.code) }.joinToString("")
+        for (first in listOf(
+            encode(expected) + "\n" + encode(conflicting),
+            encode(expected) + "\n490201",
+            encode(expected) + "\n7F0911"
+        )) {
+            var reads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0902") {
+                    if (++reads == 1) first else encode(expected)
+                } else "OK"
+            })
+            assertNull(engine.readVinForVerification())
+            assertEquals(1, reads)
+        }
+    }
+
+    @Test
     fun parsesMode09VinWithCountByte() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
@@ -290,11 +1078,11 @@ class Obd2FeatureEngineTest {
         val values = engine.readLiveData(setOf(0x24))
 
         assertEquals(2, values.size)
-        assertEquals("O2 Bank 1 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("1.00", values[0].value)
-        assertEquals("lambda", values[0].unit)
-        assertEquals("O2 Bank 1 sensor 1 voltage", values[1].name)
-        assertEquals("2.00", values[1].value)
+        assertEquals("wideband-o2-sensor-1-equivalence-ratio", values[0].name)
+        assertEquals("1", values[0].value)
+        assertEquals("ratio", values[0].unit)
+        assertEquals("wideband-o2-sensor-1-voltage", values[1].name)
+        assertEquals("2", values[1].value)
         assertEquals("V", values[1].unit)
     }
 
@@ -307,35 +1095,44 @@ class Obd2FeatureEngineTest {
         val values = engine.readLiveData(setOf(0x34))
 
         assertEquals(2, values.size)
-        assertEquals("O2 Bank 1 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("1.00", values[0].value)
-        assertEquals("O2 Bank 1 sensor 1 current", values[1].name)
-        assertEquals("0.00", values[1].value)
+        assertEquals("wideband-o2-sensor-1-equivalence-ratio", values[0].name)
+        assertEquals("1", values[0].value)
+        assertEquals("wideband-o2-sensor-1-current", values[1].name)
+        assertEquals("0", values[1].value)
         assertEquals("mA", values[1].unit)
     }
 
     @Test
-    fun labelsWidebandOxygenSensorsByBankAndPosition() = runBlocking {
+    fun labelsWidebandOxygenSensorsByStandardOrdinal() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             if (command == "0128") "4128 80 00 40 00" else "NO DATA"
         })
 
         val values = engine.readLiveData(setOf(0x28))
 
-        assertEquals("O2 Bank 2 sensor 1 equivalence ratio", values[0].name)
-        assertEquals("O2 Bank 2 sensor 1 voltage", values[1].name)
+        assertEquals("wideband-o2-sensor-5-equivalence-ratio", values[0].name)
+        assertEquals("wideband-o2-sensor-5-voltage", values[1].name)
     }
 
     @Test
-    fun decodesZeroEvaporativeVapourPressureAtTheStandardOffset() = runBlocking {
-        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
-            if (command == "0132") "4132 8000" else "NO DATA"
-        })
-
-        val value = engine.readLiveData(setOf(0x32)).single()
-
-        assertEquals("0.00", value.value)
-        assertEquals("Pa", value.unit)
+    fun decodesSignedEvaporativeVapourPressureWithoutUnsignedBias() = runBlocking {
+        for ((raw, expected) in listOf(
+            "0000" to "0.00", "0004" to "1.00", "FFFC" to "-1.00",
+            "8000" to "-8192.00", "7FFF" to "8191.75"
+        )) {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0132") "4132 $raw" else "NO DATA"
+            })
+            val value = engine.readLiveData(setOf(0x32)).single()
+            assertEquals(expected, value.value)
+            assertEquals("Pa", value.unit)
+        }
+        for (raw in listOf("80", "800000")) {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "0132") "4132 $raw" else "NO DATA"
+            })
+            assertTrue(engine.readLiveData(setOf(0x32)).isEmpty())
+        }
     }
 
     @Test
@@ -670,7 +1467,7 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun physicalScannerKeepsWidebandVoltageAndCurrentBanksDistinct() = runBlocking {
+    fun physicalScannerKeepsWidebandVoltageAndCurrentOrdinalsDistinct() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
                 "0128" -> "412880008000"
@@ -680,16 +1477,16 @@ class Obd2FeatureEngineTest {
             }
         })
         val values = engine.readLiveData(setOf(0x28, 0x34, 0x38))
-        val bankTwoVoltage = values.filter { it.pid == 0x28 }
-        assertEquals(setOf("lambda", "V"), bankTwoVoltage.map { it.unit }.toSet())
-        assertTrue(bankTwoVoltage.all { it.name.contains("Bank 2 sensor 1") })
-        val bankOneCurrent = values.filter { it.pid == 0x34 }
-        assertEquals(setOf("lambda", "mA"), bankOneCurrent.map { it.unit }.toSet())
-        assertTrue(bankOneCurrent.all { it.name.contains("Bank 1 sensor 1") })
-        val bankTwoCurrent = values.filter { it.pid == 0x38 }
-        assertEquals(setOf("lambda", "mA"), bankTwoCurrent.map { it.unit }.toSet())
-        assertTrue(bankTwoCurrent.all { it.name.contains("Bank 2 sensor 1") })
-        assertEquals("0.00", bankTwoCurrent.single { it.unit == "mA" }.value)
+        val sensorFiveVoltage = values.filter { it.pid == 0x28 }
+        assertEquals(setOf("ratio", "V"), sensorFiveVoltage.map { it.unit }.toSet())
+        assertTrue(sensorFiveVoltage.all { it.name.contains("wideband-o2-sensor-5-") })
+        val sensorOneCurrent = values.filter { it.pid == 0x34 }
+        assertEquals(setOf("ratio", "mA"), sensorOneCurrent.map { it.unit }.toSet())
+        assertTrue(sensorOneCurrent.all { it.name.contains("wideband-o2-sensor-1-") })
+        val sensorFiveCurrent = values.filter { it.pid == 0x38 }
+        assertEquals(setOf("ratio", "mA"), sensorFiveCurrent.map { it.unit }.toSet())
+        assertTrue(sensorFiveCurrent.all { it.name.contains("wideband-o2-sensor-5-") })
+        assertEquals("0", sensorFiveCurrent.single { it.unit == "mA" }.value)
     }
 
     @Test
@@ -704,4 +1501,126 @@ class Obd2FeatureEngineTest {
         assertTrue(engine.readLiveData(setOf(0x28, 0x38)).isEmpty())
     }
 
+    @Test
+    fun functionalAnonymousBitmapUnionDoesNotInventEcuAttribution() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410008000000\r410000100000"
+                else -> "NO DATA"
+            }
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(setOf(5, 12), result.supported)
+        assertTrue(result.byResponder.isEmpty())
+        val primary = engine.discoverPidAvailability(primaryPowertrainResponderOnly = true)
+        assertTrue(primary.supported.isEmpty())
+        assertEquals(1, primary.firstUnresolvedPid)
+    }
+
+
+    @Test
+    fun attributedPidInventoryRejectsAnonymousAndUnadvertisedMeasurements() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 00 10 00 00\r7E9 06 41 00 00 00 00 00"
+                "010C" -> "410C1AF8"
+                else -> "NO DATA"
+            }
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(setOf(12), result.byResponder["7E8"])
+        assertEquals(emptySet<Int>(), result.byResponder["7E9"])
+        assertTrue(engine.readLiveData(result.supported, result.byResponder).isEmpty())
+    }
+
+
+    @Test
+    fun fullScanReadsAdvertisedUnknownPidsAndPreservesEvidence() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0100" -> "7E8 06 41 00 00 00 00 01"
+                "0120" -> "7E8 06 41 20 00 00 00 01"
+                // 0x41, 0x42 and 0x51 advertised; only 0x42 decoded.
+                "0140" -> "7E8 06 41 40 C0 00 80 00"
+                "0141" -> "7E8 06 41 41 01 02 03 04"
+                "0142" -> "7E8 04 41 42 36 B0"
+                "0151" -> "NO DATA"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(setOf(0x41, 0x42, 0x51), report.mode01Reads.map { it.pid }.toSet())
+        val unknown = report.mode01Reads.single { it.pid == 0x41 }.observations.single()
+        assertEquals("7E8", unknown.responder)
+        assertEquals(listOf(1, 2, 3, 4), unknown.bytes)
+        assertTrue(unknown.eligibleForDecode)
+        assertEquals(0, unknown.decodedValueCount)
+        assertTrue(report.liveData.none { it.pid == 0x41 })
+        assertEquals(1, report.mode01Reads.single { it.pid == 0x42 }.observations.single().decodedValueCount)
+        assertTrue(report.mode01Reads.single { it.pid == 0x51 }.observations.isEmpty())
+        assertFalse("0143" in commands)
+        Unit
+    }
+
+    @Test
+    fun multiFramePidEvidenceKeepsRespondersAndRejectsIncompleteSequences() {
+        assertTrue(CamaroUdsProtocol.parsePidObservations("41650102030405060708", "65").isEmpty())
+        val first = "7E8 10 0A 41 A1 01 02 03 04"
+        val second = "7EA 10 0A 41 A1 11 12 13 14"
+        val tailA = "7E8 21 05 06 07 08"
+        val tailB = "7EA 21 15 16 17 18"
+        val observations = CamaroUdsProtocol.parsePidObservations(
+            listOf(first, second, tailB, tailA).joinToString("\r"), "A1")
+        assertEquals((1..8).toList(), observations.single { it.responder == "7E8" }.bytes)
+        assertEquals((17..24).toList(), observations.single { it.responder == "7EA" }.bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations("$first\r$second\r$tailA", "A1").isEmpty())
+        assertTrue(CamaroUdsProtocol.parsePidObservations("$first\r7E8 22 05 06 07 08", "A1").isEmpty())
+        assertEquals((1..8).toList(),
+            CamaroUdsProtocol.parsePidObservations("41A10102030405060708", "A1").single().bytes)
+        val anonymous = CamaroUdsProtocol.parsePidObservations(
+            "00A\r0: 41 A1 01 02 03 04\r1: 05 06 07 08", "A1").single()
+        assertNull(anonymous.responder)
+        assertEquals((1..8).toList(), anonymous.bytes)
+        assertTrue(CamaroUdsProtocol.parsePidObservations("00A\r0: 41 A1 01 02 03 04", "A1").isEmpty())
+    }
+
+    @Test
+    fun duplicatedContextRowsRemainEvidenceButCannotBecomeMeasurements() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 04 00 00 00"
+                "0106" -> "7E8 04 41 06 80 90\r7E8 04 41 06 80 90"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        val rows = report.mode01Reads.single { it.pid == 0x06 }.observations
+        assertEquals(1, rows.size)
+        assertEquals("7E8", rows.single().responder)
+        assertEquals(listOf(0x80, 0x90), rows.single().bytes)
+        assertFalse(rows.single().eligibleForDecode)
+        assertEquals(0, rows.single().decodedValueCount)
+        assertEquals(2, rows.single().wireRecordCount)
+        assertTrue(report.liveData.none { it.pid == 0x06 })
+        assertTrue(report.operatingContextsByResponder["7E8"]?.fuelTrims.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun conflictingRawResponsesRemainSeparateAndNeverBecomeValues() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 08 00 00 00"
+                "0105" -> "7E8 03 41 05 37\r7E8 03 41 05 FF"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        val evidence = report.mode01Reads.single { it.pid == 5 }.observations
+        assertEquals(setOf(listOf(0x37), listOf(0xFF)), evidence.map { it.bytes }.toSet())
+        assertTrue(evidence.none { it.eligibleForDecode })
+        assertTrue(report.liveData.none { it.pid == 5 })
+        Unit
+    }
 }

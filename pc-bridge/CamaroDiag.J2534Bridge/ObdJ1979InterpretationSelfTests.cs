@@ -20,6 +20,34 @@ internal static class ObdJ1979InterpretationSelfTests
             catch (T) { caught = true; }
             Check(caught, name);
         }
+        {
+            ObdJ1979OperatingContext.LegacyObservation[] rows=[
+                new("0106","10",["41068090"],"PASSED"),new("011D","12",["411D30"],"PASSED"),
+                new("011D",null,["411D30"],"PASSED"),new("0101","10",["410180070100"],"PASSED"),
+                new("0141","10",["414100110101"],"PASSED")];
+            var isolated=ObdJ1979OperatingContext.LegacyProject(rows,"10");
+            Check(isolated.FuelTrims.Single().Signals[1].Number is null&&isolated.DriveCycle?.SupportVerified==true,
+                "legacy projection isolates layout and drive cycle");
+            var local=new ObdJ1979OperatingContext.LegacyObservation("011D","10",["411D30"],"PASSED");
+            Check(ObdJ1979OperatingContext.LegacyProject([..rows,local],"10").FuelTrims.Single().Signals[1].Number==12.5,
+                "selected upper bank layout");
+            Check(ObdJ1979OperatingContext.LegacyProject([..rows,local,local],"10").FuelTrims.Single().Signals[1].Number is null,
+                "duplicate layout cannot verify bank");
+            Check(ObdJ1979OperatingContext.LegacyProject(rows,null).FuelTrims.Count==0,"anonymous operating context omitted");
+            ObdJ1979ScalingContext.LegacyObservation[] samples=[
+                new("0100","10",["410000210001"],"PASSED"),new("0120","10",["412010001001"],"PASSED"),
+                new("0140","10",["414010030000"],"PASSED"),new("0110","10",["4110FFFF"],"PASSED")];
+            var config=new ObdJ1979ScalingContext.LegacyObservation("0150","10",["415064000000"],"RAW");
+            var verified=ObdJ1979ScalingContext.LegacyProject([..samples,config],"10");
+            Check(verified.Configuration[1].State=="ECU_CONFIGURATION"&&
+                verified.Records.Single().Signals.Single().Number==1000,"selected scaling configuration");
+            var foreign=ObdJ1979ScalingContext.LegacyProject([..samples,config with{SelectedResponseSource="12"}],"10");
+            Check(foreign.Configuration[1].State=="UNVERIFIED"&&foreign.Records.Single().Signals.Single().Number is null,
+                "foreign scale never borrowed");
+            Check(ObdJ1979ScalingContext.LegacyProject([..samples,config,config],"10").Records.Single().Signals.Single().Number is null,
+                "duplicate scale configuration rejected");
+            Check(ObdJ1979ScalingContext.LegacyProject([..samples,config],null).Records.Count==0,"anonymous scaling omitted");
+        }
         var support = ObdJ1979Interpretation.Interpret(
             [0x01, 0x00], [0x41, 0x00, 0x80, 0, 0, 1]);
         Check(support.Positive && support.Description.Contains("supported=01,20") &&
@@ -82,8 +110,24 @@ internal static class ObdJ1979InterpretationSelfTests
             monitorTest.Description.Contains("TID=0x80") &&
             monitorTest.Description.Contains("UASID=0x24") &&
             monitorTest.Description.Contains("raw=100") &&
-            monitorTest.Description.Contains("no UASID conversion"),
-            "Mode 06 physical monitor test retains raw unit/scaling ID.");
+            monitorTest.Description.Contains("unit=count") &&
+            monitorTest.Description.Contains("no monitor pass verdict"),
+            "Mode 06 retains raw unit/scaling ID and exposes known engineering values.");
+        foreach (var encoded in new[]{"00800100","00001100","00010110","00080400","00080004"})
+        {
+            var baseline=Convert.FromHexString(encoded);
+            var cycle=ObdJ1979OperatingContext.DecodeCycle([0,(byte)(baseline[1]&8),1,0],baseline);
+            Check(cycle is {SupportVerified:false} && cycle.Monitors.All(x=>x.Supported is null),
+                "Malformed PID01 cannot establish monitor support.");
+        }
+        var ambiguous=ObdJ1979OperatingContext.Project(new ObdJ1979OperatingContext.Observation[]{
+            new("0101","410100010100","PASSED"),new("0101","410100","RAW"),
+            new("0141","414100010100","PASSED"),new("011D","411D30","PASSED"),
+            new("011D","411D3030","RAW"),new("0106","41068090","PASSED")});
+        Check(ambiguous.DriveCycle is {SupportVerified:false} &&
+            ambiguous.FuelTrims.Single().Signals[1].Number is null,
+            "Ambiguous operating context never establishes monitor or upper-bank support.");
+
         var readiness = ObdJ1979Interpretation.Interpret(
             [0x01, 0x01], [0x41, 0x01, 0x83, 0x08, 0xA5, 0x5A]);
         Check(readiness.Positive &&
@@ -100,6 +144,17 @@ internal static class ObdJ1979InterpretationSelfTests
             [0x09, 0x00], [0x49, 0x00, 0x54, 0, 0, 0x01]);
         Check(types.Positive && types.Description.Contains("02,04,06,20"),
             "Mode 09 supported InfoTypes interpreted from actual bitmap.");
+        var nextTypes = ObdJ1979Interpretation.Interpret(
+            [0x09, 0x20], [0x49, 0x20, 0x80, 0, 0, 1]);
+        Check(nextTypes.Positive &&
+            nextTypes.Description.Contains("page=0x20") &&
+            nextTypes.Description.Contains("21,40") &&
+            nextTypes.Description.Contains("next=True"),
+            "Mode 09 extended InfoType page is integrated in the console interpreter.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Interpretation.Interpret(
+                [0x09, 0x20], [0x49, 0x00, 0x80, 0, 0, 1]),
+            "Mode 09 extended page rejects an unrelated ECU response.");
         var calibrationId = new byte[] { 0x49, 0x04, 0x01 }
             .Concat(Encoding.ASCII.GetBytes("ECU-CAL-ALPHA001")).ToArray();
         var calResult = ObdJ1979Interpretation.Interpret([0x09, 0x04], calibrationId);
@@ -139,11 +194,21 @@ internal static class ObdJ1979InterpretationSelfTests
             [0x01, 0x0C], [0x41, 0x0C, 0x2E, 0xE0]);
         Check(raw.Positive && raw.Description.Contains("engine-rpm=3000 rpm"),
             "Known SAE J1979 RPM signal is scaled from A/B bytes.");
+        // PID 0x90 is now a defined three-byte categorical emissions status.
+        // A one-byte fixture is malformed and must not be classified as raw.
+        var emissions = ObdJ1979Interpretation.Interpret(
+            [0x01, 0x90], [0x41, 0x90, 0x00, 0x00, 0x00]);
+        Check(emissions.Positive && emissions.Description.Contains("vehicle-mi=OFF") &&
+            emissions.Description.Contains("emissions-readiness=COMPLETE"),
+            "Known PID 90 is decoded as exact-width categorical status.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Interpretation.Interpret([0x01, 0x90], [0x41, 0x90, 0x22]),
+            "Truncated known categorical PID is never silently promoted as raw.");
         var unknown = ObdJ1979Interpretation.Interpret(
-            [0x01, 0x90], [0x41, 0x90, 0x22]);
-        Check(unknown.Positive && unknown.Description.Contains("data=9022") &&
+            [0x01, 0xFE], [0x41, 0xFE, 0x22]);
+        Check(unknown.Positive && unknown.Description.Contains("data=FE22") &&
             !unknown.Description.Contains("rpm="),
-            "Unknown PID remains raw without invented scale.");
+            "Truly unknown PID remains raw without invented scale.");
 
         Reject<InvalidDataException>(() =>
             ObdJ1979Interpretation.Interpret([0x01, 0x0C],
@@ -213,6 +278,16 @@ internal static class ObdJ1979InterpretationSelfTests
             StandardProtocolCli.ParseIsoTp(args.Concat(
                 new[] { "--mode", "receive" }).ToArray()),
             "J1979 correlation needs outgoing request.");
+        var fuel=ObdJ1979Status.DecodeResponse([1,3],[0x41,3,2,3]);
+        Check(fuel is {Count:2}&&fuel[0].State=="CLOSED_FEEDBACK"&&fuel[1].State=="UNKNOWN",
+            "fuel status retains unknown code");
+        var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
+        var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
+        Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
+        Check(ObdJ1979Interpretation.Interpret([1,0x70],boost).Description.Contains("CLOSED_LOOP"),
+            "console includes categorical fields");
+        boost[11]=0xFE;
+        Check(ObdJ1979Status.DecodeResponse([1,0x70],boost) is null,"reserved boost bits rejected");
         return checks;
     }
 }
