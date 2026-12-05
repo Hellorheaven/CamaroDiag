@@ -3275,6 +3275,18 @@ private fun mileageRouteEvidenceLabel(value:MileageAuditEngine.RouteEvidence):St
 })
 
 @Composable
+private fun mileageComparisonLabel(value:MileageAuditEngine.ComparisonOutcome):String = stringResource(when(value){
+    MileageAuditEngine.ComparisonOutcome.NO_BASELINE->R.string.mileage_comparison_no_baseline
+    MileageAuditEngine.ComparisonOutcome.WIDTH_CHANGED->R.string.mileage_comparison_width_changed
+    MileageAuditEngine.ComparisonOutcome.DISPLAY_DECREASED->R.string.mileage_comparison_display_decreased
+    MileageAuditEngine.ComparisonOutcome.DISTANCE_TOO_SHORT->R.string.mileage_comparison_short
+    MileageAuditEngine.ComparisonOutcome.COUNTER_UNCHANGED->R.string.mileage_comparison_unchanged
+    MileageAuditEngine.ComparisonOutcome.COUNTER_DECREASED->R.string.mileage_comparison_decreased
+    MileageAuditEngine.ComparisonOutcome.NO_MATCHING_SCALE->R.string.mileage_comparison_scale_mismatch
+    MileageAuditEngine.ComparisonOutcome.CORRELATED->R.string.mileage_comparison_correlated
+})
+
+@Composable
 fun MileageScreen(
     report: MileageAuditReport?,
     onRefreshAudit: () -> Unit,
@@ -3491,7 +3503,61 @@ fun MileageScreen(
                             Text(tr("Les données figées ne sont pas des odomètres décodés.",
                                 "Frozen data are not decoded odometers."),fontSize=12.sp)
                         }
-                        pass.attempts.takeLast(10).forEach { row->
+                        val compatibleDids=remember(pass){MileageAuditEngine.distanceCompatibleDids(pass)}
+                        val reviews=remember(history,pass,exploring){
+                            if(exploring)emptyList()else MileageAuditEngine.reviewHistory(history,pass)
+                        }
+                        val reviewByDid=remember(reviews){reviews.associateBy { it.did }}
+                        var attemptFilter by remember(pass.startedAtMs,pass.plan.route){mutableStateOf("ALL")}
+                        var attemptPage by remember(pass.startedAtMs,pass.plan.route,attemptFilter){mutableStateOf(0)}
+                        val filtered=remember(pass,attemptFilter,compatibleDids,reviewByDid){
+                            when(attemptFilter){
+                                "COMPATIBLE"->pass.attempts.filter { it.did in compatibleDids &&
+                                    MileageAuditEngine.candidateConversions(pass,it).isNotEmpty() }
+                                "CORRELATED"->pass.attempts.filter { reviewByDid[it.did]?.outcome==
+                                    MileageAuditEngine.ComparisonOutcome.CORRELATED &&
+                                    MileageAuditEngine.candidateConversions(pass,it).isNotEmpty() }
+                                "UNRESOLVED"->pass.attempts.filter { it.did in pass.remainingDids }
+                                else->pass.attempts
+                            }
+                        }
+                        if(!exploring&&pass.attempts.isNotEmpty()){
+                            Text(stringResource(R.string.mileage_review_title),fontWeight=FontWeight.Bold)
+                            Text(stringResource(R.string.mileage_review_summary,compatibleDids.size,
+                                reviews.count { it.outcome==MileageAuditEngine.ComparisonOutcome.CORRELATED }),
+                                fontSize=12.sp,color=TextMuted)
+                            var filterMenu by remember { mutableStateOf(false) }
+                            Box {
+                                val labels=mapOf("ALL" to R.string.mileage_review_all,
+                                    "COMPATIBLE" to R.string.mileage_review_compatible,
+                                    "CORRELATED" to R.string.mileage_review_correlated,
+                                    "UNRESOLVED" to R.string.mileage_review_unresolved)
+                                OutlinedButton(onClick={filterMenu=true}){
+                                    Text(stringResource(labels.getValue(attemptFilter)))
+                                }
+                                DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                    labels.forEach { (key,label)->
+                                        DropdownMenuItem(text={Text(stringResource(label))},onClick={
+                                            attemptFilter=key;filterMenu=false
+                                        })
+                                    }
+                                }
+                            }
+                            if(filtered.isEmpty())Text(stringResource(R.string.mileage_review_no_rows),fontSize=12.sp)
+                            else {
+                                val pageCount=(filtered.size+19)/20
+                                val page=attemptPage.coerceIn(0,pageCount-1)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+                                    verticalAlignment=Alignment.CenterVertically){
+                                    OutlinedButton(onClick={attemptPage=page-1},enabled=page>0){Text("‹")}
+                                    Text(stringResource(R.string.mileage_review_page,page+1,pageCount,filtered.size),fontSize=11.sp)
+                                    OutlinedButton(onClick={attemptPage=page+1},enabled=page+1<pageCount){Text("›")}
+                                }
+                            }
+                        }
+                        val visible=if(exploring)pass.attempts.takeLast(10)else
+                            filtered.drop(attemptPage.coerceIn(0,((filtered.size+19)/20-1).coerceAtLeast(0))*20).take(20)
+                        visible.forEach { row->
                             Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
                                 fontFamily=FontFamily.Monospace,fontSize=11.sp)
                             row.wireEvidence?.let { evidence->
@@ -3501,6 +3567,14 @@ fun MileageScreen(
                             }
                             val conversions=MileageAuditEngine.candidateConversions(pass,row)
                             if(conversions.isNotEmpty()){
+                                reviewByDid[row.did]?.let { review->
+                                    Text(mileageComparisonLabel(review.outcome),fontSize=11.sp,
+                                        color=if(review.outcome==MileageAuditEngine.ComparisonOutcome.CORRELATED)CamaroAmber else TextMuted)
+                                    review.beforeRaw?.let { before->
+                                        Text(stringResource(R.string.mileage_review_raw_change,before,review.afterRaw),
+                                            fontSize=10.sp,fontFamily=FontFamily.Monospace)
+                                    }
+                                }
                                 Text(tr("Hypothèses de distance (non validées)","Unverified distance hypotheses")+
                                     ": "+conversions.entries.joinToString(" · ") { (scale,value)->
                                         "%s %.2f km".format(scale.name,value)
@@ -3515,6 +3589,13 @@ fun MileageScreen(
                                 dids=pass.remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
                                 km=pass.plan.displayedKm.toString();includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(tr("Charger les DID non terminés","Load remaining DIDs"))}
+                        }
+                        if(!exploring&&compatibleDids.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=compatibleDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
+                            }){Text(stringResource(R.string.mileage_review_prepare_compatible,compatibleDids.size))}
                         }
                         if(!exploring&&pass.capture.observations.isNotEmpty()){
                             OutlinedButton(onClick={
