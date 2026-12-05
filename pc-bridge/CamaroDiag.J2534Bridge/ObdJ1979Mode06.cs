@@ -272,6 +272,8 @@ internal static class ObdJ1979Mode06
         request_hex=record.RequestHex,record_index=record.RecordIndex,monitor_id=record.MonitorId,
         monitor_key=MonitorKey(record.MonitorId),
         monitor_definition=MonitorKey(record.MonitorId)!=null?"ISO15031-5:2006-ANNEX-D":null,
+        gm_reference_candidate=FindGmCandidate(record.MonitorId,record.TestId,record.UnitScalingId) is { } gm?
+            new {key=gm.Key,reference=GmMode06Reference,footnote=gm.Footnote,applicability_verified=false}:null,
         test_key=TestKey(record.MonitorId,record.TestId,record.UnitScalingId),
         test_namespace=TestNamespace(record.TestId),
         test_id=record.TestId,unit_scaling_id=record.UnitScalingId,value_encoded=record.ValueEncoded,
