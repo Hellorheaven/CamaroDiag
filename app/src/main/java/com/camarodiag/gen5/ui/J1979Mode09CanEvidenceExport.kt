@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.J1979NetworkEcu
 import com.camarodiag.gen5.data.obd.J1979NetworkReport
+import com.camarodiag.gen5.data.obd.ObdJ1979Mode09Data
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,7 +17,7 @@ import org.json.JSONObject
  */
 internal object J1979Mode09CanEvidenceExport {
     private fun readOnlyCommand(hex: String): Boolean {
-        if (hex.length % 2 != 0 || hex.any { !it.isDigit() && it !in 'A'..'F' })
+        if (hex.length % 2 != 0 || hex.any { it !in '0'..'9' && it !in 'A'..'F' })
             return false
         return when (hex.length) {
             2 -> hex in setOf("03","07","0A")
@@ -47,6 +48,20 @@ internal object J1979Mode09CanEvidenceExport {
             report.ecus.none { it === ecu } ||
             !plan.selectedResponseIds.contains(ecu.responseId) ||
             !report.discovery.eligibleResponseIds.contains(ecu.responseId))
+            return null
+
+        // Rebuild identity from the actual application observations rather
+        // than accepting a completed flag and a producer-supplied VIN.
+        // Network campaigns may perform the initial PID 00 probe first.
+        val identityRows = ecu.steps.withIndex().filter { it.value.requestHex == "0902" }
+        if (identityRows.size < 2 ||
+            identityRows.first().index > 1 ||
+            ecu.steps.take(identityRows.first().index).any { it.requestHex != "0100" } ||
+            identityRows.last().index != ecu.steps.lastIndex ||
+            identityRows.any { (_, step) ->
+                step.status != "PASSED" ||
+                    step.responseHex?.let { ObdJ1979Mode09Data.decode("0902",it) }?.values != listOf(plan.vin)
+            })
             return null
 
         val tx = ecu.requestId.toLong()
