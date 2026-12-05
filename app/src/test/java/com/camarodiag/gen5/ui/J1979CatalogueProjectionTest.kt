@@ -500,6 +500,15 @@ class J1979CatalogueProjectionTest {
         reject { parse(rows.dropLast(1)+rows.first()) }
     }
 
+    @Test fun catalogueLabelsRejectUnicodeBoundaryWhitespaceConsistently() {
+        for (space in listOf('\u0085','\u00A0','\u1680','\u2007','\u202F','\u3000')) {
+            reject { J1979CatalogueJson.label(space+"Reference") }
+            reject { J1979CatalogueJson.label("Reference"+space) }
+        }
+        assertEquals("Référence Ω",J1979CatalogueJson.label("Référence Ω"))
+        assertEquals("😀",J1979CatalogueJson.label("😀",1))
+    }
+
     @Test fun strictJsonAndCataloguePreventAmbiguousOrExecutableDefinitions() {
         val raw = catalogue().toString(Charsets.UTF_8)
         for (value in listOf(
