@@ -100,6 +100,12 @@ class ReportView final:public QWidget{
                            static_cast<uint16_t>(high),&extra)){
                         summary+=" — "+QString::number(extra.value,'g',12)+" "+
                             QString::fromLatin1(extra.unit)+" (2011)";
+                    }else if(raw>=0&&raw<=65535&&low>=0&&low<=65535&&high>=0&&high<=65535&&
+                       j1979_monitor_scale_gm_reference(static_cast<uint8_t>(mid),static_cast<uint8_t>(tid),
+                           static_cast<uint8_t>(scale),static_cast<uint16_t>(raw),
+                           static_cast<uint16_t>(low),static_cast<uint16_t>(high),&extra)){
+                        summary+=" — "+QString::number(extra.value,'g',12)+" "+
+                            QString::fromLatin1(extra.unit)+" (GM rev4; applicability unverified)";
                     }
                 }
             }
