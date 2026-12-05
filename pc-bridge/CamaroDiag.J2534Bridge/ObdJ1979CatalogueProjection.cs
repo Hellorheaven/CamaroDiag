@@ -171,6 +171,8 @@ internal static class ObdJ1979CatalogueProjection
             byte[]? response=responseHex is null?null:Bytes(responseHex);
             rawBytes+=response?.Length??0;Check(rawBytes<=16*1024*1024,"Raw evidence exceeds byte limit");
             NoMeasurement(row);
+            // Do not admit a report that disguises an application PDU as silence.
+            if(status=="TIMEOUT")Check(response is null,"Timeout carries application payload");
             if(status is "PASSED" or "RAW" or "NEGATIVE")Check(end<=budget+1,"Successful response after budget");
             if(status=="NEGATIVE")Check(request.Length>0&&Negative(response,request[0]),"Uncorrelated negative response");
             if(entry.Sample)
