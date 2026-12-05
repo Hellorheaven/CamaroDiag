@@ -619,7 +619,11 @@ internal object J1979NetworkCampaign {
                     stop="PENDING_WITHOUT_FINAL_RESPONSE";detail=stop
                 } else {
                     val evidence=J1979CampaignSemantics.decodeObservation(request,reply)
-                        ?:throw IllegalArgumentException("Invalid application record")
+                        ?:run {
+                            if(u(request[0])==9)stop=if(u(request[1])%32==0)
+                                "INVALID_MODE09_AVAILABILITY_PAGE" else "INVALID_MODE09_DATA"
+                            throw IllegalArgumentException(stop?:"Invalid application record")
+                        }
                     if(evidence.status=="NEGATIVE"){
                         detail="NRC_"+ElmJ1979EvapTest.hex(requireNotNull(evidence.negativeResponseCode()),2)
                         application=evidence
@@ -648,7 +652,7 @@ internal object J1979NetworkCampaign {
                             stop="INVALID_MODE09_AVAILABILITY_PAGE"
                             throw IllegalArgumentException(stop)
                         }
-                        if(mode==9&&pid in setOf(2,4,6,8,10,11,13,15)){
+                        if(mode==9&&pid!=null&&pid in setOf(2,4,6,8,10,11,13,15)){
                             mode09Data=ObdJ1979Mode09Data.decode(q,requireNotNull(response))
                             if(mode09Data==null){
                                 stop="INVALID_MODE09_DATA"
