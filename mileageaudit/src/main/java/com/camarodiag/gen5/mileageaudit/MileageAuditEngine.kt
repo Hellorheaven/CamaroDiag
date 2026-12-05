@@ -59,7 +59,8 @@ object MileageAuditEngine {
     enum class RouteEvidence { NOT_OBSERVED, RESPONSE_OBSERVED, VIN_MATCHED, VIN_RECHECKED, IDENTITY_CONFLICT }
     data class RouteInventoryEntry(val route:Route,val availability:RouteAvailability,
         val evidence:RouteEvidence,val captureStartedAtMs:Long?,val observedVin:String?,
-        val positiveDids:Int,val candidateDids:Int,val remainingDids:Int)
+        val positiveDids:Int,val candidateDids:Int,val remainingDids:Int,
+        val measurementStartedAtMs:Long?=null)
 
     /** Separate the current connector capability from historical ECU evidence.
      * A route label or a previously responding module never proves that the
@@ -70,11 +71,13 @@ object MileageAuditEngine {
         return Route.entries.map { route->
             // A software-only refusal is not a newer ECU observation.
             // Retain the last real response or rejected wire evidence.
-            val last=scoped.filter { pass ->
+            val actual=scoped.filter { pass ->
                 pass.plan.route==route && (pass.identityConflict ||
                     pass.context.any { it.responseHex!=null || it.wireEvidence!=null } ||
                     pass.attempts.any { it.rawHex!=null || it.wireEvidence!=null })
-            }.maxByOrNull { it.startedAtMs }
+            }
+            val last=actual.maxByOrNull { it.startedAtMs }
+            val measurement=actual.filterNot { it.plan.identityOnly }.maxByOrNull { it.startedAtMs }
             val evidence=when {
                 last==null->RouteEvidence.NOT_OBSERVED
                 last.identityConflict->RouteEvidence.IDENTITY_CONFLICT
@@ -85,12 +88,13 @@ object MileageAuditEngine {
             }
             RouteInventoryEntry(route,availability[route]?:RouteAvailability.DISCONNECTED,
                 evidence,last?.startedAtMs,last?.observedVin,
-                last?.let { pass ->
+                measurement?.let { pass ->
                     pass.attempts.filter { it.did in pass.plan.dids &&
                         it.status==ReplyStatus.POSITIVE_62 && corroboratedAttempt(it)!=null }
                         .map { it.did }.distinct().size
                 }?:0,
-                last?.capture?.observations?.size?:0,last?.remainingDids?.size?:0)
+                measurement?.capture?.observations?.size?:0,measurement?.remainingDids?.size?:0,
+                measurement?.startedAtMs)
         }
     }
 
@@ -406,7 +410,7 @@ object MileageAuditEngine {
     /** Shared eligibility for interactive hypotheses and exported evidence.
      * A stale decoded number alone is never sufficient. */
     private fun candidateObservation(report:Exploration,attempt:Attempt):ParameterObservation? {
-        if(report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
+        if(report.plan.identityOnly || report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
             corroboratedAttempt(attempt)==null || attempt !in report.attempts ||
             attempt.did !in report.plan.dids ||
             report.attempts.count { it.did==attempt.did && it.status==ReplyStatus.POSITIVE_62 }!=1)
@@ -722,7 +726,8 @@ object MileageAuditEngine {
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
     fun explorationsCsv(reports:List<Exploration>):String {
-        require(reports.size in 1..12&&reports.map { it.plan.vin }.distinct().size==1)
+        require(reports.size in 1..(MileageHistoryCodec.MAX_PASSES+1)&&
+            reports.map { it.plan.vin }.distinct().size==1)
         fun cell(value:Any?):String {
             val raw=value?.toString().orEmpty()
             val safe=if(raw.firstOrNull() in listOf('\t','\r','\n') ||
@@ -737,7 +742,8 @@ object MileageAuditEngine {
         }
     }
     fun explorationsJsonl(reports:List<Exploration>):String {
-        require(reports.size in 1..12&&reports.map { it.plan.vin }.distinct().size==1)
+        require(reports.size in 1..(MileageHistoryCodec.MAX_PASSES+1)&&
+            reports.map { it.plan.vin }.distinct().size==1)
         fun json(value:Any?):String=when(value){
             null->"null"
             is Boolean,is Int,is Long->value.toString()
