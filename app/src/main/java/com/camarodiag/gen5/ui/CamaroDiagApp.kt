@@ -3289,7 +3289,7 @@ fun MileageScreen(
                     OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy) {
                         Text(stringResource(if(standardAuditBusy)R.string.mileage_audit_running else R.string.mileage_reread))
                     }
-                    Button(onClick = onSaveReport,enabled=!standardAuditBusy&&!exploring&&report!=null) {
+                    Button(onClick = onSaveReport,enabled=!standardAuditBusy&&!exploring) {
                         Text(stringResource(R.string.common_save))
                     }
                 }
