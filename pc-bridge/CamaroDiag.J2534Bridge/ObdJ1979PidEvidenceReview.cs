@@ -30,23 +30,6 @@ internal static class ObdJ1979PidEvidenceReview
         if(missing.Count>0)throw Bad("missing required field");
     }
 
-    private static void NoDuplicates(JsonElement value)
-    {
-        if(value.ValueKind==JsonValueKind.Object)
-        {
-            var keys=new HashSet<string>(StringComparer.Ordinal);
-            foreach(var property in value.EnumerateObject())
-            {
-                if(!keys.Add(property.Name))throw Bad("duplicate JSON field");
-                NoDuplicates(property.Value);
-            }
-        }
-        else if(value.ValueKind==JsonValueKind.Array)
-        {
-            foreach(var item in value.EnumerateArray())NoDuplicates(item);
-        }
-    }
-
     internal static byte[] Review(ReadOnlySpan<byte> input)
     {
         if(input.Length is <2 or >MaxBytes)
@@ -58,7 +41,7 @@ internal static class ObdJ1979PidEvidenceReview
                 CommentHandling=JsonCommentHandling.Disallow
             });
             var root=document.RootElement;
-            NoDuplicates(root);
+            ObdJ1979Mode09EvidenceReview.ValidateIntegerEvidence(root);
             var mode08=root.GetProperty("schema").GetString()==ObdJ1979PidEvidenceReport.Mode08Schema;
             var listKey=mode08?"supported_tests":"supported_pids";
             Exactly(root,"schema","protocol","transport","adapter",
