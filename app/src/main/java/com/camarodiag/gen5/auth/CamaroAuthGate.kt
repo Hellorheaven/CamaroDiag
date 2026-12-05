@@ -99,7 +99,7 @@ fun CamaroAuthGate(
                 val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
                 if (verificationRequired || !EmailVerificationPolicy.allowsOfflineEmail(
                         user.providerData.map { it.providerId }, user.email, user.isEmailVerified, previousEmail
-                    ) || !OfflineSessionPolicy.allowsOfflineAccess(lastValidated, System.currentTimeMillis())
+                    ) || lastValidated <= 0L
                 ) return false
                 val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
                 val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
@@ -129,8 +129,9 @@ fun CamaroAuthGate(
                     remove("local_license_source_$targetUid")
                 }
             }
-            // Synchronize account properties once at sign-in/startup or on
-            // explicit refresh. Local operations do not query Firebase.
+            // Reuse the same authenticated account's last known properties immediately.
+            // Synchronize once at sign-in/startup or explicit refresh, never per test.
+            restoreLocalAccount()
             user.getIdToken(true).addOnCompleteListener { task ->
                 if (auth.currentUser?.uid != targetUid || validationGeneration != attempt) {
                     return@addOnCompleteListener
@@ -281,8 +282,8 @@ fun CamaroAuthGate(
                     if (validationError == "timeout") {
                         stringResource(R.string.auth_startup_validation_timeout)
                     } else if (validationError == "offline") {
-                        if (french) "Connexion requise : la validation hors ligne a expiré."
-                        else "Connect to the internet: offline validation has expired."
+                        if (french) "Connectez-vous une première fois pour récupérer les droits de ce compte."
+                        else "Sign in online once to load this account's permissions."
                     } else {
                         if (french) "Impossible de confirmer la session. Reconnectez-vous."
                         else "Session could not be verified. Sign in again."
@@ -373,7 +374,9 @@ fun CamaroAuthGate(
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Spacer(Modifier.height(8.dp))
-                        AccountLicenseStatus(french, accessLevel, licenseChecked, licenseSource)
+                        AccountLicenseStatus(french, effectiveLevel,
+                            if (simulated) true else licenseChecked,
+                            if (simulated) "simulation" else licenseSource)
                         if (accountAdminAllowed) {
                             Spacer(Modifier.height(8.dp))
                             Text(if (french) "Tester les droits utilisateur" else "Test user permissions",
@@ -631,7 +634,14 @@ fun CamaroAuthGate(
                             if (result.isSuccessful) {
                                 // The deleted account must not retain an offline
                                 // authentication grace if it is later recreated.
-                                validationPrefs.edit { remove("verified_$accountToDelete"); remove("verified_email_$accountToDelete") }
+                                validationPrefs.edit {
+                                    remove("verified_$accountToDelete")
+                                    remove("verified_email_$accountToDelete")
+                                    remove("local_owner_$accountToDelete")
+                                    remove("local_admin_$accountToDelete")
+                                    remove("local_license_$accountToDelete")
+                                    remove("local_license_source_$accountToDelete")
+                                }
                                 onAccountDeleted(accountToDelete)
                                 deleteConfirm = false
                                 accountOpen = false
