@@ -889,7 +889,8 @@ fun CamaroDiagApp(
                     { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
                     mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
-                    { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } })
+                    { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } },
+                    viewModel::restoreMileageExploration)
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3258,7 +3259,8 @@ fun MileageScreen(
     candidates:List<MileageAuditEngine.Candidate> = emptyList(),
     onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean,Boolean)->Unit={_,_,_,_,_,_,_->},
     onStop:()->Unit={},
-    onExportExploration:(Boolean)->Unit={}
+    onExportExploration:(Boolean)->Unit={},
+    onRestoreExploration:()->Unit={}
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3330,13 +3332,22 @@ fun MileageScreen(
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
                         OutlinedButton(onClick={onExportExploration(false)},enabled=!exploring&&exploration!=null){Text("CSV")}
                     }
-                    OutlinedButton(onClick={onExportExploration(true)},enabled=!exploring&&exploration!=null,
-                        modifier=Modifier.fillMaxWidth()){
-                        Text("JSONL")
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(onClick={onExportExploration(true)},enabled=!exploring&&exploration!=null,
+                            modifier=Modifier.weight(1f)){
+                            Text("JSONL")
+                        }
+                        OutlinedButton(onClick=onRestoreExploration,enabled=!exploring,modifier=Modifier.weight(1f)){
+                            Text(stringResource(R.string.mileage_history_restore))
+                        }
                     }
+                    Text(stringResource(R.string.mileage_history_hint),fontSize=11.sp,color=TextMuted)
                     exploration?.let { pass->
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
+                        Text(stringResource(R.string.mileage_capture_timestamp,
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pass.startedAtMs))),
+                            fontSize=11.sp,color=TextMuted)
                         Text(stringResource(if(pass.plan.includeFaultHistory) R.string.mileage_fault_history_requested
                             else R.string.mileage_fault_history_skipped),fontSize=11.sp,color=TextMuted)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
