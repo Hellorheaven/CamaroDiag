@@ -6,6 +6,7 @@
 #include <optional>
 #include <cstdint>
 #include <span>
+#include <string>
 
 /* Exact curated engineering multipliers formerly in
  * connectors/host/python/camarodiagconnectors/j1979_monitor_scaling.py.
@@ -135,6 +136,33 @@ const char *j1979_monitor_relation_name(j1979_monitor_relation relation) {
     }
 }
 namespace cd::j1979 {
+// Historical ISO 15031-5:2006 Annex D identities, no inferred OEM names.
+std::optional<std::string> monitor_key(unsigned mid){
+    const auto indexed=[](std::string prefix,unsigned n){
+        return prefix+std::to_string(n);
+    };
+    const auto sensor=[](std::string prefix,unsigned n){
+        return prefix+std::to_string(n/4+1)+"-s"+std::to_string(n%4+1);
+    };
+    if(mid>=1&&mid<=0x10)return sensor("o2-b",mid-1);
+    if(mid>=0x21&&mid<=0x24)return indexed("catalyst-b",mid-0x20);
+    if(mid>=0x31&&mid<=0x34)return indexed("egr-b",mid-0x30);
+    switch(mid){
+        case 0x39:return "evap-cap-off";
+        case 0x3a:return "evap-leak-090in";
+        case 0x3b:return "evap-leak-040in";
+        case 0x3c:return "evap-leak-020in";
+        case 0x3d:return "evap-purge-flow";
+        case 0xa1:return "misfire-general";
+        default:break;
+    }
+    if(mid>=0x41&&mid<=0x50)return sensor("o2-heater-b",mid-0x41);
+    if(mid>=0x61&&mid<=0x64)return indexed("heated-catalyst-b",mid-0x60);
+    if(mid>=0x71&&mid<=0x74)return indexed("secondary-air-",mid-0x70);
+    if(mid>=0x81&&mid<=0x84)return indexed("fuel-system-b",mid-0x80);
+    if(mid>=0xa2&&mid<=0xad)return indexed("misfire-cylinder-",mid-0xa1);
+    return std::nullopt;
+}
 std::optional<MonitorAvailability> decode_mode06_availability(
     std::span<const std::uint8_t> request,std::span<const std::uint8_t> response){
     if(request.size()!=2||request[0]!=0x06||request[1]%0x20!=0||
