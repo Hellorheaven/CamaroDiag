@@ -77,6 +77,30 @@ class MileageHistoryCodecTest {
         }
     }
 
+    @Test fun repeatedVinOnlyProbesDoNotEvictMeasurementBaselines() {
+        var history=emptyList<MileageAuditEngine.Exploration>()
+        for(i in 1L..12L)history=MileageHistoryCodec.append(vin,history,report(i))
+        for(i in 13L..30L) {
+            val route=MileageAuditEngine.Route.entries[(i % MileageAuditEngine.Route.entries.size).toInt()]
+            val base=report(i,route=route)
+            val probe=base.copy(plan=base.plan.copy(dids=emptyList(),displayedKm=0.0,
+                includeFaultHistory=false,identityOnly=true),attempts=emptyList())
+            assertTrue(probe.vinRechecked)
+            history=MileageHistoryCodec.append(vin,history,probe)
+        }
+        assertEquals(MileageHistoryCodec.MAX_PASSES,history.size)
+        assertEquals((1L..12L).toList(),history.filterNot { it.plan.identityOnly }.map { it.startedAtMs })
+        val probes=history.filter { it.plan.identityOnly }
+        assertEquals(MileageAuditEngine.Route.entries.toSet(),probes.map { it.plan.route }.toSet())
+        assertEquals((25L..30L).toList(),probes.map { it.startedAtMs })
+        val restored=MileageHistoryCodec.decode(vin,MileageHistoryCodec.encode(vin,history))
+        assertEquals(history,restored)
+        assertEquals(MileageAuditEngine.explorationsJsonl(history),MileageAuditEngine.explorationsJsonl(restored))
+        assertEquals(MileageAuditEngine.explorationsCsv(history),MileageAuditEngine.explorationsCsv(restored))
+        val merged=MileageHistoryCodec.merge(vin,history,history.take(12))
+        assertEquals(history,merged)
+    }
+
     @Test fun invalidOrTruncatedLocalHistoryNeverYieldsPartialDecodedRecords() {
         val encoded = MileageHistoryCodec.encode(vin, listOf(report(1000)))
         val inputs = listOf(ByteArray(0), encoded.copyOf(10),
