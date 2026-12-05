@@ -329,7 +329,7 @@ object EcuPhysicalBackupInspection {
                 uncertainAddress = stableAudit?.uncertainAddress,
                 journalDisposition = stableAudit?.recoveryDisposition,
                 problemAddress = current, uncertainRegion = stableAudit?.uncertainRegion,
-                journalSha256 = if (stableAudit != null && auditedSnapshot != null)
+                journalSha256 = if (stableAudit != null)
                     digestHex(MessageDigest.getInstance("SHA-256").digest(auditedSnapshot!!)) else null,
                 journalAudit = stableAudit)
         }
