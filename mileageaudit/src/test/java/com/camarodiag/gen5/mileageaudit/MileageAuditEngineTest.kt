@@ -273,6 +273,67 @@ class MileageAuditEngineTest {
         assertEquals(p.dids,remaining(busy.copy(rawHex="7F1921"),positive.copy(attempt=2)))
     }
 
+    @Test fun vinOnlyProbeNeverSendsAnyDidsOrFaultHistoryAndExportsNoDisplayedKm()=runBlocking {
+        val p=plan().copy(displayedKm=0.0,includeFaultHistory=false,identityOnly=true)
+        assertTrue(p.valid)
+        assertFalse(p.copy(identityOnly=false).valid)
+        assertFalse(p.copy(displayedKm=1.0).valid)
+        assertFalse(p.copy(includeFaultHistory=true).valid)
+        assertFalse(p.copy(dids=listOf(0x1234)).valid)
+        val requests=mutableListOf<String>()
+        val vinReply=data(0x62,0xF1,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+        val initial=MileageAuditEngine.collectContext(p,true,{ q,_ ->
+            requests+=q.joinToString("") { "%02X".format(it.toInt() and 255) }
+            vinReply
+        },{},{},{0L},{1L})
+        val scan=MileageAuditEngine.explore(p,true,{_,_->error("Unexpected DID")},{},{},{0L},{2L})
+        val final=MileageAuditEngine.collectContext(p,false,{ q,_ ->
+            requests+=q.joinToString("") { "%02X".format(it.toInt() and 255) }
+            vinReply
+        },{},{},{0L},{3L})
+        val report=scan.copy(context=initial.rows+final.rows.map {
+            it.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)
+        })
+        assertEquals(listOf("22F190","22F190"),requests)
+        assertTrue(report.completed)
+        assertTrue(report.vinRechecked)
+        assertTrue(report.capture.observations.isEmpty())
+        assertTrue(report.remainingDids.isEmpty())
+        val json=MileageAuditEngine.explorationsJsonl(listOf(report))
+        assertTrue(json.contains("\"dash_km_ref\":null"))
+        assertTrue(json.contains("\"identity_only\":true"))
+        assertFalse(json.contains("\"candidate_correlation_eligible\":true"))
+    }
+
+    @Test fun inventorySeparatesConnectorAvailabilityFromActualPastEcuEvidence() {
+        val p=plan(0x1234)
+        val attempt=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))
+        val row=MileageAuditEngine.Exploration(p,1,listOf(attempt),false,null)
+        val disconnected=row.copy(startedAtMs=2,attempts=listOf(attempt.copy(
+            status=MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION,rawHex=null,
+            unsignedBe=null,byteLength=null)),stopReason="NO_PHYSICAL_CONNECTION")
+        val unrelated=row.copy(startedAtMs=3,plan=p.copy(vin="1G1FA1RXXR0123456",route=ipc))
+        fun inventory(vararg reports:MileageAuditEngine.Exploration)=MileageAuditEngine.routeInventory(p.vin,reports.toList(),
+            mapOf(bcm to MileageAuditEngine.RouteAvailability.DISCONNECTED,
+                ipc to MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED))
+        val entries=inventory(row,disconnected,unrelated)
+        assertEquals(MileageAuditEngine.Route.entries.size,entries.size)
+        val actual=entries.single { it.route==bcm }
+        assertEquals(MileageAuditEngine.RouteAvailability.DISCONNECTED,actual.availability)
+        assertEquals(MileageAuditEngine.RouteEvidence.RESPONSE_OBSERVED,actual.evidence)
+        assertEquals(1L,actual.captureStartedAtMs)
+        assertEquals(1,actual.positiveDids)
+        assertEquals(1,actual.candidateDids)
+        assertEquals(0,actual.remainingDids)
+        val missing=entries.single { it.route==ipc }
+        assertEquals(MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED,missing.availability)
+        assertEquals(MileageAuditEngine.RouteEvidence.NOT_OBSERVED,missing.evidence)
+        assertNull(missing.captureStartedAtMs)
+        val conflict=row.copy(startedAtMs=4,stopReason="VIN_MISMATCH")
+        assertEquals(MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT,
+            inventory(row,conflict).single { it.route==bcm }.evidence)
+    }
+
     @Test fun didOnlyPlanRetainsVinVerificationWithoutSendingFaultHistoryRequests()=runBlocking {
         val p=plan(0x1234).copy(includeFaultHistory=false)
         val requests=mutableListOf<String>()
@@ -293,7 +354,7 @@ class MileageAuditEngineTest {
             .contains("\"fault_history_requested\":false"))
         assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report.copy(plan=p.copy(includeFaultHistory=true))))
             .contains("\"fault_history_requested\":true"))
-        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested"))
+        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested,identity_only"))
     }
 
     @Test fun gmVinFallbackAndFailureRecordIndexUseExactGmwShapes()=runBlocking {
