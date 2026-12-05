@@ -428,6 +428,12 @@
     <string name="mileage_source_demo">Demo data only</string>
     <string name="mileage_source_ecm_a6">OBD odometer (PID A6)</string>
     <string name="mileage_source_ecm_d3">Engine odometer (PID D3)</string>
+    <string name="mileage_source_obd_d3_raw">PID D3 (raw observation)</string>
+    <string name="mileage_source_no_physical_connection">OBD connection unavailable</string>
+    <string name="mileage_caveat_obd_a6_verified">The responding ECU advertised this PID and corroborated the VIN before and after the read. This is not an independent cross-module check.</string>
+    <string name="mileage_caveat_obd_a6_unresolved">No usable odometer: responder evidence is missing or conflicting, the PID is unsupported, or the VIN is unverified. Raw replies are retained.</string>
+    <string name="mileage_caveat_obd_d3_raw">Raw response only; no verified vehicle-specific lifetime odometer definition or scale.</string>
+    <string name="mileage_caveat_no_physical_connection">No vehicle ECU was queried. Connect a compatible physical adapter.</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
