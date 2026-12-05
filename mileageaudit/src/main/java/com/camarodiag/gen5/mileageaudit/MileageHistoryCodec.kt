@@ -1,0 +1,192 @@
+package com.camarodiag.gen5.mileageaudit
+
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+
+/**
+ * Versioned, bounded local history. This is not an import format or physical
+ * qualification: all derived VIN/counter/candidate fields are reconstructed
+ * by MileageAuditEngine from the original application and wire observations.
+ */
+object MileageHistoryCodec {
+    const val MAX_PASSES = 12
+    const val MAX_BYTES = 32 * 1024 * 1024
+    private const val MAGIC = 0x434D4849 // CMHI
+    private const val VERSION = 1
+
+    private class LimitedOutput : ByteArrayOutputStream() {
+        override fun write(b: Int) {
+            require(count < MAX_BYTES) { "Mileage history exceeds local storage budget" }
+            super.write(b)
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            require(len >= 0 && len <= MAX_BYTES - count) { "Mileage history exceeds local storage budget" }
+            super.write(b, off, len)
+        }
+    }
+
+    private fun DataOutputStream.text(value: String?, max: Int) {
+        if (value == null) { writeInt(-1); return }
+        require(value.length <= max)
+        writeInt(value.length)
+        // Preserve the exact bounded wire prefix, including UTF-16 code units.
+        value.forEach { writeChar(it.code) }
+    }
+
+    private fun DataInputStream.text(max: Int): String? {
+        val n = readInt()
+        if (n == -1) return null
+        require(n in 0..max && n <= available() / 2)
+        return String(CharArray(n) { readChar() })
+    }
+
+    private fun DataOutputStream.intOrNull(value: Int?) {
+        writeBoolean(value != null)
+        if (value != null) writeInt(value)
+    }
+
+    private fun DataInputStream.intOrNull(): Int? = if (readBoolean()) readInt() else null
+
+    private fun DataOutputStream.longOrNull(value: Long?) {
+        writeBoolean(value != null)
+        if (value != null) writeLong(value)
+    }
+
+    private fun DataInputStream.longOrNull(): Long? = if (readBoolean()) readLong() else null
+
+    private fun DataOutputStream.wire(value: DiagnosticWireEvidence?) {
+        writeBoolean(value != null)
+        if (value != null) {
+            text(value.transport, 128)
+            text(value.text, DiagnosticWireEvidence.MAX_CHARACTERS)
+            writeInt(value.originalCharacters)
+        }
+    }
+
+    private fun DataInputStream.wire(): DiagnosticWireEvidence? {
+        if (!readBoolean()) return null
+        return DiagnosticWireEvidence.restore(requireNotNull(text(128)),
+            requireNotNull(text(DiagnosticWireEvidence.MAX_CHARACTERS)), readInt())
+    }
+
+    private fun requireVin(vin: String) {
+        require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
+    }
+
+    private fun validateScope(vin: String, reports: List<MileageAuditEngine.Exploration>) {
+        requireVin(vin)
+        require(reports.size <= MAX_PASSES)
+        require(reports.all {
+            it.plan.valid && it.plan.vin == vin && it.startedAtMs >= 0 &&
+                it.attempts.size <= 1000 && it.context.size <= 128 &&
+                it.attempts.all { row -> row.timestampMs >= 0 && row.did in it.plan.dids } &&
+                it.context.all { row -> row.timestampMs >= 0 }
+        })
+        require(reports.map { it.startedAtMs to it.plan.route }.distinct().size == reports.size)
+    }
+
+    /** Oldest to newest; trim the oldest records when the count limit is reached. */
+    fun append(vin: String, previous: List<MileageAuditEngine.Exploration>,
+        report: MileageAuditEngine.Exploration): List<MileageAuditEngine.Exploration> {
+        validateScope(vin, previous)
+        validateScope(vin, listOf(report))
+        return (previous.filterNot { it.startedAtMs == report.startedAtMs && it.plan.route == report.plan.route } + report)
+            .sortedBy { it.startedAtMs }.takeLast(MAX_PASSES)
+    }
+
+    fun encode(vin: String, reports: List<MileageAuditEngine.Exploration>): ByteArray {
+        validateScope(vin, reports)
+        val buffer = LimitedOutput()
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(MAGIC)
+            out.writeInt(VERSION)
+            out.text(vin, 17)
+            out.writeInt(reports.size)
+            for (report in reports) out.writePass(report)
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun DataOutputStream.writePass(report: MileageAuditEngine.Exploration) {
+        val p = report.plan
+        text(p.route.name, 16)
+        writeInt(p.dids.size)
+        p.dids.forEach(::writeInt)
+        writeDouble(p.displayedKm)
+        text(p.notes, 256)
+        writeLong(p.intervalMs)
+        writeLong(p.budgetMs)
+        writeLong(p.timeoutMs)
+        writeBoolean(p.includeFaultHistory)
+        writeLong(report.startedAtMs)
+        writeBoolean(report.completed)
+        text(report.stopReason, 256)
+        writeInt(report.attempts.size)
+        for (row in report.attempts) {
+            writeLong(row.timestampMs)
+            writeInt(row.did)
+            writeInt(row.attempt)
+            text(row.status.name, 64)
+            text(row.rawHex, 8190)
+            intOrNull(row.nrc)
+            intOrNull(row.byteLength)
+            longOrNull(row.unsignedBe)
+            text(row.detail, 512)
+            wire(row.wireEvidence)
+        }
+        writeInt(report.context.size)
+        for (row in report.context) {
+            writeLong(row.timestampMs)
+            text(row.kind.name, 64)
+            text(row.requestHex, 32)
+            text(row.responseHex, 8190)
+            text(row.status, 64)
+            text(row.vin, 17)
+            text(row.detail, 512)
+            wire(row.wireEvidence)
+        }
+    }
+
+    fun decode(vin: String, encoded: ByteArray): List<MileageAuditEngine.Exploration> {
+        requireVin(vin)
+        require(encoded.size in 1..MAX_BYTES)
+        return DataInputStream(ByteArrayInputStream(encoded)).use { input ->
+            require(input.readInt() == MAGIC && input.readInt() == VERSION)
+            require(input.text(17) == vin)
+            val reports = List(input.count(MAX_PASSES)) { input.readPass(vin) }
+            require(input.available() == 0) { "Unexpected trailing history bytes" }
+            validateScope(vin, reports)
+            require(reports.zipWithNext().all { (a,b) -> a.startedAtMs <= b.startedAtMs })
+            reports
+        }
+    }
+
+    private fun DataInputStream.count(max: Int): Int = readInt().also { require(it in 0..max) }
+
+    private fun DataInputStream.readPass(vin: String): MileageAuditEngine.Exploration {
+        val route = MileageAuditEngine.Route.valueOf(requireNotNull(text(16)))
+        val dids = List(count(500)) { readInt() }
+        val plan = MileageAuditEngine.ExplorePlan(vin, route, dids, readDouble(),
+            requireNotNull(text(256)), readLong(), readLong(), readLong(), readBoolean())
+        require(plan.valid)
+        val started = readLong()
+        val completed = readBoolean()
+        val reason = text(256)
+        val attempts = List(count(1000)) {
+            MileageAuditEngine.Attempt(readLong(), readInt(), readInt(),
+                MileageAuditEngine.ReplyStatus.valueOf(requireNotNull(text(64))),
+                text(8190), intOrNull(), intOrNull(), longOrNull(), text(512), wire())
+        }
+        val context = List(count(128)) {
+            MileageAuditEngine.ContextObservation(readLong(),
+                MileageAuditEngine.ContextKind.valueOf(requireNotNull(text(64))),
+                requireNotNull(text(32)), text(8190), requireNotNull(text(64)),
+                text(17), text(512), wire())
+        }
+        return MileageAuditEngine.Exploration(plan, started, attempts, completed, reason, context)
+    }
+}
