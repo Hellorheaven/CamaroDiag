@@ -5,6 +5,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 
 /**
  * Versioned, bounded local history. This is not an import format or physical
@@ -87,6 +89,7 @@ object MileageHistoryCodec {
                 it.context.all { row -> row.timestampMs >= 0 }
         })
         require(reports.map { it.startedAtMs to it.plan.route }.distinct().size == reports.size)
+        require(reports.zipWithNext().all { (a,b) -> a.startedAtMs <= b.startedAtMs })
     }
 
     /** Oldest to newest; trim the oldest records when the count limit is reached. */
@@ -101,12 +104,16 @@ object MileageHistoryCodec {
     fun encode(vin: String, reports: List<MileageAuditEngine.Exploration>): ByteArray {
         validateScope(vin, reports)
         val buffer = LimitedOutput()
-        DataOutputStream(buffer).use { out ->
+        val checksum = CRC32()
+        DataOutputStream(CheckedOutputStream(buffer, checksum)).use { out ->
             out.writeInt(MAGIC)
             out.writeInt(VERSION)
             out.text(vin, 17)
             out.writeInt(reports.size)
             for (report in reports) out.writePass(report)
+            // This is an accidental-corruption check, not an authenticity
+            // claim or a signature over the physical vehicle's response.
+            out.writeLong(checksum.value)
         }
         return buffer.toByteArray()
     }
@@ -115,7 +122,7 @@ object MileageHistoryCodec {
         val p = report.plan
         text(p.route.name, 16)
         writeInt(p.dids.size)
-        p.dids.forEach(::writeInt)
+        p.dids.forEach { writeInt(it) }
         writeDouble(p.displayedKm)
         text(p.notes, 256)
         writeLong(p.intervalMs)
@@ -153,14 +160,17 @@ object MileageHistoryCodec {
 
     fun decode(vin: String, encoded: ByteArray): List<MileageAuditEngine.Exploration> {
         requireVin(vin)
-        require(encoded.size in 1..MAX_BYTES)
-        return DataInputStream(ByteArrayInputStream(encoded)).use { input ->
+        require(encoded.size in 8..MAX_BYTES)
+        val bodySize = encoded.size - 8
+        val expected = DataInputStream(ByteArrayInputStream(encoded, bodySize, 8)).use { it.readLong() }
+        val actual = CRC32().apply { update(encoded, 0, bodySize) }.value
+        require(actual == expected) { "Mileage history checksum mismatch" }
+        return DataInputStream(ByteArrayInputStream(encoded, 0, bodySize)).use { input ->
             require(input.readInt() == MAGIC && input.readInt() == VERSION)
             require(input.text(17) == vin)
             val reports = List(input.count(MAX_PASSES)) { input.readPass(vin) }
             require(input.available() == 0) { "Unexpected trailing history bytes" }
             validateScope(vin, reports)
-            require(reports.zipWithNext().all { (a,b) -> a.startedAtMs <= b.startedAtMs })
             reports
         }
     }
