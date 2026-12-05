@@ -20,13 +20,18 @@ class J1979Mode06CanEvidenceExportTest {
         null,listOf(responder),emptyList(),0)
     private fun step(q:String,r:String,status:String)=
         J1979NetworkStep(q,r,null,status,null,2,null)
+    private fun identity()=step("0902",
+        "490201"+vin.toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it.toInt() and 255) },
+        "PASSED")
     private fun ecu():J1979NetworkEcu=J1979NetworkEcu(
         0x7E0,0x7E8,vin,"PASSED",null,true,
         listOf(
+            identity(),
             step("0900","490080000000","PASSED"),
             step("0600","460080000001","PASSED"),
             step("0620","462080000000","PASSED"),
-            step("0621","462180240064000000C8","RAW")
+            step("0621","462180240064000000C8","RAW"),
+            identity()
         ),
         listOf(J1979NetworkInventory(6,"COMPLETE",listOf(1,32,33),2))
     )
@@ -51,7 +56,7 @@ class J1979Mode06CanEvidenceExportTest {
 
     @Test fun inventoryIsIndependentOfMode09AndSelectedMonitor() {
         val e=ecu()
-        val onlyPages=e.copy(steps=e.steps.filter { it.requestHex=="0600" || it.requestHex=="0620" })
+        val onlyPages=e.copy(steps=e.steps.filter { it.requestHex in setOf("0902","0600","0620") })
         val inventory=requireNotNull(J1979Mode06CanEvidenceExport.encodeInventory(
             report(onlyPages),onlyPages,"ANDROID_ELM327"))
         val review=J1979Mode06PortableReview.review(inventory.toString().toByteArray(Charsets.UTF_8))
@@ -61,9 +66,10 @@ class J1979Mode06CanEvidenceExportTest {
         assertFalse(inventory.has("selected_mid"))
         assertFalse(inventory.has("records"))
         assertNull(J1979Mode06CanEvidenceExport.encode(report(onlyPages),onlyPages,"ELM",33))
-        val duplicate=onlyPages.copy(steps=onlyPages.steps+onlyPages.steps.first().copy(status="FAILED"))
+        val duplicate=onlyPages.copy(steps=onlyPages.steps.dropLast(1)+
+            onlyPages.steps[1].copy(status="FAILED")+identity())
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(duplicate),duplicate,"ELM"))
-        val partial=onlyPages.copy(steps=onlyPages.steps.dropLast(1))
+        val partial=onlyPages.copy(steps=onlyPages.steps.filterNot { it.requestHex=="0620" })
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(partial),partial,"ELM"))
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(
             report(onlyPages),onlyPages,"ELM327:profile=9"))
@@ -96,7 +102,7 @@ class J1979Mode06CanEvidenceExportTest {
         val changed=J1979Mode06CanEvidenceExport.encode(report(wrong),wrong,"ELM",33)
         assertEquals(101,changed?.getJSONArray("records")?.getJSONObject(0)
             ?.getInt("value_encoded"))
-        val duplicate=e.copy(steps=e.steps+e.steps.last())
+        val duplicate=e.copy(steps=e.steps.dropLast(1)+e.steps[e.steps.lastIndex-1]+identity())
         assertNull(J1979Mode06CanEvidenceExport.encode(
             report(duplicate),duplicate,"ELM",33))
         val invalidSupport=e.copy(steps=e.steps.map {
