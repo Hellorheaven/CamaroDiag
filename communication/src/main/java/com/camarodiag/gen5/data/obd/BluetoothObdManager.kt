@@ -814,7 +814,8 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
-    data class J2534OdometerObservation(val a6: String?, val d3: String?, val verifiedVin: String?)
+    data class J2534OdometerObservation(val a6: String?, val d3: String?, val verifiedVin: String?,
+        val responder: String? = null)
 
     /** Compatibility accessor; acquisition also verifies the physical VIN. */
     suspend fun readJ2534OdometerPids(): Pair<String?, String?> =
@@ -846,7 +847,10 @@ class BluetoothObdManager(context: Context) {
             guard()
             val after = bridge.readStandardObdVin()
             guard()
-            J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after))
+            val responseId = checkNotNull(j2534BridgeResponseCanId)
+            val width = if (checkNotNull(j2534BridgeProtocolNumber) in setOf(34, 36)) 8 else 3
+            val responder = responseId.toString(16).uppercase(java.util.Locale.ROOT).padStart(width, '0')
+            J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after), responder)
         }
     }
 
