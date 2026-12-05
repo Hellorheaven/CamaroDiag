@@ -89,6 +89,29 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x3D,0xC7,0x32)==null,
             "GM air and injection scope without extrapolation");
 
+        for(int cylinder=1;cylinder<=8;cylinder++){
+            Check(ObdJ1979Mode06.FindGmCandidate(0x81,(byte)(0x90+(cylinder-1)*2),0x9C)?.Key==$"cylinder{cylinder}-injection-retard"&&
+                ObdJ1979Mode06.FindGmCandidate(0x81,(byte)(0x91+(cylinder-1)*2),0x9C)?.Key==$"cylinder{cylinder}-injection-advance",
+                "GM cylinder-specific timing angle");
+            foreach(var (scale,note) in new (byte,int)[]{(0x3C,14),(0x8F,15)}){
+                Check(ObdJ1979Mode06.FindGmCandidate(0x81,(byte)(0xA0+cylinder),scale)?.Key==$"cylinder{cylinder}-injection-advance-time"&&
+                    ObdJ1979Mode06.FindGmCandidate(0x81,(byte)(0xD0+cylinder),scale)?.Footnote==note,
+                    "GM injection timing scale and applicability");
+            }
+            Check(ObdJ1979Mode06.FindGmCandidate(0x81,(byte)(0xBF+cylinder),0x24)?.Footnote==20,
+                "GM injection timing count");
+        }
+        Check(ObdJ1979Mode06.FindGmCandidate(0x81,0xF1,0xFB)?.Key=="rail-pressure-negative-deviation"&&
+            ObdJ1979Mode06.FindGmCandidate(0x85,0xB3,0x24)?.Key=="underboost-count"&&
+            ObdJ1979Mode06.FindGmCandidate(0x85,0xB3,0xFC)?.Key=="underboost-pressure"&&
+            ObdJ1979Mode06.FindGmCandidate(0x98,0x95,0x84)?.Footnote==17,
+            "GM fuel pressure, boost and SCR definitions");
+        Check(ObdJ1979Mode06.FindGmCandidate(0x81,0xA9,0x3C)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x85,0xB3,0xFB)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x98,0x90,0x84)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x98,0x97,0x84)==null,
+            "Unknown and ambiguous GM tests remain unnamed");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
