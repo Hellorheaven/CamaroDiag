@@ -84,6 +84,12 @@ class ReportView final:public QWidget{
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
                         summary+=" — "+q(*key);
                     summary+=" ["+QString::fromLatin1(cd::j1979::test_namespace(static_cast<unsigned>(tid)))+"]";
+                    if(const auto gm=cd::j1979::gm_monitor_candidate(static_cast<unsigned>(mid),
+                        static_cast<unsigned>(tid),static_cast<unsigned>(scale))){
+                        summary+=" — GM rev4 candidate: "+q(gm->key);
+                        if(gm->footnote)summary+=QString(" (note %1)").arg(gm->footnote);
+                        summary+=" [applicability unverified]";
+                    }
                     const int raw=o.value("value_encoded").toInt(-1);
                     const int low=o.value("minimum_encoded").toInt(-1);
                     const int high=o.value("maximum_encoded").toInt(-1);
