@@ -445,35 +445,92 @@ object MileageAuditEngine {
         }
     }
 
-    /** Each counter may have been collected in a different partial pass.
-     * Use the newest comparable baseline per DID/width, never cherry-pick
-     * an older agreeing value when the newest comparable reading disagrees. */
-    fun correlateHistory(history:List<Exploration>,after:Exploration):List<Candidate> {
+    enum class ComparisonOutcome {
+        NO_BASELINE, WIDTH_CHANGED, DISPLAY_DECREASED, DISTANCE_TOO_SHORT,
+        COUNTER_UNCHANGED, COUNTER_DECREASED, NO_MATCHING_SCALE, CORRELATED
+    }
+
+    /** Explain rejected hypotheses as well as successful correlations.
+     * Raw counter changes are not necessarily distance or lifetime data. */
+    data class DidComparison(val did:Int,val width:Int,val afterRaw:Long,
+        val outcome:ComparisonOutcome,val beforeTimestampMs:Long?=null,
+        val beforeRaw:Long?=null,val beforeWidth:Int?=null,val displayDeltaKm:Double?=null,
+        val candidates:List<Candidate> = emptyList())
+
+    /**
+     * Use the newest comparable baseline per DID/width. A newer eligible
+     * counter that fails the distance test must not be hidden by an older
+     * agreeing value. Short drives and changed widths do not qualify.
+     */
+    fun reviewHistory(history:List<Exploration>,after:Exploration):List<DidComparison> {
         val current=after.capture
         if(current.observations.isEmpty())return emptyList()
-        val claimed=mutableSetOf<Pair<Int,Int>>()
-        val result=mutableListOf<Candidate>()
-        val eligible=history.filter {
-            it.plan.vin==after.plan.vin && it.plan.route==after.plan.route &&
-                it.vinRechecked==after.vinRechecked && !it.identityConflict &&
-                it.startedAtMs<after.startedAtMs &&
-                after.plan.displayedKm-it.plan.displayedKm>=2.0
-        }.sortedByDescending { it.startedAtMs }
         val wanted=current.observations.mapNotNull { row->
-            decodeCandidate(row)?.let { row.did to it.width }
-        }.toSet()
-        for (prior in eligible) {
-            val capture=prior.capture
-            val subset=capture.observations.filter { row->
-                val key=row.did to (decodeCandidate(row)?.width?:0)
-                key in wanted && claimed.add(key)
+            decodeCandidate(row)?.let { row.did to (row to it) }
+        }.toMap()
+        data class Baseline(val capture:OdometerCapture,val row:ParameterObservation,val counter:RawCounter)
+        val sameWidth=mutableMapOf<Int,Baseline>()
+        val anyWidth=mutableMapOf<Int,Baseline>()
+        val eligible=mutableMapOf<Int,Baseline>()
+        val prior=history.filter {
+            it.plan.valid && it.plan.vin==after.plan.vin && it.plan.route==after.plan.route &&
+                it.vinRechecked==after.vinRechecked && !it.identityConflict &&
+                it.startedAtMs>=0 && it.startedAtMs<after.startedAtMs
+        }.sortedByDescending { it.startedAtMs }
+        for(pass in prior) {
+            val capture=pass.capture
+            for(row in capture.observations) {
+                val expected=wanted[row.did]?.second?:continue
+                val counter=decodeCandidate(row)?:continue
+                val baseline=Baseline(capture,row,counter)
+                anyWidth.putIfAbsent(row.did,baseline)
+                if(counter.width!=expected.width)continue
+                sameWidth.putIfAbsent(row.did,baseline)
+                if(current.displayedKm-capture.displayedKm>=2.0)
+                    eligible.putIfAbsent(row.did,baseline)
             }
-            if(subset.isNotEmpty())
-                result+=correlateOdometer(capture.copy(observations=subset),current)
-            if(claimed.containsAll(wanted))break
+            if(eligible.keys.containsAll(wanted.keys))break
         }
-        return result.sortedWith(compareBy<Candidate>{it.maxAbsoluteErrorKm}
-            .thenBy { it.route.ordinal }.thenBy { it.did }.thenBy { it.scale.ordinal })
+        return wanted.map { (did,pair)->
+            val (row,now)=pair
+            val comparable=eligible[did]
+            val previous=comparable?:sameWidth[did]?:anyWidth[did]
+            val delta=previous?.let { current.displayedKm-it.capture.displayedKm }
+            val candidates=if(comparable!=null && now.value>comparable.counter.value)
+                correlateOdometer(comparable.capture.copy(observations=listOf(comparable.row)),
+                    current.copy(observations=listOf(row))) else emptyList()
+            val outcome=when {
+                previous==null->ComparisonOutcome.NO_BASELINE
+                previous.counter.width!=now.width->ComparisonOutcome.WIDTH_CHANGED
+                comparable==null && delta!=null && delta<0.0->ComparisonOutcome.DISPLAY_DECREASED
+                comparable==null->ComparisonOutcome.DISTANCE_TOO_SHORT
+                now.value==previous.counter.value->ComparisonOutcome.COUNTER_UNCHANGED
+                now.value<previous.counter.value->ComparisonOutcome.COUNTER_DECREASED
+                candidates.isEmpty()->ComparisonOutcome.NO_MATCHING_SCALE
+                else->ComparisonOutcome.CORRELATED
+            }
+            DidComparison(did,now.width,now.value,outcome,previous?.capture?.timestampMs,
+                previous?.counter?.value,previous?.counter?.width,delta,candidates)
+        }.sortedBy { it.did }
+    }
+
+    /** Same adjudication for the UI, portable evidence and candidate lists. */
+    fun correlateHistory(history:List<Exploration>,after:Exploration):List<Candidate> =
+        reviewHistory(history,after).flatMap { it.candidates }.sortedWith(
+            compareBy<Candidate>{it.maxAbsoluteErrorKm}.thenBy { it.route.ordinal }
+                .thenBy { it.did }.thenBy { it.scale.ordinal })
+
+    /** Select only explicitly observed counters, never guess a DID to transmit.
+     * When narrowing the next pass, keep all raw counters as a fallback if
+     * the displayed value does not fit any supported distance scale. */
+    fun distanceCompatibleDids(report:Exploration,toleranceKm:Double=2.0):List<Int> {
+        require(toleranceKm.isFinite()&&toleranceKm in 0.05..2.0)
+        return report.capture.observations.mapNotNull { row->
+            val counter=decodeCandidate(row)?:return@mapNotNull null
+            row.did.takeIf { CandidateScale.entries.any { scale->
+                kotlin.math.abs(counter.value*scale.kmPerCount-report.plan.displayedKm)<=toleranceKm
+            } }
+        }.distinct()
     }
 
     private fun rawBytes(raw:String?):ByteArray? {
@@ -670,10 +727,10 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
-        val comparisons=correlateHistory(history,report).groupBy { it.did }
+        val comparisons=reviewHistory(history,report).associateBy { it.did }
         // These describe the entire pass and must not be re-parsed for every exported row.
         val observedVin=report.observedVin
         val initialVin=report.initialVin
@@ -717,11 +774,11 @@ object MileageAuditEngine {
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
             null,null,null,null,null,"PASS",null,false)) }.mapIndexed { index,values->
             val did=(values[exportColumns.indexOf("did_hex")] as? String)?.toIntOrNull(16)
-            val candidates=if(values[exportColumns.indexOf("candidate_correlation_eligible")]==true)comparisons[did].orEmpty() else emptyList()
-            val first=candidates.firstOrNull()
-            values+listOf(index+1,first?.beforeTimestampMs,first?.beforeRaw,first?.afterRaw,
-                first?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
-                p.includeFaultHistory,p.identityOnly)
+            val review=if(values[exportColumns.indexOf("candidate_correlation_eligible")]==true)comparisons[did] else null
+            val candidates=review?.candidates.orEmpty()
+            values+listOf(index+1,review?.beforeTimestampMs,review?.beforeRaw,review?.afterRaw,
+                review?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
+                p.includeFaultHistory,p.identityOnly,review?.outcome?.name,review?.beforeWidth)
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
