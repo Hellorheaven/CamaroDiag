@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.auth.FirebaseAuth
 
 /**
@@ -88,7 +89,34 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     var rows by remember(actor) { mutableStateOf<List<AdminAccountRow>>(emptyList()) }
     var next by remember(actor) { mutableStateOf<String?>(null) }
     var busy by remember(actor) { mutableStateOf(false) }
-    var error by remember(actor) { mutableStateOf(false) }
+    var error by remember(actor) { mutableStateOf<String?>(null) }
+    fun failure(exception: Throwable?): String {
+        val code = (exception as? FirebaseFunctionsException)?.code
+        return when (code) {
+            FirebaseFunctionsException.Code.PERMISSION_DENIED ->
+                if (french) "Droits administrateur refusés par le serveur (PERMISSION_DENIED)."
+                else "Server denied administrator permissions (PERMISSION_DENIED)."
+            FirebaseFunctionsException.Code.UNAUTHENTICATED ->
+                if (french) "Session Firebase non valide. Reconnectez-vous."
+                else "Firebase session is invalid. Sign in again."
+            FirebaseFunctionsException.Code.FAILED_PRECONDITION ->
+                if (french) "Conditions de sécurité non satisfaites : une nouvelle authentification peut être nécessaire."
+                else "Security prerequisites not met: signing in again may be necessary."
+            FirebaseFunctionsException.Code.UNAVAILABLE, FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
+                if (french) "Serveur indisponible : vérifiez Internet. Ce n'est pas un refus de droits OBD."
+                else "Server unavailable: check Internet access. This is not an OBD permission denial."
+            FirebaseFunctionsException.Code.NOT_FOUND, FirebaseFunctionsException.Code.UNIMPLEMENTED ->
+                if (french) "Service d'administration indisponible sur le serveur."
+                else "Account administration service unavailable on the server."
+            null -> if (exception is com.google.firebase.FirebaseNetworkException)
+                (if (french) "Internet indisponible. Les droits locaux restent distincts."
+                else "Internet unavailable. Local permissions are separate.")
+                else (if (french) "Réponse d'administration absente ou invalide."
+                else "Missing or invalid administration response.")
+            else -> if (french) "Échec du service d'administration ($code)."
+                else "Account administration service failed ($code)."
+        }
+    }
     var pending by remember(actor) { mutableStateOf<AdminChange?>(null) }
     var selected by remember(actor) { mutableStateOf<AdminAccountRow?>(null) }
     var active by remember(actor) { mutableStateOf(true) }
@@ -98,7 +126,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
         if (busy || !current()) return
         val token = if (reset) null else next ?: return
         busy = true
-        error = false
+        error = null
         if (reset) { rows = emptyList(); next = null; selected = null }
         val payload = if (token == null) emptyMap<String, String>() else mapOf("pageToken" to token)
         functions.getHttpsCallable("adminListAccounts").call(payload).addOnCompleteListener { task ->
@@ -107,7 +135,9 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             val data = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
             val raw = data?.get("accounts") as? List<*>
             val page = raw?.mapNotNull(::parseAdminAccount)
-            if (raw == null || page == null || page.size != raw.size) { error = true; return@addOnCompleteListener }
+            if (raw == null || page == null || page.size != raw.size) {
+                error = failure(task.exception); return@addOnCompleteListener
+            }
             rows = (rows + page).distinctBy { it.uid }
             next = data?.get("nextPageToken") as? String
         }
@@ -116,7 +146,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     fun apply(change: AdminChange) {
         if (busy || !current() || !editable(change.row) || (change.action == "delete" && change.row.admin)) return
         busy = true
-        error = false
+        error = null
         val data = mutableMapOf<String, Any>("uid" to change.row.uid, "action" to change.action)
         change.value?.let { data["value"] = it }
         functions.getHttpsCallable("adminUpdateAccount").call(data).addOnCompleteListener { task ->
@@ -124,13 +154,17 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             busy = false
             val envelope = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
             if (change.action == "delete") {
-                if (envelope?.get("deletedUid") != change.row.uid) { error = true; return@addOnCompleteListener }
+                if (envelope?.get("deletedUid") != change.row.uid) {
+                    error = failure(task.exception); return@addOnCompleteListener
+                }
                 rows = rows.filterNot { it.uid == change.row.uid }
                 if (selected?.uid == change.row.uid) selected = null
                 return@addOnCompleteListener
             }
             val result = parseAdminAccount(envelope?.get("account"))
-            if (result == null || result.uid != change.row.uid) { error = true; return@addOnCompleteListener }
+            if (result == null || result.uid != change.row.uid) {
+                error = failure(task.exception); return@addOnCompleteListener
+            }
             rows = rows.map { if (it.uid == result.uid) result else it }
             if (selected?.uid == result.uid) selected = result
         }
@@ -149,7 +183,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                     OutlinedButton(onClick = { load(true) }, enabled = !busy) { Text(stringResource(R.string.admin_table_refresh)) }
                     TextButton(onClick = onClose, enabled = !busy) { Text(stringResource(R.string.admin_table_close)) }
                 }
-                if (error) Text(stringResource(R.string.admin_table_error), color = MaterialTheme.colorScheme.error)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.horizontalScroll(rememberScrollState())) {
                     Row {
@@ -188,7 +222,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                     }
                 }
                 if (next != null) OutlinedButton(enabled = !busy, onClick = { load(false) }) { Text(stringResource(R.string.admin_table_more)) }
-                if (!busy && !error && rows.isEmpty()) Text(stringResource(R.string.admin_table_empty))
+                if (!busy && error == null && rows.isEmpty()) Text(stringResource(R.string.admin_table_empty))
             }
         }
     }
@@ -201,9 +235,9 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                 }
                 if (row.passwordLinked && !row.disabled && row.email.isNotBlank()) {
                     OutlinedButton(enabled = !busy && editable(row), onClick = {
-                        busy = true; error = false; selected = null
+                        busy = true; error = null; selected = null
                         FirebaseAuth.getInstance().sendPasswordResetEmail(row.email).addOnCompleteListener {
-                            if (current()) { busy = false; error = !it.isSuccessful }
+                            if (current()) { busy = false; error = if (it.isSuccessful) null else failure(it.exception) }
                         }
                     }) { Text(stringResource(R.string.admin_table_reset)) }
                 }
