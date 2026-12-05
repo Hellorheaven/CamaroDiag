@@ -271,6 +271,20 @@ class MileageAuditEngineTest {
         assertEquals(p.dids,remaining(positive.copy(attempt=2)))
         assertEquals(p.dids,remaining(positive,absent.copy(attempt=2)))
         assertEquals(p.dids,remaining(busy.copy(rawHex="7F1921"),positive.copy(attempt=2)))
+        fun eligible(vararg rows:MileageAuditEngine.Attempt)=
+            MileageAuditEngine.Exploration(p,1,rows.toList(),false,null)
+        assertEquals(1,eligible(busy,positive.copy(attempt=2)).capture.observations.size)
+        val invalid=listOf(
+            eligible(positive.copy(attempt=2)),
+            eligible(absent,positive.copy(attempt=2)),
+            eligible(busy.copy(rawHex="7F1921"),positive.copy(attempt=2)),
+            eligible(positive,absent.copy(attempt=2))
+        )
+        for (capture in invalid) {
+            assertTrue(capture.capture.observations.isEmpty())
+            assertTrue(capture.attempts.all { MileageAuditEngine.candidateConversions(capture,it).isEmpty() })
+            assertTrue(MileageAuditEngine.reviewHistory(emptyList(),capture).isEmpty())
+        }
     }
 
     @Test fun vinOnlyProbeNeverSendsAnyDidsOrFaultHistoryAndExportsNoDisplayedKm()=runBlocking {
