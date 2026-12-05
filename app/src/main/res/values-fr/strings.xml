@@ -466,6 +466,9 @@
     <string name="mileage_route_conflict">Conflit d’identité : ne pas exploiter ce relevé</string>
     <string name="mileage_route_inventory_counts">DID positifs : %1$d · candidats : %2$d · restants : %3$d</string>
     <string name="mileage_route_2012_only">Exploration constructeur configurée uniquement pour la Camaro 2012. La lecture OBD standard reste disponible.</string>
+    <string name="mileage_route_probe">Identifier le calculateur sélectionné (VIN seul)</string>
+    <string name="mileage_route_probe_hint">Lecture seule : vérifier le VIN avant et après. Aucun kilométrage, balayage des DID sélectionnés ni historique de défauts demandé.</string>
+    <string name="mileage_route_probe_only">Identification VIN seul — aucun relevé kilométrique</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
