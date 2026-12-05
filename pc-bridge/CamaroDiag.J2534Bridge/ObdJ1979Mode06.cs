@@ -69,7 +69,7 @@ internal static class ObdJ1979Mode06
     internal sealed record ScaledValue(string Unit, double Value, double Minimum,
         double Maximum, string NumericRelation)
     {
-        public string Definition => "ISO15031-5:2006-ANNEX-E-SUBSET";
+        public string Definition { get; init; } = "ISO15031-5:2006-ANNEX-E-SUBSET";
     }
 
     internal static ScaledValue? DecodeScale(byte id, ushort value, ushort minimum, ushort maximum)
@@ -157,6 +157,36 @@ internal static class ObdJ1979Mode06
             0xFE => ("Pa", 0.25d, true, 0d),
             _ => null
         };
+        return ProjectScale(id,value,minimum,maximum,definition);
+    }
+
+    internal const string Scale2011Definition = "SAE-J1979DA:2011-ANNEX-E-ADDITIONS";
+    internal static ScaledValue? DecodeAdditional2011(byte id,ushort value,ushort minimum,ushort maximum)
+    {
+        (string Unit,double Factor,bool Signed,double Offset)? definition=id switch
+        {
+            0x3A => ("g", 0.001d, false, 0d),
+            0x3B => ("g", 0.0001d, false, 0d),
+            0x3C => ("us", 0.1d, false, 0d),
+            0x3D => ("mA", 0.01d, false, 0d),
+            0x3E => ("mm2", 0.00006103516d, false, 0d),
+            0x3F => ("L", 0.01d, false, 0d),
+            0x40 => ("ppm", 1d, false, 0d),
+            0x41 => ("uA", 0.01d, false, 0d),
+            0x87 => ("ppm", 1d, true, 0d),
+            0x99 => ("kPa", 0.1d, true, 0d),
+            0xAD => ("mg/stroke", 0.01d, true, 0d),
+            0xAE => ("mg/stroke", 0.1d, true, 0d),
+            0xFC => ("kPa", 0.01d, true, 0d),
+            _ => null
+        };
+        var projection=ProjectScale(id,value,minimum,maximum,definition);
+        return projection is null?null:projection with {Definition=Scale2011Definition};
+    }
+
+    private static ScaledValue? ProjectScale(byte id,ushort value,ushort minimum,ushort maximum,
+        (string Unit,double Factor,bool Signed,double Offset)? definition)
+    {
         if (definition is not { } scale) return null;
         if (id == 0x2E && (value > 1 || minimum > 1 || maximum > 1)) return null;
         double Decode(ushort raw) =>
@@ -192,6 +222,10 @@ internal static class ObdJ1979Mode06
         test_namespace=TestNamespace(record.TestId),
         test_id=record.TestId,unit_scaling_id=record.UnitScalingId,value_encoded=record.ValueEncoded,
         minimum_encoded=record.MinimumEncoded,maximum_encoded=record.MaximumEncoded,
+        additional_scaled_2011=DecodeAdditional2011(record.UnitScalingId,record.ValueEncoded,
+            record.MinimumEncoded,record.MaximumEncoded) is { } extra?new {
+            definition=extra.Definition,unit=extra.Unit,value=extra.Value,minimum=extra.Minimum,
+            maximum=extra.Maximum,numeric_relation=extra.NumericRelation,monitor_verdict=(string?)null}:null,
         scaled=record.Scaled is { } scaled?new {definition=scaled.Definition,unit=scaled.Unit,
             value=scaled.Value,minimum=scaled.Minimum,maximum=scaled.Maximum,
             numeric_relation=scaled.NumericRelation,monitor_verdict=(string?)null}:null
