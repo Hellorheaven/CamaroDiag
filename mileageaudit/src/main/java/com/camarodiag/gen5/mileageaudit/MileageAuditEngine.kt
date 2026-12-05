@@ -214,21 +214,10 @@ object MileageAuditEngine {
                 it.status=="POSITIVE" && vinFromContext(it)!=plan.vin }||
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
-            attempts.mapNotNull { candidateObservation(this,it) })
-        val remainingDids get()=plan.dids.filter { did->
-            val rows=attempts.filter { it.did==did }
-            val last=rows.lastOrNull()
-            // Restored metadata cannot hide an unresolved DID. A positive or
-            // out-of-range NRC must match its original PDU; a second attempt
-            // is terminal only after the actual permitted first busy retry.
-            last==null || corroboratedAttempt(last)==null ||
-                !(last.status==ReplyStatus.POSITIVE_62 ||
-                    last.status==ReplyStatus.NEGATIVE_7F && last.nrc==0x31) ||
-                rows.size!=last.attempt ||
-                rows.dropLast(1).any {
-                    it.attempt!=1 || it.status!=ReplyStatus.NEGATIVE_7F ||
-                        it.nrc !in setOf(0x21,0x22) || corroboratedAttempt(it)==null
-                }
+            candidateObservations(this))
+        val remainingDids get():List<Int> {
+            val groups=attempts.groupBy { it.did }
+            return plan.dids.filter { terminalAttempt(groups[it].orEmpty())==null }
         }
     }
     enum class ContextKind { VIN, FINAL_VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
@@ -407,20 +396,48 @@ object MileageAuditEngine {
         return CandidateScale.entries.associateWith { raw*it.kmPerCount }
     }
 
-    /** Shared eligibility for interactive hypotheses and exported evidence.
-     * A stale decoded number alone is never sufficient. */
-    private fun candidateObservation(report:Exploration,attempt:Attempt):ParameterObservation? {
-        if(report.plan.identityOnly || report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
-            corroboratedAttempt(attempt)==null || attempt !in report.attempts ||
-            attempt.did !in report.plan.dids ||
-            report.attempts.count { it.did==attempt.did && it.status==ReplyStatus.POSITIVE_62 }!=1)
-            return null
-        val p=report.plan
+    /** A terminal reply must match its PDU and the exact permitted retry
+     * sequence. A positive after a terminal NRC or transport error is not
+     * evidence of a valid acquisition. */
+    private fun terminalAttempt(rows:List<Attempt>):Attempt? {
+        val last=rows.lastOrNull()?:return null
+        if(corroboratedAttempt(last)==null ||
+            !(last.status==ReplyStatus.POSITIVE_62 ||
+                last.status==ReplyStatus.NEGATIVE_7F && last.nrc==0x31) ||
+            rows.size!=last.attempt ||
+            rows.dropLast(1).any {
+                it.attempt!=1 || it.status!=ReplyStatus.NEGATIVE_7F ||
+                    it.nrc !in setOf(0x21,0x22) || corroboratedAttempt(it)==null
+            })return null
+        return last
+    }
+
+    private fun candidateFromTerminal(plan:ExplorePlan,attempt:Attempt):ParameterObservation? {
+        if(attempt.status!=ReplyStatus.POSITIVE_62)return null
         val raw=attempt.rawHex?:return null
-        val observation=ParameterObservation(p.route,p.route.bus,p.route.tx,p.route.rx,attempt.did,raw)
+        val observation=ParameterObservation(plan.route,plan.route.bus,plan.route.tx,plan.route.rx,attempt.did,raw)
         val decoded=decodeCandidate(observation)?:return null
         if(decoded.width!=attempt.byteLength || decoded.value!=attempt.unsignedBe)return null
         return observation
+    }
+
+    /** Parse pass-wide identity once, and group terminal rows once per pass.
+     * No inconsistent or unplanned attempt can enter correlation. */
+    private fun candidateObservations(report:Exploration):List<ParameterObservation> {
+        val plan=report.plan
+        if(!plan.valid || plan.identityOnly || report.identityConflict)return emptyList()
+        val planned=plan.dids.toSet()
+        return report.attempts.groupBy { it.did }.mapNotNull { (did,rows)->
+            if(did !in planned)null else terminalAttempt(rows)?.let { candidateFromTerminal(plan,it) }
+        }
+    }
+
+    /** Shared eligibility for interactive hypotheses and exported evidence. */
+    private fun candidateObservation(report:Exploration,attempt:Attempt):ParameterObservation? {
+        val plan=report.plan
+        if(!plan.valid || plan.identityOnly || report.identityConflict || attempt.did !in plan.dids ||
+            terminalAttempt(report.attempts.filter { it.did==attempt.did })!=attempt)return null
+        return candidateFromTerminal(plan,attempt)
     }
 
     fun candidateConversions(report:Exploration,attempt:Attempt):Map<CandidateScale,Double> {
