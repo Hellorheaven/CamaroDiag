@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdCanMonitorRecordsTest {
+    @Test fun additional2011ScalesAreVersionedAndPreserveHistoricalReplay() {
+        val known=(0..255).filter { ObdCanMonitorRecords.Result(1,1,it,1,0,2).additionalScaled2011()!=null }
+        assertEquals(listOf(0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC),known)
+        for(id in known)assertNull(ObdCanMonitorRecords.Result(1,1,id,1,0,2).scaled())
+        val timing=ObdCanMonitorRecords.Result(0x81,0xA1,0x3C,60000,0,65535)
+        assertEquals(6000.0,timing.additionalScaled2011()!!.value,0.000001)
+        assertTrue(timing.rawText().contains("DEFINITION="+ObdCanMonitorRecords.SCALE_2011_DEFINITION))
+        val pressure=ObdCanMonitorRecords.Result(0x85,0xB4,0xFC,65535,32768,32767)
+        assertEquals(-0.01,pressure.additionalScaled2011()!!.value,0.000001)
+        assertEquals(-327.68,pressure.additionalScaled2011()!!.minimum,0.000001)
+        assertEquals("WITHIN",pressure.additionalScaled2011()!!.numericRelation)
+        assertNull(ObdCanMonitorRecords.Result(1,1,0xFF,1,0,2).additionalScaled2011())
+    }
+
     @Test fun historicalTestIdentifiersAreScopedAndManufacturerTestsRemainRaw() {
         val lookup=ObdCanMonitorRecords::testKey
         assertEquals(10,(0..255).count { lookup(1,it,0x0B)!=null })
