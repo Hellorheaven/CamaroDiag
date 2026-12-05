@@ -35,6 +35,27 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x3D,0xC7,0x32))
     }
 
+    @Test fun gmFuelAndBoostDefinitionsPreserveCylinderAndScaleVariants() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        for(cylinder in 1..8){
+            assertEquals("cylinder${cylinder}-injection-retard",lookup(0x81,0x90+(cylinder-1)*2,0x9C)?.key)
+            assertEquals("cylinder${cylinder}-injection-advance",lookup(0x81,0x91+(cylinder-1)*2,0x9C)?.key)
+            for((scale,note) in listOf(0x3C to 14,0x8F to 15)){
+                assertEquals("cylinder${cylinder}-injection-advance-time",lookup(0x81,0xA0+cylinder,scale)?.key)
+                assertEquals(note,lookup(0x81,0xD0+cylinder,scale)?.footnote)
+            }
+            assertEquals(20,lookup(0x81,0xBF+cylinder,0x24)?.footnote)
+        }
+        assertEquals("rail-pressure-negative-deviation",lookup(0x81,0xF1,0xFB)?.key)
+        assertEquals("underboost-count",lookup(0x85,0xB3,0x24)?.key)
+        assertEquals("underboost-pressure",lookup(0x85,0xB3,0xFC)?.key)
+        assertEquals(17,lookup(0x98,0x95,0x84)?.footnote)
+        assertNull(lookup(0x81,0xA9,0x3C))
+        assertNull(lookup(0x85,0xB3,0xFB))
+        assertNull(lookup(0x98,0x90,0x84)) // multiple source descriptions
+        assertNull(lookup(0x98,0x97,0x84))
+    }
+
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
