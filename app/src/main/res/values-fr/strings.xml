@@ -439,7 +439,7 @@
     <string name="mileage_fault_history_requested">Historiques de défauts demandés</string>
     <string name="mileage_fault_history_skipped">Historiques non demandés (lectures VIN et DID uniquement)</string>
     <string name="mileage_history_restore">Historique local</string>
-    <string name="mileage_history_hint">Jusqu’à 12 relevés par compte et VIN sont conservés sur cet appareil. Un relevé restauré ne constitue pas une nouvelle lecture ECU.</string>
+    <string name="mileage_history_hint">Jusqu’à 12 relevés kilométriques et la dernière identification VIN de chaque route ECU sont conservés par compte et VIN. La restauration n’interroge aucun calculateur.</string>
     <string name="mileage_capture_timestamp">Relevé du : %1$s</string>
     <string name="mileage_history_empty">Aucun relevé local pour ce VIN.</string>
     <string name="mileage_history_vin_required">Sélectionnez un véhicule avec un VIN valide pour restaurer ses relevés locaux.</string>
@@ -469,6 +469,8 @@
     <string name="mileage_route_probe">Identifier le calculateur sélectionné (VIN seul)</string>
     <string name="mileage_route_probe_hint">Lecture seule : vérifier le VIN avant et après. Aucun kilométrage, balayage des DID sélectionnés ni historique de défauts demandé.</string>
     <string name="mileage_route_probe_only">Identification VIN seul — aucun relevé kilométrique</string>
+    <string name="mileage_route_evidence_time">Dernière preuve de la route : %1$s</string>
+    <string name="mileage_route_measurement_time">Dernier relevé DID : %1$s</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
