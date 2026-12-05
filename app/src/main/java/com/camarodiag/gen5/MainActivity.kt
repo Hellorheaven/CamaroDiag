@@ -44,13 +44,13 @@ class MainActivity : ComponentActivity() {
                     CamaroAuthGate(
                         onAccountChanged = viewModel::onAccountSessionChanged,
                         onAccountDeleted = viewModel::onAccountDeleted
-                    ) { openAccount, accessLevel, refreshLicense ->
-                        LaunchedEffect(accessLevel, activeAccountUid) {
-                            viewModel.setLicenseLevel(accessLevel, activeAccountUid)
+                    ) { openAccount, accessLevel, refreshLicense, simulationProfile ->
+                        androidx.compose.runtime.SideEffect {
+                            viewModel.setLicenseLevel(accessLevel, activeAccountUid, simulationProfile)
                         }
                         CamaroDiagApp(
                             viewModel, systemLocale, openAccount,
-                            accessLevel, refreshLicense
+                            accessLevel, refreshLicense, simulationProfile
                         )
                     }
                 }
