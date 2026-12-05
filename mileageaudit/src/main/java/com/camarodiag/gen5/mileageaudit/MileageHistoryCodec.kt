@@ -17,7 +17,7 @@ object MileageHistoryCodec {
     const val MAX_PASSES = 12
     const val MAX_BYTES = 32 * 1024 * 1024
     private const val MAGIC = 0x434D4849 // CMHI
-    private const val VERSION = 1
+    private const val VERSION = 2
 
     private class LimitedOutput : ByteArrayOutputStream() {
         override fun write(b: Int) {
@@ -129,6 +129,7 @@ object MileageHistoryCodec {
         writeLong(p.budgetMs)
         writeLong(p.timeoutMs)
         writeBoolean(p.includeFaultHistory)
+        writeBoolean(p.identityOnly)
         writeLong(report.startedAtMs)
         writeBoolean(report.completed)
         text(report.stopReason, 256)
@@ -166,9 +167,11 @@ object MileageHistoryCodec {
         val actual = CRC32().apply { update(encoded, 0, bodySize) }.value
         require(actual == expected) { "Mileage history checksum mismatch" }
         return DataInputStream(ByteArrayInputStream(encoded, 0, bodySize)).use { input ->
-            require(input.readInt() == MAGIC && input.readInt() == VERSION)
+            require(input.readInt() == MAGIC)
+            val version=input.readInt()
+            require(version in 1..VERSION)
             require(input.text(17) == vin)
-            val reports = List(input.count(MAX_PASSES)) { input.readPass(vin) }
+            val reports = List(input.count(MAX_PASSES)) { input.readPass(vin,version) }
             require(input.available() == 0) { "Unexpected trailing history bytes" }
             validateScope(vin, reports)
             reports
@@ -177,11 +180,12 @@ object MileageHistoryCodec {
 
     private fun DataInputStream.count(max: Int): Int = readInt().also { require(it in 0..max) }
 
-    private fun DataInputStream.readPass(vin: String): MileageAuditEngine.Exploration {
+    private fun DataInputStream.readPass(vin: String,version:Int): MileageAuditEngine.Exploration {
         val route = MileageAuditEngine.Route.valueOf(requireNotNull(text(16)))
         val dids = List(count(500)) { readInt() }
         val plan = MileageAuditEngine.ExplorePlan(vin, route, dids, readDouble(),
-            requireNotNull(text(256)), readLong(), readLong(), readLong(), readBoolean())
+            requireNotNull(text(256)), readLong(), readLong(), readLong(), readBoolean(),
+            if(version>=2)readBoolean()else false)
         require(plan.valid)
         val started = readLong()
         val completed = readBoolean()
