@@ -35,6 +35,19 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x3D,0xC7,0x32))
     }
 
+    @Test fun gmReferenceScalingRequiresTheDocumentedTriple() {
+        val timing=ObdCanMonitorRecords.Result(0x81,0xA1,0x8F,65535,32768,32767)
+        assertEquals(-1.0,timing.gmReferenceScaled()!!.value,0.0)
+        assertEquals("us",timing.gmReferenceScaled()!!.unit)
+        assertNull(timing.scaled())
+        assertNull(timing.additionalScaled2011())
+        assertNull(timing.copy(mid=0x82).gmReferenceScaled())
+        val rail=ObdCanMonitorRecords.Result(0x81,0xF1,0xFB,65535,32768,32767)
+        assertEquals(-10.0,rail.gmReferenceScaled()!!.value,0.0)
+        assertEquals(-327680.0,rail.gmReferenceScaled()!!.minimum,0.0)
+        assertNull(rail.copy(tid=0xF2).gmReferenceScaled())
+    }
+
     @Test fun gmFuelAndBoostDefinitionsPreserveCylinderAndScaleVariants() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         for(cylinder in 1..8){
