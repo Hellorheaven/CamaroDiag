@@ -128,6 +128,8 @@ object J1979DerivedEvidenceJson {
         val result=record.result
         JSONObject().put("request_hex",record.requestHex).put("record_index",record.recordIndex)
             .put("monitor_id",result.mid).put("test_id",result.tid).put("unit_scaling_id",result.uasid)
+            .put("test_key",n(ObdCanMonitorRecords.testKey(result.mid,result.tid,result.uasid)))
+            .put("test_namespace",ObdCanMonitorRecords.testNamespace(result.tid))
             .put("monitor_key",n(ObdCanMonitorRecords.monitorKey(result.mid)))
             .put("monitor_definition",if(ObdCanMonitorRecords.monitorKey(result.mid)!=null)
                 "ISO15031-5:2006-ANNEX-D" else JSONObject.NULL)
