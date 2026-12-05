@@ -11,9 +11,8 @@ object AccountSimulationPolicy {
         when (profile) {
             AccountSimulationProfile.REAL -> real
             AccountSimulationProfile.STANDARD -> LicenseLevel.FREE
-            // Do not elevate an actually unlicensed administrator to real paid operations.
-            AccountSimulationProfile.LICENSED -> if (real == LicenseLevel.FREE)
-                LicenseLevel.FREE else LicenseLevel.PREMIUM
+            // Authorized local simulation only: no purchase, grant or server claim.
+            AccountSimulationProfile.LICENSED -> LicenseLevel.PREMIUM
         }
 
     fun restrictionsEnabled(profile: AccountSimulationProfile, rolloutEnabled: Boolean): Boolean =
