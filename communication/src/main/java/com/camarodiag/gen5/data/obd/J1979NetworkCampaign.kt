@@ -327,9 +327,12 @@ internal object J1979NetworkCampaign {
                         throw ReplyEvidenceLimit()
                     retainedBytes+=payloadSize+rawLength
                     reply=incoming
-                    response=reply.payload?.let(::hex)
+                    response=reply.payload?.takeIf { it.isNotEmpty() }?.let(::hex)
                     guard()
                     if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
+                    else if(reply.payload?.isEmpty()==true){
+                        status="FAILED";stop="INVALID_APPLICATION_RESPONSE";detail=stop
+                    }
                     else if(response==null){status="TIMEOUT";detail="NO_DATA"}
                     else if(reply.payload?.let { bytes ->
                         bytes.size==3 && u(bytes[0])==0x7F &&
@@ -602,10 +605,17 @@ internal object J1979NetworkCampaign {
                 if(reply.size>MAX_ECU_APPLICATION_BYTES||reply.size>MAX_ECU_RETAINED_BYTES-retained)
                     throw ReplyEvidenceLimit()
                 retained+=reply.size
-                response=hex(reply)
+                response=reply.takeIf { it.isNotEmpty() }?.let(::hex)
                 if(elapsed()>=budgetMs){
                     if(stop==null)stop="BUDGET_EXHAUSTED"
                     detail="LATE_RESPONSE"
+                } else if(reply.isEmpty()){
+                    status="FAILED";stop="INVALID_APPLICATION_RESPONSE";detail=stop
+                } else if(reply.size==3 && u(reply[0])==0x7F &&
+                    reply[1]==request[0] && u(reply[2])==0x78){
+                    // The transaction has not finished. Do not send another
+                    // diagnostic request while a final reply may still arrive.
+                    stop="PENDING_WITHOUT_FINAL_RESPONSE";detail=stop
                 } else {
                     val evidence=J1979CampaignSemantics.decodeObservation(request,reply)
                         ?:throw IllegalArgumentException("Invalid application record")
