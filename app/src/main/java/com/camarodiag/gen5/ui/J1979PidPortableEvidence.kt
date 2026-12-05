@@ -84,8 +84,10 @@ internal object J1979PidPortableEvidence {
             require(baud in listOf(250000L,500000L)&&J1979Mode09PortableReview.physicalPair(tx,rx))
             require(J1979Mode09PortableReview.validAdapterScope(source,adapter,baud,tx))
             require(root.get("vin_observed")===JSONObject.NULL)
-            for(key in listOf("physical_vehicle_verified","ecu_identity_verified","permits_programming","writes_executed"))
-                require(root.get(key)===java.lang.Boolean.FALSE)
+            for(key in listOf("physical_vehicle_verified","ecu_identity_verified","permits_programming","writes_executed")) {
+                val flag = root.get(key)
+                require(flag is Boolean && !flag)
+            }
             val mode=num(root,"mode").also{require(if(mode08)it==8L else it in 1L..2L)}.toInt()
             val frame=if(mode==2)num(root,"freeze_frame").also{require(it in 0L..255L)}.toInt()
                 else {require(root.get("freeze_frame")===JSONObject.NULL);null}
