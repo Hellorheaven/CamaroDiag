@@ -439,7 +439,7 @@
     <string name="mileage_fault_history_requested">Fault history requested</string>
     <string name="mileage_fault_history_skipped">Fault history not requested (VIN and DID reads only)</string>
     <string name="mileage_history_restore">Local history</string>
-    <string name="mileage_history_hint">Up to 12 captures per account and VIN are retained on this device. A restored capture is not a new ECU read.</string>
+    <string name="mileage_history_hint">Up to 12 mileage captures plus the latest VIN-only probe per ECU route are stored locally per account and VIN. Restoring does not query any ECU.</string>
     <string name="mileage_capture_timestamp">Capture: %1$s</string>
     <string name="mileage_history_empty">No local captures for this VIN.</string>
     <string name="mileage_history_vin_required">Select a vehicle with a valid VIN to restore its local captures.</string>
@@ -469,6 +469,8 @@
     <string name="mileage_route_probe">Identify selected ECU (VIN only)</string>
     <string name="mileage_route_probe_hint">Read only: check VIN before and after the probe. No mileage value, selected DID sweep or fault-history request.</string>
     <string name="mileage_route_probe_only">VIN-only identification — no mileage measurement</string>
+    <string name="mileage_route_evidence_time">Last route evidence: %1$s</string>
+    <string name="mileage_route_measurement_time">Last DID measurement: %1$s</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
