@@ -428,6 +428,12 @@
     <string name="mileage_source_demo">Données de démonstration uniquement</string>
     <string name="mileage_source_ecm_a6">Odomètre OBD (PID A6)</string>
     <string name="mileage_source_ecm_d3">Odomètre moteur (PID D3)</string>
+    <string name="mileage_source_obd_d3_raw">PID D3 (observation brute)</string>
+    <string name="mileage_source_no_physical_connection">Connexion OBD indisponible</string>
+    <string name="mileage_caveat_obd_a6_verified">Le calculateur répondant a annoncé ce PID et corroboré le VIN avant et après la lecture. Ce n’est pas une comparaison intermodules indépendante.</string>
+    <string name="mileage_caveat_obd_a6_unresolved">Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées.</string>
+    <string name="mileage_caveat_obd_d3_raw">Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule.</string>
+    <string name="mileage_caveat_no_physical_connection">Aucun calculateur véhicule interrogé. Connectez une interface physique compatible.</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
