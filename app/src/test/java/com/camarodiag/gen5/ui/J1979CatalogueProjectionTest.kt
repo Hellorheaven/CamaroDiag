@@ -197,6 +197,22 @@ class J1979CatalogueProjectionTest {
         reject { J1979CatalogueProjection.replay(bytes(source()), "1FA6P8TH0L5100000") }
     }
 
+    @Test fun timeoutMustNotHideAnObservedApplicationPayload() {
+        val value=source()
+        val sample=rows(value,"observations")[0]
+        sample["status"]="TIMEOUT"
+        sample["detail"]="NO_DATA"
+        reject { J1979CatalogueProjection.replay(bytes(value),vin) }
+        sample["responseHex"]=null
+        val admitted=J1979CatalogueProjection.replay(bytes(value),vin)
+        assertTrue(admitted.completed)
+        assertEquals("TIMEOUT",admitted.samples[0].status)
+        assertNull(admitted.samples[0].response)
+        val projection=J1979CatalogueProjection.build(catalogue(),pin,bytes(value),vin)
+        assertEquals("NO_CORRELATED_RAW_PAYLOAD",
+            J1979CatalogueJson.obj(projected(projection)[0])["projection_status"])
+    }
+
     @Test fun selectedPidAdmissionDoesNotPretendToCompleteWholeInventory() {
         val value = source()
         value["selectedPids"] = listOf(1)
