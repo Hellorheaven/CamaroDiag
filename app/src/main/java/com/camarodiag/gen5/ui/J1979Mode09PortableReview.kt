@@ -90,7 +90,8 @@ internal object J1979Mode09PortableReview {
     }
 
     private fun requireFalse(objectValue: JSONObject, key: String) {
-        require(objectValue.get(key) === java.lang.Boolean.FALSE) {
+        val flag = objectValue.get(key)
+        require(flag is Boolean && !flag) {
             "Evidence cannot claim vehicle verification, ECU identity or write privileges"
         }
     }
