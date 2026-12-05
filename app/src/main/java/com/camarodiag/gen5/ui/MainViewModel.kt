@@ -6131,38 +6131,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Executes a complete, standards-based read-only OBD-II scan on the connected Camaro. */
 
-    /**
-     * Owner-only read-only hardware verification.
-     * A valid Firebase SDK session token with a backend-issued custom claim
-     * is required for each run. Reuse an unexpired SDK token; don't force an
-     * Internet exchange on an OBD/Wi-Fi-only link. Server-sensitive actions
-     * retain their separate live authorization checks.
+    /** Local functional tests use the rights already resolved for this account.
+     * No Firebase request, token refresh or adapter-dependent authentication.
+     * Remote operations and official first flash retain their server checks.
      */
-    private suspend fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
-        kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-            val user = FirebaseAuth.getInstance().currentUser
-            if (user == null || user.uid != expectedUid ||
-                authenticatedAccountUid != expectedUid || currentLicenseLevel != LicenseLevel.OWNER) {
-                continuation.resume(false)
-                return@suspendCancellableCoroutine
-            }
-            user.getIdToken(false).addOnCompleteListener { task ->
-                if (continuation.isActive) {
-                    continuation.resume(
-                        task.isSuccessful &&
-                            FirebaseAuth.getInstance().currentUser?.uid == expectedUid &&
-                            authenticatedAccountUid == expectedUid &&
-                            currentLicenseLevel == LicenseLevel.OWNER &&
-                            com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy.isValidSession(
-                                user.providerData.map { it.providerId },
-                                task.result?.claims.orEmpty(),
-                                task.result?.expirationTimestamp ?: 0L,
-                                System.currentTimeMillis() / 1000L
-                            )
-                    )
-                }
-            }
-        }
+    private fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
+        authenticatedAccountUid == expectedUid &&
+            FirebaseAuth.getInstance().currentUser?.uid == expectedUid &&
+            currentLicenseLevel == LicenseLevel.OWNER &&
+            currentSimulationProfile == com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+
 
     fun runNativeFreezeFunctionalTest(
         device: android.hardware.usb.UsbDevice,
