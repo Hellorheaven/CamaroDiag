@@ -73,6 +73,22 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.TestKey(0x35,0x9E,0x9C)==null,
             "Ambiguous and nonstandard identifiers not mislabeled");
 
+        Check(ObdJ1979Mode06.FindGmCandidate(0x3D,0xC7,0xFD)?.Key=="vent-restriction-pressure"&&
+            ObdJ1979Mode06.FindGmCandidate(0x3D,0xC7,0x31)?.Key=="vent-restriction-volume"&&
+            ObdJ1979Mode06.FindGmCandidate(0x3D,0xC6,0x11)?.Footnote==5&&
+            ObdJ1979Mode06.FindGmCandidate(0x3D,0xF1,0x20)?.Footnote==16,
+            "GM purge monitor distinguishes pressure, volume and applicability");
+        Check(ObdJ1979Mode06.FindGmCandidate(0x45,0xD3,0x84)?.Key=="heater-resistance-deviation"&&
+            ObdJ1979Mode06.FindGmCandidate(0x45,0xD3,0x11)?.Key=="heater-readiness-duration"&&
+            ObdJ1979Mode06.FindGmCandidate(0x42,0x81,0x14)?.Footnote==8,
+            "GM heater record interpretation depends on complete triple");
+        Check(ObdJ1979Mode06.FindGmCandidate(0x72,0xE4,0xFD)?.Key=="secondary-air-interbank-pressure-difference"&&
+            ObdJ1979Mode06.FindGmCandidate(0x81,0x90,0x9C)?.Footnote==21&&
+            ObdJ1979Mode06.FindGmCandidate(0x71,0xE4,0xFD)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x48,0xD3,0x84)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x3D,0xC7,0x32)==null,
+            "GM air and injection scope without extrapolation");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
