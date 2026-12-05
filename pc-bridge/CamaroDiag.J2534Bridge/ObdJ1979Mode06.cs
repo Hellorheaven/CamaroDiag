@@ -29,6 +29,35 @@ internal static class ObdJ1979Mode06
         _ => null
     };
 
+    // Historical ISO 15031-5:2006 tables 161–162. Never infer OEM TIDs.
+    internal static string? TestKey(byte mid,byte tid,byte uasid) =>
+        mid is >= 1 and <= 0x10 ? tid switch
+        {
+            1 => "rich-lean-threshold",
+            2 => "lean-rich-threshold",
+            3 => "switch-voltage-low",
+            4 => "switch-voltage-high",
+            5 => "rich-lean-time",
+            6 => "lean-rich-time",
+            7 => "cycle-voltage-min",
+            8 => "cycle-voltage-max",
+            9 => "transition-interval",
+            10 => "sensor-period",
+            _ => null
+        } : mid is >= 0xA2 and <= 0xAD && uasid==0x24 ? tid switch
+        {
+            0x0B => "misfire-ewma",
+            0x0C => "misfire-cycle-count",
+            _ => null
+        } : null;
+
+    internal static string TestNamespace(byte tid) => tid switch
+    {
+        >= 1 and <= 12 => "STANDARD_2006",
+        >= 0x80 and <= 0xFE => "MANUFACTURER_DEFINED_2006",
+        _ => "RESERVED_2006"
+    };
+
     internal sealed record Availability(byte BaseId, IReadOnlyList<byte> MonitorIds,
         bool HasNextPage);
     internal sealed record Test(byte MonitorId, byte TestId, byte UnitScalingId,
