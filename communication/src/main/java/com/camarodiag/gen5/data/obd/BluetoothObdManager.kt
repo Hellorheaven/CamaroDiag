@@ -1302,8 +1302,9 @@ class BluetoothObdManager(context: Context) {
                         if(lines==listOf("NO DATA"))throw java.util.concurrent.TimeoutException("No ECU response")
                         val response=try{ElmUdsPayloadTransport.decode(raw,rx,target.extended)}
                             catch(e:IllegalStateException){throw java.io.IOException("Invalid selected ECU transport response",e)}
-                        if(response.size==3&&response[0]==0x7F.toByte()&&response[2]==0x78.toByte())
-                            throw java.io.IOException("Pending response cannot be continued on this ELM channel")
+                        // Let the scan engine retain a correlated pending PDU
+                        // and terminate the recipe before any further request.
+                        // A mismatched service is rejected by its decoder.
                         response
                     },requireCurrent=::guard,budgetMs=recipeBudget,requireFinalIdentity=true)
                 if(report.completed){
