@@ -934,23 +934,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun localizedMileageSummaryForStorage(report: com.camarodiag.gen5.domain.model.MileageAuditReport): String {
-        val valid = report.readings.filter { reading ->
-            reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
-        }
-        val independent = valid.filter {
-            !it.profileEvidenceReference.isNullOrBlank() &&
-                it.confidence == com.camarodiag.gen5.domain.model.ConfidenceLevel.HIGH &&
-                it.moduleId.uppercase() in setOf("BCM", "IPC", "ECM_TOTAL_ODO")
-        }.distinctBy { it.moduleId.uppercase() }
-        val values = independent.mapNotNull { it.kmValue }
-        val delta = if (values.size >= 2) values.maxOrNull()!! - values.minOrNull()!! else 0.0
-        val context = localizedContext
-        return when {
-            report.hasDiscrepancy -> context.getString(R.string.mileage_summary_discrepancy, delta)
-            values.size >= 2 -> context.getString(R.string.mileage_summary_agreement, delta)
-            valid.isEmpty() -> context.getString(R.string.mileage_summary_no_data)
-            else -> context.getString(R.string.mileage_summary_insufficient, valid.size, independent.size)
-        }
+        // Preserve the exact engine verdict, including exclusions for
+        // conflicting or unverified readings. Do not recalculate it here.
+        return if (localizedContext.resources.configuration.locales[0].language == "fr")
+            report.summaryFr else report.summaryEn
     }
 
     private fun isSystemFrench(): Boolean =
