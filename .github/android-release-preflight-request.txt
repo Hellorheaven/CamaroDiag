@@ -4,6 +4,7 @@ versionCode: 67
 protocol-closure: pending
 python-migration: complete
 pull-request: 117
-source-baseline: e6bcd03fde6b88cda73037a5714a4ada0b130af9
+source-baseline: 674859d276d2675a1b2b3119a0e4c79879b5daef
 reason: Grouped validation of 2.1.0 Android mileage presentation, per-DID history, ordered CSV/JSONL evidence and negotiated Windows J2534 observation. Native Linux/Windows regression and Android tests/lint/Debug on exact checkpoint. This is validation only, not a publication request. No physical qualification, no merge.
 trigger: exact same-repository PR synchronization or push
+retry: 2026-12-05 — align independent Mode 09 responder regression with retained valid evidence, preserve strict VIN agreement, correct eight Kotlin compiler diagnostics. Revalidate complete Android tests/lint/Debug and native hosts; no public release.
