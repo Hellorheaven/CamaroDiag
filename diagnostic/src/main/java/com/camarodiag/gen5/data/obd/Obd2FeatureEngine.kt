@@ -341,9 +341,11 @@ class Obd2FeatureEngine(
         val byResponder: Map<String, Set<Int>> = emptyMap(),
         val attributionIncomplete: Boolean = false)
 
-    suspend fun discoverSupportedPids(): Set<Int> = discoverPidAvailability().supported
+    suspend fun discoverSupportedPids(requireCurrent: () -> Unit = {}): Set<Int> =
+        discoverPidAvailability(requireCurrent = requireCurrent).supported
 
-    suspend fun discoverPidAvailability(primaryPowertrainResponderOnly: Boolean = false): PidDiscovery {
+    suspend fun discoverPidAvailability(primaryPowertrainResponderOnly: Boolean = false,
+        requireCurrent: () -> Unit = {}): PidDiscovery {
         val supported = linkedSetOf<Int>()
         val byResponder = linkedMapOf<String, MutableSet<Int>>()
         var attributionIncomplete = false
@@ -353,8 +355,10 @@ class Obd2FeatureEngine(
         var firstUnresolved: Int? = null
         var basePid = 0x00
         repeat(8) {
+            requireCurrent()
             val pidHex = "%02X".format(Locale.US, basePid)
             val response = ask("01$pidHex")
+            requireCurrent()
             val grouped = CamaroUdsProtocol.parsePidObservations(response, pidHex,
                 primaryPowertrainResponderOnly).filter { it.bytes.size == 4 }
                 .groupBy { it.responder }
