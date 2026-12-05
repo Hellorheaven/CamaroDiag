@@ -18,7 +18,9 @@ object J1979DerivedEvidenceJson {
     internal fun application(step:J1979NetworkStep):Any {
         val evidence=step.application?:return JSONObject.NULL
         if(evidence.requestHex!=step.requestHex||evidence.responseHex!=step.responseHex)return JSONObject.NULL
-        if(step.status=="NOT_TESTED"&&evidence.status=="NEGATIVE")
+        // Legacy receipts classified terminal NRCs as NOT_TESTED. New
+        // receipts use NEGATIVE; both must retain the correlated NRC.
+        if(step.status in setOf("NEGATIVE","NOT_TESTED")&&evidence.status=="NEGATIVE")
             return JSONObject().put("shape","NEGATIVE").put("negative_response_code",n(evidence.negativeResponseCode()))
         if(step.status!=evidence.status)return JSONObject.NULL
         if(step.status=="RAW")return JSONObject().put("shape","RAW")
