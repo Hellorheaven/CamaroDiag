@@ -451,6 +451,7 @@
     <string name="mileage_history_verified">VIN revérifié lors du relevé</string>
     <string name="mileage_history_unverified">Identité incomplète ou non vérifiée</string>
     <string name="mileage_history_selected">Relevé antérieur sélectionné. Aucun calculateur interrogé.</string>
+    <string name="mileage_audit_running">Lecture kilométrique…</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
