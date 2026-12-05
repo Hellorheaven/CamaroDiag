@@ -70,6 +70,19 @@ internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
                 !root.GetProperty("authenticity_verified").GetBoolean(),
                 "offline replay verifies complete physical CAN evidence without hardware claims.");
         }
+        // Equivalent JSON escaping does not change the decoded adapter scope.
+        // Only one occurrence is changed so the nested and outer tokens differ.
+        var originalText=Encoding.UTF8.GetString(source);
+        const string adapterToken="\"adapter\":\"SIMULATED_J2534\"";
+        var tokenAt=originalText.IndexOf(adapterToken,StringComparison.Ordinal);
+        Check(tokenAt>=0,"Adapter token available for escape-equivalence test");
+        var escapedText=originalText[..tokenAt]+
+            "\"adapter\":\"\\u0053IMULATED_J2534\""+originalText[(tokenAt+adapterToken.Length)..];
+        var escapedBytes=Encoding.UTF8.GetBytes(escapedText);
+        using(var escapedProof=JsonDocument.Parse(ObdJ1979Mode09PhysicalDataReview.Review(escapedBytes)))
+            Check(escapedProof.RootElement.GetProperty("source_sha256").GetString()==
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(escapedBytes)),
+                "Equivalent decoded adapter accepted, original byte digest retained");
         var spark=new byte[35];
         spark[0]=0x49;spark[1]=8;spark[2]=16;
         spark[4]=10;spark[6]=20;spark[8]=3;spark[10]=6;
