@@ -216,6 +216,58 @@ const char* test_namespace(unsigned tid)noexcept{
     if(tid>=0x80&&tid<=0xfe)return "MANUFACTURER_DEFINED_2006";
     return tid<=255?"RESERVED_2006":"INVALID";
 }
+// GM GMLAN rev4: exact candidate triples only; no applicability claim.
+std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid,unsigned uasid){
+    if(mid>255||tid>255||uasid>255)return std::nullopt;
+    switch((mid<<16)|(tid<<8)|uasid){
+        case 0x018220:return GmMonitorCandidate{"lambda-transition-ratio",0};
+        case 0x018305:return GmMonitorCandidate{"lambda-dynamic-response",0};
+        case 0x01830A:return GmMonitorCandidate{"lambda-half-period-low-threshold",0};
+        case 0x01840A:return GmMonitorCandidate{"lambda-half-period-high-threshold",0};
+        case 0x018485:return GmMonitorCandidate{"lambda-secondary-trim",0};
+        case 0x018510:return GmMonitorCandidate{"lambda-half-period-rich-to-lean",0};
+        case 0x018610:return GmMonitorCandidate{"lambda-half-period-lean-to-rich",0};
+        case 0x018710:return GmMonitorCandidate{"lambda-half-period-sum",0};
+        case 0x018890:return GmMonitorCandidate{"lambda-transition-asymmetry",3};
+        case 0x018906:return GmMonitorCandidate{"wideband-slow-response",0};
+        case 0x018EB1:return GmMonitorCandidate{"lambda-average-slope",0};
+        case 0x218405:return GmMonitorCandidate{"catalyst-normalized-ewma",8};
+        case 0x21A001:return GmMonitorCandidate{"catalyst-fuel-cut-exit",0};
+        case 0x21A005:return GmMonitorCandidate{"catalyst-normalized-diagnostic",0};
+        case 0x21A086:return GmMonitorCandidate{"catalyst-signed-osc-ratio",0};
+        case 0x21A090:return GmMonitorCandidate{"catalyst-osc-time-compensation",0};
+        case 0x21A101:return GmMonitorCandidate{"catalyst-fuel-cut-exit",0};
+        case 0x228405:return GmMonitorCandidate{"catalyst-normalized-ewma",9};
+        case 0x22A001:return GmMonitorCandidate{"catalyst-fuel-cut-exit",0};
+        case 0x22A005:return GmMonitorCandidate{"catalyst-normalized-diagnostic",0};
+        case 0x22A086:return GmMonitorCandidate{"catalyst-signed-osc-ratio",0};
+        case 0x22A090:return GmMonitorCandidate{"catalyst-osc-time-compensation",0};
+        case 0x22A101:return GmMonitorCandidate{"catalyst-fuel-cut-exit",16};
+        case 0x359A9C:return GmMonitorCandidate{"vvt-exhaust-response",8};
+        case 0x359B9C:return GmMonitorCandidate{"vvt-exhaust-angle-error",8};
+        case 0x359D9C:return GmMonitorCandidate{"vvt-intake-response",8};
+        case 0x359E9C:return GmMonitorCandidate{"vvt-intake-angle-error",8};
+        case 0x35B024:return GmMonitorCandidate{"vvt-intake-phaser-plausibility",0};
+        case 0x35B124:return GmMonitorCandidate{"vvt-exhaust-phaser-plausibility",0};
+        case 0x369A9C:return GmMonitorCandidate{"vvt-exhaust-response",9};
+        case 0x369B9C:return GmMonitorCandidate{"vvt-exhaust-angle-error",9};
+        case 0x369D9C:return GmMonitorCandidate{"vvt-intake-response",9};
+        case 0x369E9C:return GmMonitorCandidate{"vvt-intake-angle-error",9};
+        case 0x36B024:return GmMonitorCandidate{"vvt-intake-phaser-plausibility",0};
+        case 0x36B124:return GmMonitorCandidate{"vvt-exhaust-phaser-plausibility",0};
+        case 0x398081:return GmMonitorCandidate{"evap-tank-gross-leak",0};
+        case 0x39B0FE:return GmMonitorCandidate{"evap-gross-leak-pressure",0};
+        case 0x39B132:return GmMonitorCandidate{"evap-gross-leak-diameter",0};
+        case 0x3AC031:return GmMonitorCandidate{"evap-weak-vacuum-volume",12};
+        case 0x3AC03F:return GmMonitorCandidate{"evap-weak-vacuum-volume",0};
+        case 0x3AC0FD:return GmMonitorCandidate{"evap-weak-vacuum-pressure",0};
+        case 0x3AC111:return GmMonitorCandidate{"evap-weak-vacuum-followup",0};
+        case 0x3BC232:return GmMonitorCandidate{"evap-small-leak-diameter",0};
+        case 0x3BC2B0:return GmMonitorCandidate{"evap-small-leak-slope",0};
+        case 0x3C8005:return GmMonitorCandidate{"evap-natural-vacuum-ewma",0};
+        default:return std::nullopt;
+    }
+}
 std::optional<MonitorAvailability> decode_mode06_availability(
     std::span<const std::uint8_t> request,std::span<const std::uint8_t> response){
     if(request.size()!=2||request[0]!=0x06||request[1]%0x20!=0||
