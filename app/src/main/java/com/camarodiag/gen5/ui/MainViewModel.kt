@@ -6068,7 +6068,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         guard()
                         val before = engine.readVinForVerification()
                         guard()
-                        val supportedPids = engine.discoverSupportedPids()
+                        val supportedPids = engine.discoverSupportedPids(::guard)
                         guard()
                         val a6 = engine.readMode01PidIfSupported(0xA6, supportedPids)
                         guard()
