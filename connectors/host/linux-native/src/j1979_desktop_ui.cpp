@@ -2,6 +2,7 @@
 #include "j1979_desktop_commands.hpp"
 #include "j1979_desktop_process.hpp"
 #include "j1979_monitor_availability.hpp"
+#include "j1979_monitor_scaling.h"
 #include <QApplication>
 #include <QProcess>
 #include <QLocale>
@@ -83,6 +84,17 @@ class ReportView final:public QWidget{
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
                         summary+=" — "+q(*key);
                     summary+=" ["+QString::fromLatin1(cd::j1979::test_namespace(static_cast<unsigned>(tid)))+"]";
+                    const int raw=o.value("value_encoded").toInt(-1);
+                    const int low=o.value("minimum_encoded").toInt(-1);
+                    const int high=o.value("maximum_encoded").toInt(-1);
+                    j1979_monitor_record extra{};
+                    if(raw>=0&&raw<=65535&&low>=0&&low<=65535&&high>=0&&high<=65535&&
+                       j1979_monitor_scale_additional_2011(static_cast<uint8_t>(scale),
+                           static_cast<uint16_t>(raw),static_cast<uint16_t>(low),
+                           static_cast<uint16_t>(high),&extra)){
+                        summary+=" — "+QString::number(extra.value,'g',12)+" "+
+                            QString::fromLatin1(extra.unit)+" (2011)";
+                    }
                 }
             }
             item->setText(1,summary);
