@@ -6007,8 +6007,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _mileageExploreMessage.value=error.javaClass.simpleName
                 }
             }finally{
-                if(current()){
-                    _mileageExploration.value?.let { report->
+                try {
+                    if(current())_mileageExploration.value?.let { report->
                         val history=_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }
                         _mileageCandidates.value=runCatching {
                             MileageAuditEngine.correlateHistory(history.takeLast(MileageHistoryCodec.MAX_PASSES-1),report)
@@ -6021,21 +6021,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if(observed) {
                             val next=MileageHistoryCodec.append(report.plan.vin,history,report)
                             _mileageExploreHistory.value=next
-                            try {
-                                withContext(kotlinx.coroutines.NonCancellable) {
-                                    withContext(Dispatchers.IO) {
-                                        mileageHistoryStore.append(owner,report,next,::guard)
-                                    }
+                            val stored=withContext(kotlinx.coroutines.NonCancellable) {
+                                withContext(Dispatchers.IO) {
+                                    mileageHistoryStore.append(owner,report,next,::guard)
                                 }
-                            } catch(error:Exception) {
-                                if(current())_mileageExploreMessage.value=localizedContext.getString(
-                                    R.string.mileage_history_save_failed,error.javaClass.simpleName)
                             }
+                            if(current())_mileageExploreHistory.value=stored
                         }
                     }
+                } catch(error:Exception) {
+                    if(current())_mileageExploreMessage.value=localizedContext.getString(
+                        R.string.mileage_history_save_failed,error.javaClass.simpleName)
+                } finally {
                     if(current())_mileageExploreBusy.value=false
+                    endBusyOperation()
                 }
-                endBusyOperation()
             }
         }
     }
