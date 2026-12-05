@@ -91,6 +91,13 @@ int main(void) {
     assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
     assert(!gm_monitor_candidate(0x98,0x90,0x84));
     assert(!gm_monitor_candidate(0x98,0x97,0x84));
+    assert(j1979_monitor_scale_gm_reference(0x81,0xa1,0x8f,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"us")&&extra.value==-1&&extra.minimum==-32768);
+    assert(j1979_monitor_scale_gm_reference(0x81,0xf1,0xfb,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"kPa")&&extra.value==-10&&extra.minimum==-327680);
+    assert(!j1979_monitor_scale_gm_reference(0x82,0xa1,0x8f,65535,32768,32767,&extra));
+    assert(!j1979_monitor_scale_gm_reference(0x81,0xf2,0xfb,65535,32768,32767,&extra));
+    assert(!extra.scaled);
     unsigned known_tids=0;
     for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
     assert(known_tids==10);
