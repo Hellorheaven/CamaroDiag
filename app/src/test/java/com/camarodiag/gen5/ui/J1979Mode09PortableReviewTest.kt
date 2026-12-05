@@ -74,6 +74,15 @@ class J1979Mode09PortableReviewTest {
         assertEquals(2,J1979Mode09PortableReview.review(extended.toByteArray()).pageCount)
     }
 
+    @Test fun adapterLabelUsesPortableUtf16BoundsAndUnicodeWhitespace() {
+        for(label in listOf("é".repeat(256),"\uD83D\uDE00".repeat(128))){
+            assertEquals(2,J1979Mode09PortableReview.review(
+                changed("SIMULATED_J2534",label).toByteArray()).pageCount)
+            reject(changed("SIMULATED_J2534",label+"A"))
+        }
+        reject(changed("SIMULATED_J2534"," \u0085\u3000"))
+    }
+
     @Test fun rejectsInconsistentAdapterScope() {
         val socket = changed("J2534_PHYSICAL_CAN_LINK", "SOCKETCAN_PHYSICAL_LINK")
         reject(socket)
