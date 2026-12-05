@@ -40,6 +40,21 @@ internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
         var source=ObdJ1979Mode09PhysicalData.Encode(
             new ObdJ1979Mode09PhysicalData.Capture(available,data),
             scope,500000,"SIMULATED_J2534");
+        using(var input=JsonDocument.Parse(source))
+        {
+            var availability=Encoding.UTF8.GetBytes(input.RootElement.GetProperty("availability").GetRawText());
+            foreach(var bad in new[]{
+                Alter(availability,"\"page_count\":1","\"page_count\":4294967297"),
+                Alter(availability,"\"ecu_tx_can_id\":2016","\"ecu_tx_can_id\":4294969312"),
+                Alter(availability,"\"supported_info_types\":[6]","\"supported_info_types\":[18446744073709551616]")
+            })
+            {
+                bool refused=false;
+                try{_=ObdJ1979Mode09EvidenceReview.Review(bad);}
+                catch(InvalidDataException){refused=true;}
+                Check(refused,"Out-of-range availability integer produces controlled rejection");
+            }
+        }
         var result=ObdJ1979Mode09PhysicalDataReview.Review(source);
         using(var json=JsonDocument.Parse(result))
         {
