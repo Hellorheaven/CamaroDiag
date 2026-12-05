@@ -48,11 +48,15 @@ internal class MileageHistoryStore(context: Context) {
 
     @Synchronized
     fun append(owner: String, report: MileageAuditEngine.Exploration,
-        requireCurrent: () -> Unit): List<MileageAuditEngine.Exploration> {
+        retained: List<MileageAuditEngine.Exploration>, requireCurrent: () -> Unit): List<MileageAuditEngine.Exploration> {
         requireCurrent()
         val vin = report.plan.vin
         val previous = load(owner, vin)
-        val next = MileageHistoryCodec.append(vin, previous, report)
+        // Retry any memory-only captures from an earlier failed local save.
+        // Never overwrite a corrupt existing file with an incomplete history.
+        val merged = (retained + previous).distinctBy { it.startedAtMs to it.plan.route }
+            .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+        val next = MileageHistoryCodec.append(vin, merged, report)
         val bytes = MileageHistoryCodec.encode(vin, next)
         requireCurrent()
         val folder = directory(owner)
