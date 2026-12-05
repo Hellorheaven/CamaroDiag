@@ -41,6 +41,17 @@ internal static class ObdJ1979LiveRecorderSelfTests
             rows[1].Measurement is null&&rows[2].Measurement is null,"missing readings not reused");
         Check(gaps.Summary[0].Mean==50&&gaps.Summary[0].StatusCounts["PASSED"]==1,"statistics exclude gaps");
         Check(ObdJ1979LiveRecorder.Csv(gaps).Count()==7,"CSV includes every observation");
+        foreach(int size in new[]{0,4096}){
+            now=0;sent.Clear();
+            var invalid=ObdJ1979LiveRecorder.Run((req,_)=>{
+                sent.Add(Convert.ToHexString(req));
+                return req.SequenceEqual(new byte[]{1,5})?new byte[size]:Normal(req);
+            },plan,()=>{},clock:()=>now,delay:ms=>now+=ms);
+            var rejected=invalid.Observations.Single();
+            Check(invalid.StopReason=="INVALID_APPLICATION_RESPONSE"&&rejected.Status=="FAILED"&&
+                rejected.ResponseHex is null&&rejected.Measurement is null&&
+                sent.SequenceEqual(new[]{"0902","0100","0105"}),"Invalid application envelope stops without unportable payload");
+        }
         now=0;sent.Clear();
         var late=ObdJ1979LiveRecorder.Run((req,timeout)=>{
             sent.Add(Convert.ToHexString(req));if(req[0]==1&&req[1]==5)now+=timeout;return Normal(req);
