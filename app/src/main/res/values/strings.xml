@@ -446,6 +446,11 @@
     <string name="mileage_history_restored">%1$d local capture(s) restored. No ECU was queried.</string>
     <string name="mileage_history_load_failed">Unable to restore local mileage history (%1$s).</string>
     <string name="mileage_history_save_failed">Capture retained in memory; local history could not be saved (%1$s).</string>
+    <string name="mileage_history_select">Choose a capture (%1$d)</string>
+    <string name="mileage_history_entry">Displayed: %1$.1f km · %2$d attempts</string>
+    <string name="mileage_history_verified">VIN rechecked during capture</string>
+    <string name="mileage_history_unverified">Identity incomplete or unverified</string>
+    <string name="mileage_history_selected">Past capture selected. No ECU was queried.</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
