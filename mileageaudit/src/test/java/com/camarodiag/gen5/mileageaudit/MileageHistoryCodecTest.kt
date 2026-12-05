@@ -81,9 +81,24 @@ class MileageHistoryCodecTest {
         val encoded = MileageHistoryCodec.encode(vin, listOf(report(1000)))
         val inputs = listOf(ByteArray(0), encoded.copyOf(10),
             encoded.copyOf(encoded.size - 1), encoded + byteArrayOf(0),
-            encoded.copyOf().apply { this[0] = 0 })
+            encoded.copyOf().apply { this[0] = 0 },
+            encoded.copyOf().apply { val i=size/2; this[i]=(this[i].toInt() xor 1).toByte() })
         for (bad in inputs) {
             assertTrue(runCatching { MileageHistoryCodec.decode(vin, bad) }.isFailure)
+        }
+    }
+
+    @Test fun malformedLocalPlanOrOutOfScopeAttemptCannotBePersisted() {
+        val valid=report(1000)
+        val invalid=valid.copy(plan=valid.plan.copy(dids=listOf(0x1234,0x1234)))
+        val foreign=valid.copy(attempts=listOf(valid.attempts.single().copy(did=0x4567)))
+        for (row in listOf(invalid,foreign)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                MileageHistoryCodec.encode(vin,listOf(row))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            MileageHistoryCodec.encode(vin,listOf(report(2000),valid))
         }
     }
 
