@@ -393,6 +393,15 @@ object ObdCanMonitorRecords {
         val value: Int, val minimum: Int, val maximum: Int) {
         fun scaled(): Scaled? = scales[uasid]?.let(::projectScale)
         fun additionalScaled2011(): Scaled? = additionalScales2011[uasid]?.let(::projectScale)
+        /** Only reference-matched triples, not a universal UASID definition. */
+        fun gmReferenceScaled(): Scaled? {
+            if(gmCandidate(mid,tid,uasid)==null)return null
+            return when(uasid){
+                0x8F -> projectScale(Scale("us",1.0,true,0.0))
+                0xFB -> projectScale(Scale("kPa",10.0,true,0.0))
+                else -> null
+            }
+        }
         private fun projectScale(scale: Scale): Scaled? {
             if (listOf(value, minimum, maximum).any { it !in 0..65535 }) return null
             if (uasid == 0x2E && listOf(value, minimum, maximum).any { it !in 0..1 }) return null
