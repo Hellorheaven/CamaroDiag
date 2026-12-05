@@ -71,22 +71,10 @@ internal object J2534StandardObd {
         require(reply.size >= 3 && reply.u(0) == 0x41 && reply.u(1) == pid) {
             "Invalid or negative Mode 01 response."
         }
-        // Enforce exact data length for known Mode 01 signals, including
-        // raw/encoded signals. ISO-TP padding is not part of a J2534 payload.
-        val expected = when (pid) {
-            0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0, 0x01,
-            0x24, 0x25, 0x28, 0x29, 0x34, 0x35, 0x38, 0x39, 0xA6 -> 4
-            0x0C, 0x10, 0x14, 0x15, 0x16, 0x17, 0x1F,
-            0x21, 0x22, 0x23, 0x31, 0x32, 0x3C, 0x3D, 0x3E, 0x3F,
-            0x42, 0x43, 0x44, 0x4D, 0x4E, 0x53, 0x54, 0x59,
-            0x5D, 0x5E, 0x63 -> 2
-            0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
-            0x0D, 0x0E, 0x0F, 0x11, 0x13, 0x1D, 0x2C, 0x2D, 0x2E,
-            0x2F, 0x30, 0x33, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A,
-            0x4B, 0x4C, 0x52, 0x5A, 0x5B, 0x5C, 0x61, 0x62 -> 1
-            else -> null // unknown/nonstandard PIDs require their own decoder
-        }
-        require(expected == null || reply.size == expected + 2) {
+        // Use the diagnostic catalogue for every transport. In particular,
+        // A+B fuel-trim responses and long multi-signal payloads must be
+        // admitted by the same rules as ELM/STN, not a stale local table.
+        require(SafeObdRequestPolicy.acceptsMode01DataWidth(pid,reply.size-2)) {
             "Invalid Mode 01 data length for PID 0x" + "%02X".format(Locale.ROOT,pid)
         }
         return reply.copyOfRange(2, reply.size)
