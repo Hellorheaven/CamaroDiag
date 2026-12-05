@@ -118,7 +118,9 @@ Catalogue parse_catalogue(std::string_view text,Mode mode,std::string_view pin){
     c.reference_sha256=root.at("reference_sha256").string();require(c.reference_sha256==pin,"Reference pin mismatch");
     std::set<std::tuple<unsigned,Transport,std::optional<unsigned>>> seen;
     auto definitions=[&](const Value& rows,std::optional<unsigned> frame){
-        require(!rows.array().empty()&&rows.array().size()<=247,"Invalid definition count");
+        // Live allows disjoint CAN/legacy definitions for each non-bitmap PID.
+        // Freeze excludes PID 02 and has a single CAN scope per frame.
+        require(!rows.array().empty()&&rows.array().size()<=(frame?247u:496u),"Invalid definition count");
         for(const auto& row:rows.array()){
             auto d=definition(row,frame);
             for(auto protocol:d.protocols)require(seen.emplace(d.pid,protocol,frame).second,"Ambiguous PID/protocol/frame definition");
