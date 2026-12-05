@@ -471,6 +471,7 @@
     <string name="mileage_route_probe_only">VIN-only identification — no mileage measurement</string>
     <string name="mileage_route_evidence_time">Last route evidence: %1$s</string>
     <string name="mileage_route_measurement_time">Last DID measurement: %1$s</string>
+    <string name="mileage_route_export">Export ECU route inventory (JSON)</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
