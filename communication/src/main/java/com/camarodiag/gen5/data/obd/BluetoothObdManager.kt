@@ -833,7 +833,7 @@ class BluetoothObdManager(context: Context) {
             val bridge = checkNotNull(j2534BridgeTransport)
             val before = bridge.readStandardObdVin()
             guard()
-            val supported = bridge.discoverStandardObdPids()
+            val supported = bridge.discoverStandardObdPids(::guard)
             guard()
             suspend fun read(pid: Int): String? {
                 guard()
