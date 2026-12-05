@@ -25,4 +25,20 @@ class OfflineSessionPolicyTest {
         ))
         assertFalse(OfflineSessionPolicy.allowsOfflineAccess(now + 1L, now))
     }
+    @Test fun recentAuthenticationDoesNotRenewAnExpiredLicenseLookup() {
+        val now = 1_800_000_000_000L
+        val authentication = now - 60_000L
+        val licenseLookup = now - OfflineSessionPolicy.MAX_OFFLINE_MILLIS - 1L
+        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(authentication, now))
+        assertFalse(OfflineSessionPolicy.allowsOfflineAccess(licenseLookup, now))
+        // Only a new authoritative license lookup renews the license grace.
+        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(now, now))
+    }
+
+    @Test fun aLicenseLookupCanExpireWhileARefreshIsPending() {
+        val lookup = 1_800_000_000_000L
+        val deadline = lookup + OfflineSessionPolicy.MAX_OFFLINE_MILLIS
+        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(lookup, deadline))
+        assertFalse(OfflineSessionPolicy.allowsOfflineAccess(lookup, deadline + 1L))
+    }
 }
