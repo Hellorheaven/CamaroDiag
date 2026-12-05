@@ -293,7 +293,7 @@ internal static class ObdJ1979CatalogueSelfTests
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["observations"]![0]!["measurement"]=new JsonObject()),Vin),"raw row with measurement");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(1)),Vin),"missing bitmap page");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(9)),Vin),"missing final VIN in complete report");
-        Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>{
+        var selectedOnly=Alter(x=>{
             var result=x["result"]!.AsObject();
             result["selectedPids"]=new JsonArray(JsonValue.Create(1));
             result["advertisedPids"]=new JsonArray(JsonValue.Create(1));
@@ -310,7 +310,14 @@ internal static class ObdJ1979CatalogueSelfTests
                 row["pid"]=1;row["requestHex"]="0101";row["responseHex"]="410100";
                 samples.Add(row);
             }
-        }),Vin),"incomplete continuation chain cannot admit selected measurement");
+        });
+        Check(ObdJ1979CatalogueProjection.ReplayApplication(selectedOnly,Vin).Completed,
+            "Selected PID verified without claiming whole inventory completion");
+        var missingSupport=JsonNode.Parse(selectedOnly)!.AsObject();
+        missingSupport["result"]!["advertisedPids"]=new JsonArray();
+        missingSupport["result"]!["admission"]![1]!["responseHex"]="410000000001";
+        Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(
+            Encoding.UTF8.GetBytes(missingSupport.ToJsonString()),Vin),"Missing selected support bit rejected");
         var cancelled=ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["completed"]=false),Vin);
         Check(!cancelled.Completed&&cancelled.FinalIdentityVerified,"outer cancellation preserved");
         // Synthetic address-space capacity, not a normative PID assignment list.
