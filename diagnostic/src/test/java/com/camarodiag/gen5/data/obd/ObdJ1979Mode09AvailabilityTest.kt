@@ -77,6 +77,22 @@ class ObdJ1979Mode09AvailabilityTest {
             ObdJ1979Mode09Availability.Observation("0920", "492080000000", "PASSED"))).status)
     }
 
+    @Test fun failedContinuationCannotHideSubsequentPageEvidence() {
+        val first = ObdJ1979Mode09Availability.Observation("0900", "490080000001", "PASSED")
+        val missing = ObdJ1979Mode09Availability.Observation("0920", null, "TIMEOUT")
+        val later = ObdJ1979Mode09Availability.Observation("0940", "494080000000", "PASSED")
+        val partial = parser.replay(listOf(first,missing))
+        assertEquals("PARTIAL",partial.status)
+        assertEquals(listOf(1,32),partial.supportedInfoTypes)
+        val invalid = parser.replay(listOf(first,missing,later))
+        assertEquals("INVALID",invalid.status)
+        assertEquals("PAGE_AFTER_FAILED_CONTINUATION",invalid.reason)
+        assertEquals(listOf(1,32),invalid.supportedInfoTypes)
+        assertEquals("INVALID",parser.replay(listOf(first,missing,missing)).status)
+        assertEquals("INVALID",parser.replay(listOf(
+            ObdJ1979Mode09Availability.Observation("0900",null,"TIMEOUT"),first)).status)
+    }
+
     @Test fun callerCannotMutateObservationsOrInventTypes() {
         val report = parser.replay(listOf(
             ObdJ1979Mode09Availability.Observation("0900", "490080000000", "PASSED")))
