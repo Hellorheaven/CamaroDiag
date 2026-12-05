@@ -35,8 +35,17 @@ async function requireCurrentAdmin(uid, authTime) {
 async function visibleAccount(user) {
     // Disabled accounts cannot invoke licenseStatus; admins must still be
     // able to review/reactivate them and inspect their last license choice.
-    const license = displayLicenseWithoutLookup(user) || await licenseStatus(user.uid, { allowOwnerEntitlement: true });
-    return { ...publicUser(user), license };
+    const localStatus = displayLicenseWithoutLookup(user);
+    if (localStatus) return { ...publicUser(user), license: localStatus };
+    try {
+        const license = await licenseStatus(user.uid, { allowOwnerEntitlement: true });
+        return { ...publicUser(user), license };
+    } catch (error) {
+        // A Firestore/license lookup failure is not an account permission denial.
+        // Show the Auth account and an unknown license; don't offer a false NO.
+        console.warn("Account administration license lookup failed", error?.code || "unknown");
+        return { ...publicUser(user), license: { licensed: null, source: "unavailable", verified: false } };
+    }
 }
 
 function publicUser(user) {
