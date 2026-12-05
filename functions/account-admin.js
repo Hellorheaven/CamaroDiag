@@ -15,11 +15,11 @@ const ENFORCE_APP_CHECK = process.env.CAMARODIAG_ENFORCE_APP_CHECK === "true";
 const { licenseStatus } = require("./license-status");
 const { isSessionRevoked, displayLicenseWithoutLookup, isVerifiedGoogleSession, isRecentAuthTime, mayDeleteAccount } = require("./account-policy");
 
-function adminIdentity(request) {
+function adminIdentity(request, requireRecent = true) {
     if (!request.auth?.uid || (request.auth.token?.[adminRole] !== true &&
         request.auth.token?.owner_functional_tests !== true))
         throw new HttpsError("permission-denied", "Droits administrateur requis.");
-    if (!isRecentAuthTime(request.auth.token.auth_time, Math.floor(Date.now() / 1000), maxSessionAge))
+    if (requireRecent && !isRecentAuthTime(request.auth.token.auth_time, Math.floor(Date.now() / 1000), maxSessionAge))
         throw new HttpsError("failed-precondition", "Reconnectez-vous avant cette opération.");
     if (!isVerifiedGoogleSession(request.auth.token))
         throw new HttpsError("permission-denied", "Compte Google vérifié requis pour l'administration.");
@@ -29,7 +29,9 @@ function adminIdentity(request) {
 async function requireCurrentAdmin(uid, authTime) {
     // A revoked custom claim in an older token is insufficient to authorize.
     const user = await getAuth().getUser(uid);
-    if (isSessionRevoked(user.tokensValidAfterTime, authTime))
+    if (!Number.isSafeInteger(authTime) || authTime <= 0 ||
+        authTime > Math.floor(Date.now() / 1000) ||
+        isSessionRevoked(user.tokensValidAfterTime, authTime))
         throw new HttpsError("unauthenticated", "Session révoquée. Reconnectez-vous.");
     if (user.disabled || user.emailVerified !== true ||
         (user.customClaims?.[adminRole] !== true &&
@@ -59,7 +61,9 @@ function publicUser(user) {
 
 // Bounded pages; listing does not grant licenses or expose auth tokens.
 exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
-    const actor = adminIdentity(request);
+    // Read-only administration needs a valid, non-revoked session, not a
+    // five-minute-old sign-in. Keep recent authentication for mutations.
+    const actor = adminIdentity(request, false);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const token = request.data?.pageToken;
     if (token !== undefined && (typeof token !== "string" || !token.length || token.length > 4096))
@@ -71,7 +75,7 @@ exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK 
 });
 
 exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
-    const actor = adminIdentity(request);
+    const actor = adminIdentity(request, false);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const email = request.data?.email;
     if (typeof email !== "string" || email.length > 254 ||
