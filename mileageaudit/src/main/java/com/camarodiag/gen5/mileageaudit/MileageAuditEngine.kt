@@ -55,6 +55,37 @@ object MileageAuditEngine {
         val stnProtocol get()=if(bus==Bus.HS_CAN_500K)33 else 63
     }
 
+    enum class RouteAvailability { AVAILABLE, DISCONNECTED, SIMULATION, HARDWARE_UNSUPPORTED, RECONFIGURE_BRIDGE }
+    enum class RouteEvidence { NOT_OBSERVED, RESPONSE_OBSERVED, VIN_MATCHED, VIN_RECHECKED, IDENTITY_CONFLICT }
+    data class RouteInventoryEntry(val route:Route,val availability:RouteAvailability,
+        val evidence:RouteEvidence,val captureStartedAtMs:Long?,val observedVin:String?,
+        val positiveDids:Int,val candidateDids:Int,val remainingDids:Int)
+
+    /** Separate the current connector capability from historical ECU evidence.
+     * A route label or a previously responding module never proves that the
+     * currently attached hardware supports the corresponding bus. */
+    fun routeInventory(vin:String,history:List<Exploration>,
+        availability:Map<Route,RouteAvailability>):List<RouteInventoryEntry> {
+        val scoped=history.filter { it.plan.valid && it.plan.vin==vin }
+        return Route.entries.map { route->
+            val last=scoped.filter { it.plan.route==route }.maxByOrNull { it.startedAtMs }
+            val evidence=when {
+                last==null->RouteEvidence.NOT_OBSERVED
+                last.identityConflict->RouteEvidence.IDENTITY_CONFLICT
+                last.vinRechecked->RouteEvidence.VIN_RECHECKED
+                last.observedVin==vin->RouteEvidence.VIN_MATCHED
+                last.linkResponseObserved->RouteEvidence.RESPONSE_OBSERVED
+                else->RouteEvidence.NOT_OBSERVED
+            }
+            RouteInventoryEntry(route,availability[route]?:RouteAvailability.DISCONNECTED,
+                evidence,last?.startedAtMs,last?.observedVin,
+                last?.attempts?.filter { it.did in last.plan.dids &&
+                    it.status==ReplyStatus.POSITIVE_62 && corroboratedAttempt(it)!=null }
+                    ?.map { it.did }?.distinct()?.size?:0,
+                last?.capture?.observations?.size?:0,last?.remainingDids?.size?:0)
+        }
+    }
+
     /** Imported observation from an explicitly addressed diagnostic read.
      * The VIN field is the operator's vehicle context, not proof that the ECU
      * itself returned that VIN. These inputs can only generate candidates. */
