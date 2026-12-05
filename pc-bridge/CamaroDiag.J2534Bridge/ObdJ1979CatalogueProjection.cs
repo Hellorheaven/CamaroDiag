@@ -176,7 +176,7 @@ internal static class ObdJ1979CatalogueProjection
             if(entry.Sample)
             {
                 int cycle=samples.Count/selected.Length+1,pid=selected[samples.Count%selected.Length];
-                Check(phase=="SAMPLE"&&identity&&selected.All(advertised.Contains)&&cycle<=cycles&&
+                Check(phase=="SAMPLE"&&identity&&inventoryComplete&&selected.All(advertised.Contains)&&cycle<=cycles&&
                     entry.Index==samples.Count&&Int(Get(row,"cycle"),1,cycles)==cycle&&
                     Int(Get(row,"pid"),1,255)==pid&&request.SequenceEqual(new byte[]{1,(byte)pid})&&status!="PASSED",
                     "Unexpected or uninterpreted sample without admission");
