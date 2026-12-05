@@ -893,7 +893,11 @@ fun CamaroDiagApp(
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
                     { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } },
                     viewModel::restoreMileageExploration,mileageHistory,viewModel::selectMileageHistoryCapture,
-                    mileageAuditBusy)
+                    mileageAuditBusy,
+                    // Recompute from the observed adapter and history at composition,
+                    // never from a saved topology alone.
+                    viewModel.mileageRouteInventory(),
+                    vehicle.modelYear==2012)
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3252,6 +3256,24 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
 }
 
 @Composable
+private fun mileageRouteAvailabilityLabel(value:MileageAuditEngine.RouteAvailability):String = stringResource(when(value){
+    MileageAuditEngine.RouteAvailability.AVAILABLE->R.string.mileage_route_available
+    MileageAuditEngine.RouteAvailability.DISCONNECTED->R.string.mileage_route_disconnected
+    MileageAuditEngine.RouteAvailability.SIMULATION->R.string.mileage_route_simulation
+    MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED->R.string.mileage_route_unsupported
+    MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE->R.string.mileage_route_reconfigure
+})
+
+@Composable
+private fun mileageRouteEvidenceLabel(value:MileageAuditEngine.RouteEvidence):String = stringResource(when(value){
+    MileageAuditEngine.RouteEvidence.NOT_OBSERVED->R.string.mileage_route_not_observed
+    MileageAuditEngine.RouteEvidence.RESPONSE_OBSERVED->R.string.mileage_route_response
+    MileageAuditEngine.RouteEvidence.VIN_MATCHED->R.string.mileage_route_vin_matched
+    MileageAuditEngine.RouteEvidence.VIN_RECHECKED->R.string.mileage_route_vin_rechecked
+    MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT->R.string.mileage_route_conflict
+})
+
+@Composable
 fun MileageScreen(
     report: MileageAuditReport?,
     onRefreshAudit: () -> Unit,
@@ -3266,7 +3288,9 @@ fun MileageScreen(
     onRestoreExploration:()->Unit={},
     history:List<MileageAuditEngine.Exploration> = emptyList(),
     onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->},
-    standardAuditBusy:Boolean=false
+    standardAuditBusy:Boolean=false,
+    routeInventory:List<MileageAuditEngine.RouteInventoryEntry> = emptyList(),
+    supportedVehicle:Boolean=true
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3301,8 +3325,37 @@ fun MileageScreen(
                     Text(tr("Explorateur GMLAN 0x22 – Camaro 2012","GMLAN 0x22 explorer – 2012 Camaro"),fontWeight=FontWeight.Bold)
                     Text(tr("Lecture seule, véhicule immobilisé. Adresses candidates ; aucun DID kilométrique présumé.",
                         "Read only, vehicle stationary. Candidate routes; no assumed odometer DID."),fontSize=12.sp)
+                    if(routeInventory.isNotEmpty()){
+                        Text(stringResource(R.string.mileage_route_inventory_title),fontWeight=FontWeight.Bold)
+                        Text(stringResource(R.string.mileage_route_inventory_hint),fontSize=11.sp,color=TextMuted)
+                        routeInventory.forEach { entry ->
+                            val available=entry.availability==MileageAuditEngine.RouteAvailability.AVAILABLE
+                            OutlinedButton(onClick={
+                                route=entry.route;confirmed=false
+                            },enabled=!exploring&&!standardAuditBusy&&supportedVehicle,
+                                modifier=Modifier.fillMaxWidth()){
+                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    Text("%s · %03X/%03X · %s".format(entry.route.name,entry.route.tx,entry.route.rx,entry.route.bus.name),
+                                        fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                                    Text(mileageRouteAvailabilityLabel(entry.availability),fontSize=11.sp,
+                                        color=if(available)OkGreen else TextMuted)
+                                    Text(mileageRouteEvidenceLabel(entry.evidence),fontSize=11.sp,
+                                        color=if(entry.evidence==MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT)WarnRed else TextMuted)
+                                    entry.captureStartedAtMs?.let { time ->
+                                        Text(stringResource(R.string.mileage_route_inventory_counts,
+                                            entry.positiveDids,entry.candidateDids,entry.remainingDids),fontSize=10.sp)
+                                        Text(java.text.DateFormat.getDateTimeInstance(
+                                            java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(time)),
+                                            fontSize=10.sp,color=TextMuted)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if(!supportedVehicle)Text(stringResource(R.string.mileage_route_2012_only),fontSize=12.sp,color=CamaroAmber)
+                    val selectedAvailability=routeInventory.firstOrNull { it.route==route }?.availability
                     Box{
-                        OutlinedButton(onClick={menu=true},enabled=!exploring){
+                        OutlinedButton(onClick={menu=true},enabled=!exploring&&!standardAuditBusy&&supportedVehicle){
                             Text("${route.name} • %03X / %03X • %s".format(route.tx,route.rx,route.bus.name))
                         }
                         DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
@@ -3312,6 +3365,9 @@ fun MileageScreen(
                                 })
                             }
                         }
+                    }
+                    selectedAvailability?.let {
+                        Text(mileageRouteAvailabilityLabel(it),fontSize=12.sp,color=TextMuted)
                     }
                     OutlinedTextField(dids,{dids=it.take(4000);confirmed=false},enabled=!exploring,
                         label={Text(tr("DID hex : liste ou plage (max. 500)","Hex DIDs: list or range (max 500)"))},
@@ -3337,7 +3393,9 @@ fun MileageScreen(
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Button(onClick={onExplore(route,dids,km,notes,interval,confirmed,includeFaultHistory);confirmed=false},
-                            enabled=!exploring&&!standardAuditBusy&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
+                            enabled=!exploring&&!standardAuditBusy&&supportedVehicle&&
+                                (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)&&
+                                confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
                             Text(tr("Explorer","Explore"))
                         }
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
