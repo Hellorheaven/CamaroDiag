@@ -538,10 +538,13 @@ class MileageAuditEngineTest {
             assertNull(result.observedVin)
         }
         for (row in listOf(positive.copy(rawHex="621235000100"),positive.copy(unsignedBe=1),
-            positive.copy(byteLength=4),negative.copy(nrc=0x22),negative.copy(rawHex="7F1931"),
+            positive.copy(byteLength=4),positive.copy(nrc=0x31),positive.copy(attempt=3),
+            negative.copy(nrc=0x22),negative.copy(rawHex="7F1931"),
             positive.copy(wireEvidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM","BUFFER FULL")))) {
             val result=report.copy(attempts=listOf(row))
             assertFalse(result.linkResponseObserved)
+            assertTrue(result.capture.observations.isEmpty())
+            assertTrue(MileageAuditEngine.candidateConversions(result,row).isEmpty())
             assertTrue(MileageAuditEngine.explorationsJsonl(listOf(result))
                 .contains("\"decoded_u24_be\":null"))
         }
