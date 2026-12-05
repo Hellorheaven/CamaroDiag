@@ -93,12 +93,17 @@ fun CamaroAuthGate(
         if (user != null) {
             val targetUid = user.uid
             var validationFinished = false
-            user.getIdToken(true).addOnCompleteListener { task ->
+            // Local diagnostics may use a still-valid token held by the Firebase
+            // SDK, even when the adapter Wi-Fi does not provide Internet.
+            // Manual refresh still asks Firebase for updated claims.
+            val forceRefresh = retryValidation > 0
+            user.getIdToken(forceRefresh).addOnCompleteListener { task ->
                 if (auth.currentUser?.uid != targetUid || validationGeneration != attempt) {
                     return@addOnCompleteListener
                 }
                 validationFinished = true
-                if (task.isSuccessful) {
+                if (task.isSuccessful &&
+                    (task.result?.expirationTimestamp ?: 0L) > System.currentTimeMillis() / 1000L) {
                     val verifiedClaims = task.result?.claims.orEmpty()
                     val providerIds = user.providerData.map { it.providerId }
                     val verifiedEmail = EmailVerificationPolicy.isVerified(verifiedClaims)
@@ -158,7 +163,12 @@ fun CamaroAuthGate(
                             }
                     }
                     validationPrefs.edit {
-                        putLong("verified_$targetUid", System.currentTimeMillis())
+                        // A cached token must not restart the offline grace period.
+                        val issuedAt = task.result?.issuedAtTimestamp ?: 0L
+                        val now = System.currentTimeMillis()
+                        val checkedAt = if (forceRefresh) now else
+                            issuedAt.coerceIn(0L, now / 1000L) * 1000L
+                        putLong("verified_$targetUid", checkedAt)
                         if (verifiedEmail) putString("verified_email_$targetUid", user.email.orEmpty())
                         else remove("verified_email_$targetUid")
                     }
