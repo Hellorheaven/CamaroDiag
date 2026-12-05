@@ -73,7 +73,16 @@ internal static class ObdJ1979Mode09PhysicalDataReview
             {
                 var a=root.GetProperty(field);
                 var b=support.GetProperty(field);
-                if (a.ValueKind != b.ValueKind || a.GetRawText()!=b.GetRawText())
+                // Compare decoded string values and bounded integers, not
+                // JSON escaping. The original source SHA still binds exact bytes.
+                bool matches = a.ValueKind == b.ValueKind && (b.ValueKind switch
+                {
+                    JsonValueKind.String => string.Equals(a.GetString(),b.GetString(),StringComparison.Ordinal),
+                    JsonValueKind.Number => a.TryGetUInt32(out var left) &&
+                        b.TryGetUInt32(out var right) && left==right,
+                    _ => false
+                });
+                if (!matches)
                     throw Invalid("data reading is not correlated to the availability ECU: "+field);
             }
 
