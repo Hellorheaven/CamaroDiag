@@ -89,6 +89,24 @@ object ObdCanMonitorRecords {
         0xFD to Scale("kPa", 0.001, true, 0.0),
         0xFE to Scale("Pa", 0.25, true, 0.0),
     )
+    // J1979-DA OCT2011 Annex E additions. Keep the 2006 projection
+    // stable for version-one portable evidence and expose newer arithmetic separately.
+    const val SCALE_2011_DEFINITION = "SAE-J1979DA:2011-ANNEX-E-ADDITIONS"
+    private val additionalScales2011 = mapOf(
+        0x3A to Scale("g", 0.001, false, 0.0),
+        0x3B to Scale("g", 0.0001, false, 0.0),
+        0x3C to Scale("us", 0.1, false, 0.0),
+        0x3D to Scale("mA", 0.01, false, 0.0),
+        0x3E to Scale("mm2", 0.00006103516, false, 0.0),
+        0x3F to Scale("L", 0.01, false, 0.0),
+        0x40 to Scale("ppm", 1.0, false, 0.0),
+        0x41 to Scale("uA", 0.01, false, 0.0),
+        0x87 to Scale("ppm", 1.0, true, 0.0),
+        0x99 to Scale("kPa", 0.1, true, 0.0),
+        0xAD to Scale("mg/stroke", 0.01, true, 0.0),
+        0xAE to Scale("mg/stroke", 0.1, true, 0.0),
+        0xFC to Scale("kPa", 0.01, true, 0.0),
+    )
     /** Historical ISO 15031-5:2006 Annex D monitor identities. Unknown IDs
      * remain unnamed; a later edition or OEM profile may define them. */
     fun monitorKey(mid: Int): String? = when (mid) {
@@ -144,8 +162,9 @@ object ObdCanMonitorRecords {
     data class Support(val mids: Set<Int>, val more: Boolean)
     data class Result(val mid: Int, val tid: Int, val uasid: Int,
         val value: Int, val minimum: Int, val maximum: Int) {
-        fun scaled(): Scaled? {
-            val scale = scales[uasid] ?: return null
+        fun scaled(): Scaled? = scales[uasid]?.let(::projectScale)
+        fun additionalScaled2011(): Scaled? = additionalScales2011[uasid]?.let(::projectScale)
+        private fun projectScale(scale: Scale): Scaled? {
             if (listOf(value, minimum, maximum).any { it !in 0..65535 }) return null
             if (uasid == 0x2E && listOf(value, minimum, maximum).any { it !in 0..1 }) return null
             fun decode(raw: Int): Double =
@@ -166,9 +185,11 @@ object ObdCanMonitorRecords {
                 .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
             val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
             val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
-            val decoded = scaled() ?: return identified
+            val original = scaled()
+            val decoded = original ?: additionalScaled2011() ?: return identified
+            val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""
             return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
-                .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit)
+                .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit) + suffix
         }
     }
 
