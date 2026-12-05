@@ -138,6 +138,22 @@ class J1979LiveRecorderTest {
         assertTrue(report.observations.isEmpty())
     }
 
+    @Test fun emptyApplicationPreservesAdapterTranscriptAndStopsBeforeNextPid()=runBlocking {
+        var now=0L
+        val sent=mutableListOf<String>()
+        val result=J1979LiveRecorder.run(plan,{req,_->
+            sent+=ElmJ1979EvapTest.hex(req)
+            if(req.contentEquals(byteArrayOf(1,5)))J1979LiveRecorder.Reply(byteArrayOf(),"EMPTY")
+            else normal(req)
+        },{"6"},{},clock={now},sleep={now+=it})
+        assertEquals("INVALID_APPLICATION_RESPONSE",result.stopReason)
+        assertEquals(listOf("0902","0100","0105"),sent)
+        val observation=result.observations.single()
+        assertEquals("FAILED",observation.status)
+        assertNull(observation.responseHex)
+        assertNull(observation.value)
+    }
+
     @Test fun oversizedApplicationCannotBeCopiedIntoLiveRecording()=runBlocking {
         var sent=0
         val report=J1979LiveRecorder.run(plan,{_,_->
