@@ -19,6 +19,16 @@ internal static class ObdJ1979Mode06SelfTests
             Check(rejected, name);
         }
 
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.MonitorKey((byte)i)!=null)==70,
+            "Historical MID catalogue count");
+        Check(ObdJ1979Mode06.MonitorKey(0x10)=="o2-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey(0x50)=="o2-heater-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey(0x3C)=="evap-leak-020in"&&
+            ObdJ1979Mode06.MonitorKey(0xAD)=="misfire-cylinder-12",
+            "Historical monitor family and ordinal boundaries");
+        Check(new byte[]{0,0x20,0xAE,0xE1,0xFF}.All(i=>ObdJ1979Mode06.MonitorKey(i)==null),
+            "No fabricated identity for bitmap or unknown monitor");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
