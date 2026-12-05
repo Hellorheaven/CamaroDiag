@@ -89,6 +89,26 @@ object ObdCanMonitorRecords {
         0xFD to Scale("kPa", 0.001, true, 0.0),
         0xFE to Scale("Pa", 0.25, true, 0.0),
     )
+    /** Historical ISO 15031-5:2006 Annex D monitor identities. Unknown IDs
+     * remain unnamed; a later edition or OEM profile may define them. */
+    fun monitorKey(mid: Int): String? = when (mid) {
+        in 0x01..0x10 -> "o2-b${(mid-1)/4+1}-s${(mid-1)%4+1}"
+        in 0x21..0x24 -> "catalyst-b${mid-0x20}"
+        in 0x31..0x34 -> "egr-b${mid-0x30}"
+        0x39 -> "evap-cap-off"
+        0x3A -> "evap-leak-090in"
+        0x3B -> "evap-leak-040in"
+        0x3C -> "evap-leak-020in"
+        0x3D -> "evap-purge-flow"
+        in 0x41..0x50 -> "o2-heater-b${(mid-0x41)/4+1}-s${(mid-0x41)%4+1}"
+        in 0x61..0x64 -> "heated-catalyst-b${mid-0x60}"
+        in 0x71..0x74 -> "secondary-air-${mid-0x70}"
+        in 0x81..0x84 -> "fuel-system-b${mid-0x80}"
+        0xA1 -> "misfire-general"
+        in 0xA2..0xAD -> "misfire-cylinder-${mid-0xA1}"
+        else -> null
+    }
+
     data class Scaled(val unit: String, val value: Double, val minimum: Double,
         val maximum: Double, val numericRelation: String)
     data class Support(val mids: Set<Int>, val more: Boolean)
@@ -114,8 +134,9 @@ object ObdCanMonitorRecords {
         fun rawText(): String {
             val encoded = "MID=%02X TID=%02X UASID=%02X RAW=%04X MIN_RAW=%04X MAX_RAW=%04X"
                 .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
-            val decoded = scaled() ?: return encoded
-            return encoded + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
+            val identified = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val decoded = scaled() ?: return identified
+            return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
                 .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit)
         }
     }
