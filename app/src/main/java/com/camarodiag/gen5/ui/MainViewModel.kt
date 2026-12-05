@@ -5879,19 +5879,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _dtcScanNotice.value = message
     }
 
+    /** Explicit single-route identity probe. Only the already implemented
+     * VIN services may run, with no arbitrary DID or fault-history request. */
+    fun probeMileageRoute(route:MileageAuditEngine.Route,confirmed:Boolean) {
+        runMileageExploration(route,"","","","100",confirmed,false,true)
+    }
+
     /** Explicit, single-ECU read-only GMLAN candidate pass. The existing
      * enhanced diagnostic job owns the connection epoch and transport lock. */
     fun exploreMileageDids(route:MileageAuditEngine.Route,didText:String,
         displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
         includeFaultHistory:Boolean=true) {
+        runMileageExploration(route,didText,displayedKm,notes,intervalText,confirmed,includeFaultHistory,false)
+    }
+
+    private fun runMileageExploration(route:MileageAuditEngine.Route,didText:String,
+        displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
+        includeFaultHistory:Boolean,identityOnly:Boolean) {
         if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value||
             mileageAuditJob?.isCompleted==false)return
         val selected=_vehicle.value
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
-                MileageAuditEngine.parseDidList(didText),
-                displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
-                intervalText.toLong(),includeFaultHistory=includeFaultHistory)
+                if(identityOnly)emptyList()else MileageAuditEngine.parseDidList(didText),
+                if(identityOnly)0.0 else displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
+                intervalText.toLong(),includeFaultHistory=includeFaultHistory,identityOnly=identityOnly)
                 .also { require(it.valid&&selected.modelYear==2012) }
         }.getOrElse {
             _mileageExploreMessage.value="INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)"
