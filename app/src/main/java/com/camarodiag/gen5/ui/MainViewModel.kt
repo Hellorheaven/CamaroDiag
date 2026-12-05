@@ -79,6 +79,7 @@ import com.camarodiag.gen5.data.obd.CanConsoleExportPolicy
 import com.camarodiag.gen5.data.obd.ObservedCanId
 import com.camarodiag.gen5.data.obd.ParsedCanConsoleRecord
 import com.camarodiag.gen5.mileageaudit.MileageAuditEngine
+import com.camarodiag.gen5.mileageaudit.MileageHistoryCodec
 import com.camarodiag.gen5.domain.model.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
@@ -339,6 +340,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             sessionDao.deleteAllForOwner(deletedUid)
+            mileageHistoryStore.deleteOwner(deletedUid)
         }
     }
 
@@ -625,6 +627,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _mileageExploreMessage=MutableStateFlow("")
     val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
     private val mileageExploreHistory=mutableListOf<MileageAuditEngine.Exploration>()
+    private val mileageHistoryStore=MileageHistoryStore(application)
+    private var mileageHistoryRestoreJob:Job?=null
     private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
     val mileageCandidates=_mileageCandidates.asStateFlow()
 
@@ -1210,6 +1214,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _mileageCandidates.value=emptyList()
         _mileageExploreMessage.value=""
         mileageExploreHistory.clear()
+        mileageHistoryRestoreJob?.cancel()
+        mileageHistoryRestoreJob=null
         _calibrationWorkspace.update {
             it.copy(isUdsReading = false, isObdbSignalReading = false,
                 udsDidResponse = "", udsDtcResponse = "", udsMessage = "",
@@ -5851,6 +5857,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _mileageExploreMessage.value="INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)"
             return
         }
+        val owner=authenticatedAccountUid?:return
+        mileageHistoryRestoreJob?.cancel()
         launchEnhancedUdsRead { current->
             _mileageExploreBusy.value=true
             _mileageExploreMessage.value=""
@@ -5879,6 +5887,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             try{
                 guard()
+                // Recover a stationary before-drive baseline even if the
+                // connector was disconnected or Android restarted meanwhile.
+                val previous=try {
+                    withContext(Dispatchers.IO) { mileageHistoryStore.load(owner,plan.vin) }
+                } catch(cancelled:CancellationException){throw cancelled}
+                catch(_:Exception){emptyList()}
+                guard()
+                val retained=mileageExploreHistory.filter { it.plan.vin==plan.vin }
+                mileageExploreHistory.clear()
+                mileageExploreHistory.addAll((previous+retained)
+                    .distinctBy { it.startedAtMs to it.plan.route }
+                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES))
                 val physical=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
                     (obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())
                 val available=physical&&route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
@@ -5971,16 +5991,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }finally{
                 if(current()){
                     _mileageExploration.value?.let { report->
+                        val history=mileageExploreHistory.filter { it.plan.vin==report.plan.vin }
                         _mileageCandidates.value=runCatching {
-                            // Keep every baseline used by the UI within the 12-pass export window.
-                            MileageAuditEngine.correlateHistory(mileageExploreHistory.takeLast(11),report)
+                            MileageAuditEngine.correlateHistory(history.takeLast(MileageHistoryCodec.MAX_PASSES-1),report)
                         }.getOrDefault(emptyList())
-                        if(report.attempts.isNotEmpty()||report.context.isNotEmpty()){
-                            mileageExploreHistory.add(report)
-                            if(mileageExploreHistory.size>12)mileageExploreHistory.removeAt(0)
+                        // Do not fill the history with attempts made without any
+                        // physical exchange. Store actual raw or wire evidence,
+                        // including incomplete/cancelled passes.
+                        val observed=report.context.any { it.responseHex!=null || it.wireEvidence!=null } ||
+                            report.attempts.any { it.rawHex!=null || it.wireEvidence!=null }
+                        if(observed) {
+                            val next=MileageHistoryCodec.append(report.plan.vin,history,report)
+                            mileageExploreHistory.clear()
+                            mileageExploreHistory.addAll(next)
+                            try {
+                                withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO) {
+                                    mileageHistoryStore.append(owner,report,::guard)
+                                }
+                            } catch(error:Exception) {
+                                if(current())_mileageExploreMessage.value=localizedContext.getString(
+                                    R.string.mileage_history_save_failed,error.javaClass.simpleName)
+                            }
                         }
                     }
-                    _mileageExploreBusy.value=false
+                    if(current())_mileageExploreBusy.value=false
                 }
                 endBusyOperation()
             }
@@ -5989,6 +6023,46 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopMileageExploration(){
         if(_mileageExploreBusy.value)enhancedUdsJob?.cancel()
+    }
+
+    /** Local history is a past observation, never a new ECU exchange.
+     * The account and vehicle scope are independent of OBD availability. */
+    fun restoreMileageExploration() {
+        if(!requirePremiumLicense() || _mileageExploreBusy.value ||
+            mileageHistoryRestoreJob?.isActive==true)return
+        val owner=authenticatedAccountUid?:return
+        val generation=accountSessionGeneration
+        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        if(!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))) {
+            _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_vin_required)
+            return
+        }
+        val original=_mileageExploration.value
+        val profile=currentSimulationProfile
+        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
+            profile==currentSimulationProfile&&!_mileageExploreBusy.value&&
+            _vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)==vin&&
+            _mileageExploration.value===original
+        mileageHistoryRestoreJob=viewModelScope.launch {
+            try {
+                val reports=withContext(Dispatchers.IO){mileageHistoryStore.load(owner,vin)}
+                if(!current())return@launch
+                val report=reports.lastOrNull()
+                if(report==null) {
+                    _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_empty)
+                    return@launch
+                }
+                mileageExploreHistory.clear()
+                mileageExploreHistory.addAll(reports)
+                _mileageCandidates.value=MileageAuditEngine.correlateHistory(reports.dropLast(1),report)
+                _mileageExploration.value=report
+                _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_restored,reports.size)
+            } catch(cancelled:CancellationException){throw cancelled}
+            catch(error:Exception){
+                if(current())_mileageExploreMessage.value=localizedContext.getString(
+                    R.string.mileage_history_load_failed,error.javaClass.simpleName)
+            }
+        }
     }
 
     fun exportMileageExploration(jsonl:Boolean=false){
