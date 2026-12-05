@@ -98,6 +98,26 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         reject(wrong)
     }
 
+    @Test fun nestedIntegerTokensAreValidatedBeforeReserialization(){
+        val single=evidence().toString()
+        val multiple=campaign().toString()
+        for((raw,review) in listOf(
+            single to { bytes:ByteArray -> J1979Mode09PhysicalDataPortableReview.review(bytes); Unit },
+            multiple to { bytes:ByteArray -> J1979Mode09CampaignPortableReview.review(bytes); Unit }
+        )){
+            for((before,after) in listOf(
+                "\"page_base\":0" to "\"page_base\":-0",
+                "\"page_count\":1" to "\"page_count\":1.0",
+                "\"requested_baud\":500000" to "\"requested_baud\":5e5"
+            )){
+                assertTrue(raw.contains(before))
+                val changed=raw.replace(before,after)
+                assertTrue(runCatching { review(changed.toByteArray()) }.isFailure)
+            }
+            review(raw.toByteArray())
+        }
+    }
+
     @Test fun nestedAvailabilityCannotCoerceNumericHexToWireEvidence(){
         val altered=evidence()
         altered.getJSONObject("availability").getJSONArray("exchanges").getJSONObject(0)
