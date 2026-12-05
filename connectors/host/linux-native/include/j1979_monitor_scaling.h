@@ -25,6 +25,11 @@ typedef struct {
 bool j1979_monitor_scale(uint8_t scaling_id,uint16_t raw_value,
                          uint16_t raw_minimum,uint16_t raw_maximum,
                          j1979_monitor_record *record);
+/* Additional SAE J1979-DA OCT2011 Annex E definitions. Historical portable
+ * evidence uses j1979_monitor_scale instead, preserving its original contract. */
+bool j1979_monitor_scale_additional_2011(uint8_t scaling_id,uint16_t raw_value,
+                                        uint16_t raw_minimum,uint16_t raw_maximum,
+                                        j1979_monitor_record *record);
 /* Read-only Mode 06 CAN response, [0x46, MID, TID, UASID, valueHi, ...].
  * A failed parse never returns a partly trusted record.
  */
