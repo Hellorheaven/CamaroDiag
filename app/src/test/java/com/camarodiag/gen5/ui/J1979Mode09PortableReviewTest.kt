@@ -86,6 +86,18 @@ class J1979Mode09PortableReviewTest {
         reject(elm.replace("profile=6", "profile=06"))
     }
 
+    @Test fun hexadecimalFieldsMustBeStringsWithoutPlatformCoercion() {
+        // Both replies contain only decimal digits and therefore could
+        // previously be converted by Android JSONObject.getString.
+        reject(changed("\"response_hex\":\"490080000001\"",
+            "\"response_hex\":490080000001"))
+        reject(changed("\"response_hex\":\"492080000000\"",
+            "\"response_hex\":492080000000"))
+        reject(changed("\"adapter\":\"SIMULATED_J2534\"",
+            "\"adapter\":12345"))
+        assertEquals(2,J1979Mode09PortableReview.review(fixture.toByteArray()).pageCount)
+    }
+
     @Test fun rejectsMalformedPhysicalAddressPairAndUnqualifiedClaims() {
         reject(changed("\"ecu_rx_can_id\":2024", "\"ecu_rx_can_id\":2025"))
         reject(changed("\"ecu_tx_can_id\":2016", "\"ecu_tx_can_id\":2015"))
