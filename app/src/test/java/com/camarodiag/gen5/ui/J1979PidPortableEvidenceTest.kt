@@ -60,6 +60,23 @@ class J1979PidPortableEvidenceTest {
         reject(unsafe)
         reject(controlFixture().put("schema",J1979PidPortableEvidence.SOURCE_SCHEMA))
     }
+    @Test fun integerOnlyEvidenceRejectsNoncanonicalWireNumbers(){
+        val raw=fixture().toString()
+        for((before,after) in listOf(
+            "\"page_base\":0" to "\"page_base\":-0",
+            "\"freeze_frame\":7" to "\"freeze_frame\":7.0",
+            "\"requested_baud\":500000" to "\"requested_baud\":5e5"
+        )){
+            assertTrue(raw.contains(before))
+            try{
+                J1979PidPortableEvidence.review(raw.replace(before,after).toByteArray())
+                fail("Noncanonical integer token accepted")
+            }catch(_:IllegalArgumentException){}
+        }
+        assertEquals(7,review(fixture()).frame)
+        // Mode 06 engineering values retain the original decimal grammar.
+        StrictEvidenceJson("""{"minimum":-1.25,"maximum":2e3}""").validate()
+    }
     @Test fun refusesForgedSelectorsSourcesAndInventory(){
         reject(fixture().put("freeze_frame",8))
         reject(fixture().put("mode",1))
