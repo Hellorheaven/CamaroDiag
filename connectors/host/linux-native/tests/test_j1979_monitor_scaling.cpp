@@ -67,6 +67,30 @@ int main(void) {
     assert(!gm_monitor_candidate(0x71,0xe4,0xfd));
     assert(!gm_monitor_candidate(0x48,0xd3,0x84));
     assert(!gm_monitor_candidate(0x3d,0xc7,0x32));
+    for(unsigned cyl=1;cyl<=8;++cyl){
+        const auto retard=gm_monitor_candidate(0x81,0x90+(cyl-1)*2,0x9c);
+        const auto advance=gm_monitor_candidate(0x81,0x91+(cyl-1)*2,0x9c);
+        assert(retard&&retard->key=="cylinder"+std::to_string(cyl)+"-injection-retard");
+        assert(advance&&advance->key=="cylinder"+std::to_string(cyl)+"-injection-advance");
+        const auto time=gm_monitor_candidate(0x81,0xa0+cyl,0x3c);
+        const auto signed_time=gm_monitor_candidate(0x81,0xd0+cyl,0x8f);
+        const auto count=gm_monitor_candidate(0x81,0xbf+cyl,0x24);
+        assert(time&&time->footnote==14);
+        assert(signed_time&&signed_time->footnote==15);
+        assert(count&&count->footnote==20);
+    }
+    const auto rail=gm_monitor_candidate(0x81,0xf1,0xfb);
+    assert(rail&&rail->key=="rail-pressure-negative-deviation");
+    const auto boost_count=gm_monitor_candidate(0x85,0xb3,0x24);
+    const auto boost_pressure=gm_monitor_candidate(0x85,0xb3,0xfc);
+    assert(boost_count&&boost_count->key=="underboost-count");
+    assert(boost_pressure&&boost_pressure->key=="underboost-pressure");
+    const auto scr=gm_monitor_candidate(0x98,0x95,0x84);
+    assert(scr&&scr->footnote==17);
+    assert(!gm_monitor_candidate(0x81,0xa9,0x3c));
+    assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
+    assert(!gm_monitor_candidate(0x98,0x90,0x84));
+    assert(!gm_monitor_candidate(0x98,0x97,0x84));
     unsigned known_tids=0;
     for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
     assert(known_tids==10);
