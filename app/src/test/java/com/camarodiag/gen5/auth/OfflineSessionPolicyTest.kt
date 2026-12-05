@@ -25,6 +25,17 @@ class OfflineSessionPolicyTest {
         ))
         assertFalse(OfflineSessionPolicy.allowsOfflineAccess(now + 1L, now))
     }
+    @Test fun aFormerOwnerResponseCannotBecomeAnOrdinaryCachedLicense() {
+        val now = 1_800_000_000_000L
+        assertFalse(OfflineSessionPolicy.allowsCachedLicense(true,"owner",now,now))
+        assertFalse(OfflineSessionPolicy.allowsCachedLicense(false,"promotion",now,now))
+        for (source in listOf("promotion","purchase","administrative",null)) {
+            assertTrue(OfflineSessionPolicy.allowsCachedLicense(true,source,now,now))
+            assertFalse(OfflineSessionPolicy.allowsCachedLicense(true,source,
+                now - OfflineSessionPolicy.MAX_OFFLINE_MILLIS - 1L,now))
+        }
+    }
+
     @Test fun recentAuthenticationDoesNotRenewAnExpiredLicenseLookup() {
         val now = 1_800_000_000_000L
         val authentication = now - 60_000L
