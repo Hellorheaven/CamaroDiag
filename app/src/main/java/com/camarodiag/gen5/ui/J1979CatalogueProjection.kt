@@ -165,7 +165,8 @@ internal object J1979CatalogueProjection {
             if (entry.sample) {
                 val cycle = samples.size / pids.size + 1
                 val pid = pids[samples.size % pids.size]
-                require(entry.phase == "SAMPLE" && identity && pids.all { it in advertised } && cycle <= cycles &&
+                require(entry.phase == "SAMPLE" && identity && inventoryComplete &&
+                    pids.all { it in advertised } && cycle <= cycles &&
                     entry.index == samples.size && int(row, "cycle", 1, cycles) == cycle &&
                     int(row, "pid", 1, 255) == pid && request.contentEquals(byteArrayOf(1, pid.toByte())) &&
                     status != "PASSED") { "Unexpected sample or missing raw admission" }
