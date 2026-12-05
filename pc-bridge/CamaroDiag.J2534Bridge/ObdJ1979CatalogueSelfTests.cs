@@ -293,6 +293,15 @@ internal static class ObdJ1979CatalogueSelfTests
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["observations"]![0]!["measurement"]=new JsonObject()),Vin),"raw row with measurement");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(1)),Vin),"missing bitmap page");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(9)),Vin),"missing final VIN in complete report");
+        foreach(var field in new[]{"authenticated","permitsProgramming"})
+        {
+            Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x[field]=true),Vin),
+                "Unsupported outer privilege claim rejected");
+            Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]![field]=true),Vin),
+                "Unsupported inner privilege claim rejected");
+        }
+        Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(
+            Alter(x=>x["result"]!["permits_programming"]="false"),Vin),"Nonboolean privilege claim rejected");
         var contradictoryTimeout=Alter(x=>{
             var sample=x["result"]!["observations"]![0]!;
             sample["status"]="TIMEOUT";sample["detail"]="TIMEOUT";
