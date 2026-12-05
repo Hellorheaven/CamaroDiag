@@ -28,6 +28,7 @@ internal class J1979DocumentedCatalogue private constructor(
         }
     }
 
+    @ConsistentCopyVisibility
     internal data class Rational private constructor(val n: BigInteger, val d: BigInteger) :
         Comparable<Rational> {
         override fun compareTo(other: Rational): Int = (n * other.d).compareTo(other.n * d)
