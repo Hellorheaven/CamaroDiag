@@ -112,6 +112,14 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x98,0x97,0x84)==null,
             "Unknown and ambiguous GM tests remain unnamed");
 
+        Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
+            is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)
+            is {Unit:"kPa",Value:-10,Minimum:-327680,Maximum:327670}&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x82,0xA1,0x8F,65535,32768,32767)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF2,0xFB,65535,32768,32767)==null,
+            "Scoped GM timing and rail pressure arithmetic");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
