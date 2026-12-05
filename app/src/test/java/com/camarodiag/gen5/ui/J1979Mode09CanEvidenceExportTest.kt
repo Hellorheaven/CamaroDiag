@@ -27,6 +27,10 @@ class J1979Mode09CanEvidenceExportTest {
         frames = emptyList(), ignoredFrames = 0
     )
 
+    private fun identity() = J1979NetworkStep("0902",
+        "490201"+vin.toByteArray(Charsets.US_ASCII).joinToString("") { "%02X".format(it.toInt() and 255) },
+        null,"PASSED",null,2,null)
+
     private fun ecu(
         rx: Int = 0x7E8,
         actualVin: String? = vin,
@@ -43,7 +47,7 @@ class J1979Mode09CanEvidenceExportTest {
             requestId = 0x7E0, responseId = rx, observedVin = actualVin,
             status = if (success) "PASSED" else "FAILED",
             stopReason = if (success) null else "ERROR",
-            completed = success, steps = observations, inventories = emptyList()
+            completed = success, steps = listOf(identity())+observations+identity(), inventories = emptyList()
         )
     }
 
@@ -80,7 +84,7 @@ class J1979Mode09CanEvidenceExportTest {
         val truncated = e.copy(steps = listOf(e.steps.first()))
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(truncated), truncated, "ELM"))
-        val duplicated = e.copy(steps = e.steps + e.steps.last())
+        val duplicated = e.copy(steps = e.steps.dropLast(1) + e.steps[2] + identity())
         assertNull(J1979Mode09CanEvidenceExport.encode(
             report(duplicated), duplicated, "ELM"))
         val forgedMutation = e.copy(steps =
@@ -132,8 +136,10 @@ class J1979Mode09CanEvidenceExportTest {
         val base=ecu()
         val e=base.copy(steps=listOf(
             J1979NetworkStep("0100","410080000001",null,"PASSED",null,2,null),
+            identity(),
             J1979NetworkStep("0120","412080000000",null,"PASSED",null,2,null),
-            J1979NetworkStep("020000","42000080000000",null,"PASSED",null,2,null)
+            J1979NetworkStep("020000","42000080000000",null,"PASSED",null,2,null),
+            identity()
         ),inventories=listOf(
             com.camarodiag.gen5.data.obd.J1979NetworkInventory(1,"COMPLETE",listOf(1,32,33),2),
             com.camarodiag.gen5.data.obd.J1979NetworkInventory(2,"COMPLETE",listOf(1),1)
@@ -145,11 +151,29 @@ class J1979Mode09CanEvidenceExportTest {
             assertEquals(if(mode==2)0 else null,replay.frame)
             assertEquals(if(mode==1)listOf(1,32,33)else listOf(1),replay.supported)
         }
-        val duplicates=e.copy(steps=e.steps+e.steps.first())
+        val duplicates=e.copy(steps=e.steps.dropLast(1)+e.steps.first()+identity())
         assertNull(J1979PidPortableEvidence.export(report(duplicates),duplicates,"ELM",1))
         assertNull(J1979PidPortableEvidence.export(report(e,false),e,"ELM",1))
-        val wrong=e.copy(steps=e.steps.dropLast(1)+e.steps.last().copy(responseHex="42000180000000"))
+        val wrong=e.copy(steps=e.steps.map {
+            if(it.requestHex=="020000")it.copy(responseHex="42000180000000")else it
+        })
         assertNull(J1979PidPortableEvidence.export(report(wrong),wrong,"ELM",2))
+    }
+
+    @Test fun rawIdentityMustCorroborateTheDeclaredCompletedCampaign() {
+        val e=ecu()
+        val inconsistent=listOf(
+            e.copy(steps=e.steps.filterNot { it.requestHex=="0902" }),
+            e.copy(steps=e.steps.dropLast(1)),
+            e.copy(steps=e.steps.drop(1)),
+            e.copy(steps=e.steps.dropLast(1)+identity().copy(status="TIMEOUT",responseHex=null)),
+            e.copy(steps=e.steps.dropLast(1)+identity().copy(responseHex=
+                identity().responseHex!!.dropLast(2)+"37")),
+            e.copy(steps=e.steps+e.steps[1])
+        )
+        for (invalid in inconsistent)
+            assertNull(J1979Mode09CanEvidenceExport.encode(report(invalid),invalid,"ELM"))
+        assertNotNull(J1979Mode09CanEvidenceExport.encode(report(e),e,"ELM"))
     }
 
     @Test fun rejectsMixedResponderOrForgedNetworkMembership() {
