@@ -109,6 +109,27 @@ class J2534StandardObdTest {
         }
     }
 
+    @Test fun physicalMode01RetainsBothTrimBytesAndUsesExtendedCatalogueWidths() {
+        for(pid in (0x06..0x09)+(0x55..0x58)){
+            assertArrayEquals(bytes(128),J2534StandardObd.pidData(pid,bytes(0x41,pid,128)))
+            assertArrayEquals(bytes(128,130),J2534StandardObd.pidData(pid,bytes(0x41,pid,128,130)))
+            assertThrows(IllegalArgumentException::class.java){
+                J2534StandardObd.pidData(pid,bytes(0x41,pid,128,130,0))
+            }
+        }
+        for((pid,width) in listOf(0x41 to 4,0x64 to 5,0x65 to 2,0x66 to 5,0x67 to 3,0x68 to 7,0xA6 to 4)){
+            val reply=bytes(0x41,pid)+ByteArray(width)
+            assertEquals(width,J2534StandardObd.pidData(pid,reply).size)
+            assertThrows(IllegalArgumentException::class.java){
+                J2534StandardObd.pidData(pid,reply.copyOf(reply.size-1))
+            }
+            assertThrows(IllegalArgumentException::class.java){
+                J2534StandardObd.pidData(pid,reply+byteArrayOf(0))
+            }
+        }
+        assertArrayEquals(bytes(1,2,3),J2534StandardObd.pidData(0xD3,bytes(0x41,0xD3,1,2,3)))
+    }
+
     @Test fun onlyExplicitUnsupportedNrcMayBeIdentifiedAsSuch() {
         assertTrue(J2534StandardObd.isExplicitlyUnsupported(7,bytes(0x7F,7,0x11)))
         assertFalse(J2534StandardObd.isExplicitlyUnsupported(7,bytes(0x7F,7,0x22)))
