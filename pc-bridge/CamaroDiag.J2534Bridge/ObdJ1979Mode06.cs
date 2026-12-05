@@ -441,6 +441,20 @@ internal static class ObdJ1979Mode06
           catch(InvalidDataException){return [];}
     }
 
+    internal static ScaledValue? DecodeGmReferenceScale(byte mid,byte tid,byte uasid,
+        ushort value,ushort minimum,ushort maximum)
+    {
+        if(FindGmCandidate(mid,tid,uasid)==null)return null;
+        (string Unit,double Factor,bool Signed,double Offset)? definition=uasid switch
+        {
+            0x8F => ("us",1d,true,0d),
+            0xFB => ("kPa",10d,true,0d),
+            _ => null
+        };
+        var projection=ProjectScale(uasid,value,minimum,maximum,definition);
+        return projection is null?null:projection with {Definition=GmMode06Reference};
+    }
+
     internal static object Evidence(EngineeringRecord record)=>new {
         request_hex=record.RequestHex,record_index=record.RecordIndex,monitor_id=record.MonitorId,
         monitor_key=MonitorKey(record.MonitorId),
