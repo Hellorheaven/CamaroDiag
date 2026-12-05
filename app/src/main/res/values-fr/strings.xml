@@ -434,6 +434,10 @@
     <string name="mileage_caveat_obd_a6_unresolved">Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées.</string>
     <string name="mileage_caveat_obd_d3_raw">Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule.</string>
     <string name="mileage_caveat_no_physical_connection">Aucun calculateur véhicule interrogé. Connectez une interface physique compatible.</string>
+    <string name="mileage_include_fault_history">Inclure les historiques de défauts</string>
+    <string name="mileage_include_fault_history_hint">Désactivez pour lire uniquement le VIN et les DID sélectionnés, si les historiques ne sont pas pris en charge.</string>
+    <string name="mileage_fault_history_requested">Historiques de défauts demandés</string>
+    <string name="mileage_fault_history_skipped">Historiques non demandés (lectures VIN et DID uniquement)</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
