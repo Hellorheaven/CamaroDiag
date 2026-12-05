@@ -3256,7 +3256,7 @@ fun MileageScreen(
     exploring:Boolean=false,
     explorationMessage:String="",
     candidates:List<MileageAuditEngine.Candidate> = emptyList(),
-    onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean)->Unit={_,_,_,_,_,_->},
+    onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean,Boolean)->Unit={_,_,_,_,_,_,_->},
     onStop:()->Unit={},
     onExportExploration:(Boolean)->Unit={}
 ) {
@@ -3268,6 +3268,7 @@ fun MileageScreen(
     var km by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var interval by remember { mutableStateOf("100") }
+    var includeFaultHistory by remember { mutableStateOf(true) }
     var confirmed by remember { mutableStateOf(false) }
     val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
@@ -3310,12 +3311,19 @@ fun MileageScreen(
                     OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(3)},enabled=!exploring,singleLine=true,
                         label={Text(tr("Intervalle (40–150 ms)","Interval (40–150 ms)"))},modifier=Modifier.fillMaxWidth())
                     Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=includeFaultHistory,onCheckedChange={includeFaultHistory=it;confirmed=false},enabled=!exploring)
+                        Column {
+                            Text(stringResource(R.string.mileage_include_fault_history),fontSize=12.sp)
+                            Text(stringResource(R.string.mileage_include_fault_history_hint),fontSize=11.sp,color=TextMuted)
+                        }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){
                         Checkbox(checked=confirmed,onCheckedChange={confirmed=it},enabled=!exploring)
                         Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
                             "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Button(onClick={onExplore(route,dids,km,notes,interval,confirmed);confirmed=false},
+                        Button(onClick={onExplore(route,dids,km,notes,interval,confirmed,includeFaultHistory);confirmed=false},
                             enabled=!exploring&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
                             Text(tr("Explorer","Explore"))
                         }
@@ -3329,6 +3337,8 @@ fun MileageScreen(
                     exploration?.let { pass->
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
+                        Text(stringResource(if(pass.plan.includeFaultHistory) R.string.mileage_fault_history_requested
+                            else R.string.mileage_fault_history_skipped),fontSize=11.sp,color=TextMuted)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
                         Text(when {
                             pass.identityConflict -> tr("Conflit d'identité : aucune hypothèse de kilométrage exploitable",
@@ -3373,7 +3383,7 @@ fun MileageScreen(
                             OutlinedButton(onClick={
                                 route=pass.plan.route
                                 dids=pass.remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
-                                km=pass.plan.displayedKm.toString();confirmed=false
+                                km=pass.plan.displayedKm.toString();includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(tr("Charger les DID non terminés","Load remaining DIDs"))}
                         }
                         if(!exploring&&pass.capture.observations.isNotEmpty()){
@@ -3381,7 +3391,7 @@ fun MileageScreen(
                                 route=pass.plan.route
                                 dids=pass.capture.observations.map { it.did }.distinct()
                                     .joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
-                                km="";confirmed=false
+                                km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(tr("Préparer le relevé après trajet","Prepare after-drive capture"))}
                         }
                     }
