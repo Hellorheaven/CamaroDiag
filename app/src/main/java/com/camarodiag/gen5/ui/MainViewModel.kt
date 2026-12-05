@@ -339,8 +339,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             onAccountSessionChanged(null)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            sessionDao.deleteAllForOwner(deletedUid)
-            mileageHistoryStore.deleteOwner(deletedUid)
+            try {
+                sessionDao.deleteAllForOwner(deletedUid)
+            } finally {
+                mileageHistoryStore.deleteOwner(deletedUid)
+            }
         }
     }
 
@@ -6005,8 +6008,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             mileageExploreHistory.clear()
                             mileageExploreHistory.addAll(next)
                             try {
-                                withContext(kotlinx.coroutines.NonCancellable+Dispatchers.IO) {
-                                    mileageHistoryStore.append(owner,report,::guard)
+                                withContext(kotlinx.coroutines.NonCancellable) {
+                                    withContext(Dispatchers.IO) {
+                                        mileageHistoryStore.append(owner,report,next,::guard)
+                                    }
                                 }
                             } catch(error:Exception) {
                                 if(current())_mileageExploreMessage.value=localizedContext.getString(
@@ -6052,11 +6057,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_empty)
                     return@launch
                 }
+                val retained=mileageExploreHistory.filter { it.plan.vin==vin }
+                val merged=(retained+reports).distinctBy { it.startedAtMs to it.plan.route }
+                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+                val latest=merged.last()
                 mileageExploreHistory.clear()
-                mileageExploreHistory.addAll(reports)
-                _mileageCandidates.value=MileageAuditEngine.correlateHistory(reports.dropLast(1),report)
-                _mileageExploration.value=report
-                _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_restored,reports.size)
+                mileageExploreHistory.addAll(merged)
+                _mileageCandidates.value=MileageAuditEngine.correlateHistory(merged.dropLast(1),latest)
+                _mileageExploration.value=latest
+                _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_restored,merged.size)
             } catch(cancelled:CancellationException){throw cancelled}
             catch(error:Exception){
                 if(current())_mileageExploreMessage.value=localizedContext.getString(
