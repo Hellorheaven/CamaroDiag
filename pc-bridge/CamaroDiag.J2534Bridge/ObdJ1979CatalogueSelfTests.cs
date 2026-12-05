@@ -293,6 +293,18 @@ internal static class ObdJ1979CatalogueSelfTests
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["observations"]![0]!["measurement"]=new JsonObject()),Vin),"raw row with measurement");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(1)),Vin),"missing bitmap page");
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(Alter(x=>x["result"]!["admission"]!.AsArray().RemoveAt(9)),Vin),"missing final VIN in complete report");
+        var contradictoryTimeout=Alter(x=>{
+            var sample=x["result"]!["observations"]![0]!;
+            sample["status"]="TIMEOUT";sample["detail"]="TIMEOUT";
+        });
+        Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(contradictoryTimeout,Vin),
+            "Timeout must not conceal a received application payload");
+        var genuineTimeout=JsonNode.Parse(contradictoryTimeout)!.AsObject();
+        genuineTimeout["result"]!["observations"]![0]!["responseHex"]=null;
+        var timeoutSource=ObdJ1979CatalogueProjection.ReplayApplication(
+            Encoding.UTF8.GetBytes(genuineTimeout.ToJsonString()),Vin);
+        Check(timeoutSource.Completed&&timeoutSource.Samples[0].Status=="TIMEOUT"&&
+            timeoutSource.Samples[0].Response is null,"Genuine no-data timeout retained");
         var selectedOnly=Alter(x=>{
             var result=x["result"]!.AsObject();
             result["selectedPids"]=new JsonArray(JsonValue.Create(1));
