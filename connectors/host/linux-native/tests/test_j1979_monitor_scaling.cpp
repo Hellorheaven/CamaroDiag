@@ -11,6 +11,18 @@
 #include <vector>
 /* Synthetic engineering projection: no conclusion about monitor completion. */
 int main(void) {
+    unsigned known_tids=0;
+    for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
+    assert(known_tids==10);
+    assert(cd::j1979::test_key(0xa2,0x0b,0x24)=="misfire-ewma");
+    assert(cd::j1979::test_key(0xad,0x0c,0x24)=="misfire-cycle-count");
+    assert(!cd::j1979::test_key(0x21,1,0x0b));
+    assert(!cd::j1979::test_key(0xa1,0x0b,0x24));
+    assert(!cd::j1979::test_key(0xa2,0x0c,0xff));
+    assert(!cd::j1979::test_key(1,0x80,0x0b));
+    assert(!strcmp(cd::j1979::test_namespace(0x0c),"STANDARD_2006"));
+    assert(!strcmp(cd::j1979::test_namespace(0xfe),"MANUFACTURER_DEFINED_2006"));
+    assert(!strcmp(cd::j1979::test_namespace(0xff),"RESERVED_2006"));
     unsigned known_mids=0;
     for(unsigned mid=0;mid<256;++mid)if(cd::j1979::monitor_key(mid))++known_mids;
     assert(known_mids==70);
