@@ -591,6 +591,7 @@ internal object J1979NetworkCampaign {
             var application:J1979CampaignSemantics.Step?=null
             var extended:ObdJ1979ExtendedVehicleInfo.Result?=null
             var multi:ObdJ1979MultiSignal.Record?=null
+            var mode09Data:ObdJ1979Mode09Data.Record?=null
             var status="NOT_TESTED"
             var detail:String?=null
             try {
@@ -642,6 +643,18 @@ internal object J1979NetworkCampaign {
                                 require(ObdJ1979ScalingContext.validConfiguration(pid,reply.drop(2).map(::u)))
                             if(pid==0x41)require(ObdJ1979OperatingContext.decodeCycle(reply.drop(2).map(::u),null)!=null)
                         }
+                        if(mode==9&&pid!=null&&pid%32==0 &&
+                            ObdJ1979Mode09Availability.decode(q,response)==null){
+                            stop="INVALID_MODE09_AVAILABILITY_PAGE"
+                            throw IllegalArgumentException(stop)
+                        }
+                        if(mode==9&&pid in setOf(2,4,6,8,10,11,13,15)){
+                            mode09Data=ObdJ1979Mode09Data.decode(q,requireNotNull(response))
+                            if(mode09Data==null){
+                                stop="INVALID_MODE09_DATA"
+                                throw IllegalArgumentException(stop)
+                            }
+                        }
                         if(mode==9&&pid!=null&&evidence.status=="RAW"&&pid in ObdJ1979ExtendedVehicleInfo.extendedTypes){
                             extended=ObdJ1979ExtendedVehicleInfo.can(pid,reply.map(::u))
                             require(extended!=null){"Invalid extended InfoType"}
@@ -659,9 +672,9 @@ internal object J1979NetworkCampaign {
             val duration=(elapsed()-begun).coerceAtLeast(0)
             if(stop=="CLOCK_REGRESSED"){status="FAILED";detail=stop}
             if(status=="FAILED"||detail=="LATE_RESPONSE"||stop=="CANCELLED"){
-                application=null;extended=null;multi=null
+                application=null;extended=null;multi=null;mode09Data=null
             }
-            steps+=J1979NetworkStep(q,response,null,status,detail,duration,application,extended,multi)
+            steps+=J1979NetworkStep(q,response,null,status,detail,duration,application,extended,multi,mode09Data)
             return application?.takeIf { status=="PASSED" }
         }
         suspend fun inventory(mode:Int):List<Int>{
