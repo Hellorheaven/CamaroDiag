@@ -508,7 +508,7 @@ fun CamaroDiagApp(
                             Text("OBD", color = OkGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                         else -> {
-                            Text(stringResource(R.string.status_offline), color = TextMuted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text(stringResource(R.string.status_obd_disconnected), color = TextMuted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
                 }
