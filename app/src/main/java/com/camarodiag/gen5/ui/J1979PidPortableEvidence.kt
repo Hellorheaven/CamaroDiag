@@ -68,7 +68,7 @@ internal object J1979PidPortableEvidence {
             val raw=StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
-            J1979Mode09PortableReview.uniqueKeys(raw)
+            StrictEvidenceJson(raw,unsignedIntegersOnly=true).validate()
             val root=JSONObject(raw)
             val mode08=text(root,"schema")==MODE08_SOURCE
             val listKey=if(mode08)"supported_tests" else "supported_pids"
