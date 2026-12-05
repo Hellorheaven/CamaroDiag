@@ -11,6 +11,23 @@ import org.junit.Test
 class Obd2FeatureEngineTest {
 
     @Test
+    fun pidDiscoveryRejectsLatePageAfterDiagnosticScopeChange() = runBlocking {
+        var current = true
+        val requests = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            requests += command
+            current = false
+            "7E8 06 41 00 80 00 00 01"
+        })
+        try {
+            engine.discoverSupportedPids { check(current) }
+            fail("Stale support page accepted")
+        } catch (_: IllegalStateException) {
+            assertEquals(listOf("0100"), requests)
+        }
+    }
+
+    @Test
     fun duplicatedPid1dCannotAuthorizeASecondFuelTrimBank() = runBlocking {
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
             when(command) {
