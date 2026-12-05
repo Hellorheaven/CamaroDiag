@@ -4,7 +4,7 @@ versionCode: 67
 protocol-closure: pending
 python-migration: complete
 pull-request: 117
-source-baseline: ce80c238cb5aca3d47a97c5e606258fc8b55b248
+source-baseline: 2cfb9ef5d4db3973717bad1a6132f7d32b134acc
 reason: Grouped validation of 2.1.0 Android mileage presentation, per-DID history, ordered CSV/JSONL evidence and negotiated Windows J2534 observation. Native Linux/Windows regression and Android tests/lint/Debug on exact checkpoint. This is validation only, not a publication request. No physical qualification, no merge.
 trigger: exact same-repository PR synchronization or push
 retry: 2026-12-05 — align independent Mode 09 responder regression with retained valid evidence, preserve strict VIN agreement, correct eight Kotlin compiler diagnostics. Revalidate complete Android tests/lint/Debug and native hosts; no public release.
@@ -15,3 +15,4 @@ checkpoint: 2026-12-05 — validate raw initial/final VIN export admission, uniq
 checkpoint: 2026-12-05 — validate direct and network J1979 scans, pending and empty application responses, Mode 09 record bounds and independent receipt replay. Android tests/lint/Debug and native Windows/Linux. Validation only; no publication or merge.
 checkpoint: 2026-12-05 — validate direct physical scan terminal NRC and timeout classification, legacy/new negative receipt evidence, and pending PDU retention through actual ELM connection. Android tests/lint/Debug and native hosts. Validation only; no release or merge.
 checkpoint: 2026-12-05 — validate shared historical Mode 06 monitor identities and native consumer integration, plus portable adapter label Unicode and numeric token parity. Android tests/lint/Debug and native Windows/Linux. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate Mode 06 historical TID identification and 13 additive J1979DA 2011 scaling definitions, native consumer integration, preserved portable proof semantics. Android tests/lint/Debug and native Windows/Linux. Validation only; no release or merge.
