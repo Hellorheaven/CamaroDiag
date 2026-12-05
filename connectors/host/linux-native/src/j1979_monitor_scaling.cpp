@@ -163,6 +163,34 @@ std::optional<std::string> monitor_key(unsigned mid){
     if(mid>=0xa2&&mid<=0xad)return indexed("misfire-cylinder-",mid-0xa1);
     return std::nullopt;
 }
+// Historical ISO 15031-5:2006 tables 161–162, not OEM definitions.
+std::optional<std::string> test_key(unsigned mid,unsigned tid,unsigned uasid){
+    if(mid>=1&&mid<=0x10){
+        switch(tid){
+            case 1:return "rich-lean-threshold";
+            case 2:return "lean-rich-threshold";
+            case 3:return "switch-voltage-low";
+            case 4:return "switch-voltage-high";
+            case 5:return "rich-lean-time";
+            case 6:return "lean-rich-time";
+            case 7:return "cycle-voltage-min";
+            case 8:return "cycle-voltage-max";
+            case 9:return "transition-interval";
+            case 10:return "sensor-period";
+            default:break;
+        }
+    }
+    if(mid>=0xa2&&mid<=0xad&&uasid==0x24){
+        if(tid==0x0b)return "misfire-ewma";
+        if(tid==0x0c)return "misfire-cycle-count";
+    }
+    return std::nullopt;
+}
+const char* test_namespace(unsigned tid)noexcept{
+    if(tid>=1&&tid<=12)return "STANDARD_2006";
+    if(tid>=0x80&&tid<=0xfe)return "MANUFACTURER_DEFINED_2006";
+    return tid<=255?"RESERVED_2006":"INVALID";
+}
 std::optional<MonitorAvailability> decode_mode06_availability(
     std::span<const std::uint8_t> request,std::span<const std::uint8_t> response){
     if(request.size()!=2||request[0]!=0x06||request[1]%0x20!=0||
