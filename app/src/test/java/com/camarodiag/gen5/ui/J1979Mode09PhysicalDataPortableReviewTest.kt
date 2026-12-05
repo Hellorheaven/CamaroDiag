@@ -98,6 +98,20 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         reject(wrong)
     }
 
+    @Test fun nestedAvailabilityCannotCoerceNumericHexToWireEvidence(){
+        val altered=evidence()
+        altered.getJSONObject("availability").getJSONArray("exchanges").getJSONObject(0)
+            .put("response_hex",490050000000L)
+        reject(altered)
+        val campaignWithNumericReply=campaign()
+        campaignWithNumericReply.getJSONArray("exchanges").getJSONObject(0)
+            .put("response_hex",490080000000L)
+        campaignWithNumericReply.put("supported_info_types",JSONArray(listOf(1)))
+            .put("observed_count",0).put("observations",JSONArray())
+        rejectCampaign(campaignWithNumericReply)
+        assertEquals(2,replay(evidence()).infoType)
+    }
+
     @Test fun rejectsForgeryAndCrossEcuScope(){
         reject(evidence().put("info_type",4))
         reject(evidence().put("values",JSONArray(listOf("INVENTED"))))
