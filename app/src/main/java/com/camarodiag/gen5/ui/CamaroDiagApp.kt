@@ -897,7 +897,8 @@ fun CamaroDiagApp(
                     // Recompute from the observed adapter and history at composition,
                     // never from a saved topology alone.
                     viewModel.mileageRouteInventory(),
-                    vehicle.modelYear==2012,viewModel::probeMileageRoute)
+                    vehicle.modelYear==2012,viewModel::probeMileageRoute,
+                    { withExportFolder { viewModel.exportMileageRouteInventory() } })
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3291,7 +3292,8 @@ fun MileageScreen(
     standardAuditBusy:Boolean=false,
     routeInventory:List<MileageAuditEngine.RouteInventoryEntry> = emptyList(),
     supportedVehicle:Boolean=true,
-    onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->}
+    onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->},
+    onExportRouteInventory:()->Unit={}
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3356,6 +3358,12 @@ fun MileageScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                    if(routeInventory.isNotEmpty()){
+                        OutlinedButton(onClick=onExportRouteInventory,
+                            enabled=!exploring&&!standardAuditBusy&&supportedVehicle,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.mileage_route_export))
                         }
                     }
                     if(!supportedVehicle)Text(stringResource(R.string.mileage_route_2012_only),fontSize=12.sp,color=CamaroAmber)
