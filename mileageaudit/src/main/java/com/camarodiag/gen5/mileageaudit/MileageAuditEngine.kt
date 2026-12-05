@@ -68,7 +68,13 @@ object MileageAuditEngine {
         availability:Map<Route,RouteAvailability>):List<RouteInventoryEntry> {
         val scoped=history.filter { it.plan.valid && it.plan.vin==vin }
         return Route.entries.map { route->
-            val last=scoped.filter { it.plan.route==route }.maxByOrNull { it.startedAtMs }
+            // A software-only refusal is not a newer ECU observation.
+            // Retain the last real response or rejected wire evidence.
+            val last=scoped.filter { pass ->
+                pass.plan.route==route && (pass.identityConflict ||
+                    pass.context.any { it.responseHex!=null || it.wireEvidence!=null } ||
+                    pass.attempts.any { it.rawHex!=null || it.wireEvidence!=null })
+            }.maxByOrNull { it.startedAtMs }
             val evidence=when {
                 last==null->RouteEvidence.NOT_OBSERVED
                 last.identityConflict->RouteEvidence.IDENTITY_CONFLICT
@@ -79,9 +85,11 @@ object MileageAuditEngine {
             }
             RouteInventoryEntry(route,availability[route]?:RouteAvailability.DISCONNECTED,
                 evidence,last?.startedAtMs,last?.observedVin,
-                last?.attempts?.filter { it.did in last.plan.dids &&
-                    it.status==ReplyStatus.POSITIVE_62 && corroboratedAttempt(it)!=null }
-                    ?.map { it.did }?.distinct()?.size?:0,
+                last?.let { pass ->
+                    pass.attempts.filter { it.did in pass.plan.dids &&
+                        it.status==ReplyStatus.POSITIVE_62 && corroboratedAttempt(it)!=null }
+                        .map { it.did }.distinct().size
+                }?:0,
                 last?.capture?.observations?.size?:0,last?.remainingDids?.size?:0)
         }
     }
