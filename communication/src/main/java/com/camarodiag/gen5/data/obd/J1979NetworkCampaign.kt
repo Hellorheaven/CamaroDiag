@@ -632,6 +632,7 @@ internal object J1979NetworkCampaign {
                         }
                     if(evidence.status=="NEGATIVE"){
                         detail="NRC_"+ElmJ1979EvapTest.hex(requireNotNull(evidence.negativeResponseCode()),2)
+                        status="NEGATIVE"
                         application=evidence
                     } else {
                         val mode=u(request[0])
