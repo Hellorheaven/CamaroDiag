@@ -59,6 +59,14 @@ internal object J1979Mode06CanEvidenceExport {
         if(inv.status!="COMPLETE" || inv.pages !in 1..8 ||
            inv.advertised.size>255 || (mid!=null && mid !in inv.advertised))return null
 
+        val pageRequests=(0 until inv.pages).map { "06%02X".format(Locale.ROOT,it*32) }
+        val observedPages=ecu.steps.filter { step ->
+            val q=step.requestHex
+            q.length==4 && q.startsWith("06") &&
+                q.substring(2).toIntOrNull(16)?.rem(32)==0
+        }
+        if(observedPages.map { it.requestHex }!=pageRequests)return null
+
         val pages=JSONArray()
         val observed=ArrayList<Int>(255)
         for(index in 0 until inv.pages) {
