@@ -676,8 +676,8 @@ internal object J1979NetworkCampaign {
                 }
             } catch(_:CancellationException){stop="CANCELLED";detail=stop}
             catch(_:ReplyEvidenceLimit){stop="ECU_RESPONSE_LIMIT";detail=stop;status="FAILED";response=null}
-            catch(_:java.net.SocketTimeoutException){detail="TIMEOUT"}
-            catch(_:java.util.concurrent.TimeoutException){detail="TIMEOUT"}
+            catch(_:java.net.SocketTimeoutException){status="TIMEOUT";detail="TIMEOUT"}
+            catch(_:java.util.concurrent.TimeoutException){status="TIMEOUT";detail="TIMEOUT"}
             catch(e:IllegalArgumentException){status="FAILED";detail=e.message?:"INVALID_RESPONSE"}
             catch(e:Exception){status="FAILED";detail=e.javaClass.simpleName;stop="TRANSPORT_ERROR"}
             val duration=(elapsed()-begun).coerceAtLeast(0)
