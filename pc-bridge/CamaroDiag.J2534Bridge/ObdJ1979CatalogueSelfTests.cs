@@ -300,6 +300,9 @@ internal static class ObdJ1979CatalogueSelfTests
         Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(contradictoryTimeout,Vin),
             "Timeout must not conceal a received application payload");
         var genuineTimeout=JsonNode.Parse(contradictoryTimeout)!.AsObject();
+        genuineTimeout["result"]!["observations"]![0]!["responseHex"]="";
+        Reject(()=>ObdJ1979CatalogueProjection.ReplayApplication(
+            Encoding.UTF8.GetBytes(genuineTimeout.ToJsonString()),Vin),"Empty string is not an application response");
         genuineTimeout["result"]!["observations"]![0]!["responseHex"]=null;
         var timeoutSource=ObdJ1979CatalogueProjection.ReplayApplication(
             Encoding.UTF8.GetBytes(genuineTimeout.ToJsonString()),Vin);
