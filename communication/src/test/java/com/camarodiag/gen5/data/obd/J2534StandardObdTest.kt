@@ -40,6 +40,29 @@ class J2534StandardObdTest {
         }
     }
 
+    @Test fun supportDiscoveryStopsOnScopeChangeWithoutIssuingNextPage() = kotlinx.coroutines.runBlocking {
+        var current = true
+        val requests = mutableListOf<Int>()
+        try {
+            J2534StandardObd.discoverSupportedPids({ check(current) }) { base ->
+                requests += base
+                current = false
+                bytes(0x41, base, 0x80, 0, 0, 1)
+            }
+            fail("Stale response accepted")
+        } catch (_: IllegalStateException) {
+            assertEquals(listOf(0), requests)
+        }
+        requests.clear()
+        current = true
+        val supported = J2534StandardObd.discoverSupportedPids({ check(current) }) { base ->
+            requests += base
+            bytes(0x41, base, 0x80, 0, 0, if (base == 0) 1 else 0)
+        }
+        assertEquals(listOf(0, 0x20), requests)
+        assertEquals(setOf(1, 0x21), supported)
+    }
+
     @Test fun canDtcCountIsNotPartOfFirstCode() {
         assertEquals(listOf(ObdDtc("P0300","confirmed"), ObdDtc("U0121","confirmed")),
             J2534StandardObd.dtcs(3,bytes(0x43,2,3,0,0xC1,0x21)))
