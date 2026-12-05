@@ -58,6 +58,60 @@ internal static class ObdJ1979Mode06
         _ => "RESERVED_2006"
     };
 
+    // GM GMLAN rev4 candidate definitions, not an assertion of ECU applicability.
+    internal const string GmMode06Reference="GM-GMLAN-MODE06-REV4";
+    internal sealed record GmCandidate(string Key,int? Footnote);
+    internal static GmCandidate? FindGmCandidate(byte mid,byte tid,byte uasid) =>
+        ((mid<<16)|(tid<<8)|uasid) switch
+    {
+        0x018220 => new("lambda-transition-ratio",null),
+        0x018305 => new("lambda-dynamic-response",null),
+        0x01830A => new("lambda-half-period-low-threshold",null),
+        0x01840A => new("lambda-half-period-high-threshold",null),
+        0x018485 => new("lambda-secondary-trim",null),
+        0x018510 => new("lambda-half-period-rich-to-lean",null),
+        0x018610 => new("lambda-half-period-lean-to-rich",null),
+        0x018710 => new("lambda-half-period-sum",null),
+        0x018890 => new("lambda-transition-asymmetry",3),
+        0x018906 => new("wideband-slow-response",null),
+        0x018EB1 => new("lambda-average-slope",null),
+        0x218405 => new("catalyst-normalized-ewma",8),
+        0x21A001 => new("catalyst-fuel-cut-exit",null),
+        0x21A005 => new("catalyst-normalized-diagnostic",null),
+        0x21A086 => new("catalyst-signed-osc-ratio",null),
+        0x21A090 => new("catalyst-osc-time-compensation",null),
+        0x21A101 => new("catalyst-fuel-cut-exit",null),
+        0x228405 => new("catalyst-normalized-ewma",9),
+        0x22A001 => new("catalyst-fuel-cut-exit",null),
+        0x22A005 => new("catalyst-normalized-diagnostic",null),
+        0x22A086 => new("catalyst-signed-osc-ratio",null),
+        0x22A090 => new("catalyst-osc-time-compensation",null),
+        0x22A101 => new("catalyst-fuel-cut-exit",16),
+        0x359A9C => new("vvt-exhaust-response",8),
+        0x359B9C => new("vvt-exhaust-angle-error",8),
+        0x359D9C => new("vvt-intake-response",8),
+        0x359E9C => new("vvt-intake-angle-error",8),
+        0x35B024 => new("vvt-intake-phaser-plausibility",null),
+        0x35B124 => new("vvt-exhaust-phaser-plausibility",null),
+        0x369A9C => new("vvt-exhaust-response",9),
+        0x369B9C => new("vvt-exhaust-angle-error",9),
+        0x369D9C => new("vvt-intake-response",9),
+        0x369E9C => new("vvt-intake-angle-error",9),
+        0x36B024 => new("vvt-intake-phaser-plausibility",null),
+        0x36B124 => new("vvt-exhaust-phaser-plausibility",null),
+        0x398081 => new("evap-tank-gross-leak",null),
+        0x39B0FE => new("evap-gross-leak-pressure",null),
+        0x39B132 => new("evap-gross-leak-diameter",null),
+        0x3AC031 => new("evap-weak-vacuum-volume",12),
+        0x3AC03F => new("evap-weak-vacuum-volume",null),
+        0x3AC0FD => new("evap-weak-vacuum-pressure",null),
+        0x3AC111 => new("evap-weak-vacuum-followup",null),
+        0x3BC232 => new("evap-small-leak-diameter",null),
+        0x3BC2B0 => new("evap-small-leak-slope",null),
+        0x3C8005 => new("evap-natural-vacuum-ewma",null),
+        _ => null
+    };
+
     internal sealed record Availability(byte BaseId, IReadOnlyList<byte> MonitorIds,
         bool HasNextPage);
     internal sealed record Test(byte MonitorId, byte TestId, byte UnitScalingId,
