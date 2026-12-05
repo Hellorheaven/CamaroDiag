@@ -525,6 +525,53 @@ class MileageAuditEngineTest {
         assertTrue(MileageAuditEngine.candidateConversions(report.copy(stopReason="VIN_MISMATCH"),valid).isEmpty())
     }
 
+    @Test fun didResponseProvesCommunicationWithoutInventingVinOrIndependentMileage() {
+        val p=plan(0x1234)
+        val positive=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x62,0x12,0x34,0,1,0))
+        val negative=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x7F,0x22,0x31))
+        val pending=MileageAuditEngine.classifyAttempt(0x1234,1,1L,data(0x7F,0x22,0x78))
+        val report=MileageAuditEngine.Exploration(p,0,listOf(positive),false,"FINAL_VIN_UNVERIFIED")
+        for (row in listOf(positive,negative,pending)) {
+            val result=report.copy(attempts=listOf(row))
+            assertTrue(result.linkResponseObserved)
+            assertFalse(result.vinRechecked)
+            assertNull(result.observedVin)
+        }
+        for (row in listOf(positive.copy(rawHex="621235000100"),positive.copy(unsignedBe=1),
+            positive.copy(byteLength=4),negative.copy(nrc=0x22),negative.copy(rawHex="7F1931"),
+            positive.copy(wireEvidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM","BUFFER FULL")))) {
+            val result=report.copy(attempts=listOf(row))
+            assertFalse(result.linkResponseObserved)
+            assertTrue(MileageAuditEngine.explorationsJsonl(listOf(result))
+                .contains("\"decoded_u24_be\":null"))
+        }
+        assertFalse(report.copy(plan=p.copy(dids=listOf(0x1235))).linkResponseObserved)
+        assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report))
+            .contains("\"decoded_u24_be\":256"))
+    }
+
+    @Test fun vinLinkAndIdentityRequireCorrelatedUnrejectedWireEvidence() {
+        val p=plan(0x1234)
+        val vin=MileageAuditEngine.ContextObservation(1,MileageAuditEngine.ContextKind.VIN,
+            "1A90","5A90"+p.vin.map { "%02X".format(it.code) }.joinToString(""),"POSITIVE",p.vin)
+        val report=MileageAuditEngine.Exploration(p,0,emptyList(),true,null,listOf(vin,
+            vin.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)))
+        assertTrue(report.linkResponseObserved)
+        assertTrue(report.vinRechecked)
+        val rejected=vin.copy(wireEvidence=com.camarodiag.gen5.domain.model.DiagnosticWireEvidence.capture("ELM","BUFFER FULL"))
+        for (row in listOf(vin.copy(responseHex=null),vin.copy(requestHex="22F190"),
+            vin.copy(responseHex="5A90"+"GG".repeat(17)),rejected)) {
+            val invalid=report.copy(context=listOf(row,row.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)))
+            assertFalse(invalid.linkResponseObserved)
+            assertFalse(invalid.vinRechecked)
+            assertTrue(invalid.identityConflict)
+        }
+        val nrc=vin.copy(responseHex="7F1A31",status="NEGATIVE_7F",vin=null)
+        assertTrue(report.copy(context=listOf(nrc)).linkResponseObserved)
+        assertFalse(report.copy(context=listOf(nrc.copy(responseHex="7F2231"))).linkResponseObserved)
+        assertFalse(report.copy(context=listOf(nrc.copy(responseHex="7F1A00"))).linkResponseObserved)
+    }
+
     @Test fun comparisonBaselineSkipsDisjointRecentPassAndMismatchedCounterWidths() {
         fun pass(time:Long,km:Double,did:Int,vararg value:Int):MileageAuditEngine.Exploration {
             val p=plan(did).copy(displayedKm=km)
