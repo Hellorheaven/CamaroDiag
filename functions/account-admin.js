@@ -12,14 +12,12 @@ const adminRole = "admin_accounts";
 // Do not require attestation until real debug/release validation succeeds.
 const ENFORCE_APP_CHECK = process.env.CAMARODIAG_ENFORCE_APP_CHECK === "true";
 const { licenseStatus } = require("./license-status");
-const { isSessionRevoked, displayLicenseWithoutLookup, isVerifiedGoogleSession, mayDeleteAccount } = require("./account-policy");
+const { isSessionRevoked, displayLicenseWithoutLookup, isAccountAdministrator, mayDeleteAccount } = require("./account-policy");
 
 function adminIdentity(request) {
-    if (!request.auth?.uid || (request.auth.token?.[adminRole] !== true &&
-        request.auth.token?.owner_functional_tests !== true))
-        throw new HttpsError("permission-denied", "Droits administrateur requis.");
-    if (!isVerifiedGoogleSession(request.auth.token))
-        throw new HttpsError("permission-denied", "Compte Google vérifié requis pour l'administration.");
+    if (!request.auth?.uid)
+        throw new HttpsError("unauthenticated", "Connexion requise.");
+    // The current account properties are authoritative in requireCurrentAdmin.
     return request.auth.uid;
 }
 
@@ -30,10 +28,7 @@ async function requireCurrentAdmin(uid, authTime) {
         authTime > Math.floor(Date.now() / 1000) ||
         isSessionRevoked(user.tokensValidAfterTime, authTime))
         throw new HttpsError("unauthenticated", "Session révoquée. Reconnectez-vous.");
-    if (user.disabled || user.emailVerified !== true ||
-        (user.customClaims?.[adminRole] !== true &&
-         user.customClaims?.owner_functional_tests !== true) ||
-        !user.providerData.some(p => p.providerId === "google.com"))
+    if (!isAccountAdministrator(user))
         throw new HttpsError("permission-denied", "Compte administrateur non autorisé.");
 }
 
@@ -138,9 +133,8 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     } else {
         if (typeof value !== "boolean")
             throw new HttpsError("invalid-argument", "Valeur booléenne requise.");
-        if (value && (target.disabled || !target.emailVerified ||
-            !target.providerData.some(p => p.providerId === "google.com")))
-            throw new HttpsError("failed-precondition", "Compte Google vérifié requis.");
+        if (value && (target.disabled || !target.emailVerified))
+            throw new HttpsError("failed-precondition", "Compte vérifié requis.");
         const claims = { ...(target.customClaims || {}) };
         if (value) claims[adminRole] = true;
         else delete claims[adminRole];
