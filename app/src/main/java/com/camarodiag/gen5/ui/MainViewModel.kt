@@ -6118,24 +6118,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Owner-only read-only hardware verification.
-     * A valid Firebase ID token with a backend-issued custom claim is required
-     * for EACH run. UI visibility alone is never treated as authorization.
+     * A valid Firebase SDK session token with a backend-issued custom claim
+     * is required for each run. Reuse an unexpired SDK token; don't force an
+     * Internet exchange on an OBD/Wi-Fi-only link. Server-sensitive actions
+     * retain their separate live authorization checks.
      */
     private suspend fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
         kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
             val user = FirebaseAuth.getInstance().currentUser
-            if (user == null || user.uid != expectedUid) {
+            if (user == null || user.uid != expectedUid ||
+                authenticatedAccountUid != expectedUid || currentLicenseLevel != LicenseLevel.OWNER) {
                 continuation.resume(false)
                 return@suspendCancellableCoroutine
             }
-            user.getIdToken(true).addOnCompleteListener { task ->
+            user.getIdToken(false).addOnCompleteListener { task ->
                 if (continuation.isActive) {
                     continuation.resume(
                         task.isSuccessful &&
                             FirebaseAuth.getInstance().currentUser?.uid == expectedUid &&
-                            com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy.isAllowed(
+                            authenticatedAccountUid == expectedUid &&
+                            currentLicenseLevel == LicenseLevel.OWNER &&
+                            com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy.isValidSession(
                                 user.providerData.map { it.providerId },
-                                task.result?.claims.orEmpty()
+                                task.result?.claims.orEmpty(),
+                                task.result?.expirationTimestamp ?: 0L,
+                                System.currentTimeMillis() / 1000L
                             )
                     )
                 }
