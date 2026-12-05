@@ -128,6 +128,24 @@ class J1979NetworkCampaignTest {
         assertNull(invalid.steps.last().mode09Data)
     }
 
+    @Test fun physicalTimeoutIsDistinctFromNegativeAndUntested()=runBlocking {
+        val result=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{req,_->
+            when(ElmJ1979EvapTest.hex(req)){
+                "0902"->bytes("490201")+vin.toByteArray()
+                "03"->throw java.net.SocketTimeoutException()
+                "07"->throw java.util.concurrent.TimeoutException()
+                "0A"->bytes("7F0A11")
+                "020200"->bytes("4202000000")
+                else->byteArrayOf((req[0]+64).toByte(),req[1],0,0,0,0)
+            }
+        },{},requireFinalIdentity=true)
+        assertTrue(result.identityVerified)
+        assertEquals(listOf("TIMEOUT","TIMEOUT","NEGATIVE"),result.summary.dtcModes.map{it.status})
+        assertTrue(result.steps.filter{it.status=="TIMEOUT"}.all{
+            it.responseHex==null&&it.application==null&&it.detail=="TIMEOUT"
+        })
+    }
+
     @Test fun applicationPhysicalScanRequiresFinalIndependentVin()=runBlocking {
         suspend fun scan(finalVin:String):J1979PhysicalScanResult{
             var vins=0
