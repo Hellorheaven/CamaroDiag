@@ -593,6 +593,19 @@ class BluetoothObdManager(context: Context) {
     suspend fun <T> withObdCommandSession(block: suspend (Obd2FeatureEngine) -> T): T =
         withGuardedObdCommandSession({}) { engine, _ -> block(engine) }
 
+    /** Keep scope checks at the diagnostic transmit boundary, but allow
+     * the engine's non-cancellable AT formatting restoration after cancellation. */
+    suspend fun <T> withScopedObdCommandSession(requireCurrent:()->Unit,
+        block:suspend (Obd2FeatureEngine)->T):T {
+        requireCurrent()
+        return withGuardedObdCommandSession({command->
+            if(!command.startsWith("AT",ignoreCase=true))requireCurrent()
+        }){engine,_->
+            requireCurrent()
+            block(engine).also { requireCurrent() }
+        }
+    }
+
     private suspend fun <T> withGuardedObdCommandSession(
         beforeCommand: (String) -> Unit,
         block: suspend (Obd2FeatureEngine, ObdCommandChannel) -> T
@@ -891,15 +904,17 @@ class BluetoothObdManager(context: Context) {
         }
     }
 
-    suspend fun fullJ2534StandardObdScan(): ObdScanReport {
+    suspend fun fullJ2534StandardObdScan(requireCurrent:()->Unit={}): ObdScanReport {
         val epoch = transportSessionEpoch.capture()
-        check(isJ2534StandardObdAvailable())
-        return commandSessionMutex.withLock {
+        fun guard(){
             transportSessionEpoch.requireQueuedCurrent(epoch)
+            requireCurrent()
             check(isJ2534StandardObdAvailable())
-            val report = checkNotNull(j2534BridgeTransport).fullStandardObdScan()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
-            report
+        }
+        guard()
+        return commandSessionMutex.withLock {
+            guard()
+            checkNotNull(j2534BridgeTransport).fullStandardObdScan(::guard).also { guard() }
         }
     }
 
