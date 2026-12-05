@@ -653,6 +653,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isObdScanning = MutableStateFlow(false)
     val isObdScanning: StateFlow<Boolean> = _isObdScanning.asStateFlow()
+    private var fullObdScanJob:Job?=null
+    @Volatile private var fullObdScanGeneration=0L
 
     private val _savedSessions = MutableStateFlow<List<SavedSessionEntity>>(emptyList())
     val savedSessions: StateFlow<List<SavedSessionEntity>> = _savedSessions.asStateFlow()
@@ -1222,6 +1224,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         enhancedUdsJob?.cancel()
         enhancedUdsJob = null
+        fullObdScanGeneration++
+        fullObdScanJob?.cancel()
+        _isObdScanning.value=false
         mileageAuditGeneration++
         mileageAuditJob?.cancel()
         _mileageAuditBusy.value=false
@@ -1247,7 +1252,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // work or returned bytes from being attached to a replacement vehicle.
     private fun launchEnhancedUdsRead(journalDoIp: Boolean = false, block: suspend (() -> Boolean) -> Unit) {
         if (enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
-            mileageAuditJob?.isCompleted == false) return
+            mileageAuditJob?.isCompleted == false || fullObdScanJob?.isCompleted==false) return
         if (journalDoIp && (_liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
                 canMonitorJob?.isCompleted == false || canRequestJob?.isCompleted == false ||
                 detachedCanMonitorJob?.isCompleted == false || detachedCanRequestJob?.isCompleted == false)) return
@@ -6200,7 +6205,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runMileageAudit() {
         if (!requirePremiumLicense() || mileageAuditJob?.isCompleted == false ||
-            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false) return
+            enhancedUdsJob?.isCompleted == false || functionalTestJob?.isCompleted == false ||
+            fullObdScanJob?.isCompleted==false) return
         val generation=++mileageAuditGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
@@ -6715,6 +6721,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (protocol != null && !protocol.implemented) return
         if (protocol == FunctionalProtocol.DOIP && doIpTarget?.valid != true) return
         if (functionalTestJob?.isCompleted == false || enhancedUdsJob?.isCompleted == false ||
+            fullObdScanJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest) return
         val accountUid = authenticatedAccountUid ?: return
         val sessionGeneration = accountSessionGeneration
@@ -6769,8 +6776,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            fun guardScan(){
+                if(!current()||!confirmFunctionalTestOwner(accountUid))
+                    throw CancellationException("Functional diagnostic scope changed")
+            }
             suspend fun <T> withRecordedObd(read: suspend (Obd2FeatureEngine) -> T): T =
-                obdManager.withObdCommandSession { engine ->
+                obdManager.withScopedObdCommandSession(::guardScan) { engine ->
                     try {
                         read(engine)
                     } finally {
@@ -6879,7 +6890,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             "Legacy ELM-compatible transport required.", "Interface ELM legacy compatible requise.")
                     } else {
                         val report = if (expectedLegacy == null && obdManager.isJ2534StandardObdAvailable())
-                            obdManager.fullJ2534StandardObdScan()
+                            obdManager.fullJ2534StandardObdScan(::guardScan)
                         else withRecordedObd { it.fullReadOnlyScan(expectedLegacy) }
                         if (current()) _functionalTestState.value =
                             FunctionalTestPlanner.j1979Results(_functionalTestState.value, report)
@@ -7029,7 +7040,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     try {
                         val report = if (obdManager.isJ2534StandardObdAvailable())
-                            obdManager.fullJ2534StandardObdScan()
+                            obdManager.fullJ2534StandardObdScan(::guardScan)
                         else withRecordedObd { it.fullReadOnlyScan(null) }
                         if (current()) {
                             _functionalTestState.update { state ->
@@ -8394,13 +8405,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun runFullObdScan() {
         if (!requirePremiumLicense()) return
-        if (_isObdScanning.value || nativeFunctionalCleanup?.isCompleted==false) return
+        if (_isObdScanning.value || fullObdScanJob?.isCompleted==false ||
+            nativeFunctionalCleanup?.isCompleted==false || functionalTestJob?.isCompleted==false ||
+            enhancedUdsJob?.isCompleted==false || mileageAuditJob?.isCompleted==false) return
+        val generation=++fullObdScanGeneration
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
-        val selectedVin = _vehicle.value.vin
-        fun current() = isCurrentAccountGeneration(startedGeneration) &&
-            connection == connectionAttemptGeneration && selectedVin == _vehicle.value.vin
-        viewModelScope.launch {
+        val selectedVehicle = _vehicle.value
+        val selectedVin = selectedVehicle.vin
+        val profile=currentSimulationProfile
+        fun current() = generation==fullObdScanGeneration &&
+            isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
+            connection == connectionAttemptGeneration && selectedVehicle == _vehicle.value &&
+            profile==currentSimulationProfile
+        fun guard(){if(!current())throw CancellationException("OBD scan context changed")}
+        fullObdScanJob=viewModelScope.launch {
             if (!current()) return@launch
             if (!obdManager.isSimulationActive && !obdManager.isStandardObdReadAvailable()) {
                 _obdScanReport.value = null
@@ -8417,9 +8436,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val report = if (obdManager.isSimulationActive) {
                     obdManager.createSimulatedObd2FeatureEngine().fullReadOnlyScan()
                 } else if (obdManager.isJ2534StandardObdAvailable()) {
-                    obdManager.fullJ2534StandardObdScan()
+                    obdManager.fullJ2534StandardObdScan(::guard)
                 } else {
-                    obdManager.withObdCommandSession { engine ->
+                    obdManager.withScopedObdCommandSession(::guard) { engine ->
                         engine.fullReadOnlyScan()
                     }
                 }
@@ -8472,7 +8491,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 // An old scan finishing after account switch must not reset
                 // the busy state of a new scan already started for that user.
-                if (isCurrentAccountGeneration(startedGeneration)) {
+                if (generation==fullObdScanGeneration) {
                     _isObdScanning.value = false
                 }
             }
