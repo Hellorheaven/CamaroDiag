@@ -1,6 +1,7 @@
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
 #include "j1979_desktop_process.hpp"
+#include "j1979_monitor_availability.hpp"
 #include <QApplication>
 #include <QProcess>
 #include <QLocale>
@@ -64,6 +65,7 @@ class ReportView final:public QWidget{
     QPlainTextEdit* raw_{};
     QLabel* scope_{};
     unsigned nodes_{};
+    bool mode06_{};
     void add(QTreeWidgetItem* parent,const QString& name,const QJsonValue& value,unsigned depth){
         if(depth>12||nodes_>=5000)return;
         ++nodes_;
@@ -79,7 +81,16 @@ class ReportView final:public QWidget{
         }else if(value.isNull())item->setText(1,"Non disponible");
         else if(value.isBool())item->setText(1,value.toBool()?"true":"false");
         else if(value.isString())item->setText(1,value.toString().left(4096));
-        else item->setText(1,QString::number(value.toDouble(),'g',16));
+        else {
+            auto display=QString::number(value.toDouble(),'g',16);
+            if(mode06_&&name=="monitor_id"){
+                const auto mid=value.toInt(-1);
+                if(mid>=0&&mid<=255&&value.toDouble()==mid)
+                    if(const auto key=cd::j1979::monitor_key(static_cast<unsigned>(mid)))
+                        display+=" — "+q(*key);
+            }
+            item->setText(1,display);
+        }
     }
 public:
     explicit ReportView(QWidget* parent=nullptr):QWidget(parent){
@@ -94,7 +105,7 @@ public:
         tabs->addTab(tree_,"Données structurées");tabs->addTab(raw_,"Aperçu du fichier");layout->addWidget(tabs);
     }
     void load(const QString& name){
-        tree_->clear();raw_->clear();nodes_=0;
+        tree_->clear();raw_->clear();nodes_=0;mode06_=false;
         QFileInfo info(name);
         if(!info.isFile()||info.isSymLink()){
             scope_->setText("Fichier régulier local non disponible.");return;
@@ -117,6 +128,7 @@ public:
         if(doc.isObject()){
             const auto o=doc.object();
             const auto schema=o.value("schema").toString();
+            mode06_=schema.startsWith("camarodiag-j1979-mode06-");
             scope_->setText("Schéma : "+schema+" — aperçu local non authentifié, sans preuve de véhicule réel.");
             // Put key outcome fields at the top without interpreting their meaning.
             for(const auto& key:{"completed","verified","consistent","stop_reason","declared_vin","observed_vin",
