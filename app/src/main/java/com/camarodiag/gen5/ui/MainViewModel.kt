@@ -6054,45 +6054,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     readings += unavailable
                 } else {
                     guard()
-                    val (a6Response, d3Response) = if (obdManager.isJ2534StandardObdAvailable()) {
-                        val observation = obdManager.readJ2534OdometerObservation(::guard)
-                        auditVin = observation.verifiedVin
-                        observation.a6 to observation.d3
+                    val observation = if (obdManager.isJ2534StandardObdAvailable()) {
+                        val physical = obdManager.readJ2534OdometerObservation(::guard)
+                        val km = physical.a6?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
+                            ?.takeIf { physical.verifiedVin != null && physical.responder != null }
+                        Obd2FeatureEngine.StandardOdometerObservation(
+                            physical.a6, physical.d3, physical.verifiedVin, km,
+                            if (km != null) setOfNotNull(physical.responder) else emptySet())
                     } else obdManager.withObdCommandSession { engine ->
-                        guard()
-                        val before = engine.readVinForVerification()
-                        guard()
-                        val supportedPids = engine.discoverSupportedPids(::guard)
-                        guard()
-                        val a6 = engine.readMode01PidIfSupported(0xA6, supportedPids)
-                        guard()
-                        val d3 = engine.readMode01PidIfSupported(0xD3, supportedPids)
-                        guard()
-                        val after = engine.readVinForVerification()
-                        guard()
-                        check(before == null || after == null || before == after) {
-                            "Vehicle VIN changed during odometer read."
-                        }
-                        auditVin = before?.takeIf { it == after }
-                        a6 to d3
+                        engine.readStandardOdometerObservation(::guard)
                     }
+                    guard()
+                    auditVin = observation.verifiedVin
                     val vinMatchesSelection = auditVin != null &&
                         auditVin == selectedVin.trim().uppercase(java.util.Locale.ROOT)
-                    val a6Km = a6Response?.let { CamaroUdsProtocol.parseOdometerPidA6(it) }
+                    val a6Km = observation.a6Km
+                    val responderText = observation.a6Responders.sorted().joinToString(", ")
                     readings += MileageSourceReading(
-                        "ECM_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
-                        "Mode 01 PID A6 • ${a6Response ?: "not advertised by ECU"}", a6Km,
+                        "OBD_A6", "OBD odometer (PID A6)", "Odomètre OBD (PID A6)",
+                        "Mode 01 PID A6 • ${observation.a6 ?: "—"}" +
+                            if (responderText.isNotEmpty()) " • CAN $responderText" else "",
+                        a6Km,
                         if (a6Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (a6Km != null && !vinMatchesSelection) "Raw ECU odometer observation; VIN is unverified or differs from the selected vehicle." else if (a6Km != null) "ECU-reported OBD odometer value. It is one ECU datum, not an independent cross-module check." else "PID A6 was not advertised by the ECU or returned no valid response.",
-                        if (a6Km != null && !vinMatchesSelection) "Observation odométrique brute ; VIN non vérifié ou différent du véhicule sélectionné." else if (a6Km != null) "Valeur odométrique déclarée par l'ECU. Il s'agit d'une donnée d'un calculateur, pas d'une comparaison intermodules indépendante." else "PID A6 non annoncé par l'ECU ou réponse invalide."
+                        if (a6Km != null && vinMatchesSelection)
+                            "ECU-reported value from VIN-corroborated, PID-advertising responder(s). Not an independent cross-module check."
+                        else "No usable odometer: missing or conflicting responder evidence, unsupported PID or unverified vehicle VIN. Raw replies are retained.",
+                        if (a6Km != null && vinMatchesSelection)
+                            "Valeur déclarée par le ou les répondants ayant annoncé le PID et corroboré le VIN. Pas de comparaison intermodules indépendante."
+                        else "Odomètre inexploitable : preuve du répondant absente ou contradictoire, PID non pris en charge ou VIN non vérifié. Réponses brutes conservées."
                     )
-                    val d3Km = d3Response?.let { CamaroUdsProtocol.parseOdometerPidD3(it) }
+                    // A four-byte D3 response alone does not establish a GM
+                    // lifetime odometer definition or its scaling for this VIN.
                     readings += MileageSourceReading(
-                        "ECM_D3", "Engine odometer (PID D3)", "Odomètre moteur (PID D3)",
-                        "Mode 01 PID D3 • ${d3Response ?: "not advertised by ECU"}", d3Km,
-                        if (d3Km != null && vinMatchesSelection) ConfidenceLevel.MODERATE else ConfidenceLevel.UNAVAILABLE,
-                        if (d3Km != null && !vinMatchesSelection) "Raw ECU observation; VIN is unverified or differs from the selected vehicle." else if (d3Km != null) "Engine ECU value only; not an independent BCM/IPC confirmation." else "PID D3 was not advertised by the ECU or returned no valid response.",
-                        if (d3Km != null && !vinMatchesSelection) "Observation brute ; VIN non vérifié ou différent du véhicule sélectionné." else if (d3Km != null) "Valeur du calculateur moteur uniquement ; ce n'est pas une confirmation indépendante BCM/IPC." else "PID D3 non annoncé par l'ECU ou réponse invalide."
+                        "OBD_D3", "PID D3 (raw observation)", "PID D3 (observation brute)",
+                        "Mode 01 PID D3 • ${observation.d3 ?: "—"}", null, ConfidenceLevel.UNAVAILABLE,
+                        "Raw response only; no verified vehicle-specific lifetime odometer definition and scale.",
+                        "Réponse brute uniquement ; définition et échelle kilométriques constructeur non vérifiées pour ce véhicule."
                     )
                     // Explicitly report unavailable module sources instead of implying they were read.
                     readings += MileageSourceReading(
