@@ -11,6 +11,23 @@
 #include <vector>
 /* Synthetic engineering projection: no conclusion about monitor completion. */
 int main(void) {
+    unsigned additional=0;
+    for(unsigned id=0;id<256;++id){
+        j1979_monitor_record extra{},historic{};
+        if(j1979_monitor_scale_additional_2011(static_cast<uint8_t>(id),1,0,2,&extra)){
+            ++additional;
+            assert(!j1979_monitor_scale(static_cast<uint8_t>(id),1,0,2,&historic));
+        }
+    }
+    assert(additional==13);
+    j1979_monitor_record extra{};
+    assert(j1979_monitor_scale_additional_2011(0x3c,60000,0,65535,&extra));
+    assert(!strcmp(extra.unit,"us")&&std::abs(extra.value-6000)<0.000001);
+    assert(j1979_monitor_scale_additional_2011(0xfc,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"kPa")&&std::abs(extra.value+0.01)<0.000001&&
+        std::abs(extra.minimum+327.68)<0.000001&&extra.relation==J1979_MONITOR_WITHIN);
+    assert(!j1979_monitor_scale_additional_2011(0xff,1,0,2,&extra));
+    assert(!extra.scaled);
     unsigned known_tids=0;
     for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
     assert(known_tids==10);
