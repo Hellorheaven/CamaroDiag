@@ -188,5 +188,13 @@ class J1979Mode09CanEvidenceExportTest {
         val unknownEcu = report(e).copy(discovery =
             discovery.copy(responders = emptyList()))
         assertNull(J1979Mode09CanEvidenceExport.encode(unknownEcu,e,"ELM"))
+        val duplicateDiscovery=report(e).copy(discovery=discovery.copy(responders=listOf(responder,responder)))
+        assertNull(J1979Mode09CanEvidenceExport.encode(duplicateDiscovery,e,"ELM"))
+        val duplicateResult=report(e).copy(ecus=listOf(e,e.copy()))
+        assertNull(J1979Mode09CanEvidenceExport.encode(duplicateResult,e,"ELM"))
+        val wrongRequest=report(e).copy(discovery=discovery.copy(responders=listOf(responder.copy(requestId=0x7E1))))
+        assertNull(J1979Mode09CanEvidenceExport.encode(wrongRequest,e,"ELM"))
+        val noProbe=report(e).copy(discovery=discovery.copy(requestSent=false))
+        assertNull(J1979Mode09CanEvidenceExport.encode(noProbe,e,"ELM"))
     }
 }
