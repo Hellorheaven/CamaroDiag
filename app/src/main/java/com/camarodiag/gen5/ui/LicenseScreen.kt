@@ -33,8 +33,8 @@ import com.google.firebase.functions.FirebaseFunctions
  * trusts a browser success redirect as proof of payment.
  */
 @Composable
-fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit) {
-    if (!LicenseRolloutConfig.ENABLED) {
+fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit, simulation: Boolean = false) {
+    if (!LicenseRolloutConfig.ENABLED && !simulation) {
         Text(stringResource(R.string.license_disabled))
         return
     }
@@ -71,10 +71,19 @@ fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit) {
                 }
             }
         }
-        if (level == LicenseLevel.FREE && !LicenseRolloutConfig.PAYMENTS_ENABLED) {
+        if (simulation) {
+            item {
+                Text(
+                    if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr")
+                        "Simulation locale : aucun achat ni changement de licence réelle."
+                    else "Local simulation: no purchase or actual license change."
+                )
+            }
+        }
+        if (!simulation && level == LicenseLevel.FREE && !LicenseRolloutConfig.PAYMENTS_ENABLED) {
             item { Text(stringResource(R.string.license_checkout_not_open), style = MaterialTheme.typography.bodyMedium) }
         }
-        if (level == LicenseLevel.FREE && LicenseRolloutConfig.PAYMENTS_ENABLED) {
+        if (!simulation && level == LicenseLevel.FREE && LicenseRolloutConfig.PAYMENTS_ENABLED) {
             item {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
@@ -114,7 +123,7 @@ fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit) {
                 }
             }
         }
-        item {
+        if (!simulation) item {
             OutlinedButton(
                 onClick = { error = null; onRefresh() },
                 modifier = Modifier.fillMaxWidth(),
@@ -124,7 +133,7 @@ fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit) {
             }
             error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         }
-        if (LicenseRolloutConfig.PAYMENTS_ENABLED) {
+        if (!simulation && LicenseRolloutConfig.PAYMENTS_ENABLED) {
             item {
                 Text(
                     stringResource(R.string.license_activation_help),
