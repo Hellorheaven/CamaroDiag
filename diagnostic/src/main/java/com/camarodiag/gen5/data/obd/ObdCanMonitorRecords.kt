@@ -109,6 +109,36 @@ object ObdCanMonitorRecords {
         else -> null
     }
 
+    /** ISO 15031-5:2006 tables 161–162. Apply labels only to the
+     * historical monitor family; preserve unknown and OEM TIDs as raw. */
+    fun testKey(mid:Int,tid:Int,uasid:Int):String? = when {
+        mid in 1..0x10 -> when(tid) {
+            1 -> "rich-lean-threshold"
+            2 -> "lean-rich-threshold"
+            3 -> "switch-voltage-low"
+            4 -> "switch-voltage-high"
+            5 -> "rich-lean-time"
+            6 -> "lean-rich-time"
+            7 -> "cycle-voltage-min"
+            8 -> "cycle-voltage-max"
+            9 -> "transition-interval"
+            10 -> "sensor-period"
+            else -> null
+        }
+        mid in 0xA2..0xAD && uasid==0x24 -> when(tid) {
+            0x0B -> "misfire-ewma"
+            0x0C -> "misfire-cycle-count"
+            else -> null
+        }
+        else -> null
+    }
+    fun testNamespace(tid:Int):String = when(tid) {
+        in 1..12 -> "STANDARD_2006"
+        in 0x80..0xFE -> "MANUFACTURER_DEFINED_2006"
+        in 0..255 -> "RESERVED_2006"
+        else -> "INVALID"
+    }
+
     data class Scaled(val unit: String, val value: Double, val minimum: Double,
         val maximum: Double, val numericRelation: String)
     data class Support(val mids: Set<Int>, val more: Boolean)
