@@ -187,7 +187,24 @@ class J1979CatalogueProjectionTest {
             { rows(it, "admission").removeAt(1) },
             { rows(it, "admission").removeAt(9) },
             { it["advertisedPids"] = listOf(241, 242) },
-            { it["inventoryComplete"] = false }
+            { it["inventoryComplete"] = false },
+            // Self-consistent declared incomplete inventory with advertised
+            // selected PIDs, but the support-page chain still has continuation.
+            { value ->
+                // Use the preceding page instead: selected PIDs need not be
+                // at the end of the chain to expose this admission gap.
+                value["selectedPids"] = listOf(1)
+                value["advertisedPids"] = listOf(1)
+                value["inventoryComplete"] = false
+                rows(value,"admission")[1]["responseHex"] = "410080000001"
+                while(rows(value,"admission").size>3)rows(value,"admission").removeAt(2)
+                val samples=rows(value,"observations")
+                val kept=samples.filter { it["pid"]==241 }
+                samples.clear();samples.addAll(kept)
+                for(row in samples) {
+                    row["pid"]=1;row["requestHex"]="0101";row["responseHex"]="410100"
+                }
+            }
         )
         for (change in mutations) {
             val value = source()
