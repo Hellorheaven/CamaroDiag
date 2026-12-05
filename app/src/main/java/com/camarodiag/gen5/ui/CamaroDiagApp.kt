@@ -3503,21 +3503,29 @@ fun MileageScreen(
                             Text(tr("Les données figées ne sont pas des odomètres décodés.",
                                 "Frozen data are not decoded odometers."),fontSize=12.sp)
                         }
-                        val compatibleDids=remember(pass){MileageAuditEngine.distanceCompatibleDids(pass)}
+                        val compatibleDids=remember(pass,exploring){
+                            if(exploring)emptyList()else MileageAuditEngine.distanceCompatibleDids(pass)
+                        }
                         val reviews=remember(history,pass,exploring){
                             if(exploring)emptyList()else MileageAuditEngine.reviewHistory(history,pass)
                         }
                         val reviewByDid=remember(reviews){reviews.associateBy { it.did }}
                         var attemptFilter by remember(pass.startedAtMs,pass.plan.route){mutableStateOf("ALL")}
                         var attemptPage by remember(pass.startedAtMs,pass.plan.route,attemptFilter){mutableStateOf(0)}
-                        val filtered=remember(pass,attemptFilter,compatibleDids,reviewByDid){
-                            when(attemptFilter){
+                        val eligibleDids=remember(pass,exploring){
+                            if(exploring)emptySet()else pass.capture.observations.map { it.did }.toSet()
+                        }
+                        val remainingDids=remember(pass,exploring){
+                            if(exploring)emptyList()else pass.remainingDids
+                        }
+                        val filtered=remember(pass,attemptFilter,compatibleDids,reviewByDid,eligibleDids,remainingDids,exploring){
+                            if(exploring)emptyList()else when(attemptFilter){
                                 "COMPATIBLE"->pass.attempts.filter { it.did in compatibleDids &&
-                                    MileageAuditEngine.candidateConversions(pass,it).isNotEmpty() }
+                                    it.did in eligibleDids && it.status==MileageAuditEngine.ReplyStatus.POSITIVE_62 }
                                 "CORRELATED"->pass.attempts.filter { reviewByDid[it.did]?.outcome==
                                     MileageAuditEngine.ComparisonOutcome.CORRELATED &&
-                                    MileageAuditEngine.candidateConversions(pass,it).isNotEmpty() }
-                                "UNRESOLVED"->pass.attempts.filter { it.did in pass.remainingDids }
+                                    it.did in eligibleDids && it.status==MileageAuditEngine.ReplyStatus.POSITIVE_62 }
+                                "UNRESOLVED"->pass.attempts.filter { it.did in remainingDids }
                                 else->pass.attempts
                             }
                         }
@@ -3583,10 +3591,10 @@ fun MileageScreen(
                         }
                         Text(tr("Heures moteur cumulées : non identifiées. Heures du cycle : non identifiées.",
                             "Lifetime engine hours: unidentified. Current-cycle hours: unidentified."),fontSize=12.sp)
-                        if(!exploring&&pass.remainingDids.isNotEmpty()){
+                        if(!exploring&&remainingDids.isNotEmpty()){
                             OutlinedButton(onClick={
                                 route=pass.plan.route
-                                dids=pass.remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                dids=remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
                                 km=pass.plan.displayedKm.toString();includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(tr("Charger les DID non terminés","Load remaining DIDs"))}
                         }
@@ -3597,11 +3605,10 @@ fun MileageScreen(
                                 km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(stringResource(R.string.mileage_review_prepare_compatible,compatibleDids.size))}
                         }
-                        if(!exploring&&pass.capture.observations.isNotEmpty()){
+                        if(!exploring&&eligibleDids.isNotEmpty()){
                             OutlinedButton(onClick={
                                 route=pass.plan.route
-                                dids=pass.capture.observations.map { it.did }.distinct()
-                                    .joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                dids=eligibleDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
                                 km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
                             }){Text(tr("Préparer le relevé après trajet","Prepare after-drive capture"))}
                         }
