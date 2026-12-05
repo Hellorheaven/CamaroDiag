@@ -76,8 +76,16 @@ internal object J1979Mode09PortableReview {
         return ecu < 0xF0L && rx == (0x18DAF100L or ecu)
     }
 
+    internal fun validAdapterLabel(adapter: String): Boolean =
+        adapter.length in 1..256 && adapter.any { c ->
+            c !in '\u0009'..'\u000D' && c != '\u0020' && c != '\u0085' &&
+                c != '\u00A0' && c != '\u1680' && c !in '\u2000'..'\u200A' &&
+                c != '\u2028' && c != '\u2029' && c != '\u202F' &&
+                c != '\u205F' && c != '\u3000'
+        }
+
     internal fun validAdapterScope(source: String, adapter: String, baud: Long, tx: Long): Boolean {
-        if (adapter.isBlank() || adapter.length > 256) return false
+        if (!validAdapterLabel(adapter)) return false
         if (source == "SOCKETCAN_PHYSICAL_LINK")
             return Regex("SocketCAN:[A-Za-z0-9_.-]{1,15}").matches(adapter)
         if (source == "ELM327_PHYSICAL_CAN_LINK" && adapter.startsWith("ELM327:profile=")) {
