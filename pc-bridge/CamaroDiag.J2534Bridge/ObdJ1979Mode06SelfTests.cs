@@ -58,6 +58,21 @@ internal static class ObdJ1979Mode06SelfTests
             Math.Abs(signedPressure.Value+0.01)<0.000001&&
             Math.Abs(signedPressure.Minimum+327.68)<0.000001,"2011 signed pressure scale");
 
+        Check(ObdJ1979Mode06.FindGmCandidate(0x35,0x9E,0x9C) is
+            {Key:"vvt-intake-angle-error",Footnote:8}&&
+            ObdJ1979Mode06.FindGmCandidate(0x36,0x9E,0x9C)?.Footnote==9&&
+            ObdJ1979Mode06.FindGmCandidate(0x22,0xA1,1)?.Footnote==16,
+            "GM reference notes retained");
+        Check(ObdJ1979Mode06.FindGmCandidate(1,0x83,5)?.Key=="lambda-dynamic-response"&&
+            ObdJ1979Mode06.FindGmCandidate(1,0x83,0x0A)?.Key=="lambda-half-period-low-threshold"&&
+            ObdJ1979Mode06.FindGmCandidate(0x3A,0xC0,0x3F)?.Key=="evap-weak-vacuum-volume",
+            "GM tests distinguish scaling variants");
+        Check(ObdJ1979Mode06.FindGmCandidate(0x35,0x9E,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x37,0x9E,0x9C)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x31,0xAE,0x24)==null&&
+            ObdJ1979Mode06.TestKey(0x35,0x9E,0x9C)==null,
+            "Ambiguous and nonstandard identifiers not mislabeled");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
