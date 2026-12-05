@@ -5837,14 +5837,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Explicit, single-ECU read-only GMLAN candidate pass. The existing
      * enhanced diagnostic job owns the connection epoch and transport lock. */
     fun exploreMileageDids(route:MileageAuditEngine.Route,didText:String,
-        displayedKm:String,notes:String,intervalText:String,confirmed:Boolean) {
+        displayedKm:String,notes:String,intervalText:String,confirmed:Boolean,
+        includeFaultHistory:Boolean=true) {
         if(!requirePremiumLicense()||!confirmed||_mileageExploreBusy.value)return
         val selected=_vehicle.value
         val plan=runCatching {
             MileageAuditEngine.ExplorePlan(selected.vin.trim().uppercase(),route,
                 MileageAuditEngine.parseDidList(didText),
                 displayedKm.trim().replace(',','.').toDouble(),notes.take(256),
-                intervalText.toLong()).also { require(it.valid&&selected.modelYear==2012) }
+                intervalText.toLong(),includeFaultHistory=includeFaultHistory)
+                .also { require(it.valid&&selected.modelYear==2012) }
         }.getOrElse {
             _mileageExploreMessage.value="INVALID_PLAN (Camaro 2012 / VIN / DID / km / interval)"
             return
