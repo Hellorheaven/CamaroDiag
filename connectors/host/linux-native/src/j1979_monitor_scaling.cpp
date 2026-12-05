@@ -151,6 +151,17 @@ bool j1979_monitor_scale_additional_2011(uint8_t id,uint16_t raw,uint16_t low,
         if(d.id==id)return project_scale(&d,id,raw,low,high,out);
     return project_scale(nullptr,id,raw,low,high,out);
 }
+bool j1979_monitor_scale_gm_reference(uint8_t mid,uint8_t tid,uint8_t id,
+        uint16_t raw,uint16_t low,uint16_t high,j1979_monitor_record *out) {
+    static constexpr definition timing{0x8f,"us",1,true,0};
+    static constexpr definition pressure{0xfb,"kPa",10,true,0};
+    const definition *d=nullptr;
+    if(cd::j1979::gm_monitor_candidate(mid,tid,id)){
+        if(id==0x8f)d=&timing;
+        if(id==0xfb)d=&pressure;
+    }
+    return project_scale(d,id,raw,low,high,out);
+}
 const char *j1979_monitor_relation_name(j1979_monitor_relation relation) {
     switch (relation) {
         case J1979_MONITOR_INVERTED:return "INVERTED_LIMITS";
