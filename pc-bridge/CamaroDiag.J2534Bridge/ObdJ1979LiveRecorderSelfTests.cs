@@ -47,9 +47,9 @@ internal static class ObdJ1979LiveRecorderSelfTests
                 sent.Add(Convert.ToHexString(req));
                 return req.SequenceEqual(new byte[]{1,5})?new byte[size]:Normal(req);
             },plan,()=>{},clock:()=>now,delay:ms=>now+=ms);
-            var rejected=invalid.Observations.Single();
-            Check(invalid.StopReason=="INVALID_APPLICATION_RESPONSE"&&rejected.Status=="FAILED"&&
-                rejected.ResponseHex is null&&rejected.Measurement is null&&
+            var invalidEnvelope=invalid.Observations.Single();
+            Check(invalid.StopReason=="INVALID_APPLICATION_RESPONSE"&&invalidEnvelope.Status=="FAILED"&&
+                invalidEnvelope.ResponseHex is null&&invalidEnvelope.Measurement is null&&
                 sent.SequenceEqual(new[]{"0902","0100","0105"}),"Invalid application envelope stops without unportable payload");
         }
         now=0;sent.Clear();
