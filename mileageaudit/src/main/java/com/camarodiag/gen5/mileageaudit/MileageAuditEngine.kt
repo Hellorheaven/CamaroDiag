@@ -175,9 +175,11 @@ object MileageAuditEngine {
     data class ExplorePlan(val vin:String,val route:Route,val dids:List<Int>,
         val displayedKm:Double,val notes:String="",val intervalMs:Long=100,
         val budgetMs:Long=120000,val timeoutMs:Long=2000,
-        val includeFaultHistory:Boolean=true) {
+        val includeFaultHistory:Boolean=true,val identityOnly:Boolean=false) {
         val valid get()=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
-            dids.size in 1..500 && dids.distinct().size==dids.size &&
+            (if(identityOnly) dids.isEmpty()&&!includeFaultHistory&&displayedKm==0.0
+                else dids.size in 1..500) &&
+            dids.distinct().size==dids.size &&
             dids.all { it in 0..0xFFFF } && displayedKm.isFinite() &&
             displayedKm in 0.0..10_000_000.0 && notes.length<=256 &&
             intervalMs in 40..150 && budgetMs in 1000..180000 &&
@@ -664,7 +666,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested,identity_only".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=correlateHistory(history,report).groupBy { it.did }
@@ -681,7 +683,7 @@ object MileageAuditEngine {
             timestamp,p.vin,observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
             p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
             number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
-            number.takeIf { numeric&&width==4 },p.displayedKm,p.notes,detail,false,false,
+            number.takeIf { numeric&&width==4 },p.displayedKm.takeUnless { p.identityOnly },p.notes,detail,false,false,
             report.completed,report.stopReason,kind,request,report.startedAtMs,initialVin,finalVin,
             vinRechecked,linkResponseObserved,identityConflict,
             when {
@@ -715,7 +717,7 @@ object MileageAuditEngine {
             val first=candidates.firstOrNull()
             values+listOf(index+1,first?.beforeTimestampMs,first?.beforeRaw,first?.afterRaw,
                 first?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
-                p.includeFaultHistory)
+                p.includeFaultHistory,p.identityOnly)
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
