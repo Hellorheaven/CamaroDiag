@@ -96,8 +96,14 @@ internal object J1979Mode09PortableReview {
         }
     }
 
+    private fun string(objectValue: JSONObject, key: String): String {
+        val value = objectValue.get(key)
+        require(value is String) { "Expected a JSON string in Mode 09 evidence" }
+        return value
+    }
+
     private fun hexadecimal(objectValue: JSONObject, key: String, width: Int): String {
-        val value = objectValue.getString(key)
+        val value = string(objectValue,key)
         require(value.length == width && HEX.matches(value)) {
             "Incorrect canonical SAE J1979 hexadecimal evidence"
         }
@@ -114,20 +120,20 @@ internal object J1979Mode09PortableReview {
             uniqueKeys(text)
             val root = JSONObject(text)
             exactKeys(root, ROOT_FIELDS)
-            require(root.getString("schema") == SOURCE_SCHEMA &&
-                root.getString("protocol") == "SAE-J1979" &&
-                root.getString("transport") == "ISO-15765-4-CLASSIC-CAN" &&
-                root.getString("result") == "OBSERVED_SUPPORT_PAGES") {
+            require(string(root,"schema") == SOURCE_SCHEMA &&
+                string(root,"protocol") == "SAE-J1979" &&
+                string(root,"transport") == "ISO-15765-4-CLASSIC-CAN" &&
+                string(root,"result") == "OBSERVED_SUPPORT_PAGES") {
                 "Not a completed SAE J1979 Mode 09 support-page report"
             }
-            val source = root.getString("source")
+            val source = string(root,"source")
             require(source == "J2534_PHYSICAL_CAN_LINK" ||
                 source == "SOCKETCAN_PHYSICAL_LINK" ||
                 source == "ELM327_PHYSICAL_CAN_LINK") {
                 "Unrecognized acquisition source"
             }
             require(root.get("adapter") is String)
-            val adapter = root.getString("adapter")
+            val adapter = string(root,"adapter")
             require(adapter.isNotBlank() && adapter.length <= 256)
             val baud = integer(root, "requested_baud")
             require(baud == 250000L || baud == 500000L)
