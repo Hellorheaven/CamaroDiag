@@ -101,6 +101,19 @@ fun CamaroAuthGate(
             fun isCurrentAttempt(): Boolean = validationGeneration == attempt &&
                 retryValidation == requestedRetry && currentUser === user &&
                 auth.currentUser?.uid == targetUid
+            // A successful authentication is not a successful license lookup.
+            // Migrate old caches once, using their original validation date.
+            fun hasFreshLocalLicense(sameEmail: Boolean): Boolean {
+                if (!sameEmail || !validationPrefs.contains("local_license_$targetUid")) return false
+                val key = "local_license_verified_$targetUid"
+                if (!validationPrefs.contains(key)) {
+                    validationPrefs.edit {
+                        putLong(key, validationPrefs.getLong("verified_$targetUid", 0L))
+                    }
+                }
+                return OfflineSessionPolicy.allowsOfflineAccess(
+                    validationPrefs.getLong(key, 0L), System.currentTimeMillis())
+            }
             fun restoreLocalAccount(): Boolean {
                 val lastValidated = validationPrefs.getLong("verified_$targetUid", 0L)
                 val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
@@ -111,8 +124,8 @@ fun CamaroAuthGate(
                 val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
                 val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
                 accountAdminAllowed = sameEmail && validationPrefs.getBoolean("local_admin_$targetUid", false)
-                val knownLicense = sameEmail && validationPrefs.contains("local_license_$targetUid")
-                licenseChecked = owner || knownLicense
+                val knownLicense = hasFreshLocalLicense(sameEmail)
+                licenseChecked = if (owner || knownLicense) true else false
                 licenseSource = if (owner) "owner" else if (knownLicense)
                     validationPrefs.getString("local_license_source_$targetUid", null) else null
                 accessLevel = when {
@@ -134,6 +147,7 @@ fun CamaroAuthGate(
                     remove("local_admin_$targetUid")
                     remove("local_license_$targetUid")
                     remove("local_license_source_$targetUid")
+                    remove("local_license_verified_$targetUid")
                 }
             }
             // Reuse the same authenticated account's last known properties immediately.
@@ -166,7 +180,7 @@ fun CamaroAuthGate(
                     val owner = OwnerFunctionalTestPolicy.isLocalAllowed(verifiedClaims)
                     val sameEmail = verifiedEmail && !user.email.isNullOrBlank() &&
                         validationPrefs.getString("verified_email_$targetUid", null) == user.email
-                    val knownLicense = sameEmail && validationPrefs.contains("local_license_$targetUid")
+                    val knownLicense = hasFreshLocalLicense(sameEmail)
                     accessLevel = when {
                         owner -> LicenseLevel.OWNER
                         !LicenseRolloutConfig.ENABLED -> LicenseLevel.PREMIUM
@@ -177,6 +191,7 @@ fun CamaroAuthGate(
                         if (!sameEmail) {
                             remove("local_license_$targetUid")
                             remove("local_license_source_$targetUid")
+                            remove("local_license_verified_$targetUid")
                         }
                         putLong("verified_$targetUid", System.currentTimeMillis())
                         if (verifiedEmail) putString("verified_email_$targetUid", user.email.orEmpty())
@@ -207,6 +222,7 @@ fun CamaroAuthGate(
                                     if (verifiedEmail) validationPrefs.edit {
                                         putBoolean("local_license_$targetUid", licensed)
                                         putString("local_license_source_$targetUid", licenseSource)
+                                        putLong("local_license_verified_$targetUid", System.currentTimeMillis())
                                     }
                                 } else {
                                     val code = (licenseTask.exception as?
@@ -214,13 +230,15 @@ fun CamaroAuthGate(
                                     val denied = code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED ||
                                         code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
                                         code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION
-                                    if (denied || !knownLicense) {
+                                    // A delayed response must not extend an expired cached entitlement.
+                                    if (denied || !hasFreshLocalLicense(sameEmail)) {
                                         licenseChecked = false
                                         licenseSource = null
                                         accessLevel = LicenseLevel.FREE
                                         if (denied) validationPrefs.edit {
                                             remove("local_license_$targetUid")
                                             remove("local_license_source_$targetUid")
+                                            remove("local_license_verified_$targetUid")
                                         }
                                     }
                                 }
@@ -645,6 +663,7 @@ fun CamaroAuthGate(
                                     remove("local_admin_$accountToDelete")
                                     remove("local_license_$accountToDelete")
                                     remove("local_license_source_$accountToDelete")
+                                    remove("local_license_verified_$accountToDelete")
                                 }
                                 onAccountDeleted(accountToDelete)
                                 deleteConfirm = false
