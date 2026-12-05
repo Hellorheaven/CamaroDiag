@@ -483,6 +483,23 @@ class J1979CatalogueProjectionTest {
         }
     }
 
+    @Test fun catalogueAcceptsAllDisjointPidProtocolSlotsWithoutInventingDefinitions() {
+        // Synthetic capacity regression only: these are not SAE assignments.
+        val root = J1979CatalogueJson.obj(J1979CatalogueJson.parse(catalogue(), 1024*1024))
+        val template = J1979CatalogueJson.obj(J1979CatalogueJson.array(root["definitions"],1,10)[0])
+        val rows=(1..255).filter { it%32!=0 }.flatMap { pid->
+            listOf("CAN","LEGACY").map { protocol->
+                template+mapOf("pid" to pid,"protocols" to listOf(protocol))
+            }
+        }
+        assertEquals(496,rows.size)
+        fun parse(defs:List<Map<String,Any?>>)=J1979DocumentedCatalogue.parse(
+            J1979CatalogueJson.encode(root+("definitions" to defs)),pin)
+        assertEquals(496,parse(rows).inventory().size)
+        reject { parse(rows+rows.first()) }
+        reject { parse(rows.dropLast(1)+rows.first()) }
+    }
+
     @Test fun strictJsonAndCataloguePreventAmbiguousOrExecutableDefinitions() {
         val raw = catalogue().toString(Charsets.UTF_8)
         for (value in listOf(
