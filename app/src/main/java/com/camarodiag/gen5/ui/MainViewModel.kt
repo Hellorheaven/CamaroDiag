@@ -2996,6 +2996,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Current software capability only. Never infer a live ECU from a reference route. */
+    private fun mileageRouteAvailability(route:MileageAuditEngine.Route):MileageAuditEngine.RouteAvailability {
+        return when {
+            obdManager.isSimulationActive->MileageAuditEngine.RouteAvailability.SIMULATION
+            obdManager.isDemoMode||!(obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())->
+                MileageAuditEngine.RouteAvailability.DISCONNECTED
+            route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)->
+                MileageAuditEngine.RouteAvailability.AVAILABLE
+            obdManager.isJ2534BridgeConnected()->MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE
+            else->MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED
+        }
+    }
+
+    fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> {
+        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val observations=(_mileageExploreHistory.value+listOfNotNull(_mileageExploration.value))
+            .distinctBy { it.startedAtMs to it.plan.route }
+        return MileageAuditEngine.routeInventory(vin,observations,
+            MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability))
+    }
+
     /** Read-only UDS transport candidates; physical target responses remain authoritative. */
     fun canReadEnhancedUds(): Boolean =
         obdManager.isEnhancedUdsReadAvailable
@@ -5917,12 +5938,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _mileageExploreHistory.value=(retained+previous)
                     .distinctBy { it.startedAtMs to it.plan.route }
                     .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
-                val physical=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
-                    (obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())
-                val available=physical&&route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
-                val unavailable=when {
-                    !physical->MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION
-                    obdManager.isJ2534BridgeConnected()->MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED
+                val availability=mileageRouteAvailability(route)
+                val available=availability==MileageAuditEngine.RouteAvailability.AVAILABLE
+                val unavailable=when(availability) {
+                    MileageAuditEngine.RouteAvailability.DISCONNECTED,MileageAuditEngine.RouteAvailability.SIMULATION->
+                        MileageAuditEngine.ReplyStatus.NO_PHYSICAL_CONNECTION
+                    MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE->
+                        MileageAuditEngine.ReplyStatus.ROUTE_RECONFIGURATION_REQUIRED
                     else->MileageAuditEngine.ReplyStatus.HW_UNSUPPORTED
                 }
                 val result=if(!available)pass(false,unavailable){_,_->error("No physical route")}
