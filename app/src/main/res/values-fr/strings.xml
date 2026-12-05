@@ -446,6 +446,11 @@
     <string name="mileage_history_restored">%1$d relevé(s) local(aux) restauré(s). Aucun calculateur interrogé.</string>
     <string name="mileage_history_load_failed">Impossible de restaurer les relevés locaux (%1$s).</string>
     <string name="mileage_history_save_failed">Relevé conservé en mémoire ; enregistrement local impossible (%1$s).</string>
+    <string name="mileage_history_select">Choisir un relevé (%1$d)</string>
+    <string name="mileage_history_entry">Compteur : %1$.1f km · %2$d tentatives</string>
+    <string name="mileage_history_verified">VIN revérifié lors du relevé</string>
+    <string name="mileage_history_unverified">Identité incomplète ou non vérifiée</string>
+    <string name="mileage_history_selected">Relevé antérieur sélectionné. Aucun calculateur interrogé.</string>
     <string name="mileage_source_ecm_total">Odomètre total ECM</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II indisponible sur ce transport</string>
     <string name="mileage_details_demo">Aucun calculateur véhicule interrogé</string>
