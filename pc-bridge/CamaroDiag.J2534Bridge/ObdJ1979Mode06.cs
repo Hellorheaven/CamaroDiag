@@ -186,6 +186,10 @@ internal static class ObdJ1979Mode06
 
     internal static object Evidence(EngineeringRecord record)=>new {
         request_hex=record.RequestHex,record_index=record.RecordIndex,monitor_id=record.MonitorId,
+        monitor_key=MonitorKey(record.MonitorId),
+        monitor_definition=MonitorKey(record.MonitorId)!=null?"ISO15031-5:2006-ANNEX-D":null,
+        test_key=TestKey(record.MonitorId,record.TestId,record.UnitScalingId),
+        test_namespace=TestNamespace(record.TestId),
         test_id=record.TestId,unit_scaling_id=record.UnitScalingId,value_encoded=record.ValueEncoded,
         minimum_encoded=record.MinimumEncoded,maximum_encoded=record.MaximumEncoded,
         scaled=record.Scaled is { } scaled?new {definition=scaled.Definition,unit=scaled.Unit,
