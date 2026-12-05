@@ -100,6 +100,22 @@ static constexpr definition definitions[]={
     {0xfd, "kPa", 0.001, true, 0},
     {0xfe, "Pa", 0.25, true, 0},
 };
+// SAE J1979-DA OCT2011 Annex E additions; separate from historical replay.
+static constexpr definition additions_2011[]={
+    {0x3a, "g", 0.001, false, 0},
+    {0x3b, "g", 0.0001, false, 0},
+    {0x3c, "us", 0.1, false, 0},
+    {0x3d, "mA", 0.01, false, 0},
+    {0x3e, "mm2", 0.00006103516, false, 0},
+    {0x3f, "L", 0.01, false, 0},
+    {0x40, "ppm", 1, false, 0},
+    {0x41, "uA", 0.01, false, 0},
+    {0x87, "ppm", 1, true, 0},
+    {0x99, "kPa", 0.1, true, 0},
+    {0xad, "mg/stroke", 0.01, true, 0},
+    {0xae, "mg/stroke", 0.1, true, 0},
+    {0xfc, "kPa", 0.01, true, 0},
+};
 static const definition *lookup(uint8_t id) {
     for (const definition &entry : definitions)
         if (entry.id == id) return &entry;
@@ -110,11 +126,10 @@ static double convert(const definition *d,uint16_t encoded) {
         (int)encoded-65536:(int)encoded;
     return (double)raw*d->factor+d->offset;
 }
-bool j1979_monitor_scale(uint8_t id,uint16_t raw,uint16_t low,
-                         uint16_t high,j1979_monitor_record *out) {
+static bool project_scale(const definition *d,uint8_t id,uint16_t raw,uint16_t low,
+                          uint16_t high,j1979_monitor_record *out) {
     if (!out) return false;
     *out = {};
-    const definition *d=lookup(id);
     if (!d || (id==0x2e && (raw>1 || low>1 || high>1))) return false;
     out->value=convert(d,raw);
     out->minimum=convert(d,low);
@@ -125,6 +140,16 @@ bool j1979_monitor_scale(uint8_t id,uint16_t raw,uint16_t low,
         out->value<out->minimum ? J1979_MONITOR_BELOW :
         out->value>out->maximum ? J1979_MONITOR_ABOVE : J1979_MONITOR_WITHIN;
     return true;
+}
+bool j1979_monitor_scale(uint8_t id,uint16_t raw,uint16_t low,
+                         uint16_t high,j1979_monitor_record *out) {
+    return project_scale(lookup(id),id,raw,low,high,out);
+}
+bool j1979_monitor_scale_additional_2011(uint8_t id,uint16_t raw,uint16_t low,
+                                        uint16_t high,j1979_monitor_record *out) {
+    for(const auto& d:additions_2011)
+        if(d.id==id)return project_scale(&d,id,raw,low,high,out);
+    return project_scale(nullptr,id,raw,low,high,out);
 }
 const char *j1979_monitor_relation_name(j1979_monitor_relation relation) {
     switch (relation) {
