@@ -19,6 +19,22 @@ class ObdCanMonitorRecordsTest {
         assertNull(ObdCanMonitorRecords.Result(1,1,0xFF,1,0,2).additionalScaled2011())
     }
 
+    @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
+        assertEquals(8,lookup(0x35,0x9E,0x9C)?.footnote)
+        assertEquals(9,lookup(0x36,0x9E,0x9C)?.footnote)
+        assertEquals(16,lookup(0x22,0xA1,1)?.footnote)
+        assertEquals("lambda-dynamic-response",lookup(1,0x83,5)?.key)
+        assertEquals("lambda-half-period-low-threshold",lookup(1,0x83,0x0A)?.key)
+        assertEquals("evap-weak-vacuum-volume",lookup(0x3A,0xC0,0x3F)?.key)
+        assertNull(lookup(0x35,0x9E,0x24))
+        assertNull(lookup(0x37,0x9E,0x9C))
+        assertNull(lookup(0x135,0x9E,0x9C))
+        assertNull(lookup(0x31,0xAE,0x24)) // ambiguous GM descriptions
+        assertNull(ObdCanMonitorRecords.testKey(0x35,0x9E,0x9C))
+    }
+
     @Test fun historicalTestIdentifiersAreScopedAndManufacturerTestsRemainRaw() {
         val lookup=ObdCanMonitorRecords::testKey
         assertEquals(10,(0..255).count { lookup(1,it,0x0B)!=null })
