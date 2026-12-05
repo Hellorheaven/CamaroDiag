@@ -30,7 +30,7 @@ internal static class ObdJ1979Mode09EvidenceReview
             throw Invalid("required JSON evidence properties missing");
     }
 
-    private static void RejectDuplicateProperties(JsonElement value)
+    internal static void ValidateIntegerEvidence(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Object)
         {
@@ -39,13 +39,20 @@ internal static class ObdJ1979Mode09EvidenceReview
             {
                 if (!seen.Add(property.Name))
                     throw Invalid("ambiguous duplicate JSON field: " + property.Name);
-                RejectDuplicateProperties(property.Value);
+                ValidateIntegerEvidence(property.Value);
             }
         }
         else if (value.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in value.EnumerateArray())
-                RejectDuplicateProperties(item);
+                ValidateIntegerEvidence(item);
+        }
+        else if (value.ValueKind == JsonValueKind.Number)
+        {
+            // Validate original numeric tokens before any nested report is serialized.
+            var token = value.GetRawText();
+            if (token.Length == 0 || token.Any(ch => ch < '0' || ch > '9'))
+                throw Invalid("noncanonical unsigned integer evidence");
         }
     }
 
@@ -63,7 +70,7 @@ internal static class ObdJ1979Mode09EvidenceReview
                 MaxDepth = 16
             });
             var root = document.RootElement;
-            RejectDuplicateProperties(root);
+            ValidateIntegerEvidence(root);
             RequireExactly(root, "schema", "protocol", "transport", "adapter",
                 "requested_baud", "ecu_tx_can_id", "ecu_rx_can_id", "source",
                 "result", "page_count", "supported_info_types", "exchanges",
