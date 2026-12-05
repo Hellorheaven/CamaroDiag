@@ -37,6 +37,7 @@ internal object J1979Mode09CanEvidenceExport {
         val plan = report.plan
         if (plan.protocol !in 6..9 || adapter.isBlank() || adapter.length > 256 ||
             !plan.valid || !report.completed || !report.discovery.completed ||
+            !report.discovery.requestSent ||
             report.discovery.protocol != plan.protocol ||
             report.discovery.observedProtocol != plan.protocol ||
             !ecu.completed || ecu.status != "PASSED" ||
@@ -45,7 +46,7 @@ internal object J1979Mode09CanEvidenceExport {
             ecu.observedVin != plan.vin ||
             ecu.steps.isEmpty() ||
             ecu.steps.any { !readOnlyCommand(it.requestHex) } ||
-            report.ecus.none { it === ecu } ||
+            report.ecus.singleOrNull { it.responseId == ecu.responseId } !== ecu ||
             !plan.selectedResponseIds.contains(ecu.responseId) ||
             !report.discovery.eligibleResponseIds.contains(ecu.responseId))
             return null
@@ -63,6 +64,10 @@ internal object J1979Mode09CanEvidenceExport {
                     step.responseHex?.let { ObdJ1979Mode09Data.decode("0902",it) }?.values != listOf(plan.vin)
             })
             return null
+
+        val responder = report.discovery.responders.singleOrNull { it.responseId == ecu.responseId }
+            ?: return null
+        if (responder.status != "PASSED" || responder.requestId != ecu.requestId) return null
 
         val tx = ecu.requestId.toLong()
         val rx = ecu.responseId.toLong()
