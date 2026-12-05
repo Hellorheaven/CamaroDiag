@@ -135,7 +135,8 @@ object MileageAuditEngine {
     // is never promoted to verified ECU identity by a positive DID response.
     data class ExplorePlan(val vin:String,val route:Route,val dids:List<Int>,
         val displayedKm:Double,val notes:String="",val intervalMs:Long=100,
-        val budgetMs:Long=120000,val timeoutMs:Long=2000) {
+        val budgetMs:Long=120000,val timeoutMs:Long=2000,
+        val includeFaultHistory:Boolean=true) {
         val valid get()=vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) &&
             dids.size in 1..500 && dids.distinct().size==dids.size &&
             dids.all { it in 0..0xFFFF } && displayedKm.isFinite() &&
@@ -274,7 +275,7 @@ object MileageAuditEngine {
         val gmVin=contextBytes(0x1A,0x90)
         val first=read(ContextKind.VIN,udsVin){it.size==20&&echoes(udsVin,it,2)}
         if(first==null&&stop==null)read(ContextKind.VIN,gmVin){it.size==19&&echoes(gmVin,it,1)}
-        if(!includeRecords||stop!=null)return ContextResult(rows.toList(),stop)
+        if(!includeRecords||!plan.includeFaultHistory||stop!=null)return ContextResult(rows.toList(),stop)
         val index=contextBytes(0x12,1)
         val gm=read(ContextKind.GM_FAILURE_INDEX,index){
             it.size>=3&&echoes(index,it,1)&&(it[2].toInt() and 255) in 0..1&&(it.size-3)%4==0
@@ -613,7 +614,7 @@ object MileageAuditEngine {
 
     // A single row model feeds CSV and JSONL. Keep the entire pass identity,
     // including unsupported routes, cancelled passes and raw fault records.
-    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales".split(',')
+    private val exportColumns="timestamp_ms,vin,observed_vin,ecu_name,req_id,resp_id,bus_type,did_hex,attempt,status,nrc_hex,raw_hex,byte_length,decoded_u16_be,decoded_u24_be,decoded_u32_be,dash_km_ref,notes,detail,ecu_identity_verified,independent_storage_verified,pass_completed,stop_reason,kind,request_hex,pass_started_ms,initial_vin,final_vin,vin_rechecked,link_response_observed,identity_conflict,context_vin_status,candidate_correlation_eligible,wire_transport,wire_text,wire_original_characters,wire_truncated,event_index,comparison_before_started_ms,comparison_before_raw,comparison_after_raw,comparison_display_delta_km,comparison_scales,fault_history_requested".split(',')
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=correlateHistory(history,report).groupBy { it.did }
@@ -663,7 +664,8 @@ object MileageAuditEngine {
             val candidates=if(values[exportColumns.indexOf("candidate_correlation_eligible")]==true)comparisons[did].orEmpty() else emptyList()
             val first=candidates.firstOrNull()
             values+listOf(index+1,first?.beforeTimestampMs,first?.beforeRaw,first?.afterRaw,
-                first?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name})
+                first?.displayDeltaKm,candidates.takeIf { it.isNotEmpty() }?.joinToString("|"){it.scale.name},
+                p.includeFaultHistory)
         }
     }
     fun explorationCsv(report:Exploration):String=explorationsCsv(listOf(report))
