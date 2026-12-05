@@ -118,6 +118,7 @@
     <string name="obd_confirmed">Confirmé</string>
     <string name="obd_powertrain_ecm">Groupe motopropulseur / ECM</string>
     <string name="status_offline">Hors ligne</string>
+    <string name="status_obd_disconnected">OBD déconnecté</string>
     <string name="vehicle_setup_header">Configuration du véhicule</string>
     <string name="vehicle_generation">Génération</string>
     <string name="vehicle_model_year">Année modèle</string>
