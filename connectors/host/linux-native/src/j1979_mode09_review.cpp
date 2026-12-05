@@ -51,7 +51,7 @@ void validate(const Value& input,Review& out){
         !input.at("writes_executed").boolean(),
         "Unsupported physical or write qualification");
     const auto& adapter=input.at("adapter").string();
-    require(!adapter.empty()&&adapter.size()<=256,"Unbounded adapter name");
+    require(cd::json::valid_adapter_label(adapter),"Unbounded adapter name");
     const auto baud=input.at("requested_baud").unsigned_integer();
     require(baud==250000||baud==500000,"Unsupported CAN bitrate");
     const auto tx=input.at("ecu_tx_can_id").unsigned_integer();
