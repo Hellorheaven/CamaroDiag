@@ -129,6 +129,14 @@ internal object J1979PidPortableEvidence {
         if(inv.status!="COMPLETE"||inv.pages !in 1..8||inv.advertised.size>255)return null
         val frame=if(mode==2)0 else null
         return try{
+            val pageRequests=(0 until inv.pages).map { request(mode,it*32,frame) }
+            val observedPages=ecu.steps.filter { step ->
+                val q=step.requestHex
+                q.length==(if(mode==2)6 else 4) &&
+                    q.startsWith("%02X".format(Locale.ROOT,mode)) &&
+                    (q.substring(2,4).toIntOrNull(16)?.rem(32)==0)
+            }
+            if(observedPages.map { it.requestHex }!=pageRequests)return null
             val exchanges=JSONArray()
             val supported=ArrayList<Int>(255)
             for(index in 0 until inv.pages){
