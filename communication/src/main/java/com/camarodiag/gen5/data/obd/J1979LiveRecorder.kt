@@ -221,10 +221,15 @@ internal object J1979LiveRecorder {
                 payloadBytes+=size
                 transcriptChars+=chars
                 reply=incoming
-                response=reply.payload?.let(::hex)
+                // Empty adapter payloads are invalid, not received PDUs.
+                // Keep the original adapter transcript in reply.raw.
+                response=reply.payload?.takeIf { it.isNotEmpty() }?.let(::hex)
                 currentCoroutineContext().ensureActive()
                 requireCurrent()
                 if(remaining()<=0){stop=budgetReason();detail="LATE_RESPONSE"}
+                else if(reply.payload?.isEmpty()==true){
+                    status="FAILED";stop="INVALID_APPLICATION_RESPONSE";detail=stop
+                }
                 else if(response==null){status="TIMEOUT";detail="NO_DATA"}
                 else if(reply.payload?.let { p ->
                     p.size==3 && p[0]==0x7F.toByte() && p[1]==request[0] &&
