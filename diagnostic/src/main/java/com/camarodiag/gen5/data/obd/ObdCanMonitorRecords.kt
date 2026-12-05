@@ -157,6 +157,62 @@ object ObdCanMonitorRecords {
         else -> "INVALID"
     }
 
+    // GM GMLAN rev4, pp. 1, 14–18. Exact triples only. A candidate is
+    // not proof of OEM applicability; consult the original vehicle footnotes.
+    const val GM_MODE06_REFERENCE = "GM-GMLAN-MODE06-REV4"
+    data class GmCandidate(val key:String,val footnote:Int?)
+    private val gmCandidates=mapOf(
+        0x018220 to GmCandidate("lambda-transition-ratio",null),
+        0x018305 to GmCandidate("lambda-dynamic-response",null),
+        0x01830A to GmCandidate("lambda-half-period-low-threshold",null),
+        0x01840A to GmCandidate("lambda-half-period-high-threshold",null),
+        0x018485 to GmCandidate("lambda-secondary-trim",null),
+        0x018510 to GmCandidate("lambda-half-period-rich-to-lean",null),
+        0x018610 to GmCandidate("lambda-half-period-lean-to-rich",null),
+        0x018710 to GmCandidate("lambda-half-period-sum",null),
+        0x018890 to GmCandidate("lambda-transition-asymmetry",3),
+        0x018906 to GmCandidate("wideband-slow-response",null),
+        0x018EB1 to GmCandidate("lambda-average-slope",null),
+        0x218405 to GmCandidate("catalyst-normalized-ewma",8),
+        0x21A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x21A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x21A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x21A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x21A101 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x228405 to GmCandidate("catalyst-normalized-ewma",9),
+        0x22A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x22A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x22A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x22A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x22A101 to GmCandidate("catalyst-fuel-cut-exit",16),
+        0x359A9C to GmCandidate("vvt-exhaust-response",8),
+        0x359B9C to GmCandidate("vvt-exhaust-angle-error",8),
+        0x359D9C to GmCandidate("vvt-intake-response",8),
+        0x359E9C to GmCandidate("vvt-intake-angle-error",8),
+        0x35B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x35B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x369A9C to GmCandidate("vvt-exhaust-response",9),
+        0x369B9C to GmCandidate("vvt-exhaust-angle-error",9),
+        0x369D9C to GmCandidate("vvt-intake-response",9),
+        0x369E9C to GmCandidate("vvt-intake-angle-error",9),
+        0x36B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x36B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x398081 to GmCandidate("evap-tank-gross-leak",null),
+        0x39B0FE to GmCandidate("evap-gross-leak-pressure",null),
+        0x39B132 to GmCandidate("evap-gross-leak-diameter",null),
+        0x3AC031 to GmCandidate("evap-weak-vacuum-volume",12),
+        0x3AC03F to GmCandidate("evap-weak-vacuum-volume",null),
+        0x3AC0FD to GmCandidate("evap-weak-vacuum-pressure",null),
+        0x3AC111 to GmCandidate("evap-weak-vacuum-followup",null),
+        0x3BC232 to GmCandidate("evap-small-leak-diameter",null),
+        0x3BC2B0 to GmCandidate("evap-small-leak-slope",null),
+        0x3C8005 to GmCandidate("evap-natural-vacuum-ewma",null),
+    )
+    fun gmCandidate(mid:Int,tid:Int,uasid:Int):GmCandidate? {
+        if(mid !in 0..255||tid !in 0..255||uasid !in 0..255)return null
+        return gmCandidates[(mid shl 16) or (tid shl 8) or uasid]
+    }
+
     data class Scaled(val unit: String, val value: Double, val minimum: Double,
         val maximum: Double, val numericRelation: String)
     data class Support(val mids: Set<Int>, val more: Boolean)
