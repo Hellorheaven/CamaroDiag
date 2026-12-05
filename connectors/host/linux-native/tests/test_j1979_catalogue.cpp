@@ -76,6 +76,24 @@ void schema(){
     assert(frozen.find(12,Transport::can,0)&&!frozen.find(12,Transport::can,1)&&!frozen.find(12,Transport::legacy,0));
     rejects([&]{parse_catalogue(freeze(definition()),Mode::freeze,pin);});
     rejects([&]{parse_catalogue(live(definition()),Mode::freeze,pin);});
+    // Synthetic capacity only; this list does not assert normative assignments.
+    std::string all_slots;
+    unsigned slots=0;
+    for(unsigned pid=1;pid<=255;++pid){
+        if(pid%32==0)continue;
+        for(const auto protocols:{"[\"CAN\"]","[\"LEGACY\"]"}){
+            auto item=definition(protocols);
+            const auto offset=item.find("\"pid\":12");
+            assert(offset!=std::string::npos);
+            item.replace(offset,8,"\"pid\":"+std::to_string(pid));
+            if(slots++)all_slots+=',';
+            all_slots+=item;
+        }
+    }
+    const auto full=parse_catalogue(live(all_slots),Mode::live,pin);
+    assert(slots==496&&full.definitions.size()==496);
+    assert(full.find(255,Transport::can)&&full.find(255,Transport::legacy));
+    rejects([&]{parse_catalogue(live(all_slots+","+definition()),Mode::live,pin);});
     rejects([&]{parse_catalogue(live(definition()+","+definition()),Mode::live,pin);});
     rejects([&]{parse_catalogue(live(definition("[\"LEGACY\"]",6)),Mode::live,pin);});
     rejects([&]{parse_catalogue(live(definition()),Mode::live,source);});
