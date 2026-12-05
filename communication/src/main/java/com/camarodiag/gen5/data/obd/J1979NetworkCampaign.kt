@@ -45,6 +45,14 @@ data class J1979NetworkStep(
     val multiSignalRecord: ObdJ1979MultiSignal.Record? = null,
     val mode09Data: ObdJ1979Mode09Data.Record? = null
 )
+/** Derived records are admitted only when the retained decode agrees with
+ * the complete positive application response, not merely its echoed ID. */
+private fun J1979NetworkStep.verifiedMode09Data():ObdJ1979Mode09Data.Record? {
+    if(status !in setOf("PASSED","RAW"))return null
+    val decoded=responseHex?.let { ObdJ1979Mode09Data.decode(requestHex,it) }?:return null
+    return decoded.takeIf { it==mode09Data && it.requestHex==requestHex && it.responseHex==responseHex }
+}
+
 data class J1979NetworkInventory(
     val mode: Int,val status: String,val advertised: List<Int>,val pages: Int
 )
@@ -73,13 +81,7 @@ data class J1979NetworkEcu(
     // Decoded from the exact application bytes of this ECU, never the
     // functional broadcast or another responder's advertised inventory.
     // Availability and VIN validation remain independent prerequisites.
-    val mode09DataRecords get() = steps.mapNotNull { step ->
-        step.mode09Data?.takeIf {
-            step.status in setOf("PASSED", "RAW") &&
-                step.requestHex == it.requestHex &&
-                step.responseHex == it.responseHex
-        }
-    }
+    val mode09DataRecords get() = steps.mapNotNull { it.verifiedMode09Data() }
 }
 data class J1979NetworkReport(
     val plan: J1979NetworkPlan,val discovery: J1979NetworkDiscovery,
@@ -109,6 +111,10 @@ data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?
         J1979CampaignSemantics.ObservationRow(it.requestHex,it.responseHex,it.status)
     })
     val advertisedControlTests get()=summary.inventory.first { it.mode==8 }.advertisedIds
+    val mode09DataRecords get()=steps.mapNotNull { it.verifiedMode09Data() }
+    val mode09Availability get()=ObdJ1979Mode09Availability.replay(steps.map {
+        ObdJ1979Mode09Availability.Observation(it.requestHex,it.responseHex,it.status)
+    })
     val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
     val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
     val statusRecords get()=steps.filter { it.requestHex!="0165" }.mapNotNull {
