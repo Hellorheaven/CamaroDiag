@@ -111,7 +111,8 @@ fun CamaroAuthGate(
                         putLong(key, validationPrefs.getLong("verified_$targetUid", 0L))
                     }
                 }
-                return OfflineSessionPolicy.allowsOfflineAccess(
+                return OfflineSessionPolicy.allowsCachedLicense(sameEmail,
+                    validationPrefs.getString("local_license_source_$targetUid", null),
                     validationPrefs.getLong(key, 0L), System.currentTimeMillis())
             }
             fun restoreLocalAccount(): Boolean {
@@ -209,15 +210,18 @@ fun CamaroAuthGate(
                         licenseSource = if (knownLicense)
                             validationPrefs.getString("local_license_source_$targetUid", null) else null
                         FirebaseFunctions.getInstance("europe-west1")
-                            .getHttpsCallable("getMyLicenseStatus").call()
+                            .getHttpsCallable("getMyLicenseStatus")
+                            .withTimeout(15L, java.util.concurrent.TimeUnit.SECONDS).call()
                             .addOnCompleteListener { licenseTask ->
                                 if (!isCurrentAttempt()) return@addOnCompleteListener
                                 val data = if (licenseTask.isSuccessful)
                                     licenseTask.result?.data as? Map<*, *> else null
                                 val licensed = data?.get("licensed") as? Boolean
-                                if (data?.get("verified") == true && licensed != null) {
+                                val source = data?.get("source") as? String
+                                if (data?.get("verified") == true && licensed != null &&
+                                    OfflineSessionPolicy.isOrdinaryLicenseSource(source)) {
                                     licenseChecked = true
-                                    licenseSource = data["source"] as? String
+                                    licenseSource = source
                                     accessLevel = if (licensed) LicenseLevel.PREMIUM else LicenseLevel.FREE
                                     if (verifiedEmail) validationPrefs.edit {
                                         putBoolean("local_license_$targetUid", licensed)
