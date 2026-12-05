@@ -151,6 +151,11 @@ class J1979Mode09CanEvidenceExportTest {
             assertEquals(if(mode==2)0 else null,replay.frame)
             assertEquals(if(mode==1)listOf(1,32,33)else listOf(1),replay.supported)
         }
+        val reordered=e.copy(steps=listOf(e.steps[1],e.steps[2],e.steps[0],e.steps[3],e.steps[4]))
+        assertNull(J1979PidPortableEvidence.export(report(reordered),reordered,"ELM",1))
+        val surplus=e.copy(steps=e.steps.dropLast(1)+
+            J1979NetworkStep("0140","414000000000",null,"PASSED",null,2,null)+identity())
+        assertNull(J1979PidPortableEvidence.export(report(surplus),surplus,"ELM",1))
         val duplicates=e.copy(steps=e.steps.dropLast(1)+e.steps.first()+identity())
         assertNull(J1979PidPortableEvidence.export(report(duplicates),duplicates,"ELM",1))
         assertNull(J1979PidPortableEvidence.export(report(e,false),e,"ELM",1))
