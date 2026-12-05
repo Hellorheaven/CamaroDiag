@@ -48,9 +48,23 @@ class ObdIdentityMultiResponderTest {
         val b = frames("7EA", "490401" + hex(second))
         val mixed = a.zip(b).flatMap { listOf(it.first, it.second) }.joinToString("\r")
         assertEquals(listOf(first, second), engine(mixed).readCalibrationIds())
-        assertTrue(engine(mixed.substringBeforeLast("\r")).readCalibrationIds().isEmpty())
-        val wrongSequence = mixed.replace("7EA 21 ", "7EA 22 ")
-        assertTrue(engine(wrongSequence).readCalibrationIds().isEmpty())
+        // Independent, complete records remain available. The damaged
+        // responder is explicitly unresolved; no record is attributed to it.
+        for (partial in listOf(mixed.substringBeforeLast("\r"),
+            mixed.replace("7EA 21 ", "7EA 22 "))) {
+            val reader = engine(partial)
+            assertEquals(listOf(first), reader.readCalibrationIds())
+            val evidence = reader.mode09IdentityEvidenceSnapshot().getValue(4)
+            assertEquals(mapOf("7E8" to listOf(first)), evidence.recordsByResponder)
+            assertEquals(setOf("7EA"), evidence.unresolvedResponders)
+            assertTrue(evidence.physicalAttributionIncomplete)
+            assertEquals(partial, evidence.physicalResponse)
+        }
+        // VIN consistency still requires every physical record to reassemble.
+        val va=frames("7E8","490201"+hex(vin))
+        val vb=frames("7EA","490201"+hex(vin))
+        val vins=va.zip(vb).flatMap { listOf(it.first,it.second) }.joinToString("\r")
+        assertNull(engine(vins.substringBeforeLast("\r")).readVin())
         val single = frames("7EC", "4906010A63D427").single()
         assertEquals(listOf("0A63D427"), engine(single).readCalibrationVerificationNumbers())
         val compact = mixed.lines().joinToString("\r") { it.replace(" ", "") }
