@@ -191,6 +191,14 @@ internal static class ObdJ1979Mode09EvidenceReview
         {
             throw new InvalidDataException("Incorrect Mode 09 evidence field type", error);
         }
+        catch (FormatException error)
+        {
+            throw new InvalidDataException("Mode 09 numeric evidence exceeds its field bounds", error);
+        }
+        catch (OverflowException error)
+        {
+            throw new InvalidDataException("Mode 09 numeric evidence exceeds its field bounds", error);
+        }
     }
 
     internal static int Run(string[] args)
@@ -204,6 +212,8 @@ internal static class ObdJ1979Mode09EvidenceReview
                     "Expected saved Mode 09 CAN report and a new offline review JSON path.");
             var source = ObdJ1979BoundedEvidenceFile.Read(args[1], MaxEvidenceBytes);
             var review = Review(source);
+            if (!source.AsSpan().SequenceEqual(ObdJ1979BoundedEvidenceFile.Read(args[1],MaxEvidenceBytes)))
+                throw Invalid("source changed during review");
             ObdJ1979VehicleInfoDiscoveryReport.WriteNew(args[2], review);
             return 0;
         }
