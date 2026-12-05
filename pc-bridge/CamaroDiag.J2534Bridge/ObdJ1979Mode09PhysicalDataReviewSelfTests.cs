@@ -105,6 +105,12 @@ internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
         Reject(Alter(source,"\"supported_info_types\":[6]",
             "\"supported_info_types\":[1]"),
             "data InfoType must be advertised by this physical ECU.");
+        Reject(Alter(source,"\"page_base\":0","\"page_base\":-0"),
+            "negative zero is not an unsigned page selector.");
+        Reject(Alter(source,"\"page_count\":1","\"page_count\":1.0"),
+            "decimal nested page count rejected before normalization.");
+        Reject(Alter(source,"\"requested_baud\":500000","\"requested_baud\":5e5"),
+            "exponent-form bitrate is not canonical evidence.");
         var allPage=ObdJ1979VehicleInfo.DecodeSupportedPage(request,[0x49,0,0xC4,0,0,0]);
         var allInventory=new ObdJ1979VehicleInfoDiscovery.Discovery([allPage],[1,2,6],
             [new ObdJ1979VehicleInfoDiscovery.Exchange(0,"0900","4900C4000000")]);
@@ -115,6 +121,8 @@ internal static class ObdJ1979Mode09PhysicalDataReviewSelfTests
             Check(verified.RootElement.GetProperty("info_type").GetInt32()==6,"extraction replays selected source");
         foreach(var tamper in new[]{Alter(campaign,"\"observed_count\":2","\"observed_count\":1"),
             Alter(campaign,"\"unimplemented_info_types\":[1]","\"unimplemented_info_types\":[]"),
+            Alter(campaign,"\"page_base\":0","\"page_base\":-0"),
+            Alter(campaign,"\"observed_count\":2","\"observed_count\":2.0"),
             Alter(campaign,"1G1FA1RXXR0123456","2G1FA1RXXR0123456")}){
             var rejected=false;
             try{_=ObdJ1979Mode09PhysicalDataReview.ExtractCampaignType(tamper,6);}
