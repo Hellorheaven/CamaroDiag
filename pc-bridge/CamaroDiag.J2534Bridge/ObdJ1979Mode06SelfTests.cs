@@ -44,6 +44,20 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.TestNamespace(0xFF)=="RESERVED_2006",
             "Versioned historical TID namespaces");
 
+        var additionalIds=Enumerable.Range(0,256).Where(i=>
+            ObdJ1979Mode06.DecodeAdditional2011((byte)i,1,0,2)!=null).ToArray();
+        Check(additionalIds.SequenceEqual(new[]{0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC}),
+            "2011 additional UASID coverage");
+        Check(additionalIds.All(i=>ObdJ1979Mode06.DecodeScale((byte)i,1,0,2)==null),
+            "Historical portable scaling contract remains unchanged");
+        var injectionTiming=ObdJ1979Mode06.DecodeAdditional2011(0x3C,60000,0,65535);
+        Check(injectionTiming is {Unit:"us",Definition:ObdJ1979Mode06.Scale2011Definition}&&
+            Math.Abs(injectionTiming.Value-6000)<0.000001,"2011 injection timing scale");
+        var signedPressure=ObdJ1979Mode06.DecodeAdditional2011(0xFC,65535,32768,32767);
+        Check(signedPressure is {Unit:"kPa",NumericRelation:"WITHIN"}&&
+            Math.Abs(signedPressure.Value+0.01)<0.000001&&
+            Math.Abs(signedPressure.Minimum+327.68)<0.000001,"2011 signed pressure scale");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
