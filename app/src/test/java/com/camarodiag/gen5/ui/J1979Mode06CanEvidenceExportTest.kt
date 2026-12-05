@@ -69,6 +69,12 @@ class J1979Mode06CanEvidenceExportTest {
         val duplicate=onlyPages.copy(steps=onlyPages.steps.dropLast(1)+
             onlyPages.steps[1].copy(status="FAILED")+identity())
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(duplicate),duplicate,"ELM"))
+        val reversed=onlyPages.copy(steps=listOf(onlyPages.steps.first(),
+            onlyPages.steps[2],onlyPages.steps[1],onlyPages.steps.last()))
+        assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(reversed),reversed,"ELM"))
+        val surplus=onlyPages.copy(steps=onlyPages.steps.dropLast(1)+
+            step("0640","464000000000","PASSED")+identity())
+        assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(surplus),surplus,"ELM"))
         val partial=onlyPages.copy(steps=onlyPages.steps.filterNot { it.requestHex=="0620" })
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(report(partial),partial,"ELM"))
         assertNull(J1979Mode06CanEvidenceExport.encodeInventory(
