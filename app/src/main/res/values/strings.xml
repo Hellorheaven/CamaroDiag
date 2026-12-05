@@ -434,6 +434,10 @@
     <string name="mileage_caveat_obd_a6_unresolved">No usable odometer: responder evidence is missing or conflicting, the PID is unsupported, or the VIN is unverified. Raw replies are retained.</string>
     <string name="mileage_caveat_obd_d3_raw">Raw response only; no verified vehicle-specific lifetime odometer definition or scale.</string>
     <string name="mileage_caveat_no_physical_connection">No vehicle ECU was queried. Connect a compatible physical adapter.</string>
+    <string name="mileage_include_fault_history">Include fault history</string>
+    <string name="mileage_include_fault_history_hint">Disable to read VIN and selected DIDs only; useful when fault history is unsupported.</string>
+    <string name="mileage_fault_history_requested">Fault history requested</string>
+    <string name="mileage_fault_history_skipped">Fault history not requested (VIN and DID reads only)</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
