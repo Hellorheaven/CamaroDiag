@@ -45,7 +45,12 @@ class J1979NetworkCampaignTest {
         assertEquals(listOf("P0301"),result.summary.dtcModes[0].codes)
         assertEquals(emptyList<String>(),result.summary.dtcModes[1].codes)
         assertNull(result.summary.dtcModes[2].codes)
-        assertEquals("NOT_TESTED",result.summary.dtcModes[2].status)
+        assertEquals("NEGATIVE",result.summary.dtcModes[2].status)
+        val rejected=result.steps.single { it.requestHex=="0A" }
+        assertEquals("NEGATIVE",rejected.status)
+        assertEquals("7F0A11",rejected.responseHex)
+        assertEquals("NRC_11",rejected.detail)
+        assertEquals(0x11,rejected.application?.negativeResponseCode())
         assertEquals(listOf(50.0,1.0),result.summary.measurements.map{it.number})
         assertEquals(listOf(1),result.advertisedControlTests)
         assertEquals(1,result.scaledMonitorRecords.size)
