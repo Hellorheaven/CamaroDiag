@@ -100,8 +100,10 @@ internal object J1979CatalogueProjection {
         require(bool(get(result, "raw_only")) && requiredText(result, "declared_vin") == expectedVin) {
             "Raw-only recording and matching independent VIN required"
         }
-        require(listOf(root, result).all { flagFalse(it, "physical_vehicle_verified") &&
-            flagFalse(it, "whole_vehicle_coverage_verified") }) { "Unsupported physical verification claim" }
+        require(listOf(root, result).all { row ->
+            listOf("physical_vehicle_verified","whole_vehicle_coverage_verified","authenticated","permits_programming")
+                .all { flagFalse(row,it) }
+        }) { "Unsupported physical verification or privilege claim" }
         val channel: Map<String, Any> = if (legacy) {
             require(flagFalse(root, "physically_addressed")) { "Legacy cannot claim physical addressing" }
             val protocol = jsonInt(get(root, "expected_protocol") ?: get(root, "profile"), 1, 5)
