@@ -5,6 +5,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdCanMonitorRecordsTest {
+    @Test fun historicalMonitorIdentityCoversDefinedGroupsWithoutGuessing() {
+        val lookup=ObdCanMonitorRecords::monitorKey
+        assertEquals(70,(0..255).count { lookup(it)!=null })
+        for((mid,key) in mapOf(1 to "o2-b1-s1",0x10 to "o2-b4-s4",
+            0x21 to "catalyst-b1",0x3C to "evap-leak-020in",
+            0x50 to "o2-heater-b4-s4",0x74 to "secondary-air-4",
+            0xA1 to "misfire-general",0xAD to "misfire-cylinder-12"))
+            assertEquals(key,lookup(mid))
+        for(mid in listOf(-1,0,0x20,0x40,0xAE,0xE1,0xFF,256))
+            assertNull(lookup(mid))
+        assertTrue(ObdCanMonitorRecords.Result(0xA2,1,0xFF,1,0,2)
+            .rawText().contains("MONITOR=misfire-cylinder-1"))
+    }
+
     @Test fun bitmapAndResultsAreSeparateNamespaces() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
