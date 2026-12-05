@@ -164,7 +164,8 @@ object ObdCanMonitorRecords {
         fun rawText(): String {
             val encoded = "MID=%02X TID=%02X UASID=%02X RAW=%04X MIN_RAW=%04X MAX_RAW=%04X"
                 .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
-            val identified = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
             val decoded = scaled() ?: return identified
             return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
                 .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit)
