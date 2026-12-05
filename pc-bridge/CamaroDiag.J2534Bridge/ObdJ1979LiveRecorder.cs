@@ -141,7 +141,14 @@ internal static class ObdJ1979LiveRecorder
                 var limit=requestTimeout?.Invoke(request)??2500;
                 if(limit is <100 or >30000)throw new ArgumentException("Invalid logical request deadline.");
                 raw=exchange(request,(int)Math.Min(limit,Math.Max(1,Remaining())));
-                if(raw is null||raw.Length is 0 or >4095)throw new InvalidDataException("Invalid live payload size.");
+                if(raw is null||raw.Length==0){
+                    raw=null;
+                    throw new InvalidDataException("Invalid live payload size.");
+                }
+                if(raw.Length>4095){
+                    raw=null;
+                    throw new InvalidDataException("Invalid live payload size.");
+                }
                 rawBytes+=raw.Length;
                 if(rawBytes>16L*1024*1024){raw=null;throw new InvalidDataException("Live payload evidence budget exceeded.");}
                 requireActive();
