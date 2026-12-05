@@ -2,9 +2,12 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace cd::j1979 {
+// Historical Annex D identity; nullopt for unknown or newer definitions.
+std::optional<std::string> monitor_key(unsigned mid);
 /** Read-only classic CAN Mode 06 MID inventory for one independently selected ECU.
  * Missing advertising bytes never certify that another ECU lacks a monitor.
  */
