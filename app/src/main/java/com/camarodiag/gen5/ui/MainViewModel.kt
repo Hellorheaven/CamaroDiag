@@ -6138,6 +6138,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_selected)
     }
 
+    /** Snapshot export, not a scan: include unavailable routes and old evidence
+     * even if no diagnostic adapter is currently attached. */
+    fun exportMileageRouteInventory(){
+        if(!requirePremiumLicense()||_mileageExploreBusy.value||_mileageAuditBusy.value)return
+        val owner=authenticatedAccountUid?:return
+        val generation=accountSessionGeneration
+        val connection=connectionAttemptGeneration
+        val selected=_vehicle.value
+        val profile=currentSimulationProfile
+        val vin=selected.vin.trim().uppercase(java.util.Locale.ROOT)
+        if(!vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))||selected.modelYear!=2012){
+            _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_vin_required)
+            return
+        }
+        val stamp=System.currentTimeMillis()
+        val snapshot=mileageRouteInventory()
+        fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
+            profile==currentSimulationProfile&&connection==connectionAttemptGeneration&&selected==_vehicle.value&&
+            !_mileageExploreBusy.value&&!_mileageAuditBusy.value
+        viewModelScope.launch(Dispatchers.IO){
+            try{
+                check(current())
+                val encoded=MileageAuditEngine.routeInventoryJson(vin,stamp,snapshot)
+                val path=CamaroDiagExportStorage.write(getApplication<Application>(),
+                    "CamaroDiag_Mileage_Routes_$stamp.json","application/json",
+                    category=CamaroDiagExportStorage.Category.REPORTS,beforePublish={check(current())}){
+                    it.write(encoded.toByteArray(Charsets.UTF_8))
+                }
+                if(current())_mileageExploreMessage.value=path
+            }catch(cancelled:CancellationException){throw cancelled}
+            catch(error:Exception){if(current())_mileageExploreMessage.value=error.javaClass.simpleName}
+        }
+    }
+
     fun exportMileageExploration(jsonl:Boolean=false){
         if(!requirePremiumLicense()||_mileageExploreBusy.value)return
         val report=_mileageExploration.value?:return
