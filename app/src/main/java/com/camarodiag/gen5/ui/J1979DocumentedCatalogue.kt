@@ -234,7 +234,9 @@ internal class J1979DocumentedCatalogue private constructor(
             require(row["schema"] == "camarodiag-j1979-pid-catalogue-v1") { "Unsupported catalogue schema" }
             val referenceSha = digest(label(row["reference_sha256"]))
             require(referenceSha == digest(expectedReferenceSha)) { "Reference digest differs from pin" }
-            val definitions = array(row["definitions"], 1, 247).map(::definition)
+            // 248 non-bitmap PID codes, each with a separate CAN and legacy definition.
+            // The index below still rejects overlapping PID/protocol scope.
+            val definitions = array(row["definitions"], 1, 496).map(::definition)
             return J1979DocumentedCatalogue(label(row["edition"]), label(row["reference_name"]),
                 referenceSha, sha(raw), definitions)
         }
