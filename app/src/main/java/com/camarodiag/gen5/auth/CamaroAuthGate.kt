@@ -99,7 +99,7 @@ fun CamaroAuthGate(
                 val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
                 if (verificationRequired || !EmailVerificationPolicy.allowsOfflineEmail(
                         user.providerData.map { it.providerId }, user.email, user.isEmailVerified, previousEmail
-                    ) || lastValidated <= 0L
+                    ) || !OfflineSessionPolicy.allowsOfflineAccess(lastValidated, System.currentTimeMillis())
                 ) return false
                 val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
                 val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
