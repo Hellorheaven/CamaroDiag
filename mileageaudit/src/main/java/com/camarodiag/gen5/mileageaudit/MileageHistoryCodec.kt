@@ -14,7 +14,9 @@ import java.util.zip.CheckedOutputStream
  * by MileageAuditEngine from the original application and wire observations.
  */
 object MileageHistoryCodec {
-    const val MAX_PASSES = 12
+    const val MAX_MILEAGE_PASSES = 12
+    const val MAX_IDENTITY_PASSES = 6
+    const val MAX_PASSES = MAX_MILEAGE_PASSES + MAX_IDENTITY_PASSES
     const val MAX_BYTES = 32 * 1024 * 1024
     private const val MAGIC = 0x434D4849 // CMHI
     private const val VERSION = 2
@@ -82,6 +84,10 @@ object MileageHistoryCodec {
     private fun validateScope(vin: String, reports: List<MileageAuditEngine.Exploration>) {
         requireVin(vin)
         require(reports.size <= MAX_PASSES)
+        require(reports.count { !it.plan.identityOnly }<=MAX_MILEAGE_PASSES)
+        val identities=reports.filter { it.plan.identityOnly }
+        require(identities.size<=MAX_IDENTITY_PASSES &&
+            identities.map { it.plan.route }.distinct().size==identities.size)
         require(reports.all {
             it.plan.valid && it.plan.vin == vin && it.startedAtMs >= 0 &&
                 it.attempts.size <= 1000 && it.context.size <= 128 &&
@@ -92,13 +98,29 @@ object MileageHistoryCodec {
         require(reports.zipWithNext().all { (a,b) -> a.startedAtMs <= b.startedAtMs })
     }
 
-    /** Oldest to newest; trim the oldest records when the count limit is reached. */
+    /** Preserve twelve measurement baselines, plus the latest identity-only
+     * probe per route. Repeated VIN probes must not evict before-drive data. */
+    private fun retain(reports:List<MileageAuditEngine.Exploration>):List<MileageAuditEngine.Exploration> {
+        val unique=reports.distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
+        val measurements=unique.filterNot { it.plan.identityOnly }.takeLast(MAX_MILEAGE_PASSES)
+        val identities=unique.filter { it.plan.identityOnly }.groupBy { it.plan.route }
+            .values.map { it.last() }
+        return (measurements+identities).sortedBy { it.startedAtMs }
+    }
+
+    /** Prefer the first collection on matching pass identity. */
+    fun merge(vin:String,first:List<MileageAuditEngine.Exploration>,
+        second:List<MileageAuditEngine.Exploration>):List<MileageAuditEngine.Exploration> {
+        validateScope(vin,first)
+        validateScope(vin,second)
+        return retain(first+second).also { validateScope(vin,it) }
+    }
+
     fun append(vin: String, previous: List<MileageAuditEngine.Exploration>,
         report: MileageAuditEngine.Exploration): List<MileageAuditEngine.Exploration> {
         validateScope(vin, previous)
         validateScope(vin, listOf(report))
-        return (previous.filterNot { it.startedAtMs == report.startedAtMs && it.plan.route == report.plan.route } + report)
-            .sortedBy { it.startedAtMs }.takeLast(MAX_PASSES)
+        return retain(listOf(report)+previous).also { validateScope(vin,it) }
     }
 
     fun encode(vin: String, reports: List<MileageAuditEngine.Exploration>): ByteArray {
