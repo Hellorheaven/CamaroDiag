@@ -465,6 +465,11 @@ internal static class ObdJ1979Mode06
         test_namespace=TestNamespace(record.TestId),
         test_id=record.TestId,unit_scaling_id=record.UnitScalingId,value_encoded=record.ValueEncoded,
         minimum_encoded=record.MinimumEncoded,maximum_encoded=record.MaximumEncoded,
+        gm_reference_scaled=DecodeGmReferenceScale(record.MonitorId,record.TestId,record.UnitScalingId,
+            record.ValueEncoded,record.MinimumEncoded,record.MaximumEncoded) is { } gmScale?new {
+            definition=gmScale.Definition,unit=gmScale.Unit,value=gmScale.Value,minimum=gmScale.Minimum,
+            maximum=gmScale.Maximum,numeric_relation=gmScale.NumericRelation,monitor_verdict=(string?)null,
+            applicability_verified=false}:null,
         additional_scaled_2011=DecodeAdditional2011(record.UnitScalingId,record.ValueEncoded,
             record.MinimumEncoded,record.MaximumEncoded) is { } extra?new {
             definition=extra.Definition,unit=extra.Unit,value=extra.Value,minimum=extra.Minimum,
