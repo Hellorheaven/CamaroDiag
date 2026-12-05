@@ -35,7 +35,7 @@ internal object J1979Mode09CanEvidenceExport {
         report: J1979NetworkReport,ecu:J1979NetworkEcu,adapter:String
     ):PhysicalScope? {
         val plan = report.plan
-        if (plan.protocol !in 6..9 || adapter.isBlank() || adapter.length > 256 ||
+        if (plan.protocol !in 6..9 || !J1979Mode09PortableReview.validAdapterLabel(adapter) ||
             !plan.valid || !report.completed || !report.discovery.completed ||
             !report.discovery.requestSent ||
             report.discovery.protocol != plan.protocol ||
