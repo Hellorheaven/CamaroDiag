@@ -32,22 +32,6 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         if (keys.Count != 0) throw Invalid("missing required JSON field");
     }
 
-    private static void NoDuplicates(JsonElement json)
-    {
-        if (json.ValueKind == JsonValueKind.Object)
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var property in json.EnumerateObject())
-            {
-                if (!seen.Add(property.Name))
-                    throw Invalid("ambiguous duplicate field: "+property.Name);
-                NoDuplicates(property.Value);
-            }
-        }
-        else if (json.ValueKind == JsonValueKind.Array)
-            foreach (var element in json.EnumerateArray()) NoDuplicates(element);
-    }
-
     internal static byte[] Review(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is < 2 or > 64 * 1024) throw Invalid("bounded source size");
@@ -59,7 +43,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
                 CommentHandling=JsonCommentHandling.Disallow
             });
             var root=document.RootElement;
-            NoDuplicates(root);
+            ObdJ1979Mode09EvidenceReview.ValidateIntegerEvidence(root);
             Exact(root,"schema","protocol","transport","source","adapter",
                 "requested_baud","ecu_tx_can_id","ecu_rx_can_id","result",
                 "info_type","request_hex","response_hex","values",
@@ -156,7 +140,7 @@ internal static class ObdJ1979Mode09PhysicalDataReview
         try{
             using var document=JsonDocument.Parse(bytes.ToArray(),new JsonDocumentOptions{MaxDepth=16});
             var root=document.RootElement;
-            NoDuplicates(root);
+            ObdJ1979Mode09EvidenceReview.ValidateIntegerEvidence(root);
             if(root.GetProperty("schema").GetString()!=ObdJ1979Mode09PhysicalData.CampaignSchema||
                 root.GetProperty("result").GetString()!="OBSERVED_IMPLEMENTED_INFO_TYPES")throw Invalid("campaign schema");
             var inventory=JsonNode.Parse(bytes)!.AsObject();
