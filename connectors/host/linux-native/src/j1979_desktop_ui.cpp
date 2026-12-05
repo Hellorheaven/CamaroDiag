@@ -73,7 +73,19 @@ class ReportView final:public QWidget{
         item->setText(0,name);
         if(value.isObject()){
             const auto o=value.toObject();
-            item->setText(1,QString("%1 champs").arg(o.size()));
+            auto summary=QString("%1 champs").arg(o.size());
+            if(mode06_){
+                const auto mid=o.value("monitor_id").toInt(-1);
+                const auto tid=o.value("test_id").toInt(-1);
+                const auto scale=o.value("unit_scaling_id").toInt(-1);
+                if(mid>=0&&mid<=255&&tid>=0&&tid<=255&&scale>=0&&scale<=255){
+                    if(const auto key=cd::j1979::test_key(static_cast<unsigned>(mid),
+                        static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
+                        summary+=" — "+q(*key);
+                    summary+=" ["+QString::fromLatin1(cd::j1979::test_namespace(static_cast<unsigned>(tid)))+"]";
+                }
+            }
+            item->setText(1,summary);
             for(auto it=o.begin();it!=o.end()&&nodes_<5000;++it)add(item,it.key(),it.value(),depth+1);
         }else if(value.isArray()){
             const auto a=value.toArray();item->setText(1,QString("%1 éléments").arg(a.size()));
