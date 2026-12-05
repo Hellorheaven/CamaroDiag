@@ -386,7 +386,7 @@ class MileageAuditEngineTest {
             .contains("\"fault_history_requested\":false"))
         assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report.copy(plan=p.copy(includeFaultHistory=true))))
             .contains("\"fault_history_requested\":true"))
-        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested,identity_only"))
+        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested,identity_only,comparison_outcome,comparison_review_before_width"))
     }
 
     @Test fun gmVinFallbackAndFailureRecordIndexUseExactGmwShapes()=runBlocking {
@@ -706,6 +706,40 @@ class MileageAuditEngineTest {
         assertTrue(report.copy(context=listOf(nrc)).linkResponseObserved)
         assertFalse(report.copy(context=listOf(nrc.copy(responseHex="7F2231"))).linkResponseObserved)
         assertFalse(report.copy(context=listOf(nrc.copy(responseHex="7F1A00"))).linkResponseObserved)
+    }
+
+    @Test fun comparisonReviewExplainsEveryEligibleCounterWithoutCherryPicking() {
+        fun pass(time:Long,km:Double,did:Int,value:Int,width:Int=3):MileageAuditEngine.Exploration {
+            val p=plan(did).copy(displayedKm=km)
+            val bytes=(width-1 downTo 0).map { (value ushr (8*it)) and 255 }.toIntArray()
+            val row=MileageAuditEngine.classifyAttempt(did,1,time,data(0x62,did shr 8,did and 255,*bytes))
+            return MileageAuditEngine.Exploration(p,time,listOf(row),true,null)
+        }
+        val after=pass(10,100010.0,0x1234,100010)
+        fun review(vararg before:MileageAuditEngine.Exploration)=
+            MileageAuditEngine.reviewHistory(before.toList(),after).single()
+        assertEquals(MileageAuditEngine.ComparisonOutcome.NO_BASELINE,review().outcome)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.WIDTH_CHANGED,review(pass(1,100000.0,0x1234,100000,4)).outcome)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.DISTANCE_TOO_SHORT,review(pass(1,100009.0,0x1234,100009)).outcome)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.DISPLAY_DECREASED,review(pass(1,100020.0,0x1234,100020)).outcome)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.COUNTER_UNCHANGED,review(pass(1,100000.0,0x1234,100010)).outcome)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.COUNTER_DECREASED,review(pass(1,100000.0,0x1234,100020)).outcome)
+        val matching=pass(1,100000.0,0x1234,100000)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.CORRELATED,review(matching).outcome)
+        val conflicting=pass(5,100005.0,0x1234,90000)
+        val rejected=review(matching,conflicting)
+        assertEquals(MileageAuditEngine.ComparisonOutcome.NO_MATCHING_SCALE,rejected.outcome)
+        assertEquals(5L,rejected.beforeTimestampMs)
+        assertEquals(90000L,rejected.beforeRaw)
+        assertTrue(rejected.candidates.isEmpty())
+        val exported=MileageAuditEngine.explorationsJsonl(listOf(matching,conflicting,after))
+            .lines().first { it.contains("\"pass_started_ms\":10") }
+        assertTrue(exported.contains("\"comparison_outcome\":\"NO_MATCHING_SCALE\""))
+        assertTrue(exported.contains("\"comparison_before_raw\":90000"))
+        assertTrue(exported.contains("\"comparison_review_before_width\":3"))
+        assertTrue(exported.contains("\"comparison_scales\":null"))
+        assertEquals(listOf(0x1234),MileageAuditEngine.distanceCompatibleDids(after))
+        assertTrue(MileageAuditEngine.distanceCompatibleDids(conflicting).isEmpty())
     }
 
     @Test fun comparisonBaselineSkipsDisjointRecentPassAndMismatchedCounterWidths() {
