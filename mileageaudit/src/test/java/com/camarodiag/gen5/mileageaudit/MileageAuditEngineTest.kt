@@ -256,6 +256,29 @@ class MileageAuditEngineTest {
         assertEquals(2,result.attempts.size)
     }
 
+    @Test fun didOnlyPlanRetainsVinVerificationWithoutSendingFaultHistoryRequests()=runBlocking {
+        val p=plan(0x1234).copy(includeFaultHistory=false)
+        val requests=mutableListOf<String>()
+        val result=MileageAuditEngine.collectContext(p,true,{ q,_ ->
+            val hex=q.joinToString("") { "%02X".format(it.toInt() and 255) }
+            requests+=hex
+            when(hex) {
+                "22F190"->data(0x7F,0x22,0x31)
+                "1A90"->data(0x5A,0x90)+p.vin.toByteArray(Charsets.US_ASCII)
+                else->error("Unexpected fault history request")
+            }
+        },{},{},{0L},{0L})
+        assertEquals(listOf("22F190","1A90"),requests)
+        assertNull(result.stopReason)
+        assertEquals(p.vin,result.rows.last().vin)
+        val report=MileageAuditEngine.Exploration(p,0,emptyList(),false,null,result.rows)
+        assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report))
+            .contains("\"fault_history_requested\":false"))
+        assertTrue(MileageAuditEngine.explorationsJsonl(listOf(report.copy(plan=p.copy(includeFaultHistory=true))))
+            .contains("\"fault_history_requested\":true"))
+        assertTrue(MileageAuditEngine.explorationCsv(report).lineSequence().first().endsWith("fault_history_requested"))
+    }
+
     @Test fun gmVinFallbackAndFailureRecordIndexUseExactGmwShapes()=runBlocking {
         var now=0L
         val requests=mutableListOf<String>()
