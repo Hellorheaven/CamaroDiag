@@ -3197,8 +3197,10 @@ private fun localizedMileageSummary(report: MileageAuditReport): String {
 private fun localizedMileageSourceName(item: MileageSourceReading): String = when (item.moduleId) {
     "J2534" -> stringResource(R.string.mileage_source_j2534)
     "DEMO" -> stringResource(R.string.mileage_source_demo)
-    "ECM_A6" -> stringResource(R.string.mileage_source_ecm_a6)
+    "ECM_A6", "OBD_A6" -> stringResource(R.string.mileage_source_ecm_a6)
     "ECM_D3" -> stringResource(R.string.mileage_source_ecm_d3)
+    "OBD_D3" -> stringResource(R.string.mileage_source_obd_d3_raw)
+    "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_source_no_physical_connection)
     "BCM" -> stringResource(R.string.module_bcm_name)
     "IPC" -> stringResource(R.string.module_ipc_name)
     "ECM_TOTAL_ODO" -> stringResource(R.string.mileage_source_ecm_total)
@@ -3209,12 +3211,12 @@ private fun localizedMileageSourceName(item: MileageSourceReading): String = whe
 private fun localizedMileageDetails(item: MileageSourceReading): String = when (item.moduleId) {
     "J2534" -> stringResource(R.string.mileage_details_j2534)
     "DEMO" -> stringResource(R.string.mileage_details_demo)
-    "ECM_A6" -> stringResource(
+    "ECM_A6", "OBD_A6" -> stringResource(
         R.string.mileage_details_pid,
         "A6",
         if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
     )
-    "ECM_D3" -> stringResource(
+    "ECM_D3", "OBD_D3" -> stringResource(
         R.string.mileage_details_pid,
         "D3",
         if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
@@ -3235,6 +3237,10 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
     "J2534" -> stringResource(R.string.mileage_caveat_j2534)
     "DEMO" -> stringResource(R.string.mileage_caveat_demo)
     "ECM_A6" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
+    "OBD_A6" -> stringResource(if (item.confidence != ConfidenceLevel.UNAVAILABLE && item.kmValue != null)
+        R.string.mileage_caveat_obd_a6_verified else R.string.mileage_caveat_obd_a6_unresolved)
+    "OBD_D3" -> stringResource(R.string.mileage_caveat_obd_d3_raw)
+    "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_caveat_no_physical_connection)
     "ECM_D3" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_d3_valid else R.string.mileage_caveat_ecm_d3_missing)
     "BCM" -> stringResource(R.string.mileage_caveat_bcm)
     "IPC" -> stringResource(R.string.mileage_caveat_ipc)
@@ -3411,11 +3417,9 @@ fun MileageScreen(
                     }
                 }
             }
-            // Keep all evidence in the saved report. Hide unqueried or
-            // unavailable sources when a usable reading exists, not the caveat.
-            val usable = rep.readings.any { it.confidence != ConfidenceLevel.UNAVAILABLE &&
-                it.kmValue?.let { km -> km.isFinite() && km >= 0 } == true }
-            items(rep.readings.filter { !usable || it.kmValue != null }) { item ->
+            // A successful A6 read must not hide a missing BCM/IPC or raw D3.
+            // Every source in the exported report must remain visible here.
+            items(rep.readings) { item ->
                 val confColor = when (item.confidence) {
                     ConfidenceLevel.HIGH -> OkGreen
                     ConfidenceLevel.MODERATE -> CamaroAmber
@@ -3433,7 +3437,7 @@ fun MileageScreen(
                             )
                         }
                         Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
-                        Text(if (item.moduleId == "ECM_A6" && item.kmValue != null &&
+                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && item.kmValue != null &&
                             item.confidence != ConfidenceLevel.UNAVAILABLE)
                             stringResource(R.string.mileage_reported_odometer_confidence)
                         else localizedMileageConfidence(item.confidence),
