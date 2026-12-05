@@ -629,7 +629,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val mileageExploreBusy=_mileageExploreBusy.asStateFlow()
     private val _mileageExploreMessage=MutableStateFlow("")
     val mileageExploreMessage=_mileageExploreMessage.asStateFlow()
-    private val mileageExploreHistory=mutableListOf<MileageAuditEngine.Exploration>()
+    private val _mileageExploreHistory=MutableStateFlow<List<MileageAuditEngine.Exploration>>(emptyList())
+    val mileageExploreHistory=_mileageExploreHistory.asStateFlow()
     private val mileageHistoryStore=MileageHistoryStore(application)
     private var mileageHistoryRestoreJob:Job?=null
     private val _mileageCandidates=MutableStateFlow<List<MileageAuditEngine.Candidate>>(emptyList())
@@ -1216,7 +1217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _mileageExploration.value=null
         _mileageCandidates.value=emptyList()
         _mileageExploreMessage.value=""
-        mileageExploreHistory.clear()
+        _mileageExploreHistory.value=emptyList()
         mileageHistoryRestoreJob?.cancel()
         mileageHistoryRestoreJob=null
         _calibrationWorkspace.update {
@@ -5897,11 +5898,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } catch(cancelled:CancellationException){throw cancelled}
                 catch(_:Exception){emptyList()}
                 guard()
-                val retained=mileageExploreHistory.filter { it.plan.vin==plan.vin }
-                mileageExploreHistory.clear()
-                mileageExploreHistory.addAll((previous+retained)
+                val retained=_mileageExploreHistory.value.filter { it.plan.vin==plan.vin }
+                _mileageExploreHistory.value=(retained+previous)
                     .distinctBy { it.startedAtMs to it.plan.route }
-                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES))
+                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
                 val physical=!obdManager.isDemoMode&&!obdManager.isSimulationActive&&
                     (obdManager.isObdCommandChannelAvailable||obdManager.isJ2534BridgeConnected())
                 val available=physical&&route.stnProtocol in obdManager.availableUdsReadProfiles(route.tx,route.rx)
@@ -5994,7 +5994,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }finally{
                 if(current()){
                     _mileageExploration.value?.let { report->
-                        val history=mileageExploreHistory.filter { it.plan.vin==report.plan.vin }
+                        val history=_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }
                         _mileageCandidates.value=runCatching {
                             MileageAuditEngine.correlateHistory(history.takeLast(MileageHistoryCodec.MAX_PASSES-1),report)
                         }.getOrDefault(emptyList())
@@ -6005,8 +6005,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             report.attempts.any { it.rawHex!=null || it.wireEvidence!=null }
                         if(observed) {
                             val next=MileageHistoryCodec.append(report.plan.vin,history,report)
-                            mileageExploreHistory.clear()
-                            mileageExploreHistory.addAll(next)
+                            _mileageExploreHistory.value=next
                             try {
                                 withContext(kotlinx.coroutines.NonCancellable) {
                                     withContext(Dispatchers.IO) {
@@ -6052,17 +6051,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val reports=withContext(Dispatchers.IO){mileageHistoryStore.load(owner,vin)}
                 if(!current())return@launch
-                val report=reports.lastOrNull()
-                if(report==null) {
+                val retained=_mileageExploreHistory.value.filter { it.plan.vin==vin }
+                val merged=(retained+reports).distinctBy { it.startedAtMs to it.plan.route }
+                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+                val latest=merged.lastOrNull()
+                if(latest==null) {
                     _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_empty)
                     return@launch
                 }
-                val retained=mileageExploreHistory.filter { it.plan.vin==vin }
-                val merged=(retained+reports).distinctBy { it.startedAtMs to it.plan.route }
-                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
-                val latest=merged.last()
-                mileageExploreHistory.clear()
-                mileageExploreHistory.addAll(merged)
+                _mileageExploreHistory.value=merged
                 _mileageCandidates.value=MileageAuditEngine.correlateHistory(merged.dropLast(1),latest)
                 _mileageExploration.value=latest
                 _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_restored,merged.size)
@@ -6074,10 +6071,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Select a past route before preparing its after-drive DID capture.
+     * The selected pass does not create any live transport activity. */
+    fun selectMileageHistoryCapture(startedAtMs:Long,route:MileageAuditEngine.Route) {
+        if(!requirePremiumLicense()||_mileageExploreBusy.value)return
+        val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
+        val history=_mileageExploreHistory.value.filter { it.plan.vin==vin }
+        val report=history.singleOrNull { it.startedAtMs==startedAtMs&&it.plan.route==route }?:return
+        mileageHistoryRestoreJob?.cancel()
+        _mileageCandidates.value=MileageAuditEngine.correlateHistory(
+            history.filter { it.startedAtMs<report.startedAtMs },report)
+        _mileageExploration.value=report
+        _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_selected)
+    }
+
     fun exportMileageExploration(jsonl:Boolean=false){
         if(!requirePremiumLicense()||_mileageExploreBusy.value)return
         val report=_mileageExploration.value?:return
-        val reports=(mileageExploreHistory.toList().filter { it.plan.vin==report.plan.vin }+
+        val reports=(_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }+
             report).distinctBy { it.startedAtMs to it.plan.route }.takeLast(12)
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
