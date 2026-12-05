@@ -76,6 +76,34 @@ class J1979NetworkCampaignTest {
         assertNull(late.observedVin)
     }
 
+    @Test fun directPhysicalMode09UsesSameRecordBoundsAsNetworkCampaign()=runBlocking {
+        suspend fun scan(cal:ByteArray):J1979PhysicalScanResult =
+            J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{req,_->
+                when(val q=ElmJ1979EvapTest.hex(req)){
+                    "0902"->bytes("490201")+vin.toByteArray()
+                    "03"->bytes("4300")
+                    "07"->bytes("4700")
+                    "0A"->bytes("4A00")
+                    "0100"->bytes("410000000000")
+                    "020200"->bytes("4202000000")
+                    "0600"->bytes("460000000000")
+                    "0800"->bytes("480000000000")
+                    "0900"->bytes("490050000000")
+                    "0904"->cal
+                    else->error("Unexpected request $q")
+                }
+            },{},requireFinalIdentity=true)
+        val valid=scan(bytes("490401")+"CALID".padEnd(16,'\u0000').toByteArray())
+        assertTrue(valid.identityVerified)
+        assertEquals(listOf("CALID"),valid.steps.single { it.requestHex=="0904" }.mode09Data?.values)
+        val invalid=scan(bytes("490411")+ByteArray(17*16){65})
+        assertFalse(invalid.completed||invalid.identityVerified)
+        assertEquals("INVALID_MODE09_DATA",invalid.stopReason)
+        assertEquals("0904",invalid.steps.last().requestHex)
+        assertEquals("FAILED",invalid.steps.last().status)
+        assertNull(invalid.steps.last().mode09Data)
+    }
+
     @Test fun applicationPhysicalScanRequiresFinalIndependentVin()=runBlocking {
         suspend fun scan(finalVin:String):J1979PhysicalScanResult{
             var vins=0
