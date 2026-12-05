@@ -379,7 +379,8 @@ class J2534BridgeTransport(
     }
 
     /** Physical scan uses only exact read payloads, never AT commands. */
-    suspend fun fullStandardObdScan(): ObdScanReport {
+    suspend fun fullStandardObdScan(requireCurrent:()->Unit={}): ObdScanReport {
+        requireCurrent()
         check(isStandardObdPhysicalReadEnabled)
         val responder = checkNotNull(connectedResponseCanId)
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, timeout ->
@@ -395,7 +396,7 @@ class J2534BridgeTransport(
                 9 -> payload.size == 2
                 else -> false
             }) { "Unsupported physical OBD scan command." }
-            val reply = exchange(payload, timeout)
+            val reply = exchangeScoped(payload,timeout,requireCurrent)
             if (J2534StandardObd.isExplicitlyUnsupported(mode, reply) &&
                 !(mode == 1 && payload[1] == 0.toByte())) {
                 // Keep the actual negative response in the scan log; the
@@ -415,7 +416,7 @@ class J2534BridgeTransport(
         })
         return engine.fullPhysicalCanScan(responder, standardObdAdapterInfo) { mode, raw ->
             J2534StandardObd.evidenceDtcs(mode, raw.hexToBytes())
-        }
+        }.also { requireCurrent() }
     }
 
     suspend fun clearStandardObdDtcs(
@@ -445,8 +446,13 @@ class J2534BridgeTransport(
         }
     }
 
-    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
+    override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
+        exchangeScoped(payload,timeoutMs,{})
+
+    private suspend fun exchangeScoped(payload:ByteArray,timeoutMs:Long,requireCurrent:()->Unit):ByteArray =
+        withContext(Dispatchers.IO) {
         mutex.withLock {
+            requireCurrent()
             ensureOpen()
             require(payload.size in 1..J2534BridgeProtocol.MAX_PAYLOAD_BYTES) { "La requête UDS doit contenir entre 1 et 4091 octets." }
             val boundedTimeout = J2534BridgeProtocol.boundedTimeoutMs(timeoutMs)
@@ -466,6 +472,7 @@ class J2534BridgeTransport(
                 closeInternal()
                 throw IllegalStateException("Réponse UDS vide, trop longue ou mal formée du pont J2534.")
             }
+            requireCurrent()
             hex.hexToBytes()
         }
     }
