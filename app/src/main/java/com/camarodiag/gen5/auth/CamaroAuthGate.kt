@@ -76,6 +76,7 @@ fun CamaroAuthGate(
         // A late callback from the previous FirebaseUser instance or retry may
         // never authenticate a different validation attempt with the same UID.
         val attempt = ++validationGeneration
+        val requestedRetry = retryValidation
         val identityChanged = readyAccountUid != user?.uid ||
             (validatedUser != null && validatedUser !== user)
         if (identityChanged) {
@@ -94,6 +95,11 @@ fun CamaroAuthGate(
         if (user != null) {
             val targetUid = user.uid
             var validationFinished = false
+            // A retry or a change of FirebaseUser (even with the same UID) supersedes
+            // the previous request immediately, before the next effect starts.
+            fun isCurrentAttempt(): Boolean = validationGeneration == attempt &&
+                retryValidation == requestedRetry && currentUser === user &&
+                auth.currentUser?.uid == targetUid
             fun restoreLocalAccount(): Boolean {
                 val lastValidated = validationPrefs.getLong("verified_$targetUid", 0L)
                 val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
@@ -133,12 +139,11 @@ fun CamaroAuthGate(
             // Synchronize once at sign-in/startup or explicit refresh, never per test.
             restoreLocalAccount()
             user.getIdToken(true).addOnCompleteListener { task ->
-                if (auth.currentUser?.uid != targetUid || validationGeneration != attempt) {
-                    return@addOnCompleteListener
-                }
+                if (!isCurrentAttempt()) return@addOnCompleteListener
                 validationFinished = true
                 if (task.isSuccessful &&
                     (task.result?.expirationTimestamp ?: 0L) > System.currentTimeMillis() / 1000L) {
+                    validationError = null
                     val verifiedClaims = task.result?.claims.orEmpty()
                     val providerIds = user.providerData.map { it.providerId }
                     val verifiedEmail = EmailVerificationPolicy.isVerified(verifiedClaims)
@@ -190,9 +195,7 @@ fun CamaroAuthGate(
                         FirebaseFunctions.getInstance("europe-west1")
                             .getHttpsCallable("getMyLicenseStatus").call()
                             .addOnCompleteListener { licenseTask ->
-                                if (auth.currentUser?.uid != targetUid ||
-                                    validationGeneration != attempt
-                                ) return@addOnCompleteListener
+                                if (!isCurrentAttempt()) return@addOnCompleteListener
                                 val data = if (licenseTask.isSuccessful)
                                     licenseTask.result?.data as? Map<*, *> else null
                                 val licensed = data?.get("licensed") as? Boolean
@@ -241,12 +244,11 @@ fun CamaroAuthGate(
                     }
                 }
             }
-            // A timeout may reuse the same previously validated local account;
-            // it never creates a new role or license.
+            // A UI timeout may reuse the same previously validated account;
+            // it must not discard a later authoritative response (including a
+            // revocation). Only a new retry or account change supersedes it.
             delay(15_000L)
-            if (!validationFinished && validationGeneration == attempt &&
-                auth.currentUser?.uid == targetUid) {
-                validationGeneration++
+            if (!validationFinished && isCurrentAttempt()) {
                 if (!restoreLocalAccount()) {
                     accountAdminAllowed = false
                     licenseChecked = false
