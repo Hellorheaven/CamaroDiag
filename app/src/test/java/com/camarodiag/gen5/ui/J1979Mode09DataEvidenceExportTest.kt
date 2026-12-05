@@ -67,10 +67,10 @@ class J1979Mode09DataEvidenceExportTest {
         spark[4]=10; spark[6]=20; spark[8]=3; spark[10]=6
         val raw=spark.joinToString("") { "%02X".format(it.toInt() and 255) }
         val old=ecu()
-        val extended=old.copy(steps=old.steps.map { step ->
+        val extended=old.copy(steps=old.steps.dropLast(1).map { step ->
             if(step.requestHex=="0900")step.copy(responseHex="490051000001")
             else step
-        }+record("0908",raw,"RAW"))
+        }+record("0908",raw,"RAW")+old.steps.last())
         val report=report(extended)
         val json=requireNotNull(J1979Mode09DataEvidenceExport.encode(
             report,extended,"ELM327_LOCAL",8))
