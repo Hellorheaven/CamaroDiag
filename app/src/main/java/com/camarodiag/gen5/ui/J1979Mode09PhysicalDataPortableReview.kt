@@ -70,7 +70,7 @@ internal object J1979Mode09PhysicalDataPortableReview {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(original)).toString()
-            J1979Mode09PortableReview.uniqueKeys(documentText)
+            StrictEvidenceJson(documentText,unsignedIntegersOnly=true).validate()
             val root = JSONObject(documentText)
             exactKeys(root, ROOT_FIELDS)
             require(text(root, "schema") == SOURCE_SCHEMA &&
