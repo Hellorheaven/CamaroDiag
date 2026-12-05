@@ -489,7 +489,7 @@ internal fun J1979NetworkPanel(protocol:Int?,state:FunctionalTestState,vehicle:V
                         J1979Mode06CanEvidenceExport.encode(
                             r,ecu,captureContext.adapterName,selected)
                     }
-                    if(mode06Evidence!=null && mid!=null) {
+                    if(mode06Evidence!=null) {
                         OutlinedButton(onClick={
                             pendingCanReport=mode06Evidence.toString()+"\n"
                             canReportSaved=false
