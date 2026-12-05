@@ -63,3 +63,16 @@ test("account deletion protects caller, owner and administrators", () => {
     assert.equal(mayDeleteAccount("actor", target), false);
   assert.equal(mayDeleteAccount("", {uid:"other"}), false);
 });
+
+test("verified current account role is independent of OBD and sign-in provider", () => {
+  const { isAccountAdministrator } = require("./account-policy");
+  for (const role of ["admin_accounts", "owner_functional_tests"]) {
+    const user = { disabled: false, emailVerified: true, customClaims: { [role]: true } };
+    assert.equal(isAccountAdministrator(user), true);
+    assert.equal(isAccountAdministrator({ ...user, disabled: true }), false);
+    assert.equal(isAccountAdministrator({ ...user, emailVerified: false }), false);
+    assert.equal(isAccountAdministrator({ ...user, customClaims: { [role]: "true" } }), false);
+  }
+  assert.equal(isAccountAdministrator({ emailVerified: true }), false);
+  assert.equal(isAccountAdministrator(null), false);
+});
