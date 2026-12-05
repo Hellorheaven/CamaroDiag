@@ -92,9 +92,15 @@ object ObdJ1979Mode09Availability {
             if (request == null || request[1] != expectedBase ||
                 index > 0 && !pages.last().hasNextPage)
                 return Replay("INVALID", "PAGE_ORDER_OR_DUPLICATE", snapshot(pages), snapshot(values))
-            if (row.status != "PASSED")
+            if (row.status != "PASSED") {
+                // Acquisition stops at the first unavailable page. Subsequent
+                // support requests cannot belong to this uninterrupted chain.
+                if (index != rows.lastIndex)
+                    return Replay("INVALID", "PAGE_AFTER_FAILED_CONTINUATION",
+                        snapshot(pages), snapshot(values))
                 return Replay(if (pages.isEmpty()) "UNAVAILABLE" else "PARTIAL",
                     "NO_POSITIVE_ECU_RESPONSE", snapshot(pages), snapshot(values))
+            }
             val page = decode(row.requestHex, row.responseHex)
                 ?: return Replay("INVALID", "MALFORMED_OR_UNCORRELATED_PAGE",
                     snapshot(pages), snapshot(values))
