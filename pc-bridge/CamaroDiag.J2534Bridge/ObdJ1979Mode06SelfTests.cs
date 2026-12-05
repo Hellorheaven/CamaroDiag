@@ -29,6 +29,21 @@ internal static class ObdJ1979Mode06SelfTests
         Check(new byte[]{0,0x20,0xAE,0xE1,0xFF}.All(i=>ObdJ1979Mode06.MonitorKey(i)==null),
             "No fabricated identity for bitmap or unknown monitor");
 
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.TestKey(1,(byte)i,0x0B)!=null)==10,
+            "Historical oxygen sensor TIDs");
+        Check(ObdJ1979Mode06.TestKey(0xA2,0x0B,0x24)=="misfire-ewma"&&
+            ObdJ1979Mode06.TestKey(0xAD,0x0C,0x24)=="misfire-cycle-count",
+            "Cylinder-specific misfire TIDs");
+        Check(ObdJ1979Mode06.TestKey(0x21,1,0x0B)==null&&
+            ObdJ1979Mode06.TestKey(0xA1,0x0B,0x24)==null&&
+            ObdJ1979Mode06.TestKey(0xA2,0x0C,0xFF)==null&&
+            ObdJ1979Mode06.TestKey(1,0x80,0x0B)==null,
+            "No out-of-context or invented OEM names");
+        Check(ObdJ1979Mode06.TestNamespace(0x0C)=="STANDARD_2006"&&
+            ObdJ1979Mode06.TestNamespace(0xFE)=="MANUFACTURER_DEFINED_2006"&&
+            ObdJ1979Mode06.TestNamespace(0xFF)=="RESERVED_2006",
+            "Versioned historical TID namespaces");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
