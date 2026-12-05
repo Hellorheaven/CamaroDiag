@@ -438,6 +438,14 @@
     <string name="mileage_include_fault_history_hint">Disable to read VIN and selected DIDs only; useful when fault history is unsupported.</string>
     <string name="mileage_fault_history_requested">Fault history requested</string>
     <string name="mileage_fault_history_skipped">Fault history not requested (VIN and DID reads only)</string>
+    <string name="mileage_history_restore">Local history</string>
+    <string name="mileage_history_hint">Up to 12 captures per account and VIN are retained on this device. A restored capture is not a new ECU read.</string>
+    <string name="mileage_capture_timestamp">Capture: %1$s</string>
+    <string name="mileage_history_empty">No local captures for this VIN.</string>
+    <string name="mileage_history_vin_required">Select a vehicle with a valid VIN to restore its local captures.</string>
+    <string name="mileage_history_restored">%1$d local capture(s) restored. No ECU was queried.</string>
+    <string name="mileage_history_load_failed">Unable to restore local mileage history (%1$s).</string>
+    <string name="mileage_history_save_failed">Capture retained in memory; local history could not be saved (%1$s).</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
