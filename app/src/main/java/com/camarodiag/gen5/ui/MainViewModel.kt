@@ -166,21 +166,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val obdManager = BluetoothObdManager(application)
     private var authenticatedAccountUid: String? = FirebaseAuth.getInstance().currentUser?.uid
     @Volatile private var currentLicenseLevel: LicenseLevel = LicenseLevel.FREE
+    @Volatile private var currentSimulationProfile = com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+
+    private fun licenseRestrictionsEnabled(): Boolean =
+        com.camarodiag.gen5.auth.AccountSimulationPolicy.restrictionsEnabled(
+            currentSimulationProfile, LicenseRolloutConfig.ENABLED)
 
     /**
      * Only CamaroAuthGate supplies this tier, from a signed Firebase token
      * and, for paying customers, a freshly fetched SERVER Firestore document.
      * Device-side checks are defense in depth; the backend enforces billing.
      */
-    fun setLicenseLevel(level: LicenseLevel, accountUid: String?) {
-        if (accountUid != authenticatedAccountUid) {
-            currentLicenseLevel = LicenseLevel.FREE
-            return
+    fun setLicenseLevel(level: LicenseLevel, accountUid: String?,
+        simulation: com.camarodiag.gen5.auth.AccountSimulationProfile =
+            com.camarodiag.gen5.auth.AccountSimulationProfile.REAL) {
+        val matched = accountUid != null && accountUid == authenticatedAccountUid &&
+            FirebaseAuth.getInstance().currentUser?.uid == accountUid
+        val nextLevel = if (matched) level else LicenseLevel.FREE
+        val nextSimulation = if (matched) simulation else
+            com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+        val previous = currentLicenseLevel
+        if (previous == nextLevel && currentSimulationProfile == nextSimulation) return
+        currentSimulationProfile = nextSimulation
+        currentLicenseLevel = nextLevel
+        if (previous == LicenseLevel.OWNER && nextLevel != LicenseLevel.OWNER) {
+            functionalTestGeneration++
+            functionalTestJob?.cancel()
+            _functionalTestState.value = FunctionalTestState()
         }
-        currentLicenseLevel = if (!LicenseRolloutConfig.ENABLED &&
-            accountUid != null && level != LicenseLevel.OWNER
-        ) LicenseLevel.PREMIUM else level
-        if (LicenseRolloutConfig.ENABLED && level == LicenseLevel.FREE) {
+        if (licenseRestrictionsEnabled() && nextLevel == LicenseLevel.FREE) {
             invalidateEnhancedUdsReads()
             gmlanIdentityGeneration++
             _calibrationWorkspace.value = _calibrationWorkspace.value.copy(
@@ -195,7 +209,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun hasPremiumLicense(): Boolean =
         authenticatedAccountUid != null &&
             FirebaseAuth.getInstance().currentUser?.uid == authenticatedAccountUid &&
-            (!LicenseRolloutConfig.ENABLED || currentLicenseLevel != LicenseLevel.FREE)
+            (!licenseRestrictionsEnabled() || currentLicenseLevel != LicenseLevel.FREE)
 
     private fun requirePremiumLicense(): Boolean {
         if (hasPremiumLicense()) return true
@@ -250,6 +264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onAccountSessionChanged(accountUid: String?) {
         if (authenticatedAccountUid == accountUid) return
         authenticatedAccountUid = accountUid
+        currentSimulationProfile = com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
         currentLicenseLevel = LicenseLevel.FREE
         accountSessionGeneration++
         traceAnalysisJob?.cancel()
