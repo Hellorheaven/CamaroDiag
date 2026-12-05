@@ -92,6 +92,23 @@ internal object J2534StandardObd {
         return reply.copyOfRange(2, reply.size)
     }
 
+    /** The caller's account, vehicle and transport scope must still be valid
+     * before each request and before accepting its response. */
+    suspend fun discoverSupportedPids(requireCurrent: () -> Unit,
+        exchange: suspend (Int) -> ByteArray): Set<Int> {
+        val supported = linkedSetOf<Int>()
+        for (base in 0..0xE0 step 32) {
+            requireCurrent()
+            val response = exchange(base)
+            requireCurrent()
+            val (pids, next) = supportPage(base, response)
+            supported.addAll(pids)
+            if (!next) break
+        }
+        requireCurrent()
+        return supported.toSet()
+    }
+
     /** Bit 31 announces another support bitmap, not a sensor PID. */
     fun supportPage(base: Int, reply: ByteArray): Pair<Set<Int>, Boolean> {
         require(base in 0..0xE0 && base % 32 == 0)
