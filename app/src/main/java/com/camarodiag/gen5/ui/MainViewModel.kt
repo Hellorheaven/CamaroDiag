@@ -3011,7 +3011,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun mileageRouteInventory():List<MileageAuditEngine.RouteInventoryEntry> {
         val vin=_vehicle.value.vin.trim().uppercase(java.util.Locale.ROOT)
-        val observations=(_mileageExploreHistory.value+listOfNotNull(_mileageExploration.value))
+        val observations=(listOfNotNull(_mileageExploration.value)+_mileageExploreHistory.value)
             .distinctBy { it.startedAtMs to it.plan.route }
         return MileageAuditEngine.routeInventory(vin,observations,
             MileageAuditEngine.Route.entries.associateWith(::mileageRouteAvailability))
@@ -5947,9 +5947,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 catch(_:Exception){emptyList()}
                 guard()
                 val retained=_mileageExploreHistory.value.filter { it.plan.vin==plan.vin }
-                _mileageExploreHistory.value=(retained+previous)
-                    .distinctBy { it.startedAtMs to it.plan.route }
-                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+                _mileageExploreHistory.value=MileageHistoryCodec.merge(plan.vin,retained,previous)
                 val availability=mileageRouteAvailability(route)
                 val available=availability==MileageAuditEngine.RouteAvailability.AVAILABLE
                 val unavailable=when(availability) {
@@ -6044,9 +6042,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     if(current())_mileageExploration.value?.let { report->
                         val history=_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }
-                        _mileageCandidates.value=runCatching {
-                            MileageAuditEngine.correlateHistory(history.takeLast(MileageHistoryCodec.MAX_PASSES-1),report)
-                        }.getOrDefault(emptyList())
+                        _mileageCandidates.value=emptyList()
+                        fun publishCandidates(retained:List<MileageAuditEngine.Exploration>){
+                            _mileageCandidates.value=runCatching {
+                                MileageAuditEngine.correlateHistory(retained.filter { it.startedAtMs<report.startedAtMs },report)
+                            }.getOrDefault(emptyList())
+                        }
                         // Do not fill the history with attempts made without any
                         // physical exchange. Store actual raw or wire evidence,
                         // including incomplete/cancelled passes.
@@ -6055,12 +6056,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if(observed) {
                             val next=MileageHistoryCodec.append(report.plan.vin,history,report)
                             _mileageExploreHistory.value=next
+                            publishCandidates(next)
                             val stored=withContext(kotlinx.coroutines.NonCancellable) {
                                 withContext(Dispatchers.IO) {
                                     mileageHistoryStore.append(owner,report,next,::guard)
                                 }
                             }
-                            if(current())_mileageExploreHistory.value=stored
+                            if(current()){
+                                _mileageExploreHistory.value=stored
+                                publishCandidates(stored)
+                            }
                         }
                     }
                 } catch(error:Exception) {
@@ -6101,8 +6106,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val reports=withContext(Dispatchers.IO){mileageHistoryStore.load(owner,vin)}
                 if(!current())return@launch
                 val retained=_mileageExploreHistory.value.filter { it.plan.vin==vin }
-                val merged=(retained+reports).distinctBy { it.startedAtMs to it.plan.route }
-                    .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+                val merged=MileageHistoryCodec.merge(vin,retained,reports)
                 val latest=merged.lastOrNull()
                 if(latest==null) {
                     _mileageExploreMessage.value=localizedContext.getString(R.string.mileage_history_empty)
@@ -6137,8 +6141,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun exportMileageExploration(jsonl:Boolean=false){
         if(!requirePremiumLicense()||_mileageExploreBusy.value)return
         val report=_mileageExploration.value?:return
-        val reports=(_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin }+
-            report).distinctBy { it.startedAtMs to it.plan.route }.takeLast(12)
+        val reports=(listOf(report)+_mileageExploreHistory.value.filter { it.plan.vin==report.plan.vin })
+            .distinctBy { it.startedAtMs to it.plan.route }.sortedBy { it.startedAtMs }
         val owner=authenticatedAccountUid?:return
         val generation=accountSessionGeneration
         fun current()=canResumeExport(generation,owner)&&hasPremiumLicense()&&
