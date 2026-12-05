@@ -30,6 +30,9 @@ bool j1979_monitor_scale(uint8_t scaling_id,uint16_t raw_value,
 bool j1979_monitor_scale_additional_2011(uint8_t scaling_id,uint16_t raw_value,
                                         uint16_t raw_minimum,uint16_t raw_maximum,
                                         j1979_monitor_record *record);
+/* GM reference arithmetic only for a matching documented triple. */
+bool j1979_monitor_scale_gm_reference(uint8_t mid,uint8_t tid,uint8_t scaling_id,
+    uint16_t raw_value,uint16_t raw_minimum,uint16_t raw_maximum,j1979_monitor_record *record);
 /* Read-only Mode 06 CAN response, [0x46, MID, TID, UASID, valueHi, ...].
  * A failed parse never returns a partly trusted record.
  */
