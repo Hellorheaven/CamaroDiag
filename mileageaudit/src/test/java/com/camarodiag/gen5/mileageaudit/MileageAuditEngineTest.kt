@@ -334,6 +334,38 @@ class MileageAuditEngineTest {
             inventory(row,conflict).single { it.route==bcm }.evidence)
     }
 
+    @Test fun inventoryPreservesMeasurementWhenLaterProbeOnlyReadsVinAndExportsAllRoutes() {
+        val p=plan(0x1234)
+        val attempt=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))
+        val measurement=MileageAuditEngine.Exploration(p,1,listOf(attempt),false,null)
+        val rawVin="62F190"+p.vin.map { "%02X".format(it.code) }.joinToString("")
+        val vinRow=MileageAuditEngine.ContextObservation(2,MileageAuditEngine.ContextKind.VIN,
+            "22F190",rawVin,"POSITIVE",p.vin)
+        val probe=MileageAuditEngine.Exploration(p.copy(dids=emptyList(),displayedKm=0.0,
+            includeFaultHistory=false,identityOnly=true),2,emptyList(),true,null,listOf(vinRow,
+            vinRow.copy(kind=MileageAuditEngine.ContextKind.FINAL_VIN)))
+        val inventory=MileageAuditEngine.routeInventory(p.vin,listOf(measurement,probe),emptyMap())
+        val bcmEntry=inventory.single { it.route==bcm }
+        assertEquals(MileageAuditEngine.RouteEvidence.VIN_RECHECKED,bcmEntry.evidence)
+        assertEquals(2L,bcmEntry.captureStartedAtMs)
+        assertEquals(1L,bcmEntry.measurementStartedAtMs)
+        assertEquals(1,bcmEntry.positiveDids)
+        assertEquals(1,bcmEntry.candidateDids)
+        val exported=MileageAuditEngine.routeInventoryJson(p.vin,3,inventory)
+        assertTrue(exported.contains("\"fresh_ecu_scan\":false"))
+        assertTrue(exported.contains("\"reference_routes_only\":true"))
+        assertTrue(exported.contains("\"independent_storage_verified\":false"))
+        assertTrue(exported.contains("\"current_connector_availability\":\"DISCONNECTED\""))
+        assertTrue(exported.contains("\"evidence_timestamp_ms\":2"))
+        assertTrue(exported.contains("\"measurement_timestamp_ms\":1"))
+        assertTrue(exported.contains("\"historical_evidence\":\"NOT_OBSERVED\""))
+        for(route in MileageAuditEngine.Route.entries)
+            assertTrue(exported.contains("\"route\":\"${route.name}\""))
+        assertThrows(IllegalArgumentException::class.java){
+            MileageAuditEngine.routeInventoryJson(p.vin,3,inventory.dropLast(1))
+        }
+    }
+
     @Test fun didOnlyPlanRetainsVinVerificationWithoutSendingFaultHistoryRequests()=runBlocking {
         val p=plan(0x1234).copy(includeFaultHistory=false)
         val requests=mutableListOf<String>()
