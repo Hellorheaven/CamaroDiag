@@ -354,7 +354,7 @@ object MileageAuditEngine {
      * A stale decoded number alone is never sufficient. */
     private fun candidateObservation(report:Exploration,attempt:Attempt):ParameterObservation? {
         if(report.identityConflict || attempt.status!=ReplyStatus.POSITIVE_62 ||
-            attempt.wireEvidence!=null || attempt !in report.attempts ||
+            corroboratedAttempt(attempt)==null || attempt !in report.attempts ||
             attempt.did !in report.plan.dids ||
             report.attempts.count { it.did==attempt.did && it.status==ReplyStatus.POSITIVE_62 }!=1)
             return null
@@ -617,20 +617,28 @@ object MileageAuditEngine {
     private fun exportRows(report:Exploration,history:List<Exploration>):List<List<Any?>> {
         val p=report.plan
         val comparisons=correlateHistory(history,report).groupBy { it.did }
+        // These describe the entire pass and must not be re-parsed for every exported row.
+        val observedVin=report.observedVin
+        val initialVin=report.initialVin
+        val finalVin=report.finalVin
+        val vinRechecked=report.vinRechecked
+        val identityConflict=report.identityConflict
+        val linkResponseObserved=report.linkResponseObserved
+        val candidateRows=report.capture.observations.map { it.did }.toSet()
         fun row(timestamp:Long,did:String?,attempt:Int?,status:String,nrc:String?,raw:String?,
             width:Int?,number:Long?,detail:String?,kind:String,request:String?,numeric:Boolean,wire:DiagnosticWireEvidence?=null,candidate:Boolean=false)=listOf(
-            timestamp,p.vin,report.observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
+            timestamp,p.vin,observedVin,p.route.name,p.route.tx.toString(16).uppercase(),
             p.route.rx.toString(16).uppercase(),p.route.bus.name,did,attempt,status,nrc,raw,width,
             number.takeIf { numeric&&width==2 },number.takeIf { numeric&&width==3 },
             number.takeIf { numeric&&width==4 },p.displayedKm,p.notes,detail,false,false,
-            report.completed,report.stopReason,kind,request,report.startedAtMs,report.initialVin,report.finalVin,
-            report.vinRechecked,report.linkResponseObserved,report.identityConflict,
+            report.completed,report.stopReason,kind,request,report.startedAtMs,initialVin,finalVin,
+            vinRechecked,linkResponseObserved,identityConflict,
             when {
-                report.identityConflict -> "CONFLICT"
-                report.vinRechecked -> "RECHECKED"
-                report.initialVin==p.vin && report.finalVin==p.vin -> "BOTH_OBSERVED_INCOMPLETE"
-                report.initialVin==p.vin -> "INITIAL_ONLY"
-                report.finalVin==p.vin -> "FINAL_ONLY"
+                identityConflict -> "CONFLICT"
+                vinRechecked -> "RECHECKED"
+                initialVin==p.vin && finalVin==p.vin -> "BOTH_OBSERVED_INCOMPLETE"
+                initialVin==p.vin -> "INITIAL_ONLY"
+                finalVin==p.vin -> "FINAL_ONLY"
                 else -> "UNVERIFIED"
             },
             candidate,
@@ -647,7 +655,7 @@ object MileageAuditEngine {
             row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
                 a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,decoded?.unsignedBe,a.detail,
                 "DID","22%04X".format(a.did),decoded!=null,a.wireEvidence,
-                candidateConversions(report,a).isNotEmpty())
+                decoded!=null && a.did in candidateRows)
         }+report.context.filter { it.kind==ContextKind.FINAL_VIN }.map(::contextRow)
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
             null,null,null,null,null,"PASS",null,false)) }.mapIndexed { index,values->
