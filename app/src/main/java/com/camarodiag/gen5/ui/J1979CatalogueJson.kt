@@ -261,7 +261,10 @@ internal object J1979CatalogueJson {
     fun text(value: Any?): String = value as? String ?: throw IllegalArgumentException("Expected text")
     fun label(value: Any?, max: Int = 256): String = text(value).also {
         require(it.isNotEmpty() && it.codePointCount(0, it.length) <= max &&
-            it == it.trim() && it.none { c -> c.code < 32 || c.code == 127 }) { "Invalid catalogue label" }
+            // Kotlin trim does not recognize Unicode NEL (U+0085), unlike
+            // the Windows and Linux catalogue validators.
+            it == it.trim() && it.first() != '\u0085' && it.last() != '\u0085' &&
+            it.none { c -> c.code < 32 || c.code == 127 }) { "Invalid catalogue label" }
     }
     fun integer(value: Any?, low: BigInteger, high: BigInteger): BigInteger {
         require(value is BigInteger && value >= low && value <= high) { "Invalid integer range" }
