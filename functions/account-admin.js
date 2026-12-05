@@ -9,18 +9,15 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 const region = "europe-west1";
 const adminRole = "admin_accounts";
-const maxSessionAge = 5 * 60;
 // Do not require attestation until real debug/release validation succeeds.
 const ENFORCE_APP_CHECK = process.env.CAMARODIAG_ENFORCE_APP_CHECK === "true";
 const { licenseStatus } = require("./license-status");
-const { isSessionRevoked, displayLicenseWithoutLookup, isVerifiedGoogleSession, isRecentAuthTime, mayDeleteAccount } = require("./account-policy");
+const { isSessionRevoked, displayLicenseWithoutLookup, isVerifiedGoogleSession, mayDeleteAccount } = require("./account-policy");
 
-function adminIdentity(request, requireRecent = true) {
+function adminIdentity(request) {
     if (!request.auth?.uid || (request.auth.token?.[adminRole] !== true &&
         request.auth.token?.owner_functional_tests !== true))
         throw new HttpsError("permission-denied", "Droits administrateur requis.");
-    if (requireRecent && !isRecentAuthTime(request.auth.token.auth_time, Math.floor(Date.now() / 1000), maxSessionAge))
-        throw new HttpsError("failed-precondition", "Reconnectez-vous avant cette opération.");
     if (!isVerifiedGoogleSession(request.auth.token))
         throw new HttpsError("permission-denied", "Compte Google vérifié requis pour l'administration.");
     return request.auth.uid;
@@ -61,9 +58,7 @@ function publicUser(user) {
 
 // Bounded pages; listing does not grant licenses or expose auth tokens.
 exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
-    // Read-only administration needs a valid, non-revoked session, not a
-    // five-minute-old sign-in. Keep recent authentication for mutations.
-    const actor = adminIdentity(request, false);
+    const actor = adminIdentity(request);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const token = request.data?.pageToken;
     if (token !== undefined && (typeof token !== "string" || !token.length || token.length > 4096))
@@ -75,7 +70,7 @@ exports.adminListAccounts = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK 
 });
 
 exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK }, async request => {
-    const actor = adminIdentity(request, false);
+    const actor = adminIdentity(request);
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const email = request.data?.email;
     if (typeof email !== "string" || email.length > 254 ||
