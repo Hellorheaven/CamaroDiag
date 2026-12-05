@@ -11,6 +11,15 @@
 #include <vector>
 /* Synthetic engineering projection: no conclusion about monitor completion. */
 int main(void) {
+    unsigned known_mids=0;
+    for(unsigned mid=0;mid<256;++mid)if(cd::j1979::monitor_key(mid))++known_mids;
+    assert(known_mids==70);
+    assert(cd::j1979::monitor_key(0x10)=="o2-b4-s4");
+    assert(cd::j1979::monitor_key(0x50)=="o2-heater-b4-s4");
+    assert(cd::j1979::monitor_key(0x3c)=="evap-leak-020in");
+    assert(cd::j1979::monitor_key(0xad)=="misfire-cylinder-12");
+    for(unsigned mid:{0u,0x20u,0xaeu,0xe1u,0xffu,256u})
+        assert(!cd::j1979::monitor_key(mid));
     // MID availability is not a nine-byte Mode 06 monitor test.
     const std::array<std::uint8_t,2> page0{6,0};
     const std::array<std::uint8_t,6> advertised{0x46,0,0x80,0,0,1};
