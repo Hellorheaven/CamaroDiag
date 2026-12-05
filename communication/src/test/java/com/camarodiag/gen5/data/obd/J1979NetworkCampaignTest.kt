@@ -358,6 +358,42 @@ class J1979NetworkCampaignTest {
         assertTrue(report.ecus.single().steps.first().detail=="LATE_RESPONSE")
     }
 
+    @Test fun emptyNetworkApplicationIsRejectedWithAdapterEvidenceRetained()=runBlocking {
+        var sent=0
+        val report=J1979NetworkCampaign.run(plan.copy(selectedResponseIds=listOf(0x7E8)),
+            {reply(two)},{_,_->},{_,_,_->
+                sent++
+                J1979LiveRecorder.Reply(byteArrayOf(),"EMPTY")
+            },{})
+        assertEquals(1,sent)
+        assertFalse(report.completed)
+        assertEquals("INVALID_APPLICATION_RESPONSE",report.stopReason)
+        val step=report.ecus.single().steps.single()
+        assertEquals("FAILED",step.status)
+        assertNull(step.responseHex)
+        assertEquals("EMPTY",step.rawResponse)
+        assertNull(step.application)
+    }
+
+    @Test fun directPhysicalRecipeStopsOnEmptyOrPendingAfterVerifiedVin()=runBlocking {
+        for((payload,reason) in listOf(
+            byteArrayOf() to "INVALID_APPLICATION_RESPONSE",
+            bytes("7F0378") to "PENDING_WITHOUT_FINAL_RESPONSE"
+        )){
+            val sent=mutableListOf<String>()
+            val result=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,{req,_->
+                sent+=ElmJ1979EvapTest.hex(req)
+                if(sent.size==1)bytes("490201")+vin.toByteArray() else payload
+            },{},requireFinalIdentity=true)
+            assertEquals(listOf("0902","03"),sent)
+            assertEquals(reason,result.stopReason)
+            assertFalse(result.completed||result.identityVerified)
+            assertNull(result.steps.last().application)
+            assertEquals(if(payload.isEmpty())null else "7F0378",result.steps.last().responseHex)
+            assertEquals(if(payload.isEmpty())"FAILED" else "NOT_TESTED",result.steps.last().status)
+        }
+    }
+
     @Test fun oversizedPhysicalApplicationIsNeverCopiedIntoEvidence()=runBlocking {
         val scoped=plan.copy(selectedResponseIds=listOf(0x7E8))
         var transmitted=0
