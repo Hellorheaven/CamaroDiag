@@ -170,10 +170,21 @@ object MileageAuditEngine {
             attempts.any { it.did==0xF190&&it.status==ReplyStatus.POSITIVE_62&&vinFromAttempt(it)!=plan.vin }
         val capture get()=OdometerCapture(plan.vin,startedAtMs,plan.displayedKm,
             attempts.mapNotNull { candidateObservation(this,it) })
-        val remainingDids get()=plan.dids.filter { did->attempts.none {
-            it.did==did && (it.status==ReplyStatus.POSITIVE_62 ||
-                it.status==ReplyStatus.NEGATIVE_7F && it.nrc==0x31)
-        } }
+        val remainingDids get()=plan.dids.filter { did->
+            val rows=attempts.filter { it.did==did }
+            val last=rows.lastOrNull()
+            // Restored metadata cannot hide an unresolved DID. A positive or
+            // out-of-range NRC must match its original PDU; a second attempt
+            // is terminal only after the actual permitted first busy retry.
+            last==null || corroboratedAttempt(last)==null ||
+                !(last.status==ReplyStatus.POSITIVE_62 ||
+                    last.status==ReplyStatus.NEGATIVE_7F && last.nrc==0x31) ||
+                rows.size!=last.attempt ||
+                rows.dropLast(1).any {
+                    it.attempt!=1 || it.status!=ReplyStatus.NEGATIVE_7F ||
+                        it.nrc !in setOf(0x21,0x22) || corroboratedAttempt(it)==null
+                }
+        }
     }
     enum class ContextKind { VIN, FINAL_VIN, GM_FAILURE_INDEX, GM_FAILURE_RECORD, UDS_SNAPSHOT_INDEX,
         UDS_SNAPSHOT, UDS_DTC_INDEX, UDS_EXTENDED }
