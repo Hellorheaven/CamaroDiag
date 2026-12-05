@@ -203,6 +203,8 @@ class J1979CatalogueProjectionTest {
         sample["status"]="TIMEOUT"
         sample["detail"]="NO_DATA"
         reject { J1979CatalogueProjection.replay(bytes(value),vin) }
+        sample["responseHex"]=""
+        reject { J1979CatalogueProjection.replay(bytes(value),vin) }
         sample["responseHex"]=null
         val admitted=J1979CatalogueProjection.replay(bytes(value),vin)
         assertTrue(admitted.completed)
