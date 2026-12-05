@@ -222,6 +222,21 @@ std::string quote(std::string_view text){
     }
     result+='"';return result;
 }
+bool valid_adapter_label(std::string_view text,std::size_t max){
+    if(text.empty())return false;
+    try{
+        std::size_t count=0,pos=0;
+        bool nonblank=false;
+        while(pos<text.size()){
+            const auto c=codepoint(text,pos);
+            count+=c>0xffff?2u:1u;
+            if(count>max)return false;
+            // Match Unicode White_Space, excluding Java-specific separators.
+            if(!ws(c)||(c>=0x1c&&c<=0x1f))nonblank=true;
+        }
+        return nonblank;
+    }catch(const std::invalid_argument&){return false;}
+}
 bool valid_text(std::string_view text,std::size_t max){
     if(text.empty())return false;
     try{
