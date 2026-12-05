@@ -153,8 +153,8 @@ object MileageAuditEngine {
         val observedVin get()=(attempts.mapNotNull(::vinFromAttempt)+context.mapNotNull(::vinFromContext)).distinct().singleOrNull()
         // A correlated positive or negative reply proves communication only.
         // It does not prove the physical wiring or an independent odometer.
-        val linkResponseObserved get()=context.any { it.kind==ContextKind.VIN&&it.status in
-            setOf("POSITIVE","NEGATIVE_7F","VIN_MISMATCH","VIN_INVALID") }
+        val linkResponseObserved get()=context.any(::hasVinLinkResponse) ||
+            attempts.any { it.did in plan.dids && corroboratedAttempt(it)!=null }
         val initialVin get()=context.filter { it.kind==ContextKind.VIN&&it.status=="POSITIVE" }
             .mapNotNull(::vinFromContext).distinct().singleOrNull()
         val finalVin get()=context.filter { it.kind==ContextKind.FINAL_VIN&&it.status=="POSITIVE" }
@@ -419,9 +419,42 @@ object MileageAuditEngine {
             .thenBy { it.route.ordinal }.thenBy { it.did }.thenBy { it.scale.ordinal })
     }
 
+    private fun rawBytes(raw:String?):ByteArray? {
+        if(raw==null || raw.length !in 2..8190 || raw.length%2!=0 ||
+            !raw.matches(Regex("[0-9A-Fa-f]+")))return null
+        return ByteArray(raw.length/2){ i->raw.substring(i*2,i*2+2).toInt(16).toByte() }
+    }
+
+    /** Reconstruct the classified application response rather than trusting imported metadata. */
+    private fun corroboratedAttempt(row:Attempt):Attempt? {
+        if(row.wireEvidence!=null || row.did !in 0..0xFFFF || row.attempt !in 1..2 ||
+            row.status !in setOf(ReplyStatus.POSITIVE_62,ReplyStatus.NEGATIVE_7F,
+                ReplyStatus.RESPONSE_PENDING_UNRESOLVED))return null
+        val bytes=rawBytes(row.rawHex)?:return null
+        val decoded=classifyAttempt(row.did,row.attempt,row.timestampMs,bytes)
+        return decoded.takeIf { it.status==row.status && it.nrc==row.nrc &&
+            it.byteLength==row.byteLength && it.unsignedBe==row.unsignedBe }
+    }
+
+    private fun hasVinLinkResponse(row:ContextObservation):Boolean {
+        if(row.wireEvidence!=null || row.kind !in setOf(ContextKind.VIN,ContextKind.FINAL_VIN))return false
+        val request=row.requestHex.uppercase(java.util.Locale.ROOT)
+        val prefix=when(request) {
+            "22F190"->"62F190"
+            "1A90"->"5A90"
+            else->return false
+        }
+        val raw=row.responseHex?.uppercase(java.util.Locale.ROOT)?:return false
+        if(rawBytes(raw)==null)return false
+        return when(row.status) {
+            "POSITIVE","VIN_MISMATCH","VIN_INVALID"->raw.length==prefix.length+34 && raw.startsWith(prefix)
+            "NEGATIVE_7F"->raw.length==6 && raw.startsWith("7F"+request.take(2)) && raw.takeLast(2)!="00"
+            else->false
+        }
+    }
+
     private fun vinFromContext(row:ContextObservation):String? {
-        if(row.kind !in setOf(ContextKind.VIN,ContextKind.FINAL_VIN) ||
-            row.status !in setOf("POSITIVE","VIN_MISMATCH"))return null
+        if(!hasVinLinkResponse(row) || row.status !in setOf("POSITIVE","VIN_MISMATCH"))return null
         val prefix=when(row.requestHex.uppercase(java.util.Locale.ROOT)){
             "22F190"->"62F190"
             "1A90"->"5A90"
@@ -435,7 +468,8 @@ object MileageAuditEngine {
     }
 
     private fun vinFromAttempt(row:Attempt):String? {
-        if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17)return null
+        if(row.did!=0xF190||row.status!=ReplyStatus.POSITIVE_62||row.byteLength!=17||
+            corroboratedAttempt(row)==null)return null
         val raw=row.rawHex?:return null
         if(raw.length!=40||!raw.startsWith("62F190",ignoreCase=true)||
             !raw.matches(Regex("[0-9A-Fa-f]+")))return null
@@ -607,9 +641,12 @@ object MileageAuditEngine {
         // The wall clock may jump or have identical timestamps. Preserve
         // actual phase order rather than sorting evidence by wall time.
         val rows=report.context.filter { it.kind!=ContextKind.FINAL_VIN }.map(::contextRow)+report.attempts.map { a->
+            val decoded=corroboratedAttempt(a)?.takeIf {
+                a.did in p.dids && it.status==ReplyStatus.POSITIVE_62
+            }
             row(a.timestampMs,a.did.toString(16).uppercase().padStart(4,'0'),a.attempt,a.status.name,
-                a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,a.unsignedBe,a.detail,
-                "DID","22%04X".format(a.did),a.status==ReplyStatus.POSITIVE_62,a.wireEvidence,
+                a.nrc?.toString(16)?.uppercase()?.padStart(2,'0'),a.rawHex,a.byteLength,decoded?.unsignedBe,a.detail,
+                "DID","22%04X".format(a.did),decoded!=null,a.wireEvidence,
                 candidateConversions(report,a).isNotEmpty())
         }+report.context.filter { it.kind==ContextKind.FINAL_VIN }.map(::contextRow)
         return rows.ifEmpty { listOf(row(report.startedAtMs,null,null,report.stopReason?:"NO_OBSERVATIONS",
