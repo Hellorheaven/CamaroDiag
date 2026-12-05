@@ -76,15 +76,17 @@ internal object J1979Mode09DataEvidenceExport {
         // Repeated VIN reads are expected in this campaign. Only identical
         // positive application replies are eligible for a single-source proof;
         // a conflict is not silently resolved by choosing the latest value.
-        val observations = ecu.mode09DataRecords.filter { it.infoType == infoType }
-        if (observations.isEmpty() || observations.size > 16)
+        val request = "%02X%02X".format(java.util.Locale.ROOT,9,infoType)
+        val observations = ecu.steps.filter { it.requestHex == request }
+        if (observations.isEmpty() || observations.size > 16 ||
+            observations.any { it.status !in setOf("PASSED","RAW") || it.responseHex == null })
             return null
-        val uniqueResponses = observations.map { it.requestHex to it.responseHex }.distinct()
-        if (uniqueResponses.size != 1)
-            return null
-        val (request, response) = uniqueResponses.single()
-        val decoded = ObdJ1979Mode09Data.decode(request, response) ?: return null
-        if (observations.any { it != decoded } ||
+        val responses = observations.mapNotNull { it.responseHex }.distinct()
+        if (responses.size != 1) return null
+        val decoded = ObdJ1979Mode09Data.decode(request, responses.single()) ?: return null
+        // Do not filter away failed or inconsistent repeats before comparing.
+        // Every selected exchange must support the same decoded observation.
+        if (observations.any { it.mode09Data != decoded } ||
             decoded.values.isEmpty() || decoded.values.size > 64)
             return null
 
