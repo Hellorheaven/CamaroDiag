@@ -151,6 +151,7 @@ class J1979LiveRecorderTest {
         val observation=result.observations.single()
         assertEquals("FAILED",observation.status)
         assertNull(observation.responseHex)
+        assertEquals("EMPTY",observation.rawAdapterResponse)
         assertNull(observation.value)
     }
 
