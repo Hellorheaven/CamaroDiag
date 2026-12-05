@@ -3342,12 +3342,17 @@ fun MileageScreen(
                                         color=if(available)OkGreen else TextMuted)
                                     Text(mileageRouteEvidenceLabel(entry.evidence),fontSize=11.sp,
                                         color=if(entry.evidence==MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT)WarnRed else TextMuted)
+                                    val stampFormat=java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
                                     entry.captureStartedAtMs?.let { time ->
+                                        Text(stringResource(R.string.mileage_route_evidence_time,
+                                            stampFormat.format(java.util.Date(time))),fontSize=10.sp,color=TextMuted)
+                                    }
+                                    entry.measurementStartedAtMs?.let { time ->
+                                        Text(stringResource(R.string.mileage_route_measurement_time,
+                                            stampFormat.format(java.util.Date(time))),fontSize=10.sp,color=TextMuted)
                                         Text(stringResource(R.string.mileage_route_inventory_counts,
                                             entry.positiveDids,entry.candidateDids,entry.remainingDids),fontSize=10.sp)
-                                        Text(java.text.DateFormat.getDateTimeInstance(
-                                            java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(java.util.Date(time)),
-                                            fontSize=10.sp,color=TextMuted)
                                     }
                                 }
                             }
