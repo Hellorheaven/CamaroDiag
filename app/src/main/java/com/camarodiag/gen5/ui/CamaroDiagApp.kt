@@ -187,10 +187,15 @@ private fun localizedBusName(bus: CanBusType): String = when (bus) {
 fun CamaroDiagApp(
     viewModel: MainViewModel, systemLocale: Locale, onOpenAccount: () -> Unit,
     licenseLevel: LicenseLevel,
-    onRefreshLicense: () -> Unit
+    onRefreshLicense: () -> Unit,
+    simulationProfile: com.camarodiag.gen5.auth.AccountSimulationProfile =
+        com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
 ) {
-    val ownerTestsAllowed = licenseLevel == LicenseLevel.OWNER
-    val premiumAllowed = !LicenseRolloutConfig.ENABLED || licenseLevel != LicenseLevel.FREE
+    val simulationActive = simulationProfile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+    val restrictionsEnabled = com.camarodiag.gen5.auth.AccountSimulationPolicy.restrictionsEnabled(
+        simulationProfile, LicenseRolloutConfig.ENABLED)
+    val ownerTestsAllowed = !simulationActive && licenseLevel == LicenseLevel.OWNER
+    val premiumAllowed = !restrictionsEnabled || licenseLevel != LicenseLevel.FREE
     val premiumTabs = remember {
         setOf(
             DiagTab.MODULES, DiagTab.CAN_SNIFFER, DiagTab.MILEAGE,
@@ -239,12 +244,12 @@ fun CamaroDiagApp(
     var currentTab by remember { mutableStateOf(DiagTab.SETUP) }
     var premiumPreviewTab by remember { mutableStateOf<DiagTab?>(null) }
     var moreExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(licenseLevel, ownerTestsAllowed) {
-        if (!LicenseRolloutConfig.ENABLED && currentTab == DiagTab.LICENSE)
+    LaunchedEffect(licenseLevel, ownerTestsAllowed, restrictionsEnabled) {
+        if (!restrictionsEnabled && currentTab == DiagTab.LICENSE)
             currentTab = DiagTab.SETUP
         if (!ownerTestsAllowed &&
             currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS)
-        ) currentTab = if (LicenseRolloutConfig.ENABLED) DiagTab.LICENSE else DiagTab.SETUP
+        ) currentTab = if (restrictionsEnabled) DiagTab.LICENSE else DiagTab.SETUP
         if (!premiumAllowed && currentTab in premiumTabs) currentTab = DiagTab.LICENSE
     }
     val permissionContext = LocalContext.current
@@ -582,7 +587,7 @@ fun CamaroDiagApp(
                     expanded = moreExpanded,
                     onDismissRequest = { moreExpanded = false }
                 ) {
-                    actionMenuSections(ownerTestsAllowed, LicenseRolloutConfig.ENABLED)
+                    actionMenuSections(ownerTestsAllowed, restrictionsEnabled)
                         .forEachIndexed { index, section ->
                             if (index > 0) HorizontalDivider(color = TextMuted.copy(alpha = 0.25f))
                             Text(
@@ -727,8 +732,8 @@ fun CamaroDiagApp(
                     }
                 )
                 DiagTab.LICENSE -> {
-                    if (LicenseRolloutConfig.ENABLED) {
-                        LicenseScreen(licenseLevel, onRefreshLicense)
+                    if (restrictionsEnabled) {
+                        LicenseScreen(licenseLevel, onRefreshLicense, simulation = simulationActive)
                     } else {
                         HardwareGuideScreen()
                     }
