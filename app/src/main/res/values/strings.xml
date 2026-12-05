@@ -451,6 +451,7 @@
     <string name="mileage_history_verified">VIN rechecked during capture</string>
     <string name="mileage_history_unverified">Identity incomplete or unverified</string>
     <string name="mileage_history_selected">Past capture selected. No ECU was queried.</string>
+    <string name="mileage_audit_running">Reading odometer…</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
