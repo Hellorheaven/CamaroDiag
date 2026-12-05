@@ -140,6 +140,13 @@ object J1979DerivedEvidenceJson {
                 "ISO15031-5:2006-ANNEX-D" else JSONObject.NULL)
             .put("value_encoded",result.value).put("minimum_encoded",result.minimum)
             .put("maximum_encoded",result.maximum)
+            .put("gm_reference_scaled",result.gmReferenceScaled()?.let { scaled ->
+                JSONObject().put("definition",ObdCanMonitorRecords.GM_MODE06_REFERENCE)
+                    .put("unit",scaled.unit).put("value",scaled.value)
+                    .put("minimum",scaled.minimum).put("maximum",scaled.maximum)
+                    .put("numeric_relation",scaled.numericRelation).put("monitor_verdict",JSONObject.NULL)
+                    .put("applicability_verified",false)
+            } ?: JSONObject.NULL)
             .put("additional_scaled_2011",result.additionalScaled2011()?.let { scaled ->
                 JSONObject().put("definition",ObdCanMonitorRecords.SCALE_2011_DEFINITION)
                     .put("unit",scaled.unit).put("value",scaled.value)
