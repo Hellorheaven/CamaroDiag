@@ -86,6 +86,27 @@ object J1979DerivedEvidenceJson {
                         .put("number",it.number).put("raw_encoded",it.rawEncoded)
                 }))
             }))
+            .put("mode09_availability",report.mode09Availability.let { availability ->
+                JSONObject().put("status",availability.status).put("reason",n(availability.reason))
+                    .put("supported_info_types",JSONArray(availability.supportedInfoTypes))
+                    .put("pages",JSONArray(availability.pages.map { page ->
+                        JSONObject().put("base_info_type",page.baseInfoType)
+                            .put("supported_info_types",JSONArray(page.supportedInfoTypes))
+                            .put("has_next_page",page.hasNextPage)
+                            .put("request_hex",page.requestHex).put("response_hex",page.responseHex)
+                    }))
+                    .put("physical_vehicle_verified",false).put("ecu_identity_verified",false)
+                    .put("permits_programming",false)
+            })
+            .put("mode09_data_records",JSONArray(report.mode09DataRecords.map { record ->
+                JSONObject().put("info_type",record.infoType)
+                    .put("request_hex",record.requestHex).put("response_hex",record.responseHex)
+                    .put("values",JSONArray(record.values))
+                    .put("advertised_by_ecu",report.mode09Availability.let {
+                        it.status=="COMPLETE" && record.infoType in it.supportedInfoTypes
+                    })
+                    .put("physical_vehicle_verified",false).put("ecu_identity_verified",false)
+            }))
             .put("extended_vehicle_info",JSONArray(report.extendedVehicleInfo.map {
                 JSONObject().put("info_type",it.infoType).put("values",JSONArray(it.values))
                     .put("general_denominator",n(it.generalDenominator)).put("ignition_cycles",n(it.ignitionCycles))
