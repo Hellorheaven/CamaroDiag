@@ -53,6 +53,7 @@ object J1979DerivedEvidenceJson {
     internal fun physicalScan(report:J1979PhysicalScanResult,target:J1979LiveTarget,
         version:String,started:String,finished:String,transportError:String?=null):JSONObject {
         val summary=report.summary
+        val mode09Availability=report.mode09Availability
         return JSONObject().put("schema","camarodiag-j1979-physical-scan-android-v1")
             .put("protocol","SAE-J1979").put("transport","ANDROID_ELM_ISOTP")
             .put("version",version).put("elm_protocol",target.protocol)
@@ -86,7 +87,7 @@ object J1979DerivedEvidenceJson {
                         .put("number",it.number).put("raw_encoded",it.rawEncoded)
                 }))
             }))
-            .put("mode09_availability",report.mode09Availability.let { availability ->
+            .put("mode09_availability",mode09Availability.let { availability ->
                 JSONObject().put("status",availability.status).put("reason",n(availability.reason))
                     .put("supported_info_types",JSONArray(availability.supportedInfoTypes))
                     .put("pages",JSONArray(availability.pages.map { page ->
@@ -102,7 +103,7 @@ object J1979DerivedEvidenceJson {
                 JSONObject().put("info_type",record.infoType)
                     .put("request_hex",record.requestHex).put("response_hex",record.responseHex)
                     .put("values",JSONArray(record.values))
-                    .put("advertised_by_ecu",report.mode09Availability.let {
+                    .put("advertised_by_ecu",mode09Availability.let {
                         it.status=="COMPLETE" && record.infoType in it.supportedInfoTypes
                     })
                     .put("physical_vehicle_verified",false).put("ecu_identity_verified",false)
