@@ -68,7 +68,7 @@ void validate(const Value& root,Review& proof) {
         source=="ELM327_PHYSICAL_CAN_LINK",
         "Unrecognized SAE J1979 Mode 06 acquisition source");
     const auto& adapter=root.at("adapter").string();
-    require(!adapter.empty()&&adapter.size()<=256,
+    require(cd::json::valid_adapter_label(adapter),
         "Mode 06 adapter identity absent or unbounded");
     if(source=="SOCKETCAN_PHYSICAL_LINK")
         require(adapter.starts_with("SocketCAN:")&&ifname(
@@ -284,7 +284,7 @@ bool replay_inventory_report(std::string_view input,std::string& proof) noexcept
         }
         const auto& source=root.at("source").string();
         const auto& adapter=root.at("adapter").string();
-        require(!adapter.empty()&&adapter.size()<=256,"Invalid inventory adapter");
+        require(cd::json::valid_adapter_label(adapter),"Invalid inventory adapter");
         std::string expected;
         if(source=="SOCKETCAN_PHYSICAL_LINK"){
             require(adapter.starts_with("SocketCAN:"),"Missing SocketCAN interface");
