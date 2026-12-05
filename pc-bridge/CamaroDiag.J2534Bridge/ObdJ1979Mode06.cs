@@ -8,6 +8,27 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979Mode06
 {
+    // ISO 15031-5:2006 Annex D historical identities, not an exhaustive
+    // current J1979DA or OEM catalogue. Unassigned IDs remain unnamed.
+    internal static string? MonitorKey(byte mid) => mid switch
+    {
+        >= 0x01 and <= 0x10 => $"o2-b{(mid-1)/4+1}-s{(mid-1)%4+1}",
+        >= 0x21 and <= 0x24 => $"catalyst-b{mid-0x20}",
+        >= 0x31 and <= 0x34 => $"egr-b{mid-0x30}",
+        0x39 => "evap-cap-off",
+        0x3A => "evap-leak-090in",
+        0x3B => "evap-leak-040in",
+        0x3C => "evap-leak-020in",
+        0x3D => "evap-purge-flow",
+        >= 0x41 and <= 0x50 => $"o2-heater-b{(mid-0x41)/4+1}-s{(mid-0x41)%4+1}",
+        >= 0x61 and <= 0x64 => $"heated-catalyst-b{mid-0x60}",
+        >= 0x71 and <= 0x74 => $"secondary-air-{mid-0x70}",
+        >= 0x81 and <= 0x84 => $"fuel-system-b{mid-0x80}",
+        0xA1 => "misfire-general",
+        >= 0xA2 and <= 0xAD => $"misfire-cylinder-{mid-0xA1}",
+        _ => null
+    };
+
     internal sealed record Availability(byte BaseId, IReadOnlyList<byte> MonitorIds,
         bool HasNextPage);
     internal sealed record Test(byte MonitorId, byte TestId, byte UnitScalingId,
