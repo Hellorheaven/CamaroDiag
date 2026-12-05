@@ -112,7 +112,10 @@ internal object PhysicalRecoveryFolder {
             }
         fun expected(directory:File)=created.keys.filter { it.parentFile==directory }.toSet()
         val directories=created.filterValues { it.directory }
-        check(created.keys.all { it.parentFile==root || it.parentFile in directories.keys })
+        check(created.keys.all { file ->
+            val parent = file.parentFile
+            parent != null && (parent == root || parent in directories.keys)
+        })
         check(directories.keys.all { it.parentFile==root })
         check(children(root)==expected(root)) { "Unexpected recovery staging inventory; refusing cleanup." }
         for((directory,identity) in directories) {
