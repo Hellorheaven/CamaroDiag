@@ -114,6 +114,23 @@ class J1979Mode09DataEvidenceExportTest {
         assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(e).copy(completed=false),e,"ELM"))
     }
 
+    @Test fun failedOrInconsistentRepeatCannotBeHiddenByOnePositiveRecord() {
+        val original=ecu()
+        val positive=original.steps.single { it.requestHex=="0904" }
+        for (repeat in listOf(
+            positive.copy(status="TIMEOUT",responseHex=null,mode09Data=null),
+            positive.copy(status="FAILED"),
+            positive.copy(mode09Data=null),
+            positive.copy(responseHex="490401")
+        )){
+            val conflicting=original.copy(steps=original.steps.dropLast(1)+repeat+original.steps.last())
+            assertNull(J1979Mode09DataEvidenceExport.encode(report(conflicting),conflicting,"ELM",4))
+            assertNull(J1979Mode09DataEvidenceExport.encodeCampaign(report(conflicting),conflicting,"ELM"))
+        }
+        val identical=original.copy(steps=original.steps.dropLast(1)+positive+original.steps.last())
+        assertNotNull(J1979Mode09DataEvidenceExport.encode(report(identical),identical,"ELM",4))
+    }
+
     @Test fun refusesUnadvertisedAndUncorrelatedData() {
         val e=ecu()
         assertNull(J1979Mode09DataEvidenceExport.encode(report(e), e, "ELM", 6))
