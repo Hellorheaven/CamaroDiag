@@ -7,6 +7,14 @@ package com.camarodiag.gen5.auth
 internal object OfflineSessionPolicy {
     const val MAX_OFFLINE_MILLIS: Long = 7L * 24L * 60L * 60L * 1000L
 
+    /** An owner role is a signed Auth claim, not a transferable license.
+     * Never reinterpret an old owner response as a purchased/promotional entitlement. */
+    fun isOrdinaryLicenseSource(source: String?): Boolean = source != "owner"
+
+    fun allowsCachedLicense(sameEmail: Boolean, source: String?, lastLookupMillis: Long,
+        nowMillis: Long): Boolean =
+        sameEmail && isOrdinaryLicenseSource(source) && allowsOfflineAccess(lastLookupMillis, nowMillis)
+
     fun allowsOfflineAccess(lastValidatedMillis: Long, nowMillis: Long): Boolean =
         lastValidatedMillis > 0L &&
             nowMillis >= lastValidatedMillis &&
