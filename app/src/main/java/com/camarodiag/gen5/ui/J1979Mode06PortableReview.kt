@@ -64,7 +64,8 @@ internal object J1979Mode06PortableReview {
         return raw
     }
     private fun falseFlag(value:JSONObject,key:String) {
-        require(value.get(key)===java.lang.Boolean.FALSE) {
+        val flag = value.get(key)
+        require(flag is Boolean && !flag) {
             "Mode 06 report cannot claim vehicle verification or programming"
         }
     }
