@@ -271,17 +271,14 @@ class J2534BridgeTransport(
         }
     }
 
-    suspend fun discoverStandardObdPids(): Set<Int> {
-        check(isStandardObdPhysicalReadEnabled)
-        val supported = linkedSetOf<Int>()
-        for (base in 0..0xE0 step 32) {
-            val response = exchange(byteArrayOf(1, base.toByte()), 2500)
-            val (pids, next) = J2534StandardObd.supportPage(base, response)
-            supported.addAll(pids)
-            if (!next) break
-        }
-        return supported
-    }
+    suspend fun discoverStandardObdPids(requireCurrent: () -> Unit = {}): Set<Int> =
+        J2534StandardObd.discoverSupportedPids(
+            requireCurrent = {
+                requireCurrent()
+                check(isStandardObdPhysicalReadEnabled)
+            },
+            exchange = { base -> exchange(byteArrayOf(1, base.toByte()), 2500) }
+        )
 
     suspend fun readStandardObdVin(): String? {
         check(isStandardObdPhysicalReadEnabled)
