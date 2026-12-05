@@ -19,12 +19,13 @@ class AccountAdminAccessPolicyTest {
         assertFalse(AccountAdminAccessPolicy.isAllowed(verifiedGoogle + ("admin_accounts" to "true")))
     }
 
-    @Test fun rejectsUnverifiedAndNonGoogleSessions() {
+    @Test fun administrationFollowsVerifiedAccountRoleNotProviderOrObdConnection() {
         val admin = verifiedGoogle + ("admin_accounts" to true)
         assertFalse(AccountAdminAccessPolicy.isAllowed(admin + ("email_verified" to false)))
-        assertFalse(AccountAdminAccessPolicy.isAllowed(admin - "firebase"))
-        assertFalse(AccountAdminAccessPolicy.isAllowed(
+        assertTrue(AccountAdminAccessPolicy.isAllowed(admin - "firebase"))
+        assertTrue(AccountAdminAccessPolicy.isAllowed(
             admin + ("firebase" to mapOf("sign_in_provider" to "password"))
         ))
+        assertFalse(AccountAdminAccessPolicy.isAllowed(mapOf("email_verified" to true)))
     }
 }
