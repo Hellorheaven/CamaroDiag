@@ -117,7 +117,7 @@ internal object J1979Mode09PortableReview {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
             val text = decoder.decode(ByteBuffer.wrap(original)).toString()
-            uniqueKeys(text)
+            StrictEvidenceJson(text,unsignedIntegersOnly=true).validate()
             val root = JSONObject(text)
             exactKeys(root, ROOT_FIELDS)
             require(string(root,"schema") == SOURCE_SCHEMA &&
