@@ -228,6 +228,7 @@ fun CamaroDiagApp(
     val liveRecording by viewModel.liveRecordingState.collectAsState()
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
+    val mileageAuditBusy by viewModel.mileageAuditBusy.collectAsState()
     val mileageExploration by viewModel.mileageExploration.collectAsState()
     val mileageHistory by viewModel.mileageExploreHistory.collectAsState()
     val mileageExploreBusy by viewModel.mileageExploreBusy.collectAsState()
@@ -891,7 +892,8 @@ fun CamaroDiagApp(
                     mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
                     { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } },
-                    viewModel::restoreMileageExploration,mileageHistory,viewModel::selectMileageHistoryCapture)
+                    viewModel::restoreMileageExploration,mileageHistory,viewModel::selectMileageHistoryCapture,
+                    mileageAuditBusy)
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3263,7 +3265,8 @@ fun MileageScreen(
     onExportExploration:(Boolean)->Unit={},
     onRestoreExploration:()->Unit={},
     history:List<MileageAuditEngine.Exploration> = emptyList(),
-    onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->}
+    onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->},
+    standardAuditBusy:Boolean=false
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3283,8 +3286,12 @@ fun MileageScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(stringResource(R.string.mileage_consistency))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onRefreshAudit) { Text(stringResource(R.string.mileage_reread)) }
-                    Button(onClick = onSaveReport) { Text(stringResource(R.string.common_save)) }
+                    OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy) {
+                        Text(stringResource(if(standardAuditBusy)R.string.mileage_audit_running else R.string.mileage_reread))
+                    }
+                    Button(onClick = onSaveReport,enabled=!standardAuditBusy&&!exploring&&report!=null) {
+                        Text(stringResource(R.string.common_save))
+                    }
                 }
             }
         }
@@ -3330,7 +3337,7 @@ fun MileageScreen(
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Button(onClick={onExplore(route,dids,km,notes,interval,confirmed,includeFaultHistory);confirmed=false},
-                            enabled=!exploring&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
+                            enabled=!exploring&&!standardAuditBusy&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
                             Text(tr("Explorer","Explore"))
                         }
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
