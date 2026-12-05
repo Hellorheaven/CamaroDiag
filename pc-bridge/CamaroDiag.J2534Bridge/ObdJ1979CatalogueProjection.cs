@@ -101,9 +101,10 @@ internal static class ObdJ1979CatalogueProjection
         var inner=Get(root,"result");var result=inner.ValueKind==JsonValueKind.Undefined?root:inner;
         Check(Bool(Get(result,"raw_only"))&&RequiredText(Get(result,"declared_vin"))==expectedVin,
             "Raw-only report and matching expected VIN required");
-        Check(FlagFalse(root,"physical_vehicle_verified")&&FlagFalse(result,"physical_vehicle_verified")&&
-            FlagFalse(root,"whole_vehicle_coverage_verified")&&FlagFalse(result,"whole_vehicle_coverage_verified"),
-            "Unsubstantiated physical verification");
+        foreach(var field in new[]{"physical_vehicle_verified","whole_vehicle_coverage_verified",
+            "authenticated","permits_programming"})
+            Check(FlagFalse(root,field)&&FlagFalse(result,field),
+                "Unsubstantiated physical verification or privilege claim");
         var channel=new Dictionary<string,object>();
         if(legacy)
         {
