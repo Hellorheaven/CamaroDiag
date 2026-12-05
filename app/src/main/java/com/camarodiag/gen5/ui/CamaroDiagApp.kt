@@ -897,7 +897,7 @@ fun CamaroDiagApp(
                     // Recompute from the observed adapter and history at composition,
                     // never from a saved topology alone.
                     viewModel.mileageRouteInventory(),
-                    vehicle.modelYear==2012)
+                    vehicle.modelYear==2012,viewModel::probeMileageRoute)
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3290,7 +3290,8 @@ fun MileageScreen(
     onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->},
     standardAuditBusy:Boolean=false,
     routeInventory:List<MileageAuditEngine.RouteInventoryEntry> = emptyList(),
-    supportedVehicle:Boolean=true
+    supportedVehicle:Boolean=true,
+    onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->}
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3391,11 +3392,16 @@ fun MileageScreen(
                         Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
                             "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
                     }
+                    val canReadRoute=!exploring&&!standardAuditBusy&&supportedVehicle&&
+                        (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)
+                    OutlinedButton(onClick={onProbeRoute(route,confirmed);confirmed=false},
+                        enabled=canReadRoute&&confirmed,modifier=Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.mileage_route_probe))
+                    }
+                    Text(stringResource(R.string.mileage_route_probe_hint),fontSize=11.sp,color=TextMuted)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         Button(onClick={onExplore(route,dids,km,notes,interval,confirmed,includeFaultHistory);confirmed=false},
-                            enabled=!exploring&&!standardAuditBusy&&supportedVehicle&&
-                                (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)&&
-                                confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
+                            enabled=canReadRoute&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
                             Text(tr("Explorer","Explore"))
                         }
                         OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
@@ -3425,8 +3431,9 @@ fun MileageScreen(
                                     DropdownMenuItem(text={
                                         Column {
                                             Text("${saved.plan.route.name} · $stamp")
-                                            Text(stringResource(R.string.mileage_history_entry,
-                                                saved.plan.displayedKm,saved.attempts.size),fontSize=11.sp)
+                                            Text(if(saved.plan.identityOnly)stringResource(R.string.mileage_route_probe_only)
+                                                else stringResource(R.string.mileage_history_entry,
+                                                    saved.plan.displayedKm,saved.attempts.size),fontSize=11.sp)
                                             Text(stringResource(if(saved.vinRechecked)R.string.mileage_history_verified
                                                 else R.string.mileage_history_unverified),fontSize=10.sp)
                                         }
@@ -3444,8 +3451,11 @@ fun MileageScreen(
                         Text(stringResource(R.string.mileage_capture_timestamp,
                             java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pass.startedAtMs))),
                             fontSize=11.sp,color=TextMuted)
-                        Text(stringResource(if(pass.plan.includeFaultHistory) R.string.mileage_fault_history_requested
-                            else R.string.mileage_fault_history_skipped),fontSize=11.sp,color=TextMuted)
+                        Text(stringResource(when{
+                            pass.plan.identityOnly->R.string.mileage_route_probe_only
+                            pass.plan.includeFaultHistory->R.string.mileage_fault_history_requested
+                            else->R.string.mileage_fault_history_skipped
+                        }),fontSize=11.sp,color=TextMuted)
                         pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
                         Text(when {
                             pass.identityConflict -> tr("Conflit d'identité : aucune hypothèse de kilométrage exploitable",
