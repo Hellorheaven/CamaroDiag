@@ -256,6 +256,23 @@ class MileageAuditEngineTest {
         assertEquals(2,result.attempts.size)
     }
 
+    @Test fun remainingDidsRequireCorroboratedTerminalReplyAndValidRetryHistory() {
+        val p=plan(0x1234)
+        val positive=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x62,0x12,0x34,0,1,0))
+        val absent=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x7F,0x22,0x31))
+        val busy=MileageAuditEngine.classifyAttempt(0x1234,1,1,data(0x7F,0x22,0x21))
+        fun remaining(vararg rows:MileageAuditEngine.Attempt)=
+            MileageAuditEngine.Exploration(p,1,rows.toList(),false,null).remainingDids
+        assertTrue(remaining(positive).isEmpty())
+        assertTrue(remaining(absent).isEmpty())
+        assertTrue(remaining(busy,positive.copy(attempt=2)).isEmpty())
+        assertEquals(p.dids,remaining(positive.copy(rawHex="621235000100")))
+        assertEquals(p.dids,remaining(absent.copy(rawHex="7F1931")))
+        assertEquals(p.dids,remaining(positive.copy(attempt=2)))
+        assertEquals(p.dids,remaining(positive,absent.copy(attempt=2)))
+        assertEquals(p.dids,remaining(busy.copy(rawHex="7F1921"),positive.copy(attempt=2)))
+    }
+
     @Test fun didOnlyPlanRetainsVinVerificationWithoutSendingFaultHistoryRequests()=runBlocking {
         val p=plan(0x1234).copy(includeFaultHistory=false)
         val requests=mutableListOf<String>()
