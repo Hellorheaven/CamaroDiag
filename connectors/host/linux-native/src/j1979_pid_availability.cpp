@@ -48,7 +48,7 @@ unsigned bounded(const V& value,unsigned max){
 void validate_scope(const Scope& s){
     require(cd_j1979_native_physical_pair(s.tx,s.rx,s.tx>0x7ff)&&
         (s.baud==250000||s.baud==500000),"PID evidence requires a physical CAN pair");
-    require(cd::json::valid_text(s.adapter,256)&&!s.adapter.empty()&&
+    require(cd::json::valid_adapter_label(s.adapter)&&
         std::any_of(s.adapter.begin(),s.adapter.end(),[](unsigned char c){return !std::isspace(c);}),
         "PID adapter attribution required");
     require(s.source=="SOCKETCAN_PHYSICAL_LINK"||s.source=="J2534_PHYSICAL_CAN_LINK"||
