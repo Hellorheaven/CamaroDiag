@@ -157,6 +157,9 @@ internal object J1979CatalogueProjection {
             rawBytes += response?.size ?: 0
             require(rawBytes <= 16 * 1024 * 1024) { "Raw evidence exceeds byte limit" }
             noMeasurement(row)
+            // A timeout in the live recorder means no application PDU.
+            // Late or rejected payloads are retained under other statuses.
+            if (status == "TIMEOUT") require(response == null) { "Timeout carries application payload" }
             if (status in setOf("PASSED", "RAW", "NEGATIVE"))
                 require(end <= budget + 1) { "Successful response beyond budget" }
             if (status == "NEGATIVE") require(request.isNotEmpty() && negative(response, request[0])) {
