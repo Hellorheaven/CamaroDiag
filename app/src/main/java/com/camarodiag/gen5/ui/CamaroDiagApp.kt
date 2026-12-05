@@ -189,7 +189,8 @@ fun CamaroDiagApp(
     licenseLevel: LicenseLevel,
     onRefreshLicense: () -> Unit,
     simulationProfile: com.camarodiag.gen5.auth.AccountSimulationProfile =
-        com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+        com.camarodiag.gen5.auth.AccountSimulationProfile.REAL,
+    licenseConfirmed: Boolean? = true
 ) {
     val simulationActive = simulationProfile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
     val restrictionsEnabled = com.camarodiag.gen5.auth.AccountSimulationPolicy.restrictionsEnabled(
@@ -450,8 +451,12 @@ fun CamaroDiagApp(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(summary)
                     Text(
-                        if (frenchPreview) "Cette fonction nécessite une licence CamaroDiag. Les données temps réel et les codes défauts restent gratuits."
-                        else "This feature requires a CamaroDiag license. Live data and trouble codes remain free."
+                        when (licenseConfirmed) {
+                            null -> stringResource(R.string.license_status_checking)
+                            false -> stringResource(R.string.license_status_unavailable)
+                            true -> if (frenchPreview) "Cette fonction nécessite une licence CamaroDiag. Les données temps réel et les codes défauts restent gratuits."
+                                else "This feature requires a CamaroDiag license. Live data and trouble codes remain free."
+                        }
                     )
                 }
             },
@@ -733,7 +738,8 @@ fun CamaroDiagApp(
                 )
                 DiagTab.LICENSE -> {
                     if (restrictionsEnabled) {
-                        LicenseScreen(licenseLevel, onRefreshLicense, simulation = simulationActive)
+                        LicenseScreen(licenseLevel, onRefreshLicense, simulation = simulationActive,
+                            confirmed = licenseConfirmed)
                     } else {
                         HardwareGuideScreen()
                     }

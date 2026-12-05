@@ -11,6 +11,20 @@ import java.text.Normalizer
  */
 enum class LicenseLevel { FREE, PREMIUM, OWNER }
 
+/** Presentation only: an unavailable license check is not a negative entitlement.
+ * Authorization continues to use the account's resolved LicenseLevel. */
+internal enum class LicensePresentation { CHECKING, UNAVAILABLE, UNLICENSED, LICENSED, OWNER }
+
+internal object LicensePresentationPolicy {
+    fun resolve(level: LicenseLevel, confirmed: Boolean?): LicensePresentation = when {
+        level == LicenseLevel.OWNER -> LicensePresentation.OWNER
+        confirmed == null -> LicensePresentation.CHECKING
+        !confirmed -> LicensePresentation.UNAVAILABLE
+        level == LicenseLevel.PREMIUM -> LicensePresentation.LICENSED
+        else -> LicensePresentation.UNLICENSED
+    }
+}
+
 data class ServerLicenseRecord(
     val uid: String,
     val emailLower: String,

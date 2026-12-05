@@ -25,6 +25,8 @@ import com.camarodiag.gen5.R
 import androidx.compose.ui.res.stringResource
 import com.camarodiag.gen5.auth.LicenseLevel
 import com.camarodiag.gen5.auth.LicenseRolloutConfig
+import com.camarodiag.gen5.auth.LicensePresentation
+import com.camarodiag.gen5.auth.LicensePresentationPolicy
 import com.google.firebase.functions.FirebaseFunctions
 
 /**
@@ -33,11 +35,13 @@ import com.google.firebase.functions.FirebaseFunctions
  * trusts a browser success redirect as proof of payment.
  */
 @Composable
-fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit, simulation: Boolean = false) {
+fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit, simulation: Boolean = false,
+    confirmed: Boolean? = true) {
     if (!LicenseRolloutConfig.ENABLED && !simulation) {
         Text(stringResource(R.string.license_disabled))
         return
     }
+    val presentation = LicensePresentationPolicy.resolve(level, if (simulation) true else confirmed)
     val context = LocalContext.current
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -54,10 +58,12 @@ fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit, simulation: Boolea
                     modifier = Modifier.padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val status = when (level) {
-                        LicenseLevel.FREE -> stringResource(R.string.license_free)
-                        LicenseLevel.PREMIUM -> stringResource(R.string.license_premium)
-                        LicenseLevel.OWNER -> stringResource(R.string.license_owner)
+                    val status = when (presentation) {
+                        LicensePresentation.CHECKING -> stringResource(R.string.license_status_checking)
+                        LicensePresentation.UNAVAILABLE -> stringResource(R.string.license_status_unavailable)
+                        LicensePresentation.UNLICENSED -> stringResource(R.string.license_free)
+                        LicensePresentation.LICENSED -> stringResource(R.string.license_premium)
+                        LicensePresentation.OWNER -> stringResource(R.string.license_owner)
                     }
                     Text(status, style = MaterialTheme.typography.titleMedium)
                     Text(
@@ -80,10 +86,10 @@ fun LicenseScreen(level: LicenseLevel, onRefresh: () -> Unit, simulation: Boolea
                 )
             }
         }
-        if (!simulation && level == LicenseLevel.FREE && !LicenseRolloutConfig.PAYMENTS_ENABLED) {
+        if (!simulation && presentation == LicensePresentation.UNLICENSED && !LicenseRolloutConfig.PAYMENTS_ENABLED) {
             item { Text(stringResource(R.string.license_checkout_not_open), style = MaterialTheme.typography.bodyMedium) }
         }
-        if (!simulation && level == LicenseLevel.FREE && LicenseRolloutConfig.PAYMENTS_ENABLED) {
+        if (!simulation && presentation == LicensePresentation.UNLICENSED && LicenseRolloutConfig.PAYMENTS_ENABLED) {
             item {
                 Button(
                     modifier = Modifier.fillMaxWidth(),

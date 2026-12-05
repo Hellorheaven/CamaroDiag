@@ -36,6 +36,15 @@ class LicenseAccessPolicyTest {
         assertEquals(LicenseLevel.FREE, check(email = "other@example.com"))
     }
 
+    @Test fun unknownLicenseStatusIsNeverPresentedAsUnlicensed() {
+        assertEquals(LicensePresentation.CHECKING, LicensePresentationPolicy.resolve(LicenseLevel.FREE, null))
+        assertEquals(LicensePresentation.UNAVAILABLE, LicensePresentationPolicy.resolve(LicenseLevel.FREE, false))
+        assertEquals(LicensePresentation.UNLICENSED, LicensePresentationPolicy.resolve(LicenseLevel.FREE, true))
+        assertEquals(LicensePresentation.LICENSED, LicensePresentationPolicy.resolve(LicenseLevel.PREMIUM, true))
+        assertEquals(LicensePresentation.OWNER, LicensePresentationPolicy.resolve(LicenseLevel.OWNER, true))
+        assertEquals(LicensePresentation.OWNER, LicensePresentationPolicy.resolve(LicenseLevel.OWNER, null))
+    }
+
     @Test fun expiredPerpetualGrantIsRejected() {
         assertEquals(LicenseLevel.FREE, check(record = valid.copy(expiresAtEpochMillis = now)))
         assertEquals(LicenseLevel.PREMIUM, check(record = valid.copy(expiresAtEpochMillis = now + 1)))

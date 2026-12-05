@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="license_status_checking">Vérification des droits du compte…</string>
+    <string name="license_status_unavailable">Statut de la licence indisponible. Vérifiez Internet ou actualisez ; la connexion OBD est indépendante.</string>
     <string name="license_feature_summary">Sans licence : données temps réel, lecture et effacement des DTC. Une licence personnelle débloque les fonctions avancées. Les outils Debug restent réservés au propriétaire.</string>
     <string name="license_account_link">La licence est liée à votre compte Firebase et à votre adresse de connexion vérifiée.</string>
     <string name="license_no_browser">Aucun navigateur disponible.</string>

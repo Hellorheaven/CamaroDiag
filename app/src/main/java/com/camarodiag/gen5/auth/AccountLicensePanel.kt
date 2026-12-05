@@ -36,12 +36,10 @@ internal fun AccountLicenseStatus(
     val value = when {
         !LicenseRolloutConfig.ENABLED ->
             if (french) "Contrôle des licences non activé" else "License checks not enabled"
-        level == LicenseLevel.OWNER ->
+        LicensePresentationPolicy.resolve(level, confirmed) == LicensePresentation.OWNER ->
             if (french) "Oui (propriétaire)" else "Yes (owner)"
-        confirmed == null ->
-            if (french) "Vérification en cours…" else "Checking…"
-        confirmed == false ->
-            if (french) "Indisponible" else "Unavailable"
+        confirmed == null -> stringResource(R.string.license_status_checking)
+        confirmed == false -> stringResource(R.string.license_status_unavailable)
         level == LicenseLevel.FREE ->
             if (french) "Non" else "No"
         source == "purchase" ->

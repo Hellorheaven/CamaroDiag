@@ -166,6 +166,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val obdManager = BluetoothObdManager(application)
     private var authenticatedAccountUid: String? = FirebaseAuth.getInstance().currentUser?.uid
     @Volatile private var currentLicenseLevel: LicenseLevel = LicenseLevel.FREE
+    @Volatile private var currentLicenseConfirmed: Boolean? = null
     @Volatile private var currentSimulationProfile = com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
 
     private fun licenseRestrictionsEnabled(): Boolean =
@@ -179,12 +180,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setLicenseLevel(level: LicenseLevel, accountUid: String?,
         simulation: com.camarodiag.gen5.auth.AccountSimulationProfile =
-            com.camarodiag.gen5.auth.AccountSimulationProfile.REAL) {
+            com.camarodiag.gen5.auth.AccountSimulationProfile.REAL,
+        confirmed: Boolean? = true) {
         val matched = accountUid != null && accountUid == authenticatedAccountUid &&
             FirebaseAuth.getInstance().currentUser?.uid == accountUid
         val nextLevel = if (matched) level else LicenseLevel.FREE
         val nextSimulation = if (matched) simulation else
             com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+        currentLicenseConfirmed = if (matched) confirmed else null
         val previous = currentLicenseLevel
         if (previous == nextLevel && currentSimulationProfile == nextSimulation) return
         currentSimulationProfile = nextSimulation
@@ -213,7 +216,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun requirePremiumLicense(): Boolean {
         if (hasPremiumLicense()) return true
-        _connectionMessage.value = localizedContext.getString(R.string.license_required_for_feature)
+        val status = com.camarodiag.gen5.auth.LicensePresentationPolicy.resolve(
+            currentLicenseLevel, currentLicenseConfirmed)
+        val message = when (status) {
+            com.camarodiag.gen5.auth.LicensePresentation.CHECKING -> R.string.license_status_checking
+            com.camarodiag.gen5.auth.LicensePresentation.UNAVAILABLE -> R.string.license_status_unavailable
+            else -> R.string.license_required_for_feature
+        }
+        _connectionMessage.value = localizedContext.getString(message)
         return false
     }
 
@@ -266,6 +276,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         authenticatedAccountUid = accountUid
         currentSimulationProfile = com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
         currentLicenseLevel = LicenseLevel.FREE
+        currentLicenseConfirmed = null
         accountSessionGeneration++
         traceAnalysisJob?.cancel()
         functionalTestGeneration++

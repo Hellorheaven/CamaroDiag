@@ -44,7 +44,8 @@ fun CamaroAuthGate(
     onAccountChanged: (String?) -> Unit,
     onAccountDeleted: (String) -> Unit,
     content: @Composable (onOpenAccount: () -> Unit, accessLevel: LicenseLevel,
-        onRefreshLicense: () -> Unit, simulationProfile: AccountSimulationProfile) -> Unit
+        onRefreshLicense: () -> Unit, simulationProfile: AccountSimulationProfile,
+        accountUid: String, licenseConfirmed: Boolean?) -> Unit
 ) {
     val auth = remember { FirebaseAuth.getInstance() }
     val context = LocalContext.current
@@ -347,7 +348,8 @@ fun CamaroAuthGate(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(simulation) {
-                    content({ accountOpen = true }, effectiveLevel, { retryValidation++ }, simulation)
+                    content({ accountOpen = true }, effectiveLevel, { retryValidation++ }, simulation,
+                        user.uid, if (simulated) true else licenseChecked)
                 }
             }
         }

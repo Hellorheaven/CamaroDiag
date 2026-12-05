@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
             val language by viewModel.language.collectAsState()
-            val activeAccountUid by viewModel.activeAccountUid.collectAsState()
             val followSystem by viewModel.followSystemLanguage.collectAsState()
             val systemLocale = LocalConfiguration.current.locales[0]
             LaunchedEffect(followSystem, systemLocale) { viewModel.refreshSystemLanguage(systemLocale) }
@@ -44,13 +43,13 @@ class MainActivity : ComponentActivity() {
                     CamaroAuthGate(
                         onAccountChanged = viewModel::onAccountSessionChanged,
                         onAccountDeleted = viewModel::onAccountDeleted
-                    ) { openAccount, accessLevel, refreshLicense, simulationProfile ->
+                    ) { openAccount, accessLevel, refreshLicense, simulationProfile, accountUid, licenseConfirmed ->
                         androidx.compose.runtime.SideEffect {
-                            viewModel.setLicenseLevel(accessLevel, activeAccountUid, simulationProfile)
+                            viewModel.setLicenseLevel(accessLevel, accountUid, simulationProfile, licenseConfirmed)
                         }
                         CamaroDiagApp(
                             viewModel, systemLocale, openAccount,
-                            accessLevel, refreshLicense, simulationProfile
+                            accessLevel, refreshLicense, simulationProfile, licenseConfirmed
                         )
                     }
                 }
