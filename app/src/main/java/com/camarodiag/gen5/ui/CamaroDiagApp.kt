@@ -229,6 +229,7 @@ fun CamaroDiagApp(
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
     val mileageExploration by viewModel.mileageExploration.collectAsState()
+    val mileageHistory by viewModel.mileageExploreHistory.collectAsState()
     val mileageExploreBusy by viewModel.mileageExploreBusy.collectAsState()
     val mileageExploreMessage by viewModel.mileageExploreMessage.collectAsState()
     val mileageCandidates by viewModel.mileageCandidates.collectAsState()
@@ -890,7 +891,7 @@ fun CamaroDiagApp(
                     mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
                     viewModel::exploreMileageDids,viewModel::stopMileageExploration,
                     { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } },
-                    viewModel::restoreMileageExploration)
+                    viewModel::restoreMileageExploration,mileageHistory,viewModel::selectMileageHistoryCapture)
                 DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
                         AboutUpdateCard(ownerTestsAllowed)
@@ -3260,7 +3261,9 @@ fun MileageScreen(
     onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean,Boolean)->Unit={_,_,_,_,_,_,_->},
     onStop:()->Unit={},
     onExportExploration:(Boolean)->Unit={},
-    onRestoreExploration:()->Unit={}
+    onRestoreExploration:()->Unit={},
+    history:List<MileageAuditEngine.Exploration> = emptyList(),
+    onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->}
 ) {
     val french=LocalConfiguration.current.locales[0].language=="fr"
     fun tr(fr:String,en:String)=if(french)fr else en
@@ -3271,6 +3274,7 @@ fun MileageScreen(
     var notes by remember { mutableStateOf("") }
     var interval by remember { mutableStateOf("100") }
     var includeFaultHistory by remember { mutableStateOf(true) }
+    var historyMenu by remember { mutableStateOf(false) }
     var confirmed by remember { mutableStateOf(false) }
     val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
     val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
@@ -3342,6 +3346,33 @@ fun MileageScreen(
                         }
                     }
                     Text(stringResource(R.string.mileage_history_hint),fontSize=11.sp,color=TextMuted)
+                    if(history.isNotEmpty()) {
+                        Box {
+                            OutlinedButton(onClick={historyMenu=true},enabled=!exploring,
+                                modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.mileage_history_select,history.size))
+                            }
+                            DropdownMenu(expanded=historyMenu,onDismissRequest={historyMenu=false}) {
+                                history.asReversed().forEach { saved ->
+                                    val stamp=java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                                        .format(java.util.Date(saved.startedAtMs))
+                                    DropdownMenuItem(text={
+                                        Column {
+                                            Text("${saved.plan.route.name} · $stamp")
+                                            Text(stringResource(R.string.mileage_history_entry,
+                                                saved.plan.displayedKm,saved.attempts.size),fontSize=11.sp)
+                                            Text(stringResource(if(saved.vinRechecked)R.string.mileage_history_verified
+                                                else R.string.mileage_history_unverified),fontSize=10.sp)
+                                        }
+                                    },onClick={
+                                        historyMenu=false
+                                        onSelectHistory(saved.startedAtMs,saved.plan.route)
+                                    })
+                                }
+                            }
+                        }
+                    }
                     exploration?.let { pass->
                         Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
                             fontFamily=FontFamily.Monospace,fontSize=12.sp)
