@@ -6039,8 +6039,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val startedGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val selectedVin = _vehicle.value.vin
-        fun current() = isCurrentAccountGeneration(startedGeneration) &&
+        val startedProfile = currentSimulationProfile
+        fun current() = isCurrentAccountGeneration(startedGeneration) && hasPremiumLicense() &&
+            startedProfile == currentSimulationProfile &&
             connection == connectionAttemptGeneration && selectedVin == _vehicle.value.vin
+        fun guard() {
+            if (!current()) throw CancellationException("Mileage audit context changed")
+        }
         viewModelScope.launch {
             if (!current()) return@launch
             beginBusyOperation()
@@ -6048,33 +6053,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val readings = mutableListOf<MileageSourceReading>()
             var auditVin: String? = null
             try {
-                if (!obdManager.isStandardObdReadAvailable()) {
-                    if (obdManager.isJ2534BridgeConnected()) {
-                        readings += MileageSourceReading(
-                            "J2534", "J2534 bridge (UDS only)", "Pont J2534 (UDS uniquement)",
-                            "Mode 01 OBD-II unavailable on this transport", null, ConfidenceLevel.UNAVAILABLE,
-                            "The connected PC bridge exposes UDS payload transport, not an ELM/SAE J1979 command channel. No OBD odometer PID was queried.",
-                            "Le pont PC connecté expose le transport UDS, pas un canal ELM/SAE J1979. Aucun PID kilométrique OBD n'a été interrogé."
-                        )
-                    } else {
-                        readings += MileageSourceReading(
-                            "DEMO", "Demo data only", "Données de démonstration uniquement",
-                            "No vehicle ECU queried", null, ConfidenceLevel.UNAVAILABLE,
-                            "Demo mode never represents the actual vehicle mileage.",
-                            "Le mode démo ne représente jamais le kilométrage réel du véhicule."
-                        )
-                    }
+                val unavailable = MileageAuditEngine.unavailableStandardReading(
+                    obdManager.isSimulationActive, obdManager.isStandardObdReadAvailable(),
+                    obdManager.isJ2534BridgeConnected())
+                if (unavailable != null) {
+                    readings += unavailable
                 } else {
+                    guard()
                     val (a6Response, d3Response) = if (obdManager.isJ2534StandardObdAvailable()) {
-                        val observation = obdManager.readJ2534OdometerObservation()
+                        val observation = obdManager.readJ2534OdometerObservation(::guard)
                         auditVin = observation.verifiedVin
                         observation.a6 to observation.d3
                     } else obdManager.withObdCommandSession { engine ->
+                        guard()
                         val before = engine.readVinForVerification()
+                        guard()
                         val supportedPids = engine.discoverSupportedPids()
+                        guard()
                         val a6 = engine.readMode01PidIfSupported(0xA6, supportedPids)
+                        guard()
                         val d3 = engine.readMode01PidIfSupported(0xD3, supportedPids)
+                        guard()
                         val after = engine.readVinForVerification()
+                        guard()
                         check(before == null || after == null || before == after) {
                             "Vehicle VIN changed during odometer read."
                         }

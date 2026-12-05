@@ -16,6 +16,24 @@ class MileageAuditEngineTest {
         id, id, id, "test response", km, confidence, "test", "test", profileEvidenceReference
     )
 
+    @Test fun actualMileageAuditDistinguishesDisconnectedSimulationAndPhysicalChannels() {
+        for (standard in listOf(false, true)) {
+            for (bridge in listOf(false, true)) {
+                val demo = requireNotNull(MileageAuditEngine.unavailableStandardReading(true, standard, bridge))
+                assertEquals("DEMO", demo.moduleId)
+                assertNull(demo.kmValue)
+                assertEquals(ConfidenceLevel.UNAVAILABLE, demo.confidence)
+            }
+        }
+        val disconnected = requireNotNull(MileageAuditEngine.unavailableStandardReading(false, false, false))
+        assertEquals("NO_PHYSICAL_CONNECTION", disconnected.moduleId)
+        assertNull(disconnected.kmValue)
+        assertEquals(ConfidenceLevel.UNAVAILABLE, disconnected.confidence)
+        assertEquals("J2534", MileageAuditEngine.unavailableStandardReading(false, false, true)?.moduleId)
+        assertNull(MileageAuditEngine.unavailableStandardReading(false, true, false))
+        assertNull(MileageAuditEngine.unavailableStandardReading(false, true, true))
+    }
+
     @Test fun twoVerifiedIndependentModulesFlagLargeDifference() {
         val report = MileageAuditEngine.evaluate("VIN", listOf(
             reading("BCM", 100000.0, ConfidenceLevel.HIGH, profileEvidenceReference = "GM-SI-verified-profile"),

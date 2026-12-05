@@ -15,6 +15,31 @@ import com.camarodiag.gen5.domain.model.MileageSourceReading
 object MileageAuditEngine {
     private val independentModuleIds = setOf("BCM", "IPC", "ECM_TOTAL_ODO")
 
+    /** A disconnected adapter is not a simulation; neither can produce actual mileage.
+     * Return null only for an available physical standard diagnostic channel. */
+    fun unavailableStandardReading(simulationActive: Boolean, standardAvailable: Boolean,
+        bridgeConnected: Boolean): MileageSourceReading? = when {
+        simulationActive -> MileageSourceReading(
+            "DEMO", "Demo data only", "Données de démonstration uniquement",
+            "No vehicle ECU queried", null, ConfidenceLevel.UNAVAILABLE,
+            "Demo mode never represents the actual vehicle mileage.",
+            "Le mode démo ne représente jamais le kilométrage réel du véhicule."
+        )
+        standardAvailable -> null
+        bridgeConnected -> MileageSourceReading(
+            "J2534", "J2534 bridge (UDS only)", "Pont J2534 (UDS uniquement)",
+            "Mode 01 OBD-II unavailable on this transport", null, ConfidenceLevel.UNAVAILABLE,
+            "The connected PC bridge does not expose a negotiated standard OBD read channel. No odometer PID was queried.",
+            "Le pont PC connecté ne propose pas de canal de lecture OBD standard négocié. Aucun PID kilométrique n'a été interrogé."
+        )
+        else -> MileageSourceReading(
+            "NO_PHYSICAL_CONNECTION", "OBD connection unavailable", "Connexion OBD indisponible",
+            "No physical standard OBD read channel", null, ConfidenceLevel.UNAVAILABLE,
+            "Connect a compatible vehicle adapter to query actual odometer data. No ECU was queried.",
+            "Connectez une interface véhicule compatible pour interroger le kilométrage réel. Aucun calculateur n'a été interrogé."
+        )
+    }
+
     /** Reference routes for Gen5 Global A, NOT a VIN-specific verified profile.
      * Do not grant automatic probing, programming or independent mileage claims
      * merely because a reference address exists. SW-CAN needs separate hardware.

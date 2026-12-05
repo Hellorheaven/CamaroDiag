@@ -821,26 +821,31 @@ class BluetoothObdManager(context: Context) {
         readJ2534OdometerObservation().let { it.a6 to it.d3 }
 
     /** The VIN and odometer values use one negotiated channel and manager lock. */
-    suspend fun readJ2534OdometerObservation(): J2534OdometerObservation {
+    suspend fun readJ2534OdometerObservation(requireCurrent: () -> Unit = {}): J2534OdometerObservation {
         val epoch = transportSessionEpoch.capture()
         return commandSessionMutex.withLock {
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            fun guard() {
+                transportSessionEpoch.requireQueuedCurrent(epoch)
+                requireCurrent()
+            }
+            guard()
             check(isJ2534StandardObdAvailable())
             val bridge = checkNotNull(j2534BridgeTransport)
             val before = bridge.readStandardObdVin()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            guard()
             val supported = bridge.discoverStandardObdPids()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            guard()
             suspend fun read(pid: Int): String? {
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                guard()
                 val value = if (pid in supported) bridge.readStandardObdPid(pid) else null
-                transportSessionEpoch.requireQueuedCurrent(epoch)
+                guard()
                 return value
             }
             val a6 = read(0xA6)
             val d3 = read(0xD3)
+            guard()
             val after = bridge.readStandardObdVin()
-            transportSessionEpoch.requireQueuedCurrent(epoch)
+            guard()
             J2534OdometerObservation(a6, d3, J2534StandardObd.stableOdometerVin(before, after))
         }
     }
