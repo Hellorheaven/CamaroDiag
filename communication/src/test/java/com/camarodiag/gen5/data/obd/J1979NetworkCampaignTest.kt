@@ -51,6 +51,15 @@ class J1979NetworkCampaignTest {
         assertEquals("7F0A11",rejected.responseHex)
         assertEquals("NRC_11",rejected.detail)
         assertEquals(0x11,rejected.application?.negativeResponseCode())
+        for(state in listOf("NEGATIVE","NOT_TESTED")){
+            val proof=J1979DerivedEvidenceJson.application(rejected.copy(status=state)) as org.json.JSONObject
+            assertEquals("NEGATIVE",proof.getString("shape"))
+            assertEquals(0x11,proof.getInt("negative_response_code"))
+        }
+        assertEquals(org.json.JSONObject.NULL,
+            J1979DerivedEvidenceJson.application(rejected.copy(responseHex="7F0A12")))
+        assertEquals(org.json.JSONObject.NULL,
+            J1979DerivedEvidenceJson.application(rejected.copy(status="TIMEOUT")))
         assertEquals(listOf(50.0,1.0),result.summary.measurements.map{it.number})
         assertEquals(listOf(1),result.advertisedControlTests)
         assertEquals(1,result.scaledMonitorRecords.size)
