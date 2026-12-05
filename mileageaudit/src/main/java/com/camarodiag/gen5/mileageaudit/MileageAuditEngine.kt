@@ -741,23 +741,53 @@ object MileageAuditEngine {
             } }
         }
     }
+    private fun json(value:Any?):String=when(value){
+        null->"null"
+        is Boolean,is Int,is Long->value.toString()
+        is Double->if(value.isFinite())value.toString()else "null"
+        else->buildString {
+            append('"')
+            for(c in value.toString())when(c){
+                '"'->append("\\\"")
+                '\\'->append("\\\\")
+                else->if(c.code<32||c.isSurrogate())append("\\u%04X".format(c.code))else append(c)
+            }
+            append('"')
+        }
+    }
+
+    /** Snapshot of all configured reference routes, not a fresh vehicle scan.
+     * Historical evidence is clearly dated and cannot qualify ECU storage. */
+    fun routeInventoryJson(vin:String,generatedAtMs:Long,entries:List<RouteInventoryEntry>):String {
+        require(vin.matches(Regex("[A-HJ-NPR-Z0-9]{17}"))&&generatedAtMs>=0)
+        require(entries.map { it.route }.toSet()==Route.entries.toSet()&&entries.size==Route.entries.size)
+        fun obj(fields:List<Pair<String,Any?>>)=fields.joinToString(",",prefix="{",postfix="}"){
+            (key,value)->json(key)+":"+json(value)
+        }
+        val header=obj(listOf("schema" to "camarodiag-mileage-route-inventory-v1",
+            "selected_vin" to vin,"generated_at_ms" to generatedAtMs,
+            "fresh_ecu_scan" to false,"reference_routes_only" to true,
+            "independent_storage_verified" to false))
+        return header.dropLast(1)+",\"routes\":["+
+            entries.sortedBy { it.route.ordinal }.joinToString(","){entry->
+                val route=entry.route
+                obj(listOf("route" to route.name,"request_can_id" to "%03X".format(java.util.Locale.ROOT,route.tx),
+                    "response_can_id" to "%03X".format(java.util.Locale.ROOT,route.rx),
+                    "bus" to route.bus.name,"protocol_number" to route.stnProtocol,
+                    "current_connector_availability" to entry.availability.name,
+                    "historical_evidence" to entry.evidence.name,
+                    "evidence_timestamp_ms" to entry.captureStartedAtMs,
+                    "observed_vin" to entry.observedVin,
+                    "measurement_timestamp_ms" to entry.measurementStartedAtMs,
+                    "positive_dids" to entry.positiveDids,"candidate_dids" to entry.candidateDids,
+                    "remaining_dids" to entry.remainingDids,
+                    "independent_storage_verified" to false))
+            }+"]}"
+    }
+
     fun explorationsJsonl(reports:List<Exploration>):String {
         require(reports.size in 1..(MileageHistoryCodec.MAX_PASSES+1)&&
             reports.map { it.plan.vin }.distinct().size==1)
-        fun json(value:Any?):String=when(value){
-            null->"null"
-            is Boolean,is Int,is Long->value.toString()
-            is Double->if(value.isFinite())value.toString()else "null"
-            else->buildString {
-                append('"')
-                for(c in value.toString())when(c){
-                    '"'->append("\\\"")
-                    '\\'->append("\\\\")
-                    else->if(c.code<32||c.isSurrogate())append("\\u%04X".format(c.code))else append(c)
-                }
-                append('"')
-            }
-        }
         return buildString {
             reports.forEachIndexed { index,report->exportRows(report,reports.take(index)).forEach { row->
                 append(exportColumns.zip(row).joinToString(",",prefix="{",postfix="}"){(key,value)->
