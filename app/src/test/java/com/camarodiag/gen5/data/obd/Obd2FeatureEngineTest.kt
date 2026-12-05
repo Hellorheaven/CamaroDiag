@@ -10,6 +10,58 @@ import org.junit.Test
 
 class Obd2FeatureEngineTest {
 
+    private fun mileageVinFrames(responder: String, vin: String): String {
+        val payload = listOf(0x49, 2, 1) + vin.map(Char::code)
+        val frames = listOf(listOf(0x10, payload.size) + payload.take(6)) +
+            payload.drop(6).chunked(7).mapIndexed { index, bytes -> listOf(0x21 + index) + bytes }
+        return frames.joinToString("\r") { frame ->
+            responder + " " + frame.joinToString(" ") { "%02X".format(java.util.Locale.ROOT,it) }
+        }
+    }
+
+    @Test fun odometerRequiresSamePhysicalResponderAcrossVinSupportAndData() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        suspend fun acquire(before: String, after: String, advertisedBy: String,
+            a6: String): Obd2FeatureEngine.StandardOdometerObservation {
+            var vinReads = 0
+            val requests = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                requests += command
+                when (command) {
+                    "0902" -> if (++vinReads == 1) before else after
+                    "0100", "0120", "0140", "0160", "0180" ->
+                        "$advertisedBy 06 41 ${command.takeLast(2)} 00 00 00 01"
+                    "01A0" -> "$advertisedBy 06 41 A0 04 00 00 00"
+                    "01A6" -> a6
+                    else -> error("Unexpected command $command")
+                }
+            }, physicalElmHeaders = true)
+            val observation = engine.readStandardOdometerObservation()
+            assertEquals(listOf("0902","0100","0120","0140","0160","0180","01A0","01A6","0902"),requests)
+            assertEquals(a6, observation.a6)
+            return observation
+        }
+        val ecmVin = mileageVinFrames("7E8",vin)
+        val tcmVin = mileageVinFrames("7E9",vin)
+        val ecmData = "7E8 06 41 A6 00 12 D6 87"
+        val tcmData = "7E9 06 41 A6 00 01 00 00"
+        val valid = acquire(ecmVin,ecmVin,"7E8",ecmData + "\r" + tcmData)
+        assertEquals(vin,valid.verifiedVin)
+        assertEquals(123456.7,requireNotNull(valid.a6Km),0.01)
+        assertEquals(setOf("7E8"),valid.a6Responders)
+
+        for (invalid in listOf(
+            acquire(ecmVin,ecmVin,"7E9",tcmData),
+            acquire(ecmVin,ecmVin,"7E9",ecmData),
+            acquire(ecmVin,tcmVin,"7E8",ecmData),
+            acquire(ecmVin,ecmVin,"7E8","41 A6 00 12 D6 87"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 06 41 A6 00 01 00 00")
+        )) {
+            assertNull(invalid.a6Km)
+            assertTrue(invalid.a6Responders.isEmpty())
+        }
+    }
+
     @Test
     fun pidDiscoveryRejectsLatePageAfterDiagnosticScopeChange() = runBlocking {
         var current = true
