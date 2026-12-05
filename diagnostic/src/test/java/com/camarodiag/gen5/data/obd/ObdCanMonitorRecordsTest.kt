@@ -5,6 +5,24 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdCanMonitorRecordsTest {
+    @Test fun historicalTestIdentifiersAreScopedAndManufacturerTestsRemainRaw() {
+        val lookup=ObdCanMonitorRecords::testKey
+        assertEquals(10,(0..255).count { lookup(1,it,0x0B)!=null })
+        assertEquals("rich-lean-threshold",lookup(1,1,0x0B))
+        assertEquals("sensor-period",lookup(0x10,0x0A,0x10))
+        assertEquals("misfire-ewma",lookup(0xA2,0x0B,0x24))
+        assertEquals("misfire-cycle-count",lookup(0xAD,0x0C,0x24))
+        assertNull(lookup(0x21,1,0x0B))
+        assertNull(lookup(0xA1,0x0B,0x24))
+        assertNull(lookup(0xA2,0x0C,0xFF))
+        assertNull(lookup(1,0x80,0x0B))
+        assertEquals("MANUFACTURER_DEFINED_2006",ObdCanMonitorRecords.testNamespace(0xFE))
+        assertEquals("RESERVED_2006",ObdCanMonitorRecords.testNamespace(0xFF))
+        assertEquals("STANDARD_2006",ObdCanMonitorRecords.testNamespace(0x0C))
+        assertTrue(ObdCanMonitorRecords.Result(0xA2,0x0C,0x24,3,0,65535)
+            .rawText().contains("TEST=misfire-cycle-count"))
+    }
+
     @Test fun historicalMonitorIdentityCoversDefinedGroupsWithoutGuessing() {
         val lookup=ObdCanMonitorRecords::monitorKey
         assertEquals(70,(0..255).count { lookup(it)!=null })
