@@ -43,7 +43,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 fun CamaroAuthGate(
     onAccountChanged: (String?) -> Unit,
     onAccountDeleted: (String) -> Unit,
-    content: @Composable (onOpenAccount: () -> Unit, accessLevel: LicenseLevel, onRefreshLicense: () -> Unit) -> Unit
+    content: @Composable (onOpenAccount: () -> Unit, accessLevel: LicenseLevel,
+        onRefreshLicense: () -> Unit, simulationProfile: AccountSimulationProfile) -> Unit
 ) {
     val auth = remember { FirebaseAuth.getInstance() }
     val context = LocalContext.current
@@ -279,9 +280,44 @@ fun CamaroAuthGate(
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val french = LocalConfiguration.current.locales[0].language == "fr"
+        var requestedSimulation by remember(user.uid, user) {
+            mutableStateOf(AccountSimulationProfile.REAL)
+        }
+        val simulation = AccountSimulationPolicy.effectiveProfile(requestedSimulation, accountAdminAllowed)
+        val effectiveLevel = AccountSimulationPolicy.effectiveLevel(accessLevel, simulation)
+        LaunchedEffect(accountAdminAllowed) {
+            if (!accountAdminAllowed) {
+                requestedSimulation = AccountSimulationProfile.REAL
+                administrationOpen = false
+            }
+        }
+        val simulated = simulation != AccountSimulationProfile.REAL
         // Account action belongs to the app's TopAppBar; an overlay here would
         // overlap system bars and the title on narrow Android 15/16 devices.
-        content({ accountOpen = true }, accessLevel, { retryValidation++ })
+        Column(Modifier.fillMaxSize()) {
+            if (simulated) {
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (simulation == AccountSimulationProfile.STANDARD)
+                                (if (french) "Simulation : sans licence" else "Simulation: unlicensed")
+                            else (if (french) "Simulation : avec licence" else "Simulation: licensed"),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        TextButton(onClick = { requestedSimulation = AccountSimulationProfile.REAL }) {
+                            Text(if (french) "Quitter" else "Exit")
+                        }
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                key(simulation) {
+                    content({ accountOpen = true }, effectiveLevel, { retryValidation++ }, simulation)
+                }
+            }
+        }
         if (accountOpen) {
             val googleLinked = remember(user, accountRevision) {
                 user.providerData.any { it.providerId == "google.com" }
@@ -310,6 +346,32 @@ fun CamaroAuthGate(
                         AccountLicenseStatus(french, accessLevel, licenseChecked, licenseSource)
                         if (accountAdminAllowed) {
                             Spacer(Modifier.height(8.dp))
+                            Text(if (french) "Tester les droits utilisateur" else "Test user permissions",
+                                style = MaterialTheme.typography.titleSmall)
+                            for (profile in AccountSimulationProfile.entries) {
+                                val name = when (profile) {
+                                    AccountSimulationProfile.REAL -> if (french) "Compte réel" else "Real account"
+                                    AccountSimulationProfile.LICENSED -> if (french) "Utilisateur avec licence" else "Licensed user"
+                                    AccountSimulationProfile.STANDARD -> if (french) "Utilisateur standard (sans licence)" else "Standard user (unlicensed)"
+                                }
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(selected = simulation == profile,
+                                        enabled = profile != AccountSimulationProfile.LICENSED || accessLevel != LicenseLevel.FREE,
+                                        onClick = {
+                                            requestedSimulation = profile
+                                            administrationOpen = false
+                                            accountOpen = false
+                                        })
+                                    Text(name)
+                                }
+                            }
+                            if (accessLevel == LicenseLevel.FREE)
+                                Text(if (french) "La simulation licenciée nécessite des droits locaux réels suffisants."
+                                    else "Licensed simulation requires sufficient actual local access.",
+                                    style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (accountAdminAllowed && !simulated) {
+                            Spacer(Modifier.height(8.dp))
                             TextButton(onClick = {
                                 accountOpen = false
                                 administrationOpen = true
@@ -318,6 +380,7 @@ fun CamaroAuthGate(
                             }
                         }
                         Spacer(Modifier.height(12.dp))
+                        if (!simulated) {
                         if (passwordLinked && !googleLinked && user.isEmailVerified) {
                             TextButton(enabled = !linking, onClick = {
                                 linking = true
@@ -391,10 +454,11 @@ fun CamaroAuthGate(
                             else "Account deletion failed. Sign in again recently, then retry.",
                             color = MaterialTheme.colorScheme.error
                         )
+                        }
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    if (!simulated) TextButton(onClick = {
                         accountOpen = false
                         signOut()
                     }) { Text(if (french) "Se déconnecter" else "Sign out") }
@@ -406,7 +470,7 @@ fun CamaroAuthGate(
                 }
             )
         }
-        if (administrationOpen && accountAdminAllowed) {
+        if (administrationOpen && accountAdminAllowed && !simulated) {
             AccountAdministrationDialog(french) { administrationOpen = false }
         }
         if (changePasswordOpen &&
