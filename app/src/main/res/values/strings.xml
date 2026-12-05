@@ -466,6 +466,9 @@
     <string name="mileage_route_conflict">Identity conflict: do not use this capture</string>
     <string name="mileage_route_inventory_counts">Positive DIDs: %1$d · candidates: %2$d · remaining: %3$d</string>
     <string name="mileage_route_2012_only">Manufacturer exploration is configured only for Camaro 2012. Standard OBD reading remains available.</string>
+    <string name="mileage_route_probe">Identify selected ECU (VIN only)</string>
+    <string name="mileage_route_probe_hint">Read only: check VIN before and after the probe. No mileage value, selected DID sweep or fault-history request.</string>
+    <string name="mileage_route_probe_only">VIN-only identification — no mileage measurement</string>
     <string name="mileage_source_ecm_total">ECM total odometer</string>
     <string name="mileage_details_j2534">Mode 01 OBD-II unavailable on this transport</string>
     <string name="mileage_details_demo">No vehicle ECU queried</string>
