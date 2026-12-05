@@ -697,6 +697,62 @@ class Obd2FeatureEngine(
         }
     }
 
+    /** A Mode 01 response is an odometer observation only for a responder
+     * that advertised A6 and returned the same VIN on both sides of the read.
+     * Raw functional replies are retained even when attribution is incomplete. */
+    data class StandardOdometerObservation(
+        val a6: String?, val d3: String?, val verifiedVin: String?,
+        val a6Km: Double?, val a6Responders: Set<String>
+    )
+
+    private data class MileageVin(val value: String?, val responders: Set<String>)
+
+    private suspend fun readMileageVin(requireCurrent: () -> Unit): MileageVin {
+        requireCurrent()
+        val raw = ask("0902", 5000L)
+        requireCurrent()
+        val classified = classifyVinRead(raw)
+        val vin = classified.value
+        if (!classified.physical || classified.rejected || vin == null)
+            return MileageVin(null, emptySet())
+        val records = ObdNumberedIdentityFrames.parseAddressedPhysical(raw).orEmpty()
+        val responders = records.filter { row ->
+            row.bytes.size == 20 && row.bytes.take(3) == listOf(0x49, 2, 1) &&
+                row.bytes.drop(3).map(Int::toChar).joinToString("") == vin
+        }.map { it.responder }.toSet()
+        return MileageVin(vin.takeIf { responders.isNotEmpty() }, responders)
+    }
+
+    suspend fun readStandardOdometerObservation(requireCurrent: () -> Unit = {}): StandardOdometerObservation {
+        val before = readMileageVin(requireCurrent)
+        val support = discoverPidAvailability(requireCurrent = requireCurrent)
+        requireCurrent()
+        val a6 = readMode01PidIfSupported(0xA6, support.supported)
+        requireCurrent()
+        val d3 = readMode01PidIfSupported(0xD3, support.supported)
+        requireCurrent()
+        val after = readMileageVin(requireCurrent)
+        check(before.value == null || after.value == null || before.value == after.value) {
+            "Vehicle VIN changed during odometer read."
+        }
+        val common = before.responders.intersect(after.responders)
+        val vin = before.value?.takeIf { it == after.value && common.isNotEmpty() }
+        val observations = a6?.let { CamaroUdsProtocol.parsePidObservations(it, "A6") }.orEmpty()
+        val eligible = if (vin == null) emptyMap() else observations.groupBy { it.responder }
+            .filter { (responder, _) -> responder != null && responder in common &&
+                0xA6 in support.byResponder[responder].orEmpty() }
+        val values = eligible.mapValues { (_, rows) ->
+            val bytes = rows.map { it.bytes }.distinct().singleOrNull()
+            bytes?.takeIf { it.size == 4 }?.fold(0L) { acc, byte -> (acc shl 8) or byte.toLong() }
+        }
+        // Never select an arbitrary agreeing ECU when a corroborated source
+        // returned a different or conflicting value.
+        val count = if (values.values.any { it == null }) null else values.values.distinct().singleOrNull()
+        requireCurrent()
+        return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
+            if (count != null) values.keys.filterNotNull().toSet() else emptySet())
+    }
+
     // Prefer physically addressed evidence for ECU attribution. A successful
     // anonymous reply is kept separately; it never becomes a guessed address.
     private suspend fun readIdentityField(command: String, decode: (String) -> List<String>): List<String> {
