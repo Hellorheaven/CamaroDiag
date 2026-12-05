@@ -54,8 +54,7 @@ internal class MileageHistoryStore(context: Context) {
         val previous = load(owner, vin)
         // Retry any memory-only captures from an earlier failed local save.
         // Never overwrite a corrupt existing file with an incomplete history.
-        val merged = (retained + previous).distinctBy { it.startedAtMs to it.plan.route }
-            .sortedBy { it.startedAtMs }.takeLast(MileageHistoryCodec.MAX_PASSES)
+        val merged = MileageHistoryCodec.merge(vin,retained,previous)
         val next = MileageHistoryCodec.append(vin, merged, report)
         val bytes = MileageHistoryCodec.encode(vin, next)
         requireCurrent()
