@@ -153,7 +153,9 @@ internal object J1979CatalogueProjection {
             require(status in statuses) { "Unknown observation status" }
             val request = hex(requiredText(row, "request_hex"), 2)
             val responseHex = optionalText(row, "response_hex")
-            val response = responseHex?.let { hex(it) }
+            val response = responseHex?.let { hex(it).also { bytes ->
+                require(bytes.isNotEmpty()) { "Empty application payload must be represented as null" }
+            } }
             rawBytes += response?.size ?: 0
             require(rawBytes <= 16 * 1024 * 1024) { "Raw evidence exceeds byte limit" }
             noMeasurement(row)
