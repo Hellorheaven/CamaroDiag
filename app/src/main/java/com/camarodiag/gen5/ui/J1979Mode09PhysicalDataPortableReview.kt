@@ -57,7 +57,8 @@ internal object J1979Mode09PhysicalDataPortableReview {
         return value
     }
     private fun falseFlag(obj: JSONObject, name: String) {
-        require(obj.get(name) === java.lang.Boolean.FALSE) {
+        val flag = obj.get(name)
+        require(flag is Boolean && !flag) {
             "Mode 09 data cannot assert vehicle qualification or write access"
         }
     }
