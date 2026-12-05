@@ -94,11 +94,44 @@ fun CamaroAuthGate(
         if (user != null) {
             val targetUid = user.uid
             var validationFinished = false
-            // Local diagnostics may use a still-valid token held by the Firebase
-            // SDK, even when the adapter Wi-Fi does not provide Internet.
-            // Manual refresh still asks Firebase for updated claims.
-            val forceRefresh = retryValidation > 0
-            user.getIdToken(forceRefresh).addOnCompleteListener { task ->
+            fun restoreLocalAccount(): Boolean {
+                val lastValidated = validationPrefs.getLong("verified_$targetUid", 0L)
+                val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
+                if (verificationRequired || !EmailVerificationPolicy.allowsOfflineEmail(
+                        user.providerData.map { it.providerId }, user.email, user.isEmailVerified, previousEmail
+                    ) || !OfflineSessionPolicy.allowsOfflineAccess(lastValidated, System.currentTimeMillis())
+                ) return false
+                val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
+                val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
+                accountAdminAllowed = sameEmail && validationPrefs.getBoolean("local_admin_$targetUid", false)
+                val knownLicense = sameEmail && validationPrefs.contains("local_license_$targetUid")
+                licenseChecked = owner || knownLicense
+                licenseSource = if (owner) "owner" else if (knownLicense)
+                    validationPrefs.getString("local_license_source_$targetUid", null) else null
+                accessLevel = when {
+                    owner -> LicenseLevel.OWNER
+                    !LicenseRolloutConfig.ENABLED -> LicenseLevel.PREMIUM
+                    knownLicense && validationPrefs.getBoolean("local_license_$targetUid", false) -> LicenseLevel.PREMIUM
+                    else -> LicenseLevel.FREE
+                }
+                validatedAccountUid = targetUid
+                validatedUser = user
+                latestOnAccountChanged(targetUid)
+                return true
+            }
+            fun clearLocalRights() {
+                validationPrefs.edit {
+                    remove("verified_$targetUid")
+                    remove("verified_email_$targetUid")
+                    remove("local_owner_$targetUid")
+                    remove("local_admin_$targetUid")
+                    remove("local_license_$targetUid")
+                    remove("local_license_source_$targetUid")
+                }
+            }
+            // Synchronize account properties once at sign-in/startup or on
+            // explicit refresh. Local operations do not query Firebase.
+            user.getIdToken(true).addOnCompleteListener { task ->
                 if (auth.currentUser?.uid != targetUid || validationGeneration != attempt) {
                     return@addOnCompleteListener
                 }
@@ -116,36 +149,43 @@ fun CamaroAuthGate(
                         licenseChecked = null
                         licenseSource = null
                         accessLevel = LicenseLevel.FREE
-                        validationPrefs.edit { remove("verified_$targetUid"); remove("verified_email_$targetUid") }
+                        clearLocalRights()
                         validatedAccountUid = targetUid
                         validatedUser = user
                         latestOnAccountChanged(null)
                         return@addOnCompleteListener
                     }
                     accountAdminAllowed = AccountAdminAccessPolicy.isAllowed(verifiedClaims)
-                    // Owner claim is signed by Firebase Admin. Paying users
-                    // require a SECOND proof from Firestore's SERVER, never cache.
-                    accessLevel = if (!LicenseRolloutConfig.ENABLED) {
-                        // Licensing is staged but disconnected: normal functions
-                        // remain available without license lookup or payment.
-                        if (OwnerFunctionalTestPolicy.isAllowed(providerIds, verifiedClaims))
-                            LicenseLevel.OWNER else LicenseLevel.PREMIUM
-                    } else LicenseAccessPolicy.resolve(
-                        uid = targetUid,
-                        email = user.email,
-                        emailVerified = verifiedEmail,
-                        providerIds = providerIds,
-                        signedClaims = verifiedClaims,
-                        license = null
-                    )
-                    if (accessLevel == LicenseLevel.OWNER) {
+                    val owner = OwnerFunctionalTestPolicy.isLocalAllowed(verifiedClaims)
+                    val sameEmail = verifiedEmail && !user.email.isNullOrBlank() &&
+                        validationPrefs.getString("verified_email_$targetUid", null) == user.email
+                    val knownLicense = sameEmail && validationPrefs.contains("local_license_$targetUid")
+                    accessLevel = when {
+                        owner -> LicenseLevel.OWNER
+                        !LicenseRolloutConfig.ENABLED -> LicenseLevel.PREMIUM
+                        knownLicense && validationPrefs.getBoolean("local_license_$targetUid", false) -> LicenseLevel.PREMIUM
+                        else -> LicenseLevel.FREE
+                    }
+                    validationPrefs.edit {
+                        if (!sameEmail) {
+                            remove("local_license_$targetUid")
+                            remove("local_license_source_$targetUid")
+                        }
+                        putLong("verified_$targetUid", System.currentTimeMillis())
+                        if (verifiedEmail) putString("verified_email_$targetUid", user.email.orEmpty())
+                        else remove("verified_email_$targetUid")
+                        putBoolean("local_owner_$targetUid", owner)
+                        putBoolean("local_admin_$targetUid", accountAdminAllowed)
+                    }
+                    if (owner) {
                         licenseChecked = true
                         licenseSource = "owner"
                     } else if (LicenseRolloutConfig.ENABLED) {
-                        // One server entitlement read per startup, account change,
-                        // or explicit refresh. Never re-query just to show My Account.
-                        licenseChecked = null
-                        licenseSource = null
+                        // Retain last known license if Internet is unavailable.
+                        // A confirmed change from the server replaces it.
+                        licenseChecked = if (knownLicense) true else null
+                        licenseSource = if (knownLicense)
+                            validationPrefs.getString("local_license_source_$targetUid", null) else null
                         FirebaseFunctions.getInstance("europe-west1")
                             .getHttpsCallable("getMyLicenseStatus").call()
                             .addOnCompleteListener { licenseTask ->
@@ -154,78 +194,68 @@ fun CamaroAuthGate(
                                 ) return@addOnCompleteListener
                                 val data = if (licenseTask.isSuccessful)
                                     licenseTask.result?.data as? Map<*, *> else null
-                                val confirmed = data?.get("verified") == true &&
-                                    data["licensed"] is Boolean
-                                licenseChecked = confirmed
-                                licenseSource = if (confirmed)
-                                    data?.get("source") as? String else null
-                                accessLevel = if (confirmed && data?.get("licensed") == true)
-                                    LicenseLevel.PREMIUM else LicenseLevel.FREE
+                                val licensed = data?.get("licensed") as? Boolean
+                                if (data?.get("verified") == true && licensed != null) {
+                                    licenseChecked = true
+                                    licenseSource = data["source"] as? String
+                                    accessLevel = if (licensed) LicenseLevel.PREMIUM else LicenseLevel.FREE
+                                    if (verifiedEmail) validationPrefs.edit {
+                                        putBoolean("local_license_$targetUid", licensed)
+                                        putString("local_license_source_$targetUid", licenseSource)
+                                    }
+                                } else {
+                                    val code = (licenseTask.exception as?
+                                        com.google.firebase.functions.FirebaseFunctionsException)?.code
+                                    val denied = code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED ||
+                                        code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
+                                        code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION
+                                    if (denied || !knownLicense) {
+                                        licenseChecked = false
+                                        licenseSource = null
+                                        accessLevel = LicenseLevel.FREE
+                                        if (denied) validationPrefs.edit {
+                                            remove("local_license_$targetUid")
+                                            remove("local_license_source_$targetUid")
+                                        }
+                                    }
+                                }
                             }
-                    }
-                    validationPrefs.edit {
-                        // A cached token must not restart the offline grace period.
-                        val issuedAt = task.result?.issuedAtTimestamp ?: 0L
-                        val now = System.currentTimeMillis()
-                        val checkedAt = if (forceRefresh) now else
-                            issuedAt.coerceIn(0L, now / 1000L) * 1000L
-                        putLong("verified_$targetUid", checkedAt)
-                        if (verifiedEmail) putString("verified_email_$targetUid", user.email.orEmpty())
-                        else remove("verified_email_$targetUid")
                     }
                     validatedAccountUid = targetUid
                     validatedUser = user
                     latestOnAccountChanged(targetUid)
                 } else {
-                    // Failed validation: never retain a previously granted Premium entitlement.
-                    accountAdminAllowed = false
-                    licenseChecked = false
-                    licenseSource = null
-                    accessLevel = LicenseLevel.FREE
-                    val lastValidated = validationPrefs.getLong("verified_$targetUid", 0L)
-                    val previousEmail = validationPrefs.getString("verified_email_$targetUid", null)
-                    val offlineGrace = task.exception is FirebaseNetworkException &&
-                        !verificationRequired && EmailVerificationPolicy.allowsOfflineEmail(
-                            user.providerData.map { it.providerId }, user.email, user.isEmailVerified, previousEmail
-                        ) && OfflineSessionPolicy.allowsOfflineAccess(
-                            lastValidated, System.currentTimeMillis()
-                        )
-                    if (offlineGrace) {
-                        // Ordinary diagnostics remain available; private tools
-                        // stay locked until a fresh signed Google token is checked.
-                        accessLevel = if (LicenseRolloutConfig.ENABLED)
-                            LicenseLevel.FREE else LicenseLevel.PREMIUM
-                        validatedAccountUid = targetUid
-                        validatedUser = user
-                        latestOnAccountChanged(targetUid)
+                    if (task.exception is FirebaseNetworkException && restoreLocalAccount()) {
+                        validationError = null
                     } else {
-                        // Expired offline validation or a rejected Firebase token:
-                        // revoke in-app access immediately and end OBD operations.
+                        accountAdminAllowed = false
+                        licenseChecked = false
+                        licenseSource = null
+                        accessLevel = LicenseLevel.FREE
                         validatedAccountUid = null
                         validatedUser = null
                         latestOnAccountChanged(null)
-                        validationError = if (task.exception is FirebaseNetworkException) {
-                            "offline"
-                        } else {
-                            "invalid"
-                        }
+                        if (task.exception !is FirebaseNetworkException) clearLocalRights()
+                        validationError = if (task.exception is FirebaseNetworkException) "offline" else "invalid"
                     }
                 }
             }
-            // Bound startup validation if the network route changes. A timeout
-            // never proves authentication or grants offline access.
+            // A timeout may reuse the same previously validated local account;
+            // it never creates a new role or license.
             delay(15_000L)
             if (!validationFinished && validationGeneration == attempt &&
                 auth.currentUser?.uid == targetUid) {
                 validationGeneration++
-                accountAdminAllowed = false
-                licenseChecked = false
-                licenseSource = null
-                accessLevel = LicenseLevel.FREE
-                validatedAccountUid = null
-                validatedUser = null
-                latestOnAccountChanged(null)
-                validationError = "timeout"
+                if (!restoreLocalAccount()) {
+                    accountAdminAllowed = false
+                    licenseChecked = false
+                    licenseSource = null
+                    accessLevel = LicenseLevel.FREE
+                    validatedAccountUid = null
+                    validatedUser = null
+                    latestOnAccountChanged(null)
+                    validationError = "timeout"
+                }
             }
         }
     }
@@ -356,7 +386,6 @@ fun CamaroAuthGate(
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     RadioButton(selected = simulation == profile,
-                                        enabled = profile != AccountSimulationProfile.LICENSED || accessLevel != LicenseLevel.FREE,
                                         onClick = {
                                             requestedSimulation = profile
                                             administrationOpen = false
@@ -365,10 +394,6 @@ fun CamaroAuthGate(
                                     Text(name)
                                 }
                             }
-                            if (accessLevel == LicenseLevel.FREE)
-                                Text(if (french) "La simulation licenciée nécessite des droits locaux réels suffisants."
-                                    else "Licensed simulation requires sufficient actual local access.",
-                                    style = MaterialTheme.typography.bodySmall)
                         }
                         if (accountAdminAllowed && !simulated) {
                             Spacer(Modifier.height(8.dp))
