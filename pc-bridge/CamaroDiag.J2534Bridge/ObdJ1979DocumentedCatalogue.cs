@@ -240,7 +240,8 @@ internal sealed class ObdJ1979DocumentedCatalogue
         Check(Label(root.GetProperty("schema"))=="camarodiag-j1979-pid-catalogue-v1","Unsupported catalogue schema");
         string sha=Digest(Label(root.GetProperty("reference_sha256")));
         Check(sha==Digest(expectedReferenceDigest),"Reference digest differs from operator pin");
-        var rows=Array(root.GetProperty("definitions"),1,247).Select(ParseDefinition).ToArray();
+        // 248 non-bitmap PID codes, with up to two disjoint protocol definitions each.
+        var rows=Array(root.GetProperty("definitions"),1,496).Select(ParseDefinition).ToArray();
         return new(Label(root.GetProperty("edition")),Label(root.GetProperty("reference_name")),sha,Sha(raw),rows);
     }
     internal object[] Inventory()=>definitions.OrderBy(x=>x.Pid).ThenBy(x=>string.Join(",",x.Protocols),StringComparer.Ordinal)
