@@ -169,6 +169,7 @@ internal static class ObdJ1979CatalogueProjection
             byte[] request=Bytes(RequiredText(Get(row,"request_hex")),2);
             var responseHex=Text(Get(row,"response_hex"));
             byte[]? response=responseHex is null?null:Bytes(responseHex);
+            Check(response is null||response.Length>0,"Empty application payload must be represented as null");
             rawBytes+=response?.Length??0;Check(rawBytes<=16*1024*1024,"Raw evidence exceeds byte limit");
             NoMeasurement(row);
             // Do not admit a report that disguises an application PDU as silence.
