@@ -65,7 +65,7 @@ internal object J1979Mode09CampaignPortableReview {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(original)).toString()
-            J1979Mode09PortableReview.uniqueKeys(text)
+            StrictEvidenceJson(text,unsignedIntegersOnly=true).validate()
             val root = JSONObject(text)
             require(root.get("schema") == SOURCE_SCHEMA &&
                 root.get("result") == "OBSERVED_IMPLEMENTED_INFO_TYPES")
