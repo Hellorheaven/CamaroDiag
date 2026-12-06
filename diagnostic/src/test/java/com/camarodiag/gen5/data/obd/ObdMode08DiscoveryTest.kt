@@ -18,6 +18,7 @@ class ObdMode08DiscoveryTest {
         assertEquals(listOf("0800", "0820"), commands)
         assertEquals(setOf(1, 34), result.supportedTests)
         assertEquals("7E8", result.physicalResponder)
+        assertEquals(mapOf("7E8" to setOf(1,34)), result.supportedTestsByResponder)
         assertTrue(result.complete)
     }
 
@@ -58,6 +59,8 @@ class ObdMode08DiscoveryTest {
         }
         val valid = scan("7E8 06 48 20 80 00 00 00")
         assertEquals(setOf(1,2,33),valid.supportedTests)
+        assertEquals(mapOf("7E8" to setOf(1,33), "7E9" to setOf(2)), valid.supportedTestsByResponder)
+        assertEquals(setOf("7E8"), valid.pages.last().recordsByResponder.keys)
         assertTrue(valid.complete)
         for (next in listOf("7E9 06 48 20 40 00 00 00","482080000000","NO DATA")) {
             val partial=scan(next)
@@ -82,6 +85,7 @@ class ObdMode08DiscoveryTest {
             "48000080000000"
         }
         assertEquals(setOf(1), result.supportedTests)
+        assertTrue(result.supportedTestsByResponder.isEmpty())
         assertTrue(result.complete)
         val malformed = ObdMode08Discovery.discover(true) { _, _ -> "48000180000000" }
         assertTrue(malformed.supportedTests.isEmpty())
