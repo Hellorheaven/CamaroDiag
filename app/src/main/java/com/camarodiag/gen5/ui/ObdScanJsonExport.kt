@@ -92,6 +92,19 @@ internal object ObdScanJsonExport {
             put("freezeFrameSupportedPids", JSONArray(report.freezeFrameSupportedPids.sorted()))
             put("freezeFrameSupportComplete", report.freezeFrameSupportComplete ?: JSONObject.NULL)
             put("freezeFrameResponder", report.freezeFrameResponder ?: JSONObject.NULL)
+            put("freezeFrameTriggerEvidence", report.freezeFrameTriggerEvidence?.let { trigger ->
+                JSONObject().put("status",trigger.status.name)
+                    .put("rawResponse",trigger.rawResponse)
+                    .put("selectedResponder",trigger.selectedResponder ?: JSONObject.NULL)
+                    .put("observations",JSONArray(trigger.observations.map { row ->
+                        JSONObject().put("responder",row.responder ?: JSONObject.NULL)
+                            .put("bytes",JSONArray(row.bytes))
+                    }))
+            } ?: JSONObject.NULL)
+            put("freezeFrameSupportReads",JSONArray(report.freezeFrameSupportReads.map { read ->
+                JSONObject().put("pid",read.pid).put("rawResponse",read.rawResponse)
+                    .put("verifiedBytes",read.verifiedBytes?.let { JSONArray(it) } ?: JSONObject.NULL)
+            }))
             put("freezeFrameReads", JSONArray(report.freezeFrameReads.map { read ->
                 JSONObject().put("pid", read.pid).put("rawResponse", read.rawResponse)
                     .put("verifiedBytes", read.verifiedBytes?.let { JSONArray(it) } ?: JSONObject.NULL)
