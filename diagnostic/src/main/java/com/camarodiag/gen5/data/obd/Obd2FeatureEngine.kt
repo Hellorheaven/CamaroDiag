@@ -277,6 +277,7 @@ class Obd2FeatureEngine(
     private var freezeFrameSupportComplete: Boolean? = null
     private var freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null
     private val freezeFrameSupportReads=mutableListOf<ObdFreezeFrameRead>()
+    private val verifiedFreezeFramePids=linkedSetOf<Int>()
 
     /** Validate the physical response before the tolerant PID decoder discards
      * unrelated records. A selected transport may return an assembled PDU.
@@ -805,6 +806,7 @@ class Obd2FeatureEngine(
         freezeFrameSupportComplete = null
         freezeFrameTriggerEvidence=null
         freezeFrameSupportReads.clear()
+        verifiedFreezeFramePids.clear()
         val response=ask("020200")
         val observations=CamaroUdsProtocol.parseFreezeFrameObservations(response,0x02)
         val groups=observations.groupBy { it.responder ?: physicalResponder }
@@ -855,6 +857,7 @@ class Obd2FeatureEngine(
         var basePid = 0x00
         freezeFrameSupportComplete = false
         freezeFrameSupportReads.clear()
+        verifiedFreezeFramePids.clear()
         repeat(8) {
             currentCoroutineContext().ensureActive()
             val response = ask("02%02X00".format(Locale.US, basePid))
@@ -866,6 +869,7 @@ class Obd2FeatureEngine(
                 val mask = 1 shl (7 - (bit % 8))
                 if ((bitmap[bit / 8] and mask) != 0 && bit != 31) {
                     supported += basePid + bit + 1
+                    verifiedFreezeFramePids += basePid + bit + 1
                 }
             }
             val hasNextPage = (bitmap[3] and 0x01) != 0
@@ -882,8 +886,17 @@ class Obd2FeatureEngine(
      * Reads freeze-frame values only for PIDs advertised by the Mode 02 support bitmap.
      * Each Mode 02 response contains the frame number before the actual PID data.
      */
-    suspend fun readFreezeFrame(supportedPids: Set<Int>? = null): Map<Int, List<Int>> =
-        collectFreezeFrameReads(supportedPids ?: discoverFreezeFrameSupportedPids()).first
+    suspend fun readFreezeFrame(supportedPids: Set<Int>? = null): Map<Int, List<Int>> {
+        // A caller's requested selection is not evidence of ECU support.
+        // Establish the trigger first; this resets any previous inventory.
+        if(freezeFrameTriggerEvidence?.status!=ObdFreezeTriggerStatus.PRESENT){
+            if(readFreezeFrameDtc()==null)return emptyMap()
+        }
+        if(freezeFrameSupportReads.isEmpty())discoverFreezeFrameSupportedPids()
+        val selected = supportedPids?.intersect(verifiedFreezeFramePids)
+            ?: verifiedFreezeFramePids.toSet()
+        return collectFreezeFrameReads(selected).first
+    }
 
     private suspend fun collectFreezeFrameReads(supportedPids: Set<Int>, physicalResponder: String? = null):
         Pair<Map<Int, List<Int>>, List<ObdFreezeFrameRead>> {
