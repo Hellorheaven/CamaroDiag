@@ -182,3 +182,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped manufacturer freeze-frame Windows console and scalar decoder alignment with dedicated Mode02 campaign, raw data beyond frame zero and bounded multi-record interpretation. Source 84add73af422a7eae1af4e8affcb393e54e63488. Native host suites and cross-host replay; no release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped Mode09 host validation: Windows rejects zero-count identity observations while preserving present zero CVN; Linux final campaign deadline and monotonic clock checked before result publication, empty and populated regression fixtures. Source 54299150b7cd26780f2cdc6c5f1653ea32174b6a. Native host and cross-host replay only, no final gate, merge, Release, Firebase or physical qualification.
+
+2026-12-06 — Legacy selected J2534 Mode09 128/129 fragment boundary; previous host checkpoint 47687907699 successful. Native host and cross-host replay only. Source d148f833692ded83b036997d05f0c626c8ebbdb2. No final gate, merge, Release, Firebase or physical qualification.
