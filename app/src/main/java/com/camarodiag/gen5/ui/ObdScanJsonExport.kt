@@ -225,6 +225,26 @@ internal object ObdScanJsonExport {
                     }))
             } ?: JSONObject.NULL)
             put("monitorTestRaw", report.monitorTestRaw ?: JSONObject.NULL)
+            put("legacyMode06", report.legacyMode06?.let { mode ->
+                fun row(read: com.camarodiag.gen5.data.obd.ObdLegacyMode06Read) =
+                    JSONObject().put("tid",read.tid).put("queried",read.queried)
+                        .put("rawResponse",read.rawResponse ?: JSONObject.NULL).put("complete",read.complete)
+                        .put("positiveRecords",JSONArray(read.positiveRecords.map { JSONArray(it) }))
+                JSONObject().put("responderAttribution","ANONYMOUS")
+                    .put("supportedTids",JSONArray(mode.supportedTids.sorted()))
+                    .put("supportComplete",mode.supportComplete).put("complete",mode.complete)
+                    .put("unqueriedTids",JSONArray(mode.unqueriedTids.sorted()))
+                    .put("pages",JSONArray(mode.pages.map { row(it) }))
+                    .put("reads",JSONArray(mode.reads.map { read ->
+                        row(read).put("records",JSONArray(read.decoded.map { record ->
+                            JSONObject().put("componentId",record.componentId)
+                                .put("componentAndLimitEncoded",record.componentAndLimitEncoded)
+                                .put("valueEncoded",record.valueEncoded).put("limitEncoded",record.limitEncoded)
+                                .put("limitType",record.limitType).put("encodedRelation",record.encodedRelation)
+                                .put("scaled",JSONObject.NULL).put("monitorVerdictVerified",false)
+                        }))
+                    }))
+            } ?: JSONObject.NULL)
             put("canMode06", report.canMode06?.let { mode ->
                 JSONObject().put("supportedMids",JSONArray(mode.supportedMids.sorted()))
                     .put("supportedMidsByResponder",intSets(mode.supportedMidsByResponder))
