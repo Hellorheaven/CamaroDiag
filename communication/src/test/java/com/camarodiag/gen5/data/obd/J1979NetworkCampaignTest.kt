@@ -129,7 +129,15 @@ class J1979NetworkCampaignTest {
         assertTrue(altered.mode09DataRecords.none { it.infoType==4 })
         val ecu=J1979NetworkEcu(0x7E0,0x7E8,vin,"PASSED",null,true,altered.steps,emptyList())
         assertTrue(ecu.mode09DataRecords.none { it.infoType==4 })
-        val invalid=scan(bytes("490411")+ByteArray(17*16){65})
+        val full=scan(bytes("4904FF")+ByteArray(255*16){65})
+        assertTrue(full.completed&&full.identityVerified)
+        assertEquals(List(255) { "A".repeat(16) },
+            full.mode09DataRecords.single { it.infoType==4 }.values)
+        val fullReceipt=J1979DerivedEvidenceJson.physicalScan(full,
+            J1979LiveTarget(6,0x7E8,vin),"test","start","end")
+        assertEquals(255,fullReceipt.getJSONArray("mode09_data_records")
+            .getJSONObject(1).getJSONArray("values").length())
+        val invalid=scan(bytes("4904FF")+ByteArray(255*16-1){65})
         assertFalse(invalid.completed||invalid.identityVerified)
         assertEquals("INVALID_MODE09_DATA",invalid.stopReason)
         assertEquals("0904",invalid.steps.last().requestHex)
