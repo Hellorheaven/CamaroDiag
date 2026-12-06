@@ -837,6 +837,40 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun functionalElmMode02RequiresAttributionAndNeverSwitchesFreezeFrameSource() = runBlocking {
+        suspend fun scan(trigger: String, bitmap: String = "7E8 07 42 00 00 08 00 00 00",
+            value: String = "7E8 04 42 05 00 7F"): ObdScanReport {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
+                    "ATDPN" -> "A6"
+                    "0100" -> "7E8 06 41 00 00 00 00 00"
+                    "020200" -> trigger
+                    "020000" -> bitmap
+                    "020500" -> value
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            return engine.fullReadOnlyScan()
+        }
+        val own = "7E8 05 42 02 00 01 71"
+        val negative = "7E9 03 7F 02 11"
+        val valid = scan("$own\n$negative")
+        assertEquals("P0171", valid.freezeFrameDtc?.code)
+        assertEquals("7E8", valid.freezeFrameResponder)
+        assertEquals(listOf(0x7F), valid.freezeFrame[5])
+        for (invalid in listOf("4202000171", "$own\n4202000171",
+            "7E8 05 42 02 00 00 00\n$negative")) {
+            assertEquals(ObdFreezeTriggerStatus.UNVERIFIED, scan(invalid).freezeFrameTriggerEvidence?.status)
+        }
+        val absent = scan("020200\n7E8 05 42 02 00 00 00")
+        assertEquals(ObdFreezeTriggerStatus.ABSENT, absent.freezeFrameTriggerEvidence?.status)
+        assertTrue(scan(own, bitmap = "42000008000000").freezeFrameSupportedPids.isEmpty())
+        assertTrue(scan(own, value = "7E9 04 42 05 00 7F").freezeFrame.isEmpty())
+        assertTrue(scan(own, value = "7E8 04 42 05 00 7F\n7E8 03 7F 02 11").freezeFrame.isEmpty())
+    }
+
+    @Test
     fun mode02RejectsContinuationBeyondTerminalSupportPage() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
