@@ -319,6 +319,14 @@ constexpr Field fields_87[]{
     {"manifold-pressure-a", "kPa", 1, 2, 1, 32, 0, 0, false, -1},
     {"manifold-pressure-b", "kPa", 3, 2, 1, 32, 0, 1, false, -1}
 };
+// J1979DA_201110 B115; rolling SCR history, not vehicle odometer.
+constexpr Field fields_88[]{
+    {"scr-current-active-distance", "km", 3, 2, 1, 1, 0, -1, false, -1},
+    {"scr-current-total-distance", "km", 5, 2, 1, 1, 0, -1, false, -1},
+    {"scr-history-2-active-distance", "km", 7, 2, 1, 1, 0, -1, false, -1},
+    {"scr-history-3-active-distance", "km", 9, 2, 1, 1, 0, -1, false, -1},
+    {"scr-history-4-active-distance", "km", 11, 2, 1, 1, 0, -1, false, -1},
+};
 constexpr Field fields_89[]{
     {"aecd-11-timer-1", "s", 1, 4, 1, 1, 0, 0, false, -1},
     {"aecd-11-timer-2", "s", 5, 4, 1, 1, 0, 0, false, -1},
@@ -447,6 +455,7 @@ constexpr Definition definitions[]{
     {0x85, 10, 0x0F, fields_85},
     {0x86, 5, 0x03, fields_86},
     {0x87, 5, 0x03, fields_87},
+    {0x88, 13, 0x00, fields_88},
     {0x89, 41, 0x1F, fields_89},
     {0x8A, 41, 0x1F, fields_8A},
     {0x8B, 7, 0x7F, fields_8B},
@@ -502,6 +511,7 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     if(!d||!data||data->size()!=d->width)return {};
     const unsigned support=(*data)[0];
     if(d->support_mask&&(support&~d->support_mask))return {};
+    if(pid==0x88&&((support&0x70)||(!(support&0x80)&&(support&0x0f))))return {};
     const unsigned alternate=pid==0x6b?4:pid==0x6f?2:0;
     if(alternate&&(support&(support>>alternate)&((1u<<alternate)-1)))return {};
     const bool contextual=dependency(pid).has_value();
