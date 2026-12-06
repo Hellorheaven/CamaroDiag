@@ -1645,4 +1645,13 @@
     <string name="obd_mode09_headerless_notice">Les identifiants sans en-tête sont affichés séparément ; aucune adresse CAN ne peut en être déduite.</string>
     <string name="obd_combustion_applicability_notice">La pertinence des PID du moteur thermique n’est pas confirmée pour ce véhicule. Une valeur nulle ou en limite de codage ne prouve pas une mesure physique ni un état moteur.</string>
     <string name="obd_fuel_trim_encoding_limit">Limite de codage de correction carburant (brut %1$s) ; vérifier la pertinence et les conditions de fonctionnement.</string>
+    <string name="obd_mode06_inventory">Identifiants moniteurs annoncés : %1$d</string>
+    <string name="obd_mode06_partial">Inventaire ou réponse moniteur incomplet.</string>
+    <string name="obd_mode06_no_verdict">Les valeurs codées et limites numériques ne confirment ni la fin ni le verdict du test embarqué.</string>
+    <string name="obd_mode06_unqueried">Non interrogé dans le budget de lecture.</string>
+    <string name="obd_mode06_missing_sources">Calculateurs non résolus</string>
+    <string name="obd_mode06_unexpected_sources">Calculateurs inattendus</string>
+    <string name="obd_mode06_anonymous">Réponse anonyme — calculateur non identifié</string>
+    <string name="obd_mode06_scaled">Valeur %1$s · min %2$s · max %3$s %4$s</string>
+    <string name="obd_mode06_gm_candidate">Référence GM candidate (applicabilité non vérifiée) : %1$s</string>
 </resources>
