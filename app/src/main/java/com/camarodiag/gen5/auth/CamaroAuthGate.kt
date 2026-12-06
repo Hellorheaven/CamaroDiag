@@ -101,19 +101,10 @@ fun CamaroAuthGate(
             fun isCurrentAttempt(): Boolean = validationGeneration == attempt &&
                 retryValidation == requestedRetry && currentUser === user &&
                 auth.currentUser?.uid == targetUid
-            // A successful authentication is not a successful license lookup.
-            // Migrate old caches once, using their original validation date.
-            fun hasFreshLocalLicense(sameEmail: Boolean): Boolean {
-                if (!sameEmail || !validationPrefs.contains("local_license_$targetUid")) return false
-                val key = "local_license_verified_$targetUid"
-                if (!validationPrefs.contains(key)) {
-                    validationPrefs.edit {
-                        putLong(key, validationPrefs.getLong("verified_$targetUid", 0L))
-                    }
-                }
-                return OfflineSessionPolicy.allowsCachedLicense(sameEmail,
-                    validationPrefs.getString("local_license_source_$targetUid", null),
-                    validationPrefs.getLong(key, 0L), System.currentTimeMillis())
+            // Remove legacy persisted privilege flags. The only persisted validation
+            // data is the last verified identity and timestamp for basic offline access.
+            validationPrefs.edit {
+                validationPrefs.all.keys.filter(OfflineSessionPolicy::isLegacyPrivilegeKey).forEach { remove(it) }
             }
             fun restoreLocalAccount(): Boolean {
                 val lastValidated = validationPrefs.getLong("verified_$targetUid", 0L)
@@ -122,20 +113,12 @@ fun CamaroAuthGate(
                         user.providerData.map { it.providerId }, user.email, user.isEmailVerified, previousEmail
                     ) || !OfflineSessionPolicy.allowsOfflineAccess(lastValidated, System.currentTimeMillis())
                 ) return false
-                val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
-                val owner = sameEmail && (validationPrefs.getBoolean("local_owner_$targetUid", false) ||
-                    validationPrefs.getBoolean("local_admin_$targetUid", false))
-                accountAdminAllowed = owner
-                val knownLicense = hasFreshLocalLicense(sameEmail)
-                licenseChecked = if (owner || knownLicense) true else false
-                licenseSource = if (owner) "owner" else if (knownLicense)
-                    validationPrefs.getString("local_license_source_$targetUid", null) else null
-                accessLevel = when {
-                    owner -> LicenseLevel.OWNER
-                    !LicenseRolloutConfig.ENABLED -> LicenseLevel.PREMIUM
-                    knownLicense && validationPrefs.getBoolean("local_license_$targetUid", false) -> LicenseLevel.PREMIUM
-                    else -> LicenseLevel.FREE
-                }
+                // An identity fallback is never an entitlement or administrator grant.
+                // Internet failure does not imply that the account has no license.
+                accountAdminAllowed = false
+                licenseChecked = false
+                licenseSource = null
+                accessLevel = LicenseLevel.FREE
                 validatedAccountUid = targetUid
                 validatedUser = user
                 latestOnAccountChanged(targetUid)
@@ -145,16 +128,18 @@ fun CamaroAuthGate(
                 validationPrefs.edit {
                     remove("verified_$targetUid")
                     remove("verified_email_$targetUid")
-                    remove("local_owner_$targetUid")
-                    remove("local_admin_$targetUid")
-                    remove("local_license_$targetUid")
-                    remove("local_license_source_$targetUid")
-                    remove("local_license_verified_$targetUid")
+                    validationPrefs.all.keys.filter(OfflineSessionPolicy::isLegacyPrivilegeKey).forEach { remove(it) }
                 }
             }
-            // Reuse the same authenticated account's last known properties immediately.
-            // Synchronize once at sign-in/startup or explicit refresh, never per test.
+            // Start every validation without an inherited privilege. The previously
+            // validated identity may still enter the basic screens while the network check
+            // runs. No license/role restoration from preferences.
+            accountAdminAllowed = false
+            accessLevel = LicenseLevel.FREE
+            licenseChecked = null
+            licenseSource = null
             restoreLocalAccount()
+            licenseChecked = null
             user.getIdToken(true).addOnCompleteListener { task ->
                 if (!isCurrentAttempt()) return@addOnCompleteListener
                 validationFinished = true
@@ -180,36 +165,20 @@ fun CamaroAuthGate(
                     }
                     val owner = OwnerFunctionalTestPolicy.isLocalAllowed(verifiedClaims)
                     accountAdminAllowed = owner
-                    val sameEmail = verifiedEmail && !user.email.isNullOrBlank() &&
-                        validationPrefs.getString("verified_email_$targetUid", null) == user.email
-                    val knownLicense = hasFreshLocalLicense(sameEmail)
-                    accessLevel = when {
-                        owner -> LicenseLevel.OWNER
-                        !LicenseRolloutConfig.ENABLED -> LicenseLevel.PREMIUM
-                        knownLicense && validationPrefs.getBoolean("local_license_$targetUid", false) -> LicenseLevel.PREMIUM
-                        else -> LicenseLevel.FREE
-                    }
+                    accessLevel = if (owner) LicenseLevel.OWNER else LicenseLevel.FREE
                     validationPrefs.edit {
-                        if (!sameEmail) {
-                            remove("local_license_$targetUid")
-                            remove("local_license_source_$targetUid")
-                            remove("local_license_verified_$targetUid")
-                        }
                         putLong("verified_$targetUid", System.currentTimeMillis())
                         if (verifiedEmail) putString("verified_email_$targetUid", user.email.orEmpty())
                         else remove("verified_email_$targetUid")
-                        putBoolean("local_owner_$targetUid", owner)
-                        putBoolean("local_admin_$targetUid", accountAdminAllowed)
                     }
                     if (owner) {
                         licenseChecked = true
                         licenseSource = "owner"
                     } else if (LicenseRolloutConfig.ENABLED) {
-                        // Retain last known license if Internet is unavailable.
-                        // A confirmed change from the server replaces it.
-                        licenseChecked = if (knownLicense) true else null
-                        licenseSource = if (knownLicense)
-                            validationPrefs.getString("local_license_source_$targetUid", null) else null
+                        // Only the current authenticated online response may grant
+                        // Premium, retained in Compose state for this session only.
+                        licenseChecked = null
+                        licenseSource = null
                         FirebaseFunctions.getInstance("europe-west1")
                             .getHttpsCallable("getMyLicenseStatus")
                             .withTimeout(15L, java.util.concurrent.TimeUnit.SECONDS).call()
@@ -225,19 +194,12 @@ fun CamaroAuthGate(
                                     licenseChecked = true
                                     licenseSource = source
                                     accessLevel = if (granted) LicenseLevel.PREMIUM else LicenseLevel.FREE
-                                    if (verifiedEmail) validationPrefs.edit {
-                                        putBoolean("local_license_$targetUid", granted)
-                                        putString("local_license_source_$targetUid", licenseSource)
-                                        putLong("local_license_verified_$targetUid", System.currentTimeMillis())
-                                    }
+
                                 } else {
                                     val code = (licenseTask.exception as?
                                         com.google.firebase.functions.FirebaseFunctionsException)?.code
-                                    val denied = code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED ||
-                                        code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
-                                        code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION
-                                    // An explicit session denial invalidates account rights, not just
-                                    // the license badge. A transient Internet failure does not.
+                                    // A session denial invalidates the account itself. Other
+                                    // errors leave basic access but cannot grant Premium.
                                     if (code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
                                         code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED) {
                                         accountAdminAllowed = false
@@ -251,17 +213,9 @@ fun CamaroAuthGate(
                                         validationError = "invalid"
                                         return@addOnCompleteListener
                                     }
-                                    // A delayed response must not extend an expired cached entitlement.
-                                    if (denied || !hasFreshLocalLicense(sameEmail)) {
-                                        licenseChecked = false
-                                        licenseSource = null
-                                        accessLevel = LicenseLevel.FREE
-                                        if (denied) validationPrefs.edit {
-                                            remove("local_license_$targetUid")
-                                            remove("local_license_source_$targetUid")
-                                            remove("local_license_verified_$targetUid")
-                                        }
-                                    }
+                                    licenseChecked = false
+                                    licenseSource = null
+                                    accessLevel = LicenseLevel.FREE
                                 }
                             }
                     }
@@ -698,11 +652,7 @@ fun CamaroAuthGate(
                                 validationPrefs.edit {
                                     remove("verified_$accountToDelete")
                                     remove("verified_email_$accountToDelete")
-                                    remove("local_owner_$accountToDelete")
-                                    remove("local_admin_$accountToDelete")
-                                    remove("local_license_$accountToDelete")
-                                    remove("local_license_source_$accountToDelete")
-                                    remove("local_license_verified_$accountToDelete")
+                                    validationPrefs.all.keys.filter(OfflineSessionPolicy::isLegacyPrivilegeKey).forEach { remove(it) }
                                 }
                                 onAccountDeleted(accountToDelete)
                                 deleteConfirm = false

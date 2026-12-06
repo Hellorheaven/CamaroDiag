@@ -25,18 +25,31 @@ class OfflineSessionPolicyTest {
         ))
         assertFalse(OfflineSessionPolicy.allowsOfflineAccess(now + 1L, now))
     }
-    @Test fun aFormerOwnerResponseCannotBecomeAnOrdinaryCachedLicense() {
-        val now = 1_800_000_000_000L
-        assertFalse(OfflineSessionPolicy.allowsCachedLicense(true,"owner",now,now))
-        assertFalse(OfflineSessionPolicy.allowsCachedLicense(false,"promotion",now,now))
-        for (source in listOf("promotion","purchase","administrative",null)) {
-            assertTrue(OfflineSessionPolicy.allowsCachedLicense(true,source,now,now))
-            assertFalse(OfflineSessionPolicy.allowsCachedLicense(true,source,
-                now - OfflineSessionPolicy.MAX_OFFLINE_MILLIS - 1L,now))
+    @Test fun legacyPrivilegesAreRemovedButIdentityValidationIsRetained() {
+        for (key in listOf("local_owner_uid", "local_admin_uid", "local_license_uid",
+            "local_license_source_uid", "local_license_verified_uid")) {
+            assertTrue(OfflineSessionPolicy.isLegacyPrivilegeKey(key))
+        }
+        for (key in listOf("verified_uid", "verified_email_uid", "vehicle_uid", "language")) {
+            assertFalse(OfflineSessionPolicy.isLegacyPrivilegeKey(key))
         }
     }
 
-    @Test fun onlyConsistentVerifiedOrdinaryLicenseResponsesAreCached() {
+    @Test fun authGateNeverReadsOrWritesPersistentPrivilegeValues() {
+        val source = java.io.File("src/main/java/com/camarodiag/gen5/auth/CamaroAuthGate.kt").readText()
+        assertFalse(source.contains("local_license_"))
+        assertFalse(source.contains("local_owner_"))
+        assertFalse(source.contains("local_admin_"))
+        assertTrue(source.contains("filter(OfflineSessionPolicy::isLegacyPrivilegeKey)"))
+        val fallback = source.substringAfter("fun restoreLocalAccount(): Boolean")
+            .substringBefore("fun clearLocalRights()")
+        assertTrue(fallback.contains("accessLevel = LicenseLevel.FREE"))
+        assertTrue(fallback.contains("accountAdminAllowed = false"))
+        assertFalse(fallback.contains("LicenseLevel.PREMIUM"))
+        assertFalse(fallback.contains("LicenseLevel.OWNER"))
+    }
+
+    @Test fun onlyConsistentVerifiedOrdinaryLicenseResponsesAreAccepted() {
         for (source in listOf("promotion", "purchase", "administrative")) {
             assertTrue(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, source, true))
             assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, source, false))
@@ -52,20 +65,4 @@ class OfflineSessionPolicyTest {
         assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(null, "administrative", true))
     }
 
-    @Test fun recentAuthenticationDoesNotRenewAnExpiredLicenseLookup() {
-        val now = 1_800_000_000_000L
-        val authentication = now - 60_000L
-        val licenseLookup = now - OfflineSessionPolicy.MAX_OFFLINE_MILLIS - 1L
-        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(authentication, now))
-        assertFalse(OfflineSessionPolicy.allowsOfflineAccess(licenseLookup, now))
-        // Only a new authoritative license lookup renews the license grace.
-        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(now, now))
-    }
-
-    @Test fun aLicenseLookupCanExpireWhileARefreshIsPending() {
-        val lookup = 1_800_000_000_000L
-        val deadline = lookup + OfflineSessionPolicy.MAX_OFFLINE_MILLIS
-        assertTrue(OfflineSessionPolicy.allowsOfflineAccess(lookup, deadline))
-        assertFalse(OfflineSessionPolicy.allowsOfflineAccess(lookup, deadline + 1L))
-    }
 }

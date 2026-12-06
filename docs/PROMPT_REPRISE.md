@@ -1,3 +1,7 @@
+## Correction complémentaire #103/#105 — droits en mémoire uniquement
+
+La relecture du contrat licence révèle un cache historique de sept jours pour les droits Premium et les booléens de rôle. Il ne respecte pas #103/#105. Suppression de toute lecture/écriture locale persistante de ces droits et purge des anciennes clés pour tous les UID au démarrage de la validation. Le délai existant de validation d'identité hors Internet ne donne accès qu'aux fonctions de base ; la licence reste « indisponible », pas « Non ». Un nouveau jeton signé rétablit le rôle administrateur/propriétaire et le service de licence confirme les droits ordinaires en mémoire. Aucun contrôle lors de l'ouverture de Mon compte ni au changement de transport OBD. Le précédent APK validé ne contient pas cette correction ; nouvelle validation Android ciblée requise. Aucun changement de modèle Firebase ou de déploiement.
+
 ## Clôture du lot logiciel droits / licences — 06/12/2026
 
 **Validé au SHA `dffe3ead5dd6959d29e7daa125bf35fa00676fb3`.** Android : [run 47640736560](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47640736560), tous les contrôles ciblés réussis (y compris les fonctions callable avec SDK doublé) et [APK Debug 2.1.0, versionCode 67](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47640736560/artifacts/15984535361). Windows/Linux et premier flash Firebase validés au SHA `d2826a3` ; aucun changement natif depuis. Ceci clôt les corrections et validations logicielles ciblées, pas la recette de production ni les campagnes ECU physiques.
