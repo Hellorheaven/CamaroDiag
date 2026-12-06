@@ -72,3 +72,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Mode 08 full ELM scan header preservation and functional continuation attribution, source 5afddf3d9c465a3a335b72abd63b683cc177ee68. Validate Obd2FeatureEngineTest and ObdMode08DiscoveryTest in existing Android regression gate. No Firebase deployment, public Release or merge.
 
 2026-12-06 — grouped CAN Mode 06 functional responder support and result correlation, source dd81a2ed76247053bbae01326b02d88795a4636e. Validate existing ObdCanMonitorRecordsTest and Obd2FeatureEngineTest, app regressions and Debug. Prior Mode 08 run 47660390713 passed. No Firebase deployment, public Release or merge.
+
+2026-12-06 — grouped Mode 02 physical and functional CAN freeze-frame envelope validation, including rejection of an extra PCI inside an assembled PDU. Prior Mode 06 checkpoint 47661776771 completed successfully. Validate Obd2FeatureEngineTest, existing diagnostic regressions and Debug. Release 2.1.0 authorized only after J1979 software closure; no release marker or Firebase deployment.
