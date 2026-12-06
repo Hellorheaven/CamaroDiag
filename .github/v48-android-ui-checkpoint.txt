@@ -124,3 +124,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — GM Mode06 27 additional exact references for misfire and DPF, actual Android regressions. Source 01bd044365fbcd2a6c733c3732cdf70a85871f4f. No final gate or release.
 
 2026-12-06 — GM Mode06 33 bank 2 lambda references MID 05/06, actual Android regressions. Source fefc60b9fd24eb156f58ad987380ec6ac632b2bd. No final gate or release.
+
+2026-12-06 — GM Mode06 66 additional MID 01 lambda/PM/NOx references, actual Android regressions. Source 58bc8c24b053bd8a78ebacbd39b915ed1b3fd1e3. No final gate or release.
