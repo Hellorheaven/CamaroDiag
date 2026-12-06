@@ -109,6 +109,9 @@ internal static class ObdJ1979Interpretation
         if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x04)
         {
             var identifiers = ObdJ1979VehicleInfo.DecodeCalibrationIds(response);
+            // A positive service echo with no identification records is not a successful identity read.
+            if (identifiers.Identifiers.Count == 0)
+                throw new InvalidDataException("Mode 09 CALID response contains no identification records.");
             return new Result(
                 $"SAE J1979 CALID count={identifiers.Identifiers.Count} values=" +
                 string.Join(",", identifiers.Identifiers), true, reply.Service);
@@ -116,6 +119,8 @@ internal static class ObdJ1979Interpretation
         if (request.Length == 2 && request[0] == 0x09 && request[1] == 0x06)
         {
             var values = ObdJ1979VehicleInfo.DecodeCvns(response);
+            if (values.HexValues.Count == 0)
+                throw new InvalidDataException("Mode 09 CVN response contains no identification records.");
             return new Result(
                 $"SAE J1979 CVN count={values.HexValues.Count} raw=" +
                 string.Join(",", values.HexValues) +
