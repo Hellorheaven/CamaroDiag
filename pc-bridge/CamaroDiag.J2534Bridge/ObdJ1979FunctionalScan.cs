@@ -33,7 +33,10 @@ internal static class ObdJ1979FunctionalScan
             .SelectMany(i=>i.AdvertisedIds.Select(id=>{
                 string request=$"{i.Mode:X2}{id:X2}";
                 var reads=Steps.Where(s=>s.RequestHex==request).ToArray();
-                return new MemberRead(i.Mode,id,reads.Length==0?"NOT_QUERIED":reads[0].Status,
+                // The budget guard can emit a step without dispatching a request.
+                bool notDispatched=reads.Length==0 || reads[0] is
+                    {Status:"NOT_TESTED",Detail:"BUDGET_EXHAUSTED",ResponseHex:null};
+                return new MemberRead(i.Mode,id,notDispatched?"NOT_QUERIED":reads[0].Status,
                     Array.AsReadOnly(reads));
             })).ToArray();
         public IReadOnlyList<DtcModeSummary> DtcModes => new[]{3,7,10}.Select(mode=>{
