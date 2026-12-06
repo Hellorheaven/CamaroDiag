@@ -19,6 +19,17 @@ Transport de recette : CAN classique ISO 15765-4 (ELM 6–9, J2534 Windows, Sock
 
 Preuves intermédiaires : Android [47667783418](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47667783418) au SHA bec0c2a4e7ae09cf8efb30604bf59ad82aeb71d5, natifs Windows/Linux [47666918424](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47666918424) au SHA 9aae3a1a3e935d38e202e00fb2da0f6b72a866db, firmware [47667783400](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47667783400). Ces lots ne sont pas le préflight final. Restent le rapprochement des définitions historiques par édition et extensions GM/Chevrolet applicables, l'inventaire des cas non applicables et le gate complet sur un SHA unique. Les essais véhicule réel sont une recette distincte, non bloquante pour la clôture logicielle.
 
+## État des preuves logicielles J1979 au 06/12/2026
+
+Checkpoint exact `02ed08bf415ef5c565614287a5464e7ddec580d8` :
+
+- [Windows, Linux et rejeu croisé](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47681087155) : les trois jobs réussissent, notamment le rejeu indépendant sur Linux de cinq rapports produits par le sérialiseur Windows réel sur données synthétiques, avec PID 05/65, DTC, Mode 06 enrichi, Mode 09, VIN final, interruptions et découverte sans VIN déclaré.
+- [Android](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47681092623), [firmware natif](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47681092566), [ESP32 premier flash](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47681092486) et [préflight](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47681092525) : réussis sur ce SHA.
+- Rapprochement statique des catalogues Mode 06 sur ce SHA : 218 triplets GM rev4 identiques sur Kotlin/C#/C++ (clés et notes, absence de note représentée en interne par 0 en C++), 92 définitions de conversion standard et additions 2011 identiques, et les deux conversions GM conditionnelles 8F/FB identiques. Ce contrôle de parité du code ne constitue pas un rapprochement exhaustif à la norme ni une preuve d'applicabilité OEM.
+- Le texte de console Android est complété pour conserver les clés GM candidates, notes et conversions conditionnelles explicitement séparées, avec applicabilité non vérifiée. Le nouveau lot doit être testé.
+
+Ces preuves ne remplacent pas le gate final sur le futur SHA de livraison ni les recettes matérielles. Les lacunes normatives historiques identifiées et les critères de clôture restent à traiter ; ne pas publier 2.1.0 sur la seule foi de ces checkpoints.
+
 ## Périmètre de clôture J1979 pour v2.1.0 — décision du 06/12/2026
 
 La révision J1979DA_202607 est exclue du gate de cette version. Tester les services et définitions documentés applicables aux générations de véhicules déjà en circulation et au parc cible, sans extrapoler les nouvelles éditions. Les références historiques à l'annexe de juillet 2026 comme préalable sont caduques. Les catalogues extensibles restent disponibles ; l'absence de cette édition ne doit pas bloquer la recette. Les contrôles de couverture logicielle, intégration et recettes restent exigés ; qualification physique distincte.
