@@ -91,6 +91,50 @@ int main(void) {
     assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
     assert(!gm_monitor_candidate(0x98,0x90,0x84));
     assert(!gm_monitor_candidate(0x98,0x97,0x84));
+    struct LambdaExpected {unsigned id;std::string_view key;unsigned note;};
+    const LambdaExpected lambda_expected[]{
+        {0x051006,"wideband-slow-response",1},
+        {0x05802B,"lambda-rich-to-lean-switch-count",0},
+        {0x05812B,"lambda-lean-to-rich-switch-count",0},
+        {0x058220,"lambda-transition-ratio",0},
+        {0x05830A,"lambda-half-period-low-threshold",0},
+        {0x05840A,"lambda-half-period-high-threshold",0},
+        {0x058510,"lambda-half-period-rich-to-lean",0},
+        {0x058610,"lambda-half-period-lean-to-rich",0},
+        {0x058710,"lambda-half-period-sum",0},
+        {0x058890,"lambda-transition-asymmetry",0},
+        {0x058906,"wideband-slow-response",0},
+        {0x058EB1,"lambda-average-slope",0},
+        {0x058FB1,"lambda-positive-slope",0},
+        {0x0590B1,"lambda-negative-slope",0},
+        {0x059190,"lambda-delayed-rich-to-lean",0},
+        {0x059290,"lambda-delayed-lean-to-rich",0},
+        {0x059310,"lambda-dynamic-period",16},
+        {0x059490,"lambda-dynamic-symmetry",16},
+        {0x05981E,"lambda-stuck-lean-ratio",0},
+        {0x05990A,"lambda-stuck-lean-voltage",0},
+        {0x059A10,"lambda-stuck-lean-time",0},
+        {0x059B10,"lambda-stuck-rich-time",0},
+        {0x060520,"post-catalyst-fuel-cut-transition",0},
+        {0x06810A,"post-catalyst-below-target-voltage",9},
+        {0x06820A,"post-catalyst-above-target-voltage",0},
+        {0x068610,"post-catalyst-rich-to-lean-delay",0},
+        {0x068A24,"post-catalyst-open-test",0},
+        {0x068B0A,"post-catalyst-rich-test",0},
+        {0x068C0A,"post-catalyst-lean-test",0},
+        {0x06910A,"post-catalyst-initial-rich-to-lean-delay",0},
+        {0x06920A,"post-catalyst-initial-lean-to-rich-delay",0},
+        {0x069303,"post-catalyst-slow-rich-to-lean",0},
+        {0x069403,"post-catalyst-slow-lean-to-rich",0},
+    };
+    for(const auto& item:lambda_expected){
+        const auto candidate=gm_monitor_candidate(item.id>>16,(item.id>>8)&255,item.id&255);
+        assert(candidate&&candidate->key==item.key&&candidate->footnote==item.note);
+    }
+    assert(!gm_monitor_candidate(0x05,0x93,0x90));
+    assert(!gm_monitor_candidate(0x06,0x81,0x24));
+    assert(!gm_monitor_candidate(0x07,0x81,0x0a));
+    assert(!gm_monitor_candidate(0x06,0x93,0x10));
     struct GmExpected {unsigned id;std::string_view key;unsigned note;};
     const GmExpected gm_expected[]{
         {0xA5A524,"cylinder4-misfire-ewma-oem",0},
