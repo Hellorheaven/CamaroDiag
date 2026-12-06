@@ -29,9 +29,11 @@ test("there is no separate two-account allowlist", () => {
     assert.equal(check({ uid: otherUid, currentUser: { ...currentUser, uid: otherUid } }), true);
   }
 });
-test("administrator and Premium are insufficient", () => {
-  assert.equal(check({ token: { ...token, owner_functional_tests: false, admin_accounts: true } }), false);
-  assert.equal(check({ currentUser: { ...currentUser, customClaims: { admin_accounts: true, premium: true } } }), false);
+test("both historic role claims grant equal eligibility; Premium alone is insufficient", () => {
+  assert.equal(check({ token: { ...token, owner_functional_tests: false, admin_accounts: true } }), true);
+  assert.equal(check({ currentUser: { ...currentUser, customClaims: { admin_accounts: true } } }), true);
+  assert.equal(check({ token: { ...token, owner_functional_tests: false, premium: true } }), false);
+  assert.equal(check({ currentUser: { ...currentUser, customClaims: { premium: true } } }), false);
 });
 test("a stale token cannot reinstate revoked owner claim", () => {
   assert.equal(check({ currentUser: { ...currentUser, customClaims: {} } }), false);

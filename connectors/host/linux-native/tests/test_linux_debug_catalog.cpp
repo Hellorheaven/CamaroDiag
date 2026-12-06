@@ -16,5 +16,9 @@ int main(){
     assert(!select_artifact(rows,p,"desktop","arm64","debian13","2027-01-01T12:00:00Z"));
     const auto claims=cd::json::parse(R"({"iat":1000,"auth_time":990,"exp":4600,"sub":"owner","aud":"project","iss":"https://securetoken.google.com/project","email_verified":true,"owner_functional_tests":true,"firebase":{"sign_in_provider":"google.com"}})");
     assert(owner_claims(claims,"project",1010));assert(!owner_claims(claims,"other",1010));assert(!owner_claims(claims,"project",1300));
-    auto modified=claims;std::get<cd::json::Value::Object>(modified.data)["owner_functional_tests"].data=false;assert(!owner_claims(modified,"project",1010));
+    auto modified=claims;auto& role=std::get<cd::json::Value::Object>(modified.data);
+    role["owner_functional_tests"].data=false;assert(!owner_claims(modified,"project",1010));
+    role["admin_accounts"].data=true;assert(owner_claims(modified,"project",1010));
+    role.erase("owner_functional_tests");assert(owner_claims(modified,"project",1010));
+    role["admin_accounts"].data=false;assert(!owner_claims(modified,"project",1010));
 }

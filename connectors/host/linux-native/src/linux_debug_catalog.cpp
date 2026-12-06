@@ -49,8 +49,11 @@ bool owner_claims(const json::Value& v,std::string_view project,std::uint64_t no
     try{
         const auto issued=v.at("iat").unsigned_integer(),auth=v.at("auth_time").unsigned_integer(),expires=v.at("exp").unsigned_integer();
         const auto& uid=v.at("sub").string();
+        const auto granted=[&](const char* key){
+            try{return v.at(key).boolean();}catch(const std::exception&){return false;}
+        };
         return !project.empty()&&v.at("aud").string()==project&&v.at("iss").string()=="https://securetoken.google.com/"+std::string(project)&&
-            !uid.empty()&&uid.size()<=128&&v.at("email_verified").boolean()&&v.at("owner_functional_tests").boolean()&&
+            !uid.empty()&&uid.size()<=128&&v.at("email_verified").boolean()&&(granted("admin_accounts")||granted("owner_functional_tests"))&&
             v.at("firebase").at("sign_in_provider").string()=="google.com"&&issued>0&&issued<=now&&auth>0&&auth<=issued&&
             now-auth<=300&&expires>now&&expires-issued<=3600;
     }catch(const std::exception&){return false;}

@@ -123,8 +123,9 @@ fun CamaroAuthGate(
                     ) || !OfflineSessionPolicy.allowsOfflineAccess(lastValidated, System.currentTimeMillis())
                 ) return false
                 val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
-                val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
-                accountAdminAllowed = owner || (sameEmail && validationPrefs.getBoolean("local_admin_$targetUid", false))
+                val owner = sameEmail && (validationPrefs.getBoolean("local_owner_$targetUid", false) ||
+                    validationPrefs.getBoolean("local_admin_$targetUid", false))
+                accountAdminAllowed = owner
                 val knownLicense = hasFreshLocalLicense(sameEmail)
                 licenseChecked = if (owner || knownLicense) true else false
                 licenseSource = if (owner) "owner" else if (knownLicense)
@@ -177,8 +178,8 @@ fun CamaroAuthGate(
                         latestOnAccountChanged(null)
                         return@addOnCompleteListener
                     }
-                    accountAdminAllowed = AccountAdminAccessPolicy.isAllowed(verifiedClaims)
                     val owner = OwnerFunctionalTestPolicy.isLocalAllowed(verifiedClaims)
+                    accountAdminAllowed = owner
                     val sameEmail = verifiedEmail && !user.email.isNullOrBlank() &&
                         validationPrefs.getString("verified_email_$targetUid", null) == user.email
                     val knownLicense = hasFreshLocalLicense(sameEmail)

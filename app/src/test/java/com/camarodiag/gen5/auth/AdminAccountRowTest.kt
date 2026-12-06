@@ -23,7 +23,10 @@ class AdminAccountRowTest {
         val row = requireNotNull(parseAdminAccount(valid +
             ("functionalTests" to true) + ("license" to mapOf("licensed" to null))))
         assertTrue(row.owner)
-        assertFalse(row.admin)
+        assertTrue(row.admin)
+        val legacyAdmin = requireNotNull(parseAdminAccount(valid + ("administrator" to true)))
+        assertTrue(legacyAdmin.owner)
+        assertTrue(legacyAdmin.admin)
         assertNull(row.licensed)
         assertTrue(row.passwordLinked)
         assertEquals(true, parseAdminAccount(valid)?.licensed)

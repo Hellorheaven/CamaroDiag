@@ -86,15 +86,25 @@ test("owner license and local diagnostics are independent of sign-in provider, u
     assert.equal(isAccountOwner({ ...owner, disabled: true }), false);
     assert.equal(isAccountOwner({ ...owner, emailVerified: false }), false);
   }
-  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { admin_accounts: true } }), false);
+  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { admin_accounts: true } }), true);
   assert.equal(isAccountOwner({ emailVerified: true, customClaims: { owner_functional_tests: "true" } }), false);
 });
 
-test("account edits protect real owner and caller independently of license or current adapter", () => {
-  const { mayEditAccount } = require("./account-policy");
+test("peer role management treats both historical role claims identically", () => {
+  const { mayEditAccount, hasAdministratorRole, updatedAdministratorClaims } = require("./account-policy");
   assert.equal(mayEditAccount("admin", {uid:"ordinary"}), true);
-  assert.equal(mayEditAccount("admin", {uid:"other-admin", customClaims:{admin_accounts:true}}), true);
-  for (const target of [null, {}, {uid:"admin"}, {uid:"owner",customClaims:{owner_functional_tests:true}},
-    {uid:"disabled-owner",disabled:true,customClaims:{owner_functional_tests:true}}])
+  for (const role of ["admin_accounts", "owner_functional_tests"]) {
+    const target = {uid:"peer", customClaims:{[role]:true}};
+    assert.equal(mayEditAccount("admin", target), true);
+    assert.equal(mayDeleteAccount("admin", target), false);
+    assert.equal(hasAdministratorRole(target.customClaims), true);
+    const removed = updatedAdministratorClaims({...target.customClaims, unrelated:true}, false);
+    assert.deepEqual(removed, {unrelated:true});
+    assert.equal(hasAdministratorRole(removed), false);
+  }
+  for (const target of [null, {}, {uid:"admin"}])
     assert.equal(mayEditAccount("admin", target), false);
+  assert.deepEqual(updatedAdministratorClaims({owner_functional_tests:true,admin_accounts:true,other:7}, false), {other:7});
+  assert.deepEqual(updatedAdministratorClaims({owner_functional_tests:true,other:7}, true), {admin_accounts:true,other:7});
+  assert.equal(hasAdministratorRole({license_active:true}), false);
 });
