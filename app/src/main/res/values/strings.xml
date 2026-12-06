@@ -1605,7 +1605,8 @@
     <string name="firmware_update_usb_verify">Verify restarted connector</string>
     <string name="firmware_update_usb_success">Authenticated firmware version %1$d confirmed after restart.</string>
     <string name="firmware_update_usb_failed">Update failed or admission was lost. Do not retry with an old package; inspect the connector before starting a new session.</string>
-    <string name="firmware_integrity_intro">Download the firmware and its SHA-256 file from GitHub. Disconnect from the vehicle, power-cycle on USB-C only, then start the update before discovery.</string>
+    <string name="firmware_integrity_intro">Connect the isolated ESP32-S3 by USB-C only. The update downloads the official binary, checks its SHA-256 and verifies the flash automatically.</string>
+    <string name="firmware_integrity_automatic_running">Downloading, checking SHA-256 and installing firmware…</string>
     <string name="firmware_integrity_image">Choose firmware (.bin)</string>
     <string name="firmware_integrity_checksum">Choose SHA-256 file</string>
     <string name="firmware_integrity_success">Flash verified. New partition selected. Restart the connector and check operation.</string>
