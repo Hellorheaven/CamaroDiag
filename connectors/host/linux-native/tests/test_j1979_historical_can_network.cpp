@@ -70,13 +70,31 @@ int main(int argc,char** argv){
                 for(const auto& ecu:checked.rows){
                     const auto& p=*ecu.plan;
                     assert(p.inventories[2].ids==std::vector<unsigned>{1});
-                    assert((p.inventories[4].ids==std::vector<unsigned>{2,6}));
+                    assert((p.inventories[4].ids==std::vector<unsigned>{2,4,6,8,10,11,13,15}));
+                    assert(p.dtcs[0].codes&&p.dtcs[0].codes->size()==40);
+                    const auto member=[&](unsigned type){
+                        return std::find_if(p.steps.begin(),p.steps.end(),[&](const auto& step){
+                            return step.request==history::Bytes{9,static_cast<std::uint8_t>(type)};
+                        });
+                    };
+                    assert(member(4)!=p.steps.end()&&member(4)->detail.size()>256);
+                    assert(member(6)!=p.steps.end()&&member(6)->detail.size()>256);
                     assert(p.measurements.size()==1&&p.measurements.front().number==60);
                     const auto derived=cd::json::parse_report(p.derived_summary);
                     const auto& status=derived.at("status_records").array();
                     assert(status.size()==1&&status.front().at("request_hex").string()=="0165");
                     const auto& gear=status.front().at("states").array();
                     assert(gear.size()==1&&gear.front().at("state").string()=="IN_GEAR");
+                    const auto& identities=derived.at("extended_vehicle_info").array();
+                    assert(identities.size()==4);
+                    assert(identities[0].at("info_type").unsigned_integer()==8);
+                    assert(identities[0].at("counter_count").unsigned_integer()==16);
+                    assert(identities[0].at("monitors").array().size()==7);
+                    assert(identities[0].at("general_denominator").unsigned_integer()==0);
+                    assert(identities[1].at("info_type").unsigned_integer()==11);
+                    assert(identities[1].at("monitors").array().size()==8);
+                    assert(identities[2].at("values").array().front().string()=="SYNTHETIC-TRACK01");
+                    assert(identities[3].at("values").array().front().string()=="SYNTHETIC-TRACK02");
                     const auto& monitors=derived.at("scaled_monitor_records").array();
                     assert(monitors.size()==3);
                     assert(monitors[0].at("monitor_key").string()=="o2-b1-s1");
