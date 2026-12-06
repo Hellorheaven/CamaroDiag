@@ -1770,6 +1770,31 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun duplicateEquipmentConfigurationCannotAuthorizeCustomScale() = runBlocking {
+        suspend fun read(configuration: String): List<ObdValue> {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0150" -> configuration
+                    "0110" -> "7E8 04 41 10 FF FF"
+                    else -> "NO DATA"
+                }
+            })
+            return engine.readLiveData(setOf(0x50,0x10),
+                mapOf("7E8" to setOf(0x50,0x10)))
+        }
+        val config = "7E8 06 41 50 64 00 00 00"
+        val valid = read(config).single()
+        assertEquals("1000",valid.value)
+        assertEquals("g/s",valid.unit)
+        for (invalid in listOf("$config\n$config", "7E8 05 41 50 64 00 00",
+            "7E8 06 41 50 64 01 00 00", "7E9 06 41 50 64 00 00 00")) {
+            val value = read(invalid).single()
+            assertEquals("raw",value.unit)
+            assertEquals("FF FF",value.value)
+        }
+    }
+
+    @Test
     fun decodesAbsoluteAndOffsetEncodedEvapPressureWithExactWidth() = runBlocking {
         suspend fun read(pid: Int, raw: String): List<ObdValue> {
             val command = "01%02X".format(pid)
