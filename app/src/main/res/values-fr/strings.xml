@@ -108,6 +108,11 @@
     <string name="obd_no_dtcs">Aucun DTC retourné par les services standard 03/07/0A.</string>
     <string name="obd_freeze_frame">Freeze frame (Mode 02)</string>
     <string name="obd_trigger_dtc">DTC déclencheur</string>
+    <string name="obd_freeze_trigger_present">Trame figée confirmée par un DTC déclencheur non nul.</string>
+    <string name="obd_freeze_trigger_absent">Aucune trame figée déclarée par le ou les répondants observés.</string>
+    <string name="obd_freeze_trigger_unknown">Présence de trame non vérifiée : réponse absente, refusée ou invalide.</string>
+    <string name="obd_freeze_trigger_conflict">Réponses déclencheuses contradictoires ; aucune trame sélectionnée.</string>
+    <string name="obd_freeze_support_pages">Bitmaps de prise en charge indépendants du Mode 02</string>
     <string name="obd_no_freeze_frame">Aucune donnée figée exploitable.</string>
     <string name="obd_mode06_results">Résultats Mode 06</string>
     <string name="obd_raw_scan_log">Journal brut du scan</string>
