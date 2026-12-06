@@ -76,3 +76,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Mode 02 physical and functional CAN freeze-frame envelope validation, including rejection of an extra PCI inside an assembled PDU. Prior Mode 06 checkpoint 47661776771 completed successfully. Validate Obd2FeatureEngineTest, existing diagnostic regressions and Debug. Release 2.1.0 authorized only after J1979 software closure; no release marker or Firebase deployment.
 
 2026-12-06 — grouped J1979 Mode 03/07/0A counted CAN DTC response integrity, independent ECU reconstruction and header retention in negotiated CAN scan. Source 1e2160f9ccd4cdcfd6092f6891059f6be21441bb. Previous Mode 02 targeted Android checkpoint 47662438132 passed. No release request or Firebase deployment.
+
+2026-12-06 — grouped J1979 Mode 01 envelope integrity and Mode 08/09 per-ECU inventory/Android UI regressions; source 81242072e7c3d85d7b030df778f93fad287a6ebe. Previous DTC checkpoint 47665086894 completed successfully. No release request.
