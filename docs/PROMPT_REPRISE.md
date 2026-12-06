@@ -1,3 +1,7 @@
+## 06/12/2026 — cohérence des projections mixtes PID 70/71/8B
+
+Les trois décodeurs numériques Kotlin/C#/C++ rejettent désormais les bits réservés des octets J/F/B des PID 70/71/8B, comme leurs décodeurs catégoriels existants. Tests exhaustifs 256 valeurs par PID et par moteur (d2eb8ee à c4bc73a). Pas de nouvelle définition normative ni d'inférence de support véhicule. Checkpoints précédents Android 47690926908, 47691301578 et hôtes 47691291231 encore en cours au relevé ; firmware, ESP32 et préflight du lot 93/94 réussis. Nouveau lot à valider de manière groupée, aucun merge, publication, Firebase ou matériel. Rapprochement historique et gate final ouverts.
+
 ## 06/12/2026 — rapprochement PID 93/94
 
 B126–B127 de J1979DA_201110 pp.95–98 vérifiées. PID 93 : la source Linux actuelle possédait déjà le bon bit de disponibilité, aucun correctif de production nécessaire ; ajout de tests de frontière dans les trois moteurs. PID 94 : FFFF ignoré dans les cinq compteurs NOx, bit réservé B7 refusé dans la projection numérique, états d'incitation indépendants du voyant. Kotlin/C#/C++ et tests (ff9173d à 7dde86e). Workflow Android 47690560170 échoué sur l'ancien test 5F, déjà corrigé par 28a684b ; ne pas confondre avec le checkpoint suivant. Relevé du lot 8F/90/91 : 47690926927 completed/success, 47690926975 completed/success, 47690926926 completed/success, 47690926908 in_progress/pending, 47690914247 completed/success. Nouveau lot à valider ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou matériel.
