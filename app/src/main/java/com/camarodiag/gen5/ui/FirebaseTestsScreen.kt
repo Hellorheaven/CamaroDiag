@@ -77,7 +77,7 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
                 (result.code?.let { " [$it]" } ?: "") + (result.elapsedMs?.let { " — ${it} ms" } ?: ""))
         }
     }
-    fun start() {
+    fun start(selected: Set<FirebaseProbe>) {
         val user = auth.currentUser ?: return
         if (running || accountUid != user.uid || !currentCanRun(user.uid)) return
         results = emptyMap()
@@ -89,7 +89,9 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
                 if (current()) results = results + (row.probe to row)
             }
             fun skipRemaining() {
-                for (probe in FirebaseProbe.entries.filter { it != FirebaseProbe.AUTH && it !in results }) {
+                val required = selected + (if (FirebaseProbe.LICENSE in selected)
+                    setOf(FirebaseProbe.GET_ACCOUNT) else emptySet())
+                for (probe in required.filter { it != FirebaseProbe.AUTH && it !in results }) {
                     publish(FirebaseProbePolicy.skipped(probe,"Authentification propriétaire non confirmée.",
                         "Owner authentication not confirmed."))
                 }
@@ -123,7 +125,7 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
                     } catch (error: Exception) {
                         FirebaseProbeReply(errorCode=probeError(error))
                     }
-                }, SystemClock::elapsedRealtime, ::publish)
+                }, SystemClock::elapsedRealtime, ::publish, selected)
             } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
                 publish(FirebaseProbeResult(FirebaseProbe.AUTH,FirebaseProbeStatus.FAIL,
                     "Délai de validation dépassé.","Authentication timed out.","DEADLINE_EXCEEDED"))
@@ -148,11 +150,11 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
                 else "Live server calls from this phone. Internet required, OBD not needed. No mutation action or target account sent; license lookup is preceded by a real-role check.",
                 style=MaterialTheme.typography.bodySmall)
             Text(if(french)
-                "Un test réussi confirme le comportement observé, pas le numéro de version déployé. Le test de modification vérifie seulement le refus d'une requête vide."
-                else "A pass confirms observed behavior, not the deployed revision. The update test checks only rejection of an empty request.",
+                "Lancez tous les tests ou un seul service. Chaque lancement produit un nouveau rapport. Un succès confirme le comportement observé, pas la version déployée. Le test de modification vérifie seulement le refus d'une requête vide."
+                else "Run all tests or one service. Each run produces a new report. A pass confirms observed behavior, not the deployed revision. The update test checks only rejection of an empty request.",
                 style=MaterialTheme.typography.bodySmall)
             Spacer(Modifier.height(8.dp))
-            Button(onClick=::start,enabled=!running && accountUid?.let(currentCanRun)==true,
+            Button(onClick={ start(FirebaseProbe.entries.toSet()) },enabled=!running && accountUid?.let(currentCanRun)==true,
                 modifier=Modifier.fillMaxWidth()) {
                 Text(if(french) "Tester toutes les fonctions Firebase" else "Test all Firebase functions")
             }
@@ -177,7 +179,13 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
             val result=results[probe]
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Text(probe.endpoint,style=MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(probe.endpoint,modifier=Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                        TextButton(onClick={ start(setOf(probe)) },
+                            enabled=!running && accountUid?.let(currentCanRun)==true) {
+                            Text(if(french) "Tester" else "Test")
+                        }
+                    }
                     Text(result?.let { statusText(it.status) } ?: (if(french) "NON TESTÉ" else "NOT TESTED"),
                         color=if(result?.status==FirebaseProbeStatus.FAIL) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurface)

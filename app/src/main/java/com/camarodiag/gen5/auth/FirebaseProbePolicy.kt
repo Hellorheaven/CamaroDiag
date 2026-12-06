@@ -41,6 +41,22 @@ internal object FirebaseProbePolicy {
         it["licensed"] == true && it["verified"] == true && it["source"] == "owner"
     } == true
 
+    private fun validAccountLicense(row: Map<*, *>): Boolean {
+        val license = map(row["license"]) ?: return false
+        val source = license["source"] as? String ?: return false
+        val licensed = license["licensed"]
+        val verified = license["verified"]
+        if (!license.containsKey("licensed")) return false
+        if (row["disabled"] == true)
+            return source == "disabled" && licensed == false && verified == true
+        if (row["emailVerified"] != true || (row["email"] as? String).isNullOrBlank())
+            return source == "unverified" && licensed == false && verified == false
+        if (source == "unavailable")
+            return licensed == null && verified == false
+        if (row["administrator"] == true) return ownerLicense(license)
+        return OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(licensed as? Boolean,source,verified == true)
+    }
+
     fun identity(uid: String, email: String?, claims: Map<String, Any?>,
         providers: Collection<String>, expiration: Long, now: Long): FirebaseProbeIdentity? {
         if (uid.isBlank() || email.isNullOrBlank() || expiration <= now ||
@@ -98,8 +114,8 @@ internal object FirebaseProbePolicy {
                         val owner = row["functionalTests"] as? Boolean
                         (row["uid"] as? String).isNullOrBlank() ||
                             admin == null || owner == null || admin != owner ||
-                            row["emailVerified"] !is Boolean || row["disabled"] !is Boolean ||
-                            map(row["license"]) == null
+                            row["email"] !is String || row["emailVerified"] !is Boolean || row["disabled"] !is Boolean ||
+                            !validAccountLicense(row)
                     } || accounts.map { it["uid"] }.distinct().size != accounts.size)
                     fail(probe,"Page de comptes invalide ou rôles non équivalents.",
                         "Invalid account page or unequal role flags.")
@@ -108,8 +124,20 @@ internal object FirebaseProbePolicy {
                     if (unavailable > 0) fail(probe,
                         "Liste accessible : ${rows.size} compte(s), $unavailable licence(s) indisponible(s).",
                         "List accessible: ${rows.size} account(s), $unavailable license lookup(s) unavailable.")
-                    else pass(probe,"Première page accessible : ${rows.size} compte(s), rôles cohérents.",
-                        "First page accessible: ${rows.size} account(s), consistent roles.")
+                    else {
+                        // Owner and disabled/unverified accounts bypass the ordinary
+                        // Firestore lookup. Do not claim that Firestore was tested in that case.
+                        val ordinary = accounts.count { row ->
+                            map(row["license"])?.get("source") in
+                                setOf("none","mismatch","administrative","purchase","promotion")
+                        }
+                        val fr = if (ordinary > 0) "$ordinary consultation(s) de licence ordinaire confirmée(s)."
+                            else "Aucune licence ordinaire sur cette page : lecture Firestore non démontrée."
+                        val en = if (ordinary > 0) "$ordinary ordinary license lookup(s) confirmed."
+                            else "No ordinary license on this page: Firestore read not demonstrated."
+                        pass(probe,"Première page : ${rows.size} compte(s), rôles cohérents. $fr",
+                            "First page: ${rows.size} account(s), consistent roles. $en")
+                    }
                 }
             }
             FirebaseProbe.LICENSE -> if (ownerLicense(data))
@@ -136,7 +164,8 @@ internal object FirebaseProbePolicy {
      * The update probe sends no UID, action or value whatsoever. */
     suspend fun run(identity: FirebaseProbeIdentity, current: () -> Boolean,
         invoke: suspend (FirebaseProbe, Map<String, Any>) -> FirebaseProbeReply,
-        monotonicMs: () -> Long, publish: (FirebaseProbeResult) -> Unit) {
+        monotonicMs: () -> Long, publish: (FirebaseProbeResult) -> Unit,
+        selected: Set<FirebaseProbe> = FirebaseProbe.entries.toSet()) {
         suspend fun probe(p: FirebaseProbe, payload: Map<String, Any> = emptyMap()): FirebaseProbeResult {
             if (!current()) throw CancellationException("Account scope changed")
             val started = monotonicMs()
@@ -145,17 +174,21 @@ internal object FirebaseProbePolicy {
             return evaluate(p,response,identity).copy(elapsedMs=(monotonicMs()-started).coerceAtLeast(0))
                 .also(publish)
         }
-        val self = probe(FirebaseProbe.GET_ACCOUNT,mapOf("email" to identity.email))
-        probe(FirebaseProbe.LIST_ACCOUNTS)
-        if (self.status == FirebaseProbeStatus.PASS) {
-            // Confirm the current role immediately before the license lookup.
-            val fresh = probe(FirebaseProbe.GET_ACCOUNT,mapOf("email" to identity.email))
-            if (fresh.status == FirebaseProbeStatus.PASS) probe(FirebaseProbe.LICENSE)
-            else publish(skipped(FirebaseProbe.LICENSE,"Rôle serveur non confirmé ; attribution automatique évitée.",
+        val self = if (FirebaseProbe.GET_ACCOUNT in selected)
+            probe(FirebaseProbe.GET_ACCOUNT,mapOf("email" to identity.email)) else null
+        if (FirebaseProbe.LIST_ACCOUNTS in selected) probe(FirebaseProbe.LIST_ACCOUNTS)
+        if (FirebaseProbe.LICENSE in selected) {
+            if (self == null || self.status == FirebaseProbeStatus.PASS) {
+                // Even an individual license test must confirm the real server role
+                // immediately before calling the auto-provisioning endpoint.
+                val fresh = probe(FirebaseProbe.GET_ACCOUNT,mapOf("email" to identity.email))
+                if (fresh.status == FirebaseProbeStatus.PASS) probe(FirebaseProbe.LICENSE)
+                else publish(skipped(FirebaseProbe.LICENSE,"Rôle serveur non confirmé ; attribution automatique évitée.",
+                    "Server role not confirmed; automatic grant avoided."))
+            } else publish(skipped(FirebaseProbe.LICENSE,"Rôle serveur non confirmé ; attribution automatique évitée.",
                 "Server role not confirmed; automatic grant avoided."))
-        } else publish(skipped(FirebaseProbe.LICENSE,"Rôle serveur non confirmé ; attribution automatique évitée.",
-            "Server role not confirmed; automatic grant avoided."))
-        probe(FirebaseProbe.UPDATE_GUARD)
-        probe(FirebaseProbe.FIRST_INSTALL)
+        }
+        if (FirebaseProbe.UPDATE_GUARD in selected) probe(FirebaseProbe.UPDATE_GUARD)
+        if (FirebaseProbe.FIRST_INSTALL in selected) probe(FirebaseProbe.FIRST_INSTALL)
     }
 }

@@ -8,7 +8,7 @@ import org.junit.Test
 class FirebaseProbePolicyTest {
     private val identity=FirebaseProbeIdentity("synthetic-owner","owner@example.invalid",true)
     private val ownerLicense=mapOf("licensed" to true,"verified" to true,"source" to "owner")
-    private val account=mapOf("uid" to identity.uid,"administrator" to true,"functionalTests" to true,
+    private val account=mapOf("uid" to identity.uid,"email" to identity.email,"administrator" to true,"functionalTests" to true,
         "emailVerified" to true,"disabled" to false,"license" to ownerLicense)
     private fun reply(p: FirebaseProbe)=when(p) {
         FirebaseProbe.GET_ACCOUNT -> FirebaseProbeReply(mapOf("account" to account))
@@ -33,6 +33,43 @@ class FirebaseProbePolicyTest {
         assertFalse(results.toString().contains(identity.email))
         assertFalse(results.toString().contains(identity.uid))
     }
+    @Test fun individualProbesRunOnlyTheirRequiredCalls()=runBlocking {
+        for (selected in FirebaseProbe.entries) {
+            val calls=mutableListOf<FirebaseProbe>()
+            FirebaseProbePolicy.run(identity,{true},{p,payload->
+                calls+=p
+                if(p==FirebaseProbe.UPDATE_GUARD) assertTrue(payload.isEmpty())
+                reply(p)
+            },{0L},{},setOf(selected))
+            val expected=when(selected) {
+                FirebaseProbe.AUTH -> emptyList()
+                FirebaseProbe.LICENSE -> listOf(FirebaseProbe.GET_ACCOUNT,FirebaseProbe.LICENSE)
+                else -> listOf(selected)
+            }
+            assertEquals(expected,calls)
+        }
+    }
+
+    @Test fun accountListDistinguishesReadCoverageAndRejectsMalformedLicense() {
+        fun evaluate(vararg accounts: Map<String,Any?>)=FirebaseProbePolicy.evaluate(
+            FirebaseProbe.LIST_ACCOUNTS,FirebaseProbeReply(mapOf("accounts" to accounts.toList(),
+                "nextPageToken" to null)),identity)
+        val ordinary=account + mapOf("uid" to "synthetic-standard", "administrator" to false,
+            "functionalTests" to false, "license" to mapOf("source" to "none","licensed" to false,"verified" to true))
+        val ownerOnly=evaluate(account)
+        assertEquals(FirebaseProbeStatus.PASS,ownerOnly.status)
+        assertTrue(ownerOnly.detailEn.contains("Firestore read not demonstrated"))
+        val mixed=evaluate(account,ordinary)
+        assertEquals(FirebaseProbeStatus.PASS,mixed.status)
+        assertTrue(mixed.detailEn.contains("1 ordinary license lookup"))
+        for(bad in listOf(
+            ordinary+("license" to ownerLicense),
+            ordinary+("license" to mapOf("licensed" to false,"verified" to true,"source" to "purchase")),
+            ordinary+("license" to mapOf("source" to "none","verified" to true)),
+            ordinary+("license" to mapOf("source" to "unavailable","licensed" to null,"verified" to false))
+        )) assertEquals(FirebaseProbeStatus.FAIL,evaluate(account,bad).status)
+    }
+
     @Test fun incompatibleServerSkipsAutomaticLicenseLookup()=runBlocking {
         val calls=mutableListOf<FirebaseProbe>()
         val results=mutableMapOf<FirebaseProbe,FirebaseProbeResult>()
