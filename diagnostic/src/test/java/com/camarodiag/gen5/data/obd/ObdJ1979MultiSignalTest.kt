@@ -6,6 +6,28 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun historicalScrHistoryDistancesAndFlagsAreIndependent() {
+        val raw=data("8112840001000200030004FFFF")
+        val numbers=ObdJ1979MultiSignal.decodeData(0x88,raw)!!
+        assertEquals(listOf(1.0,2.0,3.0,4.0,65535.0),numbers.map { it.number })
+        assertTrue(numbers.all { it.unit=="km" })
+        val states=ObdJ1979Status.tryRecord("0188","41888112840001000200030004FFFF","RAW")!!.states
+        assertEquals(21,states.size)
+        assertEquals(listOf("scr-inducement-active","scr-current-low-reagent",
+            "scr-history-1-incorrect-reagent","scr-history-2-low-reagent",
+            "scr-history-3-consumption-deviation","scr-history-4-high-nox"),
+            states.filter { it.code=="ACTIVE" }.map { it.name })
+        for(first in listOf(1,0x90)) {
+            val invalid=listOf(first)+raw.drop(1)
+            assertNull(ObdJ1979MultiSignal.decodeData(0x88,invalid))
+            assertNull(ObdJ1979Status.decodeData(0x88,invalid))
+        }
+        assertNull(ObdJ1979MultiSignal.decodeData(0x88,raw.dropLast(1)))
+        assertNull(ObdJ1979Status.decodeData(0x88,raw+0))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(
+            requireNotNull(SafeObdRequestPolicy.parse("0188")),"41888112840001000200030004FFFF"))
+    }
+
     @Test fun historicalParticulateMassConcentrationUsesIndependentBanks() {
         for(mask in 0..3) {
             val result=requireNotNull(ObdJ1979MultiSignal.decodeData(0x86,
