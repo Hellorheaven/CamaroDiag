@@ -137,6 +137,36 @@ int main(){
     auto r=inspect_plan(cd::json::parse_report(wrap(steps)),PlanOrder::historical,std::string(vin));
     assert(r.completed&&r.initial_vin==vin&&!r.final_vin&&r.freeze_trigger_verified&&!r.freeze_present);
     {
+        const auto described=[](std::string record,std::size_t length){
+            const auto offset=record.find("\"detail\":null");
+            assert(offset!=std::string::npos);
+            record.replace(offset,std::string_view("\"detail\":null").size(),
+                "\"detail\":\""+std::string(length,'x')+"\"");
+            return record;
+        };
+        std::string codes="4328",calids="490410",cvns="490620";
+        for(unsigned i=0;i<40;++i)codes+="0101";
+        for(unsigned i=0;i<16;++i)calids+="4142434445464748494A4B4C4D4E4F50";
+        for(unsigned i=0;i<32;++i)cvns+="12345678";
+        auto large=steps;
+        large[1]=described(row("03",codes),320);
+        large.back()=row("0900","490054000000");
+        large.push_back(described(row("0904",calids),320));
+        large.push_back(described(row("0906",cvns),340));
+        const auto result=inspect_plan(cd::json::parse_report(wrap(large)),PlanOrder::historical,std::string(vin));
+        assert(result.completed&&result.dtcs[0].codes->size()==40);
+        auto forged=large;
+        forged[1]=described(row("03",codes),577);rejects(wrap(forged));
+        forged=large;
+        forged[10]=described(row("0904",calids),529);rejects(wrap(forged));
+        forged=large;
+        forged[11]=described(row("0906",cvns),545);rejects(wrap(forged));
+        forged=large;
+        forged[1]=described(row("03",codes,"FAILED"),257);rejects(wrap(forged));
+        forged=large;
+        forged[10]=described(row("0904","4904104142"),320);rejects(wrap(forged));
+    }
+    {
         // Windows keeps historical traversal but now requires a final VIN.
         // Old historical archives must not silently acquire this contract.
         const auto native=[&](const std::vector<std::string>& rows,bool completed,
