@@ -21,7 +21,7 @@ object SafeObdRequestPolicy {
         RegexOption.IGNORE_CASE
     )
 
-    private fun hasAdapterFailure(response: String): Boolean =
+    internal fun hasDiagnosticAdapterFailure(response: String): Boolean =
         response.lineSequence().any { line ->
             line.contains('?') || adapterFailureMarkers.containsMatchIn(line)
         }
@@ -126,7 +126,7 @@ object SafeObdRequestPolicy {
      */
     fun hasPositiveResponse(request: SafeObdRequest, response: String,
         expectedResponder: String? = null): Boolean {
-        if (parse(request.elmCommand) != request || hasAdapterFailure(response)) return false
+        if (parse(request.elmCommand) != request || hasDiagnosticAdapterFailure(response)) return false
         if (request.service in setOf(0x03, 0x07, 0x0A) && ':' in response) {
             if (expectedResponder != null) return false
             val records = ObdNumberedDtcRecords.parse(response) ?: return false
@@ -244,7 +244,7 @@ object SafeObdRequestPolicy {
      */
     fun hasNegativeResponse(request: SafeObdRequest, response: String,
         expectedResponder: String? = null): Boolean {
-        if (parse(request.elmCommand) != request || hasAdapterFailure(response)) return false
+        if (parse(request.elmCommand) != request || hasDiagnosticAdapterFailure(response)) return false
         if (request.service in setOf(0x03, 0x07, 0x0A) && ':' in response) {
             if (expectedResponder != null) return false
             return ObdNumberedDtcRecords.parse(response)?.any {
