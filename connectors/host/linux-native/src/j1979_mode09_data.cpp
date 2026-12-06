@@ -15,7 +15,7 @@
 
 namespace cd::j1979::mode09 {
 namespace {
-constexpr std::size_t max_reply = 1030;
+constexpr std::size_t max_reply = 4095;
 int nibble(char c) noexcept {
     if(c>='0'&&c<='9')return c-'0';
     if(c>='A'&&c<='F')return c-'A'+10;
@@ -63,7 +63,7 @@ bool decode_data(std::string_view request,std::string_view reply,DataRecord& out
     candidate.response_hex=as_hex(rx);
     switch(tx[1]){
         case 2:case 4:case 6:case 10:{
-            auto decoded=basic_vehicle_info(tx[1],rx);
+            auto decoded=basic_vehicle_info(tx[1],rx,IdentificationScope::historical);
             if(!decoded)return false;
             candidate.values=std::move(*decoded);
             break;
