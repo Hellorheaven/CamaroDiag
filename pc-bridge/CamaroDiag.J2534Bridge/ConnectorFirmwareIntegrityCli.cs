@@ -13,12 +13,14 @@ internal static class ConnectorFirmwareIntegrityCli
     internal static bool Valid(string[] args)=>args.Length>=2&&Port(args[1])&&
         ((args.Length==4&&args[0].Equals(InstallCommand,StringComparison.OrdinalIgnoreCase)&&
         !string.IsNullOrWhiteSpace(args[2])&&args[3]=="--isolated")||
+        (args.Length==4&&args[0].Equals(UpdateCommand,StringComparison.OrdinalIgnoreCase)&&
+        args[2]=="--official"&&args[3]=="--isolated")||
         (args.Length==5&&args[0].Equals(UpdateCommand,StringComparison.OrdinalIgnoreCase)&&
         string.Equals(Path.GetExtension(args[2]),".bin",StringComparison.OrdinalIgnoreCase)&&
         string.Equals(Path.GetExtension(args[3]),".sha256",StringComparison.OrdinalIgnoreCase)&&args[4]=="--isolated"));
     internal static async Task<int> RunAsync(string[] args){
         if(!Valid(args)){
-            Console.Error.WriteLine("Use --update-connector-firmware COM5 firmware.bin firmware.bin.sha256 --isolated");
+            Console.Error.WriteLine("Use --update-connector-firmware COM5 --official --isolated (or explicit firmware.bin firmware.bin.sha256 --isolated)");
             Console.Error.WriteLine(" or --first-install-connector-firmware COM5 COMPONENT_DIRECTORY --isolated");
             return 2;
         }
@@ -43,9 +45,19 @@ internal static class ConnectorFirmwareIntegrityCli
                     },cancellation.Token);
                     Console.WriteLine("\nFlash MD5 verified. Restart manually and check operation.");
                 }else{
-                    var bytes=Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(args[2]),Esp32FirmwareIntegrity.MaxImageBytes);
-                    var expected=Esp32FirmwareIntegrity.Checksum(System.Text.Encoding.ASCII.GetString(
-                        Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(args[3]),4096)),Path.GetFileName(args[2]));
+                    byte[] bytes,expected;
+                    if(args.Length==4){
+                        if(!FirmwareUsbSerial.EnumerateNativePorts().Contains(args[1],StringComparer.OrdinalIgnoreCase))
+                            throw new IOException("Native Espressif USB required");
+                        Console.WriteLine("Downloading official firmware and checking SHA-256...");
+                        (bytes,expected)=await BridgeUpdateManager.DownloadConnectorFirmwareAsync(cancellation.Token);
+                    }else{
+                        bytes=Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(args[2]),Esp32FirmwareIntegrity.MaxImageBytes);
+                        expected=Esp32FirmwareIntegrity.Checksum(System.Text.Encoding.ASCII.GetString(
+                            Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(args[3]),4096)),Path.GetFileName(args[2]));
+                    }
+                    if(!Current()||!FirmwareUsbSerial.EnumerateNativePorts().Contains(args[1],StringComparer.OrdinalIgnoreCase))
+                        throw new IOException("Native Espressif USB unavailable");
                     await Task.Run(()=>{
                         Esp32FirmwareIntegrity.Update(new FirmwareUsbSerial(args[1],Current),bytes,expected,()=>{
                             Console.Write("Disconnect the connector from the vehicle; USB-C only. Type UPDATE: ");
