@@ -125,24 +125,21 @@ internal sealed partial class BridgeDesktopForm
         var intro=new Label{Text=DebugText("IntegrityIntro"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
         var port=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=250};
         var refresh=Button(DebugText("RomRefresh"));
-        var chooseImage=Button(DebugText("IntegrityImage"));
-        var chooseChecksum=Button(DebugText("IntegrityChecksum"));
         var isolated=new CheckBox{Text=DebugText("RomIsolated"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
         var start=Button(DebugText("UsbUpdateStart"));
         var cancel=Button(DebugText("UsbUpdateCancel"));
         var progress=new ProgressBar{Width=250,Minimum=0,Maximum=100};
         var status=new Label{AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
-        panel.Controls.AddRange([title,intro,port,refresh,chooseImage,chooseChecksum,isolated,start,cancel,progress,status]);
+        panel.Controls.AddRange([title,intro,port,refresh,isolated,start,cancel,progress,status]);
         WideRow(fields,panel,440);
-        string? imagePath=null,checksumPath=null;
         CancellationTokenSource? cancellation=null;
         bool running=false;
         bool Idle()=>!busy&&bridgeTask is not {IsCompleted:false}&&!bridgeListening&&consoleDevice is null&&functionalCancellation is null;
         void Update(){
             if(IsDisposed||Disposing)return;
             bool ready=Idle()&&!running;
-            refresh.Enabled=port.Enabled=chooseImage.Enabled=chooseChecksum.Enabled=isolated.Enabled=ready;
-            start.Enabled=ready&&isolated.Checked&&port.SelectedItem is string&&imagePath!=null&&checksumPath!=null;
+            refresh.Enabled=port.Enabled=isolated.Enabled=ready;
+            start.Enabled=ready&&isolated.Checked&&port.SelectedItem is string;
             cancel.Enabled=running&&cancellation!=null;
         }
         refresh.Click+=(_,_)=>{
@@ -155,20 +152,9 @@ internal sealed partial class BridgeDesktopForm
         };
         port.SelectedIndexChanged+=(_,_)=>{isolated.Checked=false;Update();};
         isolated.CheckedChanged+=(_,_)=>Update();
-        chooseImage.Click+=(_,_)=>{
-            using var dialog=new OpenFileDialog{Filter="Firmware (*.bin)|*.bin",CheckFileExists=true};
-            if(dialog.ShowDialog(this)==DialogResult.OK){imagePath=dialog.FileName;chooseImage.Text=Path.GetFileName(imagePath);}
-            Update();
-        };
-        chooseChecksum.Click+=(_,_)=>{
-            using var dialog=new OpenFileDialog{Filter="SHA-256 (*.sha256)|*.sha256",CheckFileExists=true};
-            if(dialog.ShowDialog(this)==DialogResult.OK){checksumPath=dialog.FileName;chooseChecksum.Text=Path.GetFileName(checksumPath);}
-            Update();
-        };
         cancel.Click+=(_,_)=>cancellation?.Cancel();
         start.Click+=async(_,_)=>{
-            if(!Idle()||running||!isolated.Checked||port.SelectedItem is not string selected||
-                imagePath is not string image||checksumPath is not string checksum)return;
+            if(!Idle()||running||!isolated.Checked||port.SelectedItem is not string selected)return;
             running=true;progress.Value=0;status.Text="";
             cancellation=new CancellationTokenSource();var token=cancellation.Token;Update();
             bool Current()=>!token.IsCancellationRequested&&!bridgeListening&&
@@ -176,11 +162,11 @@ internal sealed partial class BridgeDesktopForm
             try{
                 await RunBusyAsync(async()=>{
                     try{
+                        status.Text=DebugText("IntegrityDownloading");
+                        var (bytes,expected)=await BridgeUpdateManager.DownloadConnectorFirmwareAsync(token);
+                        if(!Current()||!FirmwareUsbSerial.EnumerateNativePorts().Contains(selected))
+                            throw new IOException("USB selection unavailable");
                         await Task.Run(()=>{
-                            var bytes=Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(image),Esp32FirmwareIntegrity.MaxImageBytes);
-                            var expected=Esp32FirmwareIntegrity.Checksum(
-                                System.Text.Encoding.ASCII.GetString(Esp32FirmwareIntegrity.ReadBounded(File.OpenRead(checksum),4096)),
-                                Path.GetFileName(image));
                             Esp32FirmwareIntegrity.Update(new FirmwareUsbSerial(selected,Current),bytes,expected,Current,(done,total)=>{
                                 if(!Current())throw new OperationCanceledException();
                                 int percent=(int)((long)done*100/Math.Max(total,1));
