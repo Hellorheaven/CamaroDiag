@@ -316,6 +316,20 @@ internal static class ObdJ1979InterpretationSelfTests
             "Incorrect emissions payload width rejected.");
         Check(ObdJ1979Interpretation.Interpret([1,0x5F],[0x41,0x5F,14]).Description.Contains("EURO_IV_B1"),
             "Historical emissions category is available in console.");
+        for(var mask=0;mask<=3;mask++){
+            var pm=ObdJ1979MultiSignal.DecodeResponse([1,0x86],[0x41,0x86,(byte)mask,0,80,255,255]);
+            Check(pm is not null&&pm.Count==((mask&1)+(mask>>1))&&
+                pm.All(x=>x.Unit=="mg/m3"&&x.Number==x.RawEncoded/80.0),
+                "Independent historical PM sensor mass concentration.");
+        }
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x86],[0x41,0x86,2,0,80,255,255])?.Single().Number==819.1875,
+            "Unsigned PM mass concentration maximum.");
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x86],[0x41,0x86,4,0,80,255,255]) is null,
+            "Reserved PM support bits rejected.");
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x86],[0x41,0x86,3,0,80,255]) is null,
+            "Truncated PM record rejected.");
+        Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
+            "Historical particulate data reachable through console.");
         var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
         var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
         Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
