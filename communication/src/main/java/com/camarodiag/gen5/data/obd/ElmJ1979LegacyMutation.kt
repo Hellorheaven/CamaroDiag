@@ -84,9 +84,21 @@ internal object ElmJ1979LegacyMutation {
             }
             query(stage,"0101")
         }
-        try {
-            if (!scope() || observedProtocol() != target.protocol)
-                return finish("NOT_TESTED","RESPONDER_OR_PROTOCOL_UNVERIFIED")
+        suspend fun evapSupported(): Boolean {
+                val frames = query("SUPPORT","08000000000000")
+                val ackSources = mutableSetOf<Int>()
+                for (source in expected) {
+                    val parts = rows(frames,source)
+                    if (parts.isEmpty()) continue
+                    val row = parts.singleOrNull()
+                    if (row == null || row.size != 7 || row.take(3) != listOf(0x48,0,0))
+                        return false
+                    if (row[3] and 0x80 != 0) ackSources += source
+                }
+                return ackSources == setOf(target.engineSource)
+        }
+        suspend fun verifyIdentity(): String? {
+            var engineVerified = false
             val counts = query("IDENTITY","0901")
             val fragments = query("IDENTITY","0902")
             for (source in expected) {
@@ -95,36 +107,36 @@ internal object ElmJ1979LegacyMutation {
                 if (source != target.engineSource && count.isEmpty() && parts.isEmpty()) continue
                 if (count != listOf(listOf(0x49,1,5)) || parts.size != 5 ||
                     parts.withIndex().any { (i,r) -> r.size != 7 || r.take(3) != listOf(0x49,2,i+1) })
-                    return finish("NOT_TESTED","VIN_SEQUENCE_UNVERIFIED")
+                    return "VIN_SEQUENCE_UNVERIFIED"
                 val bytes = parts.flatMap { it.drop(3) }
                 if (bytes != listOf(0,0,0) + expectedVin.map(Char::code))
-                    return finish("NOT_TESTED","VIN_MISMATCH")
-                if (source == target.engineSource) vin = expectedVin
+                    return "VIN_MISMATCH"
+                if (source == target.engineSource) engineVerified = true
             }
-            if (vin == null) return finish("NOT_TESTED","ENGINE_VIN_UNVERIFIED")
+            if (!engineVerified) return "ENGINE_VIN_UNVERIFIED"
+            vin = expectedVin
+            return null
+        }
+        try {
+            if (!scope() || observedProtocol() != target.protocol)
+                return finish("NOT_TESTED","RESPONDER_OR_PROTOCOL_UNVERIFIED")
+            verifyIdentity()?.let { return finish("NOT_TESTED",it) }
             val ackSources = expected.toMutableSet()
             if (target.clear) {
                 snapshot("BEFORE",before)
                 if (before.values.any { it["03"] == null }) return finish("NOT_TESTED","BASELINE_UNVERIFIED")
             } else {
-                val frames = query("SUPPORT","08000000000000")
+                if (!evapSupported()) return finish("NOT_TESTED","EVAP_TARGET_UNVERIFIED")
                 ackSources.clear()
-                for (source in expected) {
-                    val parts = rows(frames,source)
-                    if (parts.isEmpty()) continue
-                    val row = parts.singleOrNull()
-                    if (row == null || row.size != 7 || row.take(3) != listOf(0x48,0,0))
-                        return finish("NOT_TESTED","CONTROL_SUPPORT_UNVERIFIED")
-                    if (row[3] and 0x80 != 0) ackSources += source
-                }
-                if (ackSources != setOf(target.engineSource)) return finish("NOT_TESTED","EVAP_TARGET_UNVERIFIED")
+                ackSources += target.engineSource
             }
             if (!scope() || !zero("010D",listOf(0x41,0x0D,0)) || !zero("010C",listOf(0x41,0x0C,0,0)))
                 return finish("NOT_TESTED","STATIONARY_OR_SCOPE_UNVERIFIED")
             saveBaseline(finish("BASELINE_SAVED"))
-            if (observedProtocol() != target.protocol || !scope() ||
+            if (observedProtocol() != target.protocol || !scope() || verifyIdentity() != null ||
+                (!target.clear && !evapSupported()) ||
                 !zero("010D",listOf(0x41,0x0D,0)) || !zero("010C",listOf(0x41,0x0C,0,0)))
-                return finish("NOT_TESTED","STATIONARY_OR_PROTOCOL_CHANGED")
+                return finish("NOT_TESTED","CONTEXT_CHANGED_AFTER_BASELINE")
             active()
             val command = if (target.clear) "04" else "08010000000000"
             attempted = true
@@ -149,10 +161,13 @@ internal object ElmJ1979LegacyMutation {
                 ackSources.all { acks[ElmLegacyResponseFrames.hex(it)] == "ACKNOWLEDGED" }
             if (target.clear) {
                 snapshot("AFTER",after)
+                val finalIdentity = observedProtocol() == target.protocol && scope() && verifyIdentity() == null
+                if (completeAck && !finalIdentity)
+                    return finish("ACKNOWLEDGED_PARTIAL","FINAL_IDENTITY_UNVERIFIED")
                 if (completeAck && after.values.all { it["03"] != null }) {
                     val reason = when {
-                        after.values.any { !it["03"].isNullOrEmpty() || !it["07"].isNullOrEmpty() } -> "DTCS_STILL_PRESENT"
                         after.values.any { it["07"] == null } -> "PENDING_READBACK_UNAVAILABLE"
+                        after.values.any { !it["03"].isNullOrEmpty() || !it["07"].isNullOrEmpty() } -> "DTCS_STILL_PRESENT"
                         else -> null
                     }
                     return finish(if (reason == "PENDING_READBACK_UNAVAILABLE") "ACKNOWLEDGED_PARTIAL"
