@@ -2,6 +2,7 @@
 #include "j1979_policy.h"
 #include "j1979_context.hpp"
 #include "j1979_status.hpp"
+#include "j1979_multi.hpp"
 #include "j1979_monitor_scaling.h"
 #include <algorithm>
 #include <charconv>
@@ -153,6 +154,16 @@ Step read_step(const Value& v){
             detail_limit+=std::size_t(r[1])*8;
         if(q.size()==2&&q[0]==9&&(q[1]==4||q[1]==6))
             detail_limit+=std::size_t(r[2])*(q[1]==4?17:9);
+    }
+    if(s.response&&s.status=="RAW"&&s.request.size()==2&&s.request[0]==1&&
+        shape(s.request,*s.response)==Shape::raw){
+        // A single correlated multi-signal PID can contain several
+        // independently formatted measurements and categorical states.
+        const cd::j1979::Observation observation{s.request,*s.response,true,true};
+        if(const auto multi=cd::j1979::historical_multi_signal(observation))
+            detail_limit+=multi->signals.size()*128;
+        if(const auto states=cd::j1979::status_record(observation))
+            detail_limit+=states->states.size()*128;
     }
     s.detail=text(v,"detail",detail_limit);
     require(s.status=="PASSED"||s.status=="RAW"||s.status=="NEGATIVE"||s.status=="TIMEOUT"||
