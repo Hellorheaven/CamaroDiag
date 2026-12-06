@@ -33,6 +33,7 @@ class ElmJ1979ClearRecipeTest {
         assertEquals(listOf("P0123"), result.afterDtcs["0A"])
         assertEquals(1, sent.count { it == "04" })
         assertEquals(2, sent.count { it == "0101" })
+        assertEquals(3, sent.count { it == "0902" })
         assertTrue(result.acknowledged)
     }
 
@@ -48,6 +49,25 @@ class ElmJ1979ClearRecipeTest {
             assertFalse(result.attempted)
             assertEquals("NOT_TESTED", result.outcome)
         }
+    }
+
+    @Test fun changedFinalIdentityRetainsAckButCannotVerifyReadback() = runBlocking {
+        val records = replies()
+        var sent = 0
+        val result = ElmJ1979ClearRecipe.run(6, vin, {}, {}) {
+            val command = ElmJ1979EvapTest.hex(it)
+            if (command == "04") {
+                sent++
+                records["03"] = bytes("4300")
+                records["0902"] = bytes("490201") + "1G1FA1RXXR0123457".toByteArray()
+                bytes("44")
+            } else records.getValue(command)
+        }
+        assertEquals(1,sent)
+        assertTrue(result.acknowledged)
+        assertEquals("ACKNOWLEDGED_PARTIAL",result.outcome)
+        assertEquals("FINAL_IDENTITY_UNVERIFIED",result.reason)
+        assertEquals("FINAL_IDENTITY",result.observations.last().stage)
     }
 
     @Test fun missingPostResetEvidenceIsNotZero() = runBlocking {
