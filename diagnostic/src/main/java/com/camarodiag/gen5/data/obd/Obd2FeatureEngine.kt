@@ -96,6 +96,16 @@ data class ObdMode01Read(
 
 data class ObdFreezeFrameRead(val pid: Int, val rawResponse: String, val verifiedBytes: List<Int>?)
 
+/** Frame 00 trigger state is deliberately distinct from an absent measurement.
+ * An explicit zero DTC means no stored frame for the observed responder only. */
+enum class ObdFreezeTriggerStatus { PRESENT, ABSENT, UNVERIFIED, CONFLICTING }
+data class ObdFreezeTriggerEvidence(
+    val rawResponse:String,
+    val status:ObdFreezeTriggerStatus,
+    val observations:List<CamaroUdsProtocol.PidObservation>,
+    val selectedResponder:String?
+)
+
 data class ObdVehicleInfoRead(val infoType: Int, val rawResponse: String, val positiveRecords: List<List<Int>>,
     val extendedRecords: List<ObdJ1979ExtendedVehicleInfo.Result> = emptyList())
 
@@ -137,7 +147,9 @@ data class ObdScanReport(
     val pidInventoryComplete: Boolean? = null,
     val verifiedDtcModes: Set<Int> = emptySet(),
     val nativeUsbEvidence: String? = null,
-    val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap()
+    val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap(),
+    val freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null,
+    val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList()
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -208,6 +220,8 @@ class Obd2FeatureEngine(
     private var freezeFrameSourcePinned = false
     private var freezeFrameSource: String? = null
     private var freezeFrameSupportComplete: Boolean? = null
+    private var freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null
+    private val freezeFrameSupportReads=mutableListOf<ObdFreezeFrameRead>()
 
     /** An entire freeze-frame record belongs to one responding ECU.
      * Do not switch to another responder when a later PID is unavailable. */
@@ -567,8 +581,31 @@ class Obd2FeatureEngine(
         freezeFrameSourcePinned = false
         freezeFrameSource = null
         freezeFrameSupportComplete = null
-        val data = freezeFrameValue(ask("020200"), 0x02, nonzeroDtc = true) ?: return null
-        val raw = (data[0] shl 8) or data[1]
+        freezeFrameTriggerEvidence=null
+        freezeFrameSupportReads.clear()
+        val response=ask("020200")
+        val observations=CamaroUdsProtocol.parseFreezeFrameObservations(response,0x02)
+        val groups=observations.groupBy { it.responder }
+        val addressed=groups.keys.any { it!=null }
+        val scoped=if(addressed)groups.filterKeys { it!=null }else groups
+        val conflicting=scoped.values.any { rows->rows.map { it.bytes }.distinct().size!=1 }
+        val hasAdapterFailure=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
+        val data=if(hasAdapterFailure)null else freezeFrameValue(response,0x02,nonzeroDtc=true)
+        val status=when {
+            hasAdapterFailure->ObdFreezeTriggerStatus.UNVERIFIED
+            conflicting->ObdFreezeTriggerStatus.CONFLICTING
+            data!=null->ObdFreezeTriggerStatus.PRESENT
+            scoped.isNotEmpty()&&scoped.values.all { rows->rows.all { row->row.bytes==listOf(0,0) } }->
+                ObdFreezeTriggerStatus.ABSENT
+            else->ObdFreezeTriggerStatus.UNVERIFIED
+        }
+        freezeFrameTriggerEvidence=ObdFreezeTriggerEvidence(response,status,observations.toList(),freezeFrameSource)
+        if(status!=ObdFreezeTriggerStatus.PRESENT){
+            freezeFrameSourcePinned=false
+            freezeFrameSource=null
+            return null
+        }
+        val raw = (requireNotNull(data)[0] shl 8) or data[1]
         if (raw == 0) return null
         val prefix = "PCBU"[(raw shr 14) and 0x03]
         val digit = (raw shr 12) and 0x03
@@ -583,10 +620,13 @@ class Obd2FeatureEngine(
         val supported = linkedSetOf<Int>()
         var basePid = 0x00
         freezeFrameSupportComplete = false
+        freezeFrameSupportReads.clear()
         repeat(8) {
             currentCoroutineContext().ensureActive()
             val response = ask("02%02X00".format(Locale.US, basePid))
-            val bitmap = freezeFrameValue(response, basePid)?.takeIf { it.size == 4 } ?: return supported
+            val bitmap = freezeFrameValue(response, basePid)?.takeIf { it.size == 4 }
+            freezeFrameSupportReads+=ObdFreezeFrameRead(basePid,response,bitmap)
+            if(bitmap==null)return supported
             for (bit in 0 until 32) {
                 val mask = 1 shl (7 - (bit % 8))
                 if ((bitmap[bit / 8] and mask) != 0 && bit != 31) {
@@ -1124,7 +1164,9 @@ class Obd2FeatureEngine(
             anonymousLegacyVinCandidate = vehicleInfo.anonymousVin,
             pidInventoryComplete = discovery.firstUnresolvedPid == null,
             verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet(),
-            mode09IdentityEvidence = mode09IdentityEvidenceSnapshot()
+            mode09IdentityEvidence = mode09IdentityEvidenceSnapshot(),
+            freezeFrameTriggerEvidence=freezeFrameTriggerEvidence,
+            freezeFrameSupportReads=freezeFrameSupportReads.toList()
         )
     }
 
