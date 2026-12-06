@@ -19,10 +19,13 @@ internal static class ObdJ1979CanNetworkSelfTests
     private sealed class Physical(string vin,string dtc):ObdJ1979CanNetwork.IPhysicalSession
     {
         public List<string> Sent {get;}=[];
+        public string? FinalVin {get;init;}
+        public bool FinalVinUnavailable {get;init;}
         public byte[] Exchange(byte[] req,int timeout){
             var command=Convert.ToHexString(req);Sent.Add(command);
             return command switch {
-                "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(vin)],
+                "0902" when Sent.Count(x=>x=="0902")>1 && FinalVinUnavailable=>[0x7F,9,0x31],
+                "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(Sent.Count(x=>x=="0902")>1?FinalVin??vin:vin)],
                 "03"=>[0x43,1,..Convert.FromHexString(dtc)],
                 "07"=>[0x47,0],"0A"=>[0x4A,0],"020200"=>[0x42,2,0,0,0],
                 _=>[(byte)(req[0]+0x40),req[1],0,0,0,0]
@@ -88,6 +91,24 @@ internal static class ObdJ1979CanNetworkSelfTests
         Check(network.Completed&&opened.SequenceEqual(new[]{0x7E8,0x7E9}),"explicit selected physical scans only");
         Check(network.EcuReports[0].Report!.DtcModes[0].Codes!.SequenceEqual(new[]{"P0123"})&&
             network.EcuReports[1].Report!.DtcModes[0].Codes!.SequenceEqual(new[]{"P0456"}),"DTC separation");
+        Check(network.EcuReports.All(x=>x.Report is {NativeFinalIdentityRequired:true,IdentityRechecked:true})&&
+            sessions.All(x=>x.Sent.Count(q=>q=="0902")==2&&x.Sent.Last()=="0902"),
+            "declared VIN rechecked on every physical ECU");
+        foreach(bool unavailable in new[]{false,true}){
+            opened.Clear();
+            var changed=ObdJ1979CanNetwork.Scan(both,[0x7E8,0x7E9],pair=>{
+                opened.Add(pair.ResponseId);
+                return new Physical(Vin,"0123"){FinalVin="1FA6P8TH0L5100000",FinalVinUnavailable=unavailable};
+            },Vin,TimeSpan.FromSeconds(20),()=>{});
+            Check(!changed.Completed&&changed.StopReason==(unavailable?"FINAL_VIN_UNVERIFIED":"FINAL_VIN_MISMATCH")&&
+                opened.SequenceEqual(new[]{0x7E8})&&changed.EcuReports[1].Report is null&&
+                changed.EcuReports[0].Report is {NativeFinalIdentityRequired:true,IdentityRechecked:false},
+                "lost final identity stops later selected targets");
+        }
+        var raw=ObdJ1979CanNetwork.Scan(both,[0x7E8],_=>new Physical(Vin,"0123"){FinalVinUnavailable=true},
+            null,TimeSpan.FromSeconds(20),()=>{});
+        Check(raw.Completed&&raw.EcuReports[0].Report is {NativeFinalIdentityRequired:false,FinalVinChecked:false,IdentityRechecked:false},
+            "raw discovery does not claim declared VIN recheck");
         Check(!network.WholeVehicleCoverageVerified&&!network.PhysicalVehicleVerified,"no vehicle claim");
         Check(sessions.All(x=>!x.Sent.Contains("04")&&!x.Sent.Contains("0801")),"no mutations");
         var expired=ObdJ1979CanNetwork.NotStarted(both,[0x7E9,0x7E8],Vin);
