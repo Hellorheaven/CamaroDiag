@@ -194,3 +194,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — Historical PID 88 B115 SCR states and distance counters, native Windows/Linux and cross-host regressions. Source 147840e79c1a134b98f318c5d218c1211108373b. No final gate or release.
 
 2026-12-06 — Historical PID 8F signed PM output, WWH 90/91 hours and reserved bits, Windows/Linux/cross-host. Source 8066167815c50477c8315d7e915ad0ab22223eb7. No final gate or release.
+
+2026-12-06 — PID 93 supported range regression and PID 94 NOx sentinel, reserved bit, inducement independence; native Windows/Linux and cross-host. Source 7dde86e87748415f5b263c23828f87f0a115b22b. No final gate or release.
