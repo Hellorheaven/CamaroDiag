@@ -406,6 +406,10 @@ object ObdJ1979MultiSignal {
         if(pid==0x90 && data[0] and 0x80 != 0 || pid==0x91 && data[0] and 0xF0 != 0)return null
         if(pid==0x8F && (data[1] and 0xFC != 0 || data[4] and 0xFC != 0))return null
         if(pid==0x94 && data[1] and 0x80 != 0)return null
+        // Mixed numerical/categorical replies must satisfy the same reserved-bit contract.
+        if(pid==0x70 && data[9] and 0xF0 != 0 ||
+            pid==0x71 && data[5] and 0xF0 != 0 ||
+            pid==0x8B && data[1] and 0xF0 != 0)return null
         val alternate=when(pid){0x6B->4;0x6F->2;else->0}
         if(alternate!=0 && (data[0] and (data[0] shr alternate) and ((1 shl alternate)-1))!=0)return null
         return buildList {
