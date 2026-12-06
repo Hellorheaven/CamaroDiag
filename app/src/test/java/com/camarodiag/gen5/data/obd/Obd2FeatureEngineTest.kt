@@ -1146,11 +1146,21 @@ class Obd2FeatureEngineTest {
         val read = valid.first.vehicleInfoReads.single { it.infoType == 0x21 }
         assertEquals(listOf(listOf(0x49,0x21,1,0x12)), read.positiveRecords)
         assertEquals(mapOf("7E8" to read.positiveRecords), read.recordsByResponder)
+        assertEquals(setOf("7E8"),read.expectedResponders)
+        assertEquals(setOf("7E9"),read.unexpectedResponders)
+        assertEquals(false,read.responseComplete)
+        assertEquals(mapOf("7E8" to setOf(0x21),"7E9" to emptySet<Int>()),
+            valid.first.vehicleInfoSupportedTypesByResponder)
+        val complete = scan("7E8 06 49 20 80 00 00 00", "7E8 04 49 21 01 12")
+        assertEquals(true,complete.first.vehicleInfoReads.single { it.infoType == 0x21 }.responseComplete)
         val foreign = scan("7E9 06 49 20 80 00 00 00", "7E9 04 49 21 01 34")
         assertEquals(listOf(true,true), foreign.second)
         assertFalse(foreign.first.vehicleInfoSupportComplete == true)
         val anonymous = scan("7E8 06 49 20 80 00 00 00", "49210112")
-        assertTrue(anonymous.first.vehicleInfoReads.single { it.infoType == 0x21 }.positiveRecords.isEmpty())
+        val missing = anonymous.first.vehicleInfoReads.single { it.infoType == 0x21 }
+        assertTrue(missing.positiveRecords.isEmpty())
+        assertEquals(setOf("7E8"),missing.unresolvedResponders)
+        assertEquals(false,missing.responseComplete)
         val mixed = scan("7E8 06 49 20 80 00 00 00", "7E8 04 49 21 01 12\n49210134")
         assertTrue(mixed.first.vehicleInfoReads.single { it.infoType == 0x21 }.positiveRecords.isEmpty())
     }
@@ -1202,6 +1212,13 @@ class Obd2FeatureEngineTest {
             assertTrue(evidence.headerlessValues.isEmpty())
         }
         assertEquals(1, valid.vehicleInfoReads.single { it.infoType == 8 }.extendedRecords.size)
+        assertEquals(true,valid.vehicleInfoReads.single { it.infoType == 8 }.responseComplete)
+        val malformedExtended = scan(mapOf("0908" to "4908100001"))
+            .vehicleInfoReads.single { it.infoType == 8 }
+        assertTrue(malformedExtended.positiveRecords.isNotEmpty())
+        assertTrue(malformedExtended.extendedRecords.isEmpty())
+        assertEquals(setOf("7E9"),malformedExtended.unresolvedResponders)
+        assertEquals(false,malformedExtended.responseComplete)
 
         // Complete VIN from an explicitly different ECU is not the selected ECU.
         val foreignVin = physicalVinFrames(vin, "7E8").joinToString("\n")
