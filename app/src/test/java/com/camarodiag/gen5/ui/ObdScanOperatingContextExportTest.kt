@@ -92,9 +92,10 @@ class ObdScanOperatingContextExportTest {
                 ObdMode08Page(0,"0800","raw",listOf(mode08Pdu,mode08Other),
                     mapOf("7E8" to mode08Pdu,"7E9" to mode08Other))),
                 supportedTestsByResponder = mapOf("7E8" to setOf(1),"7E9" to setOf(2))),
+            vehicleInfoSupportedTypesByResponder = mapOf("7E8" to setOf(8),"7E9" to setOf(8)),
             vehicleInfoReads = listOf(ObdVehicleInfoRead(8,"raw",listOf(pdu),
                 listOf(requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,pdu))),
-                mapOf("7E8" to listOf(pdu))))
+                mapOf("7E8" to listOf(pdu)),setOf("7E8","7E9"),setOf("7E9"),setOf("7EA"),false))
         )
         val root = JSONObject(ObdScanJsonExport.encode(scan,42))
         val legacy = root.getJSONObject("mode05")
@@ -120,6 +121,11 @@ class ObdScanOperatingContextExportTest {
         assertEquals(35,info.getJSONObject("recordsByResponder").getJSONArray("7E8").getJSONArray(0).length())
         assertEquals(1,info.getJSONObject("extendedRecordsByResponder").getJSONArray("7E8").length())
         assertFalse(info.getJSONObject("extendedRecordsByResponder").has("7E9"))
+        assertEquals(8,root.getJSONObject("vehicleInfoSupportedTypesByResponder").getJSONArray("7E9").getInt(0))
+        assertEquals(2,info.getJSONArray("expectedResponders").length())
+        assertEquals("7E9",info.getJSONArray("unresolvedResponders").getString(0))
+        assertEquals("7EA",info.getJSONArray("unexpectedResponders").getString(0))
+        assertFalse(info.getBoolean("responseComplete"))
         val absent = JSONObject(ObdScanJsonExport.encode(report(emptyList(),emptyMap()),42))
         assertTrue(absent.isNull("mode05"))
         assertTrue(absent.isNull("mode08"))
