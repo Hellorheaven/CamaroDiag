@@ -182,6 +182,22 @@ class ObdScanOperatingContextExportTest {
         assertTrue(JSONObject(ObdScanJsonExport.encode(report(emptyList(),emptyMap()),42)).isNull("canMode06"))
     }
 
+    @Test fun exportDistinguishesAnonymousZeroFromUnavailableDtcEvidence() {
+        val scan = report(emptyList(),emptyMap()).copy(
+            dtcModeReads = listOf(
+                com.camarodiag.gen5.data.obd.ObdDtcModeRead(3,"43017100000000",
+                    emptyMap(),emptySet(),true,listOf(com.camarodiag.gen5.data.obd.ObdDtc("P0171","confirmed"))),
+                com.camarodiag.gen5.data.obd.ObdDtcModeRead(7,"47000000000000",
+                    emptyMap(),emptySet(),true,emptyList()),
+                com.camarodiag.gen5.data.obd.ObdDtcModeRead(10,"NO DATA",
+                    emptyMap(),emptySet(),false)))
+        val rows = JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONArray("dtcModeReads")
+        assertEquals("P0171",rows.getJSONObject(0).getJSONArray("anonymousRecords").getJSONObject(0).getString("code"))
+        assertEquals(0,rows.getJSONObject(1).getJSONArray("anonymousRecords").length())
+        assertTrue(rows.getJSONObject(2).isNull("anonymousRecords"))
+        assertEquals(0,rows.getJSONObject(0).getJSONObject("recordsByResponder").length())
+    }
+
     @Test fun exportRetainsPartialDtcEvidenceWithoutCertifyingMissingResponders() {
         val code = com.camarodiag.gen5.data.obd.ObdDtc("P0300","confirmed")
         val scan = report(emptyList(),emptyMap()).copy(
