@@ -120,6 +120,28 @@ class ObdScanOperatingContextExportTest {
         assertTrue(absent.isNull("mode08"))
     }
 
+    @Test fun exportRetainsPartialDtcEvidenceWithoutCertifyingMissingResponders() {
+        val code = com.camarodiag.gen5.data.obd.ObdDtc("P0300","confirmed")
+        val scan = report(emptyList(),emptyMap()).copy(
+            confirmedDtcs = listOf(code),
+            verifiedDtcModes = setOf(7,10),
+            unavailableDtcModes = setOf(3),
+            dtcModeReads = listOf(com.camarodiag.gen5.data.obd.ObdDtcModeRead(
+                3,"7E8 04 43 01 03 00\n7E9 03 43 02 01",
+                mapOf("7E8" to listOf(code),"7EA" to emptyList()),setOf("7E9"),false))
+        )
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        assertEquals(3,root.getJSONArray("unavailableDtcModes").getInt(0))
+        assertEquals(2,root.getJSONArray("verifiedDtcModes").length())
+        val evidence = root.getJSONArray("dtcModeReads").getJSONObject(0)
+        assertFalse(evidence.getBoolean("complete"))
+        assertEquals("7E9",evidence.getJSONArray("unresolvedResponders").getString(0))
+        val sources = evidence.getJSONObject("recordsByResponder")
+        assertEquals("P0300",sources.getJSONArray("7E8").getJSONObject(0).getString("code"))
+        assertEquals(0,sources.getJSONArray("7EA").length())
+        assertFalse(sources.has("7E9"))
+    }
+
     @Test fun exportRetainsSourceScopedCycleAndUnverifiedUpperBank() {
         val reads=listOf(
             read(0x01,"7E8 06 41 01 80 07 01 00","7E8",listOf(128,7,1,0)),
