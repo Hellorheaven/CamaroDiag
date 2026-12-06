@@ -46,6 +46,22 @@ class ObdCanMonitorRecordsTest {
         assertEquals(-10.0,rail.gmReferenceScaled()!!.value,0.0)
         assertEquals(-327680.0,rail.gmReferenceScaled()!!.minimum,0.0)
         assertNull(rail.copy(tid=0xF2).gmReferenceScaled())
+        val text = timing.rawText()
+        assertTrue(text.contains("RAW=FFFF"))
+        assertTrue(text.contains("GM_CANDIDATE=cylinder1-injection-advance-time"))
+        assertTrue(text.contains("GM_REFERENCE=GM-GMLAN-MODE06-REV4"))
+        assertTrue(text.contains("GM_FOOTNOTE=15"))
+        assertTrue(text.contains("GM_APPLICABILITY=UNVERIFIED"))
+        assertTrue(text.contains("GM_VALUE=-1.0"))
+        assertTrue(text.contains("GM_UNIT=us"))
+        assertFalse(timing.copy(mid=0x82).rawText().contains("GM_CANDIDATE="))
+        assertTrue(rail.rawText().contains("GM_VALUE=-10.0"))
+        assertTrue(rail.rawText().contains("GM_UNIT=kPa"))
+        val standard = ObdCanMonitorRecords.Result(1,0x82,0x20,2,1,3).rawText()
+        assertTrue(standard.contains("UNIT=ratio"))
+        assertTrue(standard.contains("GM_CANDIDATE=lambda-transition-ratio"))
+        assertFalse(standard.contains("GM_FOOTNOTE="))
+        assertFalse(standard.contains("GM_VALUE="))
     }
 
     @Test fun gmFuelAndBoostDefinitionsPreserveCylinderAndScaleVariants() {
