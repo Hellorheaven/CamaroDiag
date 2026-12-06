@@ -164,6 +164,15 @@ internal object ObdScanJsonExport {
                             .put("results", JSONArray(sensor.results.map { result ->
                                 JSONObject().put("tid", result.tid).put("sensorMask", result.sensorMask)
                                     .put("encodedData", JSONArray(result.encodedData))
+                                    .put("scaled", result.decoded?.scaled?.let { scaled ->
+                                        JSONObject().put("definition",scaled.definition)
+                                            .put("name",scaled.name).put("unit",scaled.unit)
+                                            .put("value",scaled.value)
+                                            .put("minimum",scaled.minimum ?: JSONObject.NULL)
+                                            .put("maximum",scaled.maximum ?: JSONObject.NULL)
+                                            .put("numericRelation",scaled.numericRelation)
+                                    } ?: JSONObject.NULL)
+                                    .put("monitorVerdictVerified",false)
                             }))
                     }))
                     .put("reads", JSONArray(mode.reads.map { read ->
