@@ -1073,6 +1073,42 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09FunctionalCanInventoryKeepsHeadersAndCorrelatesExtraInformation() = runBlocking {
+        suspend fun scan(next: String, extra: String): Pair<ObdScanReport, List<Boolean>> {
+            var headers = true
+            val observed = mutableListOf<Boolean>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "ATH0" -> { headers = false; "OK" }
+                    "ATH1" -> { headers = true; "OK" }
+                    "ATS0", "ATS1" -> "OK"
+                    "ATDPN" -> "A6"
+                    "0100" -> "7E8 06 41 00 00 00 00 00"
+                    "0900" -> { observed += headers; "7E8 06 49 00 00 00 00 01\n7E9 06 49 00 00 00 00 00" }
+                    "0920" -> { observed += headers; next }
+                    "0921" -> { observed += headers; extra }
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            return engine.fullReadOnlyScan() to observed
+        }
+        val valid = scan("7E8 06 49 20 80 00 00 00", "7E8 04 49 21 01 12\n7E9 04 49 21 01 34")
+        assertEquals(listOf(true,true,true), valid.second)
+        assertEquals(true, valid.first.vehicleInfoSupportComplete)
+        assertEquals(setOf(0x21), valid.first.vehicleInfoSupportedTypes)
+        val read = valid.first.vehicleInfoReads.single { it.infoType == 0x21 }
+        assertEquals(listOf(listOf(0x49,0x21,1,0x12)), read.positiveRecords)
+        assertEquals(mapOf("7E8" to read.positiveRecords), read.recordsByResponder)
+        val foreign = scan("7E9 06 49 20 80 00 00 00", "7E9 04 49 21 01 34")
+        assertEquals(listOf(true,true), foreign.second)
+        assertFalse(foreign.first.vehicleInfoSupportComplete == true)
+        val anonymous = scan("7E8 06 49 20 80 00 00 00", "49210112")
+        assertTrue(anonymous.first.vehicleInfoReads.single { it.infoType == 0x21 }.positiveRecords.isEmpty())
+        val mixed = scan("7E8 06 49 20 80 00 00 00", "7E8 04 49 21 01 12\n49210134")
+        assertTrue(mixed.first.vehicleInfoReads.single { it.infoType == 0x21 }.positiveRecords.isEmpty())
+    }
+
+    @Test
     fun mode09PhysicalInventoryRejectsForeignHeadersButSupportsAssembledPayload() = runBlocking {
         suspend fun scan(raw: String): ObdScanReport =
             Obd2FeatureEngine(ObdCommandChannel { command, _ ->
