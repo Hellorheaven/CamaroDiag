@@ -166,7 +166,7 @@ std::optional<StatusRecord> status_record(const Observation& row) {
     case 0x94:
         if(r.reserved({{0,0xc0},{1,0x80}}))return {};
         r.field("nox-warning",1,0,1,on,0);
-        for(unsigned i=1;i<=3;++i)r.field("inducement-level-"+std::to_string(i),1,2*i-1,3,induce,0);
+        for(unsigned i=1;i<=3;++i)r.field("inducement-level-"+std::to_string(i),1,2*i-1,3,induce);
         break;
     default:return {};
     }
