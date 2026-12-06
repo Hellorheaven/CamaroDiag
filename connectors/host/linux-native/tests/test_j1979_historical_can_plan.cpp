@@ -405,6 +405,21 @@ int main(){
     forged_monitor=extended_monitor_report;
     const auto gm_position=forged_monitor.find("\"gm_reference_candidate\":null");assert(gm_position!=std::string::npos);
     forged_monitor.replace(gm_position,std::string_view("\"gm_reference_candidate\":null").size(),"\"gm_reference_candidate\":{}");rejects(forged_monitor);
+    // GM rev4 candidate with no footnote and with a numbered footnote.
+    auto gm_steps=derived;
+    gm_steps[9]=row("0601","46018220000200010003018890000200010003");
+    auto gm_report=wrap(gm_steps);gm_report.pop_back();
+    gm_report+=R"(,"scaled_monitor_records":[{"request_hex":"0601","record_index":0,"monitor_id":1,"test_id":130,"unit_scaling_id":32,"value_encoded":2,"minimum_encoded":1,"maximum_encoded":3,"monitor_key":"o2-b1-s1","monitor_definition":"ISO15031-5:2006-ANNEX-D","test_key":null,"test_namespace":"MANUFACTURER_DEFINED_2006","gm_reference_candidate":{"key":"lambda-transition-ratio","reference":"GM-GMLAN-MODE06-REV4","footnote":null,"applicability_verified":false},"gm_reference_scaled":null,"additional_scaled_2011":null,"scaled":{"definition":"ISO15031-5:2006-ANNEX-E-SUBSET","unit":"ratio","value":0.0078125,"minimum":0.00390625,"maximum":0.01171875,"numeric_relation":"WITHIN","monitor_verdict":null}},{"request_hex":"0601","record_index":1,"monitor_id":1,"test_id":136,"unit_scaling_id":144,"value_encoded":2,"minimum_encoded":1,"maximum_encoded":3,"monitor_key":"o2-b1-s1","monitor_definition":"ISO15031-5:2006-ANNEX-D","test_key":null,"test_namespace":"MANUFACTURER_DEFINED_2006","gm_reference_candidate":{"key":"lambda-transition-asymmetry","reference":"GM-GMLAN-MODE06-REV4","footnote":3,"applicability_verified":false},"gm_reference_scaled":null,"additional_scaled_2011":null,"scaled":{"definition":"ISO15031-5:2006-ANNEX-E-SUBSET","unit":"ms","value":2,"minimum":1,"maximum":3,"numeric_relation":"WITHIN","monitor_verdict":null}}]})";
+    assert(inspect_plan(cd::json::parse_report(gm_report),PlanOrder::historical,std::string(vin)).derived_groups_checked==1);
+    auto wrong_footnote=gm_report;
+    const auto absent_note=wrong_footnote.find("\"footnote\":null");
+    assert(absent_note!=std::string::npos);
+    wrong_footnote.replace(absent_note,std::string_view("\"footnote\":null").size(),"\"footnote\":0");
+    rejects(wrong_footnote);
+    wrong_footnote=gm_report;
+    const auto numbered_note=wrong_footnote.find("\"footnote\":3");assert(numbered_note!=std::string::npos);
+    wrong_footnote.replace(numbered_note,std::string_view("\"footnote\":3").size(),"\"footnote\":4");
+    rejects(wrong_footnote);
     const auto raw_position=report.find("\"value_encoded\":1000");assert(raw_position!=std::string::npos);
     report.replace(raw_position,std::string("\"value_encoded\":1000").size(),"\"value_encoded\":1001");
     rejects(report);
