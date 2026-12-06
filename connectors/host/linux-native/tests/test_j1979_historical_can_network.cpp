@@ -1,4 +1,5 @@
 #include "j1979_network_history.hpp"
+#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <stdexcept>
