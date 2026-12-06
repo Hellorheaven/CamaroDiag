@@ -1,3 +1,7 @@
+## 06/12/2026 — restitution PID 65 dans le rapport physique Android
+
+Le filtre résiduel 0165 a été retiré de J1979PhysicalScanResult.statusRecords : les mesures catégorielles valides sont désormais exportées, comme dans le scan réseau, sans inventer les états non annoncés. Les réponses rejetées restent absentes des projections. La régression d'acquisition couvre maintenant aussi l'export JSON (masque nul, quatre indicateurs, prise de force seule, réponses invalides). Les workflows automatiques du lot 1127d3f ont réussi pour Android écran, firmware, ESP32 et préflight ; cela ne prouve pas l'exécution de ce test de communication. Aucun checkpoint volontaire, aucune fusion, Firebase ou release. Gate final J1979 encore ouvert.
+
 ## 06/12/2026 — validation PID 65 dans le scan physique et le firmware
 
 Suppression de l'exception PID 65 du scan physique Android : le décodeur catégoriel commun contrôle maintenant longueur, support et bits réservés, préserve la réponse en cas de rejet et n'émet aucune projection invalide. Firmware classifySelectedCan : deux octets et nibbles supérieurs réservés, en cohérence avec les définitions Kotlin/C#/C++ existantes. Statut RAW historique et USB Live raw-only inchangés. Tests de transport simulé et de toutes les combinaisons support/état ajoutés. Dernier lot 5F/86/88 : CI Android, firmware, ESP32 et préflight réussies au SHA b2c31bded76d23861727c273654bfe97a71150d0 ; nouveau lot non validé. Aucun checkpoint volontaire, aucune fusion, Firebase, matériel ou publication.

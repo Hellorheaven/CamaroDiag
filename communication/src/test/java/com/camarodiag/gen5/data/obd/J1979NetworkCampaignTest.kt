@@ -92,7 +92,25 @@ class J1979NetworkCampaignTest {
             val row=report.steps.single { it.requestHex=="0165" }
             assertEquals("RAW",row.status)
             assertNotNull(row.application)
-            assertEquals(1,report.statusRecords.size)
+            val decoded=report.statusRecords.single()
+            assertEquals("0165",decoded.requestHex)
+            assertEquals(ObdJ1979Status.tryRecord("0165",valid,"RAW"),decoded)
+            val receipt=J1979DerivedEvidenceJson.physicalScan(report,J1979LiveTarget(6,0x7E8,vin),
+                "test","2026-12-06T00:00:00Z","2026-12-06T00:00:01Z")
+            val states=receipt.getJSONArray("status_records").getJSONObject(0)
+            assertEquals("0165",states.getString("request_hex"))
+            val fields=states.getJSONArray("states")
+            val names=List(fields.length()){fields.getJSONObject(it).getString("name")}
+            when(valid){
+                "41650000"->assertTrue(names.isEmpty())
+                "41650F0F"->assertEquals(listOf("aux-power-take-off",
+                    "automatic-transmission-gear-state","manual-transmission-gear-state",
+                    "glow-plug-lamp"),names)
+                "41650100"->{
+                    assertEquals(listOf("aux-power-take-off"),names)
+                    assertEquals(0,fields.getJSONObject(0).getInt("raw_encoded"))
+                }
+            }
             assertEquals(valid,row.responseHex)
         }
         for(invalid in listOf("416501","4165010000","41651000","41650080")){
@@ -103,6 +121,9 @@ class J1979NetworkCampaignTest {
             assertEquals(invalid,row.responseHex)
             assertNull(row.application)
             assertTrue(report.statusRecords.isEmpty())
+            val receipt=J1979DerivedEvidenceJson.physicalScan(report,J1979LiveTarget(6,0x7E8,vin),
+                "test","2026-12-06T00:00:00Z","2026-12-06T00:00:01Z")
+            assertEquals(0,receipt.getJSONArray("status_records").length())
         }
     }
 

@@ -117,7 +117,7 @@ data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?
     })
     val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
     val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
-    val statusRecords get()=steps.filter { it.requestHex!="0165" }.mapNotNull {
+    val statusRecords get()=steps.mapNotNull {
         ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
     }
     val contextualMeasurements get()=ObdJ1979ScalingContext.project(steps.map {
