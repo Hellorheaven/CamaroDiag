@@ -387,11 +387,11 @@ constexpr Field fields_93[]{
     {"cumulative-continuous-mi", "h", 1, 2, 1, 1, 0, 0, false, -1}
 };
 constexpr Field fields_94[]{
-    {"reagent-quality-counter", "h", 2, 2, 1, 1, 0, 1, false, -1},
-    {"reagent-consumption-counter", "h", 4, 2, 1, 1, 0, 2, false, -1},
-    {"reagent-dosing-counter", "h", 6, 2, 1, 1, 0, 3, false, -1},
-    {"egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, -1},
-    {"nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, -1}
+    {"reagent-quality-counter", "h", 2, 2, 1, 1, 0, 1, false, 65535},
+    {"reagent-consumption-counter", "h", 4, 2, 1, 1, 0, 2, false, 65535},
+    {"reagent-dosing-counter", "h", 6, 2, 1, 1, 0, 3, false, 65535},
+    {"egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, 65535},
+    {"nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, 65535}
 };
 constexpr Field fields_9C[]{
     {"oxygen-concentration-bank-1-sensor-3", "%", 1, 2, 1526, 1000000, 0, 0, false, -1},
@@ -523,6 +523,7 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     if(pid==0x88&&((support&0x70)||(!(support&0x80)&&(support&0x0f))))return {};
     if((pid==0x90&&(support&0x80))||(pid==0x91&&(support&0xf0)))return {};
     if(pid==0x8f&&(((*data)[1]&0xfc)||((*data)[4]&0xfc)))return {};
+    if(pid==0x94&&((*data)[1]&0x80))return {};
     const unsigned alternate=pid==0x6b?4:pid==0x6f?2:0;
     if(alternate&&(support&(support>>alternate)&((1u<<alternate)-1)))return {};
     const bool contextual=dependency(pid).has_value();
