@@ -176,3 +176,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped J1979 Mode01 multi-signal and categorical description limits, eight-signal PID9C real Windows synthetic report, Linux replay and malformed/oversize rejection after successful f615838 Mode09 checkpoint. Source add15d8fa5e2993e653a7a2fea13f7af005e5c7f. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped Windows network V2 evidence completeness and exact current projections, ten missing/null group rejection scenarios, per-step application evidence and monitor metadata, preserving historical V1. Source 4ee942db05fbc519e2d937d66e0f05e4684b65c2. Native host suites and actual Windows JSON replay on Linux; no release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped current native V2 raw application structure validation and explicit recorded evidence verification, malformed multi-signal/Mode09 regression and V1 compatibility. Source 1ece8647b30c293722adc18855a9a0f9b1ad2d6b. Native host suites and actual Windows JSON replay on Linux; no release, merge, Firebase deployment or physical qualification.
