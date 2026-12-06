@@ -85,6 +85,49 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x98,0x97,0x84))
     }
 
+    @Test fun gmMisfireAndDpfCandidatesAreExact() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        val expected=listOf(
+            Triple(0xA5A524,"cylinder4-misfire-ewma-oem",null),
+            Triple(0xA6A524,"cylinder5-misfire-ewma-oem",null),
+            Triple(0xA7A524,"cylinder6-misfire-ewma-oem",null),
+            Triple(0xA8A524,"cylinder7-misfire-ewma-oem",null),
+            Triple(0xA9A524,"cylinder8-misfire-ewma-oem",null),
+            Triple(0xB2E024,"dpf-post-injection-temperature-low-count",null),
+            Triple(0xB2E124,"dpf-post-injection-temperature-high-count",null),
+            Triple(0xB2E224,"dpf-hci-injection-temperature-low-count",null),
+            Triple(0xB2E324,"dpf-hci-injection-temperature-high-count",null),
+            Triple(0xB2E424,"dpf-after-injection-temperature-low-count",null),
+            Triple(0xB2E524,"dpf-after-injection-temperature-high-count",null),
+            Triple(0xB2F004,"dpf-efficiency-normalized",16),
+            Triple(0xB2F017,"dpf-efficiency-pressure",null),
+            Triple(0xB2F120,"dpf-regeneration-frequency-ratio",15),
+            Triple(0xB2F136,"dpf-regeneration-frequency-mass",14),
+            Triple(0xB2F296,"dpf-injector-regeneration-temperature-low",null),
+            Triple(0xB2F396,"dpf-injector-regeneration-temperature-high",null),
+            Triple(0xB2F496,"dpf-stage1-regeneration-temperature-low",null),
+            Triple(0xB2F596,"dpf-stage1-regeneration-temperature-high",null),
+            Triple(0xB2F606,"dpf-efficiency-monitor-ratio",16),
+            Triple(0xB2F683,"dpf-efficiency-monitor-signed",null),
+            Triple(0xB2F724,"dpf-nonfunctional-count",null),
+            Triple(0xB2F817,"dpf-differential-pressure-high",16),
+            Triple(0xB2F981,"dpf-bank1-substrate-missing",21),
+            Triple(0xB2FA83,"dpf-bank1-substrate-degraded",21),
+            Triple(0xB3F981,"dpf-bank2-substrate-missing",21),
+            Triple(0xB3FA83,"dpf-bank2-substrate-degraded",21),
+        )
+        for((id,key,note) in expected){
+            val result=lookup(id shr 16,(id shr 8) and 255,id and 255)
+            assertEquals(key,result?.key)
+            assertEquals(note,result?.footnote)
+        }
+        assertNull(lookup(0xA4,0xA5,0x24))
+        assertNull(lookup(0xAA,0xA5,0x24))
+        assertNull(lookup(0xA5,0xA5,0x25))
+        assertNull(lookup(0xB3,0xF8,0x17))
+        assertNull(lookup(0xB2,0xF9,0x83))
+    }
+
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
