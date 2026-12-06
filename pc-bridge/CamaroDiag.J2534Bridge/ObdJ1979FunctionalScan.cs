@@ -11,6 +11,35 @@ internal static class ObdJ1979FunctionalScan
     internal sealed record Step(string RequestHex, string? ResponseHex,
         string Status, string? Detail, long DurationMs,
         J1979CampaignSemantics.Observation? ApplicationEvidence = null);
+    // Derive report fields from the retained application bytes, not from a
+    // mutable or stale decoded object. This does not authenticate the capture.
+    private static J1979CampaignSemantics.Observation? CorrelatedApplication(Step step)
+    {
+        if(step.Status is not ("PASSED" or "RAW" or "NEGATIVE" or "NOT_TESTED") ||
+            step.RequestHex.Length is <2 or >6 ||
+            step.ResponseHex is null || step.ResponseHex.Length is <2 or >8190)
+            return null;
+        try{
+            var request=Convert.FromHexString(step.RequestHex);
+            var response=Convert.FromHexString(step.ResponseHex);
+            var decoded=J1979CampaignSemantics.DecodeObservation(request,response);
+            if(decoded is null)return null;
+            if(step.Status is "NEGATIVE" or "NOT_TESTED")
+                return decoded.Shape=="NEGATIVE" && step.Detail==$"NRC_{decoded.NegativeResponseCode:X2}"?decoded:null;
+            if(decoded.Shape!=step.Status)return null;
+            if(request.Length==2&&request[0]==6&&request[1]%32!=0)
+                _=ObdJ1979Mode06.DecodeSelectedTests(request,response);
+            if(request.Length==2&&request[0]==1){
+                if(ObdJ1979Status.Width(request[1]) is not null &&
+                    ObdJ1979Status.TryRecord(step.RequestHex,step.ResponseHex,step.Status) is null)return null;
+                if(ObdJ1979MultiSignal.Width(request[1]) is not null &&
+                    ObdJ1979MultiSignal.TryRecord(step.RequestHex,step.ResponseHex,step.Status) is null)return null;
+            }
+            return decoded;
+        }catch(FormatException){return null;}
+         catch(InvalidDataException){return null;}
+    }
+
     internal sealed record Result(string? ObservedVin, IReadOnlyList<Step> Steps,
         bool Completed, string[] NotExecuted, string? StopReason, string? DeclaredVin=null)
     {
@@ -42,7 +71,7 @@ internal static class ObdJ1979FunctionalScan
             })).ToArray();
         public IReadOnlyList<DtcModeSummary> DtcModes => new[]{3,7,10}.Select(mode=>{
             var step=Steps.SingleOrDefault(s=>s.RequestHex==mode.ToString("X2"));
-            return new DtcModeSummary(mode,step?.ApplicationEvidence?.DtcCodes,step?.Status);
+            return new DtcModeSummary(mode,step is null?null:CorrelatedApplication(step)?.DtcCodes,step?.Status);
         }).ToArray();
         // Keep the native CJ/1 evidence schema unchanged; this is a derived
         // engineering view of correlated physical CAN Mode 06 scan records.
@@ -57,10 +86,8 @@ internal static class ObdJ1979FunctionalScan
             .Select(s=>ObdJ1979MultiSignal.TryRecord(s.RequestHex,s.ResponseHex,s.Status))
             .OfType<ObdJ1979MultiSignal.Record>().ToArray();
         public IReadOnlyList<ObdJ1979ExtendedVehicleInfo.Record> ExtendedVehicleInfo => Steps
-            .Where(s=>s.Status=="RAW" && s.Detail=="EXTENDED_INFOTYPE_DECODED" &&
-                s.ResponseHex is not null)
-            .Select(s=>ObdJ1979ExtendedVehicleInfo.Can(
-                Convert.ToByte(s.RequestHex[2..],16),Convert.FromHexString(s.ResponseHex!))).ToArray();
+            .Select(s=>ObdJ1979ExtendedVehicleInfo.TryRaw(s.RequestHex,s.ResponseHex,s.Status))
+            .OfType<ObdJ1979ExtendedVehicleInfo.Record>().ToArray();
         public IReadOnlyList<object> ScaledMonitorRecords => Steps.SelectMany(s=>
             ObdJ1979Mode06.ProjectSelected(s.RequestHex,s.ResponseHex,s.Status)).Select(ObdJ1979Mode06.Evidence).ToArray();
         public IReadOnlyList<ObdJ1979Mode06.Test> MonitorTests => Steps
@@ -68,7 +95,7 @@ internal static class ObdJ1979FunctionalScan
             .Select(row=>new ObdJ1979Mode06.Test(row.MonitorId,row.TestId,row.UnitScalingId,
                 row.ValueEncoded,row.MinimumEncoded,row.MaximumEncoded)).ToArray();
         public IReadOnlyList<J1979CampaignSemantics.Measurement> Measurements => Steps
-            .Where(s=>s.Status=="PASSED").Select(s=>s.ApplicationEvidence?.Measurement)
+            .Where(s=>s.Status=="PASSED").Select(s=>CorrelatedApplication(s)?.Measurement)
             .OfType<J1979CampaignSemantics.Measurement>().ToArray();
     }
     internal sealed record InventorySummary(int Mode,string State,IReadOnlyList<int> AdvertisedIds,int VerifiedPages);
@@ -78,7 +105,8 @@ internal static class ObdJ1979FunctionalScan
     {
         var summaries=new List<InventorySummary>();
         foreach(int mode in new[]{1,2,6,8,9}){
-            var trigger=steps.SingleOrDefault(s=>s.RequestHex=="020200")?.ApplicationEvidence?.FreezeTrigger;
+            var triggerRow=steps.SingleOrDefault(s=>s.RequestHex=="020200");
+            var trigger=triggerRow is null?null:CorrelatedApplication(triggerRow)?.FreezeTrigger;
             if(mode==2&&trigger is {Present:false}){
                 summaries.Add(new(mode,"NOT_APPLICABLE",[],0));continue;
             }
@@ -86,7 +114,7 @@ internal static class ObdJ1979FunctionalScan
             for(int page=0;page<=0xE0;page+=32){
                 string req=mode.ToString("X2")+page.ToString("X2")+(mode==2?"00":"");
                 var row=steps.SingleOrDefault(s=>s.RequestHex==req);
-                var evidence=row?.ApplicationEvidence?.SupportedPage;
+                var evidence=row is null?null:CorrelatedApplication(row)?.SupportedPage;
                 if(row?.Status!="PASSED"||evidence is null||evidence.Mode!=mode||evidence.Base!=page)break;
                 ids.UnionWith(evidence.SupportedIds);count++;
                 if(!evidence.HasNextPage){complete=true;break;}
@@ -416,7 +444,7 @@ internal static class ObdJ1979FunctionalScan
         if(step.Status=="RAW")
             return ObdJ1979ExtendedVehicleInfo.TryRaw(step.RequestHex,step.ResponseHex,step.Status) is {} ext?
                 ObdJ1979ExtendedVehicleInfo.Evidence(ext):null;
-        if(step.Status!="PASSED"||step.ApplicationEvidence is not {} e||step.ResponseHex is null)return null;
+        if(step.Status!="PASSED"||CorrelatedApplication(step) is not {} e||step.ResponseHex is null)return null;
         if(e.SupportedPage is {} page)return new {ids=page.SupportedIds,next=page.HasNextPage};
         if(e.ObservedVin is not null)return e.ObservedVin;
         if(e.FreezeTrigger is not null)
@@ -445,7 +473,7 @@ internal static class ObdJ1979FunctionalScan
             ["steps"]=result.Steps.Select(s=>new{
                 request_hex=s.RequestHex,response_hex=s.ResponseHex,status=s.Status,
                 detail=s.Status=="PASSED"||s.Status=="RAW"?null:s.Detail,
-                decoded=PortableDecoded(s),application_evidence=PortableApplication(s.ApplicationEvidence),
+                decoded=PortableDecoded(s),application_evidence=PortableApplication(CorrelatedApplication(s)),
                 duration_ms=s.DurationMs
             }).ToArray(),
             ["advertised_control_tests"]=result.AdvertisedControlTests,["inventory"]=result.Inventory,

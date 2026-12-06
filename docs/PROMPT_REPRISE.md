@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement des projections physiques Windows
+
+Le rapport Windows recalcule les observations applicatives DTC, mesures, inventaires et champs portables depuis les octets retenus avec statut corrélé, contrôles Mode 06 sélectionné et PID connus ; les InfoTypes étendus réutilisent TryRaw borné. Les caches de décodage ne sont plus une autorité de rapport. Les données brutes malformées restent présentes, sans projection positive. Tests de cache obsolète, écho de page, statut DTC et export JSON ajoutés. CI automatique du lot 2c42d39 verte pour Android écran, firmware, ESP32 et préflight ; tests de ce nouveau lot non exécutés explicitement. Aucun checkpoint volontaire, aucune fusion ou release ; gate J1979 ouvert.
+
 ## 06/12/2026 — corrélation des projections multi-signaux et InfoTypes étendus Android
 
 Le rapport physique recalcule les projections multi-signaux et les InfoTypes étendus à partir des octets et du statut retenus, puis vérifie leur égalité avec le décodage acquis. Un statut incorrect, un PID/InfoType différent, une réponse absente/modifiée ou un objet dérivé altéré ne produit plus de projection. Les données brutes et les autres étapes restent intactes. Tests unitaires et export JSON enrichis ; aucune modification de schéma historique. CI automatique du lot 2190140 verte (Android écran, firmware, ESP32, préflight), nouveaux tests non exécutés explicitement. Aucun merge, Firebase, matériel ou release ; gate final ouvert.

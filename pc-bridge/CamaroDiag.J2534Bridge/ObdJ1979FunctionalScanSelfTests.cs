@@ -62,6 +62,35 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(report.MonitorAndInfoReads.Single() is
             {Mode:9,Identifier:2,InitialStatus:"PASSED",Observations.Count:1},
             "Advertised VIN binds the independently acquired initial observation");
+        // A retained projection is a cache, not authority over the response bytes.
+        var rpm=report.Steps.Single(x=>x.RequestHex=="010C");
+        var replaced=report with {Steps=report.Steps.Select(x=>x==rpm?
+            x with{ResponseHex="410C0FA0"}:x).ToArray()};
+        Assert(replaced.Measurements.Single(x=>x.Pid==12).Number==1000,
+            "Report measures current retained bytes, not stale zero-RPM cache");
+        var malformedRpm=report with {Steps=report.Steps.Select(x=>x==rpm?
+            x with{ResponseHex="410C0F"}:x).ToArray()};
+        Assert(!malformedRpm.Measurements.Any(x=>x.Pid==12),
+            "Truncated bytes cannot retain stale measurement");
+        var dtc=report.Steps.Single(x=>x.RequestHex=="03");
+        var failedDtc=report with {Steps=report.Steps.Select(x=>x==dtc?
+            x with{Status="FAILED"}:x).ToArray()};
+        Assert(failedDtc.DtcModes.Single(x=>x.Mode==3).Codes is null,
+            "Failed DTC request cannot retain positive zero count");
+        var pageRow=report.Steps.Single(x=>x.RequestHex=="0100");
+        var invalidPage=report with {Steps=report.Steps.Select(x=>x==pageRow?
+            x with{ResponseHex="412080100000"}:x).ToArray()};
+        Assert(invalidPage.Inventory.Single(x=>x.Mode==1).State=="UNAVAILABLE",
+            "Wrong page echo cannot retain cached inventory");
+        var portable=ObdJ1979FunctionalScan.PortableReport(malformedRpm);
+        using(var json=System.Text.Json.JsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(portable))){
+            var row=json.RootElement.GetProperty("steps").EnumerateArray()
+                .Single(x=>x.GetProperty("request_hex").GetString()=="010C");
+            Assert(row.GetProperty("application_evidence").ValueKind==System.Text.Json.JsonValueKind.Null&&
+                row.GetProperty("decoded").ValueKind==System.Text.Json.JsonValueKind.Null&&
+                row.GetProperty("response_hex").GetString()=="410C0F",
+                "Portable report preserves malformed bytes without stale projections");
+        }
         var interruptedMonitors=ObdJ1979FunctionalScan.Run((request,timeout)=>
             Convert.ToHexString(request) switch {
                 "0600"=>[0x46,0,0xC0,0,0,0],
