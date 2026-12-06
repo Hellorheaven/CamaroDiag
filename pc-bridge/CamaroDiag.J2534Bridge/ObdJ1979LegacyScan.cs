@@ -192,7 +192,7 @@ internal static class ObdJ1979LegacyScan
                         string.Join(",", packets.Select(p => $"NRC_{p[2]:X2}")), watch.ElapsedMilliseconds));
                     return [];
                 }
-                if (packets.Any(p => !valid(p)) || single && packets.Length != 1)
+                if (packets.Length > 128 || packets.Any(p => !valid(p)) || single && packets.Length != 1)
                     throw new InvalidDataException("Ambiguous or malformed legacy response.");
                 Add(new(hex,result?.TxHex,evidence,"PASSED",null,watch.ElapsedMilliseconds));
                 return packets;
@@ -284,7 +284,7 @@ internal static class ObdJ1979LegacyScan
             if (ObdJ1979ExtendedVehicleInfo.IsLegacyCount(type))
             {
                 var rows = Read([9, type], r => r.Length == 3 && r[0] == 0x49 &&
-                    r[1] == type && r[2] > 0, single: true);
+                    r[1] == type && r[2] is > 0 and <= 128, single: true);
                 if (rows.Length == 1) counts[type] = rows[0][2];
                 continue;
             }
