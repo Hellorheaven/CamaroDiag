@@ -76,6 +76,24 @@ class ObdLegacyOxygenTestsTest {
         assertFalse(report.hasTestResults)
     }
 
+    @Test fun validRecordWithMalformedPeerIsNotCompleteSensorEvidence() = runBlocking {
+        val report = ObdLegacyOxygenTests.scan(3, { command, _ ->
+            when (command) {
+                "0100" -> "410000002000"
+                "0113" -> "411301"
+                "050001" -> "45000180000000"
+                "050101" -> "4501015A\n4501025B"
+                else -> error("Unexpected command: $command")
+            }
+        }, clockMs = { 0L })
+        val sensor = report.sensorInventories.single()
+        assertTrue(sensor.supportComplete)
+        assertEquals(listOf(ObdMode05Result(1,1,listOf(0x5A))), sensor.results)
+        assertEquals(setOf(1), sensor.incompleteResponseTids)
+        assertFalse(sensor.complete)
+        assertFalse(report.complete)
+    }
+
     @Test fun budgetDistinguishesUnqueriedTestsAndKeepsPresenceLayoutsSeparate() = runBlocking {
         var clock = 0L
         val report = ObdLegacyOxygenTests.scan(3, { command, _ ->
