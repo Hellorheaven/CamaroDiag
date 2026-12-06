@@ -398,6 +398,16 @@ fun ObdScanScreen(
                         report.freezeFrameDtc?.code ?: if(nativeSnapshot&&nativeValues?.freeze?.present==false)
                             stringResource(R.string.functional_native_usb_freeze_absent) else unavailable
                     )
+                    report.freezeFrameTriggerEvidence?.let { trigger ->
+                        val status=when(trigger.status){
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.PRESENT->R.string.obd_freeze_trigger_present
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.ABSENT->R.string.obd_freeze_trigger_absent
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.UNVERIFIED->R.string.obd_freeze_trigger_unknown
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.CONFLICTING->R.string.obd_freeze_trigger_conflict
+                        }
+                        Text(stringResource(status),fontSize=12.sp,color=TextMuted)
+                        Text(trigger.rawResponse.take(1024),fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                    }
                     report.freezeFrameResponder?.let { InfoLine(stringResource(R.string.obd_value_source, it), it) }
                     if (report.freezeFrameSupportComplete == false)
                         Text(stringResource(R.string.obd_freeze_partial), color = CamaroAmber, fontSize = 11.sp)
@@ -406,10 +416,23 @@ fun ObdScanScreen(
                             null->R.string.functional_native_usb_freeze_missing
                             true->R.string.functional_native_usb_freeze_values_missing
                             false->R.string.functional_native_usb_freeze_absent
-                        } else R.string.obd_no_freeze_frame), color = TextMuted, fontSize = 12.sp)
+                        } else when(report.freezeFrameTriggerEvidence?.status){
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.ABSENT->R.string.obd_freeze_trigger_absent
+                            com.camarodiag.gen5.data.obd.ObdFreezeTriggerStatus.PRESENT->R.string.functional_native_usb_freeze_values_missing
+                            else->R.string.obd_freeze_trigger_unknown
+                        }), color = TextMuted, fontSize = 12.sp)
                     } else {
                         report.freezeFrame.forEach { (pid, bytes) ->
                             InfoLine("PID %02X".format(pid), bytes.joinToString(" ") { "%02X".format(it) })
+                        }
+                    }
+                    if(report.freezeFrameSupportReads.isNotEmpty()){
+                        Text(stringResource(R.string.obd_freeze_support_pages),fontSize=12.sp,fontWeight=FontWeight.Bold)
+                        report.freezeFrameSupportReads.forEach { read ->
+                            InfoLine("02%02X00".format(read.pid),read.verifiedBytes?.joinToString(" ") { "%02X".format(it) }
+                                ?: unavailable)
+                            if(read.verifiedBytes==null)Text(read.rawResponse.take(1024),
+                                fontFamily=FontFamily.Monospace,fontSize=11.sp)
                         }
                     }
                     report.freezeFrameReads.filter { it.verifiedBytes == null }.forEach { read ->
