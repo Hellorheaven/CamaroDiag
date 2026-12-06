@@ -324,7 +324,7 @@ bool historical_application_admitted(const Step& s){
         return s.detail=="NRC_"+hex(std::span(*s.response).subspan(2));
     return sh!=Shape::invalid&&s.status==status(sh);
 }
-PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin){
+PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin,bool windows_network){
     no_claims(body);
     if(vin)require(cd_j1979_native_vin(vin->data(),vin->size()),"Invalid external VIN");
     if(order==PlanOrder::android)require(vin.has_value(),"Android campaign requires external VIN");
@@ -349,8 +349,9 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     if(native_final_identity){
         const auto transport=text(body,"transport");
         require(order==PlanOrder::historical&&
-            text(body,"schema")=="camarodiag-functional-j1979-can-v1"&&
-            (transport=="WINDOWS_J2534_ISOTP"||transport=="SYNTHETIC"),
+            ((windows_network&&out.declared_vin.has_value())||
+             (!windows_network&&text(body,"schema")=="camarodiag-functional-j1979-can-v1"&&
+              (transport=="WINDOWS_J2534_ISOTP"||transport=="SYNTHETIC"))),
             "Unexpected native final identity contract");
     }
     Replay(out,native_final_identity).run();
@@ -365,8 +366,12 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
             "Native completion requires consistent final VIN");
         const bool rechecked=out.completed&&out.declared_vin&&out.initial_vin==out.declared_vin&&
             checked&&out.final_vin==out.declared_vin;
-        require(field(body,"vin_rechecked").boolean()==rechecked,
+        require(field(body,windows_network?"identity_rechecked":"vin_rechecked").boolean()==rechecked,
             "Native VIN recheck claim differs");
+        if(out.stop_reason=="FINAL_VIN_MISMATCH")
+            require(recorded&&out.final_vin&&out.final_vin!=out.initial_vin,"Final VIN mismatch lacks differing response");
+        if(out.stop_reason=="FINAL_VIN_UNVERIFIED")
+            require(recorded&&!out.final_vin,"Unverified final VIN contradicts observed response");
     }
     require(vin_field(body,"observed_vin")==out.initial_vin,"Reported VIN differs from raw response");
     if(const auto* final=get(body,"final_vin");final)require(vin_field(body,"final_vin")==out.final_vin,"Final reported VIN differs");
