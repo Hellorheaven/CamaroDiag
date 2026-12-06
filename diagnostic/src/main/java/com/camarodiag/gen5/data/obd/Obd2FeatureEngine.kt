@@ -406,6 +406,52 @@ class Obd2FeatureEngine(
         }
     }
 
+    /** Strict application records for a physical or addressed Mode 01 read.
+     * Keep malformed responders separate instead of allowing the tolerant
+     * display parser to discard a contradictory frame before validation. */
+    private data class Mode01Envelope(
+        val observations: List<CamaroUdsProtocol.PidObservation>,
+        val incomplete: Boolean
+    )
+
+    private fun mode01Envelope(raw: String, pid: Int, physicalResponder: String?,
+        primaryOnly: Boolean = false): Mode01Envelope {
+        val command = "01%02X".format(Locale.ROOT, pid)
+        val clean = raw.lineSequence().filterNot {
+            it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals(command, ignoreCase = true)
+        }.joinToString("\n")
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return Mode01Envelope(emptyList(), true)
+        fun valid(pdu: List<Int>): Boolean =
+            pdu.size > 2 && pdu[0] == 0x41 && pdu[1] == pid &&
+                SafeObdRequestPolicy.acceptsMode01DataWidth(pid, pdu.size - 2)
+        if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)
+                ?: return Mode01Envelope(emptyList(), true)
+            if (physicalResponder != null && groups.keys != setOf(physicalResponder))
+                return Mode01Envelope(emptyList(), true)
+            val scoped = if (primaryOnly) groups.filterKeys { it in setOf("7E8","18DAF110") } else groups
+            val admitted = scoped.mapNotNull { (source, rows) ->
+                val pdus = rows?.map { it.bytes } ?: return@mapNotNull null
+                if (pdus.isEmpty() || pdus.any { !valid(it) }) return@mapNotNull null
+                source to pdus
+            }.toMap()
+            return Mode01Envelope(admitted.flatMap { (source, pdus) ->
+                pdus.map { CamaroUdsProtocol.PidObservation(source, it.drop(2)) }
+            }, admitted.isEmpty() || admitted.size != scoped.size)
+        }
+        if (physicalResponder != null) {
+            val records = ObdNumberedIdentityFrames.parseAll(clean)
+                ?: return Mode01Envelope(emptyList(), true)
+            if (records.isEmpty() || records.any { !valid(it) })
+                return Mode01Envelope(emptyList(), true)
+            return Mode01Envelope(records.map {
+                CamaroUdsProtocol.PidObservation(physicalResponder, it.drop(2))
+            }, false)
+        }
+        val observations = CamaroUdsProtocol.parsePidObservations(raw, "%02X".format(Locale.ROOT,pid), primaryOnly)
+        return Mode01Envelope(observations, observations.isEmpty())
+    }
+
     /** Reads Mode 01 supported-PID bitmaps (PID 00, 20, ... E0). */
     data class PidDiscovery(val supported: Set<Int>, val firstUnresolvedPid: Int?,
         val byResponder: Map<String, Set<Int>> = emptyMap(),
@@ -433,14 +479,15 @@ class Obd2FeatureEngine(
             val pidHex = "%02X".format(Locale.US, basePid)
             val response = ask("01$pidHex")
             requireCurrent()
-            val observations = CamaroUdsProtocol.parsePidObservations(response, pidHex,
-                primaryPowertrainResponderOnly)
-            val foreignResponder = physicalResponder != null && observations.any {
-                it.responder != null && it.responder != physicalResponder
+            val envelope = mode01Envelope(response, basePid, physicalResponder, primaryPowertrainResponderOnly)
+            val observations = envelope.observations
+            if (envelope.incomplete) {
+                attributionIncomplete = true
+                if (firstUnresolved == null) firstUnresolved = basePid + 1
             }
-            val grouped = if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) || foreignResponder)
-                emptyMap() else observations.filter { it.bytes.size == 4 }
-                .groupBy { it.responder ?: physicalResponder }
+            val grouped = observations.filter {
+                it.bytes.size == 4 && (basePid != 0xE0 || it.bytes.last() and 1 == 0)
+            }.groupBy { it.responder ?: physicalResponder }
             val candidates = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
             val valid = candidates.mapNotNull { (address, rows) ->
                 val distinct = rows.map { it.bytes }.distinct()
@@ -456,7 +503,8 @@ class Obd2FeatureEngine(
             val expected = expectedResponders
             val accepted = if (expected == null) valid else valid.filterKeys { it in expected }
             if (accepted.isEmpty() || (expected != null && !accepted.keys.containsAll(expected)) ||
-                (expected == null && accepted.size != candidates.size)) {
+                (expected == null && accepted.size != candidates.size) ||
+                (expected != null && valid.keys.any { it !in expected })) {
                 if (firstUnresolved == null) firstUnresolved = basePid + 1
             }
             if (accepted.isEmpty()) return result(firstUnresolved)
@@ -517,12 +565,13 @@ class Obd2FeatureEngine(
         for (pid in ordered) {
             currentCoroutineContext().ensureActive()
             val response = ask("01%02X".format(Locale.US, pid), 1200L)
-            val observations = CamaroUdsProtocol.parsePidObservations(response, "%02X".format(Locale.ROOT, pid))
+            val envelope = mode01Envelope(response, pid, physicalCanResponder)
+            val observations = envelope.observations
             val groups = observations.groupBy { it.responder }
-            val adapterFailed=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) ||
-                (physicalCanResponder != null && observations.any {
-                    it.responder != null && it.responder != physicalCanResponder
-                })
+            val adapterFailed = SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
+            // Independently valid functional sources remain usable. A
+            // malformed physical envelope supplies no eligible observations.
+            if (envelope.incomplete) log += "Mode 01 %02X: incomplete response envelope".format(Locale.ROOT,pid)
             val hasAddress = groups.keys.any { it != null }
             val evidence = mutableListOf<ObdMode01Observation>()
             for ((responder, rows) in groups) {
@@ -1001,10 +1050,9 @@ class Obd2FeatureEngine(
     private suspend fun readReadinessScoped(physicalResponder: String?): String? {
         val raw = ask("0101")
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
-        val observations = CamaroUdsProtocol.parsePidObservations(raw, "01")
-        if (physicalResponder != null && observations.any {
-                it.responder != null && it.responder != physicalResponder
-            }) return null
+        val envelope = mode01Envelope(raw, 1, physicalResponder)
+        val observations = envelope.observations
+        if (envelope.incomplete) log += "Mode 01 01: incomplete readiness response envelope"
         val grouped = observations.groupBy { it.responder ?: physicalResponder }
         val sources = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
         return sources.flatMap { (responder, rows) ->
