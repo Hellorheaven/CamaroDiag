@@ -136,6 +136,41 @@ int main(){
         row("0800","480080000000"),row("0900","490040000000")};
     auto r=inspect_plan(cd::json::parse_report(wrap(steps)),PlanOrder::historical,std::string(vin));
     assert(r.completed&&r.initial_vin==vin&&!r.final_vin&&r.freeze_trigger_verified&&!r.freeze_present);
+    {
+        // Windows keeps historical traversal but now requires a final VIN.
+        // Old historical archives must not silently acquire this contract.
+        const auto native=[&](const std::vector<std::string>& rows,bool completed,
+            std::string_view stop,std::string_view final_vin,bool checked,bool rechecked){
+            auto report=wrap(rows,completed,stop);
+            report.pop_back();
+            report+=",\"schema\":\"camarodiag-functional-j1979-can-v1\","
+                "\"transport\":\"WINDOWS_J2534_ISOTP\",\"native_final_identity_required\":true,"
+                "\"final_vin\":"+std::string(final_vin)+",\"final_vin_checked\":"+(checked?"true":"false")+
+                ",\"vin_rechecked\":"+(rechecked?"true":"false")+"}";
+            return report;
+        };
+        auto both=steps;both.push_back(v);
+        const auto final_match=native(both,true,"null","\"1G1FF3D36C9104199\"",true,true);
+        const auto checked=inspect_plan(cd::json::parse_report(final_match),PlanOrder::historical,std::string(vin));
+        assert(checked.completed&&checked.final_vin==vin&&checked.sequence_exhausted);
+        rejects(native(steps,true,"null","null",false,false));
+        rejects(native(both,true,"null","\"1G1FF3D36C9104199\"",false,true));
+        rejects(native(both,true,"null","\"1G1FF3D36C9104199\"",true,false));
+        rejects(native(both,true,"null","\"2G1FF3D36C9104199\"",true,true));
+        rejects(wrap(both)); // no extra read permitted in old Python recipe
+        auto changed=steps;changed.push_back(row("0902","4902013247314646334433364339313034313939"));
+        const auto mismatch=native(changed,false,"\"FINAL_VIN_MISMATCH\"","\"2G1FF3D36C9104199\"",true,false);
+        const auto mismatch_checked=inspect_plan(cd::json::parse_report(mismatch),PlanOrder::historical,std::string(vin));
+        assert(!mismatch_checked.completed&&mismatch_checked.final_vin=="2G1FF3D36C9104199");
+        rejects(native(changed,true,"null","\"2G1FF3D36C9104199\"",true,true));
+        auto absent=steps;absent.push_back(R"({"request_hex":"0902","response_hex":null,"status":"NOT_TESTED","detail":"TIMEOUT","duration_ms":50})");
+        const auto unavailable=native(absent,false,"\"FINAL_VIN_UNVERIFIED\"","null",true,false);
+        const auto unavailable_checked=inspect_plan(cd::json::parse_report(unavailable),PlanOrder::historical,std::string(vin));
+        assert(!unavailable_checked.completed&&!unavailable_checked.final_vin);
+        const auto cancelled=native(steps,false,"\"CANCELLED\"","null",true,false);
+        assert(!inspect_plan(cd::json::parse_report(cancelled),PlanOrder::historical,std::string(vin)).completed);
+    }
+
     assert(r.inventories[0].ids==std::vector<unsigned>{5}&&r.inventories[1].state=="NOT_APPLICABLE");
     assert(r.inventories[3].ids==std::vector<unsigned>{1});
     assert(r.basic_summary_checked&&r.measurements.size()==1&&r.measurements[0].number==60);
