@@ -601,7 +601,8 @@ class Obd2FeatureEngine(
                 // scalar/categorical telemetry, identical duplicate records
                 // remain eligible as before (a distinct value remains required).
                 val contextual = pid in setOf(0x01,0x1D,0x41) ||
-                    ObdJ1979OperatingContext.isTrim(pid)
+                    ObdJ1979OperatingContext.isTrim(pid) ||
+                    ObdJ1979ScalingContext.isConfiguration(pid)
                 val eligible = !adapterFailed && (!contextual || rows.size == 1) && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
                     !(responder == null && byResponder.isNotEmpty() && physicalCanResponder == null) &&
