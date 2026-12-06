@@ -312,6 +312,14 @@ object ObdJ1979MultiSignal {
             Field("manifold-pressure-a", "kPa", 1, 2, 1, 32, 0, 0, false, null),
             Field("manifold-pressure-b", "kPa", 3, 2, 1, 32, 0, 1, false, null),
         )),
+        // J1979DA_201110 B115; rolling SCR history, not vehicle odometer.
+        0x88 to Definition(13,0x00,listOf(
+            Field("scr-current-active-distance", "km", 3, 2, 1, 1, 0, -1, false, null),
+            Field("scr-current-total-distance", "km", 5, 2, 1, 1, 0, -1, false, null),
+            Field("scr-history-2-active-distance", "km", 7, 2, 1, 1, 0, -1, false, null),
+            Field("scr-history-3-active-distance", "km", 9, 2, 1, 1, 0, -1, false, null),
+            Field("scr-history-4-active-distance", "km", 11, 2, 1, 1, 0, -1, false, null),
+        )),
         0x89 to Definition(41,0x1F,listOf(
             Field("aecd-11-timer-1", "s", 1, 4, 1, 1, 0, 0, false, null),
             Field("aecd-11-timer-2", "s", 5, 4, 1, 1, 0, 0, false, null),
@@ -387,6 +395,7 @@ object ObdJ1979MultiSignal {
         val definition=definitions[pid]?:return null
         if(data.size!=definition.width||data.any { it !in 0..255 })return null
         if(definition.supportMask!=0&&data[0] and definition.supportMask.inv()!=0)return null
+        if(pid==0x88 && (data[0] and 0x70 != 0 || data[0] and 0x80 == 0 && data[0] and 0x0F != 0))return null
         val alternate=when(pid){0x6B->4;0x6F->2;else->0}
         if(alternate!=0 && (data[0] and (data[0] shr alternate) and ((1 shl alternate)-1))!=0)return null
         return buildList {
