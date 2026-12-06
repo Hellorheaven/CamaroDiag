@@ -2106,6 +2106,29 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun partialAddressedDtcModeRetainsCodesButCannotClaimCompleteRead() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "ATDPN" -> "A6"
+                "0100" -> "7E8 06 41 00 00 00 00 00"
+                "03" -> "7E8 04 43 01 03 00\n7E9 03 43 02 01"
+                "07" -> "7E8 02 47 00"
+                "0A" -> "7E8 02 4A 00"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(listOf(ObdDtc("P0300","confirmed")), report.confirmedDtcs)
+        assertEquals(setOf(7,10), report.verifiedDtcModes)
+        assertTrue(3 in report.unverifiedDtcModes)
+        val evidence = report.dtcModeReads.single { it.mode == 3 }
+        assertFalse(evidence.complete)
+        assertEquals(setOf("7E9"), evidence.unresolvedResponders)
+        assertEquals(report.confirmedDtcs, evidence.recordsByResponder["7E8"])
+        assertFalse("7E9" in evidence.recordsByResponder)
+    }
+
+    @Test
     fun negotiatedCanFullScanKeepsDtcHeadersAndRejectsAnonymousMode() = runBlocking {
         val headersAtReads = mutableListOf<Boolean>()
         var headers = true
