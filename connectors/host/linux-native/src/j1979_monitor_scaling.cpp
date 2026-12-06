@@ -449,6 +449,33 @@ std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid
         case 0x989806:return GmMonitorCandidate{"reductant-compensation-1",21};
         case 0x989906:return GmMonitorCandidate{"reductant-compensation-2",21};
         case 0x989A84:return GmMonitorCandidate{"nox-catalyst-regeneration-efficiency",0};
+        case 0xA5A524:return GmMonitorCandidate{"cylinder4-misfire-ewma-oem",0};
+        case 0xA6A524:return GmMonitorCandidate{"cylinder5-misfire-ewma-oem",0};
+        case 0xA7A524:return GmMonitorCandidate{"cylinder6-misfire-ewma-oem",0};
+        case 0xA8A524:return GmMonitorCandidate{"cylinder7-misfire-ewma-oem",0};
+        case 0xA9A524:return GmMonitorCandidate{"cylinder8-misfire-ewma-oem",0};
+        case 0xB2E024:return GmMonitorCandidate{"dpf-post-injection-temperature-low-count",0};
+        case 0xB2E124:return GmMonitorCandidate{"dpf-post-injection-temperature-high-count",0};
+        case 0xB2E224:return GmMonitorCandidate{"dpf-hci-injection-temperature-low-count",0};
+        case 0xB2E324:return GmMonitorCandidate{"dpf-hci-injection-temperature-high-count",0};
+        case 0xB2E424:return GmMonitorCandidate{"dpf-after-injection-temperature-low-count",0};
+        case 0xB2E524:return GmMonitorCandidate{"dpf-after-injection-temperature-high-count",0};
+        case 0xB2F004:return GmMonitorCandidate{"dpf-efficiency-normalized",16};
+        case 0xB2F017:return GmMonitorCandidate{"dpf-efficiency-pressure",0};
+        case 0xB2F120:return GmMonitorCandidate{"dpf-regeneration-frequency-ratio",15};
+        case 0xB2F136:return GmMonitorCandidate{"dpf-regeneration-frequency-mass",14};
+        case 0xB2F296:return GmMonitorCandidate{"dpf-injector-regeneration-temperature-low",0};
+        case 0xB2F396:return GmMonitorCandidate{"dpf-injector-regeneration-temperature-high",0};
+        case 0xB2F496:return GmMonitorCandidate{"dpf-stage1-regeneration-temperature-low",0};
+        case 0xB2F596:return GmMonitorCandidate{"dpf-stage1-regeneration-temperature-high",0};
+        case 0xB2F606:return GmMonitorCandidate{"dpf-efficiency-monitor-ratio",16};
+        case 0xB2F683:return GmMonitorCandidate{"dpf-efficiency-monitor-signed",0};
+        case 0xB2F724:return GmMonitorCandidate{"dpf-nonfunctional-count",0};
+        case 0xB2F817:return GmMonitorCandidate{"dpf-differential-pressure-high",16};
+        case 0xB2F981:return GmMonitorCandidate{"dpf-bank1-substrate-missing",21};
+        case 0xB2FA83:return GmMonitorCandidate{"dpf-bank1-substrate-degraded",21};
+        case 0xB3F981:return GmMonitorCandidate{"dpf-bank2-substrate-missing",21};
+        case 0xB3FA83:return GmMonitorCandidate{"dpf-bank2-substrate-degraded",21};
         default:return std::nullopt;
     }
 }
