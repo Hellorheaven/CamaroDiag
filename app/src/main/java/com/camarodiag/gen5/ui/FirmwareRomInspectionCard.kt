@@ -183,12 +183,8 @@ internal fun FirmwareUsbUpdateCard(
     var devices by remember{mutableStateOf(romUsbDevices(manager))}
     var selected by remember{mutableStateOf<RomUsbSelection?>(null)}
     var isolated by remember{mutableStateOf(false)}
-    var image by remember{mutableStateOf<android.net.Uri?>(null)}
-    var checksum by remember{mutableStateOf<android.net.Uri?>(null)}
     var directory by remember{mutableStateOf<android.net.Uri?>(null)}
-    var official by remember{mutableStateOf<CamaroDiagBenchFirmwareImage?>(null)}
     var checking by remember{mutableStateOf(false)}
-    var lookupJob by remember{mutableStateOf<kotlinx.coroutines.Job?>(null)}
     var firstInstall by remember{mutableStateOf(false)}
     var selectFirstInstall by remember{mutableStateOf(false)}
     var showRomInspection by remember{mutableStateOf(false)}
@@ -220,13 +216,7 @@ internal fun FirmwareUsbUpdateCard(
         ContextCompat.registerReceiver(context,receiver,IntentFilter().apply{
             addAction(action);addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         },ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose{job?.cancel();lookupJob?.cancel();context.unregisterReceiver(receiver)}
-    }
-    val imagePicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
-        image=it;official=null;success=false;failed=false
-    }
-    val checksumPicker=rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()){
-        checksum=it;official=null;success=false;failed=false
+        onDispose{job?.cancel();context.unregisterReceiver(receiver)}
     }
     LaunchedEffect(ownerTestsAllowed){
         if(!ownerTestsAllowed){
@@ -275,58 +265,33 @@ internal fun FirmwareUsbUpdateCard(
                 Text(stringResource(R.string.firmware_rom_isolated))
             }
             if(!selectFirstInstall){
-            for((asset,label) in listOf(
-                CamaroDiagFirmwareBenchPolicy.ASCII_IMAGE to R.string.firmware_integrity_github_ascii,
-                CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE to R.string.firmware_integrity_github_binary)){
-                OutlinedButton(onClick={
-                    if(checking||running)return@OutlinedButton
-                    checking=true;official=null;image=null;checksum=null;success=false;failed=false
-                    lookupJob=scope.launch{
+                androidx.compose.material3.Button(onClick={
+                    val device=selected?:return@Button
+                    if(!available||checking||!isolated||!manager.hasPermission(device.device)||job!=null)return@Button
+                    failed=false;success=false;firstInstallSuccess=false;done=0;total=0
+                    job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
                         try{
-                            official=CamaroDiagFirmwareBenchDownloads.latestBenchImage(asset)
-                            failed=official==null
-                        }catch(cancelled:CancellationException){throw cancelled}
+                            checking=true
+                            val release=CamaroDiagFirmwareBenchDownloads.latestBenchImage(
+                                CamaroDiagFirmwareBenchPolicy.BINARY_IMAGE
+                            )?:throw java.io.IOException("Official binary firmware unavailable")
+                            checking=false
+                            check(selected==device&&isolated&&manager.hasPermission(device.device)&&
+                                manager.deviceList[device.device.deviceName]==device.device)
+                            val selection=com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data)
+                            viewModel.updateConnectorFirmwareFromGitHub(selection,release){accepted,size->done=accepted;total=size}
+                            success=true
+                        }catch(cancelled:CancellationException){failed=true;throw cancelled}
                         catch(_:Exception){failed=true}
-                        finally{checking=false;lookupJob=null}
+                        finally{checking=false;job=null;isolated=false}
                     }
-                },enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
-                    Text(stringResource(label))
+                    job?.start()
+                },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated,
+                    modifier=Modifier.fillMaxWidth()){
+                    Text(stringResource(R.string.firmware_update_usb_start))
                 }
-            }
-            if(checking)Text(stringResource(R.string.firmware_integrity_github_checking))
-            official?.let{
-                Text(stringResource(R.string.firmware_integrity_github_selected,it.assetName,it.sourceSha.take(10)))
-            }
-            OutlinedButton(onClick={imagePicker.launch(arrayOf("*/*"))},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
-                Text((if(image!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_image))
-            }
-            OutlinedButton(onClick={checksumPicker.launch(arrayOf("*/*"))},enabled=available&&!running&&!checking,modifier=Modifier.fillMaxWidth()){
-                Text((if(checksum!=null)"✓ " else "")+stringResource(R.string.firmware_integrity_checksum))
-            }
-
-            OutlinedButton(onClick={
-                val device=selected?:return@OutlinedButton
-                val release=official
-                val binary=image
-                val sha=checksum
-                if(release==null&&(binary==null||sha==null))return@OutlinedButton
-                if(!available||checking||!isolated||!manager.hasPermission(device.device)||job!=null)return@OutlinedButton
-                failed=false;success=false;firstInstallSuccess=false;done=0;total=0
-                job=scope.launch(start=kotlinx.coroutines.CoroutineStart.LAZY){
-                    try{
-                        val selection=com.camarodiag.connectors.AndroidFirmwareUsbSelection(device.device,device.control,device.data)
-                        if(release!=null)viewModel.updateConnectorFirmwareFromGitHub(selection,release){accepted,size->done=accepted;total=size}
-                        else viewModel.updateConnectorFirmware(selection,requireNotNull(binary),requireNotNull(sha)){
-                            accepted,size->done=accepted;total=size
-                        }
-                        success=true
-                    }catch(cancelled:CancellationException){failed=true;throw cancelled}
-                    catch(_:Exception){failed=true}
-                    finally{job=null;isolated=false}
-                }
-                job?.start()
-            },enabled=available&&!running&&!checking&&target!=null&&granted&&isolated&&(official!=null||(image!=null&&checksum!=null)),
-                modifier=Modifier.fillMaxWidth()){Text(stringResource(R.string.firmware_update_usb_start))}
+                if(checking)Text(stringResource(R.string.firmware_integrity_github_checking))
+                else if(running)Text(stringResource(R.string.firmware_integrity_automatic_running))
             }
             if(ownerTestsAllowed){
                 if(selectFirstInstall){
