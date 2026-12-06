@@ -611,13 +611,24 @@ class Obd2FeatureEngineTest {
     @Test
     fun physicalScanKeepsOtherModesWhenConfirmedIsExplicitlyUnavailable() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
-            if (command == "0100") "410000000000" else "NO DATA"
+            when (command) {
+                "0100" -> "410000000000"
+                "07" -> "47010100"
+                "0A" -> "4A00"
+                else -> "NO DATA"
+            }
         })
-        val report = engine.fullPhysicalCanScan("7E8", emptyMap()) { mode, _ ->
+        val report = engine.fullPhysicalCanScan("7E8", emptyMap()) { mode, pdu ->
             when (mode) {
-                3 -> null
-                7 -> listOf(ObdDtc("P0100", "pending"))
-                else -> emptyList()
+                7 -> {
+                    assertEquals("47010100",pdu)
+                    listOf(ObdDtc("P0100", "pending"))
+                }
+                10 -> {
+                    assertEquals("4A00",pdu)
+                    emptyList()
+                }
+                else -> error("Unavailable response must not reach the decoder")
             }
         }
         assertEquals(setOf(3), report.unavailableDtcModes)
