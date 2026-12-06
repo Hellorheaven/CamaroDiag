@@ -134,6 +134,13 @@ internal sealed partial class BridgeDesktopForm : Form
                 button.FlatAppearance.MouseOverBackColor=ThemeElevated;
                 button.FlatAppearance.MouseDownBackColor=ThemeElevated;
                 button.ForeColor=ThemeAmber;
+                if(button.Name=="camaroPrimaryAction"){
+                    button.BackColor=ThemeAmber;
+                    button.ForeColor=ThemeBackground;
+                    button.FlatAppearance.BorderColor=ThemeAmber;
+                    button.FlatAppearance.MouseOverBackColor=Color.FromArgb(251,191,36);
+                    button.FlatAppearance.MouseDownBackColor=Color.FromArgb(217,119,6);
+                }
                 break;
             case TextBoxBase:
             case ComboBox:
