@@ -125,6 +125,9 @@ object FunctionalTestPlanner {
             if (passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
             if (passed) "Local policy verified; no network or ECU test." else "Local policy mismatch.",
             if (passed) "Règle locale vérifiée ; aucun essai réseau ou ECU." else "Incohérence de la règle locale.")
+        if (!access.permitsOwnerTests()) return listOf(
+            row("owner", "Current administrator / owner session",
+                "Session administrateur / propriétaire actuelle", false))
         val standard = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid, role,
             com.camarodiag.gen5.auth.AccountSimulationProfile.STANDARD, true)
         val licensed = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid, role,

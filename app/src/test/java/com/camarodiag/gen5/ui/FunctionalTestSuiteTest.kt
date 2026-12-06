@@ -23,7 +23,15 @@ class FunctionalTestSuiteTest {
         assertTrue(FunctionalTestPlanner.initial(emptyList(), "DISCONNECTED", false)
             .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
         val invalid = FunctionalTestPlanner.accountChecks(access.forAccount("owner", null))
+        assertEquals(1, invalid.size)
         assertEquals(FunctionalTestOutcome.FAILED, invalid.single { it.key == "account:owner" }.outcome)
+        for (profile in listOf(com.camarodiag.gen5.auth.AccountSimulationProfile.STANDARD,
+            com.camarodiag.gen5.auth.AccountSimulationProfile.LICENSED)) {
+            val simulated = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate("owner",
+                com.camarodiag.gen5.auth.LicenseLevel.OWNER, profile, true)
+            assertEquals(FunctionalTestOutcome.FAILED,
+                FunctionalTestPlanner.accountChecks(simulated).single().outcome)
+        }
     }
 
     @Test fun protocolCampaignsHaveIndependentStableIdentifiers() {
