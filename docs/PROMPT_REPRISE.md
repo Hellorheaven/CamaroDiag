@@ -1,3 +1,7 @@
+## 06/12/2026 — borne PDU Mode 06 Windows
+
+Le décodeur direct Windows DecodeTests accepte désormais au plus 4095 octets comme les moteurs CAN classiques Linux/Android et la projection portable existante. Régression ajoutée : 454 enregistrements (4087 octets) acceptés, 455 (4096 octets) refusés sans projection partielle. Commits 0d6af57 et 445f628. Tests écrits, non exécutés sur ces commits ; intégrer à la prochaine validation hôtes groupée avec le rapprochement GM. Aucune nouvelle définition ni preuve matérielle, aucun merge, Firebase ou Release. Gate J1979 final encore ouvert.
+
 ## 06/12/2026 — rapprochement GM Mode 06, MID 03/04
 
 115 triplets exacts des pages physiques 7–11 GMLAN rev4 ajoutés aux trois moteurs et testés par fixtures (691fa5e à 1d1a64a). Contrôle statique : 540 triplets uniques identiques Kotlin/C#/C++. Aucun nouveau calcul ni présomption de support véhicule. Relevé du lot précédent : 47693952401 completed/success, 47693952367 in_progress/pending, 47693952370 completed/success, 47693952379 completed/success, 47693943064 in_progress/pending. Nouveau lot à valider de manière groupée ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou matériel.
