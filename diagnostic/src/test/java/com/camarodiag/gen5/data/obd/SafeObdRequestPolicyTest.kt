@@ -273,6 +273,55 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun allNativeMode01WidthsAreReachableWithoutAllowingUnknownOrMutatingRequests() {
+        for (pid in 0..255) {
+            val command = "01%02X".format(java.util.Locale.ROOT,pid)
+            val width = SafeObdRequestPolicy.expectedMode01DataBytes(pid)
+            val request = SafeObdRequestPolicy.parse(command)
+            assertEquals(command,width != null,request != null)
+            if (request != null && width != null) {
+                val echo = "41%02X".format(java.util.Locale.ROOT,pid)
+                assertEquals(command,true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(width)))
+                assertEquals(command,false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(width+2)))
+            }
+        }
+        for (command in listOf("01FF","04","0801","2EF190","3101"))
+            assertNull(SafeObdRequestPolicy.parse(command))
+    }
+
+    @Test
+    fun segmentedMode01RepliesAreReassembledWithoutBorrowingOtherEcuFrames() {
+        val request = requireNotNull(SafeObdRequestPolicy.parse("0170"))
+        val first = "7E8 10 0C 41 70 01 00 20 00"
+        val last = "7E8 21 00 00 00 00 00 00"
+        val complete = "$first\n$last"
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,complete))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,complete,"7E8"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,complete,"7E9"))
+        for (invalid in listOf(first, "$first\n"+last.replace("7E8","7E9"),
+            "$first\n"+last.replace("21","22"), "$first\n"+last.dropLast(3))) {
+            assertEquals(invalid,false,SafeObdRequestPolicy.hasPositiveResponse(request,invalid))
+        }
+        val numbered = "00C\n0: 417001002000\n1: 000000000000"
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,numbered))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,numbered,"7E8"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,numbered.dropLast(2)))
+    }
+
+    @Test
+    fun mode09SupportPagesRequireExactWidthAndTerminalPage() {
+        for (base in 0..0xE0 step 0x20) {
+            val request = requireNotNull(SafeObdRequestPolicy.parse("09%02X".format(base)))
+            val echo = "49%02X".format(base)
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00000000"))
+            assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"000000"))
+            assertEquals(base!=0xE0,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00000001"))
+        }
+        val terminal = requireNotNull(SafeObdRequestPolicy.parse("01E0"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(terminal,"41E000000001"))
+    }
+
+    @Test
     fun allWhitelistedMode01PidsHaveAnExplicitPayloadLength() {
         for (pid in 0..255) {
             val command = "01%02X".format(java.util.Locale.ROOT, pid)
