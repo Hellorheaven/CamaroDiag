@@ -428,6 +428,26 @@ internal static class ObdJ1979LegacyScanSelfTests
                 invalidDiesel.Steps.Single(x=>x.RequestHex=="090B").Status=="FAILED",
                 "Unordered legacy counter fragments rejected");
             replies.Remove("0907");replies.Remove("090B");
+            // The Linux legacy decoder and ELM admission bound a message batch
+            // to 128 fragments. A J2534 provider must not bypass that bound.
+            replies["0900"]=[[0x49,0,1,0xCC,0,0,0]];
+            foreach(int count in new[]{128,129})
+            {
+                replies["0905"]=[[0x49,5,(byte)count]];
+                replies["0906"]=Enumerable.Range(1,count).Select(n=>
+                    new byte[]{0x49,6,(byte)n,0,0,0,(byte)n}).ToArray();
+                sent.Clear();
+                var bounded=Run();
+                Check(bounded.Steps.Single(x=>x.RequestHex=="0905").Status==
+                    (count==128?"PASSED":"FAILED"),"Legacy count obeys local fragment bound");
+                Check(bounded.Steps.Single(x=>x.RequestHex=="0906").Status==
+                    (count==128?"PASSED":"FAILED"),"Legacy CVN batch obeys local fragment bound");
+                Check(count==128
+                    ? bounded.IdentificationRecords.Single(x=>x.InfoType==6).Values.Count==128
+                    : bounded.IdentificationRecords.All(x=>x.InfoType!=6),
+                    "Oversized batch cannot publish decoded CVNs");
+            }
+            replies.Remove("0905");replies.Remove("0906");
             replies["0900"]=[[0x49,0,1,0xC0,0,0,0]];
             sent.Clear();
             var mismatch=ObdJ1979LegacyScan.Run(source,Exchange,()=>{},TimeSpan.FromSeconds(10),"1FA6P8TH0L5100000");
