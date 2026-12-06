@@ -220,6 +220,58 @@ internal static class BridgeUpdateManager
         }
     }
 
+    internal const string ConnectorBinaryName="CamaroDiagConnectors-esp32s3-binary-discovery-0.1.0-firmware.bin";
+    internal sealed record ConnectorImage(string Url,int Size,string Sha256);
+    internal static ConnectorImage? SelectConnectorImage(JsonElement releases)
+    {
+        foreach(var release in releases.EnumerateArray()){
+            if(release.GetProperty("draft").GetBoolean()||!release.GetProperty("prerelease").GetBoolean())continue;
+            var tag=release.GetProperty("tag_name").GetString()??"";
+            var commit=release.GetProperty("target_commitish").GetString()??"";
+            if(!Regex.IsMatch(tag,@"\Aconnector-prototype-v0\.1\.0-[a-f0-9]{10}\z")||
+                !Regex.IsMatch(commit,@"\A[a-f0-9]{40}\z")||!tag.EndsWith(commit[..10],StringComparison.Ordinal))continue;
+            foreach(var asset in release.GetProperty("assets").EnumerateArray()){
+                if(asset.GetProperty("name").GetString()!=ConnectorBinaryName)continue;
+                var url=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{tag}/{ConnectorBinaryName}";
+                if(asset.GetProperty("browser_download_url").GetString()!=url||
+                    !asset.GetProperty("size").TryGetInt32(out int size)||size<24||
+                    size>CamaroDiagConnectors.Windows.Esp32FirmwareIntegrity.MaxImageBytes||
+                    !asset.TryGetProperty("digest",out var field)||field.ValueKind!=JsonValueKind.String||
+                    field.GetString() is not string digest||!Regex.IsMatch(digest,@"\Asha256:[a-f0-9]{64}\z"))continue;
+                return new(url,size,digest[7..]);
+            }
+        }
+        return null;
+    }
+    private static async Task<byte[]> FetchConnectorBytes(string url,int limit,CancellationToken token)
+    {
+        using var response=await Http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,token);
+        response.EnsureSuccessStatusCode();
+        if(response.RequestMessage?.RequestUri?.Scheme!=Uri.UriSchemeHttps||
+            response.Content.Headers.ContentLength>limit)throw new IOException("Invalid firmware download metadata");
+        await using var remote=await response.Content.ReadAsStreamAsync(token);
+        using var output=new MemoryStream();
+        var buffer=new byte[32768];
+        while(true){
+            int n=await remote.ReadAsync(buffer,token);
+            if(n==0)break;
+            if(n>limit-output.Length)throw new IOException("Firmware download exceeds bound");
+            output.Write(buffer,0,n);
+        }
+        return output.ToArray();
+    }
+    internal static async Task<(byte[] Image,byte[] Digest)> DownloadConnectorFirmwareAsync(CancellationToken token)
+    {
+        var metadata=await FetchConnectorBytes(Api.Replace("/latest","?per_page=20"),1024*1024,token);
+        using var json=JsonDocument.Parse(metadata);
+        var selected=SelectConnectorImage(json.RootElement)??throw new IOException("Official connector binary unavailable");
+        var bytes=await FetchConnectorBytes(selected.Url,selected.Size,token);
+        var digest=Convert.FromHexString(selected.Sha256);
+        if(bytes.Length!=selected.Size||!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes),digest))
+            throw new IOException("Firmware SHA-256 mismatch");
+        return (bytes,digest);
+    }
+
     // Backward-compatible explicit CLI mode. Default GUI startup does not
     // ask questions in a hidden console or perform unsolicited updates.
     public static async Task<bool> CheckAndOfferUpdateAsync()
