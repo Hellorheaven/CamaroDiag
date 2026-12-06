@@ -436,6 +436,7 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     verify_basic_summary(body,out);
     verify_derived_summary(body,out,complete_native_evidence);
     verify_historical_metadata(body,out);
+    out.current_native_recorded_evidence_verified=complete_native_evidence;
     return out;
 }
 PlanInspection inspect_socketcan_export(const Value& body,std::optional<std::string> vin){
@@ -481,6 +482,7 @@ std::string plan_report(const PlanInspection& r,std::string_view digest){
         for(std::size_t j=0;j<inv.ids.size();++j){if(j)out<<',';out<<inv.ids[j];}out<<"]}";
     }
     out<<"],\"basic_summary\":"<<basic_summary_json(r)<<",\"derived_summary\":"<<r.derived_summary
+        <<",\"current_native_recorded_evidence_verified\":"<<tf(r.current_native_recorded_evidence_verified)
         <<",\"derived_groups_checked\":"<<r.derived_groups_checked
         <<",\"historical_metadata_fields_checked\":"<<r.historical_metadata_fields_checked<<",\"steps\":[";
     for(std::size_t i=0;i<r.steps.size();++i){
