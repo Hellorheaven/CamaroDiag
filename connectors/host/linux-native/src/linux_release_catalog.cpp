@@ -69,4 +69,32 @@ std::optional<Candidate> select_release(const json::Value& catalogue,Version cur
     }
     return best;
 }
+
+std::optional<Candidate> select_connector_image(const json::Value& catalogue){
+    const auto& releases=catalogue.array();
+    if(releases.size()>20)throw std::invalid_argument("Connector catalogue exceeds page limit");
+    constexpr std::string_view prefix="connector-prototype-v0.1.0-";
+    const auto lower_hex=[](std::string_view s){
+        return std::all_of(s.begin(),s.end(),[](char ch){return (ch>='0'&&ch<='9')||(ch>='a'&&ch<='f');});
+    };
+    for(const auto& release:releases){
+        if(release.at("draft").boolean()||!release.at("prerelease").boolean())continue;
+        const auto& tag=release.at("tag_name").string();
+        if(!tag.starts_with(prefix)||tag.size()!=prefix.size()+10)continue;
+        const auto& commit=release.at("target_commitish").string();
+        if(commit.size()!=40||!lower_hex(commit)||tag.substr(prefix.size())!=commit.substr(0,10))continue;
+        for(const auto& asset:release.at("assets").array()){
+            if(asset.at("name").string()!=connector_binary_name)continue;
+            const auto url=std::string(base)+tag+"/"+std::string(connector_binary_name);
+            if(asset.at("browser_download_url").string()!=url)continue;
+            const auto size=asset.at("size").unsigned_integer();
+            const auto* digest=asset.find("digest");
+            if(size<24||size>16ull*1024*1024||!digest||digest->null())continue;
+            const auto& value=digest->string();
+            if(!value.starts_with("sha256:")||!hex_sha(std::string_view(value).substr(7)))continue;
+            return Candidate{{0,1,0},tag,std::string(connector_binary_name),url,value.substr(7),size};
+        }
+    }
+    return {};
+}
 }
