@@ -369,8 +369,15 @@ internal static class ObdJ1979MultiSignal
             new Field("engine-friction-torque", "%", 0, 1, 1, 1, -125, -1, false, null),
         ]),
         [0x8F] = new(7,0x0F,[
-            new Field("pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, false, null),
-            new Field("pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, false, null),
+            new Field("pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, true, null),
+            new Field("pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, true, null),
+        ]),
+        [0x90] = new(3,0x00,[
+            new Field("wwh-vehicle-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, null),
+        ]),
+        [0x91] = new(5,0x00,[
+            new Field("wwh-ecu-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, null),
+            new Field("wwh-ecu-highest-b1-hours", "h", 3, 2, 1, 1, 0, -1, false, null),
         ]),
         [0x93] = new(3,0x01,[
             new Field("cumulative-continuous-mi", "h", 1, 2, 1, 1, 0, 0, false, null),
@@ -399,6 +406,8 @@ internal static class ObdJ1979MultiSignal
         if(!Definitions.TryGetValue(pid,out var definition)||data.Length!=definition.Width)return null;
         if(definition.SupportMask!=0&&(data[0]&~definition.SupportMask)!=0)return null;
         if(pid==0x88&&((data[0]&0x70)!=0||((data[0]&0x80)==0&&(data[0]&0x0F)!=0)))return null;
+        if((pid==0x90&&(data[0]&0x80)!=0)||(pid==0x91&&(data[0]&0xF0)!=0))return null;
+        if(pid==0x8F&&((data[1]&0xFC)!=0||(data[4]&0xFC)!=0))return null;
         int alternate=pid==0x6B?4:pid==0x6F?2:0;
         if(alternate!=0&&(data[0]&(data[0]>>alternate)&((1<<alternate)-1))!=0)return null;
         var result=new List<Signal>();
