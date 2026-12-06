@@ -148,6 +148,48 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0xAA,0xA5,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0xB3,0xF8,0x17)==null&&
             ObdJ1979Mode06.FindGmCandidate(0xB2,0xF9,0x83)==null,"No extrapolation across cylinder, bank or scale.");
+        foreach(var (lambdaId,lambdaKey,lambdaNote) in new (int,string,int?)[]{
+            (0x051006,"wideband-slow-response",1),
+            (0x05802B,"lambda-rich-to-lean-switch-count",null),
+            (0x05812B,"lambda-lean-to-rich-switch-count",null),
+            (0x058220,"lambda-transition-ratio",null),
+            (0x05830A,"lambda-half-period-low-threshold",null),
+            (0x05840A,"lambda-half-period-high-threshold",null),
+            (0x058510,"lambda-half-period-rich-to-lean",null),
+            (0x058610,"lambda-half-period-lean-to-rich",null),
+            (0x058710,"lambda-half-period-sum",null),
+            (0x058890,"lambda-transition-asymmetry",null),
+            (0x058906,"wideband-slow-response",null),
+            (0x058EB1,"lambda-average-slope",null),
+            (0x058FB1,"lambda-positive-slope",null),
+            (0x0590B1,"lambda-negative-slope",null),
+            (0x059190,"lambda-delayed-rich-to-lean",null),
+            (0x059290,"lambda-delayed-lean-to-rich",null),
+            (0x059310,"lambda-dynamic-period",16),
+            (0x059490,"lambda-dynamic-symmetry",16),
+            (0x05981E,"lambda-stuck-lean-ratio",null),
+            (0x05990A,"lambda-stuck-lean-voltage",null),
+            (0x059A10,"lambda-stuck-lean-time",null),
+            (0x059B10,"lambda-stuck-rich-time",null),
+            (0x060520,"post-catalyst-fuel-cut-transition",null),
+            (0x06810A,"post-catalyst-below-target-voltage",9),
+            (0x06820A,"post-catalyst-above-target-voltage",null),
+            (0x068610,"post-catalyst-rich-to-lean-delay",null),
+            (0x068A24,"post-catalyst-open-test",null),
+            (0x068B0A,"post-catalyst-rich-test",null),
+            (0x068C0A,"post-catalyst-lean-test",null),
+            (0x06910A,"post-catalyst-initial-rich-to-lean-delay",null),
+            (0x06920A,"post-catalyst-initial-lean-to-rich-delay",null),
+            (0x069303,"post-catalyst-slow-rich-to-lean",null),
+            (0x069403,"post-catalyst-slow-lean-to-rich",null),
+        }){
+            var lambdaMatch=ObdJ1979Mode06.FindGmCandidate((byte)(lambdaId>>16),(byte)((lambdaId>>8)&255),(byte)(lambdaId&255));
+            Check(lambdaMatch is not null&&lambdaMatch.Key==lambdaKey&&lambdaMatch.Footnote==lambdaNote,"Exact GM bank two lambda reference.");
+        }
+        Check(ObdJ1979Mode06.FindGmCandidate(0x05,0x93,0x90)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x06,0x81,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x07,0x81,0x0A)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x06,0x93,0x10)==null,"No extrapolation across sensor or scaling ID.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)
