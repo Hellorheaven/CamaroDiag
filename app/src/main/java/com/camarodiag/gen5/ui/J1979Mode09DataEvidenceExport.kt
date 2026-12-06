@@ -87,7 +87,7 @@ internal object J1979Mode09DataEvidenceExport {
         // Do not filter away failed or inconsistent repeats before comparing.
         // Every selected exchange must support the same decoded observation.
         if (observations.any { it.mode09Data != decoded } ||
-            decoded.values.isEmpty() || decoded.values.size > 64)
+            decoded.values.isEmpty() || decoded.values.size > 255)
             return null
 
         val candidate = JSONObject()
