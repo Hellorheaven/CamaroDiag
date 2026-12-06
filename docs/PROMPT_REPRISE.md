@@ -1,3 +1,7 @@
+## J1979 Mode 08 — inventaire des contrôles, lecture seule
+
+Le Mode 08 d'inventaire pouvait attribuer un bitmap d'un ECU étranger au répondant physique sélectionné et accepter une continuation d'un ECU qui ne l'avait pas annoncée. Correction : périmètre physique strict, pages fonctionnelles adressées corrélées aux seuls répondants annonçant la continuation, refus d'un changement adressé/anonyme, bitmaps contradictoires ou erreurs adaptateur ; conservation des pages brutes et des seuls tests admissibles. Aucun actionnement ajouté ou déclenché. Tests unitaires ajoutés et inclus dans le prochain checkpoint groupé ; attendre la validation précédente Mode 06 (47657063756) avant de relancer inutilement les builds. Aucune modification Firebase.
+
 ## J1979 Mode 06 — correction du périmètre physique
 
 Reprise du développement pendant la validation Android des tests Firebase individuels (47656732413). Les pages MID et mesures Mode 06 du scan physique sont désormais liées au CAN ID sélectionné, en 11/29 bits ; rejet des réponses étrangères, mixtes, contradictoires ou erreurs adaptateur, préservation du journal brut, poursuite des MIDs déjà vérifiés si une page de continuation est refusée. Le chemin fonctionnel anonyme conserve son comportement ; aucune commande de contrôle ECU supplémentaire. Tests unitaires et intégration du scan physique ajoutés, non encore exécutés sur ce commit. Aucun changement Firebase.

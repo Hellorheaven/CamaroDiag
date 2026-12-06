@@ -21,6 +21,61 @@ class ObdMode08DiscoveryTest {
         assertTrue(result.complete)
     }
 
+    @Test fun physicalInventoryRejectsForeignAndConflictingSupportPages() = runBlocking {
+        suspend fun scan(first: String, continuation: String = "482080000000", responder: String = "7E9") =
+            ObdMode08Discovery.discover(false, responder) { command, _ ->
+                when(command) {
+                    "0800" -> first
+                    "0820" -> continuation
+                    else -> error("Unexpected request $command")
+                }
+            }
+        val foreign = scan("7E8 06 48 00 80 00 00 00")
+        assertFalse(foreign.complete)
+        assertTrue(foreign.supportedTests.isEmpty())
+        assertEquals(1, foreign.pages.size)
+        assertTrue(foreign.pages.single().rawResponse.contains("7E8"))
+        val mixed = scan("7E9 06 48 00 80 00 00 00\n7E8 06 48 00 40 00 00 00")
+        assertTrue(mixed.supportedTests.isEmpty())
+        val conflicting = scan("7E9 06 48 00 80 00 00 00\n7E9 06 48 00 40 00 00 00")
+        assertTrue(conflicting.supportedTests.isEmpty())
+        val partial = scan("480080000001", "7E8 06 48 20 80 00 00 00")
+        assertEquals(setOf(1), partial.supportedTests)
+        assertFalse(partial.complete)
+        assertTrue(partial.pages.last().positiveRecords.isEmpty())
+        val valid = scan("18DAF110 06 48 00 80 00 00 00", responder = "18DAF110")
+        assertEquals(setOf(1),valid.supportedTests)
+        assertTrue(valid.complete)
+    }
+
+    @Test fun functionalContinuationMustBelongToEcuThatAdvertisedIt() = runBlocking {
+        suspend fun scan(next: String) = ObdMode08Discovery.discover(false) { command, _ ->
+            when(command) {
+                "0800" -> "7E8 06 48 00 80 00 00 01\n7E9 06 48 00 40 00 00 00"
+                "0820" -> next
+                else -> error("Unexpected request $command")
+            }
+        }
+        val valid = scan("7E8 06 48 20 80 00 00 00")
+        assertEquals(setOf(1,2,33),valid.supportedTests)
+        assertTrue(valid.complete)
+        for (next in listOf("7E9 06 48 20 40 00 00 00","482080000000","NO DATA")) {
+            val partial=scan(next)
+            assertEquals(setOf(1,2),partial.supportedTests)
+            assertFalse(partial.complete)
+            assertTrue(partial.pages.last().positiveRecords.isEmpty())
+        }
+        val mixed=scan("7E8 06 48 20 80 00 00 00\n7E9 06 48 20 40 00 00 00")
+        assertEquals(setOf(1,2,33),mixed.supportedTests)
+        assertFalse(mixed.complete)
+    }
+
+    @Test fun adapterErrorsCannotBecomeSupportedControlTests() = runBlocking {
+        val result=ObdMode08Discovery.discover(false,"7E9") { _,_ -> "480080000000\nCAN ERROR" }
+        assertFalse(result.complete)
+        assertTrue(result.supportedTests.isEmpty())
+    }
+
     @Test fun legacyUsesFiveZeroDataBytesAndRequiresZeroFiller() = runBlocking {
         val result = ObdMode08Discovery.discover(true) { command, _ ->
             assertEquals("08000000000000", command)

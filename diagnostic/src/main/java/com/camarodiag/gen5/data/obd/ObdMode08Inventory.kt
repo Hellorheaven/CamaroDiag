@@ -22,6 +22,8 @@ internal object ObdMode08Discovery {
         val supported = linkedSetOf<Int>()
         val pages = mutableListOf<ObdMode08Page>()
         var complete = false
+        var addressedInventory: Boolean? = null
+        var expectedResponders: Set<String>? = null
         for (base in 0..0xE0 step 32) {
             currentCoroutineContext().ensureActive()
             val command = "08%02X".format(Locale.ROOT, base) + if (legacy) "0000000000" else ""
@@ -33,19 +35,53 @@ internal object ObdMode08Discovery {
                 it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
                     .equals(command, ignoreCase = true)
             }.joinToString("\n")
-            val messages = ObdNumberedIdentityFrames.parseAll(clean).orEmpty()
             val offset = if (legacy) 3 else 2
-            val records = messages.filter {
-                it.size == offset + 4 && it[0] == 0x48 && it[1] == base &&
-                    (!legacy || it[2] == 0) && (base != 0xE0 || it.last() and 1 == 0)
+            fun valid(record: List<Int>): Boolean =
+                record.size == offset + 4 && record[0] == 0x48 && record[1] == base &&
+                    (!legacy || record[2] == 0) && (base != 0xE0 || record.last() and 1 == 0)
+            val headers = !legacy && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
+            val addressed = !legacy && (headers || physicalResponder != null)
+            var pageComplete = false
+            val records = when {
+                SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw) ||
+                    addressedInventory?.let { it != addressed } == true -> emptyList()
+                addressed -> {
+                    val groups = if (headers)
+                        ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+                            rows?.map { it.bytes }
+                        }
+                    else mapOf(requireNotNull(physicalResponder) to ObdNumberedIdentityFrames.parseAll(clean))
+                    if (groups == null ||
+                        (physicalResponder != null && groups.keys != setOf(physicalResponder))) emptyList()
+                    else {
+                        val admitted = groups.mapNotNull { (source, rows) ->
+                            if (expectedResponders != null && source !in expectedResponders.orEmpty())
+                                return@mapNotNull null
+                            val record = rows?.distinct()?.singleOrNull() ?: return@mapNotNull null
+                            if (!valid(record)) return@mapNotNull null
+                            source to record
+                        }.toMap()
+                        pageComplete = admitted.isNotEmpty() && admitted.keys == groups.keys &&
+                            (expectedResponders == null || admitted.keys == expectedResponders)
+                        expectedResponders = admitted.filterValues { it.last() and 1 != 0 }.keys
+                        admitted.values.toList()
+                    }
+                }
+                else -> {
+                    val messages = ObdNumberedIdentityFrames.parseAll(clean).orEmpty()
+                    val admitted = messages.filter(::valid)
+                    pageComplete = admitted.isNotEmpty() && admitted.size == messages.size
+                    admitted
+                }
             }
             pages += ObdMode08Page(base, command, raw, records)
             if (records.isEmpty()) break
+            addressedInventory = addressed
             for (record in records) for (bit in 0 until 31) {
                 if (record[offset + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                     supported += base + bit + 1
             }
-            if (records.size != messages.size) break
+            if (!pageComplete) break
             if (records.none { it.last() and 1 != 0 }) {
                 complete = true
                 break
