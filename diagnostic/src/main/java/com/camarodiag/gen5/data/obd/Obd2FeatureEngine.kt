@@ -225,10 +225,16 @@ class Obd2FeatureEngine(
 
     /** An entire freeze-frame record belongs to one responding ECU.
      * Do not switch to another responder when a later PID is unavailable. */
-    private fun freezeFrameValue(response: String, pid: Int, nonzeroDtc: Boolean = false): List<Int>? {
+    private fun freezeFrameValue(response: String, pid: Int, nonzeroDtc: Boolean = false,
+        physicalResponder: String? = null): List<Int>? {
         if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response))return null
         val observations = CamaroUdsProtocol.parseFreezeFrameObservations(response, pid)
-        val grouped = observations.groupBy { it.responder }
+        // A physical channel already identifies its ECU. Explicit foreign headers
+        // contradict that context; anonymous PDUs are attributed only to that channel.
+        if (physicalResponder != null && observations.any {
+                it.responder != null && it.responder != physicalResponder
+            }) return null
+        val grouped = observations.groupBy { it.responder ?: physicalResponder }
         val scoped=if(grouped.keys.any { it!=null })grouped.filterKeys { it!=null }else grouped
         val valid = scoped.mapNotNull { (source, rows) ->
             val unique = rows.map { it.bytes }.distinct().singleOrNull() ?: return@mapNotNull null
@@ -581,7 +587,7 @@ class Obd2FeatureEngine(
     }
 
     /** Reads the DTC that caused freeze-frame storage (Mode 02, PID 02, frame 00). */
-    suspend fun readFreezeFrameDtc(): ObdDtc? {
+    suspend fun readFreezeFrameDtc(physicalResponder: String? = null): ObdDtc? {
         freezeFrameSourcePinned = false
         freezeFrameSource = null
         freezeFrameSupportComplete = null
@@ -589,21 +595,26 @@ class Obd2FeatureEngine(
         freezeFrameSupportReads.clear()
         val response=ask("020200")
         val observations=CamaroUdsProtocol.parseFreezeFrameObservations(response,0x02)
-        val groups=observations.groupBy { it.responder }
+        val groups=observations.groupBy { it.responder ?: physicalResponder }
+        val foreignResponder = physicalResponder != null && observations.any {
+            it.responder != null && it.responder != physicalResponder
+        }
         val addressed=groups.keys.any { it!=null }
         val scoped=if(addressed)groups.filterKeys { it!=null }else groups
         val conflicting=scoped.values.any { rows->rows.map { it.bytes }.distinct().size!=1 }
         val hasAdapterFailure=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
-        val data=if(hasAdapterFailure)null else freezeFrameValue(response,0x02,nonzeroDtc=true)
+        val data=if(hasAdapterFailure || foreignResponder)null else
+            freezeFrameValue(response,0x02,nonzeroDtc=true,physicalResponder=physicalResponder)
         val status=when {
-            hasAdapterFailure->ObdFreezeTriggerStatus.UNVERIFIED
+            hasAdapterFailure || foreignResponder->ObdFreezeTriggerStatus.UNVERIFIED
             conflicting->ObdFreezeTriggerStatus.CONFLICTING
             data!=null->ObdFreezeTriggerStatus.PRESENT
             scoped.isNotEmpty()&&scoped.values.all { rows->rows.all { row->row.bytes==listOf(0,0) } }->
                 ObdFreezeTriggerStatus.ABSENT
             else->ObdFreezeTriggerStatus.UNVERIFIED
         }
-        freezeFrameTriggerEvidence=ObdFreezeTriggerEvidence(response,status,observations.toList(),freezeFrameSource)
+        freezeFrameTriggerEvidence=ObdFreezeTriggerEvidence(response,status,observations.toList(),
+            freezeFrameSource.takeIf { status==ObdFreezeTriggerStatus.PRESENT })
         if(status!=ObdFreezeTriggerStatus.PRESENT){
             freezeFrameSourcePinned=false
             freezeFrameSource=null
@@ -621,7 +632,7 @@ class Obd2FeatureEngine(
     }
 
     /** Discovers Mode 02 PIDs using the independent freeze-frame support bitmap (PID 00). */
-    suspend fun discoverFreezeFrameSupportedPids(): Set<Int> {
+    suspend fun discoverFreezeFrameSupportedPids(physicalResponder: String? = null): Set<Int> {
         val supported = linkedSetOf<Int>()
         var basePid = 0x00
         freezeFrameSupportComplete = false
@@ -629,7 +640,8 @@ class Obd2FeatureEngine(
         repeat(8) {
             currentCoroutineContext().ensureActive()
             val response = ask("02%02X00".format(Locale.US, basePid))
-            val bitmap = freezeFrameValue(response, basePid)?.takeIf { it.size == 4 }
+            val bitmap = freezeFrameValue(response, basePid, physicalResponder=physicalResponder)
+                ?.takeIf { it.size == 4 && (basePid != 0xE0 || it.last() and 1 == 0) }
             freezeFrameSupportReads+=ObdFreezeFrameRead(basePid,response,bitmap)
             if(bitmap==null)return supported
             for (bit in 0 until 32) {
@@ -655,7 +667,7 @@ class Obd2FeatureEngine(
     suspend fun readFreezeFrame(supportedPids: Set<Int>? = null): Map<Int, List<Int>> =
         collectFreezeFrameReads(supportedPids ?: discoverFreezeFrameSupportedPids()).first
 
-    private suspend fun collectFreezeFrameReads(supportedPids: Set<Int>):
+    private suspend fun collectFreezeFrameReads(supportedPids: Set<Int>, physicalResponder: String? = null):
         Pair<Map<Int, List<Int>>, List<ObdFreezeFrameRead>> {
         val result = linkedMapOf<Int, List<Int>>()
         val reads = mutableListOf<ObdFreezeFrameRead>()
@@ -663,7 +675,7 @@ class Obd2FeatureEngine(
         for (pid in supportedPids.filter { it in 1..255 && it % 32 != 0 && it != 2 }.sorted()) {
             currentCoroutineContext().ensureActive()
             val response = ask("02%02X00".format(Locale.US, pid))
-            val data = freezeFrameValue(response, pid)
+            val data = freezeFrameValue(response, pid, physicalResponder=physicalResponder)
             reads += ObdFreezeFrameRead(pid, response, data)
             if (data != null) result[pid] = data
         }
@@ -1106,9 +1118,11 @@ class Obd2FeatureEngine(
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete)
         val dtcSnapshot = readDtcRecords()
-        val freezeFrameDtc = readFreezeFrameDtc()
-        val freezeFrameSupported = if (freezeFrameDtc != null) discoverFreezeFrameSupportedPids() else emptySet()
-        val (freeze, freezeReads) = if (freezeFrameDtc != null) collectFreezeFrameReads(freezeFrameSupported)
+        val freezeFrameDtc = readFreezeFrameDtc(physicalCanResponder)
+        val freezeFrameSupported = if (freezeFrameDtc != null)
+            discoverFreezeFrameSupportedPids(physicalCanResponder) else emptySet()
+        val (freeze, freezeReads) = if (freezeFrameDtc != null)
+            collectFreezeFrameReads(freezeFrameSupported, physicalCanResponder)
             else emptyMap<Int, List<Int>>() to emptyList<ObdFreezeFrameRead>()
         val protocolNumber = negotiatedProtocol
         val legacy = protocolNumber != null && protocolNumber in 1..5

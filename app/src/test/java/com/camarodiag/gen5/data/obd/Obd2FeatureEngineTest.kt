@@ -624,6 +624,58 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode02RejectsForeignTriggerAndForeignMeasurement() = runBlocking {
+        suspend fun scan(trigger: String, bitmap: String, value: String): ObdScanReport {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "020200" -> trigger
+                    "020000" -> bitmap
+                    "020500" -> value
+                    else -> "NO DATA"
+                }
+            })
+            return engine.fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        }
+        val foreign = scan("7E8 05 42 02 00 01 71", "42000008000000", "4205007F")
+        assertEquals(ObdFreezeTriggerStatus.UNVERIFIED, foreign.freezeFrameTriggerEvidence?.status)
+        assertNull(foreign.freezeFrameTriggerEvidence?.selectedResponder)
+        assertNull(foreign.freezeFrameDtc)
+        assertTrue(foreign.freezeFrameSupportReads.isEmpty())
+
+        val foreignBitmap = scan("4202000171", "7E8 07 42 00 00 08 00 00 00", "4205007F")
+        assertEquals(false, foreignBitmap.freezeFrameSupportComplete)
+        assertNull(foreignBitmap.freezeFrameSupportReads.single().verifiedBytes)
+
+        val foreignValue = scan("7E9 05 42 02 00 01 71", "42000008000000",
+            "7E8 04 42 05 00 7F")
+        assertEquals("7E9", foreignValue.freezeFrameResponder)
+        assertEquals(true, foreignValue.freezeFrameSupportComplete)
+        assertTrue(foreignValue.freezeFrame.isEmpty())
+        assertNull(foreignValue.freezeFrameReads.single().verifiedBytes)
+    }
+
+    @Test
+    fun mode02RejectsContinuationBeyondTerminalSupportPage() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "410000000000"
+                "020200" -> "4202000171"
+                "02E000" -> "42E00080000001"
+                in listOf("020000", "022000", "024000", "026000", "028000", "02A000", "02C000") ->
+                    "42" + command.substring(2) + "00000001"
+                else -> "NO DATA"
+            }
+        })
+        val report = engine.fullReadOnlyScan()
+        assertEquals(false, report.freezeFrameSupportComplete)
+        assertEquals(8, report.freezeFrameSupportReads.size)
+        assertEquals(0xE0, report.freezeFrameSupportReads.last().pid)
+        assertNull(report.freezeFrameSupportReads.last().verifiedBytes)
+        assertTrue(report.freezeFrameSupportedPids.isEmpty())
+    }
+
+    @Test
     fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
         val commands=mutableListOf<String>()
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
