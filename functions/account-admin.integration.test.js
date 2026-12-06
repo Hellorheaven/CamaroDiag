@@ -8,10 +8,11 @@ const policy = require("./account-policy");
 
 // Execute the real callable handlers with bounded, in-memory Firebase SDK
 // doubles. No credentials, real accounts, network, or Firestore writes.
-function fixture() {
+function fixture({autoGrant = true} = {}) {
   const users = new Map();
   const licenses = new Map();
   const revoked = [];
+  const writes = [];
   const now = Math.floor(Date.now()/1000);
   const user = (uid, claims = {}) => ({ uid, email: uid+"@example.invalid",
     emailVerified: true, disabled: false, providerData: [{providerId:"password"}],
@@ -20,7 +21,8 @@ function fixture() {
   users.set("admin", user("admin", {admin_accounts:true}));
   users.set("standard", user("standard"));
   users.set("licensed", user("licensed"));
-  licenses.set("licensed", {licensed:true,source:"promotion",verified:true});
+  licenses.set("licensed", {uid:"licensed",emailLower:"licensed@example.invalid",
+    status:"active",kind:"perpetual",source:"promotion"});
   const auth = {
     async getUser(uid) {
       if (!users.has(uid)) throw Object.assign(new Error("not found"), {code:"auth/user-not-found"});
@@ -47,11 +49,31 @@ function fixture() {
   const sdk = {
     collection(name) {
       assert.equal(name,"licenses");
-      return {doc(uid) {return {async set(data, options) {
+      return {doc(uid) {return {uid,async set(data, options) {
         assert.equal(options.merge,true);
-        const previous=licenses.get(uid) || {};
-        licenses.set(uid,{...previous,...data,licensed:data.manualOverride,source:"administrative",verified:true});
+        writes.push({action:"set",uid});
+        licenses.set(uid,{...(licenses.get(uid)||{}),...structuredClone(data)});
       }};}};
+    },
+    async runTransaction(work) {
+      // Only commit creates after the real transaction callback succeeds.
+      const staged = new Map();
+      const result = await work({
+        async get(ref) {
+          const value=licenses.get(ref.uid);
+          return {exists:licenses.has(ref.uid),data:()=>structuredClone(value)};
+        },
+        create(ref,data) {
+          assert.equal(licenses.has(ref.uid),false,"Never replace an existing license");
+          assert.equal(staged.has(ref.uid),false);
+          staged.set(ref.uid,structuredClone(data));
+        }
+      });
+      for(const [uid,data] of staged){
+        writes.push({action:"create",uid});
+        licenses.set(uid,data);
+      }
+      return result;
     }
   };
   const mocks = {
@@ -59,21 +81,24 @@ function fixture() {
     "firebase-admin/auth": {getAuth:()=>auth},
     "firebase-admin/firestore": {getFirestore:()=>sdk,FieldValue:{serverTimestamp:()=>now}},
     "./account-policy":policy,
-    "./license-status":{licenseStatus:async(uid,opts)=>{
-      assert.equal(opts.allowOwnerEntitlement,true);
-      const u=await auth.getUser(uid);
-      return policy.isAccountOwner(u)?{licensed:true,source:"owner",verified:true}:
-        (licenses.get(uid)||{licensed:false,source:"none",verified:true});
-    }}
+    "./entitlement-policy":require("./entitlement-policy")
   };
-  const file=path.join(__dirname,"account-admin.js");
-  const exports={};
-  const source=fs.readFileSync(file,"utf8");
-  const execute=vm.runInThisContext("(function(require,exports,process,console){"+source+"\n})",{filename:file});
-  execute(name=>{assert.ok(Object.hasOwn(mocks,name),name);return mocks[name];},exports,{env:{}},console);
+  function load(name) {
+    const file=path.join(__dirname,name);
+    const exports={};
+    const source=fs.readFileSync(file,"utf8");
+    const execute=vm.runInThisContext("(function(require,exports,process,console){"+source+"\n})",{filename:file});
+    execute(name=>{assert.ok(Object.hasOwn(mocks,name),name);return mocks[name];},exports,
+      {env:{CAMARODIAG_AUTO_GRANT_LICENSES:String(autoGrant)}},console);
+    return exports;
+  }
+  // Exercise the real license service, not a fabricated entitlement response.
+  const license=load("license-status.js");
+  mocks["./license-status"]=license;
+  const exports=load("account-admin.js");
   const request=(uid,data={})=>({auth:{uid,token:{auth_time:now}},data});
   const update=(actor,uid,action,value)=>exports.adminUpdateAccount(request(actor,{uid,action,value}));
-  return {users,licenses,revoked,exports,request,update};
+  return {users,licenses,revoked,writes,exports,license,request,update};
 }
 
 test("actual callable handlers return the same role flags for both aliases", async()=>{
@@ -134,4 +159,62 @@ test("expired, disabled or unverified actor cannot execute a callable",async()=>
   await assert.rejects(f.exports.adminListAccounts(f.request("admin")),{code:"permission-denied"});
   f.users.get("legacy").emailVerified=false;
   await assert.rejects(f.exports.adminListAccounts(f.request("legacy")),{code:"permission-denied"});
+});
+
+test("admin listing and role entitlement never create license documents",async()=>{
+  const f=fixture();
+  await f.exports.adminListAccounts(f.request("admin"));
+  assert.deepEqual(f.writes,[]);
+  for(const uid of ["admin","legacy"]){
+    assert.deepEqual(await f.license.getMyLicenseStatus(f.request(uid)),
+      {licensed:true,source:"owner",verified:true});
+    assert.equal(f.licenses.has(uid),false);
+  }
+  assert.deepEqual(f.writes,[]);
+});
+
+test("real license callable provisions once, respects manual NO and preserves purchase evidence",async()=>{
+  const f=fixture();
+  const standard=f.request("standard");
+  assert.deepEqual(await f.license.getMyLicenseStatus(standard),{licensed:true,source:"promotion",verified:true});
+  assert.equal(f.licenses.get("standard").uid,"standard");
+  assert.equal(f.licenses.get("standard").emailLower,"standard@example.invalid");
+  assert.equal(f.licenses.get("standard").stripePaymentIntentId,undefined);
+  await f.license.getMyLicenseStatus(standard);
+  assert.deepEqual(f.writes,[{action:"create",uid:"standard"}]);
+  await f.update("admin","standard","license",false);
+  const revoked={licensed:false,source:"administrative",verified:true};
+  assert.deepEqual(await f.license.getMyLicenseStatus(standard),revoked);
+  assert.equal(f.writes.filter(w=>w.action==="create").length,1);
+  f.licenses.set("licensed",{uid:"licensed",emailLower:"licensed@example.invalid",
+    status:"active",kind:"perpetual",source:"purchase",stripePaymentIntentId:"pi_test",expiresAt:null});
+  await f.update("legacy","licensed","license",false);
+  assert.equal(f.licenses.get("licensed").stripePaymentIntentId,"pi_test");
+  assert.deepEqual(await f.license.getMyLicenseStatus(f.request("licensed")),revoked);
+  await f.update("legacy","licensed","license",true);
+  assert.equal(f.licenses.get("licensed").stripePaymentIntentId,"pi_test");
+  assert.deepEqual(await f.license.getMyLicenseStatus(f.request("licensed")),
+    {licensed:true,source:"administrative",verified:true});
+});
+
+test("promotion switch, identity mismatch and invalid sessions cannot grant a license",async()=>{
+  const f=fixture({autoGrant:false});
+  assert.deepEqual(await f.license.getMyLicenseStatus(f.request("standard")),
+    {licensed:false,source:"none",verified:true});
+  assert.equal(f.licenses.has("standard"),false);
+  assert.deepEqual(await f.license.getMyLicenseStatus(f.request("licensed")),
+    {licensed:true,source:"promotion",verified:true});
+  f.licenses.get("licensed").emailLower="different@example.invalid";
+  assert.deepEqual(await f.license.getMyLicenseStatus(f.request("licensed")),
+    {licensed:false,source:"mismatch",verified:true});
+  await assert.rejects(f.license.getMyLicenseStatus({data:{uid:"admin"}}),{code:"unauthenticated"});
+  const stale=f.request("legacy");
+  stale.auth.token.auth_time-=60;
+  f.users.get("legacy").tokensValidAfterTime=new Date().toISOString();
+  await assert.rejects(f.license.getMyLicenseStatus(stale),{code:"unauthenticated"});
+  f.users.get("admin").disabled=true;
+  await assert.rejects(f.license.getMyLicenseStatus(f.request("admin")),{code:"permission-denied"});
+  f.users.get("standard").emailVerified=false;
+  await assert.rejects(f.license.getMyLicenseStatus(f.request("standard")),{code:"failed-precondition"});
+  assert.deepEqual(f.writes,[]);
 });

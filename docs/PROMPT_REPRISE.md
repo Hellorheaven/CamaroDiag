@@ -9,6 +9,8 @@
 - Aucune dépendance des droits locaux à l'OBD. Distinguer connexion Internet, session Firebase et disponibilité physique du matériel. Simulation locale, aucun changement de rôle/licence Firebase, aucun achat ; sortie et invalidation du profil si changement de compte/perte des droits. Bouton de tests de droits indépendant des campagnes physiques ; un test sans ECU ne valide pas l'ECU.
 - Ne pas réintroduire de rôle admin restreint, de liste parallèle de propriétaires ni de dépendance OBD pour les droits. Les prérequis opérationnels du premier flash et du Debug restent identiques pour les deux alias.
 
+- Contrôle complémentaire avant déploiement : exécuter les handlers de licence et d'administration réels ensemble avec Auth/Firestore en mémoire (lecture seule du tableau, promotion unique, refus manuel durable, preuve d'achat intacte, comptes invalides). Workflow Firebase ciblé, sans reconstruction Android ni accès production. Projet configuré : `camarodiag-e1ed1` (app/google-services.json).
+
 ### Déploiement et recette restants (autorisation séparée)
 
 Ne déployer ni Firestore rules, ni données, ni paiement Stripe. Après autorisation explicite, vérifier le projet Firebase cible et les droits de déploiement, puis cibler exclusivement les cinq fonctions déjà exportées dans `functions/index.js` : `getMyLicenseStatus`, `adminListAccounts`, `adminGetAccount`, `adminUpdateAccount`, `checkConnectorFirstInstallOwner` (codebase accounts, région europe-west1). Vérifier que les versions des fonctions sont actives et les logs exempts d'erreur. Aucun lancement du script de provisionnement et aucune modification manuelle des comptes de production.

@@ -6,15 +6,13 @@ on:
       - ".github/workflows/firmware-owner-gate.yml"
       - "functions/connector-first-install-owner-policy.js"
       - "functions/connector-first-install-owner-policy.test.js"
-      - "functions/account-policy.js"
-      - "functions/connector-first-install.js"
+      - "functions/**"
   pull_request:
     paths:
       - ".github/workflows/firmware-owner-gate.yml"
       - "functions/connector-first-install-owner-policy.js"
       - "functions/connector-first-install-owner-policy.test.js"
-      - "functions/account-policy.js"
-      - "functions/connector-first-install.js"
+      - "functions/**"
 
 permissions:
   contents: read
@@ -28,5 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check Firebase owner first-install eligibility policy
-        run: node --test functions/connector-first-install-owner-policy.test.js
+      - name: Check Firebase account, license and first-install policies without deployment
+        run: |
+          node --check functions/index.js
+          node --test functions/*.test.js
