@@ -113,6 +113,7 @@ internal object ObdScanJsonExport {
             put("dtcModeReads", JSONArray(report.dtcModeReads.map { read ->
                 JSONObject().put("mode", read.mode).put("rawResponse", read.rawResponse)
                     .put("complete", read.complete)
+                    .put("anonymousRecords",read.anonymousRecords?.let { dtcs(it) } ?: JSONObject.NULL)
                     .put("unresolvedResponders", JSONArray(read.unresolvedResponders.sorted()))
                     .put("recordsByResponder", JSONObject().apply {
                         read.recordsByResponder.toSortedMap().forEach { (source, codes) ->
