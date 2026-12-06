@@ -117,6 +117,17 @@ object SafeObdRequestPolicy {
     fun hasPositiveResponse(request: SafeObdRequest, response: String,
         expectedResponder: String? = null): Boolean {
         if (parse(request.elmCommand) != request || hasDiagnosticAdapterFailure(response)) return false
+        if (request.service in setOf(0x03,0x07,0x0A) &&
+            (ObdNumberedDtcRecords.hasMultiFrame(response,request.service + 0x40) ||
+                ObdNumberedIdentityFrames.hasSegmentedPhysical(response))) {
+            val service = request.service + 0x40
+            val groups = ObdNumberedDtcRecords.parsePhysicalByResponder(response,service) ?: return false
+            val scoped = if (expectedResponder == null) groups else
+                groups.filterKeys { it.equals(expectedResponder,ignoreCase = true) }
+            return scoped.isNotEmpty() && scoped.values.all { pdu ->
+                pdu != null && ObdNumberedDtcRecords.validPositive(pdu,service)
+            }
+        }
         if (request.service in setOf(0x03, 0x07, 0x0A) && ':' in response) {
             if (expectedResponder != null) return false
             val records = ObdNumberedDtcRecords.parse(response) ?: return false
