@@ -6,9 +6,10 @@ import kotlinx.coroutines.ensureActive
 
 /** Supported control tests only, not evidence of a successful actuation. */
 data class ObdMode08Page(val base: Int, val command: String, val rawResponse: String,
-    val positiveRecords: List<List<Int>>)
+    val positiveRecords: List<List<Int>>, val recordsByResponder: Map<String, List<Int>> = emptyMap())
 data class ObdMode08Inventory(val supportedTests: Set<Int>, val complete: Boolean,
-    val pages: List<ObdMode08Page>, val physicalResponder: String? = null)
+    val pages: List<ObdMode08Page>, val physicalResponder: String? = null,
+    val supportedTestsByResponder: Map<String, Set<Int>> = emptyMap())
 
 /** ISO 15031-5:2006 sections 6.8.2.1/2 and 7.8.2.1/2.
  * Only bitmap queries are generated, never a control test request. */
@@ -21,6 +22,7 @@ internal object ObdMode08Discovery {
         require(budgetMs > 0)
         val start = clockMs()
         val supported = linkedSetOf<Int>()
+        val supportedBySource = linkedMapOf<String, MutableSet<Int>>()
         val pages = mutableListOf<ObdMode08Page>()
         var complete = false
         var addressedInventory: Boolean? = null
@@ -43,6 +45,7 @@ internal object ObdMode08Discovery {
             val headers = !legacy && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
             val addressed = !legacy && (headers || physicalResponder != null)
             var pageComplete = false
+            var admittedBySource = emptyMap<String, List<Int>>()
             val records = when {
                 SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw) ||
                     (requireAddressed && !headers && physicalResponder == null) ||
@@ -66,6 +69,7 @@ internal object ObdMode08Discovery {
                         pageComplete = admitted.isNotEmpty() && admitted.keys == groups.keys &&
                             (expectedResponders == null || admitted.keys == expectedResponders)
                         expectedResponders = admitted.filterValues { it.last() and 1 != 0 }.keys
+                        admittedBySource = admitted
                         admitted.values.toList()
                     }
                 }
@@ -76,8 +80,15 @@ internal object ObdMode08Discovery {
                     admitted
                 }
             }
-            pages += ObdMode08Page(base, command, raw, records)
+            pages += ObdMode08Page(base, command, raw, records, admittedBySource)
             if (records.isEmpty()) break
+            for ((source, record) in admittedBySource) {
+                val tests = supportedBySource.getOrPut(source) { linkedSetOf() }
+                for (bit in 0 until 31) {
+                    if (record[offset + bit / 8] and (1 shl (7 - bit % 8)) != 0)
+                        tests += base + bit + 1
+                }
+            }
             addressedInventory = addressed
             for (record in records) for (bit in 0 until 31) {
                 if (record[offset + bit / 8] and (1 shl (7 - bit % 8)) != 0)
@@ -89,6 +100,7 @@ internal object ObdMode08Discovery {
                 break
             }
         }
-        return ObdMode08Inventory(supported, complete, pages, physicalResponder)
+        return ObdMode08Inventory(supported, complete, pages, physicalResponder,
+            supportedBySource.mapValues { it.value.toSet() })
     }
 }
