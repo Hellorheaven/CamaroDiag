@@ -1,3 +1,11 @@
+## Autorisation de Release 2.1.0 — 06/12/2026
+
+Décision explicite propriétaire : poursuivre et terminer SAE J1979, puis publier la Release Android signée v2.1.0 (versionCode 67). Cette autorisation conditionnelle ne permet pas de publier avant clôture logicielle J1979, ni de fusionner la PR #117 ou de déployer Firebase. Conserver la branche chore/unified-ci. Le pipeline et le préflight refusent désormais protocol-closure: pending ; ne produire le marqueur de publication qu'après clôture documentée, recette fonctionnelle dédiée, préflight Android et validation native effectivement réussis sur le même SHA exact. Vérifier la signature, le tag, l'APK et les métadonnées publiques. Ne pas déclarer la qualification physique ; les autres protocoles restent hors de cette clôture.
+
+## J1979 Mode 02 — complément et validation groupée
+
+Éviter la double interprétation d'un octet de longueur après réassemblage ISO-TP : vérifier directement le service, PID, frame et largeur de chaque PDU applicative. Régression avec DLC explicite et octet parasite. Le checkpoint précédent Mode 06 (47661776771) a réussi, assemblage Debug compris. Validation ciblée Mode 02 demandée sur le nouveau HEAD. Les nouvelles conditions de Release ne sont pas un résultat de conformité J1979 ; la couverture normative, intégration et recette de clôture restent à vérifier. Aucun marqueur de publication créé.
+
 ## J1979 Mode 02 — intégrité des réponses et attribution du freeze frame
 
 Validation intégrale de l'enveloppe physique avant le décodage tolérant : une réponse négative, étrangère, tronquée ou portant sur un autre PID/frame ne peut être ignorée au profit d'une réponse positive. La voie physique déjà négociée accepte les PDU assemblées ; la voie ELM fonctionnelle à en-têtes exige des identifiants CAN vérifiables, conserve le répondant sélectionné et ne déduit pas l'absence de freeze frame si un ECU répond négativement. Les observations et le journal brut restent disponibles. Deux tests de régression couvrent les voies physique et ELM, commits 315ea8b, 5a8ddef, f7474b1, 21b69c2. Le checkpoint précédent Mode 06 (47661776771) a atteint l'assemblage Debug après les tests ciblés ; résultat global à confirmer. Regrouper la prochaine validation Mode 02 après la fin de ce checkpoint. Aucune modification Firebase, publication, fusion ni qualification matérielle.
