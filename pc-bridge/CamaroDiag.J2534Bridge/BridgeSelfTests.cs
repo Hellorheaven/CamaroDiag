@@ -35,6 +35,25 @@ internal static class BridgeSelfTests
             if (!condition) throw new InvalidOperationException("Bridge self-test failed: " + name);
         }
 
+        // One-click firmware uses only the official binary prototype with its digest.
+        string firmwareCommit=new string('a',40), firmwareTag="connector-prototype-v0.1.0-"+new string('a',10);
+        string firmwareName=BridgeUpdateManager.ConnectorBinaryName;
+        string firmwareUrl=$"https://github.com/Hellorheaven/CamaroDiag/releases/download/{firmwareTag}/{firmwareName}";
+        BridgeUpdateManager.ConnectorImage? SelectFirmware(string name,string sha,string url,string? digest,bool prerelease=true){
+            using var json=JsonDocument.Parse(JsonSerializer.Serialize(new[]{new{
+                draft=false,prerelease,tag_name=firmwareTag,target_commitish=sha,
+                assets=new[]{new{name,browser_download_url=url,size=2000,digest}}
+            }}));
+            return BridgeUpdateManager.SelectConnectorImage(json.RootElement);
+        }
+        var officialFirmware=SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,"sha256:"+new string('b',64));
+        Assert(officialFirmware?.Size==2000&&officialFirmware.Sha256==new string('b',64),"Official binary firmware digest selected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,firmwareUrl,null) is null,"Missing firmware digest rejected");
+        Assert(SelectFirmware(firmwareName,new string('c',40),firmwareUrl,"sha256:"+new string('b',64)) is null,"Mismatched firmware commit rejected");
+        Assert(SelectFirmware(firmwareName,firmwareCommit,"https://example.com/firmware.bin","sha256:"+new string('b',64)) is null,"Foreign firmware URL rejected");
+        Assert(SelectFirmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",firmwareCommit,firmwareUrl,"sha256:"+new string('b',64)) is null,"ASCII variant not selected");
+        Assert(ConnectorFirmwareIntegrityCli.Valid(["--update-connector-firmware","COM5","--official","--isolated"]),"Official firmware CLI syntax");
+        Assert(!ConnectorFirmwareIntegrityCli.Valid(["--update-connector-firmware","COM5","--official"]),"Isolation required");
         // Android-only publications must not mask a compatible Windows update.
         using (var catalog = JsonDocument.Parse("""
             [
