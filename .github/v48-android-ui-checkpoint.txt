@@ -100,3 +100,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Android freeze-frame advertised PID admission and responder regression; trigger presence, intersect explicit selection with verified inventory, invalidate earlier inventory when reading trigger. Source e8aee33add1301b1166ca2f121738e97eecf29fc. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped Android Mode09 ECU name independent field padding and malformed ASCII regressions, after successful freeze-frame admission checkpoint c9c9467. Source d6d3e81751eeae83500a7d66a55c6c15d177451c. No release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped Android counted Mode09 identity records beyond 32, exact length and physical source admission, anonymous compatibility preserved. Source 9035b5aff98f7b516f9cdf54a236c8d636dce04f. No release, merge, Firebase deployment or physical qualification.
