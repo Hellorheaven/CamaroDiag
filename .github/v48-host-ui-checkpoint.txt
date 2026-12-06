@@ -148,3 +148,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped native Windows/Linux validation of legacy Mode 04/08 identity and support rechecks and CAN Mode 04 final VIN. Source ae8972f4dedf92b232575c74a7a55bb38ceada97. No release request; hardware acceptance remains separate.
 
 2026-12-06 — grouped native J1979 Debug checkpoint: Windows physical scan Mode 06/09 advertised member evidence and additive JSON, independent initial/final VIN observations and interrupted monitor inventory regressions. Source 5da481024efd81b1e4c3762ca0b835248a6dc28a. Run existing Windows and Linux native checks; no full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped native J1979 Debug checkpoint after successful run 47674773765: Linux observed-scan Mode 06/09 member report and compatibility CLI integration, Windows pre-dispatch budget guard, independent VIN observations and non-regressions. Source ce7540e8351e078b10c25d9d9db0b4c669e63dec. Compile and execute existing native Windows/Linux suites. No full acceptance, merge, Release or Firebase deployment.
