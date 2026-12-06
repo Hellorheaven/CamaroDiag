@@ -127,6 +127,7 @@ internal sealed partial class BridgeDesktopForm
         var refresh=Button(DebugText("RomRefresh"));
         var isolated=new CheckBox{Text=DebugText("RomIsolated"),AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
         var start=Button(DebugText("UsbUpdateStart"));
+        start.Name="camaroPrimaryAction";
         var cancel=Button(DebugText("UsbUpdateCancel"));
         var progress=new ProgressBar{Width=250,Minimum=0,Maximum=100};
         var status=new Label{AutoSize=true,MaximumSize=new System.Drawing.Size(700,0)};
