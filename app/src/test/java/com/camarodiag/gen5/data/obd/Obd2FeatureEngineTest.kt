@@ -1131,6 +1131,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09PartialAddressedPageStillFollowsVerifiedResponderWithoutCertifyingUnion() = runBlocking {
+        val commands = mutableListOf<String>()
+        val report = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "7E8 06 49 00 00 00 00 01\n7E9 03 49 00 80"
+                "0920" -> "7E8 06 49 20 80 00 00 01\n7E9 06 49 20 40 00 00 00"
+                "0940" -> "7E8 06 49 40 80 00 00 00"
+                "0921" -> "7E8 04 49 21 01 12"
+                "0941" -> "7E8 04 49 41 01 34"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        assertEquals(setOf(0x21,0x41),report.vehicleInfoSupportedTypes)
+        assertEquals(mapOf("7E8" to setOf(0x21,0x41)),report.vehicleInfoSupportedTypesByResponder)
+        assertEquals(false,report.vehicleInfoSupportComplete)
+        val pages = report.vehicleInfoReads.filter { it.infoType % 32 == 0 }
+        assertEquals(listOf(0,0x20,0x40),pages.map { it.infoType })
+        assertEquals(setOf("7E9"),pages[0].unresolvedResponders)
+        assertEquals(setOf("7E9"),pages[1].unexpectedResponders)
+        assertEquals(listOf(false,false,true),pages.map { it.responseComplete })
+        assertTrue("0921" in commands && "0941" in commands)
+        assertFalse("0922" in commands)
+    }
+
+    @Test
     fun mode09FunctionalCanInventoryKeepsHeadersAndCorrelatesExtraInformation() = runBlocking {
         suspend fun scan(next: String, extra: String): Pair<ObdScanReport, List<Boolean>> {
             var headers = true
