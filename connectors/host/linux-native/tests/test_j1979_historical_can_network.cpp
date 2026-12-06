@@ -58,8 +58,40 @@ int main(int argc,char** argv){
             if(!in)throw std::runtime_error(std::string("Missing Windows fixture: ")+variant);
             const std::string source((std::istreambuf_iterator<char>(in)),{});
             const std::string_view kind=variant;
-            const auto checked=history::inspect_network(cd::json::parse_report(source),
-                kind=="raw"?std::nullopt:std::optional<std::string>{synthetic_vin});
+            const auto parsed=cd::json::parse_report(source);
+            const auto expected_vin=kind=="raw"?std::nullopt:std::optional<std::string>{synthetic_vin};
+            const auto checked=history::inspect_network(parsed,expected_vin);
+            if(kind=="complete"){
+                const auto mutate_report=[&](auto mutation){
+                    auto modified=parsed;
+                    auto& root=std::get<cd::json::Value::Object>(modified.data);
+                    auto& network=std::get<cd::json::Value::Object>(root.at("network").data);
+                    auto& ecus=std::get<cd::json::Value::Array>(network.at("ecuReports").data);
+                    auto& first=std::get<cd::json::Value::Object>(ecus.front().data);
+                    auto& report=std::get<cd::json::Value::Object>(first.at("report").data);
+                    mutation(report);
+                    bool rejected=false;
+                    try{(void)history::inspect_network(modified,expected_vin);}
+                    catch(const std::exception&){rejected=true;}
+                    assert(rejected);
+                };
+                for(const auto name:{"inventory","dtcModes","measurements","monitorAndInfoReads",
+                    "scaledMonitorRecords","extendedVehicleInfo","statusRecords",
+                    "contextualMeasurements","operatingContext","multiSignalRecords"}){
+                    mutate_report([&](auto& report){assert(report.erase(name)==1);});
+                    mutate_report([&](auto& report){report.at(name)=cd::json::Value{};});
+                }
+                mutate_report([](auto& report){
+                    auto& steps=std::get<cd::json::Value::Array>(report.at("steps").data);
+                    auto& first=std::get<cd::json::Value::Object>(steps.front().data);
+                    assert(first.erase("applicationEvidence")==1);
+                });
+                mutate_report([](auto& report){
+                    auto& records=std::get<cd::json::Value::Array>(report.at("scaledMonitorRecords").data);
+                    auto& first=std::get<cd::json::Value::Object>(records.front().data);
+                    assert(first.erase("monitor_key")==1);
+                });
+            }
             assert(checked.admission.platform=="J2534"&&checked.rows.size()==2);
             assert(checked.completed==(kind=="complete"||kind=="raw"));
             if(kind=="complete"||kind=="raw"){
