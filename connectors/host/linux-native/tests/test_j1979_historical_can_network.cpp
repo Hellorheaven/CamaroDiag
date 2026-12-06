@@ -67,6 +67,15 @@ int main(int argc,char** argv){
                     assert(ecu.plan->initial_vin==synthetic_vin);
                     assert(kind=="raw"?!ecu.plan->final_vin.has_value():ecu.plan->final_vin==synthetic_vin);
                 }
+                for(const auto& ecu:checked.rows){
+                    const auto& p=*ecu.plan;
+                    assert(p.inventories[2].ids==std::vector<unsigned>{1});
+                    assert((p.inventories[4].ids==std::vector<unsigned>{2,6}));
+                    assert(p.measurements.size()==1&&p.measurements.front().number==60);
+                    const auto derived=cd::json::parse_report(p.derived_summary);
+                    assert(derived.at("scaled_monitor_records").array().size()==1);
+                    assert(p.application_evidence_checked==p.steps.size());
+                }
                 assert(checked.rows[0].plan->dtcs[0].codes->at(0)=="P0123");
                 assert(checked.rows[1].plan->dtcs[0].codes->at(0)=="P0456");
             }else{
