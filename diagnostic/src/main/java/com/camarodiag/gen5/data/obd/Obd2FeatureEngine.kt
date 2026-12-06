@@ -1170,7 +1170,15 @@ class Obd2FeatureEngine(
             pidInventoryComplete = discovery.firstUnresolvedPid == null,
             verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet(),
             mode09IdentityEvidence = mode09IdentityEvidenceSnapshot(),
-            freezeFrameTriggerEvidence=freezeFrameTriggerEvidence,
+            freezeFrameTriggerEvidence=freezeFrameTriggerEvidence?.let { trigger ->
+                // The J2534 channel already corroborated the configured
+                // physical CAN responder; the PDU itself has no CAN header.
+                if(physicalCanResponder!=null && trigger.observations.isNotEmpty() &&
+                    trigger.observations.all { it.responder==null }) trigger.copy(
+                        observations=trigger.observations.map { it.copy(responder=physicalCanResponder) },
+                        selectedResponder=physicalCanResponder.takeIf { trigger.status==ObdFreezeTriggerStatus.PRESENT }
+                    ) else trigger
+            },
             freezeFrameSupportReads=freezeFrameSupportReads.toList()
         )
     }
