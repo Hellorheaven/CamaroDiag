@@ -4815,8 +4815,9 @@ static void usage(FILE *stream) {
     fprintf(stream,
         "  camarodiag-native --first-install-connector-firmware /dev/ttyACM0 COMPONENT_DIRECTORY --isolated\n"
         "    Owner sign-in; blank ESP32-S3 ROM mode; four binary files and SHA-256 sidecars.\n"
+        "  camarodiag-native --update-connector-firmware /dev/ttyACM0 --official --isolated\n"
         "  camarodiag-native --update-connector-firmware /dev/ttyACM0 firmware.bin firmware.bin.sha256 --isolated\n"
-        "    Download image and SHA-256 from GitHub; native USB only, no key or account required for update.\n"
+        "    Official mode downloads and verifies SHA-256 automatically; native USB only, no key or account required.\n"
         "  camarodiag-native --inspect-connector-package FILE.cdu|FILE.cdfi\n"
         "    Local structural review; no signature trust, USB connection or write authorization.\n"
         "  camarodiag-native --probe-connector-rom /dev/ttyACM0 --isolated\n"
