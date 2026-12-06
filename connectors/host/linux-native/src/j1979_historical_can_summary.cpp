@@ -479,6 +479,54 @@ void verify_basic_summary(const Value& body,PlanInspection& plan){
         const auto& a=p->array();require(a.size()==plan.measurements.size(),"Historical measurement count differs");
         for(std::size_t i=0;i<a.size();++i)compare_scalar(a[i],plan.measurements[i]);
     }
+    // New Windows member projection is redundant evidence, not an
+    // independent observation. Verify it against the replayed inventory
+    // and original chronological steps whenever the field is present.
+    if(const auto* p=get(body,"monitor_and_info_reads");p&&!p->null()){
+        const auto& members=p->array();
+        std::size_t next=0;
+        for(const auto& inv:plan.inventories){
+            if(inv.mode!=6&&inv.mode!=9)continue;
+            for(auto id:inv.ids){
+                if(id%32==0)continue;
+                require(next<members.size(),"Missing advertised member evidence");
+                const auto& member=members[next++];
+                require(field(member,"mode").unsigned_integer()==inv.mode&&
+                    field(member,"identifier").unsigned_integer()==id,"Advertised member differs");
+                const Bytes q{static_cast<std::uint8_t>(inv.mode),static_cast<std::uint8_t>(id)};
+                const auto& observed=field(member,"observations").array();
+                std::size_t occurrence=0;
+                std::string initial_status="NOT_QUERIED";
+                for(std::size_t i=0;i<plan.steps.size();++i){
+                    const auto& step=plan.steps[i];
+                    if(step.request!=q)continue;
+                    require(occurrence<observed.size(),"Missing member observation");
+                    if(occurrence==0&&!(step.status=="NOT_TESTED"&&
+                        step.detail=="BUDGET_EXHAUSTED"&&!step.response))initial_status=step.status;
+                    const auto& saved=observed[occurrence++];
+                    const auto& original=source[i];
+                    require(field(saved,"request_hex").string()==field(original,"request_hex").string()&&
+                        field(saved,"status").string()==step.status&&
+                        field(saved,"duration_ms").unsigned_integer()==step.duration_ms,
+                        "Member observation metadata differs");
+                    const auto& response=field(saved,"response_hex");
+                    const auto& expected=field(original,"response_hex");
+                    require(expected.null()?response.null():!response.null()&&response.string()==expected.string(),
+                        "Member observation response differs");
+                    // PASSED/RAW description is presentation-only in the
+                    // Windows portable schema; failure details must agree.
+                    if(step.status!="PASSED"&&step.status!="RAW"){
+                        const auto& detail=nullable_field(saved,"detail");
+                        require(step.detail.empty()?detail.null():!detail.null()&&detail.string()==step.detail,
+                            "Member observation failure detail differs");
+                    }
+                }
+                require(occurrence==observed.size()&&field(member,"initial_status").string()==initial_status,
+                    "Member read status or observation count differs");
+            }
+        }
+        require(next==members.size(),"Unadvertised member evidence");
+    }
     plan.basic_summary_checked=true;
 }
 std::string basic_summary_json(const PlanInspection& p){
