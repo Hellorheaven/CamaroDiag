@@ -367,7 +367,11 @@ class Obd2FeatureEngine(
         discoverPidAvailability(requireCurrent = requireCurrent).supported
 
     suspend fun discoverPidAvailability(primaryPowertrainResponderOnly: Boolean = false,
-        requireCurrent: () -> Unit = {}): PidDiscovery {
+        requireCurrent: () -> Unit = {}): PidDiscovery =
+        discoverPidAvailabilityScoped(primaryPowertrainResponderOnly, null, requireCurrent)
+
+    private suspend fun discoverPidAvailabilityScoped(primaryPowertrainResponderOnly: Boolean = false,
+        physicalResponder: String? = null, requireCurrent: () -> Unit = {}): PidDiscovery {
         val supported = linkedSetOf<Int>()
         val byResponder = linkedMapOf<String, MutableSet<Int>>()
         var attributionIncomplete = false
@@ -381,10 +385,14 @@ class Obd2FeatureEngine(
             val pidHex = "%02X".format(Locale.US, basePid)
             val response = ask("01$pidHex")
             requireCurrent()
-            val grouped = if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response))emptyMap()
-                else CamaroUdsProtocol.parsePidObservations(response, pidHex,
-                primaryPowertrainResponderOnly).filter { it.bytes.size == 4 }
-                .groupBy { it.responder }
+            val observations = CamaroUdsProtocol.parsePidObservations(response, pidHex,
+                primaryPowertrainResponderOnly)
+            val foreignResponder = physicalResponder != null && observations.any {
+                it.responder != null && it.responder != physicalResponder
+            }
+            val grouped = if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) || foreignResponder)
+                emptyMap() else observations.filter { it.bytes.size == 4 }
+                .groupBy { it.responder ?: physicalResponder }
             val candidates = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
             val valid = candidates.mapNotNull { (address, rows) ->
                 val distinct = rows.map { it.bytes }.distinct()
@@ -463,7 +471,10 @@ class Obd2FeatureEngine(
             val response = ask("01%02X".format(Locale.US, pid), 1200L)
             val observations = CamaroUdsProtocol.parsePidObservations(response, "%02X".format(Locale.ROOT, pid))
             val groups = observations.groupBy { it.responder }
-            val adapterFailed=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
+            val adapterFailed=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) ||
+                (physicalCanResponder != null && observations.any {
+                    it.responder != null && it.responder != physicalCanResponder
+                })
             val hasAddress = groups.keys.any { it != null }
             val evidence = mutableListOf<ObdMode01Observation>()
             for ((responder, rows) in groups) {
@@ -1113,7 +1124,7 @@ class Obd2FeatureEngine(
         readDtcRecords: suspend () -> PhysicalObdDtcSnapshot
     ): ObdScanReport {
         identityEvidence.clear()
-        val discovery = discoverPidAvailability()
+        val discovery = discoverPidAvailabilityScoped(physicalResponder = physicalCanResponder)
         val supported = discovery.supported
         val (live, mode01Reads) = collectMode01Reads(supported, discovery.byResponder, physicalCanResponder,
             discovery.firstUnresolvedPid==null && !discovery.attributionIncomplete)

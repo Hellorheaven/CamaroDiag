@@ -676,6 +676,35 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode01InventoryRejectsForeignPagesAndDoesNotAuthorizeTheirPids() = runBlocking {
+        suspend fun scan(bitmap: String, value: String): Pair<ObdScanReport, List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                commands += command
+                when (command) {
+                    "0100" -> bitmap
+                    "0105" -> value
+                    else -> "NO DATA"
+                }
+            })
+            return engine.fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null } to commands
+        }
+        val (foreign, commands) = scan("7E8 06 41 00 08 00 00 00", "41057F")
+        assertTrue(foreign.supportedPids.isEmpty())
+        assertEquals(1, foreign.firstUnresolvedPid)
+        assertTrue("0105" !in commands)
+
+        val (valid, _) = scan("410008000000", "41057F")
+        assertEquals(setOf(5), valid.supportedPidsByResponder["7E9"])
+        assertEquals(true, valid.pidInventoryComplete)
+        assertTrue(valid.liveData.any { it.pid == 5 && it.responder == "7E9" })
+
+        val (mixed, _) = scan("410008000000", "7E9 03 41 05 7F\n7E8 03 41 05 7E")
+        assertTrue(mixed.liveData.none { it.pid == 5 })
+        assertTrue(mixed.mode01Reads.single { it.pid == 5 }.observations.none { it.eligibleForDecode })
+    }
+
+    @Test
     fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
         val commands=mutableListOf<String>()
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
