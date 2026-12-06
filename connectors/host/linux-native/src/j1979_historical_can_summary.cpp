@@ -389,8 +389,31 @@ std::string observed_scan_export(std::span<const Step> rows,bool identity_rechec
     auto summary=summarize_observations(projected);
     summary.steps=std::move(projected);
     verify_derived_summary(V{V::Object{}},summary);
-    V::Array inventory;
+    V::Array inventory,member_reads;
     for(const auto& inv:summary.inventories){
+        // Keep support and read evidence separate. A missing observation
+        // does not imply an unsupported MID or InfoType.
+        if(inv.mode==6||inv.mode==9)for(auto id:inv.ids){
+            if(id%32==0)continue;
+            V::Array member_observations;
+            std::string initial_status="NOT_QUERIED";
+            const Bytes request{static_cast<std::uint8_t>(inv.mode),static_cast<std::uint8_t>(id)};
+            for(const auto& native:rows){
+                if(native.request!=request)continue;
+                if(member_observations.empty())initial_status=native.status;
+                member_observations.push_back(V{V::Object{
+                    {"request_hex",V{encode(native.request)}},
+                    {"response_hex",native.response?V{encode(*native.response)}:V{}},
+                    {"status",V{native.status}},
+                    {"detail",native.detail.empty()?V{}:V{native.detail}},
+                    {"duration_ms",V{json::Integer{std::to_string(native.duration_ms)}}}}});
+            }
+            member_reads.push_back(V{V::Object{
+                {"mode",V{json::Integer{std::to_string(inv.mode)}}},
+                {"identifier",V{json::Integer{std::to_string(id)}}},
+                {"initial_status",V{initial_status}},
+                {"observations",V{std::move(member_observations)}}}});
+        }
         V::Array ids;
         for(auto id:inv.ids)ids.push_back(V{json::Integer{std::to_string(id)}});
         inventory.push_back(V{V::Object{
@@ -411,6 +434,7 @@ std::string observed_scan_export(std::span<const Step> rows,bool identity_rechec
         {"permits_programming",V{false}},
         {"steps",V{std::move(observations)}},
         {"inventory",V{std::move(inventory)}},
+        {"monitor_and_info_reads",V{std::move(member_reads)}},
         {"basic_summary",json::parse_report(basic_summary_json(summary))},
         {"derived_summary",json::parse_report(summary.derived_summary)}}})+"\n";
 }
