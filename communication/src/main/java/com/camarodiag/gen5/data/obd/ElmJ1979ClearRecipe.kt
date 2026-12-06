@@ -125,6 +125,8 @@ internal object ElmJ1979ClearRecipe {
             }
             ack = true
             snapshot("AFTER", after)
+            if (!query("FINAL_IDENTITY", byteArrayOf(9,2)).contentEquals(identity))
+                return finish("ACKNOWLEDGED_PARTIAL", "FINAL_IDENTITY_UNVERIFIED")
             if (after["03"] == null || after["07"] == null)
                 return finish("ACKNOWLEDGED_PARTIAL", "READBACK_UNAVAILABLE")
             return finish("ACKNOWLEDGED_READBACK",
