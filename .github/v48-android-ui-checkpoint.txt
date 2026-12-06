@@ -86,3 +86,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Mode 03/07/0A source-scoped DTC completeness, Android UI/JSON evidence and historical Mode 05 shared scaling integration. Source d6beacb8e94f417933f67ceb7a9c53d271dacc2b. Previous Android checkpoint 47667138171 and native Windows/Linux 47666918424 completed successfully. No release request.
 
 2026-12-06 — grouped Mode 09 per-source support, expected/unresolved/unexpected responders, response completeness, UI and JSON exports. Prior Android checkpoint 47667783418 success. No release request.
+
+2026-12-06 — grouped historical EVAP PID 53/54 parity, 4F/50 configuration width and duplicate rejection, documented console catalogue and segmented Mode 01/09 responses. Source 3c9667749bd340ab0a9cbe90fe1b01b0881e1e90. Previous Android checkpoint 47669878241 completed successfully. No release request.
