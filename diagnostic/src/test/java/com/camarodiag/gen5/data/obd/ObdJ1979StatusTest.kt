@@ -22,6 +22,22 @@ class ObdJ1979StatusTest {
         assertNull(ObdJ1979Status.decodeData(0x65,listOf(1)))
     }
 
+    @Test fun historicalEmissionRequirementPreservesReservedCodes() {
+        val known=mapOf(14 to "EURO_IV_B1",15 to "EURO_V_B2",16 to "EURO_EEV_C")
+        for(raw in 0..255) {
+            val state=ObdJ1979Status.decodeData(0x5F,listOf(raw))!!.single()
+            assertEquals("declared-emission-requirement",state.name)
+            assertEquals(raw,state.rawEncoded)
+            assertEquals(known[raw] ?: "UNKNOWN",state.code)
+        }
+        assertNull(ObdJ1979Status.decodeData(0x5F,emptyList()))
+        assertNull(ObdJ1979Status.decodeData(0x5F,listOf(14,15)))
+        assertNull(ObdJ1979Status.decodeResponse(listOf(1,0x5F),listOf(0x41,0x1C,14)))
+        val request=requireNotNull(SafeObdRequestPolicy.parse("015F"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,"415F0E"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,"415F0E00"))
+    }
+
     @Test fun fuelStateRetainsUnknownEncoding() {
         val values = ObdJ1979Status.decodeData(3,listOf(2,3))!!
         assertEquals(listOf("CLOSED_FEEDBACK","UNKNOWN"),values.map { it.code })
