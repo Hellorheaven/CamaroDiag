@@ -636,11 +636,19 @@ class Obd2FeatureEngine(
     }
 
     /** Per-service observations distinguish a positive zero count from no response. */
-    suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> = withHeaderlessRecords {
-        linkedMapOf(
-            3 to decodeDtcResponseOrNull(ask("03", 2500L), 0x43, "confirmed"),
-            7 to decodeDtcResponseOrNull(ask("07", 2500L), 0x47, "pending"),
-            10 to decodeDtcResponseOrNull(ask("0A", 2500L), 0x4A, "permanent")
+    suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> =
+        withHeaderlessRecords { readDtcModes(false) }
+
+    private suspend fun readDtcModes(requireAddressed: Boolean): Map<Int, List<ObdDtc>?> {
+        suspend fun read(command: String, service: Int, status: String): List<ObdDtc>? {
+            val raw = ask(command, 2500L)
+            if (requireAddressed && !ObdNumberedDtcRecords.hasPhysicalHeaders(raw)) return null
+            return decodeDtcResponseOrNull(raw, service, status)
+        }
+        return linkedMapOf(
+            3 to read("03", 0x43, "confirmed"),
+            7 to read("07", 0x47, "pending"),
+            10 to read("0A", 0x4A, "permanent")
         )
     }
 
@@ -1202,7 +1210,8 @@ class Obd2FeatureEngine(
             return report.copy(rawLog = log.toList())
         }
         return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = {
-            val modes = readDtcModeEvidence()
+            val modes = if (physicalElmHeaders && negotiated != null && negotiated in 6..9)
+                readDtcModes(true) else readDtcModeEvidence()
             PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10])
         })
     }
@@ -1571,17 +1580,27 @@ class Obd2FeatureEngine(
     private fun decodeDtcResponseOrNull(
         response: String, positiveService: Int, status: String
     ): List<ObdDtc>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
         val lines = response.lineSequence().map { it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT) }
             .filter { it.isNotEmpty() }.toList()
-        // Physical multi-frame CAN replies retain their responder while
-        // reassembling ISO-TP. Never decode a first/consecutive frame alone.
-        if (ObdNumberedDtcRecords.hasMultiFrame(response, positiveService)) {
-            val records = ObdNumberedDtcRecords.parsePhysical(response, positiveService) ?: return null
-            val positive = records.filter { it.firstOrNull() == positiveService }
-            if (positive.isEmpty() || positive.any { !ObdNumberedDtcRecords.validPositive(it, positiveService) })
-                return null
-            return positive.flatMap { decodeSingleDtcPayload(it.drop(1), status).orEmpty() }
-                .distinctBy(ObdDtc::code)
+        // All addressed CAN replies, including single frames, use the exact
+        // counted DTC format. Do not fall back to legacy padded pairs.
+        if (ObdNumberedDtcRecords.hasPhysicalHeaders(response)) {
+            val groups = ObdNumberedDtcRecords.parsePhysicalByResponder(response, positiveService) ?: return null
+            val valid = groups.filterValues { it != null && ObdNumberedDtcRecords.validPositive(it, positiveService) }
+            if (valid.isEmpty()) return null
+            val codes = valid.values.filterNotNull().flatMap {
+                decodeSingleDtcPayload(it.drop(1), status).orEmpty()
+            }.distinctBy(ObdDtc::code)
+            if (valid.size != groups.size) {
+                val unresolved = groups.keys - valid.keys
+                log += "DTC %02X: unresolved ECU(s): %s".format(Locale.ROOT,
+                    positiveService - 0x40, unresolved.joinToString(", "))
+                // A zero count from one ECU cannot establish a clean result
+                // for a response set containing an unresolved ECU.
+                if (codes.isEmpty()) return null
+            }
+            return codes
         }
         // Numbered ELM blocks must be complete, separately framed and
         // internally consistent. They contain CAN DTC counts, not legacy pairs.
@@ -1590,8 +1609,9 @@ class Obd2FeatureEngine(
             val positive = records.filter { it.firstOrNull() == positiveService }
             if (positive.isEmpty() || positive.any { !ObdNumberedDtcRecords.validPositive(it, positiveService) })
                 return null
-            return positive.flatMap { decodeSingleDtcPayload(it.drop(1), status).orEmpty() }
+            val codes = positive.flatMap { decodeSingleDtcPayload(it.drop(1), status).orEmpty() }
                 .distinctBy(ObdDtc::code)
+            return codes.takeUnless { it.isEmpty() && positive.size != records.size }
         }
         val decoded = lines.mapNotNull { line ->
             if (line.isEmpty()) return@mapNotNull null
