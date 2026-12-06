@@ -50,6 +50,19 @@ json::Value fetch(){
     return json::parse_report(fetch_bytes("https://api.github.com/repos/Hellorheaven/CamaroDiag/releases?per_page=100",maximum,false),maximum);
 }
 }
+VerifiedConnectorImage download_connector_image(){
+    constexpr std::size_t limit=1024*1024;
+    const auto catalogue=json::parse_report(fetch_bytes(
+        "https://api.github.com/repos/Hellorheaven/CamaroDiag/releases?per_page=20",limit,false),limit);
+    const auto candidate=select_connector_image(catalogue);
+    if(!candidate)throw std::runtime_error("Official connector binary unavailable");
+    auto bytes=fetch_bytes(candidate->url,static_cast<std::size_t>(candidate->size),true);
+    const auto raw=std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(bytes.data()),bytes.size());
+    char digest[65]{};
+    if(bytes.size()!=candidate->size||!evidenceio::sha256(raw,digest)||candidate->sha256!=digest)
+        throw std::runtime_error("Firmware length or SHA-256 mismatch");
+    return {std::move(bytes),candidate->sha256};
+}
 int check_cli(int argc,char** argv){
     try{
         const bool download=std::string_view(argv[1])=="--download-update";
