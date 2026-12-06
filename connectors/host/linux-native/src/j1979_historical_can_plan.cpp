@@ -2,6 +2,7 @@
 #include "j1979_policy.h"
 #include "j1979_context.hpp"
 #include "j1979_status.hpp"
+#include "j1979_monitor_scaling.h"
 #include <algorithm>
 #include <charconv>
 #include <map>
