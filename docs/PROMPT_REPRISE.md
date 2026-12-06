@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement historique Mode01 PID 5F
+
+Ajout du PID 5F (J1979DA_201110 B76, p.43) aux décodeurs catégoriels Kotlin/C#/C++ et tests des 256 octets possibles. 0E/0F/10 documentés, autres codes UNKNOWN avec brut ; déclaration poids lourds, aucune déduction d'applicabilité Camaro ni conformité. Référence et limites dans PROTOCOL_FUNCTIONAL_RECIPES.md. Commits 13a5b97 à e4c69db. Le vrai checkpoint Android précédent 47689418258 est encore en cours ; firmware 47689418282, ESP32 47689418283 et préflight 47689418375 réussis. Nouveau lot 5F à valider de manière groupée ; aucun merge, publication, Firebase ou matériel. Rapprochement historique et gate final ouverts.
+
 ## 06/12/2026 — correction de la recette Android après extension Mode09
 
 Le job Android réel 146206708901 du workflow 47688911310 a échoué sur J1979NetworkCampaignTest.directPhysicalMode09UsesSameRecordBoundsAsNetworkCampaign (55 tests, 1 échec) : l'ancien test imposait encore 16 CALID, alors que le nouveau contrat accepte 255. Le workflow 47689268447 est vert mais le job android-ui a été sauté : il ne valide pas les derniers changements. Le test accepte maintenant 255 CALID, vérifie leur export et refuse un octet manquant ; la validation doit être relancée réellement. Hôtes 47688898662 réussis, trois jobs Linux/Windows/rejeu croisé. Aucun merge, publication, Firebase ou validation matérielle. Gate final et rapprochement historique ouverts.
