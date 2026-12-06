@@ -310,6 +310,11 @@ constexpr Field fields_85[]{
     {"reagent-level", "%", 5, 1, 100, 255, 0, 2, false, -1},
     {"nox-warning-runtime", "s", 6, 4, 1, 1, 0, 3, false, -1}
 };
+// J1979DA_201110 B113.
+constexpr Field fields_86[]{
+    {"pm-mass-concentration-bank-1-sensor-1", "mg/m3", 1, 2, 1, 80, 0, 0, false, -1},
+    {"pm-mass-concentration-bank-2-sensor-1", "mg/m3", 3, 2, 1, 80, 0, 1, false, -1}
+};
 constexpr Field fields_87[]{
     {"manifold-pressure-a", "kPa", 1, 2, 1, 32, 0, 0, false, -1},
     {"manifold-pressure-b", "kPa", 3, 2, 1, 32, 0, 1, false, -1}
@@ -440,6 +445,7 @@ constexpr Definition definitions[]{
     {0x83, 9, 0x0F, fields_83},
     {0x84, 1, 0x00, fields_84},
     {0x85, 10, 0x0F, fields_85},
+    {0x86, 5, 0x03, fields_86},
     {0x87, 5, 0x03, fields_87},
     {0x89, 41, 0x1F, fields_89},
     {0x8A, 41, 0x1F, fields_8A},
