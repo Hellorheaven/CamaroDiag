@@ -380,6 +380,20 @@ int main(){
     report.pop_back();
     report+=R"(,"scaled_monitor_records":[{"request_hex":"0601","record_index":0,"monitor_id":1,"test_id":1,"unit_scaling_id":7,"value_encoded":1000,"minimum_encoded":0,"maximum_encoded":2000,"scaled":{"definition":"ISO15031-5:2006-ANNEX-E-SUBSET","unit":"rpm","value":250.0,"minimum":0,"maximum":500,"numeric_relation":"WITHIN","monitor_verdict":null}}]})";
     assert(inspect_plan(cd::json::parse_report(report),PlanOrder::historical,std::string(vin)).derived_groups_checked==1);
+    // Extended Windows report must match every added field, not just legacy arithmetic.
+    auto extended=report;
+    const auto field=extended.find("\"scaled\":{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\"");
+    assert(field!=std::string::npos);
+    extended.insert(field,R"("monitor_key":"o2-b1-s1","monitor_definition":"ISO15031-5:2006-ANNEX-D","test_key":"rich-lean-threshold","test_namespace":"STANDARD_2006","gm_reference_candidate":null,"gm_reference_scaled":null,"additional_scaled_2011":null,)");
+    const auto modern_monitor=inspect_plan(cd::json::parse_report(extended),PlanOrder::historical,std::string(vin));
+    assert(modern_monitor.derived_groups_checked==1);
+    assert(cd::json::parse_report(modern_monitor.derived_summary).at("scaled_monitor_records").array().front().at("monitor_key").string()=="o2-b1-s1");
+    auto forged_monitor=extended;
+    const auto key_position=forged_monitor.find("rich-lean-threshold");assert(key_position!=std::string::npos);
+    forged_monitor.replace(key_position,19,"invented-monitor");rejects(forged_monitor);
+    forged_monitor=extended;
+    const auto gm_position=forged_monitor.find("\"gm_reference_candidate\":null");assert(gm_position!=std::string::npos);
+    forged_monitor.replace(gm_position,29,"\"gm_reference_candidate\":{}");rejects(forged_monitor);
     const auto raw_position=report.find("\"value_encoded\":1000");assert(raw_position!=std::string::npos);
     report.replace(raw_position,std::string("\"value_encoded\":1000").size(),"\"value_encoded\":1001");
     rejects(report);
