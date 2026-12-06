@@ -145,6 +145,15 @@ Step read_step(const Value& v){
         // Standard and manufacturer reference descriptions are both retained.
         detail_limit+=count*512;
     }
+    if(s.response&&s.status=="PASSED"&&shape(s.request,*s.response)==Shape::passed){
+        const auto& q=s.request;const auto& r=*s.response;
+        // Counted DTCs and identification lists can legitimately exceed
+        // the base description bound. These lengths are already correlated.
+        if(q.size()==1&&(q[0]==3||q[0]==7||q[0]==10))
+            detail_limit+=std::size_t(r[1])*8;
+        if(q.size()==2&&q[0]==9&&(q[1]==4||q[1]==6))
+            detail_limit+=std::size_t(r[2])*(q[1]==4?17:9);
+    }
     s.detail=text(v,"detail",detail_limit);
     require(s.status=="PASSED"||s.status=="RAW"||s.status=="NEGATIVE"||s.status=="TIMEOUT"||
         s.status=="FAILED"||s.status=="NOT_TESTED","Unknown physical observation status");
