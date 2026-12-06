@@ -1272,9 +1272,18 @@ class Obd2FeatureEngine(
         } else if (canEvidence) readMonitorTests(20_000L, physicalCanResponder) {
             System.nanoTime() / 1_000_000L
         } else null
-        val mode08 = if (legacy || canEvidence) withHeaderlessRecords {
-            ObdMode08Discovery.discover(legacy, physicalCanResponder) { command, timeout -> ask(command, timeout) }
-        } else null
+        // CAN Mode 08 support pages fit in a single ISO-TP frame. Keep the
+        // responder headers: disabling them loses the per-ECU continuation proof.
+        // Legacy framing is different and still requires adapter assembly.
+        val mode08 = when {
+            legacy -> withHeaderlessRecords {
+                ObdMode08Discovery.discover(true) { command, timeout -> ask(command, timeout) }
+            }
+            canEvidence -> ObdMode08Discovery.discover(false, physicalCanResponder,
+                requireAddressed = physicalElmHeaders && physicalCanResponder == null
+            ) { command, timeout -> ask(command, timeout) }
+            else -> null
+        }
         return ObdScanReport(
             supportedPids = supported,
             liveData = live,
