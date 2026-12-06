@@ -61,7 +61,8 @@ class ElmJ1979LegacyMutationTest {
     private suspend fun recipe(protocol: Int=2,clear: Boolean=true,wrongVin: Boolean=false,
         moving: Boolean=false,extra: Boolean=false,failSave: Boolean=false,
         missingAck: Boolean=false,failAfter: Boolean=false,missingPending: Boolean=false,
-        secondEvap: Boolean=false): Pair<LegacyMutationResult,List<String>> {
+        secondEvap: Boolean=false, changedVin: Boolean=false, finalVinLost: Boolean=false,
+        changedEvap: Boolean=false): Pair<LegacyMutationResult,List<String>> {
         val sent = mutableListOf<String>()
         var saved = false
         var attempted = false
@@ -80,7 +81,10 @@ class ElmJ1979LegacyMutationTest {
                         0x11 to listOf(0x41,0,0x80,0,0,0)) +
                         if (extra) "\r"+encode(0x12 to listOf(0x41,0,0x80,0,0,0)) else ""
                     "0901" -> encode(0x10 to listOf(0x49,1,5))
-                    "0902" -> encode(*parts.map { 0x10 to it }.toTypedArray())
+                    "0902" -> if (attempted && finalVinLost) "NO DATA"
+                        else encode(*parts.mapIndexed { i, part ->
+                            0x10 to if (changedVin && saved && i == 4) part.dropLast(1) + 0x37 else part
+                        }.toTypedArray())
                     "03" -> encode(0x10 to (if (attempted) listOf(0x43,0,0,0,0,0,0)
                         else listOf(0x43,1,0x23,0,0,0,0)),0x11 to listOf(0x43,0,0,0,0,0,0))
                     "07" -> if (missingPending && attempted) "NO DATA" else
@@ -90,7 +94,7 @@ class ElmJ1979LegacyMutationTest {
                     "010D" -> encode(0x10 to listOf(0x41,0x0D,if (moving) 1 else 0))
                     "010C" -> encode(0x10 to listOf(0x41,0x0C,0,0))
                     "08000000000000" -> encode(0x10 to listOf(0x48,0,0,0x80,0,0,0)) +
-                        if (secondEvap) "\r"+encode(0x11 to listOf(0x48,0,0,0x80,0,0,0)) else ""
+                        if (secondEvap || changedEvap && saved) "\r"+encode(0x11 to listOf(0x48,0,0,0x80,0,0,0)) else ""
                     else -> error("Unexpected read")
                 }
             },observedProtocol={protocol},transmit={
@@ -119,7 +123,21 @@ class ElmJ1979LegacyMutationTest {
             assertEquals(listOf("P0123"),result.after["10"]?.get("0A"))
             assertNull(result.after["11"]?.get("0A"))
             assertEquals(1,sent.count { it=="04" })
+            assertEquals(3,sent.count { it=="0902" })
         }
+    }
+
+    @Test fun changedContextAfterBaselineBlocksTransmissionAndLostFinalVinIsPartial() = runBlocking {
+        for ((result,sent) in listOf(recipe(changedVin=true),recipe(clear=false,changedEvap=true))) {
+            assertEquals("NOT_TESTED",result.outcome)
+            assertFalse(result.attempted)
+            assertFalse(sent.any { it=="04" || it=="08010000000000" })
+        }
+        val (result,sent) = recipe(finalVinLost=true)
+        assertEquals("ACKNOWLEDGED_PARTIAL",result.outcome)
+        assertEquals("FINAL_IDENTITY_UNVERIFIED",result.reason)
+        assertEquals(1,sent.count { it=="04" })
+        assertEquals("ACKNOWLEDGED",result.acknowledgments["10"])
     }
 
     @Test fun failedPrerequisitesPreventTransmission() = runBlocking {
