@@ -127,6 +127,37 @@ data class ObdVehicleInfoRead(val infoType: Int, val rawResponse: String, val po
     val unexpectedResponders: Set<String> = emptySet(),
     val responseComplete: Boolean? = null)
 
+/** CAN Mode 06 acquisition evidence. Anonymous observations never obtain
+ * an ECU address; unqueried MIDs are distinct from a missing response. */
+data class ObdCanMode06Page(
+    val baseMid: Int, val rawResponse: String?,
+    val supportByResponder: Map<String, ObdCanMonitorRecords.Support>,
+    val anonymousSupport: ObdCanMonitorRecords.Support?,
+    val complete: Boolean
+)
+data class ObdCanMode06Read(
+    val mid: Int, val rawResponse: String?,
+    val expectedResponders: Set<String>,
+    val recordsByResponder: Map<String, List<ObdCanMonitorRecords.Result>>,
+    val anonymousRecords: List<ObdCanMonitorRecords.Result>,
+    val unexpectedResponders: Set<String>,
+    val complete: Boolean
+) {
+    val queried: Boolean get() = rawResponse != null
+    val unresolvedResponders: Set<String> get() = expectedResponders - recordsByResponder.keys
+}
+data class ObdCanMode06Report(
+    val supportedMids: Set<Int>,
+    val supportedMidsByResponder: Map<String, Set<Int>>,
+    val supportComplete: Boolean,
+    val pages: List<ObdCanMode06Page>,
+    val reads: List<ObdCanMode06Read>,
+    val summary: String?
+) {
+    val complete: Boolean get() = supportComplete && reads.all { it.complete }
+    val unqueriedMids: Set<Int> get() = reads.filterNot { it.queried }.map { it.mid }.toSet()
+}
+
 data class ObdScanReport(
     val supportedPids: Set<Int>,
     val liveData: List<ObdValue>,
@@ -169,7 +200,8 @@ data class ObdScanReport(
     val freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null,
     val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList(),
     val dtcModeReads: List<ObdDtcModeRead> = emptyList(),
-    val vehicleInfoSupportedTypesByResponder: Map<String, Set<Int>> = emptyMap()
+    val vehicleInfoSupportedTypesByResponder: Map<String, Set<Int>> = emptyMap(),
+    val canMode06: ObdCanMode06Report? = null
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -1111,20 +1143,21 @@ class Obd2FeatureEngine(
     /** CAN Mode 06 is a separate namespace from Mode 01 PIDs.
      * Query only MIDs actually advertised by a valid support bitmap.
      * Report encoded words and UASID; do not invent engineering units or pass/fail. */
-    suspend fun readMonitorTests(): String? =
-        readMonitorTests(20_000L) { System.nanoTime() / 1_000_000L }
+    suspend fun readMonitorTests(): String? = readCanMonitorEvidence()?.summary
 
-    /** A shared request budget, not a new 2.5 s budget for every advertised MID.
-     * The channel must honor the supplied timeout. CAN headers stay enabled
-     * so functional responses can be correlated with their advertised MIDs. */
+    /** Structured native API. The text projection remains compatible with
+     * historical scan consumers and never certifies an onboard verdict. */
+    suspend fun readCanMonitorEvidence(): ObdCanMode06Report? =
+        readCanMonitorEvidence(20_000L, null) { System.nanoTime() / 1_000_000L }
+
     internal suspend fun readMonitorTests(budgetMs: Long, monotonicMs: () -> Long): String? =
-        readMonitorTests(budgetMs, null, monotonicMs)
+        readCanMonitorEvidence(budgetMs, null, monotonicMs)?.summary
 
-    private suspend fun readMonitorTests(
+    internal suspend fun readCanMonitorEvidence(
         budgetMs: Long,
         physicalResponder: String?,
         monotonicMs: () -> Long
-    ): String? = run {
+    ): ObdCanMode06Report? = run {
         require(budgetMs > 0)
         val started = monotonicMs()
         suspend fun request(mid: Int): String? {
@@ -1139,117 +1172,132 @@ class Obd2FeatureEngine(
         val first = request(0) ?: return@run null
         if (physicalResponder == null &&
             (physicalElmHeaders || ObdNumberedIdentityFrames.hasPhysicalHeaders(first))) {
-            return@run readAddressedMonitorTests(first, ::request)
+            return@run readAddressedMonitorEvidence(first, ::request)
         }
         val supported = linkedSetOf<Int>()
+        val pages = mutableListOf<ObdCanMode06Page>()
+        val reads = mutableListOf<ObdCanMode06Read>()
         var baseMid = 0
         var discovered = false
-        var incomplete = false
+        var supportComplete = false
         for (pageIndex in 0 until 8) {
             val response = if (pageIndex == 0) first else request(baseMid)
-            // Do not mix an anonymous functional inventory with addressed pages.
             val page = response?.takeUnless {
                 physicalResponder == null && ObdNumberedIdentityFrames.hasPhysicalHeaders(it)
             }?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
-            if (page == null) {
-                if (discovered) incomplete = true
-                break
-            }
+            pages += ObdCanMode06Page(baseMid,response,
+                if (physicalResponder != null && page != null) mapOf(physicalResponder to page) else emptyMap(),
+                page.takeIf { physicalResponder == null },page != null)
+            if (page == null) break
             discovered = true
             supported += page.mids
-            if (!page.more || baseMid == 0xE0) break
+            if (!page.more) {
+                supportComplete = true
+                break
+            }
+            if (baseMid == 0xE0) break
             baseMid += 0x20
         }
-        if (!discovered) return@run null
+        val scope = physicalResponder?.let { setOf(it) }.orEmpty()
+        val byResponder = if (physicalResponder != null && discovered)
+            mapOf(physicalResponder to supported.toSet()) else emptyMap()
+        if (!discovered) return@run ObdCanMode06Report(emptySet(),emptyMap(),false,pages,emptyList(),null)
         val result = mutableListOf<String>()
         val mids = supported.toList()
+        var budgetExhausted = false
         for ((index, mid) in mids.withIndex()) {
-            val response = request(mid)
+            val response = if (budgetExhausted) null else request(mid)
             if (response == null) {
-                incomplete = true
-                result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
+                if (!budgetExhausted) result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
                     "%02X".format(Locale.ROOT, it)
                 }
-                break
+                budgetExhausted = true
+                reads += ObdCanMode06Read(mid,null,scope,emptyMap(),emptyList(),emptySet(),false)
+                continue
             }
             val records = if (physicalResponder == null &&
                 ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) null
                 else ObdCanMonitorRecords.results(response, mid, physicalResponder)
-            if (records.isNullOrEmpty()) {
-                incomplete = true
-                result += "MID=%02X: N/A".format(Locale.ROOT, mid)
-            } else result += records.map { it.rawText() }
+            val admitted = records.orEmpty()
+            reads += ObdCanMode06Read(mid,response,scope,
+                if (physicalResponder != null && admitted.isNotEmpty()) mapOf(physicalResponder to admitted)
+                else emptyMap(),if (physicalResponder == null) admitted else emptyList(),
+                emptySet(),admitted.isNotEmpty())
+            if (records.isNullOrEmpty()) result += "MID=%02X: N/A".format(Locale.ROOT, mid)
+            else result += records.map { it.rawText() }
         }
-        // A valid empty support bitmap is evidence, unlike no response.
         if (result.isEmpty()) result += "DISCOVERED_MIDS=0"
-        if (incomplete) result += "PARTIAL"
+        if (!supportComplete || reads.any { !it.complete }) result += "PARTIAL"
         currentCoroutineContext().ensureActive()
-        result.joinToString("\n")
+        ObdCanMode06Report(supported.toSet(),byResponder,supportComplete,pages.toList(),
+            reads.toList(),result.joinToString("\n"))
     }
 
-    /** A functional CAN result belongs only to an ECU that advertised the MID.
-     * Preserve independently verified results and mark a missing/foreign ECU
-     * as partial; never invent a responder for an anonymous or malformed PDU. */
-    private suspend fun readAddressedMonitorTests(
+    /** Follow each admitted ECU's continuation bits independently. */
+    private suspend fun readAddressedMonitorEvidence(
         first: String,
         request: suspend (Int) -> String?
-    ): String? {
+    ): ObdCanMode06Report {
         val supported = linkedMapOf<Int, MutableSet<String>>()
+        val supportedBySource = linkedMapOf<String, MutableSet<Int>>()
+        val pages = mutableListOf<ObdCanMode06Page>()
+        val reads = mutableListOf<ObdCanMode06Read>()
         var expected: Set<String>? = null
         var discovered = false
-        var incomplete = false
+        var supportComplete = true
         for (base in 0..0xE0 step 32) {
             val response = if (base == 0) first else request(base)
-            val pages = response?.let { ObdCanMonitorRecords.addressedSupport(it, base) }
-            if (pages == null) {
-                incomplete = true
-                break
-            }
-            val admitted = pages.mapNotNull { (source, page) ->
+            val decoded = response?.let { ObdCanMonitorRecords.addressedSupport(it, base) }
+            val admitted = decoded.orEmpty().mapNotNull { (source, page) ->
                 if (page == null || (expected != null && source !in expected.orEmpty())) null
                 else source to page
             }.toMap()
-            if (admitted.isEmpty()) {
-                incomplete = true
-                break
-            }
+            val pageComplete = decoded != null && admitted.isNotEmpty() &&
+                admitted.keys == decoded.keys && (expected == null || admitted.keys == expected)
+            pages += ObdCanMode06Page(base,response,admitted,null,pageComplete)
+            if (!pageComplete) supportComplete = false
+            if (admitted.isEmpty()) break
             discovered = true
-            for ((source, page) in admitted) for (mid in page.mids)
-                supported.getOrPut(mid) { linkedSetOf() }.add(source)
-            if (admitted.keys != pages.keys || (expected != null && admitted.keys != expected))
-                incomplete = true
-            // A missing or malformed source cannot extend its inventory.
-            // Still follow continuation bits from independently valid ECUs.
+            for ((source, page) in admitted) {
+                supportedBySource.getOrPut(source) { linkedSetOf() }.addAll(page.mids)
+                for (mid in page.mids) supported.getOrPut(mid) { linkedSetOf() }.add(source)
+            }
             expected = admitted.filterValues { it.more }.keys
             if (expected.isEmpty()) break
         }
-        if (!discovered) return null
+        if (!discovered) return ObdCanMode06Report(emptySet(),emptyMap(),false,pages,emptyList(),null)
         val result = mutableListOf<String>()
         val mids = supported.keys.sorted()
+        var budgetExhausted = false
         for ((index, mid) in mids.withIndex()) {
-            val response = request(mid)
+            val expectedSources = supported.getValue(mid).toSet()
+            val response = if (budgetExhausted) null else request(mid)
             if (response == null) {
-                incomplete = true
-                result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
+                if (!budgetExhausted) result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
                     "%02X".format(Locale.ROOT, it)
                 }
-                break
+                budgetExhausted = true
+                reads += ObdCanMode06Read(mid,null,expectedSources,emptyMap(),emptyList(),emptySet(),false)
+                continue
             }
-            val expectedSources = supported.getValue(mid)
             val records = ObdCanMonitorRecords.addressedResults(response, mid).orEmpty()
-            if (records.keys != expectedSources) incomplete = true
+            val admitted = records.mapNotNull { (source, rows) ->
+                if (source in expectedSources && !rows.isNullOrEmpty()) source to rows else null
+            }.toMap()
+            val unexpected = records.keys - expectedSources
+            reads += ObdCanMode06Read(mid,response,expectedSources,admitted,emptyList(),unexpected,
+                admitted.keys == expectedSources && unexpected.isEmpty())
             for (source in expectedSources.sorted()) {
-                val rows = records[source]
-                if (rows.isNullOrEmpty()) {
-                    incomplete = true
-                    result += "MID=%02X: N/A ECU=%s".format(Locale.ROOT, mid, source)
-                } else result += rows.map { it.rawText() + " ECU=" + source }
+                val rows = admitted[source]
+                if (rows.isNullOrEmpty()) result += "MID=%02X: N/A ECU=%s".format(Locale.ROOT, mid, source)
+                else result += rows.map { it.rawText() + " ECU=" + source }
             }
         }
         if (result.isEmpty()) result += "DISCOVERED_MIDS=0"
-        if (incomplete) result += "PARTIAL"
+        if (!supportComplete || reads.any { !it.complete }) result += "PARTIAL"
         currentCoroutineContext().ensureActive()
-        return result.joinToString("\n")
+        return ObdCanMode06Report(supported.keys.toSet(),supportedBySource.mapValues { it.value.toSet() },
+            supportComplete,pages.toList(),reads.toList(),result.joinToString("\n"))
     }
 
     suspend fun fullReadOnlyScan(expectedLegacyProtocol: Int? = null): ObdScanReport {
@@ -1581,11 +1629,12 @@ class Obd2FeatureEngine(
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null
         // Distinct legacy TID/CID records and CAN MID/TID/UASID records.
-        val mode06 = if (legacy) withHeaderlessRecords {
-            ObdLegacyOxygenTests.scanMode06({ command, timeout -> ask(command, timeout) })
-        } else if (canEvidence) readMonitorTests(20_000L, physicalCanResponder) {
+        val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidence(20_000L, physicalCanResponder) {
             System.nanoTime() / 1_000_000L
         } else null
+        val mode06 = if (legacy) withHeaderlessRecords {
+            ObdLegacyOxygenTests.scanMode06({ command, timeout -> ask(command, timeout) })
+        } else canMode06?.summary
         // CAN Mode 08 support pages fit in a single ISO-TP frame. Keep the
         // responder headers: disabling them loses the per-ECU continuation proof.
         // Legacy framing is different and still requires adapter assembly.
@@ -1611,6 +1660,7 @@ class Obd2FeatureEngine(
             readiness = readiness,
             freezeFrame = freeze,
             monitorTestRaw = mode06,
+            canMode06 = canMode06,
             adapterInfo = adapter,
             respondingEcuAddresses = respondingEcus,
             rawLog = log.toList(),
