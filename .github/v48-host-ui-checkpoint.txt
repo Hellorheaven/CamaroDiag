@@ -204,3 +204,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — GM Mode06 33 bank 2 lambda references MID 05/06 and cross-engine 278-entry catalogue parity, Windows/Linux/cross-host. Source fefc60b9fd24eb156f58ad987380ec6ac632b2bd. No final gate or release.
 
 2026-12-06 — GM Mode06 66 additional MID 01 references and 344-entry cross-engine catalogue parity, Windows/Linux/cross-host. Source 58bc8c24b053bd8a78ebacbd39b915ed1b3fd1e3. No final gate or release.
+
+2026-12-06 — GM Mode06 81 additional MID 01/02 references and 425-entry cross-engine catalogue parity, Windows/Linux/cross-host. Source e801ef07fcd8bd471a1b9da78c0b08b151698c94. No final gate or release.
