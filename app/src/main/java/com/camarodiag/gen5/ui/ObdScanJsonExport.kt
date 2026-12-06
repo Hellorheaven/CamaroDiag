@@ -2,6 +2,7 @@ package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
 import com.camarodiag.gen5.data.obd.J1979OperatingContextJson
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,6 +12,10 @@ internal object ObdScanJsonExport {
     fun encode(report: ObdScanReport, exportedAtMillis: Long): String {
         fun dtc(d: ObdDtc) = JSONObject().put("code", d.code).put("status", d.status)
         fun dtcs(values: List<ObdDtc>) = JSONArray(values.map { dtc(it) })
+        fun intSets(values: Map<String, Set<Int>>) = JSONObject().apply {
+            values.toSortedMap().forEach { (key, set) -> put(key, JSONArray(set.sorted())) }
+        }
+        fun records(values: List<List<Int>>) = JSONArray(values.map { JSONArray(it) })
         return JSONObject().apply {
             put("schema", "camarodiag-obd-scan-v1")
             put("exportedAtMillis", exportedAtMillis)
@@ -114,13 +119,43 @@ internal object ObdScanJsonExport {
             put("vehicleInfoReads", JSONArray(report.vehicleInfoReads.map { read ->
                 JSONObject().put("infoType", read.infoType).put("rawResponse", read.rawResponse)
                     .put("positiveRecords", JSONArray(read.positiveRecords.map { JSONArray(it) }))
-                     .put("extendedRecords",JSONArray(read.extendedRecords.map(J1979ExtendedVehicleInfoJson::encode)))
+                    .put("extendedRecords",JSONArray(read.extendedRecords.map(J1979ExtendedVehicleInfoJson::encode)))
+                    .put("recordsByResponder", JSONObject().apply {
+                        read.recordsByResponder.toSortedMap().forEach { (address, pdus) ->
+                            put(address, records(pdus))
+                        }
+                    })
+                    .put("extendedRecordsByResponder", JSONObject().apply {
+                        read.recordsByResponder.toSortedMap().forEach { (address, pdus) ->
+                            put(address, JSONArray(pdus.mapNotNull {
+                                ObdJ1979ExtendedVehicleInfo.can(read.infoType, it)
+                            }.map(J1979ExtendedVehicleInfoJson::encode)))
+                        }
+                    })
             }))
             put("mode05", report.mode05?.let { mode ->
                 JSONObject().put("protocolNumber", mode.protocolNumber)
                     .put("complete", mode.complete)
                     .put("hasTestResults", mode.hasTestResults)
                     .put("sensorMasks", JSONArray(mode.sensorMasks.sorted()))
+                    .put("presenceByPid", intSets(mode.presenceByPid.mapKeys { (pid, _) ->
+                        "%02X".format(java.util.Locale.ROOT,pid)
+                    }))
+                    .put("responderAttribution", "ANONYMOUS")
+                    .put("sensorInventories", JSONArray(mode.sensorInventories.map { sensor ->
+                        JSONObject().put("sensorMask", sensor.sensorMask)
+                            .put("advertisedTids", JSONArray(sensor.advertisedTids.sorted()))
+                            .put("supportComplete", sensor.supportComplete)
+                            .put("queriedTids", JSONArray(sensor.queriedTids.sorted()))
+                            .put("unqueriedTids", JSONArray(sensor.unqueriedTids.sorted()))
+                            .put("unresolvedTids", JSONArray(sensor.unresolvedTids.sorted()))
+                            .put("incompleteResponseTids", JSONArray(sensor.incompleteResponseTids.sorted()))
+                            .put("complete", sensor.complete)
+                            .put("results", JSONArray(sensor.results.map { result ->
+                                JSONObject().put("tid", result.tid).put("sensorMask", result.sensorMask)
+                                    .put("encodedData", JSONArray(result.encodedData))
+                            }))
+                    }))
                     .put("reads", JSONArray(mode.reads.map { read ->
                         JSONObject().put("command", read.command)
                             .put("rawResponse", read.rawResponse)
@@ -131,10 +166,17 @@ internal object ObdScanJsonExport {
                 JSONObject().put("supportedTests", JSONArray(mode.supportedTests.sorted()))
                     .put("complete", mode.complete)
                     .put("physicalResponder", mode.physicalResponder ?: JSONObject.NULL)
+                    .put("supportedTestsByResponder", intSets(mode.supportedTestsByResponder))
+                    .put("actuationPerformed", false)
                     .put("pages", JSONArray(mode.pages.map { page ->
                         JSONObject().put("base", page.base).put("command", page.command)
                             .put("rawResponse", page.rawResponse)
                             .put("positiveRecords", JSONArray(page.positiveRecords.map { JSONArray(it) }))
+                            .put("recordsByResponder", JSONObject().apply {
+                                page.recordsByResponder.toSortedMap().forEach { (address, pdu) ->
+                                    put(address, JSONArray(pdu))
+                                }
+                            })
                     }))
             } ?: JSONObject.NULL)
             put("monitorTestRaw", report.monitorTestRaw ?: JSONObject.NULL)
