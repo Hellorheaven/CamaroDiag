@@ -1,3 +1,7 @@
+## 06/12/2026 — cohérence de la longueur ISO-TP Android
+
+Le checkpoint hôtes 47687907699 sur 7ff80d1 réussit (correctifs Windows sans enregistrements et Linux délai final). Le parseur Android d'enveloppes d'identification limitait les trames physiques à 1024 octets et les réponses assemblées/numérotées à 255, alors que le décodeur admet une PDU classique de 4095 octets. Alignement des trois formes à 4095, contrôle hexadécimal linéaire et séquence CF conservée. Tests de 255 CALID (4083 octets), troncature et dépassement. Commits 8672b46, d148f83. Les nouvelles régressions Android et Windows legacy (8644558, 8104c86) restent à valider ensemble. Aucun merge, publication, Firebase ou essai physique ; rapprochement historique et gate final ouverts.
+
 ## 06/12/2026 — borne de fragments Mode09 legacy J2534 Windows
 
 Les chemins ELM et le décodeur Linux limitent déjà les lots legacy à 128 fragments. Le moteur Windows sélectionné applique maintenant également cette borne aux réponses du fournisseur J2534 et aux compteurs Mode09 : aucun succès ou CVN publié au-delà de la limite locale. Tests de 128 et 129 fragments sur la recette sélectionnée, sans modifier la limite CAN ISO-TP historique. Commits 8644558, 8104c86. Sur 7ff80d1 Android 47687909964, firmware 47687909979, ESP32 47687909958 et préflight 47687910316 réussis ; hôtes 47687907699 en cours au relevé. Le nouveau lot Windows nécessite encore validation groupée, aucun merge, publication, Firebase ou essai physique. Clôture normative J1979 et gate final ouverts.
