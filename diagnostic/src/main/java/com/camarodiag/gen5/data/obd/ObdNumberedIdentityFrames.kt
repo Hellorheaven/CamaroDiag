@@ -103,7 +103,7 @@ internal object ObdNumberedIdentityFrames {
         // only if the following bytes agree with the declared length and PCI.
         return if (bytes.size >= 3 && bytes[0] == bytes.size - 1 &&
             bytes[1] ushr 4 in 0..2 && (bytes.size == 9 ||
-                bytes[1] ushr 4 != 0 || bytes[2] in setOf(0x41, 0x42, 0x45, 0x46, 0x49, 0x7F)))
+                bytes[1] ushr 4 != 0 || bytes[2] in setOf(0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x7F)))
             bytes.drop(1) else bytes
     }
 
