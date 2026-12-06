@@ -1,6 +1,7 @@
 package com.camarodiag.gen5.ui
 
 import com.camarodiag.gen5.data.obd.ObdDtc
+import com.camarodiag.gen5.data.obd.ObdCanMonitorRecords
 import com.camarodiag.gen5.data.obd.ObdScanReport
 import com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
 import com.camarodiag.gen5.data.obd.J1979OperatingContextJson
@@ -16,6 +17,26 @@ internal object ObdScanJsonExport {
             values.toSortedMap().forEach { (key, set) -> put(key, JSONArray(set.sorted())) }
         }
         fun records(values: List<List<Int>>) = JSONArray(values.map { JSONArray(it) })
+        fun support(value: ObdCanMonitorRecords.Support) =
+            JSONObject().put("mids",JSONArray(value.mids.sorted())).put("more",value.more)
+        fun scaled(value: ObdCanMonitorRecords.Scaled?) = value?.let {
+            JSONObject().put("unit",it.unit).put("value",it.value).put("minimum",it.minimum)
+                .put("maximum",it.maximum).put("numericRelation",it.numericRelation)
+        } ?: JSONObject.NULL
+        fun monitorRecord(value: ObdCanMonitorRecords.Result) = JSONObject()
+            .put("mid",value.mid).put("tid",value.tid).put("uasid",value.uasid)
+            .put("valueEncoded",value.value).put("minimumEncoded",value.minimum).put("maximumEncoded",value.maximum)
+            .put("monitorKey",ObdCanMonitorRecords.monitorKey(value.mid) ?: JSONObject.NULL)
+            .put("testKey",ObdCanMonitorRecords.testKey(value.mid,value.tid,value.uasid) ?: JSONObject.NULL)
+            .put("testNamespace",ObdCanMonitorRecords.testNamespace(value.tid))
+            .put("scaled",scaled(value.scaled()))
+            .put("additionalScaled2011",scaled(value.additionalScaled2011()))
+            .put("monitorVerdictVerified",false)
+            .put("gmCandidate",ObdCanMonitorRecords.gmCandidate(value.mid,value.tid,value.uasid)?.let {
+                JSONObject().put("key",it.key).put("footnote",it.footnote ?: JSONObject.NULL)
+                    .put("reference",ObdCanMonitorRecords.GM_MODE06_REFERENCE)
+                    .put("applicabilityVerified",false).put("referenceScaled",scaled(value.gmReferenceScaled()))
+            } ?: JSONObject.NULL)
         return JSONObject().apply {
             put("schema", "camarodiag-obd-scan-v1")
             put("exportedAtMillis", exportedAtMillis)
@@ -204,6 +225,34 @@ internal object ObdScanJsonExport {
                     }))
             } ?: JSONObject.NULL)
             put("monitorTestRaw", report.monitorTestRaw ?: JSONObject.NULL)
+            put("canMode06", report.canMode06?.let { mode ->
+                JSONObject().put("supportedMids",JSONArray(mode.supportedMids.sorted()))
+                    .put("supportedMidsByResponder",intSets(mode.supportedMidsByResponder))
+                    .put("supportComplete",mode.supportComplete).put("complete",mode.complete)
+                    .put("unqueriedMids",JSONArray(mode.unqueriedMids.sorted()))
+                    .put("pages",JSONArray(mode.pages.map { page ->
+                        JSONObject().put("baseMid",page.baseMid)
+                            .put("rawResponse",page.rawResponse ?: JSONObject.NULL)
+                            .put("complete",page.complete)
+                            .put("supportByResponder",JSONObject().apply {
+                                page.supportByResponder.toSortedMap().forEach { (source,bitmap) ->
+                                    put(source,support(bitmap))
+                                }
+                            }).put("anonymousSupport",page.anonymousSupport?.let(::support) ?: JSONObject.NULL)
+                    }))
+                    .put("reads",JSONArray(mode.reads.map { read ->
+                        JSONObject().put("mid",read.mid).put("queried",read.queried)
+                            .put("rawResponse",read.rawResponse ?: JSONObject.NULL).put("complete",read.complete)
+                            .put("expectedResponders",JSONArray(read.expectedResponders.sorted()))
+                            .put("unresolvedResponders",JSONArray(read.unresolvedResponders.sorted()))
+                            .put("unexpectedResponders",JSONArray(read.unexpectedResponders.sorted()))
+                            .put("recordsByResponder",JSONObject().apply {
+                                read.recordsByResponder.toSortedMap().forEach { (source,results) ->
+                                    put(source,JSONArray(results.map(::monitorRecord)))
+                                }
+                            }).put("anonymousRecords",JSONArray(read.anonymousRecords.map(::monitorRecord)))
+                    }))
+            } ?: JSONObject.NULL)
             put("rawLog", JSONArray(report.rawLog))
             put("nativeUsbEvidence", report.nativeUsbEvidence?.let { JSONObject(it) } ?: JSONObject.NULL)
         }.toString(2)
