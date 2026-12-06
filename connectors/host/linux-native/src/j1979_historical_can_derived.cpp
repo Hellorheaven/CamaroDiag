@@ -379,7 +379,12 @@ HistoricalProjections historical_projections(std::span<const cd::j1979::Observat
     return {states.str(),multi(observations,false),multi(observations,true),
         scaling(observations),operating(observations)};
 }
-void verify_derived_summary(const Value& body,PlanInspection& p){
+void verify_derived_summary(const Value& body,PlanInspection& p,bool complete_native_evidence){
+    if(complete_native_evidence){
+        for(auto name:{"scaled_monitor_records","extended_vehicle_info","status_records",
+            "contextual_measurements","operating_context","multi_signal_records"})
+            require(claim(body,name)!=nullptr,"Missing current native derived evidence group");
+    }
     std::vector<cd::j1979::Observation> observations;
     for(const auto& s:p.steps){
         const cd::j1979::Bytes response=s.response?cd::j1979::Bytes(*s.response):cd::j1979::Bytes{};
@@ -392,7 +397,7 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         const auto current=monitors(p,true);
         // Accept an exact historical or exact extended schema; never strip unverified metadata.
         if(equal(canonical,json::parse_report(current)))m=current;
-        else if(!equal(canonical,json::parse_report(m)))
+        else if(complete_native_evidence||!equal(canonical,json::parse_report(m)))
             throw std::invalid_argument("Mode 06 derived monitor evidence differs: "+
                 difference(canonical,json::parse_report(current),"scaled_monitor_records"));
     }
@@ -404,7 +409,7 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         cd::j1979::write_status_json(current,observations);
         const auto canonical=normalize(*saved);
         if(equal(canonical,json::parse_report(current.str())))s=current.str();
-        else if(!equal(canonical,json::parse_report(s)))
+        else if(complete_native_evidence||!equal(canonical,json::parse_report(s)))
             throw std::invalid_argument("Status evidence differs: "+
                 difference(canonical,json::parse_report(current.str()),"status_records"));
     }
@@ -425,7 +430,7 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         const auto canonical=normalize(*saved);
         if(equal(canonical,json::parse_report(current_multi)))catalogue="CURRENT";
         else{
-            require(equal(canonical,json::parse_report(projection.old_multi)),"Historical multi-signal records differ");
+            require(!complete_native_evidence&&equal(canonical,json::parse_report(projection.old_multi)),"Historical multi-signal records differ");
             catalogue="HISTORICAL_49";
         }
         ++p.derived_groups_checked;
