@@ -13,13 +13,13 @@ internal static class ObdJ1979ClearRecipeSelfTests
         }
         int sent = 0;
         bool missingBaseline = false, moving = false, missingAfter = false;
-        bool stillPresent = false;
+        bool stillPresent = false, changeFinalVin = false;
         bool reset = false, saved=false, failSave=false, changeVin=false, changeMotion=false;
         byte[] Read(byte[] request, int timeout)
         {
             return Convert.ToHexString(request) switch
             {
-                "0902" => [0x49, 2, 1, ..System.Text.Encoding.ASCII.GetBytes(saved&&changeVin?"1G1FA1RXXR0123457":vin)],
+                "0902" => [0x49, 2, 1, ..System.Text.Encoding.ASCII.GetBytes(saved&&changeVin || reset&&changeFinalVin?"1G1FA1RXXR0123457":vin)],
                 "03" when !reset && missingBaseline => throw new TimeoutException(),
                 "03" when reset && missingAfter => throw new TimeoutException(),
                 "03" when reset && !stillPresent => [0x43, 0],
@@ -56,6 +56,12 @@ internal static class ObdJ1979ClearRecipeSelfTests
             pass.AfterDtcs["0A"]!.SequenceEqual(new[] {"P0123"}),
             "observed cleared and permanent records retained");
         Check(pass.Observations.Count(x => x.RequestHex == "0101") == 2, "readiness before and after");
+        Check(pass.Observations.Count(x => x.RequestHex == "0902") == 3, "final VIN binds readback");
+        changeFinalVin = true;
+        var changed = Run();
+        Check(changed.Acknowledged && changed.Outcome=="ACKNOWLEDGED_PARTIAL" &&
+            changed.Reason=="FINAL_IDENTITY_UNVERIFIED" && sent==1,"changed final VIN is partial, no retry");
+        changeFinalVin = false;
         Check(Run("1G1FA1RXXR0123457").Reason == "VIN_MISMATCH" && sent == 0, "wrong VIN");
         missingBaseline = true;
         Check(Run().Reason == "BASELINE_UNAVAILABLE" && sent == 0, "missing baseline");
