@@ -306,11 +306,11 @@ internal static class ObdJ1979InterpretationSelfTests
         var fuel=ObdJ1979Status.DecodeResponse([1,3],[0x41,3,2,3]);
         Check(fuel is {Count:2}&&fuel[0].State=="CLOSED_FEEDBACK"&&fuel[1].State=="UNKNOWN",
             "fuel status retains unknown code");
-        for(var raw=0;raw<=255;raw++){
-            var expected=raw switch {14=>"EURO_IV_B1",15=>"EURO_V_B2",16=>"EURO_EEV_C",_=>"UNKNOWN"};
-            var value=ObdJ1979Status.DecodeResponse([1,0x5F],[0x41,0x5F,(byte)raw])?.Single();
+        for(var emissionCode=0;emissionCode<=255;emissionCode++){
+            var expected=emissionCode switch {14=>"EURO_IV_B1",15=>"EURO_V_B2",16=>"EURO_EEV_C",_=>"UNKNOWN"};
+            var value=ObdJ1979Status.DecodeResponse([1,0x5F],[0x41,0x5F,(byte)emissionCode])?.Single();
             Check(value is not null&&value.Name=="declared-emission-requirement"&&
-                value.RawEncoded==raw&&value.State==expected,"Historical emissions category and raw encoding.");
+                value.RawEncoded==emissionCode&&value.State==expected,"Historical emissions category and raw encoding.");
         }
         Check(ObdJ1979Status.DecodeResponse([1,0x5F],[0x41,0x5F,14,0]) is null,
             "Incorrect emissions payload width rejected.");
