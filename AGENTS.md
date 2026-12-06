@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 06/12/2026 — mise à jour ESP32 et ergonomie commune
+
+- La mise à jour ordinaire du connecteur doit présenter un seul bouton : téléchargement automatique du binaire officiel GitHub, récupération et contrôle SHA-256, déploiement USB-C puis contrôle de la mémoire écrite. Aucun choix manuel de fichiers ni variante ASCII dans ce parcours graphique sur Android, Windows ou Linux. Garder les confirmations d'isolation, la compatibilité matérielle, l'exclusion des opérations de diagnostic concurrentes et le premier flash propriétaire distinct. Les commandes de maintenance explicites restent compatibles ; proposer également `--official` sur les deux ponts.
+- Utiliser le thème de la page Mise à jour dans tous les logiciels, notamment les surfaces de cartes, couleurs, boutons et champs. Corriger les titres et actions qui se réduisent à des colonnes de quelques lettres en portrait. Vérifier la lisibilité et préserver les fonctions et leurs prérequis, sans confondre connexion OBD et droits de compte.
+- Aucun déploiement Firebase, fusion ou publication supplémentaire autorisé. La recette matérielle et la validation graphique réelle restent distinctes des tests logiciels.
+
 ## Décision propriétaire du 06/12/2026 — périmètre normatif J1979 pour v2.1.0
 
 - L'édition SAE J1979DA_202607 (juillet 2026) et les nouvelles définitions propres à cette édition sont hors du périmètre de clôture de la 2.1.0. Son absence n'est plus un blocage. Cette décision supplante toutes les mentions antérieures exigeant spécifiquement ce catalogue.
