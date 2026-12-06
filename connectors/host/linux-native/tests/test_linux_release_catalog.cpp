@@ -19,4 +19,16 @@ int main(){
     bool refused=false;try{parse_version("2.00.48");}catch(const std::invalid_argument&){refused=true;}assert(refused);
     auto fake=asset("camarodiag-native-j1979-desktop_2.0.47_arm64.deb","v2.0.46");
     refused=false;try{select_release(cd::json::parse("["+release("v2.0.47",fake)+"]"),parse_version("2.0.46"),Product::desktop,"arm64");}catch(const std::invalid_argument&){refused=true;}assert(refused);
+    const std::string commit(40,'a'),tag="connector-prototype-v0.1.0-"+commit.substr(0,10);
+    const auto firmware=[&](std::string name,std::string actual_tag,std::string sha,bool pre=true){
+        auto result=release(actual_tag,asset(name,actual_tag),pre);
+        result.insert(1,"\"target_commitish\":\""+sha+"\",");
+        return cd::json::parse("["+result+"]");
+    };
+    const auto selected=select_connector_image(firmware(std::string(connector_binary_name),tag,commit));
+    assert(selected&&selected->sha256==digest&&selected->size==2000);
+    assert(!select_connector_image(firmware("CamaroDiagConnectors-esp32s3-0.1.0-firmware.bin",tag,commit)));
+    assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,std::string(40,'b'))));
+    assert(!select_connector_image(firmware(std::string(connector_binary_name),tag,commit,false)));
+
 }
