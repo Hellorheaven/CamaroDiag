@@ -14,7 +14,18 @@ data class ObdMode05Read(
 
 /** A Mode 05 TID/mask identifies an anonymous legacy response, not an
  * ECU address or a bank assignment. Retain the encoded octets exactly. */
-data class ObdMode05Result(val tid: Int, val sensorMask: Int, val encodedData: List<Int>)
+data class ObdMode05Result(val tid: Int, val sensorMask: Int, val encodedData: List<Int>) {
+    /** Historical Annex C scales, shared with the source-scoped legacy recipe.
+     * Unknown TIDs retain their encoded data; numerical relations are not
+     * an on-board monitor verdict. No ECU or bank attribution is inferred. */
+    val decoded: ObdLegacyMonitorValues.Record? get() {
+        if (tid !in 1..255 || sensorMask !in 1..255 || encodedData.any { it !in 0..255 }) return null
+        val request = "05%02X%02X".format(Locale.ROOT,tid,sensorMask)
+        val response = (listOf(0x45,tid,sensorMask) + encodedData)
+            .joinToString("") { "%02X".format(Locale.ROOT,it) }
+        return ObdLegacyMonitorValues.decode(request,response)
+    }
+}
 data class ObdMode05SensorInventory(
     val sensorMask: Int,
     val advertisedTids: Set<Int>,
