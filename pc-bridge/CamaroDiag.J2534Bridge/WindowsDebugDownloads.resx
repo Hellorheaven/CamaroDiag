@@ -42,7 +42,8 @@ Expires: {2}</value></data>
   <data name="UsbUpdateSuccess" xml:space="preserve"><value>Firmware version {0} authenticated after restart.</value></data>
   <data name="UsbUpdateFailed" xml:space="preserve"><value>Firmware update failed or was cancelled. Inspect the connector before retrying; do not reuse an old package.</value></data>
   <data name="IntegrityTitle" xml:space="preserve"><value>USB-C firmware update</value></data>
-  <data name="IntegrityIntro" xml:space="preserve"><value>Download the firmware and its SHA-256 file from GitHub. Disconnect from the vehicle, power-cycle on USB-C only, then start the update before discovery.</value></data>
+  <data name="IntegrityIntro" xml:space="preserve"><value>Connect the isolated ESP32-S3 by USB-C. The update button downloads the official binary, verifies SHA-256 and installs the firmware.</value></data>
+  <data name="IntegrityDownloading" xml:space="preserve"><value>Downloading and checking SHA-256…</value></data>
   <data name="IntegrityImage" xml:space="preserve"><value>Choose firmware (.bin)</value></data>
   <data name="IntegrityChecksum" xml:space="preserve"><value>Choose SHA-256 file</value></data>
   <data name="IntegritySuccess" xml:space="preserve"><value>Flash verified. New partition selected. Restart and check operation.</value></data>
