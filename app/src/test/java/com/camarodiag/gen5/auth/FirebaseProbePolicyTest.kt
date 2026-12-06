@@ -44,6 +44,21 @@ class FirebaseProbePolicyTest {
         assertFalse(FirebaseProbe.LICENSE in calls)
         assertEquals(FirebaseProbeStatus.SKIPPED,results.getValue(FirebaseProbe.LICENSE).status)
     }
+    @Test fun roleLossDuringServerChecksSkipsLicenseAndNeverSendsMutation()=runBlocking {
+        var selfReads=0
+        val calls=mutableListOf<FirebaseProbe>()
+        val results=mutableMapOf<FirebaseProbe,FirebaseProbeResult>()
+        FirebaseProbePolicy.run(identity,{true},{p,payload->
+            calls+=p
+            if (p==FirebaseProbe.UPDATE_GUARD) assertTrue(payload.isEmpty())
+            if (p==FirebaseProbe.GET_ACCOUNT && ++selfReads==2)
+                FirebaseProbeReply(errorCode="PERMISSION_DENIED") else reply(p)
+        },{0L},{results[it.probe]=it})
+        assertEquals(2,selfReads)
+        assertFalse(FirebaseProbe.LICENSE in calls)
+        assertEquals(FirebaseProbeStatus.SKIPPED,results.getValue(FirebaseProbe.LICENSE).status)
+        assertEquals(FirebaseProbeStatus.FAIL,results.getValue(FirebaseProbe.GET_ACCOUNT).status)
+    }
     @Test fun scopeLossStopsFurtherCalls()=runBlocking {
         var current=true
         var calls=0

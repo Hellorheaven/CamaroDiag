@@ -111,9 +111,13 @@ internal fun FirebaseTestsScreen(accountUid: String?, canRun: (String) -> Boolea
                 if (identity == null) { skipRemaining(); return@launch }
                 FirebaseProbePolicy.run(identity, ::current, { probe, payload ->
                     try {
-                        val response = functions.getHttpsCallable(probe.endpoint)
-                            .withTimeout(20L,TimeUnit.SECONDS).call(payload).awaitProbe()
+                        val response = withTimeout(25_000L) {
+                            functions.getHttpsCallable(probe.endpoint)
+                                .withTimeout(20L,TimeUnit.SECONDS).call(payload).awaitProbe()
+                        }
                         FirebaseProbeReply(data=response.data)
+                    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                        FirebaseProbeReply(errorCode="DEADLINE_EXCEEDED")
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {

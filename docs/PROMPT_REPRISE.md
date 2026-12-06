@@ -4,7 +4,7 @@ Nouvelle entrée Plus > Tests Firebase réservée au profil réel administrateur
 
 ## Reprise J1979 après les corrections de droits — 06/12/2026
 
-Le correctif #103/#105 est en validation Android (47648108384). Reprise du diagnostic physique J1979 en lecture seule : Mode 09 VIN, CAL ID, CVN, nom ECU et enregistrements étendus doivent appartenir au calculateur sélectionné. Une PDU assemblée est attribuable uniquement grâce au transport physique déjà validé ; une réponse avec en-têtes étrangers, mélangés, erreur adaptateur ou service inattendu est rejetée mais conservée dans les preuves brutes. Les lecteurs fonctionnels restent indépendants. Tests de non-régression sur réponses assemblées, adressées et contradictoires. Ne pas déclarer la qualification sur véhicule ni le J1979 complet.
+Les corrections #103/#105 et Mode 09 ont passé le checkpoint Android 47648500757 (y compris les tests serveur et l'assemblage Debug). Reprise du diagnostic physique J1979 en lecture seule : Mode 09 VIN, CAL ID, CVN, nom ECU et enregistrements étendus doivent appartenir au calculateur sélectionné. Une PDU assemblée est attribuable uniquement grâce au transport physique déjà validé ; une réponse avec en-têtes étrangers, mélangés, erreur adaptateur ou service inattendu est rejetée mais conservée dans les preuves brutes. Les lecteurs fonctionnels restent indépendants. Tests de non-régression sur réponses assemblées, adressées et contradictoires. Ne pas déclarer la qualification sur véhicule ni le J1979 complet.
 
 ## Correction complémentaire #103/#105 — droits en mémoire uniquement
 

@@ -79,7 +79,7 @@ internal object FirebaseProbePolicy {
             FirebaseProbe.AUTH -> fail(probe,"Contrôle Auth distinct.","Separate Auth check.")
             FirebaseProbe.GET_ACCOUNT -> {
                 val account = map(data?.get("account"))
-                if (account?.get("uid") == identity.uid && account["administrator"] == true &&
+                if (account != null && account["uid"] == identity.uid && account["administrator"] == true &&
                     account["functionalTests"] == true && account["emailVerified"] == true &&
                     account["disabled"] == false && ownerLicense(account["license"]))
                     pass(probe,"Compte réel confirmé ; rôle commun et accès complet.",
@@ -121,7 +121,7 @@ internal object FirebaseProbePolicy {
                 "Requête vide acceptée à tort ; aucune action de modification envoyée.",
                 "Empty request unexpectedly accepted; no mutation action was sent.")
             FirebaseProbe.FIRST_INSTALL -> if (identity.firstInstallEligible &&
-                data?.get("ownerEligibilityVerified") == true && data["firstInstallFlashAuthorized"] == false &&
+                data != null && data["ownerEligibilityVerified"] == true && data["firstInstallFlashAuthorized"] == false &&
                 data["reason"] == "LOCAL_USB_AND_IMAGE_CHECKS_REQUIRED")
                 pass(probe,"Éligibilité confirmée ; aucun flash autorisé ou exécuté.",
                     "Eligibility confirmed; no flash authorized or performed.")
