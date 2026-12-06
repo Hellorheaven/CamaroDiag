@@ -118,3 +118,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — Historical PID 8F signed PM output, WWH 90/91 hours and reserved bits, plus updated live 5F contract and SCR 88 integration. Actual Android regressions required. Source 8066167815c50477c8315d7e915ad0ab22223eb7. No final gate or release.
 
 2026-12-06 — PID 93/94 historical counter and state boundary regressions, actual Android tests. Source 7dde86e87748415f5b263c23828f87f0a115b22b. No final gate or release.
+
+2026-12-06 — PID 70/71/8B reserved-bit admission exhaustive regressions; actual Android tests. Source c4bc73ae472f36a6376565f7127f4f4e5a8eb8ed. No final gate or release.
