@@ -275,8 +275,22 @@ fun ObdScanScreen(
                             report.vehicleInfoSupportedTypes.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { unavailable })
                         if (report.vehicleInfoSupportComplete == false)
                             Text(stringResource(R.string.obd_mode09_partial), color = CamaroAmber, fontSize = 11.sp)
+                        report.vehicleInfoSupportedTypesByResponder.toSortedMap().forEach { (source, types) ->
+                            InfoLine(source, types.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { "—" })
+                        }
                         report.vehicleInfoReads.filter { it.infoType % 32 != 0 }.forEach { read ->
                             Text(stringResource(R.string.obd_mode09_raw, read.infoType), fontSize = 11.sp)
+                            if (read.responseComplete == false) {
+                                Text(stringResource(R.string.obd_mode09_partial), color = CamaroAmber, fontSize = 11.sp)
+                            }
+                            if (read.unresolvedResponders.isNotEmpty())
+                                Text(stringResource(R.string.obd_data_unavailable) + ": " +
+                                    read.unresolvedResponders.sorted().joinToString(", "),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            if (read.unexpectedResponders.isNotEmpty())
+                                Text(stringResource(R.string.obd_pid_attribution_incomplete) + ": " +
+                                    read.unexpectedResponders.sorted().joinToString(", "),
+                                    color = CamaroAmber, fontSize = 11.sp)
                             Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                             if (read.recordsByResponder.isEmpty()) {
                                 read.extendedRecords.forEach { J1979ExtendedVehicleInfoContent(it) }
