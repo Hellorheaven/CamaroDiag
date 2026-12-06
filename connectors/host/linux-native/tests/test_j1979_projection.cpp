@@ -110,11 +110,13 @@ void multi_catalogue(){
     {0x8D,1,0x00,0x00,1},
     {0x8E,1,0x00,0x00,1},
     {0x8F,7,0x0F,0x0F,2},
+    {0x90,3,0x00,0x00,1},
+    {0x91,5,0x00,0x00,2},
     {0x93,3,0x01,0x01,1},
     {0x94,12,0x3F,0x3F,5},
     {0x9C,17,0xFF,0xFF,8}
     };
-    static_assert(sizeof(definitions)/sizeof(definitions[0])==69);
+    static_assert(sizeof(definitions)/sizeof(definitions[0])==71);
     unsigned total=0;
     for(const auto& d:definitions){
         total+=d.fields;
@@ -134,13 +136,20 @@ void multi_catalogue(){
             if(forbidden){raw[0]=std::uint8_t(forbidden);assert(!multi_signal(sample(d.pid,raw).view()));}
         }
     }
-    assert(total==237);
+    assert(total==240);
     assert(!multi_width(0xff));
 }
 void measurements(){
     numbers(0x66,"010400FFFF",{32});
     const auto maf=multi_signal(sample(0x66,"010400FFFF").view());
     assert(maf&&maf->signals.size()==1&&maf->signals[0].name=="maf-a"&&maf->signals[0].unit=="g/s");
+    numbers(0x90,"0CFFFF",{65535});
+    numbers(0x91,"030001FFFF",{1,65535});
+    numbers(0x8f,"0A008000007FFF",{-327.68,327.67});
+    numbers(0x8f,"0200FFFF000000",{-0.01});
+    assert(!multi_signal(sample(0x90,"800001").view()));
+    assert(!multi_signal(sample(0x91,"100001FFFF").view()));
+    assert(!multi_signal(sample(0x8f,"0204FFFF000000").view()));
     numbers(0x88,"8112840001000200030004FFFF",{1,2,3,4,65535});
     assert(!multi_signal(sample(0x88,"0112840001000200030004FFFF").view()));
     assert(!multi_signal(sample(0x88,"9012840001000200030004FFFF").view()));
