@@ -39,7 +39,7 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
             TimeSpan minimum,CancellationToken token)=>Task.CompletedTask;
         internal void ReplySegmented(byte[] app)
         {
-            if (app.Length is < 8 or > 256)
+            if (app.Length is < 8 or > 4095)
                 throw new ArgumentException("Expected a bounded ISO-TP multiframe response.");
             var first=new byte[8];
             first[0]=(byte)(0x10|((app.Length>>8)&15));
@@ -187,6 +187,17 @@ internal static class ObdJ1979Mode09PhysicalDataSelfTests
                     .GetProperty("supported_info_types")[0].GetInt32()==8,
                 "Mode 09 multiframe records retain the selected ECU availability transcript.");
         }
+        var fullCalid=new FakeLink();
+        fullCalid.Reply(0x49,0,0x10,0,0,0);
+        fullCalid.ReplySegmented(new byte[]{0x49,4,255}
+            .Concat(Enumerable.Repeat((byte)'A',255*16)).ToArray());
+        var full=ObdJ1979Mode09PhysicalData.ReadAsync(fullCalid,settings,4,
+            TimeSpan.FromSeconds(10),CancellationToken.None).GetAwaiter().GetResult();
+        Check(fullCalid.Requests.SequenceEqual(["0900","0904"])&&
+            full.Data.Values.SequenceEqual(Enumerable.Repeat(new string('A',16),255)),
+            "Full count CALID response with wrapping ISO-TP sequence numbers.");
+        Check(ObdJ1979Mode09PhysicalData.Encode(full,settings,500000,"SIMULATED_J2534").Length<64*1024,
+            "Full count physical report remains bounded.");
         var unavailable=new FakeLink();
         unavailable.Reply(0x49,0,0x80,0,0,0);
         Reject<InvalidDataException>(()=>
