@@ -202,6 +202,21 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun configurationAndEvapPressureReadsRequireTheirDocumentedWidths() {
+        for ((pid, count) in listOf(0x4F to 4,0x50 to 4,0x53 to 2,0x54 to 2)) {
+            val request = requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(pid)))
+            val echo = "41%02X".format(pid)
+            assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(count)))
+            for (invalid in listOf(count-1,count+1)) {
+                assertEquals(false,SafeObdRequestPolicy.acceptsMode01DataWidth(pid,invalid))
+                assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,echo+"00".repeat(invalid)))
+            }
+        }
+        assertNull(SafeObdRequestPolicy.parse("0801"))
+        assertNull(SafeObdRequestPolicy.parse("04"))
+    }
+
+    @Test
     fun liveMode01ReadRequiresTheExactSaePayloadLength() {
         val cases = listOf(
             Triple("010C", "41 0C 1A F8", "41 0C 1A"),
