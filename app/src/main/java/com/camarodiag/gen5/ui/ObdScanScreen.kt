@@ -523,7 +523,37 @@ fun ObdScanScreen(
                         Text(stringResource(R.string.functional_native_usb_monitor_encoded_scope),color=TextMuted,fontSize=11.sp)
                         nativeValues.monitors.forEach { monitor -> NativeUsbMonitorContent(monitor) }
                     }
-                    Text(report.monitorTestRaw ?: stringResource(R.string.obd_not_available),
+                    report.canMode06?.let { mode ->
+                        Text(stringResource(R.string.obd_mode06_inventory,mode.supportedMids.size),
+                            color = TextPrimary, fontSize = 11.sp)
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                        Text(stringResource(R.string.obd_mode06_no_verdict),color = TextMuted,fontSize = 11.sp)
+                        mode.supportedMidsByResponder.toSortedMap().forEach { (source,mids) ->
+                            InfoLine(source,mids.sorted().joinToString(" ") { "%02X".format(it) }.ifBlank { "—" })
+                        }
+                        mode.reads.forEach { read ->
+                            Text("MID %02X".format(read.mid),color = TextPrimary,fontSize = 11.sp)
+                            if (!read.queried)
+                                Text(stringResource(R.string.obd_mode06_unqueried),color = CamaroAmber,fontSize = 11.sp)
+                            else if (!read.complete)
+                                Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                            if (read.unresolvedResponders.isNotEmpty())
+                                InfoLine(stringResource(R.string.obd_mode06_missing_sources),
+                                    read.unresolvedResponders.sorted().joinToString(", "))
+                            if (read.unexpectedResponders.isNotEmpty())
+                                InfoLine(stringResource(R.string.obd_mode06_unexpected_sources),
+                                    read.unexpectedResponders.sorted().joinToString(", "))
+                            read.recordsByResponder.toSortedMap().forEach { (source,records) ->
+                                Text(source,color = TextMuted,fontSize = 11.sp)
+                                records.forEach { Mode06ScanRecord(it) }
+                            }
+                            if (read.anonymousRecords.isNotEmpty()) {
+                                Text(stringResource(R.string.obd_mode06_anonymous),color = TextMuted,fontSize = 11.sp)
+                                read.anonymousRecords.forEach { Mode06ScanRecord(it) }
+                            }
+                        }
+                    } ?: Text(report.monitorTestRaw ?: stringResource(R.string.obd_not_available),
                         color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 }
             }
@@ -733,5 +763,27 @@ private fun DtcResultCard(
             }
             Text(status, color = statusColor, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
         }
+    }
+}
+
+
+// Structured standard CAN Mode 06 evidence; a numerical comparison is not
+// a verified on-board monitor outcome. GM-specific reference matches remain candidates.
+@Composable
+private fun Mode06ScanRecord(record: com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result) {
+    val scaled = record.scaled() ?: record.additionalScaled2011()
+    Text("TID %02X / UASID %02X".format(record.tid,record.uasid),fontSize = 11.sp)
+    Text("%04X / %04X / %04X".format(record.value,record.minimum,record.maximum),
+        fontFamily = FontFamily.Monospace,color = TextMuted,fontSize = 11.sp)
+    if (scaled != null) {
+        Text(stringResource(R.string.obd_mode06_scaled,
+            scaled.value.toString(),scaled.minimum.toString(),scaled.maximum.toString(),scaled.unit),
+            fontSize = 11.sp)
+        if (record.scaled() == null)
+            Text(com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.SCALE_2011_DEFINITION,
+                color = TextMuted,fontSize = 10.sp)
+    }
+    com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.gmCandidate(record.mid,record.tid,record.uasid)?.let { candidate ->
+        Text(stringResource(R.string.obd_mode06_gm_candidate,candidate.key),color = CamaroAmber,fontSize = 11.sp)
     }
 }
