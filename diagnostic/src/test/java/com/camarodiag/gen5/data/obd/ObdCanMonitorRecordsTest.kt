@@ -176,6 +176,86 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x06,0x93,0x10))
     }
 
+    @Test fun gmBankOneLambdaNoxAndPmCandidatesAreExact() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        val expected=listOf(
+            Triple(0x011006,"wideband-slow-response",1),
+            Triple(0x018016,"pm-temperature-plausibility",null),
+            Triple(0x01802B,"lambda-rich-to-lean-switch-count",10),
+            Triple(0x018124,"pm-temperature-performance-count",16),
+            Triple(0x01812B,"lambda-lean-to-rich-switch-count",10),
+            Triple(0x018241,"pm-shunt-current",16),
+            Triple(0x018341,"pm-regeneration-electrode-current",16),
+            Triple(0x018404,"pm-regeneration-electrode-difference",16),
+            Triple(0x01850C,"pm-protection-tube-voltage",16),
+            Triple(0x018724,"pm-sensitivity-count",16),
+            Triple(0x018941,"pm-circuit-low-current",21),
+            Triple(0x018FB1,"lambda-positive-slope",null),
+            Triple(0x0190B1,"lambda-negative-slope",null),
+            Triple(0x019190,"lambda-delayed-rich-to-lean",11),
+            Triple(0x019290,"lambda-delayed-lean-to-rich",11),
+            Triple(0x019310,"lambda-dynamic-period",16),
+            Triple(0x019490,"lambda-dynamic-symmetry",16),
+            Triple(0x019583,"pm-protection-tube-signed-performance",21),
+            Triple(0x019641,"pm-processor-current",21),
+            Triple(0x01981E,"lambda-stuck-lean-ratio",null),
+            Triple(0x01990A,"lambda-stuck-lean-voltage",null),
+            Triple(0x019A10,"lambda-stuck-lean-time",null),
+            Triple(0x019B10,"lambda-stuck-rich-time",null),
+            Triple(0x01D024,"lambda-overrun-plausibility-count",null),
+            Triple(0x01D124,"lambda-dynamic-signal-count",null),
+            Triple(0x01D210,"nox-high-to-low-time",null),
+            Triple(0x01D211,"nox-dynamic-response-time",null),
+            Triple(0x01D386,"nox-high-signal",null),
+            Triple(0x01D424,"nox-signal-debounce-count",null),
+            Triple(0x01D486,"nox-low-signal",null),
+            Triple(0x01D5AF,"nox-signal-ewma",null),
+            Triple(0x01D5B0,"nox-signal-ewma",null),
+            Triple(0x01E010,"lambda-increasing-low-time",null),
+            Triple(0x01E090,"lambda-increasing-signed-time",16),
+            Triple(0x01E110,"lambda-increasing-high-time",null),
+            Triple(0x01E210,"lambda-decreasing-low-time",null),
+            Triple(0x01E290,"lambda-decreasing-signed-time",16),
+            Triple(0x01E310,"lambda-decreasing-high-time",14),
+            Triple(0x01E320,"lambda-decreasing-high-ratio",15),
+            Triple(0x01E430,"oxygen-part-load-high",null),
+            Triple(0x01E530,"oxygen-part-load-low",null),
+            Triple(0x01E610,"nox-low-to-high-delay",15),
+            Triple(0x01E611,"nox-low-to-high-time",14),
+            Triple(0x01E720,"nox-low-to-high-ratio",null),
+            Triple(0x01E8B0,"oxygen-overrun-plausibility-percent",null),
+            Triple(0x01E824,"oxygen-overrun-plausibility-count",17),
+            Triple(0x01E9B0,"oxygen-load-plausibility-percent",null),
+            Triple(0x01E924,"oxygen-load-plausibility-count",17),
+            Triple(0x01EA24,"nox-heater-sense-count",null),
+            Triple(0x01D624,"nox-high-to-low-count",16),
+            Triple(0x01ED24,"oxygen-load-plausibility-count",17),
+            Triple(0x01EDB0,"oxygen-overrun-plausibility-percent",16),
+            Triple(0x01EE24,"oxygen-load-plausibility-count",17),
+            Triple(0x01EEB0,"oxygen-load-plausibility-percent",16),
+            Triple(0x01EF20,"nox-self-diagnostic-ratio",16),
+            Triple(0x01F010,"lambda-increasing-low-time",16),
+            Triple(0x01F090,"lambda-sensor2-increasing-signed-time",16),
+            Triple(0x01F110,"lambda-increasing-high-time",16),
+            Triple(0x01F210,"lambda-decreasing-low-time",16),
+            Triple(0x01F290,"lambda-sensor2-decreasing-signed-time",16),
+            Triple(0x01F320,"lambda-decreasing-high-ratio",16),
+            Triple(0x01F482,"nox-sensor1-min-offset",16),
+            Triple(0x01F582,"nox-sensor2-min-offset",16),
+            Triple(0x01F604,"nox-sensor2-slow-response",16),
+            Triple(0x01F782,"nox-sensor3-min-offset",16),
+            Triple(0x01F820,"nox-sensor3-self-diagnostic-ratio",16),
+        )
+        for((id,key,note) in expected){
+            val result=lookup(id shr 16,(id shr 8) and 255,id and 255)
+            assertEquals(key,result?.key)
+            assertEquals(note,result?.footnote)
+        }
+        assertNull(lookup(0x01,0x82,0x24))
+        assertNull(lookup(0x01,0xF4,0x83))
+        assertNull(lookup(0x01,0xE3,0x90))
+    }
+
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
