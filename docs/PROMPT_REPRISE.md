@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, sondes lambda banc 2
+
+33 triplets MID 05/06 documentés dans GMLAN rev4 pp.11–13 ajoutés aux trois moteurs et testés par fixtures (2a147f7 à fefc60b). Contrôle statique : 278 triplets uniques et identiques, clés et notes, aucune extrapolation à la Camaro 2012. Workflow Android 47691984666 (job android-ui effectivement réussi), hôtes 47691976956 (Windows/Linux/rejeu croisé réussis), firmware 47691984562, ESP32 47691984564 et préflight 47691984631 du lot précédent réussis. Nouveau lot à valider de manière groupée ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou matériel.
+
 ## 06/12/2026 — rapprochement GM Mode 06, ratés et DPF
 
 Ajout de 27 triplets exacts GMLAN rev4 (pp.29–33) Kotlin/C#/C++ et tests de chacun, total 245 candidats, notes conservées et aucune présomption de support véhicule (7568a3e à 01bd044). Les TID 0B/0C historiques et conversions existantes sont inchangés. Validation Android 47690926908 et hôtes 47691291231 réussie ; autres checkpoints Android 47691301578, 47691563144 et hôtes 47691551367 en cours au relevé initial ; firmware/ESP32/préflight du lot 70/71/8B réussis. Nouveau lot à valider, rapprochement historique et gate final ouverts ; aucun merge, publication, Firebase ou matériel.
