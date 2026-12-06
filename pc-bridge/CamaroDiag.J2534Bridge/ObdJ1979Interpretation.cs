@@ -180,9 +180,27 @@ internal static class ObdJ1979Interpretation
     {
         string encoded = $"TID=0x{test.TestId:X2} UASID=0x{test.UnitScalingId:X2} " +
             $"raw={test.Value} min={test.Minimum} max={test.Maximum}";
-        if (test.Scaled is not { } value) return encoded;
-        return encoded + FormattableString.Invariant(
-            $" value={value.Value:G} min_scaled={value.Minimum:G} max_scaled={value.Maximum:G} unit={value.Unit}");
+        var monitor=ObdJ1979Mode06.MonitorKey(test.MonitorId);
+        var key=ObdJ1979Mode06.TestKey(test.MonitorId,test.TestId,test.UnitScalingId);
+        if(monitor is not null)encoded+=$" monitor={monitor}";
+        if(key is not null)encoded+=$" test={key}";
+        var value=test.Scaled??ObdJ1979Mode06.DecodeAdditional2011(test.UnitScalingId,
+            test.Value,test.Minimum,test.Maximum);
+        if(value is not null){
+            encoded+=FormattableString.Invariant(
+                $" value={value.Value:G} min_scaled={value.Minimum:G} max_scaled={value.Maximum:G} unit={value.Unit}");
+            if(test.Scaled is null)encoded+=$" definition={value.Definition}";
+        }
+        var gm=ObdJ1979Mode06.FindGmCandidate(test.MonitorId,test.TestId,test.UnitScalingId);
+        if(gm is null)return encoded;
+        encoded+=$" GM_CANDIDATE={gm.Key} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}";
+        if(gm.Footnote is int footnote)encoded+=$" GM_FOOTNOTE={footnote}";
+        encoded+=" GM_APPLICABILITY=UNVERIFIED";
+        if(ObdJ1979Mode06.DecodeGmReferenceScale(test.MonitorId,test.TestId,test.UnitScalingId,
+            test.Value,test.Minimum,test.Maximum) is { } scale)
+            encoded+=FormattableString.Invariant(
+                $" GM_VALUE={scale.Value:G} GM_MIN={scale.Minimum:G} GM_MAX={scale.Maximum:G} GM_UNIT={scale.Unit}");
+        return encoded;
     }
 
     private static Result InterpretMultiplePids(ReadOnlySpan<byte> request, ObdJ1979Transaction.Reply reply)
