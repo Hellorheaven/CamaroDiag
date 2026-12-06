@@ -36,15 +36,27 @@ data class ObdValue(
 data class ObdDtc(val code: String, val status: String)
 
 /** Null means no verified positive read; it never means zero DTCs. */
+/** Source-specific DTC evidence. A valid code does not establish that
+ * every observed ECU answered or that all vehicle ECUs were queried. */
+data class ObdDtcModeRead(
+    val mode: Int,
+    val rawResponse: String,
+    val recordsByResponder: Map<String, List<ObdDtc>>,
+    val unresolvedResponders: Set<String>,
+    val complete: Boolean
+)
+
 data class PhysicalObdDtcSnapshot(
     val confirmed: List<ObdDtc>?,
     val pending: List<ObdDtc>?,
-    val permanent: List<ObdDtc>?
+    val permanent: List<ObdDtc>?,
+    val reads: List<ObdDtcModeRead> = emptyList()
 ) {
     val unavailableModes: Set<Int> get() = buildSet {
         if (confirmed == null) add(3)
         if (pending == null) add(7)
         if (permanent == null) add(10)
+        reads.filterNot { it.complete }.forEach { add(it.mode) }
     }
     val records: List<ObdDtc> get() = confirmed.orEmpty() + pending.orEmpty() + permanent.orEmpty()
     val modeCounts: Map<Int, Int?> get() = linkedMapOf(3 to confirmed?.size, 7 to pending?.size, 10 to permanent?.size)
@@ -151,7 +163,8 @@ data class ObdScanReport(
     val nativeUsbEvidence: String? = null,
     val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap(),
     val freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null,
-    val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList()
+    val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList(),
+    val dtcModeReads: List<ObdDtcModeRead> = emptyList()
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -688,19 +701,36 @@ class Obd2FeatureEngine(
 
     /** Per-service observations distinguish a positive zero count from no response. */
     suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> =
-        withHeaderlessRecords { readDtcModes(false) }
+        withHeaderlessRecords { readDtcModes(false).first }
 
-    private suspend fun readDtcModes(requireAddressed: Boolean): Map<Int, List<ObdDtc>?> {
+    private suspend fun readDtcModes(requireAddressed: Boolean): Pair<Map<Int, List<ObdDtc>?>, List<ObdDtcModeRead>> {
+        val reads = mutableListOf<ObdDtcModeRead>()
         suspend fun read(command: String, service: Int, status: String): List<ObdDtc>? {
             val raw = ask(command, 2500L)
-            if (requireAddressed && !ObdNumberedDtcRecords.hasPhysicalHeaders(raw)) return null
-            return decodeDtcResponseOrNull(raw, service, status)
+            val addressed = ObdNumberedDtcRecords.hasPhysicalHeaders(raw)
+            val mode = service - 0x40
+            val groups = if (addressed && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
+                ObdNumberedDtcRecords.parsePhysicalByResponder(raw, service) else null
+            val valid = groups.orEmpty().mapNotNull { (source, pdu) ->
+                if (pdu == null || !ObdNumberedDtcRecords.validPositive(pdu, service)) return@mapNotNull null
+                val codes = decodeSingleDtcPayload(pdu.drop(1), status) ?: return@mapNotNull null
+                source to codes
+            }.toMap()
+            val unresolved = groups.orEmpty().keys - valid.keys
+            val result = if (requireAddressed && !addressed) null
+                else decodeDtcResponseOrNull(raw, service, status)
+            val complete = result != null && if (addressed) groups != null && unresolved.isEmpty()
+                else if (':' in raw) ObdNumberedDtcRecords.parse(raw)?.all {
+                    ObdNumberedDtcRecords.validPositive(it, service)
+                } == true else true
+            reads += ObdDtcModeRead(mode, raw, valid, unresolved, complete)
+            return result
         }
         return linkedMapOf(
             3 to read("03", 0x43, "confirmed"),
             7 to read("07", 0x47, "pending"),
             10 to read("0A", 0x4A, "permanent")
-        )
+        ) to reads.toList()
     }
 
     /** Reads the DTC that caused freeze-frame storage (Mode 02, PID 02, frame 00). */
@@ -1260,9 +1290,9 @@ class Obd2FeatureEngine(
             return report.copy(rawLog = log.toList())
         }
         return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = {
-            val modes = if (physicalElmHeaders && negotiated != null && negotiated in 6..9)
-                readDtcModes(true) else readDtcModeEvidence()
-            PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10])
+            val (modes, reads) = if (physicalElmHeaders && negotiated != null && negotiated in 6..9)
+                readDtcModes(true) else withHeaderlessRecords { readDtcModes(false) }
+            PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10], reads)
         })
     }
 
@@ -1539,7 +1569,9 @@ class Obd2FeatureEngine(
             negotiatedElmProtocol = protocolNumber.takeIf { discovery.firstUnresolvedPid != 1 },
             anonymousLegacyVinCandidate = vehicleInfo.anonymousVin,
             pidInventoryComplete = discovery.firstUnresolvedPid == null,
-            verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet(),
+            verifiedDtcModes = dtcSnapshot.modeCounts.filterValues { it != null }.keys.toSet() -
+                dtcSnapshot.unavailableModes,
+            dtcModeReads = dtcSnapshot.reads,
             mode09IdentityEvidence = mode09IdentityEvidenceSnapshot(),
             freezeFrameTriggerEvidence=freezeFrameTriggerEvidence?.let { trigger ->
                 // The J2534 channel already corroborated the configured
