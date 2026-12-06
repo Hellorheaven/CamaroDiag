@@ -43,6 +43,25 @@ internal static class ObdJ1979Mode09DataSelfTests
         Check(ObdJ1979Mode09DataCli.Decode("090a", nameRx).Values.Single() ==
             "ECM1-Powertrain", "ECU acronym and description remain distinct.");
 
+        var ids=Enumerable.Range(1,255).Select(i=>"CAL"+i.ToString("D13",
+            System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var fullCalid=Hex(new byte[]{0x49,4,255}
+            .Concat(Encoding.ASCII.GetBytes(string.Concat(ids))).ToArray());
+        var fullRecord=ObdJ1979Mode09DataCli.Decode("0904",fullCalid);
+        Check(fullCalid.Length==8166&&fullRecord.Values.SequenceEqual(ids),
+            "Full count byte and 4083-byte CALID response.");
+        Check(ObdJ1979Mode09DataCli.Encode(fullRecord).Length<64*1024,
+            "Full CALID evidence remains bounded.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0904",fullCalid[..^2]),
+            "Truncated full-count CALID rejected.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0904",fullCalid+new string('0',26)),
+            "Oversize PDU rejected.");
+        var fullCvn=Hex(new byte[]{0x49,6,255}.Concat(new byte[255*4]).ToArray());
+        Check(ObdJ1979Mode09DataCli.Decode("0906",fullCvn).Values
+            .SequenceEqual(Enumerable.Repeat("00000000",255)),
+            "255 complete zero-valued CVNs are not absent records.");
+        Reject(()=>ObdJ1979Mode09DataCli.Decode("0906","490600"),"Empty CVN rejected.");
+
         var spark = new byte[35];
         spark[0] = 0x49; spark[1] = 0x08; spark[2] = 16;
         spark[4] = 10; spark[6] = 20; spark[8] = 3; spark[10] = 6;
