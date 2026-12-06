@@ -1951,6 +1951,19 @@ class Obd2FeatureEngine(
                 if (data.size != 1) return emptyList()
                 "Ethanol fuel percentage" to (percent(a) to "%")
             }
+            // Classic J1979 absolute and offset-encoded EVAP pressure.
+            // Match the native Windows/Linux scalar decoders. PID 53 has
+            // 0.005 kPa resolution; retain three decimal places.
+            0x53 -> {
+                if (data.size != 2) return emptyList()
+                return listOf(ObdValue(pid, "Absolute EVAP vapour pressure",
+                    String.format(Locale.US, "%.3f", (word() ?: return emptyList()) / 200.0),
+                    "kPa", data))
+            }
+            0x54 -> {
+                if (data.size != 2) return emptyList()
+                "EVAP vapour pressure (offset encoded)" to (((word() ?: return emptyList()) - 32767).toDouble() to "Pa")
+            }
             0x59 -> "Fuel rail absolute pressure" to ((word() ?: return emptyList()) * 10.0 to "kPa")
             0x5A -> "Relative accelerator pedal position" to (percent(a) to "%")
             0x5B -> "Reported traction battery remaining" to (percent(a) to "%")
