@@ -142,3 +142,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-04: retry final native DoIP migration checkpoint after repairing invalid YAML in reference-inventory step; no changes to vehicle operations.
 
 2026-12-04: 2.1.0 grouped native host verification: Windows J2534 read-only observation, canonical request shape, selected ECU PDU provenance and timeout separation; Linux regression baseline preserved. Source 43d1e46379f2ca1e2287bef659e0ac3d7c23e809. No public release, no merge, no physical qualification.
+
+2026-12-06 — unified administrator/owner authorization on Windows and Linux; validate both claim aliases, reject Premium-only or invalid tokens, preserve operation-specific security. Source fd427e0e7e6cd1715eddc4c1b509407c16dd4ab9. No public Release, merge or deployment.

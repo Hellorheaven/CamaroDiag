@@ -6,6 +6,20 @@ internal static class WindowsDebugCatalogSelfTests
 {
     internal static void Run()
     {
+        foreach (var role in new[] { "admin_accounts", "owner_functional_tests" })
+        {
+            using var granted = JsonDocument.Parse(JsonSerializer.Serialize(
+                new Dictionary<string, bool> { [role] = true }));
+            if (!DesktopOwnerGoogleAuth.HasAdministratorRole(granted.RootElement))
+                throw new InvalidOperationException("Equivalent administrator role rejected.");
+        }
+        foreach (var invalid in new[] { "{}", "{\"license_active\":true}",
+            "{\"admin_accounts\":\"true\",\"owner_functional_tests\":false}" })
+        {
+            using var denied = JsonDocument.Parse(invalid);
+            if (DesktopOwnerGoogleAuth.HasAdministratorRole(denied.RootElement))
+                throw new InvalidOperationException("Invalid administrator role accepted.");
+        }
         var now = DateTimeOffset.Parse("2026-11-29T12:00:00Z");
         var pull = new WindowsDebugCatalog.Pull(117, "chore/unified-ci");
         var sha = new string('a', 40);

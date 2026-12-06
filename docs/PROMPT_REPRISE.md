@@ -1,3 +1,7 @@
+## Décision définitive droits — 06/12/2026
+
+- Administrateur = propriétaire, sans distinction de privilèges : trois profils effectifs (administrateur/propriétaire, licencié, standard). Commits `e30333c`, `fd427e0` : un rôle commun dans Auth Android/Firebase/Windows/Linux, alias historique préservé, attribution canonique `admin_accounts`, retrait des deux claims, simulation et tests pour tous les administrateurs, gestion symétrique des pairs. Pas de migration ni déploiement de Firebase. Les protections de session Google pour Debug/premier flash restent identiques pour les deux alias. L'ancien lot Android 956a4b4 a passé le run 47634093312 mais ne valide pas cette correction. Vérifier les checkpoints Android/backend et natifs du nouveau HEAD.
+
 ## Reprise prioritaire droits / licences — 06/12/2026
 
 - PR #117, branche `chore/unified-ci`. Demande propriétaire du 06/12 : terminer en priorité droits, licences, simulation propriétaire et tests fonctionnels, avant de reprendre J1979. Les corrections J1979 / kilométriques précédentes ont passé les tests Android et produit un Debug au SHA `66b53f0c52655027fe06d79c8b1df1305072423f` ([run 47631052060](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47631052060)).

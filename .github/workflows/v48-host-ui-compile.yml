@@ -36,6 +36,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
       - name: Compile changed CLI and desktop translation units
         run: make -C connectors/host/linux-native -j2 build/main.o build/j1979_desktop_ui.o CXXFLAGS="-O0 -g0"
+      - name: Validate unified administrator owner role in native Linux Debug
+        run: |
+          make -C connectors/host/linux-native -j2 test-linux-debug-catalog CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-linux-debug-catalog
       - name: Verify native Linux USB discovery framing and admission parity
         run: |
           set -euo pipefail
