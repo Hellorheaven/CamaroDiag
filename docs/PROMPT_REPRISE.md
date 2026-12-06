@@ -1,3 +1,7 @@
+## J1979 — provenance du VIN Mode 09
+
+Le VIN rejoint les CAL ID/CVN/nom dans mode09IdentityEvidence : réponse brute et observations indépendantes des ECU, distinction des lectures anonymes, conservation du conflit sans VIN global certifié, invalidation de la preuve lors d'une nouvelle acquisition ; transport physique sélectionné rattaché à son ECU uniquement. Erreur adaptateur interdit l'admission VIN. Écran et JSON réutilisent la même preuve. Tests des conflits, VIN multiples identiques, absence et invalidation, et voie physique ajoutés. Commits cdeb339, ce5f870, 1a67db3. Android 47673911921 : tests ciblés réussis, vérifier résultat terminal avant le prochain checkpoint groupé (DTC anonymes et VIN). Aucune release, fusion ni Firebase.
+
 ## J1979 — DTC anonymes selon le protocole négocié
 
 Le scan legacy conserve désormais une preuve par mode 03/07/0A avec réponses brutes et résultats anonymes ; zéro vérifié est une liste vide, absence de preuve est null. Pour le CAN négocié sans en-têtes, seuls les PDU au format compté exact (simples ou numérotés) sont admis, aucune réinterprétation legacy. Les API historiques hors protocole déterminé restent compatibles. JSON additif et régressions scan/export. Android 47673209215 entièrement réussi, APK compris ; dernier checkpoint 47673911921 lancé pour les écrans Mode 06 et continuation Mode 09. Regrouper ces nouveaux tests après conclusion du checkpoint. Pas de release, fusion ni Firebase.
