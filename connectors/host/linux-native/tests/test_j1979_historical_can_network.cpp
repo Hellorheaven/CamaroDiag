@@ -78,6 +78,7 @@ int main(int argc,char** argv){
                     assert(monitors[0].at("monitor_key").string()=="o2-b1-s1");
                     assert(monitors[1].at("gm_reference_candidate").at("key").string()=="lambda-transition-ratio");
                     assert(!monitors[1].at("gm_reference_candidate").at("applicability_verified").boolean());
+                    assert(monitors[1].at("gm_reference_candidate").at("footnote").null());
                     assert(monitors[2].at("additional_scaled_2011").at("unit").string()=="g");
                     assert(monitors[2].at("scaled").null());
                     assert(p.application_evidence_checked==p.steps.size());
