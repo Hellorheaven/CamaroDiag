@@ -80,6 +80,24 @@ class ObdScanOperatingContextExportTest {
         assertTrue(root.getJSONArray("liveData").getJSONObject(1).getBoolean("fuelTrimAtEncodingLimit"))
     }
 
+    @Test fun exportKeepsNonstandardEcuNamesSeparateFromStandardIdentification() {
+        val scan=report(emptyList(),mapOf("7EF" to emptySet())).copy(
+            mode09IdentityEvidence=mapOf(10 to com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(
+                unresolvedResponders=setOf("7EF"),
+                physicalAttributionIncomplete=true,
+                nonstandardEcuNamesByResponder=mapOf("7EF" to listOf("TCRD1_MCBK3X04")),
+                nonstandardHeaderlessEcuNames=listOf("RAW_NAME")
+            )))
+        val root=JSONObject(ObdScanJsonExport.encode(scan,42))
+        val field=root.getJSONObject("mode09IdentityEvidence").getJSONObject("0A")
+        assertFalse(field.getJSONObject("recordsByResponder").has("7EF"))
+        assertEquals("TCRD1_MCBK3X04",field.getJSONObject("nonstandardEcuNamesByResponder")
+            .getJSONArray("7EF").getString(0))
+        assertEquals("RAW_NAME",field.getJSONArray("nonstandardHeaderlessEcuNames").getString(0))
+        assertEquals(0,root.getJSONArray("ecuNames").length())
+        assertFalse(field.getBoolean("oemIdentityVerified"))
+    }
+
     @Test fun exportPreservesLegacyTestsAndAddressedMode08And09Inventories() {
         val pdu = listOf(0x49,8,16) + List(32) { 0 }
         val mode08Pdu = listOf(0x48,0,0x80,0,0,0)
