@@ -332,6 +332,7 @@ public:
         probe_=new QPushButton(tr2("Inspecter la ROM","Inspect ROM"));
         first_=new QPushButton(tr2("Premier flash (propriétaire)","First flash (owner)"));
         update_=new QPushButton(tr2("Mettre à jour le firmware","Update firmware"));
+        update_->setObjectName("camaroPrimaryAction");
         cancel_=new QPushButton(tr2("Annuler","Cancel"));
         status_=new QLabel;status_->setWordWrap(true);
         layout->addWidget(refresh_);layout->addWidget(ports_);layout->addWidget(isolated_);
@@ -669,7 +670,8 @@ int main(int argc,char** argv){
     app.setStyle("Fusion");
     app.setStyleSheet(QStringLiteral(R"CAMARO(
         QWidget { background-color: #0B0E14; color: #F1F5F9; }
-        QGroupBox { background-color: #131924; border: 1px solid #334155; border-radius: 8px; margin-top: 12px; padding: 12px; }
+        QGroupBox { background-color: #35353D; border: 1px solid #334155; border-radius: 8px; margin-top: 12px; padding: 12px; }
+        QLabel, QCheckBox, QRadioButton { background-color: transparent; }
         QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #F59E0B; }
         QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit, QListWidget, QTableView {
             background-color: #131924; border: 1px solid #64748B; border-radius: 6px; padding: 6px;
@@ -678,6 +680,7 @@ int main(int argc,char** argv){
         QPushButton { background-color: #131924; color: #F59E0B; border: 1px solid #64748B; border-radius: 10px; padding: 8px 14px; min-height: 20px; }
         QPushButton:hover { background-color: #1B2332; border-color: #F59E0B; }
         QPushButton:pressed, QPushButton:default { background-color: #F59E0B; color: #0B0E14; }
+        QPushButton#camaroPrimaryAction:enabled { background-color: #F59E0B; color: #0B0E14; border-color: #F59E0B; }
         QPushButton:disabled { background-color: #1B2332; color: #94A3B8; border-color: #334155; }
         QTabBar::tab { background-color: #131924; color: #94A3B8; padding: 10px 16px; }
         QTabBar::tab:selected { background-color: #1B2332; color: #F59E0B; border-bottom: 2px solid #F59E0B; }
