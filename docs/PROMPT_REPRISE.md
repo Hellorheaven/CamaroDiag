@@ -1,3 +1,7 @@
+## 06/12/2026 — correction de la recette Android après extension Mode09
+
+Le job Android réel 146206708901 du workflow 47688911310 a échoué sur J1979NetworkCampaignTest.directPhysicalMode09UsesSameRecordBoundsAsNetworkCampaign (55 tests, 1 échec) : l'ancien test imposait encore 16 CALID, alors que le nouveau contrat accepte 255. Le workflow 47689268447 est vert mais le job android-ui a été sauté : il ne valide pas les derniers changements. Le test accepte maintenant 255 CALID, vérifie leur export et refuse un octet manquant ; la validation doit être relancée réellement. Hôtes 47688898662 réussis, trois jobs Linux/Windows/rejeu croisé. Aucun merge, publication, Firebase ou validation matérielle. Gate final et rapprochement historique ouverts.
+
 ## 06/12/2026 — validation stricte Mode09 dans la console Android
 
 La console réutilise maintenant ObdJ1979Mode09Data pour les InfoTypes de données : plus de validation parallèle permissive du nom ECU, des compteurs ou du bourrage NUL. Un nom ECU exige un enregistrement et ses deux champs non vides, les blocs numérotés ne peuvent plus ignorer des réponses étrangères/négatives. La whitelist de lecture seule ne change pas. Tests du nom ECU, du CALID à NUL initial, de 255 CVN et de blocs mixtes, commits 5691a3f et dd60434. Nouveau lot Android à valider ; aucune qualification physique, fusion, Firebase ou publication. Rapprochement normatif historique et gate final ouverts.
