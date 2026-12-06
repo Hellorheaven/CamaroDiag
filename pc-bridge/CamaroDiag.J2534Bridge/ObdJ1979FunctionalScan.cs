@@ -26,6 +26,16 @@ internal static class ObdJ1979FunctionalScan
         public bool PhysicalVehicleVerified => false;
         public IReadOnlyList<int> AdvertisedControlTests => Inventory.Single(i=>i.Mode==8).AdvertisedIds;
         public IReadOnlyList<InventorySummary> Inventory => SummarizeInventory(Steps);
+        // Report only advertised data members, not support-page selectors.
+        // Mode 09 VIN is sampled separately before (and optionally after) discovery.
+        public IReadOnlyList<MemberRead> MonitorAndInfoReads => Inventory
+            .Where(i=>i.Mode is 6 or 9)
+            .SelectMany(i=>i.AdvertisedIds.Select(id=>{
+                string request=$"{i.Mode:X2}{id:X2}";
+                var reads=Steps.Where(s=>s.RequestHex==request).ToArray();
+                return new MemberRead(i.Mode,id,reads.Length==0?"NOT_QUERIED":reads[0].Status,
+                    Array.AsReadOnly(reads));
+            })).ToArray();
         public IReadOnlyList<DtcModeSummary> DtcModes => new[]{3,7,10}.Select(mode=>{
             var step=Steps.SingleOrDefault(s=>s.RequestHex==mode.ToString("X2"));
             return new DtcModeSummary(mode,step?.ApplicationEvidence?.DtcCodes,step?.Status);
@@ -62,6 +72,7 @@ internal static class ObdJ1979FunctionalScan
     }
     internal sealed record InventorySummary(int Mode,string State,IReadOnlyList<int> AdvertisedIds,int VerifiedPages);
     internal sealed record DtcModeSummary(int Mode,IReadOnlyList<string>? Codes,string? Status);
+    internal sealed record MemberRead(int Mode,int Identifier,string InitialStatus,IReadOnlyList<Step> Observations);
     private static IReadOnlyList<InventorySummary> SummarizeInventory(IReadOnlyList<Step> steps)
     {
         var summaries=new List<InventorySummary>();
@@ -428,6 +439,13 @@ internal static class ObdJ1979FunctionalScan
             }).ToArray(),
             ["advertised_control_tests"]=result.AdvertisedControlTests,["inventory"]=result.Inventory,
             ["dtc_modes"]=result.DtcModes,["measurements"]=result.Measurements,
+            ["monitor_and_info_reads"]=result.MonitorAndInfoReads.Select(member=>new{
+                mode=member.Mode,identifier=member.Identifier,initial_status=member.InitialStatus,
+                observations=member.Observations.Select(step=>new{
+                    request_hex=step.RequestHex,response_hex=step.ResponseHex,status=step.Status,
+                    detail=step.Detail,duration_ms=step.DurationMs
+                }).ToArray()
+            }).ToArray(),
             ["cancelled"]=result.Cancelled,["completed"]=result.Completed,["stop_reason"]=result.StopReason,
             ["duration_ms"]=result.DurationMs,["multi_signal_records"]=result.MultiSignalRecords,
             ["status_records"]=result.StatusRecords,
