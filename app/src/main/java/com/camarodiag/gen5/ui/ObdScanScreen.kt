@@ -234,7 +234,8 @@ fun ObdScanScreen(
                 InfoCard(title = stringResource(R.string.obd_vehicle_ecu_identification)) {
                     InfoLine(stringResource(R.string.obd_vin), report.vin ?: unavailable)
                     val identityFields = report.mode09IdentityEvidence
-                    val fieldLabels = listOf(0x0A to stringResource(R.string.obd_ecu_name),
+                    val fieldLabels = listOf(0x02 to stringResource(R.string.obd_vin),
+                        0x0A to stringResource(R.string.obd_ecu_name),
                         0x04 to stringResource(R.string.obd_cal_id), 0x06 to stringResource(R.string.obd_cvn))
                     if (identityFields.isEmpty()) {
                         InfoLine(stringResource(R.string.obd_cal_id), report.calibrationIds.joinToString(" | ").ifBlank { unavailable })
