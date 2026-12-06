@@ -23,6 +23,7 @@ constexpr Code ready[]={{0,"COMPLETE"},{1,"INCOMPLETE"}};
 constexpr Code display[]={{0,"NONDISCRIMINATORY"},{1,"DISCRIMINATORY"},{3,"UNAVAILABLE"}};
 constexpr Code closed[]={{0,"NOT_CLOSED_LOOP"},{1,"CLOSED_LOOP"}};
 constexpr Code mi[]={{0,"OFF"},{1,"ON_DEMAND"},{2,"SHORT"},{3,"CONTINUOUS"},{14,"ERROR"},{15,"UNAVAILABLE"}};
+constexpr Code emission_requirement[]={{0x0e,"EURO_IV_B1"},{0x0f,"EURO_V_B2"},{0x10,"EURO_EEV_C"}}; // J1979DA_201110 B76
 constexpr Code obd[]={{1,"OBD_II"},{2,"OBD"},{3,"OBD_AND_OBD_II"},{4,"OBD_I"},{5,"NOT_COMPLIANT"},
     {6,"EOBD"},{7,"EOBD_OBD_II"},{8,"EOBD_OBD"},{9,"EOBD_OBD_OBD_II"},{10,"JOBD"},
     {11,"JOBD_OBD_II"},{12,"JOBD_EOBD"},{13,"JOBD_EOBD_OBD_II"},{17,"EMD"},{18,"EMD_PLUS"},
@@ -41,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -89,6 +90,7 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         if(r.reserved({{0,0xfe}}))return {};
         r.field("power-take-off",0,0,1,on);break;
     case 0x51:r.field("current-fuel-type",0,0,255,fuel_codes);break;
+    case 0x5f:r.field("declared-emission-requirement",0,0,255,emission_requirement);break;
     case 0x65:
         if(r.reserved({{0,0xf0},{1,0xf0}}))return {};
         r.field("aux-power-take-off",1,0,1,on,0);
