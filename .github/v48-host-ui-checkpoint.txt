@@ -198,3 +198,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — PID 93 supported range regression and PID 94 NOx sentinel, reserved bit, inducement independence; native Windows/Linux and cross-host. Source 7dde86e87748415f5b263c23828f87f0a115b22b. No final gate or release.
 
 2026-12-06 — PID 70/71/8B mixed numeric/categorical reserved-bit admission exhaustive tests; native Windows/Linux and cross-host. Source c4bc73ae472f36a6376565f7127f4f4e5a8eb8ed. No final gate or release.
+
+2026-12-06 — GM Mode06 27 additional exact references for misfire and DPF, Windows/Linux/cross-host. Source 01bd044365fbcd2a6c733c3732cdf70a85871f4f. No final gate or release.
