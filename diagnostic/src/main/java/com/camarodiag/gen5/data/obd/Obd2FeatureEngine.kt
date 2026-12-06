@@ -969,8 +969,8 @@ class Obd2FeatureEngine(
         readMonitorTests(20_000L) { System.nanoTime() / 1_000_000L }
 
     /** A shared request budget, not a new 2.5 s budget for every advertised MID.
-     * The channel must honor the supplied timeout; ELM setup/restore is outside
-     * this budget and still executes under the exclusive session. */
+     * The channel must honor the supplied timeout. CAN headers stay enabled
+     * so functional responses can be correlated with their advertised MIDs. */
     internal suspend fun readMonitorTests(budgetMs: Long, monotonicMs: () -> Long): String? =
         readMonitorTests(budgetMs, null, monotonicMs)
 
@@ -978,7 +978,7 @@ class Obd2FeatureEngine(
         budgetMs: Long,
         physicalResponder: String?,
         monotonicMs: () -> Long
-    ): String? = withHeaderlessRecords {
+    ): String? = run {
         require(budgetMs > 0)
         val started = monotonicMs()
         suspend fun request(mid: Int): String? {
@@ -990,13 +990,21 @@ class Obd2FeatureEngine(
             return response
         }
 
+        val first = request(0) ?: return@run null
+        if (physicalResponder == null &&
+            (physicalElmHeaders || ObdNumberedIdentityFrames.hasPhysicalHeaders(first))) {
+            return@run readAddressedMonitorTests(first, ::request)
+        }
         val supported = linkedSetOf<Int>()
         var baseMid = 0
         var discovered = false
         var incomplete = false
         for (pageIndex in 0 until 8) {
-            val response = request(baseMid)
-            val page = response?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
+            val response = if (pageIndex == 0) first else request(baseMid)
+            // Do not mix an anonymous functional inventory with addressed pages.
+            val page = response?.takeUnless {
+                physicalResponder == null && ObdNumberedIdentityFrames.hasPhysicalHeaders(it)
+            }?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
             if (page == null) {
                 if (discovered) incomplete = true
                 break
@@ -1006,7 +1014,7 @@ class Obd2FeatureEngine(
             if (!page.more || baseMid == 0xE0) break
             baseMid += 0x20
         }
-        if (!discovered) return@withHeaderlessRecords null
+        if (!discovered) return@run null
         val result = mutableListOf<String>()
         val mids = supported.toList()
         for ((index, mid) in mids.withIndex()) {
@@ -1018,7 +1026,9 @@ class Obd2FeatureEngine(
                 }
                 break
             }
-            val records = ObdCanMonitorRecords.results(response, mid, physicalResponder)
+            val records = if (physicalResponder == null &&
+                ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) null
+                else ObdCanMonitorRecords.results(response, mid, physicalResponder)
             if (records.isNullOrEmpty()) {
                 incomplete = true
                 result += "MID=%02X: N/A".format(Locale.ROOT, mid)
@@ -1029,6 +1039,71 @@ class Obd2FeatureEngine(
         if (incomplete) result += "PARTIAL"
         currentCoroutineContext().ensureActive()
         result.joinToString("\n")
+    }
+
+    /** A functional CAN result belongs only to an ECU that advertised the MID.
+     * Preserve independently verified results and mark a missing/foreign ECU
+     * as partial; never invent a responder for an anonymous or malformed PDU. */
+    private suspend fun readAddressedMonitorTests(
+        first: String,
+        request: suspend (Int) -> String?
+    ): String? {
+        val supported = linkedMapOf<Int, MutableSet<String>>()
+        var expected: Set<String>? = null
+        var discovered = false
+        var incomplete = false
+        for (base in 0..0xE0 step 32) {
+            val response = if (base == 0) first else request(base)
+            val pages = response?.let { ObdCanMonitorRecords.addressedSupport(it, base) }
+            if (pages == null) {
+                incomplete = true
+                break
+            }
+            val admitted = pages.mapNotNull { (source, page) ->
+                if (page == null || (expected != null && source !in expected.orEmpty())) null
+                else source to page
+            }.toMap()
+            if (admitted.isEmpty()) {
+                incomplete = true
+                break
+            }
+            discovered = true
+            for ((source, page) in admitted) for (mid in page.mids)
+                supported.getOrPut(mid) { linkedSetOf() }.add(source)
+            if (admitted.keys != pages.keys || (expected != null && admitted.keys != expected)) {
+                incomplete = true
+                break
+            }
+            expected = admitted.filterValues { it.more }.keys
+            if (expected.isEmpty()) break
+        }
+        if (!discovered) return null
+        val result = mutableListOf<String>()
+        val mids = supported.keys.sorted()
+        for ((index, mid) in mids.withIndex()) {
+            val response = request(mid)
+            if (response == null) {
+                incomplete = true
+                result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
+                    "%02X".format(Locale.ROOT, it)
+                }
+                break
+            }
+            val expectedSources = supported.getValue(mid)
+            val records = ObdCanMonitorRecords.addressedResults(response, mid).orEmpty()
+            if (records.keys != expectedSources) incomplete = true
+            for (source in expectedSources.sorted()) {
+                val rows = records[source]
+                if (rows.isNullOrEmpty()) {
+                    incomplete = true
+                    result += "MID=%02X: N/A ECU=%s".format(Locale.ROOT, mid, source)
+                } else result += rows.map { it.rawText() + " ECU=" + source }
+            }
+        }
+        if (result.isEmpty()) result += "DISCOVERED_MIDS=0"
+        if (incomplete) result += "PARTIAL"
+        currentCoroutineContext().ensureActive()
+        return result.joinToString("\n")
     }
 
     suspend fun fullReadOnlyScan(expectedLegacyProtocol: Int? = null): ObdScanReport {
