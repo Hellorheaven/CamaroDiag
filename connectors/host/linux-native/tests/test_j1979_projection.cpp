@@ -248,6 +248,20 @@ void statuses(){
     const auto four=status_record(sample(0x1d,"10").view());
     assert(two&&four&&two->states[4].name=="oxygen-bank-2-sensor-1"&&four->states[4].name=="oxygen-bank-3-sensor-1");
     assert(two->states[4].state=="PRESENT"&&four->states[4].state=="PRESENT");
+    struct Mixed {unsigned pid,width,offset;};
+    for(const auto& mixed:{Mixed{0x70,10,9},Mixed{0x71,6,5},Mixed{0x8b,7,1}}){
+        for(unsigned status_byte=0;status_byte<=255;++status_byte){
+            Data raw(mixed.width);
+            raw[0]=mixed.pid==0x8b?0x7f:0x3f;
+            raw[mixed.offset]=static_cast<std::uint8_t>(status_byte);
+            const auto row=sample(mixed.pid,raw);
+            const auto numeric=multi_signal(row.view());
+            const auto categorical=status_record(row.view());
+            assert(numeric.has_value()==(status_byte<16));
+            assert(categorical.has_value()==numeric.has_value());
+            if(numeric)assert(numeric->signals.size()==(mixed.pid==0x8b?3u:4u));
+        }
+    }
     states(0x70,"0400000000000000000E",{"CLOSED_LOOP"});
     states(0x71,"04000000000E",{"CLOSED_LOOP"});
     states(0x70,"00000000000000000000",{});
