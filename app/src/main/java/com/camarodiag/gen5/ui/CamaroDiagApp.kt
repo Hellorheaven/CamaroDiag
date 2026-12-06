@@ -1136,7 +1136,7 @@ fun VehicleSetupScreen(
             Text("CHEVROLET CAMARO • ${localizedGenerationName(vehicle.generation).uppercase()} • ${vehicle.modelYear}", color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.vehicle_generation), color = TextMuted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1225,7 +1225,7 @@ fun VehicleSetupScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.saved_vehicle_profiles_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
@@ -1332,7 +1332,7 @@ fun AdapterScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         when {
@@ -1424,7 +1424,7 @@ fun AdapterScreen(
             errorMsg?.let { Text(it, color = WarnRed, fontSize = 12.sp) }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.usb_connection_title), fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1482,7 +1482,7 @@ fun AdapterScreen(
                 fontSize = 11.sp
             )
             vxdiagProfiles.forEach { profile ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(profile.label, color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1608,7 +1608,7 @@ fun VehicleControlsScreen(vehicle: VehicleProfile) {
             Text(stringResource(R.string.control_gm_body_notice), color = TextMuted, fontSize = 12.sp)
         }
         items(capabilities) { capability ->
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(localizedVehicleControlTitle(capability.id), fontWeight = FontWeight.Bold)
@@ -1688,7 +1688,7 @@ fun ModulesScreen(
                 }
             }
             items(respondingAddresses) { address ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(address, color = CamaroBlue, fontWeight = FontWeight.Bold)
                         Text(stringResource(R.string.modules_oem_identity_unknown), color = TextMuted)
@@ -1719,7 +1719,7 @@ fun ModulesScreen(
             val unavailable = mod.status != ModuleStatus.ACCESSIBLE
             Card(
                 modifier = Modifier.alpha(if (unavailable) 0.48f else 1f),
-                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1922,7 +1922,7 @@ fun LiveDataScreen(
                         Text(if (isStreaming) stringResource(R.string.live_pause) else stringResource(R.string.live_resume))
                     }
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -1972,7 +1972,7 @@ fun LiveDataScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         stringResource(R.string.live_selected_sensors, activePidIds.size, allPidIds.size),
@@ -1994,7 +1994,7 @@ fun LiveDataScreen(
         items(visiblePids) { pid ->
             val displayVal = if (units == UnitSystem.METRIC) pid.metricValue else pid.imperialValue
             val displayUnit = if (units == UnitSystem.METRIC) pid.metricUnit else pid.imperialUnit
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                         val source = Regex("\\[([0-9A-F]{3}|[0-9A-F]{8})\\]$").find(pid.labelEn)?.groupValues?.get(1)
@@ -2163,7 +2163,7 @@ fun CanSnifferScreen(
     }
     LazyColumn(state = captureListState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.can_sniffer_title))
                     Text(
@@ -2277,7 +2277,7 @@ fun CanSnifferScreen(
         // Send and receive are primary functions on the same CAN page.
         // Preserve the existing transmission capability and consent checks.
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.can_console_transmit_heading),
                         color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -2336,7 +2336,7 @@ fun CanSnifferScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.can_console_history), modifier = Modifier.fillMaxWidth(),
                         color = CamaroAmber, fontWeight = FontWeight.Bold,
@@ -2602,7 +2602,7 @@ fun CanSnifferScreen(
                     modifier = Modifier.fillMaxWidth().clickable {
                         expandedFrameLine = if (expanded) null else frame.lineNumber
                     },
-                    colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                    colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
@@ -2661,7 +2661,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.can_sniffer_dtc_heading), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.dtcObservations.takeLast(30).asReversed()) { observation ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Row(
                             Modifier.fillMaxWidth().padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2682,7 +2682,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.can_sniffer_pid_heading), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.pidObservations.takeLast(30).asReversed()) { observation ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Row(
                             Modifier.fillMaxWidth().padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2707,7 +2707,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.cal_trace_uds_services, services), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.messages.takeLast(30).asReversed()) { message ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             val didLabel = message.did?.let {
                                 " • DID 0x${String.format(Locale.ROOT, "%04X", it)}"
@@ -2755,7 +2755,7 @@ fun CanSnifferScreen(
                         com.camarodiag.gen5.data.obd.UdsExchangeStatus.RESPONSE_PENDING -> stringResource(R.string.can_trace_exchange_pending)
                         com.camarodiag.gen5.data.obd.UdsExchangeStatus.UNANSWERED -> stringResource(R.string.can_trace_exchange_unanswered)
                     }
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${request.serviceName}$didLabel$parameterLabel", color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             Text(stringResource(R.string.can_trace_exchange_summary, request.direction.name, request.canId, statusLabel), color = TextPrimary, fontSize = 11.sp)
@@ -2796,7 +2796,7 @@ fun CanSnifferScreen(
                             stringResource(R.string.can_trace_flow_stmin_us, micros)
                         }
                     } ?: stringResource(R.string.can_trace_flow_stmin_reserved, flow.separationTimeRaw)
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Text(
                             stringResource(
                                 R.string.can_trace_flow_control_detail,
@@ -3105,7 +3105,7 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
             }
         } else {
             items(dtcs) { dtc ->
-                Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${dtc.code} (${dtc.module})", fontWeight = FontWeight.Bold, color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 16.sp)
@@ -3339,7 +3339,7 @@ fun MileageScreen(
             }
         }
         item {
-            Card(colors=CardDefaults.cardColors(containerColor=SurfaceDark)){
+            Card(colors=CardDefaults.cardColors(containerColor = UpdateCardSurface)){
                 Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Text(tr("Explorateur GMLAN 0x22 – Camaro 2012","GMLAN 0x22 explorer – 2012 Camaro"),fontWeight=FontWeight.Bold)
                     Text(tr("Lecture seule, véhicule immobilisé. Adresses candidates ; aucun DID kilométrique présumé.",
@@ -3657,7 +3657,7 @@ fun MileageScreen(
                     ConfidenceLevel.MODERATE -> CamaroAmber
                     ConfidenceLevel.UNAVAILABLE -> TextMuted
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(localizedMileageSourceName(item), fontWeight = FontWeight.Bold)
@@ -3689,7 +3689,7 @@ private fun GuideTopicCard(titleRes: Int, descriptionRes: Int, target: DiagTab? 
                            onOpen: (DiagTab) -> Unit = {}) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+        colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -3861,7 +3861,7 @@ fun SettingsScreen(
             SectionTitle(stringResource(R.string.settings_title))
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.vehicle_setup_header), fontWeight = FontWeight.Bold, color = CamaroAmber)
                     OutlinedButton(onClick = onOpenVehicle, modifier = Modifier.fillMaxWidth()) {
@@ -3880,7 +3880,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.system_language_title), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.system_language_current, selectedLanguageLabel), color = CamaroAmber)
@@ -3934,7 +3934,7 @@ fun SettingsScreen(
             }
         } else {
             items(sessions) { s ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(s.vehicleLabel, fontWeight = FontWeight.Bold, color = CamaroAmber)
