@@ -921,6 +921,53 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode01PhysicalEnvelopeRejectsHiddenForeignOrWrongPidRecords() = runBlocking {
+        suspend fun scan(bitmap: String, value: String): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> bitmap
+                    "0105" -> value
+                    "0101" -> "410100040000"
+                    else -> "NO DATA"
+                }
+            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        val own = "7E9 06 41 00 08 00 00 00"
+        for (invalid in listOf(
+            "$own\n7E8 03 7F 01 11",
+            "$own\n7E9 03 41 05 7F",
+            "$own\n410008000000",
+            "410008000000\n41057F"
+        )) {
+            val report = scan(invalid, "41057F")
+            assertEquals(1, report.firstUnresolvedPid)
+            assertTrue(report.supportedPids.isEmpty())
+        }
+        val badValue = scan(own, "7E9 03 41 05 7F\n7E8 03 7F 01 11")
+        assertTrue(badValue.liveData.isEmpty())
+        val valid = scan(own, "41057F")
+        assertTrue(valid.liveData.any { it.pid == 5 && it.responder == "7E9" })
+    }
+
+    @Test
+    fun mode01FunctionalBitmapKeepsValidSourceButMarksMalformedPeerIncomplete() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "0100" -> "7E8 06 41 00 08 00 00 00\n7E9 06 41 00 00"
+                "0105" -> "7E8 03 41 05 7F\n7E9 03 41 05 80"
+                else -> "NO DATA"
+            }
+        })
+        val discovery = engine.discoverPidAvailability()
+        assertEquals(setOf(5), discovery.supported)
+        assertEquals(1, discovery.firstUnresolvedPid)
+        assertTrue(discovery.attributionIncomplete)
+        assertEquals(mapOf("7E8" to setOf(5)), discovery.byResponder)
+        val values = engine.readLiveData(discovery.supported, discovery.byResponder)
+        assertTrue(values.isNotEmpty())
+        assertTrue(values.all { it.responder == "7E8" })
+    }
+
+    @Test
     fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
         val commands=mutableListOf<String>()
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
