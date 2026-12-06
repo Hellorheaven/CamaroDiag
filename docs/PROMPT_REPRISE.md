@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, MID 03/04
+
+115 triplets exacts des pages physiques 7–11 GMLAN rev4 ajoutés aux trois moteurs et testés par fixtures (691fa5e à 1d1a64a). Contrôle statique : 540 triplets uniques identiques Kotlin/C#/C++. Aucun nouveau calcul ni présomption de support véhicule. Relevé du lot précédent : 47693952401 completed/success, 47693952367 in_progress/pending, 47693952370 completed/success, 47693952379 completed/success, 47693943064 in_progress/pending. Nouveau lot à valider de manière groupée ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou matériel.
+
 ## 06/12/2026 — rapprochement GM Mode 06, fin MID 01 et MID 02
 
 81 triplets exacts des pages physiques 4–7 GMLAN rev4 ajoutés aux trois moteurs et testés par fixtures (4b1dcee à e801ef0). Contrôle statique : 425 triplets uniques identiques Kotlin/C#/C++. Aucun nouveau calcul ni présomption de support véhicule. Relevé du lot précédent : 47693381025 completed/success, 47693381169 in_progress/pending, 47693381127 completed/success, 47693381028 completed/success, 47693366762 completed/success. Nouveau lot à valider de manière groupée ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou matériel.
