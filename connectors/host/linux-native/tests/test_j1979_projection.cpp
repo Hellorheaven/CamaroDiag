@@ -102,6 +102,7 @@ void multi_catalogue(){
     {0x85,10,0x0F,0x0F,4},
     {0x86,5,0x03,0x03,2},
     {0x87,5,0x03,0x03,2},
+    {0x88,13,0x00,0x00,5},
     {0x89,41,0x1F,0x1F,10},
     {0x8A,41,0x1F,0x1F,10},
     {0x8B,7,0x7F,0x7F,3},
@@ -113,7 +114,7 @@ void multi_catalogue(){
     {0x94,12,0x3F,0x3F,5},
     {0x9C,17,0xFF,0xFF,8}
     };
-    static_assert(sizeof(definitions)/sizeof(definitions[0])==68);
+    static_assert(sizeof(definitions)/sizeof(definitions[0])==69);
     unsigned total=0;
     for(const auto& d:definitions){
         total+=d.fields;
@@ -133,13 +134,16 @@ void multi_catalogue(){
             if(forbidden){raw[0]=std::uint8_t(forbidden);assert(!multi_signal(sample(d.pid,raw).view()));}
         }
     }
-    assert(total==232);
+    assert(total==237);
     assert(!multi_width(0xff));
 }
 void measurements(){
     numbers(0x66,"010400FFFF",{32});
     const auto maf=multi_signal(sample(0x66,"010400FFFF").view());
     assert(maf&&maf->signals.size()==1&&maf->signals[0].name=="maf-a"&&maf->signals[0].unit=="g/s");
+    numbers(0x88,"8112840001000200030004FFFF",{1,2,3,4,65535});
+    assert(!multi_signal(sample(0x88,"0112840001000200030004FFFF").view()));
+    assert(!multi_signal(sample(0x88,"9012840001000200030004FFFF").view()));
     numbers(0x86,"030050FFFF",{1,819.1875});
     numbers(0x86,"010050FFFF",{1});
     numbers(0x86,"020050FFFF",{819.1875});
@@ -205,7 +209,7 @@ void statuses(){
     const Definition definitions[]={
         {0x03,2,{}},{0x12,1,{}},{0x13,1,{}},{0x1c,1,{}},{0x1d,1,{}},{0x1e,1,{{0,0xfe}}},
         {0x51,1,{}},{0x5f,1,{}},{0x70,10,{{0,0xc0},{9,0xf0}}},{0x71,6,{{0,0xc0},{5,0xf0}}},
-        {0x7d,1,{{0,0xf0}}},{0x7e,1,{{0,0xf0}}},{0x8b,7,{{0,0x80},{1,0xf0}}},
+        {0x7d,1,{{0,0xf0}}},{0x7e,1,{{0,0xf0}}},{0x88,13,{{0,0x70}}},{0x8b,7,{{0,0x80},{1,0xf0}}},
         {0x8f,7,{{0,0xf0},{1,0xfc},{4,0xfc}}},{0x90,3,{{0,0x80}}},
         {0x91,5,{{0,0xf0}}},{0x92,2,{}},{0x94,12,{{0,0xc0},{1,0x80}}}
     };
@@ -235,6 +239,11 @@ void statuses(){
     states(0x71,"04000000000E",{"CLOSED_LOOP"});
     states(0x70,"00000000000000000000",{});
     states(0x71,"000000000000",{});
+    const auto scr=status_record(sample(0x88,"8112840001000200030004FFFF").view());
+    assert(scr&&scr->states.size()==21&&scr->states[0].state=="ACTIVE");
+    assert(scr->states[1].state=="ACTIVE"&&scr->states[6].state=="ACTIVE"&&
+        scr->states[9].state=="ACTIVE"&&scr->states[15].state=="ACTIVE"&&scr->states[20].state=="ACTIVE");
+    assert(!status_record(sample(0x88,"0112840001000200030004FFFF").view()));
     states(0x8b,"07070000000000",{"ACTIVE","ACTIVE","ACTIVE"});
     states(0x8b,"000F0000000000",{});
     const auto pm=status_record(sample(0x8f,"01030000030000").view());
