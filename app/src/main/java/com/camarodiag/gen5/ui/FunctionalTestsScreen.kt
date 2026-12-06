@@ -231,6 +231,14 @@ fun FunctionalTestsScreen(
                         Button(onClick = onRunAll, enabled = !state.running, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.functional_tests_run))
                         }
+                        if (!standardReadAvailable) {
+                            Text(
+                                if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr")
+                                    "Les contrôles locaux des droits fonctionnent sans OBD. Les essais physiques indisponibles restent non testés."
+                                else "Local permission checks work without OBD. Unavailable physical tests remain untested.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
                         if (state.running) {
                             Row(verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {

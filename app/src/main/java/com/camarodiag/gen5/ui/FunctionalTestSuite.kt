@@ -115,6 +115,38 @@ data class FunctionalTestState(
 
 /** Enumerates all supported transports and topology candidates without inventing hardware results. */
 object FunctionalTestPlanner {
+    /** Actual local permission-policy checks, never evidence of server or ECU communication. */
+    internal fun accountChecks(access: com.camarodiag.gen5.auth.AccountAccessSnapshot): List<FunctionalTestCheck> {
+        val role = com.camarodiag.gen5.auth.LicenseLevel.OWNER
+        val profile = com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+        val uid = access.uid
+        fun row(key: String, en: String, fr: String, passed: Boolean) = FunctionalTestCheck(
+            "account:$key", "account", en, fr,
+            if (passed) FunctionalTestOutcome.PASSED else FunctionalTestOutcome.FAILED,
+            if (passed) "Local policy verified; no network or ECU test." else "Local policy mismatch.",
+            if (passed) "Règle locale vérifiée ; aucun essai réseau ou ECU." else "Incohérence de la règle locale.")
+        val standard = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid, role,
+            com.camarodiag.gen5.auth.AccountSimulationProfile.STANDARD, true)
+        val licensed = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid, role,
+            com.camarodiag.gen5.auth.AccountSimulationProfile.LICENSED, true)
+        val unauthorized = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid,
+            com.camarodiag.gen5.auth.LicenseLevel.FREE,
+            com.camarodiag.gen5.auth.AccountSimulationProfile.LICENSED, true)
+        return listOf(
+            row("owner", "Current owner session", "Session propriétaire actuelle",
+                access.permitsOwnerTests() && access.permitsPremium(true)),
+            row("standard", "Standard profile restrictions", "Restrictions du profil standard",
+                standard.level == com.camarodiag.gen5.auth.LicenseLevel.FREE &&
+                    !standard.permitsPremium(true) && !standard.permitsOwnerTests()),
+            row("licensed", "Licensed profile restrictions", "Restrictions du profil licencié",
+                licensed.level == com.camarodiag.gen5.auth.LicenseLevel.PREMIUM &&
+                    licensed.permitsPremium(true) && !licensed.permitsOwnerTests()),
+            row("isolation", "Preview and session isolation", "Isolation des profils et sessions",
+                unauthorized.profile == profile && !unauthorized.permitsPremium(true) &&
+                    !access.forAccount(uid, null).permitsOwnerTests())
+        )
+    }
+
     private val connectorKinds = listOf(
         Triple("BLUETOOTH", "Bluetooth Classic / ELM327", "Bluetooth classique / ELM327"),
         Triple("BLE", "Bluetooth LE / OBDLink", "Bluetooth LE / OBDLink"),

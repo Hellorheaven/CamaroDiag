@@ -11,6 +11,20 @@ import org.junit.Test
 class FunctionalTestSuiteTest {
     private val modules = CamaroUdsProtocol.buildTopology(VehicleProfile(), AdapterCapabilities())
 
+    @Test fun localOwnerChecksRunWithoutAnyPhysicalTransport() {
+        val access = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate("owner",
+            com.camarodiag.gen5.auth.LicenseLevel.OWNER,
+            com.camarodiag.gen5.auth.AccountSimulationProfile.REAL, true)
+        val checks = FunctionalTestPlanner.accountChecks(access)
+        assertEquals(4, checks.size)
+        assertTrue(checks.all { it.outcome == FunctionalTestOutcome.PASSED })
+        assertTrue(checks.all { it.group == "account" })
+        assertTrue(FunctionalTestPlanner.initial(emptyList(), "DISCONNECTED", false)
+            .all { it.outcome == FunctionalTestOutcome.NOT_TESTED })
+        val invalid = FunctionalTestPlanner.accountChecks(access.forAccount("owner", null))
+        assertEquals(FunctionalTestOutcome.FAILED, invalid.single { it.key == "account:owner" }.outcome)
+    }
+
     @Test fun protocolCampaignsHaveIndependentStableIdentifiers() {
         assertEquals(FunctionalProtocol.entries.size, FunctionalProtocol.entries.map { it.id }.distinct().size)
         assertTrue(FunctionalProtocol.J1979.implemented)

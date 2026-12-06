@@ -6753,7 +6753,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 checks = when {
                     protocol?.isJ1979Recipe == true -> FunctionalTestPlanner.j1979Checks()
                     protocol == FunctionalProtocol.DOIP -> FunctionalTestPlanner.doIpChecks()
-                    else -> FunctionalTestPlanner.initial(topology, transport, connected)
+                    else -> FunctionalTestPlanner.accountChecks(currentAccess()) +
+                        FunctionalTestPlanner.initial(topology, transport, connected)
                 },
                 context = if (protocol == FunctionalProtocol.DOIP)
                     FunctionalTestContext(requireNotNull(doIpTarget).vin, "Direct Ethernet", "DOIP", connection)
@@ -6903,9 +6904,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 } else if (protocol != null || !connected) {
-                    if (current()) _functionalTestState.value = _functionalTestState.value.copy(
+                    if (current() && protocol != null) _functionalTestState.value = _functionalTestState.value.copy(
                         error = localizedContext.getString(R.string.functional_tests_not_connected)
                     )
+                    // Run All still completes the account checks without OBD;
+                    // physical rows retain NOT_TESTED and their explicit reasons.
                 } else if (obdManager.isObdCommandChannelAvailable) {
                     // A generic OBD reply is never an OEM module identity. Read VIN first
                     // and retain the physical observation independently of the saved profile.
