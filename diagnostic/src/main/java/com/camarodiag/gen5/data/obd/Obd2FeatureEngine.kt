@@ -971,9 +971,12 @@ class Obd2FeatureEngine(
     /** A shared request budget, not a new 2.5 s budget for every advertised MID.
      * The channel must honor the supplied timeout; ELM setup/restore is outside
      * this budget and still executes under the exclusive session. */
-    internal suspend fun readMonitorTests(
+    internal suspend fun readMonitorTests(budgetMs: Long, monotonicMs: () -> Long): String? =
+        readMonitorTests(budgetMs, null, monotonicMs)
+
+    private suspend fun readMonitorTests(
         budgetMs: Long,
-        physicalResponder: String? = null,
+        physicalResponder: String?,
         monotonicMs: () -> Long
     ): String? = withHeaderlessRecords {
         require(budgetMs > 0)

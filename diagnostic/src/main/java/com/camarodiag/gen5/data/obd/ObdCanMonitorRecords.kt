@@ -467,7 +467,9 @@ object ObdCanMonitorRecords {
         } }
     }
 
-    fun support(response: String, base: Int, physicalResponder: String? = null): Support? {
+    fun support(response: String, base: Int): Support? = support(response, base, null)
+
+    fun support(response: String, base: Int, physicalResponder: String?): Support? {
         if (base !in 0..0xE0 || base % 32 != 0) return null
         val records = messages(response, base, physicalResponder) ?: return null
         if (records.any { it.size != 6 || it[1] != base }) return null
@@ -483,7 +485,9 @@ object ObdCanMonitorRecords {
         return Support(mids, records.any { it[5] and 1 != 0 })
     }
 
-    fun results(response: String, mid: Int, physicalResponder: String? = null): List<Result>? {
+    fun results(response: String, mid: Int): List<Result>? = results(response, mid, null)
+
+    fun results(response: String, mid: Int, physicalResponder: String?): List<Result>? {
         if (mid !in 1..255 || mid % 32 == 0) return null
         val messages = messages(response, mid, physicalResponder) ?: return null
         val result = mutableListOf<Result>()
