@@ -604,6 +604,20 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF2,0xFB,65535,32768,32767)==null,
             "Scoped GM timing and rail pressure arithmetic");
 
+        foreach(byte mid in new byte[]{0x41,0x42,0x43,0x45,0x46,0x47}){
+            var resistance=ObdJ1979Mode06.DecodeGmReferenceScale(mid,0xD3,0x84,65535,32768,32767);
+            Check(resistance is {Unit:"ohm",Definition:ObdJ1979Mode06.GmMode06Reference}&&
+                Math.Abs(resistance.Value+0.001)<1e-12&&Math.Abs(resistance.Minimum+32.768)<1e-12&&
+                Math.Abs(resistance.Maximum-32.767)<1e-12,"GM differential heater resistance");
+        }
+        Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x44,0xD3,0x84,0,0,1)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xB1,0x84,0,0,1)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x44,0xD3,0x13,0,0,1)==null,
+            "No GM heater unit extrapolation to other triples");
+        var heaterConsole=ObdJ1979Interpretation.Interpret([6,0x43],
+            Convert.FromHexString("4643D384FFFF80007FFF")).Description;
+        Check(heaterConsole.Contains("GM_UNIT=ohm")&&heaterConsole.Contains("GM_APPLICABILITY=UNVERIFIED"),
+            "GM heater resistance console evidence");
         var gmConsole=ObdJ1979Interpretation.Interpret([6,0x81],
             Convert.FromHexString("4681A18FFFFF80007FFF")).Description;
         Check(gmConsole.Contains("GM_CANDIDATE=cylinder1-injection-advance-time")&&

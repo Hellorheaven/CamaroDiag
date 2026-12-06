@@ -592,6 +592,17 @@ int main(void) {
     assert(!j1979_monitor_scale_gm_reference(0x82,0xa1,0x8f,65535,32768,32767,&extra));
     assert(!j1979_monitor_scale_gm_reference(0x81,0xf2,0xfb,65535,32768,32767,&extra));
     assert(!extra.scaled);
+    for(uint8_t mid:std::array<uint8_t,6>{0x41,0x42,0x43,0x45,0x46,0x47}){
+        assert(j1979_monitor_scale_gm_reference(mid,0xd3,0x84,65535,32768,32767,&extra));
+        assert(!strcmp(extra.unit,"ohm")&&std::abs(extra.value+0.001)<1e-12&&
+            std::abs(extra.minimum+32.768)<1e-12&&std::abs(extra.maximum-32.767)<1e-12);
+        j1979_monitor_record historic{};
+        assert(j1979_monitor_scale(0x84,65535,32768,32767,&historic));
+        assert(!strcmp(historic.unit,"1"));
+    }
+    assert(!j1979_monitor_scale_gm_reference(0x44,0xd3,0x84,0,0,1,&extra));
+    assert(!j1979_monitor_scale_gm_reference(0x81,0xb1,0x84,0,0,1,&extra));
+    assert(!j1979_monitor_scale_gm_reference(0x44,0xd3,0x13,0,0,1,&extra));
     unsigned known_tids=0;
     for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
     assert(known_tids==10);

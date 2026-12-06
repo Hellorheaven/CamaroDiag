@@ -832,6 +832,8 @@ object ObdCanMonitorRecords {
             return when(uasid){
                 0x8F -> projectScale(Scale("us",1.0,true,0.0))
                 0xFB -> projectScale(Scale("kPa",10.0,true,0.0))
+                0x84 -> if(tid==0xD3 && mid in setOf(0x41,0x42,0x43,0x45,0x46,0x47))
+                    projectScale(Scale("ohm",0.001,true,0.0)) else null
                 else -> null
             }
         }

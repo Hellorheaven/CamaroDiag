@@ -1,3 +1,7 @@
+## 06/12/2026 — projection GM résistance de chauffage
+
+Six triplets D3/84 existants (MID 41/42/43/45/46/47) projetés séparément en ohms signés à 0,001/bit, conversion SAE historique conservée. Tests limites, brut et non-extrapolation ajoutés Android/Windows/Linux. Catalogue inchangé 651. Référence GM pp.20–24. Validation groupée à effectuer, aucun merge, publication, Firebase ou matériel ; gate final ouvert.
+
 ## 06/12/2026 — rapprochement GM Mode 06, chauffage/NOx
 
 15 triplets documentés pp.20–25 ajoutés aux trois moteurs et fixtures, soit 651 triplets uniques identiques. ED/24 capteur 3 explicitement, même pour MID 41/42 ; 44/ED/24 non extrapolé. Vérification statique uniquement ; validation Android/hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; gate final ouvert.
