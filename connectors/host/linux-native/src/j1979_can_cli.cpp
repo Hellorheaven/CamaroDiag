@@ -252,6 +252,7 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
     report["measurements"]=basic.at("measurements");
     report["dtc_modes"]=basic.at("dtc_modes");
     report["historical_inventory"]=historical.at("inventory");
+    report["monitor_and_info_reads"]=historical.at("monitor_and_info_reads");
     auto steps=report.at("steps").array();
     const auto& evidence=historical.at("steps").array();
     if(steps.size()!=evidence.size())throw std::runtime_error("Native and historical observation counts differ");
