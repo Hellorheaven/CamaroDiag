@@ -131,6 +131,29 @@ class ObdScanOperatingContextExportTest {
         assertTrue(absent.isNull("mode08"))
     }
 
+    @Test fun exportPreservesLegacyMode06WithoutInventingEcuOrUnits() {
+        val evidence = com.camarodiag.gen5.data.obd.ObdLegacyMode06Report(
+            setOf(1,2),true,emptyList(),listOf(
+                com.camarodiag.gen5.data.obd.ObdLegacyMode06Read(1,"46018400100020",
+                    listOf(listOf(0x46,1,0x84,0,16,0,32)),true),
+                com.camarodiag.gen5.data.obd.ObdLegacyMode06Read(2,null,emptyList(),false)), "PARTIAL")
+        val scan = report(emptyList(),emptyMap()).copy(legacyMode06=evidence)
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        val mode = root.getJSONObject("legacyMode06")
+        assertEquals("ANONYMOUS",mode.getString("responderAttribution"))
+        assertTrue(mode.getBoolean("supportComplete"))
+        assertFalse(mode.getBoolean("complete"))
+        assertEquals(2,mode.getJSONArray("unqueriedTids").getInt(0))
+        val record = mode.getJSONArray("reads").getJSONObject(0).getJSONArray("records").getJSONObject(0)
+        assertEquals(4,record.getInt("componentId"))
+        assertEquals("MINIMUM",record.getString("limitType"))
+        assertEquals(16,record.getInt("valueEncoded"))
+        assertEquals(32,record.getInt("limitEncoded"))
+        assertTrue(record.isNull("scaled"))
+        assertFalse(record.getBoolean("monitorVerdictVerified"))
+        assertTrue(root.isNull("canMode06"))
+    }
+
     @Test fun exportPreservesStructuredCanMode06AndUnverifiedGmCandidates() {
         val result = com.camarodiag.gen5.data.obd.ObdCanMonitorRecords.Result(0x21,0x84,0x05,100,0,200)
         val evidence = com.camarodiag.gen5.data.obd.ObdCanMode06Report(
