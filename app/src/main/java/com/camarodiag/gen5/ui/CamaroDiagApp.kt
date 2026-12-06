@@ -1911,15 +1911,15 @@ fun LiveDataScreen(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.live_engine_telemetry))
-                    Row {
-                        TextButton(onClick = onToggleUnits) {
-                            Text(if (units == UnitSystem.METRIC) stringResource(R.string.units_metric) else stringResource(R.string.units_imperial), color = CamaroBlue)
-                        }
-                        TextButton(onClick = onToggleStream) {
-                            Text(if (isStreaming) stringResource(R.string.live_pause) else stringResource(R.string.live_resume), color = CamaroAmber)
-                        }
+                // Give the heading and actions independent width on small screens.
+                SectionTitle(stringResource(R.string.live_engine_telemetry))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggleUnits, modifier = Modifier.weight(1f)) {
+                        Text(if (units == UnitSystem.METRIC) stringResource(R.string.units_metric) else stringResource(R.string.units_imperial), color = CamaroBlue)
+                    }
+                    OutlinedButton(onClick = onToggleStream, modifier = Modifier.weight(1f)) {
+                        Text(if (isStreaming) stringResource(R.string.live_pause) else stringResource(R.string.live_resume))
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
@@ -2338,26 +2338,20 @@ fun CanSnifferScreen(
         item {
             Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(stringResource(R.string.can_console_history), modifier = Modifier.fillMaxWidth(),
+                        color = CamaroAmber, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = onExport, enabled = canExportAvailable,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_sniffer_export_raw))
+                    }
+                    OutlinedButton(
+                        onClick = onClearHistory,
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
+                            (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank()),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(R.string.can_console_history), modifier = Modifier.weight(1f),
-                            color = CamaroAmber, fontWeight = FontWeight.Bold)
-                        TextButton(
-                            onClick = onExport,
-                            enabled = canExportAvailable
-                        ) {
-                            Text(stringResource(R.string.can_sniffer_export_raw))
-                        }
-                        TextButton(
-                            onClick = onClearHistory,
-                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
-                                (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank())
-                        ) {
-                            Text(stringResource(R.string.can_console_clear))
-                        }
+                        Text(stringResource(R.string.can_console_clear))
                     }
                     if (onExportRecent != null && !canExportAvailable &&
                         !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
