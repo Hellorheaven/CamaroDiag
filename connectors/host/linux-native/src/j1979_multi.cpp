@@ -373,8 +373,15 @@ constexpr Field fields_8E[]{
     {"engine-friction-torque", "%", 0, 1, 1, 1, -125, -1, false, -1}
 };
 constexpr Field fields_8F[]{
-    {"pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, false, -1},
-    {"pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, false, -1}
+    {"pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, true, -1},
+    {"pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, true, -1}
+};
+constexpr Field fields_90[]{
+    {"wwh-vehicle-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, -1},
+};
+constexpr Field fields_91[]{
+    {"wwh-ecu-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, -1},
+    {"wwh-ecu-highest-b1-hours", "h", 3, 2, 1, 1, 0, -1, false, -1},
 };
 constexpr Field fields_93[]{
     {"cumulative-continuous-mi", "h", 1, 2, 1, 1, 0, 0, false, -1}
@@ -463,6 +470,8 @@ constexpr Definition definitions[]{
     {0x8D, 1, 0x00, fields_8D},
     {0x8E, 1, 0x00, fields_8E},
     {0x8F, 7, 0x0F, fields_8F},
+    {0x90, 3, 0x00, fields_90},
+    {0x91, 5, 0x00, fields_91},
     {0x93, 3, 0x01, fields_93},
     {0x94, 12, 0x3F, fields_94},
     {0x9C, 17, 0xFF, fields_9C}
@@ -512,6 +521,8 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     const unsigned support=(*data)[0];
     if(d->support_mask&&(support&~d->support_mask))return {};
     if(pid==0x88&&((support&0x70)||(!(support&0x80)&&(support&0x0f))))return {};
+    if((pid==0x90&&(support&0x80))||(pid==0x91&&(support&0xf0)))return {};
+    if(pid==0x8f&&(((*data)[1]&0xfc)||((*data)[4]&0xfc)))return {};
     const unsigned alternate=pid==0x6b?4:pid==0x6f?2:0;
     if(alternate&&(support&(support>>alternate)&((1u<<alternate)-1)))return {};
     const bool contextual=dependency(pid).has_value();
