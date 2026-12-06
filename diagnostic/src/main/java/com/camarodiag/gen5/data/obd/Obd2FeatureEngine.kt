@@ -201,7 +201,8 @@ data class ObdScanReport(
     val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList(),
     val dtcModeReads: List<ObdDtcModeRead> = emptyList(),
     val vehicleInfoSupportedTypesByResponder: Map<String, Set<Int>> = emptyMap(),
-    val canMode06: ObdCanMode06Report? = null
+    val canMode06: ObdCanMode06Report? = null,
+    val legacyMode06: ObdLegacyMode06Report? = null
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -1639,9 +1640,10 @@ class Obd2FeatureEngine(
         val canMode06 = if (!legacy && canEvidence) readCanMonitorEvidence(20_000L, physicalCanResponder) {
             System.nanoTime() / 1_000_000L
         } else null
-        val mode06 = if (legacy) withHeaderlessRecords {
-            ObdLegacyOxygenTests.scanMode06({ command, timeout -> ask(command, timeout) })
-        } else canMode06?.summary
+        val legacyMode06 = if (legacy) withHeaderlessRecords {
+            ObdLegacyOxygenTests.scanMode06Evidence({ command, timeout -> ask(command, timeout) })
+        } else null
+        val mode06 = if (legacy) legacyMode06?.summary else canMode06?.summary
         // CAN Mode 08 support pages fit in a single ISO-TP frame. Keep the
         // responder headers: disabling them loses the per-ECU continuation proof.
         // Legacy framing is different and still requires adapter assembly.
@@ -1668,6 +1670,7 @@ class Obd2FeatureEngine(
             freezeFrame = freeze,
             monitorTestRaw = mode06,
             canMode06 = canMode06,
+            legacyMode06 = legacyMode06,
             adapterInfo = adapter,
             respondingEcuAddresses = respondingEcus,
             rawLog = log.toList(),
