@@ -1231,7 +1231,7 @@ class Obd2FeatureEngineTest {
             "0904" to "490401" + ascii("CALIBRATION12345"),
             "0906" to "49060101020304",
             "0908" to "490810" + "0001".repeat(16),
-            "090A" to "490A01" + ascii("ECU-TEST".padEnd(20)),
+            "090A" to "490A01" + ascii("ECU\u0000-TEST".padEnd(20)),
             "0100" to "410000000000"
         )
         suspend fun scan(overrides: Map<String, String> = emptyMap(), responder: String = "7E9"): ObdScanReport =
@@ -2007,7 +2007,7 @@ class Obd2FeatureEngineTest {
     fun readsStandardEcuIdentityAndKeepsResponderAddressesUnmapped() = runBlocking {
         val vin = "1G1FA1RXXR0123456"
         val calId = "ABCDEFGH12345678"
-        val ecuName = "GM ECM MODULE".padEnd(20, ' ')
+        val ecuName = "GM\u0000\u0000-ECM MODULE".padEnd(20, ' ')
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             commands += command
@@ -2026,7 +2026,7 @@ class Obd2FeatureEngineTest {
         assertEquals(vin, identity.vin)
         assertEquals(listOf(calId), identity.calibrationIds)
         assertEquals(listOf("9F3E61C2"), identity.calibrationVerificationNumbers)
-        assertEquals(listOf("GM ECM MODULE"), identity.ecuNames)
+        assertEquals(listOf("GM-ECM MODULE"), identity.ecuNames)
         assertEquals(listOf("7E8"), identity.respondingEcuAddresses)
         assertTrue(commands.containsAll(listOf("0100", "0902", "0904", "0906", "090A")))
         assertTrue(commands.containsAll(listOf("ATH0", "ATS0")))
@@ -2135,6 +2135,23 @@ class Obd2FeatureEngineTest {
         for (invalid in listOf("1G1IA1RXXR0123456", "1G1OA1RXXR0123456",
             "1G1QA1RXXR0123456", "1G1FA1RXXR012345" + '\u0001')) {
             assertNull(vin(encode(invalid)))
+        }
+    }
+
+    @Test
+    fun ecuNameRequiresSeparatePrintableFieldsWithLocalPadding() = runBlocking {
+        suspend fun name(value: String): List<String> {
+            val reply = "490A01" + value.toByteArray(Charsets.US_ASCII)
+                .joinToString("") { "%02X".format(java.util.Locale.ROOT,it.toInt() and 0xFF) }
+            return Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if(command=="090A")reply else "OK"
+            }).readEcuName()
+        }
+        assertEquals(listOf("ECM-EngineControl"),name("ECM\u0000-EngineControl".padEnd(20,'\u0000')))
+        assertEquals(listOf("ECM1-EngineControl"),name("ECM1-EngineControl".padEnd(20,'\u0000')))
+        for(invalid in listOf("ECM1/EngineControl","E\u0000CM-EngineControl","ECM1-En\u0000gineControl",
+            "\u0000\u0000\u0000\u0000-EngineControl","ECM1-")){
+            assertTrue(name(invalid.padEnd(20,'\u0000')).isEmpty())
         }
     }
 
