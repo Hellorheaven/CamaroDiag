@@ -1,3 +1,7 @@
+## J1979 — DTC anonymes selon le protocole négocié
+
+Le scan legacy conserve désormais une preuve par mode 03/07/0A avec réponses brutes et résultats anonymes ; zéro vérifié est une liste vide, absence de preuve est null. Pour le CAN négocié sans en-têtes, seuls les PDU au format compté exact (simples ou numérotés) sont admis, aucune réinterprétation legacy. Les API historiques hors protocole déterminé restent compatibles. JSON additif et régressions scan/export. Android 47673209215 entièrement réussi, APK compris ; dernier checkpoint 47673911921 lancé pour les écrans Mode 06 et continuation Mode 09. Regrouper ces nouveaux tests après conclusion du checkpoint. Pas de release, fusion ni Firebase.
+
 ## J1979 — rapport structuré Mode 06 legacy
 
 Les protocoles ELM 1–5 disposent désormais d'un rapport ObdLegacyMode06Report séparé du CAN : pages TID brutes, réponses, budget, TID non interrogés, CID/type de limite et mots encodés via ObdLegacyMonitorValues, sans attribution ECU ni unité OEM inventée. Scan, JSON et écran consomment ce rapport ; ancienne synthèse texte conservée. Tests budget et export ajoutés. Nouveau checkpoint groupe également l'écran CAN Mode 06 et la continuation Mode 09. Android 47673209215 avait réussi les régressions et atteint l'assemblage APK ; vérifier résultat terminal. Pas de release, fusion ou Firebase.
