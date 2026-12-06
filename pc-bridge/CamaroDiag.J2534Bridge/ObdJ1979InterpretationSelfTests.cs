@@ -306,6 +306,16 @@ internal static class ObdJ1979InterpretationSelfTests
         var fuel=ObdJ1979Status.DecodeResponse([1,3],[0x41,3,2,3]);
         Check(fuel is {Count:2}&&fuel[0].State=="CLOSED_FEEDBACK"&&fuel[1].State=="UNKNOWN",
             "fuel status retains unknown code");
+        for(var raw=0;raw<=255;raw++){
+            var expected=raw switch {14=>"EURO_IV_B1",15=>"EURO_V_B2",16=>"EURO_EEV_C",_=>"UNKNOWN"};
+            var value=ObdJ1979Status.DecodeResponse([1,0x5F],[0x41,0x5F,(byte)raw])?.Single();
+            Check(value is not null&&value.Name=="declared-emission-requirement"&&
+                value.RawEncoded==raw&&value.State==expected,"Historical emissions category and raw encoding.");
+        }
+        Check(ObdJ1979Status.DecodeResponse([1,0x5F],[0x41,0x5F,14,0]) is null,
+            "Incorrect emissions payload width rejected.");
+        Check(ObdJ1979Interpretation.Interpret([1,0x5F],[0x41,0x5F,14]).Description.Contains("EURO_IV_B1"),
+            "Historical emissions category is available in console.");
         var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
         var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
         Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
