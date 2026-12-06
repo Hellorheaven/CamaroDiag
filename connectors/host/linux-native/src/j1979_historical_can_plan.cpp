@@ -142,7 +142,8 @@ Step read_step(const Value& v){
     std::size_t detail_limit=256;
     if(s.status=="PASSED"&&s.response&&s.request.size()==2&&s.request[0]==6&&s.request[1]%32!=0){
         const auto count=j1979_monitor_count(s.request.data(),s.response->data(),s.response->size());
-        detail_limit+=count*256;
+        // Standard and manufacturer reference descriptions are both retained.
+        detail_limit+=count*512;
     }
     s.detail=text(v,"detail",detail_limit);
     require(s.status=="PASSED"||s.status=="RAW"||s.status=="NEGATIVE"||s.status=="TIMEOUT"||
