@@ -3,6 +3,7 @@
 #include "j1979_context.hpp"
 #include "j1979_status.hpp"
 #include "j1979_multi.hpp"
+#include "j1979_vehicle_info.h"
 #include "j1979_monitor_scaling.h"
 #include <algorithm>
 #include <charconv>
@@ -377,6 +378,25 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     std::size_t total=0;
     for(const auto& v:steps){
         auto s=read_step(v);
+        // Current Windows exports validate known record layouts before
+        // classifying them as RAW/PASSED. Replay must independently enforce
+        // the same rule, even when a forged derived list is empty.
+        if(complete_native_evidence&&s.response&&s.request.size()==2&&
+            (s.status=="RAW"||s.status=="PASSED")){
+            const auto mode=s.request[0],pid=s.request[1];
+            if(mode==1&&s.status=="RAW"&&cd::j1979::multi_width(pid))
+                require(cd::j1979::historical_multi_signal({s.request,*s.response,true,true}).has_value(),
+                    "Invalid current native multi-signal record");
+            if(mode==9&&s.status=="RAW"&&(pid==8||pid==11||pid==13||pid==15)){
+                j1979_vehicle_info decoded{};
+                require(j1979_vehicle_info_decode(pid,s.response->data(),s.response->size(),&decoded),
+                    "Invalid current native extended InfoType");
+            }
+            if(mode==9&&s.status=="PASSED"&&(pid==2||pid==4||pid==6||pid==10))
+                require(cd::j1979::basic_vehicle_info(pid,*s.response,
+                    cd::j1979::IdentificationScope::historical).has_value(),
+                    "Invalid current native identification record");
+        }
         if(s.response){total+=s.response->size();require(total<=4*1024*1024,"Physical response byte limit");}
         out.steps.push_back(std::move(s));
     }
