@@ -103,6 +103,7 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ScalingContextTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdCanMonitorRecordsTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdLegacyOxygenTestsTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdMode08DiscoveryTest' \
             --stacktrace --warning-mode=fail
       - name: Validate Gen5 GMLAN mileage reference routes and counter correlation
@@ -113,6 +114,8 @@ jobs:
       - name: Validate translated Python J1979 legacy workflows on Android
         run: |
           ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyMutationTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979ClearRecipeTest' \
             --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
             --tests 'com.camarodiag.gen5.data.obd.J1979NetworkCampaignTest' \
             --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
