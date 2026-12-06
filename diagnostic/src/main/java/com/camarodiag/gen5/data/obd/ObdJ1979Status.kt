@@ -64,6 +64,30 @@ object ObdJ1979Status {
             Field("vgt-control-a",5,0,3,loop,2),Field("vgt-control-b",5,2,3,loop,5))),
         0x7D to Definition(1, listOf(0 to 0xF0), nte("nox")),
         0x7E to Definition(1, listOf(0 to 0xF0), nte("pm")),
+        // J1979DA_201110 B115, current and four rolling SCR history blocks.
+        0x88 to Definition(13,listOf(0 to 0x70),listOf(
+            Field("scr-inducement-active",0,7,1,on),
+            Field("scr-current-low-reagent",0,0,1,on),
+            Field("scr-current-incorrect-reagent",0,1,1,on),
+            Field("scr-current-consumption-deviation",0,2,1,on),
+            Field("scr-current-high-nox",0,3,1,on),
+            Field("scr-history-1-low-reagent",1,0,1,on),
+            Field("scr-history-1-incorrect-reagent",1,1,1,on),
+            Field("scr-history-1-consumption-deviation",1,2,1,on),
+            Field("scr-history-1-high-nox",1,3,1,on),
+            Field("scr-history-2-low-reagent",1,4,1,on),
+            Field("scr-history-2-incorrect-reagent",1,5,1,on),
+            Field("scr-history-2-consumption-deviation",1,6,1,on),
+            Field("scr-history-2-high-nox",1,7,1,on),
+            Field("scr-history-3-low-reagent",2,0,1,on),
+            Field("scr-history-3-incorrect-reagent",2,1,1,on),
+            Field("scr-history-3-consumption-deviation",2,2,1,on),
+            Field("scr-history-3-high-nox",2,3,1,on),
+            Field("scr-history-4-low-reagent",2,4,1,on),
+            Field("scr-history-4-incorrect-reagent",2,5,1,on),
+            Field("scr-history-4-consumption-deviation",2,6,1,on),
+            Field("scr-history-4-high-nox",2,7,1,on),
+        )),
         0x8B to Definition(7, listOf(0 to 0x80,1 to 0xF0), listOf(
             Field("dpf-regeneration",1,0,1,on,0),
             Field("dpf-regeneration-type",1,1,1,codes("PASSIVE","ACTIVE"),1),
@@ -86,6 +110,7 @@ object ObdJ1979Status {
     fun decodeData(pid: Int, data: List<Int>): List<State>? {
         val definition = definitions[pid] ?: return null
         if (data.size != definition.width || data.any { it !in 0..255 }) return null
+        if (pid==0x88 && data[0] and 0x80 == 0 && data[0] and 0x0F != 0) return null
         if (definition.reserved.any { (offset, mask) -> data[offset] and mask != 0 }) return null
         return definition.fields.mapNotNull { field ->
             if (field.support >= 0 && data[0] and (1 shl field.support) == 0) return@mapNotNull null
@@ -98,7 +123,7 @@ object ObdJ1979Status {
 
     fun tryRecord(requestHex:String,responseHex:String?,status:String):Record? {
         if(status !in setOf("RAW","PASSED")||!requestHex.matches(Regex("01[0-9A-Fa-f]{2}"))||
-            responseHex==null||responseHex.length>28||responseHex.length%2!=0||
+            responseHex==null||responseHex.length>30||responseHex.length%2!=0||
             !responseHex.matches(Regex("[0-9A-Fa-f]+")))return null
         val req=requestHex.chunked(2).map { it.toInt(16) }
         val res=responseHex.chunked(2).map { it.toInt(16) }
