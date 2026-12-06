@@ -134,7 +134,16 @@ Step read_step(const Value& v){
     Step s{};s.request=bytes(field(v,"request_hex"),3);
     require(cd_j1979_native_read_only(s.request.data(),s.request.size()),"Mutation or invalid request in read campaign");
     const auto& r=field(v,"response_hex");if(!r.null())s.response=bytes(r,4095);
-    s.status=field(v,"status").string();s.detail=text(v,"detail");
+    s.status=field(v,"status").string();
+    // Successful multi-record Mode 06 descriptions grow with the number
+    // of actual RX records. They are presentation text, not proof.
+    // Keep the 256-byte cap for failure reasons and other observations.
+    std::size_t detail_limit=256;
+    if(s.status=="PASSED"&&s.response&&s.request.size()==2&&s.request[0]==6&&s.request[1]%32!=0){
+        const auto count=j1979_monitor_count(s.request.data(),s.response->data(),s.response->size());
+        detail_limit+=count*256;
+    }
+    s.detail=text(v,"detail",detail_limit);
     require(s.status=="PASSED"||s.status=="RAW"||s.status=="NEGATIVE"||s.status=="TIMEOUT"||
         s.status=="FAILED"||s.status=="NOT_TESTED","Unknown physical observation status");
     const auto ms=field(v,"duration_ms").unsigned_integer();
