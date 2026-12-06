@@ -2277,6 +2277,49 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun negotiatedCanAnonymousDtcScanNeverFallsBackToLegacyPairs() = runBlocking {
+        suspend fun scan(raw: String) = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when (command) {
+                "ATDPN" -> "A6"
+                "0100" -> "410000000000"
+                "03" -> raw
+                "07" -> "4700"
+                "0A" -> "4A00"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        val valid = scan("43010300")
+        assertEquals(listOf("P0300"),valid.confirmedDtcs.map { it.code })
+        assertEquals(valid.confirmedDtcs,valid.dtcModeReads.first().anonymousRecords)
+        assertEquals(emptyList<ObdDtc>(),valid.dtcModeReads[1].anonymousRecords)
+        for (invalid in listOf("4301710000","43010300\n4302","4300\n7F0311","43010000")) {
+            val report = scan(invalid)
+            assertTrue(invalid,3 in report.unavailableDtcModes)
+            assertNull(invalid,report.dtcModeReads.first().anonymousRecords)
+        }
+    }
+
+    @Test
+    fun legacyDtcScanPreservesAnonymousPositiveZeroAndUnavailableEvidence() = runBlocking {
+        val report = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when (command) {
+                "ATDPN" -> "A3"
+                "0100" -> "410000000000"
+                "03" -> "43017100000000"
+                "07" -> "47000000000000"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        assertEquals(setOf(3,7),report.verifiedDtcModes)
+        assertEquals(setOf(10),report.unavailableDtcModes)
+        assertEquals(listOf("P0171"),report.dtcModeReads[0].anonymousRecords?.map { it.code })
+        assertEquals(emptyList<ObdDtc>(),report.dtcModeReads[1].anonymousRecords)
+        assertNull(report.dtcModeReads[2].anonymousRecords)
+        assertEquals("NO DATA",report.dtcModeReads[2].rawResponse)
+        assertTrue(report.dtcModeReads.all { it.recordsByResponder.isEmpty() })
+    }
+
+    @Test
     fun negotiatedCanFullScanKeepsDtcHeadersAndRejectsAnonymousMode() = runBlocking {
         val headersAtReads = mutableListOf<Boolean>()
         var headers = true
