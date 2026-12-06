@@ -1,3 +1,7 @@
+## 06/12/2026 — cohérence des preuves physiques Mode 06 sur les trois hôtes
+
+Android export et relecture, Windows acquisition/encodage/relecture et Linux acquisition/relecture refusent les valeurs ou limites contradictoires d'un même TID/UASID pour une source sélectionnée. Les répétitions identiques et leurs index sont conservés dans les preuves brutes, les UASID différents restent admis. Les décodeurs hors ligne génériques et schémas de rapport ne changent pas. Tests natifs ajoutés et borne Linux de certificat alignée à 454. CI à vérifier, pas de qualification physique, merge, Firebase ou Release ; clôture J1979 ouverte.
+
 ## 06/12/2026 — cohérence des résultats Mode 06 Android par calculateur
 
 La lecture ciblée et l'acquisition avec attribution physique partagent maintenant la validation d'une source unique : les doublons strictement identiques sont dédupliqués, les mesures contradictoires d'un même TID/UASID sont refusées. Des UASID distincts restent autorisés, même TID. La lecture sans attribution conserve les enregistrements bruts et n'invente aucune identité. Tests avec et sans en-tête physique ajoutés ; compilation/CI à vérifier. Catalogue GM inchangé (659), aucun merge, Firebase, matériel ou publication.

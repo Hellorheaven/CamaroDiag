@@ -45,7 +45,7 @@ std::vector<std::uint8_t> unhex(std::string_view text) {
 std::vector<j1979_monitor_record> parse_tests(std::span<const std::uint8_t> tx,
     std::span<const std::uint8_t> rx) {
     require(tx.size()==2&&rx.size()<=4095,"Mode 06 selected test size");
-    const auto count=j1979_monitor_count(tx.data(),rx.data(),rx.size());
+    const auto count=j1979_monitor_selected_count(tx.data(),rx.data(),rx.size());
     require(count>=1&&count<=454,"Mode 06 test count or MID response invalid");
     std::vector<j1979_monitor_record> result;
     result.reserve(count);

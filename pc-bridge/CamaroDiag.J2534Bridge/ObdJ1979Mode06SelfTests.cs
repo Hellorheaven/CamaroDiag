@@ -802,6 +802,15 @@ internal static class ObdJ1979Mode06SelfTests
             }
             return payload;
         }
+        var repeat=Convert.FromHexString("462180240064000000C82180240064000000C8");
+        var conflict=Convert.FromHexString("462180240064000000C82180240032000000C8");
+        var distinctScale=Convert.FromHexString("462180240064000000C82180FF0032000000C8");
+        Check(ObdJ1979Mode06.DecodeSelectedTests([6,0x21],repeat).Count==2&&
+            ObdJ1979Mode06.DecodeSelectedTests([6,0x21],distinctScale).Count==2&&
+            ObdJ1979Mode06.DecodeTests([6,0x21],conflict).Count==2,
+            "Selected evidence preserves repeats, distinct units and raw decoder contract.");
+        Reject<InvalidDataException>(()=>ObdJ1979Mode06.DecodeSelectedTests([6,0x21],conflict),
+            "Selected ECU contradictory measurements are rejected.");
         var maximumPayload = MonitorPayload(454);
         var oversizedPayload = MonitorPayload(455);
         Check(maximumPayload.Length == 4087 &&

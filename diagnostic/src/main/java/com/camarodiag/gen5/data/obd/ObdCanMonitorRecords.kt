@@ -913,6 +913,13 @@ object ObdCanMonitorRecords {
         }
     }
 
+    /** Correlated physical proof: reject conflicting measurements, but retain
+     * every original record and index (including identical repeats). */
+    fun projectSelected(requestHex:String,responseHex:String?,status:String):List<EngineeringRecord> {
+        val records=project(requestHex,responseHex,status)
+        return if(coherentSingleSource(records.map { it.result })!=null) records else emptyList()
+    }
+
     private fun messages(response: String, mid: Int, physicalResponder: String?): List<List<Int>>? {
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
         // Remove only the exact command echo, not a prefix of a response.

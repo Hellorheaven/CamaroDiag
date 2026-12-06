@@ -940,6 +940,19 @@ size_t j1979_monitor_count(const uint8_t request[2],
         if (response[i]!=request[1]) return 0;
     return (length-1u)/9u;
 }
+size_t j1979_monitor_selected_count(const uint8_t request[2],
+                           const uint8_t *response,size_t length) {
+    const auto count=j1979_monitor_count(request,response,length);
+    // At most 454 records; compare encoded fields, never floating point.
+    for(size_t i=0;i<count;++i){
+        const auto* a=response+1+9*i;
+        for(size_t j=0;j<i;++j){
+            const auto* b=response+1+9*j;
+            if(a[1]==b[1]&&a[2]==b[2]&&!std::equal(a+3,a+9,b+3))return 0;
+        }
+    }
+    return count;
+}
 bool j1979_monitor_decode(const uint8_t request[2],const uint8_t *response,
                           size_t length,size_t index,j1979_monitor_record *out) {
     if (!out) return false;

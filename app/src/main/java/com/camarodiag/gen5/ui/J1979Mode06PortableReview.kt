@@ -105,7 +105,7 @@ internal object J1979Mode06PortableReview {
             val request=hex(row,"request_hex",4,4)
             val response=hex(row,"response_hex",20,8190)
             require(number(row,"mid")==mid.toLong() && request=="06%02X".format(Locale.ROOT,mid))
-            val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+            val observed=ObdCanMonitorRecords.projectSelected(request,response,"PASSED")
             require(observed.size in 1..454 && observed.all{it.result.mid==mid} &&
                 number(row,"record_count")==observed.size.toLong())
             records+=observed.size
@@ -130,7 +130,7 @@ internal object J1979Mode06PortableReview {
     internal fun selectedRecords(mid:Int,request:String,response:String):JSONArray {
         require(mid in 1..255 && mid%32!=0 && request=="06%02X".format(Locale.ROOT,mid))
         require(response.length in 20..8190 && response.length%2==0 && HEX.matches(response))
-        val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+        val observed=ObdCanMonitorRecords.projectSelected(request,response,"PASSED")
         require(observed.size in 1..454 && observed.all{it.result.mid==mid})
         val records=JSONArray()
         for((index,entry) in observed.withIndex()){
@@ -277,7 +277,7 @@ internal object J1979Mode06PortableReview {
             val request=hex(root,"request_hex",4,4)
             val response=hex(root,"response_hex",20,8190)
             require(request=="06%02X".format(Locale.ROOT,mid))
-            val observed=ObdCanMonitorRecords.project(request,response,"PASSED")
+            val observed=ObdCanMonitorRecords.projectSelected(request,response,"PASSED")
             require(observed.isNotEmpty() && observed.size<=454) {
                 "Mode 06 physical test records incomplete"
             }

@@ -132,7 +132,7 @@ internal static class ObdJ1979Mode06PhysicalReview
             var request=isInventory?"":original.GetProperty("request_hex").GetString() ?? "";
             var response=isInventory?"":original.GetProperty("response_hex").GetString() ?? "";
             IReadOnlyList<ObdJ1979Mode06.Test> tests=isInventory?Array.Empty<ObdJ1979Mode06.Test>():
-                ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
+                ObdJ1979Mode06.DecodeSelectedTests(Convert.FromHexString(request),Convert.FromHexString(response));
             var capture=new ObdJ1979Mode06Physical.Capture(
                 Array.AsReadOnly(exchanges.ToArray()),
                 Array.AsReadOnly(supported),mid,request,response,tests);
@@ -217,7 +217,7 @@ internal static class ObdJ1979Mode06PhysicalReview
                 var response=row.GetProperty("response_hex").GetString()!;
                 if(response.Length>8190||request.Length!=4||row.GetProperty("mid").GetByte()!=targets[i])
                     throw Invalid("campaign observation bounds or order");
-                var tests=ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
+                var tests=ObdJ1979Mode06.DecodeSelectedTests(Convert.FromHexString(request),Convert.FromHexString(response));
                 decoded.Add(capture with {Mid=targets[i],RequestHex=request,ResponseHex=response,Tests=tests});
             }
             var settings=new IsoTpCanFdSession.Settings(root.GetProperty("ecu_tx_can_id").GetUInt32(),
@@ -256,7 +256,7 @@ internal static class ObdJ1979Mode06PhysicalReview
             new ObdJ1979Mode06Physical.Exchange(p.GetProperty("base_mid").GetByte(),
                 p.GetProperty("request_hex").GetString()!,p.GetProperty("response_hex").GetString()!)).ToArray();
         var mids=root.GetProperty("supported_mids").EnumerateArray().Select(x=>x.GetByte()).ToArray();
-        var tests=ObdJ1979Mode06.DecodeTests(Convert.FromHexString(request),Convert.FromHexString(response));
+        var tests=ObdJ1979Mode06.DecodeSelectedTests(Convert.FromHexString(request),Convert.FromHexString(response));
         var capture=new ObdJ1979Mode06Physical.Capture(pages,mids,mid,request,response,tests);
         var settings=new IsoTpCanFdSession.Settings(root.GetProperty("ecu_tx_can_id").GetUInt32(),
             root.GetProperty("ecu_rx_can_id").GetUInt32(),8,false);

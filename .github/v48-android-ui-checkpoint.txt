@@ -144,3 +144,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — GM Mode06 nineteen exact NOx reference projections and regression fixtures; no final gate or release.
 
 2026-12-06 — Mode06 selected Android responder measurement consistency, regression fixture; no final gate or release.
+
+2026-12-06 — Mode06 selected physical evidence cross-host consistency and native regression fixtures, no final gate or release.

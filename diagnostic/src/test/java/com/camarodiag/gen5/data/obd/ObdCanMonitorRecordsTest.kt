@@ -843,11 +843,22 @@ class ObdCanMonitorRecordsTest {
         assertFalse("ECU=7E9" in report)
     }
 
+    @Test fun selectedProjectionRejectsConflictsButPreservesEvidenceIndices() {
+        val a="2180240064000000C8"
+        val b="2180240032000000C8"
+        val c="2180FF0032000000C8"
+        val repeated=ObdCanMonitorRecords.projectSelected("0621","46"+a+a,"PASSED")
+        assertEquals(listOf(0,1),repeated.map { it.recordIndex })
+        assertEquals(2,ObdCanMonitorRecords.projectSelected("0621","46"+a+c,"PASSED").size)
+        assertTrue(ObdCanMonitorRecords.projectSelected("0621","46"+a+b,"PASSED").isEmpty())
+        assertEquals(2,ObdCanMonitorRecords.project("0621","46"+a+b,"PASSED").size)
+    }
+
     @Test fun selectedMonitorMeasurementsShareSingleSourceConflictPolicy() {
         val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
         val conflict = first.replace("00 64", "00 32")
         val alternateScale = first.replace("01 01 24", "01 01 FF")
-        val lookup = ObdCanMonitorRecords::results
+        val lookup: (String, Int, String?) -> List<ObdCanMonitorRecords.Result>? = ObdCanMonitorRecords::results
         assertNull(lookup("$first\n$conflict", 1, "7E8"))
         assertEquals(1, lookup("$first\n$first", 1, "7E8")?.size)
         val both = lookup("$first\n$alternateScale", 1, "7E8")!!

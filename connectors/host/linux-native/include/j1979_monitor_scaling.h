@@ -40,6 +40,10 @@ bool j1979_monitor_decode(const uint8_t request[2],const uint8_t *response,
                           size_t length,size_t index,j1979_monitor_record *out);
 size_t j1979_monitor_count(const uint8_t request[2],
                            const uint8_t *response,size_t length);
+/* Selected physical evidence: preserve the raw count for coherent records,
+ * return zero for malformed or contradictory measurements. */
+size_t j1979_monitor_selected_count(const uint8_t request[2],
+                           const uint8_t *response,size_t length);
 const char *j1979_monitor_relation_name(j1979_monitor_relation value);
 #ifdef __cplusplus
 }

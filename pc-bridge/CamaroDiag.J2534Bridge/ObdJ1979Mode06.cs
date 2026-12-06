@@ -949,6 +949,17 @@ internal static class ObdJ1979Mode06
             request[1] < 0xE0 && ids.Contains((byte)(request[1] + 0x20)));
     }
 
+    // Selected physical evidence retains identical repeated records and indices.
+    // Contradictory values or limits for the same TID/UASID are not a coherent capture.
+    internal static IReadOnlyList<Test> DecodeSelectedTests(ReadOnlySpan<byte> request,
+        ReadOnlySpan<byte> response)
+    {
+        var records=DecodeTests(request,response);
+        if(records.GroupBy(row=>(row.TestId,row.UnitScalingId)).Any(group=>group.Distinct().Skip(1).Any()))
+            throw new InvalidDataException("Conflicting Mode 06 measurements from selected ECU.");
+        return records;
+    }
+
     internal static IReadOnlyList<Test> DecodeTests(ReadOnlySpan<byte> request,
         ReadOnlySpan<byte> response)
     {

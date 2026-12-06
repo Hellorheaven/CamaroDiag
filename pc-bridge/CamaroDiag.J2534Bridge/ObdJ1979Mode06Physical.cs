@@ -142,7 +142,7 @@ internal static class ObdJ1979Mode06Physical
             var actual=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,0x06,Remaining,token);
             token.ThrowIfCancellationRequested();
             if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 06 test RX.");
-            var result=ObdJ1979Mode06.DecodeTests(selected,actual);
+            var result=ObdJ1979Mode06.DecodeSelectedTests(selected,actual);
             if(actual.Length>4095||result.Count is <1 or >454)
                 throw new InvalidDataException("Mode 06 test record count out of bounds.");
             var capture=inventoryResult with {Mid=target,RequestHex=Convert.ToHexString(selected),
@@ -251,7 +251,7 @@ internal static class ObdJ1979Mode06Physical
             throw new InvalidDataException("Mode 06 MID is not proven by selected ECU.");
         var tx=Convert.FromHexString(capture.RequestHex);
         var rx=Convert.FromHexString(capture.ResponseHex);
-        var records=ObdJ1979Mode06.DecodeTests(tx,rx);
+        var records=ObdJ1979Mode06.DecodeSelectedTests(tx,rx);
         if(tx.Length!=2 || tx[1]!=capture.Mid ||
            capture.RequestHex!=Convert.ToHexString(tx) ||
            capture.ResponseHex!=Convert.ToHexString(rx) ||

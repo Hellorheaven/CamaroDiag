@@ -35,7 +35,7 @@ internal object J1979Mode06CanEvidenceExport {
             if(step.status !in setOf("PASSED","RAW"))return null
             val response=step.responseHex?:return null
             if(response.length>8190)return null
-            val decoded=ObdCanMonitorRecords.project(request,response,"PASSED")
+            val decoded=ObdCanMonitorRecords.projectSelected(request,response,"PASSED")
             if(decoded.size !in 1..454||decoded.any{it.result.mid!=mid})return null
             records+=decoded.size
             rows.put(JSONObject().put("mid",mid).put("request_hex",request)
@@ -119,12 +119,12 @@ internal object J1979Mode06CanEvidenceExport {
         val hits=matching.filter { step ->
             step.status in setOf("PASSED","RAW") &&
             step.responseHex?.let { reply ->
-                ObdCanMonitorRecords.project(request,reply,"PASSED").isNotEmpty()
+                ObdCanMonitorRecords.projectSelected(request,reply,"PASSED").isNotEmpty()
             }==true
         }
         if(hits.size!=1)return null
         val response=hits.single().responseHex?:return null
-        val tests=ObdCanMonitorRecords.project(request,response,"PASSED")
+        val tests=ObdCanMonitorRecords.projectSelected(request,response,"PASSED")
         if(tests.size !in 1..454 || tests.any { it.result.mid!=mid })return null
 
         val records=try {

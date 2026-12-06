@@ -133,9 +133,9 @@ void validate(const Value& root,Review& proof) {
     require(requestBytes.size()==2&&requestBytes[0]==6&&requestBytes[1]==selected &&
         responseBytes.size()<=4095,
         "Mode 06 test request does not match selected MID");
-    const auto count=j1979_monitor_count(
+    const auto count=j1979_monitor_selected_count(
         requestBytes.data(),responseBytes.data(),responseBytes.size());
-    require(count>=1&&count<=455,"Malformed physical Mode 06 test records");
+    require(count>=1&&count<=454,"Malformed physical Mode 06 test records");
     const auto& rows=root.at("records").array();
     require(rows.size()==count,"Mode 06 record count not correlated to raw ECU bytes");
     for(std::size_t i=0;i<count;++i) {
@@ -199,7 +199,7 @@ bool replay_physical_report(std::string_view input,Review& out) noexcept {
 }
 std::string review_report(const Review& proof) {
     require(proof.source_sha256.size()==64&&proof.availability_pages>=1&&
-        proof.availability_pages<=8&&proof.record_count>=1&&proof.record_count<=455,
+        proof.availability_pages<=8&&proof.record_count>=1&&proof.record_count<=454,
         "Mode 06 review certificate incomplete");
     const Value report{Value::Object{
         {"schema",text("camarodiag-j1979-mode06-review-v1")},
@@ -378,7 +378,7 @@ ReviewedCampaign parse_campaign(std::string_view input){
         const auto request=unhex(tx,2),response=unhex(rx,4095);
         require(row.at("mid").unsigned_integer()==mids[i]&&request.size()==2&&
             request[0]==6&&request[1]==mids[i],"Mode 06 campaign MID or order mismatch");
-        const auto count=j1979_monitor_count(request.data(),response.data(),response.size());
+        const auto count=j1979_monitor_selected_count(request.data(),response.data(),response.size());
         require(count>=1&&count<=454&&row.at("record_count").unsigned_integer()==count,
             "Mode 06 campaign record count disagrees with raw ECU reply");
         for(std::size_t j=0;j<count;++j){

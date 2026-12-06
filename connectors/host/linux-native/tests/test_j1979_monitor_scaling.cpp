@@ -791,6 +791,14 @@ int main(void) {
         record.test_id==0x80&&record.scaled&&record.value==1);
     assert(j1979_monitor_decode(request,repeated,sizeof(repeated),1,&record)&&
         record.test_id==0x80&&!record.scaled&&record.encoded_value==2);
+    const uint8_t same[]={0x46,0x21,0x80,0x24,0,1,0,0,0,2,
+        0x21,0x80,0x24,0,1,0,0,0,2};
+    const uint8_t conflict[]={0x46,0x21,0x80,0x24,0,1,0,0,0,2,
+        0x21,0x80,0x24,0,2,0,0,0,2};
+    assert(j1979_monitor_selected_count(request,same,sizeof(same))==2);
+    assert(j1979_monitor_selected_count(request,repeated,sizeof(repeated))==2);
+    assert(j1979_monitor_count(request,conflict,sizeof(conflict))==2);
+    assert(j1979_monitor_selected_count(request,conflict,sizeof(conflict))==0);
     const uint8_t inventory[2]={6,0};
     assert(!j1979_monitor_count(inventory,repeated,sizeof(repeated)));
     std::vector<uint8_t> max_payload(1+9*454,0);
