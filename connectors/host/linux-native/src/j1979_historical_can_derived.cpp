@@ -3,6 +3,7 @@
 #include "j1979_multi.hpp"
 #include "j1979_status.hpp"
 #include "j1979_monitor_scaling.h"
+#include "j1979_monitor_availability.hpp"
 #include "j1979_vehicle_info.h"
 #include <algorithm>
 #include <cmath>
@@ -76,7 +77,18 @@ void number(std::ostream& o,double v){
     // counters and IDs must retain their strict integer type.
     o<<std::scientific<<std::setprecision(15)<<v<<std::defaultfloat;
 }
-std::string monitors(const PlanInspection& p){
+void monitor_scale_json(std::ostream& o,const j1979_monitor_record* m,
+    std::string_view definition,bool gm=false){
+    if(!m||!m->scaled){o<<"null";return;}
+    o<<"{\"definition\":"<<json::quote(definition)<<",\"unit\":"<<json::quote(m->unit)
+        <<",\"value\":";number(o,m->value);o<<",\"minimum\":";number(o,m->minimum);
+    o<<",\"maximum\":";number(o,m->maximum);
+    o<<",\"numeric_relation\":"<<json::quote(j1979_monitor_relation_name(m->relation))
+        <<",\"monitor_verdict\":null";
+    if(gm)o<<",\"applicability_verified\":false";
+    o<<'}';
+}
+std::string monitors(const PlanInspection& p,bool extended=false){
     std::ostringstream o;o.imbue(std::locale::classic());o<<'[';bool first=true;
     for(const auto& s:p.steps){
         if(s.status!="PASSED"||!s.response||s.request.size()!=2||s.request[0]!=6)continue;
@@ -90,16 +102,32 @@ std::string monitors(const PlanInspection& p){
             o<<"{\"request_hex\":"<<json::quote(hex(s.request))<<",\"record_index\":"<<i
                 <<",\"monitor_id\":"<<unsigned(m.monitor_id)<<",\"test_id\":"<<unsigned(m.test_id)
                 <<",\"unit_scaling_id\":"<<unsigned(m.scaling_id)<<",\"value_encoded\":"<<m.encoded_value
-                <<",\"minimum_encoded\":"<<m.encoded_minimum<<",\"maximum_encoded\":"<<m.encoded_maximum
-                <<",\"scaled\":";
-            if(!m.scaled)o<<"null";
-            else{
-                o<<"{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\",\"unit\":"<<json::quote(m.unit)
-                    <<",\"value\":";number(o,m.value);o<<",\"minimum\":";number(o,m.minimum);
-                o<<",\"maximum\":";number(o,m.maximum);
-                o<<",\"numeric_relation\":"<<json::quote(j1979_monitor_relation_name(m.relation))
-                    <<",\"monitor_verdict\":null}";
+                <<",\"minimum_encoded\":"<<m.encoded_minimum<<",\"maximum_encoded\":"<<m.encoded_maximum;
+            if(extended){
+                const auto mk=cd::j1979::monitor_key(m.monitor_id);
+                const auto tk=cd::j1979::test_key(m.monitor_id,m.test_id,m.scaling_id);
+                const auto gm=cd::j1979::gm_monitor_candidate(m.monitor_id,m.test_id,m.scaling_id);
+                o<<",\"monitor_key\":"<<(mk?json::quote(*mk):"null")
+                    <<",\"monitor_definition\":"<<(mk?"\"ISO15031-5:2006-ANNEX-D\"":"null")
+                    <<",\"test_key\":"<<(tk?json::quote(*tk):"null")
+                    <<",\"test_namespace\":"<<json::quote(cd::j1979::test_namespace(m.test_id))
+                    <<",\"gm_reference_candidate\":";
+                if(gm)o<<"{\"key\":"<<json::quote(gm->key)
+                    <<",\"reference\":\"GM-GMLAN-MODE06-REV4\",\"footnote\":"<<gm->footnote
+                    <<",\"applicability_verified\":false}";
+                else o<<"null";
+                j1979_monitor_record gm_scaled{},extra{};
+                const bool g=j1979_monitor_scale_gm_reference(m.monitor_id,m.test_id,m.scaling_id,
+                    m.encoded_value,m.encoded_minimum,m.encoded_maximum,&gm_scaled);
+                const bool e=j1979_monitor_scale_additional_2011(m.scaling_id,
+                    m.encoded_value,m.encoded_minimum,m.encoded_maximum,&extra);
+                o<<",\"gm_reference_scaled\":";
+                monitor_scale_json(o,g?&gm_scaled:nullptr,"GM-GMLAN-MODE06-REV4",true);
+                o<<",\"additional_scaled_2011\":";
+                monitor_scale_json(o,e?&extra:nullptr,"SAE-J1979DA:2011-ANNEX-E-ADDITIONS");
             }
+            o<<",\"scaled\":";
+            monitor_scale_json(o,&m,"ISO15031-5:2006-ANNEX-E-SUBSET");
             o<<'}';
         }
     }
@@ -335,14 +363,22 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         observations.push_back({s.request,response,s.status=="RAW"||s.status=="PASSED",true});
     }
     const auto projection=historical_projections(observations);
-    const auto m=monitors(p),v=info(p);
+    auto m=monitors(p);const auto v=info(p);
+    if(const auto* saved=claim(body,"scaled_monitor_records")){
+        const auto canonical=normalize(*saved);
+        const auto current=monitors(p,true);
+        // Accept an exact historical or exact extended schema; never strip unverified metadata.
+        if(equal(canonical,json::parse_report(current)))m=current;
+        else require(equal(canonical,json::parse_report(m)),"Mode 06 derived monitor evidence differs from recorded bytes");
+    }
     const auto& s=projection.status;const auto& c=projection.context;const auto& op=projection.operating;
     for(const auto& [name,encoded]:std::array<std::pair<std::string_view,std::string_view>,5>{{
         {"scaled_monitor_records",m},{"extended_vehicle_info",v},{"status_records",s},
         {"contextual_measurements",c},{"operating_context",op}}}){
         if(const auto* saved=claim(body,name)){
             const auto canonical=name=="extended_vehicle_info"?canonical_info(*saved):normalize(*saved);
-            require(equal(canonical,json::parse_report(encoded)),"Derived report differs from recorded bytes");
+            if(!equal(canonical,json::parse_report(encoded)))
+                throw std::invalid_argument("Derived report differs from recorded bytes: "+std::string(name));
             ++p.derived_groups_checked;
         }
     }
