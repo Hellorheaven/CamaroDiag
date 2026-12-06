@@ -168,6 +168,32 @@ class ObdLegacyOxygenTestsTest {
         assertFalse(result.orEmpty().contains("PASS"))
     }
 
+    @Test fun legacyMode06EvidencePreservesRawLimitAndUnqueriedTids() = runBlocking {
+        var clock = 0L
+        val report = ObdLegacyOxygenTests.scanMode06Evidence({ command, _ ->
+            when (command) {
+                "0600" -> "4600FFC0000000"
+                "0601" -> { clock = 100; "46018400100020" }
+                else -> error("Unexpected command: $command")
+            }
+        },budgetMs=100,clockMs={clock})
+        assertEquals(setOf(1,2),report.supportedTids)
+        assertTrue(report.supportComplete)
+        assertFalse(report.complete)
+        assertEquals(setOf(2),report.unqueriedTids)
+        assertEquals("4600FFC0000000",report.pages.single().rawResponse)
+        val record = report.reads.first().decoded.single()
+        assertEquals(4,record.componentId)
+        assertEquals("MINIMUM",record.limitType)
+        assertEquals(16,record.valueEncoded)
+        assertEquals(32,record.limitEncoded)
+        assertEquals("BELOW",record.encodedRelation)
+        assertNull(record.scaled)
+        assertTrue(report.reads.first().complete)
+        assertFalse(report.reads.last().queried)
+        assertTrue(report.summary.orEmpty().contains("UNQUERIED_TIDS=02"))
+    }
+
     @Test fun legacyMode06RejectsCanBitmapAndMarksTruncatedResultPartial() = runBlocking {
         assertNull(ObdLegacyOxygenTests.scanMode06({ _, _ -> "460080000000" }, clockMs = { 0L }))
         val result = ObdLegacyOxygenTests.scanMode06({ command, _ ->
