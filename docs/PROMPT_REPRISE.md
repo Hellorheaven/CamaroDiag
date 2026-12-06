@@ -1,3 +1,7 @@
+## J1979 — rapport structuré Mode 06 legacy
+
+Les protocoles ELM 1–5 disposent désormais d'un rapport ObdLegacyMode06Report séparé du CAN : pages TID brutes, réponses, budget, TID non interrogés, CID/type de limite et mots encodés via ObdLegacyMonitorValues, sans attribution ECU ni unité OEM inventée. Scan, JSON et écran consomment ce rapport ; ancienne synthèse texte conservée. Tests budget et export ajoutés. Nouveau checkpoint groupe également l'écran CAN Mode 06 et la continuation Mode 09. Android 47673209215 avait réussi les régressions et atteint l'assemblage APK ; vérifier résultat terminal. Pas de release, fusion ou Firebase.
+
 ## J1979 — poursuite des pages Mode 09 par source valide
 
 Mode 09 : une page CAN partiellement valide ne bloque plus les pages de continuation annoncées par un ECU indépendant correctement attribué. Les sources malformées/inattendues ne peuvent pas réintégrer la chaîne, et l'état global incomplet reste irréversible même si la dernière page est correcte. Aucun changement de comportement pour les chemins anonymes/legacy ou physiques sélectionnés. Test trois pages, deux calculateurs, lecture des InfoTypes 21/41 et exclusion 22. Commits 290d0ad et 0b4c9b2. Android 47673209215 : compilation et régressions ciblées réussies, étape operating-context en cours au relevé ; ne pas certifier le job complet avant sa conclusion. Regrouper les nouveaux tests Mode 09 et l'écran Mode 06 sur le prochain checkpoint. Pas de release ni déploiement Firebase.
