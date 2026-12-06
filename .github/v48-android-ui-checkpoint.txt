@@ -90,3 +90,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped historical EVAP PID 53/54 parity, 4F/50 configuration width and duplicate rejection, documented console catalogue and segmented Mode 01/09 responses. Source 3c9667749bd340ab0a9cbe90fe1b01b0881e1e90. Previous Android checkpoint 47669878241 completed successfully. No release request.
 
 2026-12-06 — grouped J2534 physical DTC evidence, independent Mode 06 continuation, native structured CAN monitor report and JSON including historical scaling and unverified GM candidates. Source bd63f0c1036dc545e9af1d3b23a10315d448a0e5. Previous Android checkpoint 47670801510 successful. No release request.
+
+2026-12-06 — grouped segmented DTC console and corrected physical scan test fixture, after failing Android run 47672212479. Source 84a716a7bc46a2b17d614efafe472256e120b2d5. No release request.
