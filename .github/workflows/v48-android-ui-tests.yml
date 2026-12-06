@@ -100,6 +100,7 @@ jobs:
             --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
             --tests 'com.camarodiag.gen5.data.obd.UdsClientTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdFreezeFrameResponderTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ScalingContextTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
             --tests 'com.camarodiag.gen5.data.obd.ObdCanMonitorRecordsTest' \
