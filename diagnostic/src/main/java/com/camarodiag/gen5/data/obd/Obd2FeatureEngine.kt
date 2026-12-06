@@ -502,6 +502,7 @@ class Obd2FeatureEngine(
             if (candidates.keys.any { it == null }) attributionIncomplete = true
             val expected = expectedResponders
             val accepted = if (expected == null) valid else valid.filterKeys { it in expected }
+            if (expected != null && valid.keys.any { it !in expected }) attributionIncomplete = true
             if (accepted.isEmpty() || (expected != null && !accepted.keys.containsAll(expected)) ||
                 (expected == null && accepted.size != candidates.size) ||
                 (expected != null && valid.keys.any { it !in expected })) {
