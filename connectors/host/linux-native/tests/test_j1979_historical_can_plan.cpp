@@ -470,6 +470,30 @@ int main(){
     assert(verified_aux.derived_groups_checked==1);
     assert(cd::json::parse_report(verified_aux.derived_summary).at("status_records").array().size()==1);
     current_aux.replace(current_aux.find("IN_GEAR"),7,"PARK_OR_NEUTRAL");rejects(current_aux);
+    {
+        auto long_multi=steps;
+        long_multi[4]=row("0100","410008000001");
+        long_multi.insert(long_multi.begin()+5,{
+            row("0120","412000000001"),row("0140","414000000001"),
+            row("0160","416000000001"),row("0180","418000000010")});
+        std::string payload="419CFF";
+        for(unsigned i=0;i<8;++i)payload+="0101";
+        const auto described=[&](std::string response,std::size_t length,std::string_view status="RAW"){
+            auto record=row("019C",response,status);
+            const auto offset=record.find("\"detail\":null");
+            assert(offset!=std::string::npos);
+            record.replace(offset,std::string_view("\"detail\":null").size(),
+                "\"detail\":\""+std::string(length,'x')+"\"");
+            return record;
+        };
+        long_multi.insert(long_multi.begin()+10,described(payload,600));
+        const auto parsed=inspect_plan(cd::json::parse_report(wrap(long_multi)),PlanOrder::historical,std::string(vin));
+        const auto evidence=cd::json::parse_report(parsed.derived_summary);
+        assert(parsed.completed&&evidence.at("multi_signal_records").array().front().at("signals").array().size()==8);
+        long_multi[10]=described(payload,1281);rejects(wrap(long_multi));
+        long_multi[10]=described(payload.substr(0,payload.size()-2),257);rejects(wrap(long_multi));
+        long_multi[10]=described(payload,257,"FAILED");rejects(wrap(long_multi));
+    }
     auto multis=steps;
     // PID 14 (narrowband) with unavailable trim, PID 24 with historical
     // arithmetic, and extended PID 84 with an exact old-catalogue exclusion.
