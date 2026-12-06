@@ -941,6 +941,64 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode09IdentityAndExtendedRecordsKeepPinnedResponder() = runBlocking {
+        val vin = "2G1FF3D36C9104199"
+        fun ascii(value: String) = value.map { "%02X".format(it.code) }.joinToString("")
+        val replies = mapOf(
+            "0900" to "490055400000",
+            "0902" to "490201" + ascii(vin),
+            "0904" to "490401" + ascii("CALIBRATION12345"),
+            "0906" to "49060101020304",
+            "0908" to "490810" + "0001".repeat(16),
+            "090A" to "490A01" + ascii("ECU-TEST".padEnd(20)),
+            "0100" to "410000000000"
+        )
+        suspend fun scan(overrides: Map<String, String> = emptyMap()): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                overrides[command] ?: replies[command] ?: "NO DATA"
+            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        val valid = scan()
+        assertEquals(vin, valid.vin)
+        assertEquals(listOf("CALIBRATION12345"), valid.calibrationIds)
+        assertEquals(listOf("01020304"), valid.calibrationVerificationNumbers)
+        assertEquals(listOf("ECU-TEST"), valid.ecuNames)
+        for (type in listOf(4,6,10)) {
+            val evidence = valid.mode09IdentityEvidence.getValue(type)
+            assertEquals(setOf("7E9"), evidence.recordsByResponder.keys)
+            assertFalse(evidence.physicalAttributionIncomplete)
+            assertTrue(evidence.headerlessValues.isEmpty())
+        }
+        assertEquals(1, valid.vehicleInfoReads.single { it.infoType == 8 }.extendedRecords.size)
+
+        // Complete VIN from an explicitly different ECU is not the selected ECU.
+        val foreignVin = physicalVinFrames(vin, "7E8").joinToString("\n")
+        val mixedCvn = "7E9 07 49 06 01 01 02 03 04\n7E8 07 49 06 01 11 22 33 44"
+        val invalid = scan(mapOf("0902" to foreignVin, "0906" to mixedCvn,
+            "0904" to replies.getValue("0904") + "\nCAN ERROR",
+            "0908" to replies.getValue("0908") + "\n7F0922",
+            "090A" to replies.getValue("090A") + "\n7F0922"))
+        assertNull(invalid.vin)
+        assertTrue(invalid.calibrationIds.isEmpty())
+        assertTrue(invalid.calibrationVerificationNumbers.isEmpty())
+        assertTrue(invalid.ecuNames.isEmpty())
+        assertTrue(invalid.vehicleInfoReads.single { it.infoType == 8 }.positiveRecords.isEmpty())
+        assertTrue(invalid.vehicleInfoReads.single { it.infoType == 8 }.extendedRecords.isEmpty())
+        for (type in listOf(4,6,10)) {
+            val evidence = invalid.mode09IdentityEvidence.getValue(type)
+            assertEquals(setOf("7E9"), evidence.unresolvedResponders)
+            assertTrue(evidence.recordsByResponder.isEmpty())
+            assertTrue(evidence.physicalAttributionIncomplete)
+        }
+        assertTrue(invalid.rawLog.any { it.contains(foreignVin) })
+        assertEquals(mixedCvn, invalid.mode09IdentityEvidence.getValue(6).physicalResponse)
+
+        val addressed = scan(mapOf("0902" to physicalVinFrames(vin, "7E9").joinToString("\n"),
+            "0906" to "7E9 07 49 06 01 01 02 03 04"))
+        assertEquals(vin, addressed.vin)
+        assertEquals(listOf("01020304"), addressed.mode09IdentityEvidence.getValue(6).recordsByResponder["7E9"])
+    }
+
+    @Test
     fun mode09MissingContinuationIsNotACompleteInventory() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {

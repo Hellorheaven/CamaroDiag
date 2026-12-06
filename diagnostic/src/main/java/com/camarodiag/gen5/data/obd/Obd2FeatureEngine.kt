@@ -830,10 +830,25 @@ class Obd2FeatureEngine(
 
     // Prefer physically addressed evidence for ECU attribution. A successful
     // anonymous reply is kept separately; it never becomes a guessed address.
-    private suspend fun readIdentityField(command: String, decode: (String) -> List<String>): List<String> {
+    private suspend fun readIdentityField(command: String, physicalResponder: String? = null,
+        decode: (String) -> List<String>): List<String> {
         val type = command.substring(2).toInt(16)
         // A failed fresh read must never leave a previous field in the snapshot.
         identityEvidence.remove(type)
+        if (physicalResponder != null) {
+            val raw = ask(command, 3500L)
+            val records = scopedMode09Records(raw, type, physicalResponder)
+            val values = decode(records.joinToString("\n") { bytes ->
+                bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+            })
+            // A headerless PDU delivered by the pinned physical channel
+            // has transport-confirmed provenance; a foreign header does not.
+            identityEvidence[type] = ObdMode09IdentityEvidence(
+                recordsByResponder = if (values.isNotEmpty()) mapOf(physicalResponder to values) else emptyMap(),
+                unresolvedResponders = if (values.isEmpty()) setOf(physicalResponder) else emptySet(),
+                physicalResponse = raw, physicalAttributionIncomplete = values.isEmpty())
+            return values
+        }
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
         val anonymous = if (firstPhysical) emptyList() else decode(firstRaw)
@@ -883,14 +898,20 @@ class Obd2FeatureEngine(
             record.bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
         }
 
-    suspend fun readCalibrationIds(): List<String> =
-        readIdentityField("0904") { decodeAsciiRecords(it, 0x49, 0x04, 16) }
+    suspend fun readCalibrationIds(): List<String> = readCalibrationIdsScoped(null)
 
-    suspend fun readCalibrationVerificationNumbers(): List<String> =
-        readIdentityField("0906") { decodeHexRecords(it, 0x49, 0x06, 4) }
+    private suspend fun readCalibrationIdsScoped(responder: String?): List<String> =
+        readIdentityField("0904", responder) { decodeAsciiRecords(it, 0x49, 0x04, 16) }
 
-    suspend fun readEcuName(): List<String> =
-        readIdentityField("090A") { decodeAsciiRecords(it, 0x49, 0x0A, 20) }
+    suspend fun readCalibrationVerificationNumbers(): List<String> = readCalibrationVerificationNumbersScoped(null)
+
+    private suspend fun readCalibrationVerificationNumbersScoped(responder: String?): List<String> =
+        readIdentityField("0906", responder) { decodeHexRecords(it, 0x49, 0x06, 4) }
+
+    suspend fun readEcuName(): List<String> = readEcuNameScoped(null)
+
+    private suspend fun readEcuNameScoped(responder: String?): List<String> =
+        readIdentityField("090A", responder) { decodeAsciiRecords(it, 0x49, 0x0A, 20) }
     /** Reads standardized OBD identity fields independently; unsupported optional records do not abort the read. */
     suspend fun readEcuIdentification(): ObdEcuIdentification {
         identityEvidence.clear()
@@ -1089,6 +1110,32 @@ class Obd2FeatureEngine(
     private fun mode09Records(response: String, type: Int): List<List<Int>> =
         ObdNumberedIdentityFrames.parseAll(mode09WithoutEcho(response, type)).orEmpty()
 
+    /** A physical transport supplies the selected ECU for an assembled PDU.
+     * If headers are present, require every record to come from that ECU.
+     * Never salvage a valid value from a mixed, negative or malformed reply. */
+    private fun scopedMode09Records(response: String, type: Int, responder: String): List<List<Int>> {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return emptyList()
+        val clean = mode09WithoutEcho(response, type)
+        val records = if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return emptyList()
+            if (groups.keys != setOf(responder)) return emptyList()
+            groups[responder]?.map { it.bytes } ?: return emptyList()
+        } else ObdNumberedIdentityFrames.parseAll(clean) ?: return emptyList()
+        if (records.isEmpty() || records.any {
+                it.size <= 2 || it[0] != 0x49 || it[1] != type
+            }) return emptyList()
+        return records
+    }
+
+    private suspend fun readVinScoped(responder: String?): String? {
+        if (responder == null) return readVin()
+        val records = scopedMode09Records(ask("0902", 3500L), 2, responder)
+        if (records.isEmpty()) return null
+        return classifyVinRead(records.joinToString("\n") { bytes ->
+            bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+        }).value
+    }
+
     /** Only the responder that advertised continuation may extend its inventory.
      * Preserve anonymous legacy/ELM observations without inventing addresses. */
     private data class AddressedInfoPage(
@@ -1167,6 +1214,7 @@ class Obd2FeatureEngine(
             currentCoroutineContext().ensureActive()
             val response = ask("09%02X".format(Locale.ROOT, type), 2500L)
             val records = if (legacy) ObdLegacyRecords.infoRecords(type, response).orEmpty()
+                else if (physicalResponder != null) scopedMode09Records(response, type, physicalResponder)
                 else mode09Records(response, type).filter { it.size > 2 && it[0] == 0x49 && it[1] == type }
             val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes)
                 records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
@@ -1205,10 +1253,10 @@ class Obd2FeatureEngine(
         val vehicleInfo = discoverVehicleInfo(legacy, physicalCanResponder)
         // A legacy anonymous segmented response must never be decoded by
         // the CAN identity parser or used as a verified physical VIN.
-        val vin = if (legacy) null else readVin()
-        val calIds = if (legacy) emptyList() else readCalibrationIds()
-        val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbers()
-        val ecuNames = if (legacy) emptyList() else readEcuName()
+        val vin = if (legacy) null else readVinScoped(physicalCanResponder)
+        val calIds = if (legacy) emptyList() else readCalibrationIdsScoped(physicalCanResponder)
+        val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbersScoped(physicalCanResponder)
+        val ecuNames = if (legacy) emptyList() else readEcuNameScoped(physicalCanResponder)
         val readiness = readReadinessScoped(physicalCanResponder)
         val mode05 = if (protocolNumber != null && legacy) withHeaderlessRecords {
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
