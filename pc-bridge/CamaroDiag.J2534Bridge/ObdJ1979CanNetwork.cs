@@ -285,7 +285,8 @@ internal static class ObdJ1979CanNetwork
                         stop="BUDGET_EXHAUSTED";reports.Add(new(txHex,rxHex,"NOT_TESTED",null,stop));continue;
                     }
                     result=ObdJ1979FunctionalScan.Run(session.Exchange,requireActive,left,
-                        retainCancelledEvidence:true,expectedVin:expectedVin);
+                        retainCancelledEvidence:true,expectedVin:expectedVin,
+                        requireFinalIdentity:expectedVin is not null);
                 }
                 // The vendor channel's Dispose can block or observe a
                 // cancellation. Charge that time before accepting a result
