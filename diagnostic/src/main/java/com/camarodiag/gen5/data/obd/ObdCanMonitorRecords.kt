@@ -424,10 +424,19 @@ object ObdCanMonitorRecords {
             val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
             val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
             val original = scaled()
-            val decoded = original ?: additionalScaled2011() ?: return identified
+            val decoded = original ?: additionalScaled2011()
             val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""
-            return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
+            val standard = if(decoded==null) identified else identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
                 .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit) + suffix
+            // The console must not lose documented manufacturer candidates
+            // or treat their arithmetic as standard or vehicle-qualified.
+            val candidate = gmCandidate(mid,tid,uasid) ?: return standard
+            val reference = " GM_CANDIDATE=${candidate.key} GM_REFERENCE=$GM_MODE06_REFERENCE" +
+                (candidate.footnote?.let { " GM_FOOTNOTE=$it" } ?: "") +
+                " GM_APPLICABILITY=UNVERIFIED"
+            val gm = gmReferenceScaled() ?: return standard + reference
+            return standard + reference + " GM_VALUE=%s GM_MIN=%s GM_MAX=%s GM_UNIT=%s"
+                .format(Locale.ROOT, gm.value, gm.minimum, gm.maximum, gm.unit)
         }
     }
 
