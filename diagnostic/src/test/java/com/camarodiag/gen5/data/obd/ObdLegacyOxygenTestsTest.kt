@@ -32,6 +32,14 @@ class ObdLegacyOxygenTestsTest {
         assertTrue(report.hasTestResults)
         assertEquals(listOf(0x45, 5, 1, 0x28, 0x32, 0x64),
             report.reads.last().positiveRecords.single())
+        assertEquals(mapOf(0x13 to setOf(1)), report.presenceByPid)
+        val sensor = report.sensorInventories.single()
+        assertTrue(sensor.complete)
+        assertEquals(setOf(1,5), sensor.advertisedTids)
+        assertEquals(setOf(1,5), sensor.queriedTids)
+        assertEquals(listOf(ObdMode05Result(1,1,listOf(0x5A)),
+            ObdMode05Result(5,1,listOf(0x28,0x32,0x64))), sensor.results)
+        assertTrue(sensor.unresolvedTids.isEmpty())
     }
 
     @Test fun wrongSensorAndTruncatedRecordsAreNotEvidence() = runBlocking {
@@ -48,6 +56,11 @@ class ObdLegacyOxygenTestsTest {
         assertFalse(report.complete)
         assertFalse(report.hasTestResults)
         assertTrue(report.reads.takeLast(2).all { it.positiveRecords.isEmpty() })
+        val sensor = report.sensorInventories.single()
+        assertTrue(sensor.supportComplete)
+        assertEquals(setOf(1,5), sensor.unresolvedTids)
+        assertTrue(sensor.unqueriedTids.isEmpty())
+        assertFalse(sensor.complete)
     }
 
     @Test fun budgetStopsRequestsWithoutInventingCompletion() = runBlocking {
@@ -61,6 +74,28 @@ class ObdLegacyOxygenTestsTest {
         assertEquals(listOf("0100" to 10L), requests)
         assertFalse(report.complete)
         assertFalse(report.hasTestResults)
+    }
+
+    @Test fun budgetDistinguishesUnqueriedTestsAndKeepsPresenceLayoutsSeparate() = runBlocking {
+        var clock = 0L
+        val report = ObdLegacyOxygenTests.scan(3, { command, _ ->
+            when (command) {
+                "0100" -> "410000002008"
+                "0113" -> "411301"
+                "011D" -> "411D02"
+                "050001" -> "45000188000000"
+                "050101" -> { clock = 20; "4501015A" }
+                else -> error("Unexpected command: $command")
+            }
+        }, budgetMs = 20, clockMs = { clock })
+        assertEquals(mapOf(0x13 to setOf(1),0x1D to setOf(2)), report.presenceByPid)
+        val first = report.sensorInventories.first()
+        assertEquals(setOf(1,5), first.advertisedTids)
+        assertEquals(setOf(1), first.queriedTids)
+        assertEquals(setOf(5), first.unqueriedTids)
+        assertEquals(setOf(5), first.unresolvedTids)
+        assertFalse(report.sensorInventories.last().supportComplete)
+        assertFalse(report.complete)
     }
 
     @Test fun unsupportedOptionalBitmapDoesNotTriggerBlindProbing() = runBlocking {
