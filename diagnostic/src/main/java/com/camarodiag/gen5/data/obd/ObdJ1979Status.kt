@@ -50,6 +50,9 @@ object ObdJ1979Status {
         0x1D to Definition(1, emptyList(), oxygen(2)),
         0x1E to Definition(1, listOf(0 to 0xFE), listOf(Field("power-take-off",0,0,1,on))),
         0x51 to Definition(1, emptyList(), listOf(Field("current-fuel-type",0,0,255,fuel))),
+        // J1979DA_201110, B76: declared heavy-duty emissions requirement, not compliance evidence.
+        0x5F to Definition(1, emptyList(), listOf(Field("declared-emission-requirement",0,0,255,
+            mapOf(0x0E to "EURO_IV_B1",0x0F to "EURO_V_B2",0x10 to "EURO_EEV_C")))),
         0x65 to Definition(2, listOf(0 to 0xF0,1 to 0xF0), listOf(
             Field("aux-power-take-off",1,0,1,on,0),
             Field("automatic-transmission-gear-state",1,1,1,codes("PARK_OR_NEUTRAL","IN_GEAR"),1),
