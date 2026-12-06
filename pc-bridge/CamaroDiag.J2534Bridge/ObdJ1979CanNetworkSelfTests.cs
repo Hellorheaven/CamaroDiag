@@ -29,8 +29,12 @@ internal static class ObdJ1979CanNetworkSelfTests
                 "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(Sent.Count(x=>x=="0902")>1?FinalVin??vin:vin)],
                 "03"=>[0x43,1,..Convert.FromHexString(dtc)],
                 "07"=>[0x47,0],"0A"=>[0x4A,0],"020200"=>[0x42,2,0,0,0],
-                "0100" when RichFixture=>[0x41,0,8,0,0,0],
+                "0100" when RichFixture=>[0x41,0,8,0,0,1],
+                "0120" when RichFixture=>[0x41,0x20,0,0,0,1],
+                "0140" when RichFixture=>[0x41,0x40,0,0,0,1],
+                "0160" when RichFixture=>[0x41,0x60,8,0,0,0],
                 "0105" when RichFixture=>[0x41,5,100],
+                "0165" when RichFixture=>[0x41,0x65,2,2],
                 "0600" when RichFixture=>[0x46,0,0x80,0,0,0],
                 // Standard arithmetic, a documented GM candidate and a 2011 addition.
                 "0601" when RichFixture=>[0x46,1,1,7,0,2,0,1,0,3,
