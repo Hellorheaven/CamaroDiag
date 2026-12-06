@@ -172,3 +172,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped Windows Mode06 console parity validation: standard monitor/test identities, SAE 2011 scaling, explicit GM candidate and separate conditional scaling, Linux bounded presentation description compatibility, cross-host report replay. Source 5d4cf9f3935de085c3ab5d6dfc0f8c8abe6ba95a. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped J1979 long counted DTC/CALID/CVN description bounds and extended Mode09 cross-host fixture (IPT counts/zero denominator, ECU name, tracking IDs), after fully successful 72e201b checkpoint. Source eaae9a1ffc6f3732f28009768cf4ad72329208af. Native host suites and actual Windows JSON replay on Linux; no release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped J1979 Mode01 multi-signal and categorical description limits, eight-signal PID9C real Windows synthetic report, Linux replay and malformed/oversize rejection after successful f615838 Mode09 checkpoint. Source add15d8fa5e2993e653a7a2fea13f7af005e5c7f. No release, merge, Firebase deployment or physical qualification.
