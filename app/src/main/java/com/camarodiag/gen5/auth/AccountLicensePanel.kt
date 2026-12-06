@@ -77,7 +77,7 @@ internal fun parseAdminAccount(raw: Any?): AdminAccountRow? {
     val owner = m["functionalTests"] as? Boolean ?: return null
     val disabled = m["disabled"] as? Boolean ?: return null
     val verified = m["emailVerified"] as? Boolean ?: return null
-    return AdminAccountRow(uid, m["email"] as? String ?: "", admin, owner, disabled, verified,
+    return AdminAccountRow(uid, m["email"] as? String ?: "", admin || owner, admin || owner, disabled, verified,
         (m["license"] as? Map<*, *>)?.get("licensed") as? Boolean,
         (m["providers"] as? List<*>)?.contains("password") == true)
 }
@@ -153,7 +153,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             next = cursor
         }
     }
-    fun editable(row: AdminAccountRow) = row.uid != actor && !row.owner
+    fun editable(row: AdminAccountRow) = row.uid != actor
     fun apply(change: AdminChange) {
         if (busy || !current() || !editable(change.row) || (change.action == "delete" && change.row.admin)) return
         busy = true
@@ -214,12 +214,12 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                                     Text(row.email.ifBlank { row.uid })
                                 }
                                 TextButton(onClick = { pending = AdminChange(row, "license", row.licensed != true) },
-                                    enabled = !busy && editable(row) && row.licensed != null && !row.disabled &&
+                                    enabled = !busy && editable(row) && !row.admin && row.licensed != null && !row.disabled &&
                                         (row.licensed == true || row.verified), modifier = Modifier.width(100.dp)) { Text(status(row.licensed)) }
                                 TextButton(onClick = { pending = AdminChange(row, "administrator", !row.admin) },
                                     enabled = !busy && editable(row) &&
                                         (row.admin || (row.verified && !row.disabled)), modifier = Modifier.width(130.dp)) {
-                                    Text(if (row.owner) stringResource(R.string.admin_table_owner) else status(row.admin))
+                                    Text(status(row.admin))
                                 }
                                 TextButton(onClick = { pending = AdminChange(row, "disable", !row.disabled) },
                                     enabled = !busy && editable(row) && (!row.admin || row.disabled), modifier = Modifier.width(100.dp)) { Text(status(!row.disabled)) }

@@ -3,7 +3,7 @@
  * Firebase Auth is the only first-install owner authority. This is a
  * read-only eligibility gate, never an operation or USB flash grant.
  */
-const { isSessionRevoked, isVerifiedGoogleSession, isRecentAuthTime } =
+const { isSessionRevoked, isVerifiedGoogleSession, isRecentAuthTime, hasAdministratorRole } =
     require("./account-policy");
 
 const OWNER_CLAIM = "owner_functional_tests";
@@ -12,8 +12,8 @@ const MAX_SESSION_AGE_SECONDS = 300;
 function eligibleFirebaseOwner({ uid, token, currentUser, nowSeconds }) {
   if (typeof uid !== "string" || !uid || !token || !currentUser ||
       currentUser.uid !== uid ||
-      token[OWNER_CLAIM] !== true ||
-      currentUser.customClaims?.[OWNER_CLAIM] !== true ||
+      !hasAdministratorRole(token) ||
+      !hasAdministratorRole(currentUser.customClaims) ||
       currentUser.disabled !== false ||
       currentUser.emailVerified !== true ||
       typeof currentUser.email !== "string" ||

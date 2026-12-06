@@ -423,9 +423,7 @@ fun CamaroAuthGate(
                                 if (french) "Profil simulé (compte propriétaire réel inchangé)"
                                 else "Simulated profile (real owner account unchanged)"
                             } else if (ownerSimulationAllowed) {
-                                if (french) "Rôle : Propriétaire" else "Role: Owner"
-                            } else if (accountAdminAllowed) {
-                                if (french) "Rôle : Administrateur" else "Role: Administrator"
+                                if (french) "Rôle : Administrateur / Propriétaire" else "Role: Administrator / Owner"
                             } else {
                                 if (french) "Rôle : Utilisateur" else "Role: User"
                             },
@@ -437,7 +435,7 @@ fun CamaroAuthGate(
                                 style = MaterialTheme.typography.titleSmall)
                             for (profile in AccountSimulationProfile.entries) {
                                 val name = when (profile) {
-                                    AccountSimulationProfile.REAL -> if (french) "Propriétaire (compte réel)" else "Owner (real account)"
+                                    AccountSimulationProfile.REAL -> if (french) "Administrateur / Propriétaire (compte réel)" else "Administrator / Owner (real account)"
                                     AccountSimulationProfile.LICENSED -> if (french) "Utilisateur avec licence" else "Licensed user"
                                     AccountSimulationProfile.STANDARD -> if (french) "Utilisateur standard (sans licence)" else "Standard user (unlicensed)"
                                 }

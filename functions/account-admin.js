@@ -8,11 +8,10 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 const region = "europe-west1";
-const adminRole = "admin_accounts";
 // Do not require attestation until real debug/release validation succeeds.
 const ENFORCE_APP_CHECK = process.env.CAMARODIAG_ENFORCE_APP_CHECK === "true";
 const { licenseStatus } = require("./license-status");
-const { isSessionRevoked, displayLicenseWithoutLookup, isAccountAdministrator, mayDeleteAccount, mayEditAccount } = require("./account-policy");
+const { isSessionRevoked, displayLicenseWithoutLookup, isAccountAdministrator, mayDeleteAccount, mayEditAccount, hasAdministratorRole, updatedAdministratorClaims } = require("./account-policy");
 
 function adminIdentity(request) {
     if (!request.auth?.uid)
@@ -55,8 +54,8 @@ function publicUser(user) {
         emailVerified: user.emailVerified === true,
         disabled: user.disabled === true,
         providers: user.providerData.map(p => p.providerId),
-        administrator: user.customClaims?.[adminRole] === true,
-        functionalTests: user.customClaims?.owner_functional_tests === true
+        administrator: hasAdministratorRole(user.customClaims),
+        functionalTests: hasAdministratorRole(user.customClaims)
     };
 }
 
@@ -108,7 +107,7 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const target = await auth.getUser(uid);
     if (!mayEditAccount(actor, target))
-        throw new HttpsError("permission-denied", "Compte propriétaire protégé.");
+        throw new HttpsError("permission-denied", "Modification de son propre compte interdite.");
     if (action === "delete") {
         if (value !== true || !mayDeleteAccount(actor, target))
             throw new HttpsError("failed-precondition", "Suppression non autorisée.");
@@ -124,6 +123,8 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     } else if (action === "license") {
         if (typeof value !== "boolean")
             throw new HttpsError("invalid-argument", "Valeur booléenne requise.");
+        if (hasAdministratorRole(target.customClaims))
+            throw new HttpsError("failed-precondition", "Un administrateur dispose déjà de tous les droits.");
         if (value && (target.disabled || !target.emailVerified || !target.email))
             throw new HttpsError("failed-precondition", "Un compte actif avec e-mail vérifié est requis.");
         await getFirestore().collection("licenses").doc(uid).set({
@@ -136,7 +137,7 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     } else if (action === "disable") {
         if (typeof value !== "boolean")
             throw new HttpsError("invalid-argument", "Valeur booléenne requise.");
-        if (target.customClaims?.[adminRole] === true && value)
+        if (hasAdministratorRole(target.customClaims) && value)
             throw new HttpsError("failed-precondition", "Retirez le rôle administrateur au préalable.");
         await auth.updateUser(uid, { disabled: value });
         if (value) await auth.revokeRefreshTokens(uid);
@@ -147,9 +148,7 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
             throw new HttpsError("invalid-argument", "Valeur booléenne requise.");
         if (value && (target.disabled || !target.emailVerified))
             throw new HttpsError("failed-precondition", "Compte vérifié requis.");
-        const claims = { ...(target.customClaims || {}) };
-        if (value) claims[adminRole] = true;
-        else delete claims[adminRole];
+        const claims = updatedAdministratorClaims(target.customClaims, value);
         await auth.setCustomUserClaims(uid, claims);
         // Removing a privilege invalidates outstanding sessions. Granting it
         // does not force a sign-out: the recipient can refresh their rights.

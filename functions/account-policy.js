@@ -36,29 +36,36 @@ function isVerifiedGoogleSession(token) {
     token?.firebase?.sign_in_provider === "google.com";
 }
 
-/** Owner rights for local diagnostics and license status follow the account.
- * Remote Debug and first-install retain their independent Google-session policy. */
-function isAccountOwner(user) {
-  return !!user && user.disabled !== true && user.emailVerified === true &&
-    user.customClaims?.owner_functional_tests === true;
+/** One privileged role. The historical owner claim is a compatibility alias,
+ * not a second role. New grants use admin_accounts; revocations clear both. */
+function hasAdministratorRole(claims) {
+  return claims?.admin_accounts === true || claims?.owner_functional_tests === true;
 }
 
-/** Administrative permissions are account properties, not a second sign-in. */
 function isAccountAdministrator(user) {
-  return isAccountOwner(user) || (!!user && user.disabled !== true &&
-    user.emailVerified === true && user.customClaims?.admin_accounts === true);
+  return !!user && user.disabled !== true && user.emailVerified === true &&
+    hasAdministratorRole(user.customClaims);
 }
 
-// No account administration action may target the caller or an owner.
+const isAccountOwner = isAccountAdministrator;
+
+// A peer administrator may revoke the role of another administrator,
+// regardless of which legacy claim granted it. Self-modification is forbidden.
 function mayEditAccount(actorUid, target) {
   return typeof actorUid === "string" && !!actorUid && typeof target?.uid === "string" &&
-    !!target.uid && target.uid !== actorUid &&
-    target.customClaims?.owner_functional_tests !== true;
+    !!target.uid && target.uid !== actorUid;
 }
 
-// Account deletion additionally protects administrators.
 function mayDeleteAccount(actorUid, target) {
-  return mayEditAccount(actorUid, target) && target.customClaims?.admin_accounts !== true;
+  return mayEditAccount(actorUid, target) && !hasAdministratorRole(target.customClaims);
 }
 
-module.exports = { isAccountOwner, isAccountAdministrator, mayEditAccount, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };
+function updatedAdministratorClaims(previous, enabled) {
+  const claims = { ...(previous || {}) };
+  delete claims.owner_functional_tests;
+  delete claims.admin_accounts;
+  if (enabled === true) claims.admin_accounts = true;
+  return claims;
+}
+
+module.exports = { hasAdministratorRole, updatedAdministratorClaims, isAccountOwner, isAccountAdministrator, mayEditAccount, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };
