@@ -144,7 +144,7 @@ internal static class ObdJ1979CanNetworkSelfTests
         Check(network.Completed&&opened.SequenceEqual(new[]{0x7E8,0x7E9}),"explicit selected physical scans only");
         var serialized=System.Text.Json.JsonSerializer.SerializeToElement(network,
             new System.Text.Json.JsonSerializerOptions{PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.CamelCase});
-        Check(serialized.GetProperty("nativeNetworkContract").GetString()=="PER_ECU_FINAL_VIN_V1"&&
+        Check(serialized.GetProperty("nativeNetworkContract").GetString()=="PER_ECU_FINAL_VIN_V2"&&
             serialized.GetProperty("ecuReports").GetArrayLength()==2&&
             serialized.GetProperty("ecuReports")[0].GetProperty("report").GetProperty("nativeFinalIdentityRequired").GetBoolean(),
             "network wire report carries current identity and selection contract");
