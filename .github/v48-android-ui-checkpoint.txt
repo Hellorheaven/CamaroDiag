@@ -106,3 +106,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Android Mode09 nonstandard ECU name observation preservation and strict standard distinction, real captured Mach-E regression, raw screen and JSON export. Source 1971f1cbf1d45080ca746aff2a5e1e367b79bb99. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — Android Mode09 full classical ISO-TP envelope length: 255 CALID records over addressed CAN, numbered and assembled PDU; incomplete and oversized record rejection. Targeted regression only. Source d148f833692ded83b036997d05f0c626c8ebbdb2. No final gate, merge, Release, Firebase or physical qualification.
+
+2026-12-06 — Dedicated Android Mode09 full count decoder, evidence export and replay, 255 CALID/CVN, strict truncation and forgery checks. Include new source admission tests. Source 821f6808fccfbfcad46d753f601f2aa9092f724d. No final gate, merge, Release, Firebase or physical qualification.
