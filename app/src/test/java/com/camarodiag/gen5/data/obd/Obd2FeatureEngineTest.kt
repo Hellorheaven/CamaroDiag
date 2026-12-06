@@ -55,11 +55,45 @@ class Obd2FeatureEngineTest {
             acquire(ecmVin,ecmVin,"7E9",ecmData),
             acquire(ecmVin,tcmVin,"7E8",ecmData),
             acquire(ecmVin,ecmVin,"7E8","41 A6 00 12 D6 87"),
-            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 06 41 A6 00 01 00 00")
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\r7E8 06 41 A6 00 01 00 00"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rCAN ERROR"),
+            acquire(ecmVin,ecmVin,"7E8",ecmData + "\rBUFFER FULL")
         )) {
             assertNull(invalid.a6Km)
             assertTrue(invalid.a6Responders.isEmpty())
         }
+    }
+
+    @Test
+    fun odometerDoesNotPublishConsensusWhenAnAdvertisedCorroboratedEcuIsMissing() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val bothVins = mileageVinFrames("7E8", vin) + "\r" + mileageVinFrames("7E9", vin)
+        suspend fun acquire(a6: String): Obd2FeatureEngine.StandardOdometerObservation {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0902" -> bothVins
+                    "0100", "0120", "0140", "0160", "0180" ->
+                        listOf("7E8", "7E9").joinToString("\r") {
+                            "$it 06 41 ${command.takeLast(2)} 00 00 00 01"
+                        }
+                    "01A0" -> "7E8 06 41 A0 04 00 00 00\r7E9 06 41 A0 04 00 00 00"
+                    "01A6" -> a6
+                    else -> error("Unexpected command $command")
+                }
+            }, physicalElmHeaders = true)
+            return engine.readStandardOdometerObservation()
+        }
+        val ecm = "7E8 06 41 A6 00 12 D6 87"
+        val tcm = "7E9 06 41 A6 00 12 D6 87"
+        val partial = acquire(ecm)
+        assertEquals(vin, partial.verifiedVin)
+        assertEquals(ecm, partial.a6)
+        assertNull(partial.a6Km)
+        assertTrue(partial.a6Responders.isEmpty())
+        val complete = acquire(ecm + "\r" + tcm)
+        assertEquals(123456.7, requireNotNull(complete.a6Km), 0.01)
+        assertEquals(setOf("7E8", "7E9"), complete.a6Responders)
+        assertNull(acquire(ecm + "\r7E9 06 41 A6 00 12 D6 88").a6Km)
     }
 
     @Test

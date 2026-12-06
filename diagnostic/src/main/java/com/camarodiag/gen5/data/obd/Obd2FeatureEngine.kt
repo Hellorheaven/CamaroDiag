@@ -806,16 +806,23 @@ class Obd2FeatureEngine(
         val common = before.responders.intersect(after.responders)
         val vin = before.value?.takeIf { it == after.value && common.isNotEmpty() }
         val observations = a6?.let { CamaroUdsProtocol.parsePidObservations(it, "A6") }.orEmpty()
-        val eligible = if (vin == null) emptyMap() else observations.groupBy { it.responder }
-            .filter { (responder, _) -> responder != null && responder in common &&
-                0xA6 in support.byResponder[responder].orEmpty() }
+        val expected = common.filterTo(linkedSetOf()) {
+            0xA6 in support.byResponder[it].orEmpty()
+        }
+        // Retain every raw reply, but a mixed adapter failure or a missing
+        // corroborated source cannot certify a numerical odometer result.
+        val eligible = if (vin == null || a6 == null ||
+            SafeObdRequestPolicy.hasDiagnosticAdapterFailure(a6)) emptyMap()
+        else observations.groupBy { it.responder }
+            .filter { (responder, _) -> responder != null && responder in expected }
         val values = eligible.mapValues { (_, rows) ->
             val bytes = rows.map { it.bytes }.distinct().singleOrNull()
             bytes?.takeIf { it.size == 4 }?.fold(0L) { acc, byte -> (acc shl 8) or byte.toLong() }
         }
         // Never select an arbitrary agreeing ECU when a corroborated source
         // returned a different or conflicting value.
-        val count = if (values.values.any { it == null }) null else values.values.distinct().singleOrNull()
+        val count = if (expected.isEmpty() || values.keys != expected ||
+            values.values.any { it == null }) null else values.values.distinct().singleOrNull()
         requireCurrent()
         return StandardOdometerObservation(a6, d3, vin, count?.div(10.0),
             if (count != null) values.keys.filterNotNull().toSet() else emptySet())
