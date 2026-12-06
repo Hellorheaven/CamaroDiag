@@ -170,5 +170,25 @@ int main(){
     try{(void)socket_data_campaign_report(partial,0x7e0,0x7e8,500000,"can0");}
     catch(const std::invalid_argument&){failed=true;}
     assert(failed);
+    // Even when all received bytes arrive on time, the final result must
+    // not escape a revoked or expired campaign. Cover zero implemented
+    // InfoTypes as well as a campaign containing a decoded CVN.
+    for(bool withData:{false,true}){
+        sends=0;clockReads=0;active=true;failed=false;
+        auto finalDeadline=[&]() -> std::uint64_t {
+            ++clockReads;
+            return clockReads>=(withData?6u:4u)?200u:100u;
+        };
+        auto finalExchange=[&](std::span<const std::uint8_t> req,
+            std::vector<std::uint8_t>& response,unsigned)->int{
+            ++sends;
+            if(req[1]==0)response={0x49,0,static_cast<std::uint8_t>(withData?4:0x80),0,0,0};
+            else {assert(withData&&req[1]==6);response={0x49,6,1,1,2,3,4};}
+            return 0;
+        };
+        try{(void)discover_and_read_all_data(finalExchange,current,finalDeadline,100);}
+        catch(const std::runtime_error&){failed=true;}
+        assert(failed&&sends==(withData?2u:1u));
+    }
     return 0;
 }
