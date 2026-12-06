@@ -561,6 +561,67 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun freezeFrameTriggerDistinguishesAbsenceFromUnverifiedOrConflictingReplies() = runBlocking {
+        suspend fun scan(trigger:String):Pair<ObdScanReport,List<String>> {
+            val commands=mutableListOf<String>()
+            val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                commands+=command
+                when(command) {
+                    "0100"->"410000000000"
+                    "020200"->trigger
+                    "020000"->"7E8 07 42 00 00 08 00 00 00"
+                    "020500"->"7E8 04 42 05 00 7F"
+                    else->"NO DATA"
+                }
+            })
+            return engine.fullReadOnlyScan() to commands
+        }
+        val cases=listOf(
+            "4202000000" to ObdFreezeTriggerStatus.ABSENT,
+            "NO DATA" to ObdFreezeTriggerStatus.UNVERIFIED,
+            "7F0211" to ObdFreezeTriggerStatus.UNVERIFIED,
+            "4202010171" to ObdFreezeTriggerStatus.UNVERIFIED,
+            "42020001" to ObdFreezeTriggerStatus.UNVERIFIED,
+            "7E8 05 42 02 00 01 71\rCAN ERROR" to ObdFreezeTriggerStatus.UNVERIFIED,
+            "7E8 05 42 02 00 01 71\r7E8 05 42 02 00 01 72" to ObdFreezeTriggerStatus.CONFLICTING,
+            "7E8 05 42 02 00 00 00\r4202000171" to ObdFreezeTriggerStatus.ABSENT
+        )
+        for((raw,expected) in cases) {
+            val (report,commands)=scan(raw)
+            assertEquals(expected,report.freezeFrameTriggerEvidence?.status)
+            assertEquals(raw,report.freezeFrameTriggerEvidence?.rawResponse)
+            assertNull(report.freezeFrameDtc)
+            assertTrue(report.freezeFrameSupportReads.isEmpty())
+            assertEquals(listOf("020200"),commands.filter { it.startsWith("02") })
+        }
+        val (report,commands)=scan("7E8 05 42 02 00 01 71")
+        assertEquals(ObdFreezeTriggerStatus.PRESENT,report.freezeFrameTriggerEvidence?.status)
+        assertEquals("7E8",report.freezeFrameTriggerEvidence?.selectedResponder)
+        assertEquals("P0171",report.freezeFrameDtc?.code)
+        assertEquals(listOf(0x08,0,0,0),report.freezeFrameSupportReads.single().verifiedBytes)
+        assertEquals(listOf(0x7F),report.freezeFrame[5])
+        assertEquals(listOf("020200","020000","020500"),commands.filter { it.startsWith("02") })
+    }
+
+    @Test
+    fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
+        val commands=mutableListOf<String>()
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            commands+=command
+            when(command) {
+                "0100"->"410008000000\rBUFFER FULL"
+                "0105"->"41057F\rCAN ERROR"
+                else->"NO DATA"
+            }
+        })
+        val discovery=engine.discoverPidAvailability()
+        assertTrue(discovery.supported.isEmpty())
+        assertEquals(1,discovery.firstUnresolvedPid)
+        assertEquals(emptyList<ObdValue>(),engine.readLiveData(setOf(5)))
+        assertEquals(listOf("0100","0105"),commands)
+    }
+
+    @Test
     fun doesNotQueryFreezeFrameValuesWhenNoTriggerDtcIsStored() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
