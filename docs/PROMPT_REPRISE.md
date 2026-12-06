@@ -1,3 +1,7 @@
+## 06/12/2026 — parité des campagnes et rapports Mode09 CAN dédiés
+
+Les checkpoints hôtes 47688367939 (f81f803) et Android 47688535743 (af2b5fd), firmware 47688535858, ESP32 47688535805 et préflight 47688535783 réussissent. Les décodeurs dédiés Android/Windows/Linux, acquisition physique dédiée et relecture/export des rapports acceptent désormais la longueur ISO-TP classique jusqu'à 4095 octets et les compteurs CALID/CVN de 1 à 255. Les bornes des scans génériques Linux, la limite de rapport 64 Kio, la corrélation des demandes et les protections de source restent inchangées. Tests synthétiques de 4083 octets CALID, 255 CVN nuls présents, troncature, dépassement, falsification et acquisition sélectionnée (série b072d6c à 821f680). Validation groupée nécessaire ; aucune preuve matérielle, fusion, Firebase ou publication. Rapprochement normatif et gate final ouverts.
+
 ## 06/12/2026 — admission des identités Mode09 Android par source
 
 Le moteur Android ne valide plus un ensemble anonyme mélangé avec une réponse négative, un autre InfoType ou une erreur adaptateur. Une PDU à zéro enregistrement invalide le lot du même répondant ; les autres répondants complets restent indépendants et les octets originaux conservés. Tests de mélange et d'attribution explicite : 928aab3, 48e4b1c. La validation Android du checkpoint f81f803 (47688370695) a réussi ; hôtes 47688367939 et Android 47688379172 du lot suivant étaient encore en cours au relevé. Nouveau lot à valider, aucun merge, publication, Firebase ou essai physique. Rapprochement normatif et gate final ouverts.
