@@ -77,6 +77,19 @@ internal static class ObdJ1979Interpretation
                 true, reply.Service);
         }
 
+        // Only frame 00 has the standard diagnostic data definitions in
+        // the supported classic freeze-frame campaign. Additional frames
+        // retain their ECU-specific bytes until an applicable definition exists.
+        if (request.Length == 3 && request[0] == 2)
+        {
+            if (reply.Data.Length <= 2 || reply.Data[1] != request[2])
+                throw new InvalidDataException("Incorrect freeze-frame number or missing data.");
+            if(request[2]!=0)
+                return new Result($"SAE J1979 freeze-frame={request[2]} PID={request[1]:X2} "+
+                    $"RAW={Convert.ToHexString(reply.Data.AsSpan(2))} (manufacturer definition unverified)",
+                    true,reply.Service);
+        }
+
         if (request.Length == 2 && request[0] == 9 &&
             ObdJ1979ExtendedVehicleInfo.IsExtended(request[1]))
         {
@@ -230,12 +243,13 @@ internal static class ObdJ1979Interpretation
             if (!pending.Remove((pid, frame)))
                 throw new InvalidDataException("Unexpected PID, frame number or excess duplicate.");
             int? length = pid % 32 == 0 || (!freeze && pid == 0x01) ? 4 :
-                freeze && pid == 0x02 ? 2 : ObdJ1979OperatingContext.IsTrim(pid)?null:ObdJ1979PidValues.DataLength(pid) ??
+                freeze && pid == 0x02 ? 2 : freeze && frame!=0 ? null : ObdJ1979OperatingContext.IsTrim(pid)?null:ObdJ1979PidValues.DataLength(pid) ??
                     (freeze?null:ObdJ1979MultiSignal.Width(pid) ?? ObdJ1979Status.Width(pid));
             if (length is null)
             {
                 // Without the data width there is no unambiguous next identifier.
-                records.Add($"unparsed-from-PID={pid:X2} raw={Convert.ToHexString(field)}");
+                records.Add($"unparsed-from-PID={pid:X2}"+(freeze?$" freeze-frame={frame}":"")+
+                    $" raw={Convert.ToHexString(field)}");
                 return new Result(string.Join("; ", records), true, reply.Service);
             }
             var recordLength = keySize + length.Value;
