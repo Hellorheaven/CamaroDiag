@@ -135,7 +135,35 @@ int main(int argc,char** argv){
     const auto modern_checked=history::inspect_network(modern,std::string(vin));
     assert(modern_checked.completed&&modern_checked.rows.size()==2);
     for(const auto& ecu:modern_checked.rows)assert(ecu.plan->final_vin==vin);
+    network["nativeNetworkContract"]=cd::json::Value{std::string("PER_ECU_FINAL_VIN_V1")};
+    network["durationMs"]=cd::json::Value{cd::json::Integer{"100"}};
+    assert(history::inspect_network(modern,std::string(vin)).completed);
     auto modern_json=cd::json::serialize(modern);
+    rejects(replace(modern_json,"\"nativeFinalIdentityRequired\":true","\"nativeFinalIdentityRequired\":false"));
+    auto interrupted=modern;
+    auto& interrupted_root=std::get<cd::json::Value::Object>(interrupted.data);
+    auto& interrupted_network=std::get<cd::json::Value::Object>(interrupted_root.at("network").data);
+    auto& interrupted_ecus=std::get<cd::json::Value::Array>(interrupted_network.at("ecu_reports").data);
+    interrupted_root["completed"]=cd::json::Value{false};
+    interrupted_network["completed"]=cd::json::Value{false};
+    interrupted_network["stop_reason"]=cd::json::Value{std::string("CANCELLED")};
+    for(auto& ecu:interrupted_ecus){
+        auto& object=std::get<cd::json::Value::Object>(ecu.data);
+        object["status"]=cd::json::Value{std::string("NOT_TESTED")};
+        object["error"]=cd::json::Value{std::string("CANCELLED")};
+        object["report"]=cd::json::Value{};
+    }
+    const auto stopped=history::inspect_network(interrupted,std::string(vin));
+    assert(!stopped.completed&&stopped.rows.size()==2&&stopped.stop=="CANCELLED");
+    auto stopped_json=cd::json::serialize(interrupted);
+    rejects(replace(stopped_json,"\"stop_reason\":\"CANCELLED\"","\"stop_reason\":\"BUDGET_EXHAUSTED\""));
+    auto changed_tail=interrupted;
+    auto& tail=std::get<cd::json::Value::Array>(std::get<cd::json::Value::Object>(
+        std::get<cd::json::Value::Object>(changed_tail.data).at("network").data).at("ecu_reports").data);
+    std::get<cd::json::Value::Object>(tail.back().data)["error"]=cd::json::Value{std::string("BUDGET_EXHAUSTED")};
+    rejects(cd::json::serialize(changed_tail));
+    interrupted_ecus.pop_back();
+    rejects(cd::json::serialize(interrupted));
     rejects(replace(modern_json,"\"identityRechecked\":true","\"identityRechecked\":false"));
     rejects(replace(modern_json,"\"finalVinChecked\":true","\"finalVinChecked\":false"));
     rejects(replace(modern_json,"\"finalVin\":\"1G1FF3D36C9104199\"","\"finalVin\":\"2G1FF3D36C9104199\""));
