@@ -6,6 +6,22 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun noxCountersDoNotTurnUnavailableIntoHours() {
+        val raw=data("3F73FFFF0000FFFE0001FFFF")
+        val values=ObdJ1979MultiSignal.decodeData(0x94,raw)!!
+        assertEquals(listOf("reagent-consumption-counter","reagent-dosing-counter","egr-valve-counter"),
+            values.map { it.name })
+        assertEquals(listOf(0.0,65534.0,1.0),values.map { it.number })
+        assertNull(ObdJ1979MultiSignal.decodeData(0x94,listOf(0x3F,0x80)+raw.drop(2)))
+        assertNull(ObdJ1979Status.decodeData(0x94,listOf(0x3F,0x80)+raw.drop(2)))
+        val independent=ObdJ1979Status.decodeData(0x94,listOf(0,0x72)+List(10){255})!!
+        assertEquals(listOf("inducement-level-1","inducement-level-2","inducement-level-3"),
+            independent.map { it.name })
+        assertEquals(listOf("ENABLED","ACTIVE","UNSUPPORTED"),independent.map { it.code })
+        assertTrue(ObdJ1979MultiSignal.decodeData(0x93,data("00FFFF"))!!.isEmpty())
+        assertEquals(65535.0,ObdJ1979MultiSignal.decodeData(0x93,data("01FFFF"))!!.single().number,0.0)
+    }
+
     @Test fun wwhObdHoursAndSignedParticulateOutput() {
         val vehicle=ObdJ1979MultiSignal.decodeData(0x90,data("0CFFFF"))!!.single()
         assertEquals("wwh-vehicle-continuous-mi-hours",vehicle.name)
