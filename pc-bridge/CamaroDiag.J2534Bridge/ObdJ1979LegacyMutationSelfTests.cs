@@ -16,6 +16,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
         int sends=0;
         bool saved=false,reset=false,failSave=false,moving=false,extra=false,missingAck=false,failAfter=false,wrongVin=false;
         bool secondEvapSource=false, missingPending=false, residualPending=false;
+        bool changedVin=false, finalVinLost=false, changedEvap=false;
         var seen=new List<string>();
         ObdLegacyJ2534Transport.Exchange Response(string request,params (byte Source,byte[] Data)[] rows) =>
             new(request,rows.Select((x,i)=>new ObdLegacyJ2534Transport.Packet(x.Source,
@@ -30,8 +31,8 @@ internal static class ObdJ1979LegacyMutationSelfTests
                     (0x12,[0x41,0,0x80,0,0,0])) :
                     Response(hex,(0x10,[0x41,0,0x80,0,0,0]),(0x11,[0x41,0,0x80,0,0,0])),
                 "0901" => Response(hex,(0x10,[0x49,1,5])),
-                "0902" => Response(hex,fragments.Select((r,i)=>(Source:(byte)0x10,
-                    Data:wrongVin&&i==4 ? new byte[]{0x49,2,5,0x33,0x34,0x35,0x37}:r)).ToArray()),
+                "0902" => reset && finalVinLost ? Response(hex) : Response(hex,fragments.Select((r,i)=>(Source:(byte)0x10,
+                    Data:(wrongVin || changedVin && saved)&&i==4 ? new byte[]{0x49,2,5,0x33,0x34,0x35,0x37}:r)).ToArray()),
                 "03" => reset ? Response(hex,(0x10,[0x43,0,0,0,0,0,0]),(0x11,[0x43,0,0,0,0,0,0])) :
                     Response(hex,(0x10,[0x43,1,0x23,0,0,0,0]),(0x11,[0x43,0,0,0,0,0,0])),
                 "07" => missingPending && reset ? Response(hex,(0x10,[0x47,0,0,0,0,0,0])) :
@@ -42,7 +43,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
                 "0101" => Response(hex,(0x10,[0x41,1,0,0,0,0])),
                 "010D" => Response(hex,(0x10,[0x41,0x0D,moving?(byte)1:(byte)0])),
                 "010C" => Response(hex,(0x10,[0x41,0x0C,0,0])),
-                "08000000000000" => secondEvapSource ? Response(hex,(0x10,[0x48,0,0,0x80,0,0,0]),
+                "08000000000000" => secondEvapSource || changedEvap && saved ? Response(hex,(0x10,[0x48,0,0,0x80,0,0,0]),
                     (0x11,[0x48,0,0,0x80,0,0,0])) : Response(hex,(0x10,[0x48,0,0,0x80,0,0,0])),
                 _=>throw new InvalidOperationException("Unexpected request "+hex)
             };
@@ -72,6 +73,16 @@ internal static class ObdJ1979LegacyMutationSelfTests
             good.AfterConfirmed["10"]!.Length==0,"before and after source evidence");
         Check(good.Observations.Any(x=>x.Stage=="AFTER" && x.RequestHex=="0A"),"permanent raw evidence retained");
         Check(!good.WholeVehicleCoverageVerified,"no exhaustive scope claim");
+        Check(seen.Count(x=>x=="0902")==3,"VIN read before baseline, before reset and after readback");
+        changedVin=true;Check(Run().Outcome=="NOT_TESTED"&&sends==0,"changed VIN after baseline blocks");changedVin=false;
+        changedEvap=true;Check(Run(ObdJ1979LegacyMutation.Operation.EvapPreparation).Outcome=="NOT_TESTED"&&sends==0,
+            "changed EVAP support after baseline blocks");changedEvap=false;
+        finalVinLost=true;
+        var lostIdentity=Run();
+        Check(lostIdentity.Outcome=="ACKNOWLEDGED_PARTIAL"&&lostIdentity.Reason=="FINAL_IDENTITY_UNVERIFIED"&&sends==1,
+            "missing final VIN preserves ACK but not verified readback");
+        finalVinLost=false;
+        good=Run();
         Check(ObdJ1979LegacyMutationCli.ExitCode(ObdJ1979LegacyMutation.Operation.Clear,good)==0,
             "complete clean readback exit success");
         missingPending=true;
