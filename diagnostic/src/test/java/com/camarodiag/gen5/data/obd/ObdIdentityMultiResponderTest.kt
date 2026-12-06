@@ -71,6 +71,23 @@ class ObdIdentityMultiResponderTest {
         assertEquals(listOf(first, second), engine(compact).readCalibrationIds())
     }
 
+    @Test fun fullClassicIsoTpIdentityLengthAcrossAllEnvelopeFormats() = runBlocking {
+        val ids = (1..255).map { "CAL%013d".format(java.util.Locale.ROOT, it) }
+        val payload = "4904FF" + ids.joinToString("") { hex(it) }
+        val physical = frames("7E8", payload).joinToString("\r")
+        val numbered = block(payload)
+        val expectedBytes = payload.chunked(2).map { it.toInt(16) }
+        assertEquals(4083, expectedBytes.size)
+        assertEquals(listOf(expectedBytes), ObdNumberedIdentityFrames.parseAll(physical))
+        assertEquals(listOf(expectedBytes), ObdNumberedIdentityFrames.parseAll(numbered))
+        assertEquals(listOf(expectedBytes), ObdNumberedIdentityFrames.parseAll(payload))
+        assertNull(ObdNumberedIdentityFrames.parseAll(physical.substringBeforeLast("\r")))
+        assertNull(ObdNumberedIdentityFrames.parseAll(numbered.dropLast(2)))
+        assertNull(ObdNumberedIdentityFrames.parseAll("AA".repeat(4096)))
+        assertEquals(ids, engine(physical).readCalibrationIds())
+        assertEquals(ids, engine(numbered).readCalibrationIds())
+    }
+
     @Test fun headerlessInterleavingRetriesWithPhysicalHeaders() = runBlocking {
         val a = frames("7E8", "490401" + hex("ABCDEFGH12345678"))
         val b = frames("7EA", "490401" + hex("IJKLMNOP12345678"))
