@@ -380,11 +380,11 @@ object ObdJ1979MultiSignal {
             Field("cumulative-continuous-mi", "h", 1, 2, 1, 1, 0, 0, false, null),
         )),
         0x94 to Definition(12,0x3F,listOf(
-            Field("reagent-quality-counter", "h", 2, 2, 1, 1, 0, 1, false, null),
-            Field("reagent-consumption-counter", "h", 4, 2, 1, 1, 0, 2, false, null),
-            Field("reagent-dosing-counter", "h", 6, 2, 1, 1, 0, 3, false, null),
-            Field("egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, null),
-            Field("nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, null),
+            Field("reagent-quality-counter", "h", 2, 2, 1, 1, 0, 1, false, 65535),
+            Field("reagent-consumption-counter", "h", 4, 2, 1, 1, 0, 2, false, 65535),
+            Field("reagent-dosing-counter", "h", 6, 2, 1, 1, 0, 3, false, 65535),
+            Field("egr-valve-counter", "h", 8, 2, 1, 1, 0, 4, false, 65535),
+            Field("nox-monitoring-counter", "h", 10, 2, 1, 1, 0, 5, false, 65535),
         )),
         0x9C to Definition(17,0xFF,listOf(
             Field("oxygen-concentration-bank-1-sensor-3", "%", 1, 2, 1526, 1000000, 0, 0, false, null),
@@ -405,6 +405,7 @@ object ObdJ1979MultiSignal {
         if(pid==0x88 && (data[0] and 0x70 != 0 || data[0] and 0x80 == 0 && data[0] and 0x0F != 0))return null
         if(pid==0x90 && data[0] and 0x80 != 0 || pid==0x91 && data[0] and 0xF0 != 0)return null
         if(pid==0x8F && (data[1] and 0xFC != 0 || data[4] and 0xFC != 0))return null
+        if(pid==0x94 && data[1] and 0x80 != 0)return null
         val alternate=when(pid){0x6B->4;0x6F->2;else->0}
         if(alternate!=0 && (data[0] and (data[0] shr alternate) and ((1 shl alternate)-1))!=0)return null
         return buildList {
