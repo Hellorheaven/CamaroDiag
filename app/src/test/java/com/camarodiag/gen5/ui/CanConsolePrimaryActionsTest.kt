@@ -13,6 +13,25 @@ class CanConsolePrimaryActionsTest {
             .substringAfter("fun CanSnifferScreen(").substringBefore("\n@Composable")
     }
 
+    @Test fun portraitHistoryHeadingDoesNotCompeteWithActionButtons() {
+        val history = source.substringAfter("Text(stringResource(R.string.can_console_history)")
+            .substringBefore("if (onExportRecent")
+        assertTrue(history.contains("modifier = Modifier.fillMaxWidth()"))
+        assertFalse(history.contains("Modifier.weight(1f)"))
+        assertTrue(history.contains("OutlinedButton(onClick = onExport"))
+        assertTrue(history.contains("onClick = onClearHistory"))
+    }
+
+    @Test fun liveHeadingHasItsOwnFullWidthBeforeControls() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val header = ui.substringAfter("SectionTitle(stringResource(R.string.live_engine_telemetry))")
+            .substringBefore("Card(")
+        assertTrue(header.contains("Row(Modifier.fillMaxWidth()"))
+        assertTrue(header.contains("OutlinedButton(onClick = onToggleStream, modifier = Modifier.weight(1f))"))
+        assertTrue(header.contains("R.string.live_resume"))
+        assertTrue(ui.contains("containerColor = UpdateCardSurface"))
+    }
+
     @Test fun captureAndSendArePrimaryActionsNotHiddenUnderExpertTools() {
         val capture = source.indexOf("onStart()")
         val send = source.indexOf("can_console_transmit_heading")
