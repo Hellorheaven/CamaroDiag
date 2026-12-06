@@ -252,6 +252,9 @@ fun ObdScanScreen(
                                     field.recordsByResponder[address]?.let { records ->
                                         InfoLine("$address · $label", records.joinToString(" | "))
                                     }
+                                    field.nonstandardEcuNamesByResponder[address]?.let { records ->
+                                        InfoLine("$address · $label · RAW", records.joinToString(" | "))
+                                    }
                                     if (address in field.unresolvedResponders) {
                                         Text("$label: " + stringResource(R.string.obd_mode09_addressed_partial, address),
                                             color = CamaroAmber, fontSize = 11.sp)
@@ -259,11 +262,13 @@ fun ObdScanScreen(
                                 }
                             }
                         }
-                        if (identityFields.values.any { it.headerlessValues.isNotEmpty() }) {
+                        if (identityFields.values.any { it.headerlessValues.isNotEmpty() || it.nonstandardHeaderlessEcuNames.isNotEmpty() }) {
                             Text(stringResource(R.string.obd_mode09_headerless_notice), color = TextMuted, fontSize = 11.sp)
                             fieldLabels.forEach { (type, label) ->
                                 val values = identityFields[type]?.headerlessValues.orEmpty()
                                 if (values.isNotEmpty()) InfoLine(label, values.joinToString(" | "))
+                                val candidates=identityFields[type]?.nonstandardHeaderlessEcuNames.orEmpty()
+                                if(candidates.isNotEmpty()) InfoLine("$label · RAW", candidates.joinToString(" | "))
                             }
                         }
                     }
