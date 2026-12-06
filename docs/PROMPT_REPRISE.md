@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, chauffage/NOx
+
+15 triplets documentés pp.20–25 ajoutés aux trois moteurs et fixtures, soit 651 triplets uniques identiques. ED/24 capteur 3 explicitement, même pour MID 41/42 ; 44/ED/24 non extrapolé. Vérification statique uniquement ; validation Android/hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; gate final ouvert.
+
 ## 06/12/2026 — rapprochement GM Mode 06, EGR/VVT/EVAP
 
 62 triplets exacts GMLAN rev4 pp.16–19 ajoutés aux trois moteurs et fixtures, soit 636 triplets uniques identiques. 3C/E0–E4 non résolus sans contexte, 39/3B sans UASID explicite. Validation groupée Android et hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; rapprochement historique et gate final ouverts.

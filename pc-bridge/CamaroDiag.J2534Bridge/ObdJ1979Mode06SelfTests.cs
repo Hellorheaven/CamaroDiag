@@ -565,6 +565,21 @@ internal static class ObdJ1979Mode06SelfTests
             (0x3CE7FE,"evap-vent-valve-stuck-closed-pressure",null),
             (0x3CE8FD,"evap-vent-valve-stuck-closed-kpa",null),
             (0x3CE9FD,"evap-pump-tank-restriction-pressure",16),
+            (0x41EA24,"nox-heater-sense-sensor1",null),
+            (0x41EC24,"nox-heater-sense-sensor1",16),
+            (0x41ED24,"nox-heater-sense-sensor3",21),
+            (0x42EA24,"nox-heater-sense-sensor2",null),
+            (0x42EC24,"nox-heater-sense-sensor2",16),
+            (0x42ED24,"nox-heater-sense-sensor3",21),
+            (0x43D011,"heater-activation-duration",null),
+            (0x43D10F,"heater-current-feedback",null),
+            (0x43D224,"heater-feedback-sample-count",null),
+            (0x43D384,"heater-resistance-deviation",null),
+            (0x43EA24,"nox-heater-sense-sensor3",16),
+            (0x43EC24,"nox-heater-sense-sensor3",16),
+            (0x43ED24,"nox-heater-sense-sensor3",21),
+            (0x44EA24,"nox-heater-sense-sensor4",16),
+            (0x44EC24,"nox-heater-sense-sensor4",16),
         }){
             var additionalMatch=ObdJ1979Mode06.FindGmCandidate((byte)(additionalId>>16),(byte)((additionalId>>8)&255),(byte)(additionalId&255));
             Check(additionalMatch is not null&&additionalMatch.Key==additionalKey&&additionalMatch.Footnote==additionalNote,"Exact GM additional sensor reference.");
@@ -577,7 +592,10 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x22,0xA7,0x83)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x36,0xCC,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x35,0xB2,0xB0)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x3C,0xE9,0x2E)==null,"No extrapolation between sensors or scaling IDs.");
+            ObdJ1979Mode06.FindGmCandidate(0x3C,0xE9,0x2E)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x44,0xED,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x45,0xEA,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x43,0xD3,0x13)==null,"No extrapolation between sensors or scaling IDs.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)

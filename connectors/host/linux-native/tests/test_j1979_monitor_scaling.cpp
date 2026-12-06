@@ -304,6 +304,21 @@ int main(void) {
         {0x3CE7FE,"evap-vent-valve-stuck-closed-pressure",0},
         {0x3CE8FD,"evap-vent-valve-stuck-closed-kpa",0},
         {0x3CE9FD,"evap-pump-tank-restriction-pressure",16},
+        {0x41EA24,"nox-heater-sense-sensor1",0},
+        {0x41EC24,"nox-heater-sense-sensor1",16},
+        {0x41ED24,"nox-heater-sense-sensor3",21},
+        {0x42EA24,"nox-heater-sense-sensor2",0},
+        {0x42EC24,"nox-heater-sense-sensor2",16},
+        {0x42ED24,"nox-heater-sense-sensor3",21},
+        {0x43D011,"heater-activation-duration",0},
+        {0x43D10F,"heater-current-feedback",0},
+        {0x43D224,"heater-feedback-sample-count",0},
+        {0x43D384,"heater-resistance-deviation",0},
+        {0x43EA24,"nox-heater-sense-sensor3",16},
+        {0x43EC24,"nox-heater-sense-sensor3",16},
+        {0x43ED24,"nox-heater-sense-sensor3",21},
+        {0x44EA24,"nox-heater-sense-sensor4",16},
+        {0x44EC24,"nox-heater-sense-sensor4",16},
     };
     for(const auto& item:additional_sensor_expected){
         const auto candidate=gm_monitor_candidate(item.id>>16,(item.id>>8)&255,item.id&255);
@@ -318,6 +333,9 @@ int main(void) {
     assert(!gm_monitor_candidate(0x36,0xcc,0x24));
     assert(!gm_monitor_candidate(0x35,0xb2,0xb0));
     assert(!gm_monitor_candidate(0x3c,0xe9,0x2e));
+    assert(!gm_monitor_candidate(0x44,0xed,0x24));
+    assert(!gm_monitor_candidate(0x45,0xea,0x24));
+    assert(!gm_monitor_candidate(0x43,0xd3,0x13));
     struct DownstreamExpected {unsigned id;std::string_view key;unsigned note;};
     const DownstreamExpected downstream_expected[]{
         {0x01F990,"lambda-sensor3-increasing-time",16},

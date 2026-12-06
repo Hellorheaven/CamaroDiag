@@ -212,3 +212,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — GM Mode06 34 exact MID 07/21/31 references and regression fixtures; grouped validation, no final gate or release.
 
 2026-12-06 — GM Mode06 62 exact EGR/VVT/EVAP references and regression fixtures; grouped validation, no final gate or release.
+
+2026-12-06 — GM Mode06 15 heater/NOx exact references and native regression fixtures; grouped validation, no final gate or release.

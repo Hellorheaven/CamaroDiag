@@ -565,6 +565,21 @@ class ObdCanMonitorRecordsTest {
             Triple(0x3CE7FE,"evap-vent-valve-stuck-closed-pressure",null),
             Triple(0x3CE8FD,"evap-vent-valve-stuck-closed-kpa",null),
             Triple(0x3CE9FD,"evap-pump-tank-restriction-pressure",16),
+            Triple(0x41EA24,"nox-heater-sense-sensor1",null),
+            Triple(0x41EC24,"nox-heater-sense-sensor1",16),
+            Triple(0x41ED24,"nox-heater-sense-sensor3",21),
+            Triple(0x42EA24,"nox-heater-sense-sensor2",null),
+            Triple(0x42EC24,"nox-heater-sense-sensor2",16),
+            Triple(0x42ED24,"nox-heater-sense-sensor3",21),
+            Triple(0x43D011,"heater-activation-duration",null),
+            Triple(0x43D10F,"heater-current-feedback",null),
+            Triple(0x43D224,"heater-feedback-sample-count",null),
+            Triple(0x43D384,"heater-resistance-deviation",null),
+            Triple(0x43EA24,"nox-heater-sense-sensor3",16),
+            Triple(0x43EC24,"nox-heater-sense-sensor3",16),
+            Triple(0x43ED24,"nox-heater-sense-sensor3",21),
+            Triple(0x44EA24,"nox-heater-sense-sensor4",16),
+            Triple(0x44EC24,"nox-heater-sense-sensor4",16),
         )
         for((id,key,note) in expected){
             val result=lookup(id shr 16,(id shr 8) and 255,id and 255)
@@ -580,6 +595,9 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x36,0xCC,0x24))
         assertNull(lookup(0x35,0xB2,0xB0))
         assertNull(lookup(0x3C,0xE9,0x2E))
+        assertNull(lookup(0x44,0xED,0x24))
+        assertNull(lookup(0x45,0xEA,0x24))
+        assertNull(lookup(0x43,0xD3,0x13))
     }
 
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
