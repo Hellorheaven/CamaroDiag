@@ -57,6 +57,23 @@ data class ObdMode05Report(
 /** ELM legacy protocols 1..5 only. No guessed TIDs, no actuator commands.
  * Headerless functional replies are anonymous; a positive record is not
  * an attribution to a particular physical ECU. */
+data class ObdLegacyMode06Read(val tid: Int, val rawResponse: String?,
+    val positiveRecords: List<List<Int>>, val complete: Boolean) {
+    val queried: Boolean get() = rawResponse != null
+    val decoded: List<ObdLegacyMonitorValues.Record> get() =
+        positiveRecords.mapNotNull { pdu ->
+            ObdLegacyMonitorValues.decode("06%02X".format(Locale.ROOT,tid),
+                pdu.joinToString("") { "%02X".format(Locale.ROOT,it) })
+        }
+}
+
+data class ObdLegacyMode06Report(val supportedTids: Set<Int>, val supportComplete: Boolean,
+    val pages: List<ObdLegacyMode06Read>, val reads: List<ObdLegacyMode06Read>,
+    val summary: String?) {
+    val complete: Boolean get() = supportComplete && reads.all { it.complete }
+    val unqueriedTids: Set<Int> get() = reads.filterNot { it.queried }.map { it.tid }.toSet()
+}
+
 internal object ObdLegacyOxygenTests {
     fun protocolNumber(raw: String): Int? {
         val tokens = raw.lineSequence()
@@ -180,67 +197,83 @@ internal object ObdLegacyOxygenTests {
         request: suspend (String, Long) -> String,
         budgetMs: Long = 20_000L,
         clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
-    ): String? {
+    ): String? = scanMode06Evidence(request,budgetMs,clockMs).summary
+
+    suspend fun scanMode06Evidence(
+        request: suspend (String, Long) -> String,
+        budgetMs: Long = 20_000L,
+        clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
+    ): ObdLegacyMode06Report {
         require(budgetMs > 0)
         val start = clockMs()
         var partial = false
         var discovered = false
+        var supportComplete = false
         val tids = linkedSetOf<Int>()
-        suspend fun read(tid: Int): List<List<Int>>? {
+        val pages = mutableListOf<ObdLegacyMode06Read>()
+        val reads = mutableListOf<ObdLegacyMode06Read>()
+        suspend fun read(tid: Int, page: Boolean): ObdLegacyMode06Read {
             currentCoroutineContext().ensureActive()
             val remaining = budgetMs - (clockMs() - start)
-            if (remaining <= 0) return null
+            if (remaining <= 0) return ObdLegacyMode06Read(tid,null,emptyList(),false)
             val command = "06%02X".format(Locale.ROOT, tid)
             val raw = request(command, minOf(1800L, remaining))
             currentCoroutineContext().ensureActive()
-            return records(command, raw)
+            val messages = records(command, raw).orEmpty()
+            val matched = messages.filter {
+                it.size == 7 && it[0] == 0x46 && it[1] == tid &&
+                    (!page || it[2] == 0xFF && (tid != 0xE0 || it.last() and 1 == 0))
+            }
+            return ObdLegacyMode06Read(tid,raw,matched,
+                matched.isNotEmpty() && matched.size == messages.size)
         }
         for (base in 0..0xE0 step 32) {
-            val messages = read(base).orEmpty()
-            val pages = messages.filter {
-                it.size == 7 && it[0] == 0x46 && it[1] == base && it[2] == 0xFF &&
-                    (base != 0xE0 || it.last() and 1 == 0)
-            }
-            if (pages.isEmpty()) {
-                if (discovered) partial = true
+            val page = read(base,true)
+            pages += page
+            if (page.positiveRecords.isEmpty()) {
+                partial = true
                 break
             }
             discovered = true
-            if (messages.size != pages.size) partial = true
-            for (page in pages) for (bit in 0 until 31) {
-                if (page[3 + bit / 8] and (1 shl (7 - bit % 8)) != 0)
+            if (!page.complete) partial = true
+            for (pdu in page.positiveRecords) for (bit in 0 until 31) {
+                if (pdu[3 + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                     tids += base + bit + 1
             }
-            if (pages.none { it[6] and 1 != 0 }) break
-            if (base == 0xE0) partial = true
-        }
-        if (!discovered) return null
-        val output = mutableListOf<String>()
-        val requested = tids.sorted()
-        for ((index, tid) in requested.withIndex()) {
-            if (budgetMs - (clockMs() - start) <= 0) {
-                partial = true
-                output += "UNQUERIED_TIDS=" + requested.drop(index).joinToString(",") {
-                    "%02X".format(Locale.ROOT, it)
-                }
+            if (page.positiveRecords.none { it[6] and 1 != 0 }) {
+                supportComplete = !partial
                 break
             }
-            val messages = read(tid).orEmpty()
-            val matched = messages.filter { it.size == 7 && it[0] == 0x46 && it[1] == tid }
-            if (matched.isEmpty() || matched.size != messages.size) partial = true
-            if (matched.isEmpty()) output += "TID=%02X: N/A".format(Locale.ROOT, tid)
-            for (record in matched) {
-                val cid = record[2] and 0x7F
-                val limitType = if (record[2] and 0x80 == 0) "MAX" else "MIN"
-                val value = (record[3] shl 8) or record[4]
-                val limit = (record[5] shl 8) or record[6]
+        }
+        if (!discovered) return ObdLegacyMode06Report(emptySet(),false,pages.toList(),emptyList(),null)
+        val output = mutableListOf<String>()
+        val requested = tids.sorted()
+        var budgetExhausted = false
+        for ((index, tid) in requested.withIndex()) {
+            val row = if (budgetExhausted) ObdLegacyMode06Read(tid,null,emptyList(),false)
+                else read(tid,false)
+            reads += row
+            if (!row.queried) {
+                if (!budgetExhausted) output += "UNQUERIED_TIDS=" + requested.drop(index).joinToString(",") {
+                    "%02X".format(Locale.ROOT, it)
+                }
+                partial = true
+                budgetExhausted = true
+                continue
+            }
+            if (!row.complete) partial = true
+            if (row.positiveRecords.isEmpty()) output += "TID=%02X: N/A".format(Locale.ROOT, tid)
+            for (record in row.decoded) {
                 output += "TID=%02X CID=%02X LIMIT_TYPE=%s RAW=%04X LIMIT_RAW=%04X"
-                    .format(Locale.ROOT, tid, cid, limitType, value, limit)
+                    .format(Locale.ROOT, tid, record.componentId,
+                        if (record.limitType == "MINIMUM") "MIN" else "MAX",
+                        record.valueEncoded,record.limitEncoded)
             }
         }
         if (output.isEmpty()) output += "DISCOVERED_TIDS=0"
-        if (partial) output += "PARTIAL"
+        if (partial || !supportComplete) output += "PARTIAL"
         currentCoroutineContext().ensureActive()
-        return output.joinToString("\n")
+        return ObdLegacyMode06Report(tids.toSet(),supportComplete,pages.toList(),reads.toList(),
+            output.joinToString("\n"))
     }
 }
