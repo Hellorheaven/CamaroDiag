@@ -315,6 +315,14 @@ internal static class ObdJ1979MultiSignal
             new Field("manifold-pressure-a", "kPa", 1, 2, 1, 32, 0, 0, false, null),
             new Field("manifold-pressure-b", "kPa", 3, 2, 1, 32, 0, 1, false, null),
         ]),
+        // J1979DA_201110 B115; rolling SCR history, not vehicle odometer.
+        [0x88] = new(13,0x00,[
+            new Field("scr-current-active-distance", "km", 3, 2, 1, 1, 0, -1, false, null),
+            new Field("scr-current-total-distance", "km", 5, 2, 1, 1, 0, -1, false, null),
+            new Field("scr-history-2-active-distance", "km", 7, 2, 1, 1, 0, -1, false, null),
+            new Field("scr-history-3-active-distance", "km", 9, 2, 1, 1, 0, -1, false, null),
+            new Field("scr-history-4-active-distance", "km", 11, 2, 1, 1, 0, -1, false, null),
+        ]),
         [0x89] = new(41,0x1F,[
             new Field("aecd-11-timer-1", "s", 1, 4, 1, 1, 0, 0, false, null),
             new Field("aecd-11-timer-2", "s", 5, 4, 1, 1, 0, 0, false, null),
@@ -390,6 +398,7 @@ internal static class ObdJ1979MultiSignal
     {
         if(!Definitions.TryGetValue(pid,out var definition)||data.Length!=definition.Width)return null;
         if(definition.SupportMask!=0&&(data[0]&~definition.SupportMask)!=0)return null;
+        if(pid==0x88&&((data[0]&0x70)!=0||((data[0]&0x80)==0&&(data[0]&0x0F)!=0)))return null;
         int alternate=pid==0x6B?4:pid==0x6F?2:0;
         if(alternate!=0&&(data[0]&(data[0]>>alternate)&((1<<alternate)-1))!=0)return null;
         var result=new List<Signal>();
