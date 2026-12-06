@@ -293,21 +293,23 @@ class Obd2FeatureEngineTest {
                 else -> "OK"
             }
         }, physicalElmHeaders = true)
-        assertEquals(4, engine.readEcuName().size)
+        assertEquals(3, engine.readEcuName().size)
         assertEquals(6, engine.readCalibrationVerificationNumbers().size)
         val evidence = engine.mode09IdentityEvidenceSnapshot()
         assertEquals(mapOf(
             "7EA" to listOf("BCCM-B+ChargerCtrl"),
             "7EC" to listOf("BECM-B+EnergyCtrl"),
-            "7EE" to listOf("HPCM-HybridPtCtrl"),
-            "7EF" to listOf("TCRD1_MCBK3X04")
+            "7EE" to listOf("HPCM-HybridPtCtrl")
         ), evidence.getValue(10).recordsByResponder)
         assertEquals(mapOf(
             "7EA" to listOf("B6FB74D0"), "7EC" to listOf("5F570718"),
             "7EE" to listOf("7B167AF8", "00000000"),
             "7EF" to listOf("40B7BB97", "00000000")
         ), evidence.getValue(6).recordsByResponder)
-        assertTrue(evidence.values.all { it.unresolvedResponders.isEmpty() })
+        assertEquals(setOf("7EF"),evidence.getValue(10).unresolvedResponders)
+        assertEquals(mapOf("7EF" to listOf("TCRD1_MCBK3X04")),evidence.getValue(10).nonstandardEcuNamesByResponder)
+        assertTrue(evidence.getValue(10).physicalAttributionIncomplete)
+        assertTrue(evidence.getValue(6).unresolvedResponders.isEmpty())
         assertTrue(evidence.values.all { it.headerlessValues.isEmpty() })
 
         // Missing final ECU-name frame invalidates only that address.
@@ -318,9 +320,10 @@ class Obd2FeatureEngineTest {
                 else names.lineSequence().filterNot { it == "7EE23000000" }.joinToString("\n")
             } else "OK"
         }, physicalElmHeaders = true)
-        assertEquals(3, partial.readEcuName().size)
+        assertEquals(2, partial.readEcuName().size)
         val missing = partial.mode09IdentityEvidenceSnapshot().getValue(10)
-        assertEquals(setOf("7EE"), missing.unresolvedResponders)
+        assertEquals(setOf("7EE","7EF"), missing.unresolvedResponders)
+        assertEquals(mapOf("7EF" to listOf("TCRD1_MCBK3X04")),missing.nonstandardEcuNamesByResponder)
         assertFalse(missing.recordsByResponder.containsKey("7EE"))
         assertEquals(listOf("BCCM-B+ChargerCtrl"), missing.recordsByResponder["7EA"])
     }
