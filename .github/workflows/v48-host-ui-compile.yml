@@ -39,9 +39,10 @@ jobs:
       - name: Validate official ESP32 firmware catalogue and native USB CLI
         run: |
           set -euo pipefail
-          make -C connectors/host/linux-native -j2 test-linux-release-catalog test-firmware-update-cli build/linux_release_check.o CXXFLAGS="-O0 -g0"
+          make -C connectors/host/linux-native -j2 test-linux-release-catalog build/linux_release_check.o CXXFLAGS="-O0 -g0"
           connectors/host/linux-native/test-linux-release-catalog
-          connectors/host/linux-native/test-firmware-update-cli
+          g++ -std=c++20 -Wall -Wextra -Werror -pedantic -Iconnectors/host/linux-native/include connectors/host/linux-native/tests/test_firmware_update_cli.cpp -o /tmp/cd-firmware-update-cli
+          /tmp/cd-firmware-update-cli
       - name: Validate unified administrator owner role in native Linux Debug
         run: |
           make -C connectors/host/linux-native -j2 test-linux-debug-catalog CXXFLAGS="-O0 -g0"
