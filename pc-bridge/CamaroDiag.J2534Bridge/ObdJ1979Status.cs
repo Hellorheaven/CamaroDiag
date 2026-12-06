@@ -51,6 +51,9 @@ internal static class ObdJ1979Status
         [0x1D]=new(1,[],Oxygen(2)),
         [0x1E]=new(1,[(0,0xFE)],[new("power-take-off",0,0,1,On)]),
         [0x51]=new(1,[],[new("current-fuel-type",0,0,255,Fuel)]),
+        // J1979DA_201110 B76: declaration only, not verified compliance.
+        [0x5F]=new(1,[],[new("declared-emission-requirement",0,0,255,new Dictionary<int,string>{
+            [0x0E]="EURO_IV_B1",[0x0F]="EURO_V_B2",[0x10]="EURO_EEV_C"})]),
         [0x65]=new(2,[(0,0xF0),(1,0xF0)],[
             new("aux-power-take-off",1,0,1,On,0),
             new("automatic-transmission-gear-state",1,1,1,Enumerate("PARK_OR_NEUTRAL","IN_GEAR"),1),
