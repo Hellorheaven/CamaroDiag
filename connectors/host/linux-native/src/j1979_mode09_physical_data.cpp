@@ -70,6 +70,9 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
             throw std::runtime_error("Mode 09 response differs from selected InfoType");
         result.observations.push_back(std::move(record));
     }
+    // Decoding and building the final result also consume the campaign budget.
+    if(anchored()-start>=budget)
+        throw std::runtime_error("Mode 09 campaign expired before publication");
     require(current(),"Mode 09 context revoked before publication");
     return result;
 }
