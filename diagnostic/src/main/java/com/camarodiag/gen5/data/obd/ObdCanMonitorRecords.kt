@@ -3,7 +3,7 @@ package com.camarodiag.gen5.data.obd
 import java.util.Locale
 
 /** SAE J1979 CAN Mode 06: support pages and complete 9-byte test records.
- * The functional ELM channel is anonymous, so never invent an ECU address. */
+ * Retain observed CAN responders; never invent an address for an anonymous channel. */
 object ObdCanMonitorRecords {
     // ISO 15031-5:2006 Annex E, explicitly supported subset.
     // No legacy or OEM-specific scaling; no monitor verdict inferred.
@@ -472,9 +472,13 @@ object ObdCanMonitorRecords {
     fun support(response: String, base: Int, physicalResponder: String?): Support? {
         if (base !in 0..0xE0 || base % 32 != 0) return null
         val records = messages(response, base, physicalResponder) ?: return null
-        if (records.any { it.size != 6 || it[1] != base }) return null
+        return supportRecords(records, base, physicalResponder != null)
+    }
+
+    private fun supportRecords(records: List<List<Int>>, base: Int, singleSource: Boolean): Support? {
+        if (records.isEmpty() || records.any { it.size != 6 || it[0] != 0x46 || it[1] != base }) return null
         // A selected ECU cannot advertise conflicting bitmaps in the same read.
-        if (physicalResponder != null && records.distinct().size != 1) return null
+        if (singleSource && records.distinct().size != 1) return null
         // E0 is the last representable page: continuation would require MID 0x100.
         if (base == 0xE0 && records.any { it[5] and 1 != 0 }) return null
         val mids = linkedSetOf<Int>()
@@ -490,8 +494,14 @@ object ObdCanMonitorRecords {
     fun results(response: String, mid: Int, physicalResponder: String?): List<Result>? {
         if (mid !in 1..255 || mid % 32 == 0) return null
         val messages = messages(response, mid, physicalResponder) ?: return null
+        return resultRecords(messages, mid)
+    }
+
+    private fun resultRecords(messages: List<List<Int>>, mid: Int): List<Result>? {
+        if (messages.isEmpty()) return null
         val result = mutableListOf<Result>()
         for (message in messages) {
+            if (message.firstOrNull() != 0x46) return null
             val data = message.drop(1)
             if (data.isEmpty() || data.size % 9 != 0) return null
             for (r in data.chunked(9)) {
@@ -501,5 +511,33 @@ object ObdCanMonitorRecords {
             }
         }
         return result
+    }
+
+    private fun addressedMessages(response: String, mid: Int): Map<String, List<List<Int>>?>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
+        val command = "06%02X".format(Locale.ROOT, mid)
+        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+            rows?.map { it.bytes }
+        }
+    }
+
+    /** Null map means attribution is impossible; a null row means that ECU
+     * did not supply a coherent positive response for this request. */
+    internal fun addressedSupport(response: String, base: Int): Map<String, Support?>? {
+        if (base !in 0..0xE0 || base % 32 != 0) return null
+        return addressedMessages(response, base)?.mapValues { (_, records) ->
+            records?.let { supportRecords(it, base, true) }
+        }
+    }
+
+    internal fun addressedResults(response: String, mid: Int): Map<String, List<Result>?>? {
+        if (mid !in 1..255 || mid % 32 == 0) return null
+        return addressedMessages(response, mid)?.mapValues { (_, records) ->
+            records?.let { resultRecords(it, mid) }?.distinct()?.takeIf { rows ->
+                rows.groupBy { it.tid to it.uasid }.values.all { it.size == 1 }
+            }
+        }
     }
 }
