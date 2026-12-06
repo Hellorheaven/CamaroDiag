@@ -92,6 +92,9 @@ int main(int argc,char** argv){
                     assert(identities[0].at("counter_count").unsigned_integer()==16);
                     assert(identities[0].at("monitors").array().size()==7);
                     assert(identities[0].at("general_denominator").unsigned_integer()==0);
+                    assert(identities[0].at("monitors").array().front().at("denominator").unsigned_integer()==0);
+                    assert(identities[0].at("monitors").array().front().at("ratio").null());
+                    assert(!identities[0].at("monitors").array()[1].at("ratio").null());
                     assert(identities[1].at("info_type").unsigned_integer()==11);
                     assert(identities[1].at("monitors").array().size()==8);
                     assert(identities[2].at("values").array().front().string()=="SYNTHETIC-TRACK01");
