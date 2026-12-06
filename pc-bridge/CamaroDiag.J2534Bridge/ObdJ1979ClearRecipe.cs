@@ -110,6 +110,9 @@ internal static class ObdJ1979ClearRecipe
             }
             acknowledged = true;
             Snapshot("AFTER", after);
+            var finalVin = ObdJ1979Vin.DecodeIsoTp(Query("FINAL_IDENTITY", [9,2], Convert.ToHexString));
+            if (finalVin != vin)
+                return Finish("ACKNOWLEDGED_PARTIAL", "FINAL_IDENTITY_UNVERIFIED");
             if (after["03"] is null || after["07"] is null)
                 return Finish("ACKNOWLEDGED_PARTIAL", "READBACK_UNAVAILABLE");
             return Finish("ACKNOWLEDGED_READBACK", after["03"]!.Length + after["07"]!.Length == 0
