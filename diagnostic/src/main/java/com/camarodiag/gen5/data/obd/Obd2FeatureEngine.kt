@@ -1854,12 +1854,20 @@ class Obd2FeatureEngine(
     ): List<String> {
         val records = identityRecords(response, service, pid, recordWidth) ?: return emptyList()
         val decoded = records.map { record ->
-            val raw = record.map(Int::toChar).joinToString("")
-            val trimmed = raw.trim(' ', '\u0000')
-            // Padding is allowed only at either end. Do not silently discard
-            // embedded control bytes and turn corrupted ECU IDs into real IDs.
-            if (trimmed.isBlank() || trimmed.any { it !in ' '..'~' }) return emptyList()
-            trimmed
+            fun field(bytes: List<Int>): String? {
+                val text = bytes.map(Int::toChar).joinToString("").trimEnd('\u0000')
+                if (text.isBlank() || text.any { it !in ' '..'~' }) return null
+                // Keep the existing display convention for space padding.
+                return text.trim()
+            }
+            if(pid==0x0A){
+                // CAN ECU name is a four-byte acronym, separator, and
+                // fifteen-byte description. NUL padding is local to each field.
+                if(record.size!=20||record[4]!=0x2D)return emptyList()
+                val acronym=field(record.take(4)) ?: return emptyList()
+                val description=field(record.drop(5)) ?: return emptyList()
+                "$acronym-$description"
+            }else field(record) ?: return emptyList()
         }
         return decoded
     }
