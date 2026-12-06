@@ -1,3 +1,7 @@
+## J1979 Modes 09 et 08 — inventaires et résultats par calculateur
+
+Mode 09 : les en-têtes CAN restent actifs lors de l'inventaire des InfoTypes et de la lecture des types supplémentaires, avec conservation des PDU admises par ECU dans l'API native. Seuls les ECU ayant annoncé le type sont admis, les pages étrangères, changements de portée et mélanges anonymes/adressés sont refusés ; la voie legacy et les lecteurs d'identité existants restent distincts. Mode 08 : exposer les bitmaps et TID par ECU sans inventer une attribution anonyme ni un succès d'actionnement. Android affiche les sources et les résultats décodés associés ; tests de régression ajoutés. Commits 861603b, f7c715c, 9a1ffa0, ab05d23, 803cf63, 6e151b8. Dernier checkpoint DTC 47665086894 : tests ciblés réussis, assemblage APK en cours au dernier relevé. Regrouper la prochaine validation après la fin du checkpoint précédent. Périmètre historique selon la décision propriétaire du 06/12 ; juillet 2026 exclu. Ne pas déclarer la clôture intégrale sur ce seul lot. Aucun déploiement Firebase ni publication.
+
 ## Décision propriétaire du 06/12/2026 — périmètre normatif J1979 pour v2.1.0
 
 - L'édition SAE J1979DA_202607 (juillet 2026) et les nouvelles définitions propres à cette édition sont hors du périmètre de clôture de la 2.1.0. Son absence n'est plus un blocage. Cette décision supplante toutes les mentions antérieures exigeant spécifiquement ce catalogue.
