@@ -43,7 +43,9 @@ data class ObdDtcModeRead(
     val rawResponse: String,
     val recordsByResponder: Map<String, List<ObdDtc>>,
     val unresolvedResponders: Set<String>,
-    val complete: Boolean
+    val complete: Boolean,
+    /** Null means no verified anonymous response, empty means verified zero. */
+    val anonymousRecords: List<ObdDtc>? = null
 )
 
 data class PhysicalObdDtcSnapshot(
@@ -742,7 +744,8 @@ class Obd2FeatureEngine(
     suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> =
         withHeaderlessRecords { readDtcModes(false).first }
 
-    private suspend fun readDtcModes(requireAddressed: Boolean): Pair<Map<Int, List<ObdDtc>?>, List<ObdDtcModeRead>> {
+    private suspend fun readDtcModes(requireAddressed: Boolean, negotiatedCan: Boolean = false):
+        Pair<Map<Int, List<ObdDtc>?>, List<ObdDtcModeRead>> {
         val reads = mutableListOf<ObdDtcModeRead>()
         suspend fun read(command: String, service: Int, status: String): List<ObdDtc>? {
             val raw = ask(command, 2500L)
@@ -756,13 +759,36 @@ class Obd2FeatureEngine(
                 source to codes
             }.toMap()
             val unresolved = groups.orEmpty().keys - valid.keys
-            val result = if (requireAddressed && !addressed) null
-                else decodeDtcResponseOrNull(raw, service, status)
+            val anonymousCan = if (!addressed && negotiatedCan && !requireAddressed &&
+                !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) {
+                if (':' in raw) ObdNumberedDtcRecords.parse(raw)
+                else {
+                    val lines = raw.lineSequence().map {
+                        it.trim().removeSuffix(">").trim().uppercase(Locale.ROOT)
+                    }.filter { it.isNotEmpty() && it != command && it != "SEARCHING..." }.toList()
+                    val rows = lines.map { line ->
+                        line.filterNot(Char::isWhitespace)
+                            .takeIf { it.matches(Regex("(?:[0-9A-F]{2}){2,512}")) }
+                            ?.chunked(2)?.map { it.toInt(16) }
+                    }
+                    rows.filterNotNull().takeIf { rows.isNotEmpty() && it.size == rows.size }
+                }
+            } else null
+            val result = when {
+                requireAddressed && !addressed -> null
+                negotiatedCan && !addressed -> anonymousCan?.takeIf { rows ->
+                    rows.isNotEmpty() && rows.all { ObdNumberedDtcRecords.validPositive(it,service) }
+                }?.flatMap { decodeSingleDtcPayload(it.drop(1),status).orEmpty() }
+                    ?.distinctBy(ObdDtc::code)
+                else -> decodeDtcResponseOrNull(raw, service, status)
+            }
             val complete = result != null && if (addressed) groups != null && unresolved.isEmpty()
+                else if (negotiatedCan) anonymousCan != null
                 else if (':' in raw) ObdNumberedDtcRecords.parse(raw)?.all {
                     ObdNumberedDtcRecords.validPositive(it, service)
                 } == true else true
-            reads += ObdDtcModeRead(mode, raw, valid, unresolved, complete)
+            reads += ObdDtcModeRead(mode, raw, valid, unresolved, complete,
+                result.takeIf { !addressed && complete })
             return result
         }
         return linkedMapOf(
@@ -1322,10 +1348,16 @@ class Obd2FeatureEngine(
                     try {
                         val result = legacyEngine.collectReadOnlyScan(adapter, emptyList(),
                             negotiatedProtocol = negotiated, readDtcRecords = {
-                                PhysicalObdDtcSnapshot(
-                                    ObdLegacyRecords.dtcs("03", legacyEngine.ask("03", 2500L), "confirmed"),
-                                    ObdLegacyRecords.dtcs("07", legacyEngine.ask("07", 2500L), "pending"),
-                                    ObdLegacyRecords.dtcs("0A", legacyEngine.ask("0A", 2500L), "permanent"))
+                                val reads = mutableListOf<ObdDtcModeRead>()
+                                suspend fun read(mode: Int, status: String): List<ObdDtc>? {
+                                    val command = "%02X".format(Locale.ROOT,mode)
+                                    val raw = legacyEngine.ask(command,2500L)
+                                    val codes = ObdLegacyRecords.dtcs(command,raw,status)
+                                    reads += ObdDtcModeRead(mode,raw,emptyMap(),emptySet(),codes != null,codes)
+                                    return codes
+                                }
+                                PhysicalObdDtcSnapshot(read(3,"confirmed"),read(7,"pending"),
+                                    read(10,"permanent"),reads.toList())
                             })
                         if (expectedLegacyProtocol != null) check(result.firstUnresolvedPid != 1) {
                             "No verified initial legacy PID support response."
@@ -1346,7 +1378,9 @@ class Obd2FeatureEngine(
         }
         return collectReadOnlyScan(adapter, respondingEcus, negotiatedProtocol = negotiated, readDtcRecords = {
             val (modes, reads) = if (physicalElmHeaders && negotiated != null && negotiated in 6..9)
-                readDtcModes(true) else withHeaderlessRecords { readDtcModes(false) }
+                readDtcModes(true,negotiatedCan = true) else withHeaderlessRecords {
+                    readDtcModes(false,negotiatedCan = negotiated != null && negotiated in 6..9)
+                }
             PhysicalObdDtcSnapshot(modes[3], modes[7], modes[10], reads)
         })
     }
