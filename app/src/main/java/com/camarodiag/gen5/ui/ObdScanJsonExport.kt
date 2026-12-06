@@ -54,6 +54,12 @@ internal object ObdScanJsonExport {
                                 put(address, JSONArray(records))
                             }
                         })
+                        put("nonstandardEcuNamesByResponder", JSONObject().apply {
+                            evidence.nonstandardEcuNamesByResponder.toSortedMap().forEach { (address, records) ->
+                                put(address, JSONArray(records))
+                            }
+                        })
+                        put("nonstandardHeaderlessEcuNames", JSONArray(evidence.nonstandardHeaderlessEcuNames))
                         put("unresolvedResponders", JSONArray(evidence.unresolvedResponders.sorted()))
                         put("headerlessValues", JSONArray(evidence.headerlessValues))
                         put("unattributedValues", JSONArray(evidence.unattributedValues))
