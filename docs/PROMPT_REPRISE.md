@@ -1,3 +1,7 @@
+## 06/12/2026 — contrôle final de la campagne Mode09 Linux
+
+Le moteur Linux vérifie désormais le délai global et la monotonie de l'horloge une dernière fois avant de restituer les résultats, y compris si aucun InfoType implémenté n'a été annoncé. Le contexte doit toujours être actif. Tests injectés à la limite exacte du budget avec zéro et un enregistrement : 48a58a1, 5429915. Validation groupée des hôtes avec les correctifs Windows du lot précédent ; aucune qualification physique, fusion, Firebase ou publication. Clôture normative J1979 et gate final ouverts.
+
 ## 06/12/2026 — cohérence des observations Mode09 Windows sans enregistrements
 
 La console Windows signalait un succès pour les réponses CAN 49 04 00 et 49 06 00 (aucun enregistrement), contrairement à la politique Android/Linux. L'interprétation diagnostique refuse maintenant ces observations vides, sans modifier le contrat structurel du décodeur bas niveau. Un CVN présent de quatre octets nuls reste distinct d'une absence de CVN. Tests de régression ajoutés : f4320f6, f07e699. Validation hôtes groupée requise ; aucun merge, publication, Firebase ou essai physique. Clôture normative J1979 et gate final ouverts.
