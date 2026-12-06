@@ -62,7 +62,7 @@ int main(int argc,char** argv){
             const auto expected_vin=kind=="raw"?std::nullopt:std::optional<std::string>{synthetic_vin};
             const auto checked=history::inspect_network(parsed,expected_vin);
             if(kind=="complete"){
-                const auto mutate_report=[&](auto mutation){
+                const auto mutate_report=[&](auto mutation,std::string_view expected_error={}){
                     auto modified=parsed;
                     auto& root=std::get<cd::json::Value::Object>(modified.data);
                     auto& network=std::get<cd::json::Value::Object>(root.at("network").data);
@@ -72,7 +72,7 @@ int main(int argc,char** argv){
                     mutation(report);
                     bool rejected=false;
                     try{(void)history::inspect_network(modified,expected_vin);}
-                    catch(const std::exception&){rejected=true;}
+                    catch(const std::exception& error){rejected=expected_error.empty()||std::string_view(error.what())==expected_error;}
                     assert(rejected);
                 };
                 for(const auto name:{"inventory","dtcModes","measurements","monitorAndInfoReads",
@@ -91,6 +91,25 @@ int main(int argc,char** argv){
                     auto& first=std::get<cd::json::Value::Object>(records.front().data);
                     assert(first.erase("monitor_key")==1);
                 });
+                const auto malformed_payload=[&](std::string_view request,std::string response,
+                    std::string_view expected_error){
+                    mutate_report([&](auto& report){
+                        auto& steps=std::get<cd::json::Value::Array>(report.at("steps").data);
+                        auto it=std::find_if(steps.begin(),steps.end(),[&](const auto& step){
+                            return step.at("requestHex").string()==request;
+                        });
+                        assert(it!=steps.end());
+                        auto& step=std::get<cd::json::Value::Object>(it->data);
+                        step["responseHex"]=cd::json::Value{response};
+                        step["detail"]=cd::json::Value{};
+                    },expected_error);
+                };
+                malformed_payload("019C","419CFF01","Invalid current native multi-signal record");
+                malformed_payload("0908","4908010001","Invalid current native extended InfoType");
+                malformed_payload("090D","490D0141","Invalid current native extended InfoType");
+                // CALID is correctly counted but begins with an embedded NUL.
+                std::string malformed_calid="4904010042434445464748494A4B4C4D4E4F50";
+                malformed_payload("0904",malformed_calid,"Invalid current native identification record");
             }
             assert(checked.admission.platform=="J2534"&&checked.rows.size()==2);
             assert(checked.completed==(kind=="complete"||kind=="raw"));
