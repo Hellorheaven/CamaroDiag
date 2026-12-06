@@ -82,6 +82,17 @@ int main(int argc,char** argv){
                     assert(member(6)!=p.steps.end()&&member(6)->detail.size()>256);
                     assert(p.measurements.size()==1&&p.measurements.front().number==60);
                     const auto derived=cd::json::parse_report(p.derived_summary);
+                    const auto& signals=derived.at("multi_signal_records").array();
+                    assert(signals.size()==1&&signals.front().at("request_hex").string()=="019C");
+                    const auto& oxygen=signals.front().at("signals").array();
+                    assert(oxygen.size()==8);
+                    assert(oxygen.front().at("name").string()=="oxygen-concentration-bank-1-sensor-3");
+                    assert(oxygen.back().at("name").string()=="oxygen-lambda-bank-2-sensor-4");
+                    assert(oxygen.front().at("raw_encoded").unsigned_integer()==257);
+                    const auto signal_step=std::find_if(p.steps.begin(),p.steps.end(),[](const auto& step){
+                        return step.request==history::Bytes{1,0x9c};
+                    });
+                    assert(signal_step!=p.steps.end()&&signal_step->detail.size()>256);
                     const auto& status=derived.at("status_records").array();
                     assert(status.size()==1&&status.front().at("request_hex").string()=="0165");
                     const auto& gear=status.front().at("states").array();
