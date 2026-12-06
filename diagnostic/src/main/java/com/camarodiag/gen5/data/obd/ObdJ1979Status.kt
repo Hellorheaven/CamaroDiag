@@ -101,8 +101,8 @@ object ObdJ1979Status {
         0x91 to Definition(5, listOf(0 to 0xF0), listOf(Field("ecu-mi",0,0,15,mi))),
         0x92 to Definition(2, emptyList(), fuelControl()),
         0x94 to Definition(12, listOf(0 to 0xC0,1 to 0x80), listOf(Field("nox-warning",1,0,1,on,0),
-            Field("inducement-level-1",1,1,3,induce,0),Field("inducement-level-2",1,3,3,induce,0),
-            Field("inducement-level-3",1,5,3,induce,0)))
+            Field("inducement-level-1",1,1,3,induce),Field("inducement-level-2",1,3,3,induce),
+            Field("inducement-level-3",1,5,3,induce)))
     )
 
     fun width(pid: Int): Int? = definitions[pid]?.width
