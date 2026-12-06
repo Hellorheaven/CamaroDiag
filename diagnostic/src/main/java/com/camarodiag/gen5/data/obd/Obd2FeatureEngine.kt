@@ -913,12 +913,25 @@ class Obd2FeatureEngine(
             default
         }
 
-    suspend fun readReadiness(): String? {
-        val grouped = CamaroUdsProtocol.parsePidObservations(ask("0101"), "01")
-            .filter { it.bytes.size == 4 }.groupBy { it.responder }
+    suspend fun readReadiness(): String? = readReadinessScoped(null)
+
+    private suspend fun readReadinessScoped(physicalResponder: String?): String? {
+        val raw = ask("0101")
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
+        val observations = CamaroUdsProtocol.parsePidObservations(raw, "01")
+        if (physicalResponder != null && observations.any {
+                it.responder != null && it.responder != physicalResponder
+            }) return null
+        val grouped = observations.groupBy { it.responder ?: physicalResponder }
         val sources = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
         return sources.flatMap { (responder, rows) ->
-            rows.map { it.bytes }.distinct().map { data ->
+            val distinct = rows.map { it.bytes }.distinct()
+            // An addressed ECU must not be presented as simultaneously MIL
+            // ON and OFF. Keep the contradictory records in rawExchangeLog.
+            // Anonymous functional records can belong to distinct ECUs.
+            if (distinct.any { it.size != 4 } ||
+                (responder != null && distinct.size != 1)) return@flatMap emptyList()
+            distinct.map { data ->
                 val mil = (data[0] and 0x80) != 0
                 val dtcCount = data[0] and 0x7F
                 val prefix = responder?.let { "CAN $it: " }.orEmpty()
@@ -1153,7 +1166,7 @@ class Obd2FeatureEngine(
         val calIds = if (legacy) emptyList() else readCalibrationIds()
         val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbers()
         val ecuNames = if (legacy) emptyList() else readEcuName()
-        val readiness = readReadiness()
+        val readiness = readReadinessScoped(physicalCanResponder)
         val mode05 = if (protocolNumber != null && legacy) withHeaderlessRecords {
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null

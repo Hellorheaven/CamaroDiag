@@ -398,6 +398,38 @@ class Obd2FeatureEngineTest {
 
 
     @Test
+    fun readinessRejectsMixedAdapterFailuresAndConflictingAddressedStates() = runBlocking {
+        suspend fun read(raw: String): String? =
+            Obd2FeatureEngine(ObdCommandChannel { _, _ -> raw }).readReadiness()
+        val on = "7E8 06 41 01 82 27 80 00"
+        val off = "7E8 06 41 01 00 04 00 00"
+        assertNull(read(on + "\rCAN ERROR"))
+        assertNull(read(on + "\r" + off))
+        assertEquals(1, read(on + "\r" + on)?.lines()?.size)
+        val validOther = read(on + "\r" + off + "\r7E9 06 41 01 00 04 00 00")
+        assertTrue(requireNotNull(validOther).startsWith("CAN 7E9: MIL=OFF"))
+        assertFalse(validOther.orEmpty().contains("7E8"))
+        assertEquals(2, read("410182278000\r410100040000")?.lines()?.size)
+    }
+
+    @Test
+    fun physicalReadinessUsesPinnedEcuForAssembledPayloadAndRejectsForeignHeaders() = runBlocking {
+        suspend fun scan(raw: String): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "0101" -> raw
+                    else -> "NO DATA"
+                }
+            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        val valid = scan("410182278000")
+        assertTrue(requireNotNull(valid.readiness).startsWith("CAN 7E9: MIL=ON; DTC_COUNT=2"))
+        val foreign = scan("7E8 06 41 01 82 27 80 00")
+        assertNull(foreign.readiness)
+        assertTrue(foreign.rawLog.any { it.contains("7E8 06 41 01 82 27 80 00") })
+    }
+
+    @Test
     fun physicalScanNeverIssuesElmOrFunctionalDiscoveryCommands() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
