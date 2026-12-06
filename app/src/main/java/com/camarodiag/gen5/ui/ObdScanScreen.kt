@@ -387,6 +387,20 @@ fun ObdScanScreen(
                         color = CamaroAmber, fontSize = 11.sp)
                 }
             }
+            report.dtcModeReads.filter { it.recordsByResponder.isNotEmpty() || it.unresolvedResponders.isNotEmpty() }
+                .forEach { read ->
+                    item {
+                        val mode = "%02X".format(java.util.Locale.ROOT, read.mode)
+                        read.recordsByResponder.toSortedMap().forEach { (source, codes) ->
+                            InfoLine("OBD $mode — $source", codes.joinToString(", ") { it.code }
+                                .ifBlank { stringResource(R.string.obd_no_dtcs) })
+                        }
+                        if (read.unresolvedResponders.isNotEmpty())
+                            Text("OBD $mode — " + stringResource(R.string.obd_data_unavailable) +
+                                ": " + read.unresolvedResponders.sorted().joinToString(", "),
+                                color = CamaroAmber, fontSize = 11.sp)
+                    }
+                }
             if (allCodes.isEmpty()) {
                 if (unknownDtcModes.isEmpty()) {
                     item { Text(stringResource(R.string.obd_no_dtcs), color = OkGreen) }
