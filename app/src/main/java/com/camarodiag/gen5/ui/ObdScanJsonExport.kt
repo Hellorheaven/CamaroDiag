@@ -125,10 +125,15 @@ internal object ObdScanJsonExport {
                     .put("verifiedBytes", read.verifiedBytes?.let { JSONArray(it) } ?: JSONObject.NULL)
             }))
             put("vehicleInfoSupportedTypes", JSONArray(report.vehicleInfoSupportedTypes.sorted()))
+            put("vehicleInfoSupportedTypesByResponder",intSets(report.vehicleInfoSupportedTypesByResponder))
             put("vehicleInfoSupportComplete", report.vehicleInfoSupportComplete ?: JSONObject.NULL)
             put("vehicleInfoReads", JSONArray(report.vehicleInfoReads.map { read ->
                 JSONObject().put("infoType", read.infoType).put("rawResponse", read.rawResponse)
                     .put("positiveRecords", JSONArray(read.positiveRecords.map { JSONArray(it) }))
+                    .put("expectedResponders",JSONArray(read.expectedResponders.sorted()))
+                    .put("unresolvedResponders",JSONArray(read.unresolvedResponders.sorted()))
+                    .put("unexpectedResponders",JSONArray(read.unexpectedResponders.sorted()))
+                    .put("responseComplete",read.responseComplete ?: JSONObject.NULL)
                     .put("extendedRecords",JSONArray(read.extendedRecords.map(J1979ExtendedVehicleInfoJson::encode)))
                     .put("recordsByResponder", JSONObject().apply {
                         read.recordsByResponder.toSortedMap().forEach { (address, pdus) ->
