@@ -63,7 +63,7 @@ DataCampaign acquire(Exchange exchange,std::function<bool()> current,
         if(after-start>=budget||after-before>=limit)
             throw std::runtime_error("Late Mode 09 data response");
         if(rc!=0)throw std::runtime_error(rc==1?"Mode 09 ECU timeout":"Mode 09 transport error");
-        if(response.size()<3||response.size()>1030)
+        if(response.size()<3||response.size()>4095)
             throw std::runtime_error("Mode 09 application response exceeds bound");
         DataRecord record{};
         if(!decode_data(hex(request),hex(response),record)||record.info_type!=type)
