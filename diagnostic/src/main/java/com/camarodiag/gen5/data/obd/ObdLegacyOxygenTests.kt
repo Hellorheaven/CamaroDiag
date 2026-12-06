@@ -12,11 +12,28 @@ data class ObdMode05Read(
     val positiveRecords: List<List<Int>>
 )
 
+/** A Mode 05 TID/mask identifies an anonymous legacy response, not an
+ * ECU address or a bank assignment. Retain the encoded octets exactly. */
+data class ObdMode05Result(val tid: Int, val sensorMask: Int, val encodedData: List<Int>)
+data class ObdMode05SensorInventory(
+    val sensorMask: Int,
+    val advertisedTids: Set<Int>,
+    val supportComplete: Boolean,
+    val queriedTids: Set<Int>,
+    val results: List<ObdMode05Result>
+) {
+    val unresolvedTids: Set<Int> get() = advertisedTids - results.map { it.tid }.toSet()
+    val unqueriedTids: Set<Int> get() = advertisedTids - queriedTids
+    val complete: Boolean get() = supportComplete && unresolvedTids.isEmpty()
+}
+
 data class ObdMode05Report(
     val protocolNumber: Int,
     val complete: Boolean,
     val sensorMasks: Set<Int>,
-    val reads: List<ObdMode05Read>
+    val reads: List<ObdMode05Read>,
+    val presenceByPid: Map<Int, Set<Int>> = emptyMap(),
+    val sensorInventories: List<ObdMode05SensorInventory> = emptyList()
 ) {
     val hasTestResults: Boolean get() = reads.any { read ->
         read.command.length == 6 && read.command.startsWith("05") &&
@@ -52,6 +69,8 @@ internal object ObdLegacyOxygenTests {
         val start = clockMs()
         val reads = mutableListOf<ObdMode05Read>()
         val sensors = linkedSetOf<Int>()
+        val presenceByPid = linkedMapOf<Int, Set<Int>>()
+        val inventories = mutableListOf<ObdMode05SensorInventory>()
         var complete = true
         suspend fun read(command: String, valid: (List<Int>) -> Boolean): List<List<Int>> {
             currentCoroutineContext().ensureActive()
@@ -78,25 +97,41 @@ internal object ObdLegacyOxygenTests {
             val locations = read("01%02X".format(Locale.ROOT, pid)) {
                 it.size == 3 && it[0] == 0x41 && it[1] == pid
             }
-            for (record in locations) for (bitIndex in 0..7) {
-                val mask = 1 shl bitIndex
-                if (record[2] and mask != 0) sensors += mask
+            if (locations.isNotEmpty()) {
+                val masks = linkedSetOf<Int>()
+                for (record in locations) for (bitIndex in 0..7) {
+                    val mask = 1 shl bitIndex
+                    if (record[2] and mask != 0) masks += mask
+                }
+                presenceByPid[pid] = masks.toSet()
+                sensors += masks
             }
         }
         for (sensor in sensors.sorted()) {
             val tids = linkedSetOf<Int>()
+            val queried = linkedSetOf<Int>()
+            val results = mutableListOf<ObdMode05Result>()
+            var supportComplete = false
+            var supportMalformed = false
             for (base in 0..0xE0 step 32) {
-                val pages = read("05%02X%02X".format(Locale.ROOT, base, sensor)) {
+                val pageCommand = "05%02X%02X".format(Locale.ROOT, base, sensor)
+                val pages = read(pageCommand) {
                     it.size == 7 && it[0] == 0x45 && it[1] == base && it[2] == sensor &&
                         (base != 0xE0 || it.last() and 1 == 0)
                 }
                 if (pages.isEmpty()) break
+                val rawPage = reads.lastOrNull()?.takeIf { it.command == pageCommand }
+                if (rawPage == null || records(pageCommand, rawPage.rawResponse)?.size != pages.size)
+                    supportMalformed = true
                 for (page in pages) for (bit in 0 until 31) {
                     if (page[3 + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                         tids += base + bit + 1
                 }
                 val more = pages.any { it[6] and 1 != 0 }
-                if (!more) break
+                if (!more) {
+                    supportComplete = !supportMalformed
+                    break
+                }
                 if (base == 0xE0) complete = false
             }
             for (tid in tids.sorted()) {
@@ -104,14 +139,20 @@ internal object ObdLegacyOxygenTests {
                     complete = false
                     break
                 }
-                read("05%02X%02X".format(Locale.ROOT, tid, sensor)) {
+                val before = reads.size
+                val rows = read("05%02X%02X".format(Locale.ROOT, tid, sensor)) {
                     it.size == (if (tid in 1..4) 4 else 6) &&
                         it[0] == 0x45 && it[1] == tid && it[2] == sensor
                 }
+                if (reads.size > before) queried += tid
+                results += rows.map { ObdMode05Result(tid, sensor, it.drop(3)) }
             }
+            inventories += ObdMode05SensorInventory(sensor, tids.toSet(), supportComplete,
+                queried.toSet(), results.toList())
         }
         currentCoroutineContext().ensureActive()
-        return ObdMode05Report(protocol, complete, sensors, reads.toList())
+        return ObdMode05Report(protocol, complete && inventories.all { it.complete }, sensors.toSet(),
+            reads.toList(), presenceByPid.toMap(), inventories.toList())
     }
 
     /** Legacy Mode 06 has TID, component/limit type and one limit per record.
