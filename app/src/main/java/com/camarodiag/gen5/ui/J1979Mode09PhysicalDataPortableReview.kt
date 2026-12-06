@@ -115,7 +115,7 @@ internal object J1979Mode09PhysicalDataPortableReview {
             val request = text(root, "request_hex")
             val response = text(root, "response_hex")
             require(request.length == 4 && HEX.matches(request) &&
-                response.length in 6..2060 && response.length % 2 == 0 &&
+                response.length in 6..8190 && response.length % 2 == 0 &&
                 HEX.matches(response)) {
                 "Mode 09 application TX/RX must be complete canonical hexadecimal"
             }
