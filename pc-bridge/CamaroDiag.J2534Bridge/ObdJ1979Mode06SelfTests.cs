@@ -120,6 +120,21 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF2,0xFB,65535,32768,32767)==null,
             "Scoped GM timing and rail pressure arithmetic");
 
+        var gmConsole=ObdJ1979Interpretation.Interpret([6,0x81],
+            Convert.FromHexString("4681A18FFFFF80007FFF")).Description;
+        Check(gmConsole.Contains("GM_CANDIDATE=cylinder1-injection-advance-time")&&
+            gmConsole.Contains("GM_REFERENCE=GM-GMLAN-MODE06-REV4")&&
+            gmConsole.Contains("GM_FOOTNOTE=15")&&gmConsole.Contains("GM_APPLICABILITY=UNVERIFIED")&&
+            gmConsole.Contains("GM_VALUE=-1")&&gmConsole.Contains("GM_UNIT=us"),"GM timing console evidence");
+        var unknownConsole=ObdJ1979Interpretation.Interpret([6,0x82],
+            Convert.FromHexString("4682A18FFFFF80007FFF")).Description;
+        Check(!unknownConsole.Contains("GM_CANDIDATE=")&&!unknownConsole.Contains("GM_VALUE="),
+            "No manufacturer interpretation for an unknown triple");
+        var modernConsole=ObdJ1979Interpretation.Interpret([6,1],
+            Convert.FromHexString("4601033A000200010003")).Description;
+        Check(modernConsole.Contains("definition=SAE-J1979DA:2011-ANNEX-E-ADDITIONS")&&
+            modernConsole.Contains("unit=g"),"2011 scaling reference in console");
+
         // Windows uses the same four-argument command as Linux. No adapter is opened.
         {
         var folder=Directory.CreateTempSubdirectory("camarodiag-mode06-");
