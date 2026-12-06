@@ -190,3 +190,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — Historical J1979DA_201110 B76 PID 5F categorical decoder and all byte values, Windows/Linux source e4c69db66d33210a047dcff8b6aea2b6d25b5979. Targeted host regressions only, no final gate or release.
 
 2026-12-06 — Historical PID 86 native particulate mass concentration and PID 5F C# test scope fix after CS0136; validate Windows/Linux/cross-host. No final gate or release.
+
+2026-12-06 — Historical PID 88 B115 SCR states and distance counters, native Windows/Linux and cross-host regressions. Source 147840e79c1a134b98f318c5d218c1211108373b. No final gate or release.
