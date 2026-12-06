@@ -1,5 +1,24 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+## Tableau de rapprochement J1979 classique — Release 2.1.0 (06/12/2026)
+
+Référentiel de travail : ISO 15031-5:2006 (services classiques, annexes C/E/F), définitions J1979DA d'octobre 2011 G8–G15 déjà intégrées et autres définitions historiques explicitement sourcées dans le moteur. Ceci est une **matrice des fonctions identifiées**, pas une certification exhaustive de toutes les tables normatives. Edition juillet 2026 hors périmètre sur décision propriétaire. Les réponses et fonctions GM/Chevrolet non documentées restent à identifier, sans extrapolation. Chaque ligne conserve l'applicabilité au véhicule et au transport.
+
+| Mode | Android (API native et consommateurs) | Windows / Linux (natif) | Applicabilité / limite |
+| --- | --- | --- | --- |
+| 01 | Obd2FeatureEngine, J1979LiveRecorder, diagnostic et recettes | ObdJ1979LiveRecorder / j1979_live et j1979_legacy_live, campagnes réseau | PID annoncés, échelles documentées, inconnu brut ; inventaire normatif historique à rapprocher |
+| 02 | Obd2FeatureEngine, J1979FreezeCampaign, J1979FreezePanel | ObdJ1979FreezeCampaign / j1979_host_freeze et j1979_legacy_freeze | Frame 00 et campagne explicite multiframe, support propre à chaque frame, jamais de balayage OEM supposé |
+| 03/07/0A | Obd2FeatureEngine, ObdDtcModeRead, ObdScanJsonExport | ObdJ1979FunctionalScan et ObdJ1979LegacyScan / j1979_can_network_scan, j1979_legacy_scan | DTC confirmés/en attente/permanents, preuves incomplètes ; 0A seulement si applicable |
+| 04 | ElmJ1979ClearRecipe, ElmJ1979LegacyMutation | ObdJ1979ClearRecipe, ObdJ1979LegacyMutation / recette CAN et j1979_legacy_mutation | Intervention indépendante, deux confirmations, baseline, réponse et relecture ; pas de programmation OEM |
+| 05 | ObdLegacyOxygenTests, ObdLegacyMonitorValues, écran/export scan | ObdJ1979LegacyScan, ObdJ1979LegacyMonitorValues / j1979_legacy_monitor | Protocoles 1..5 seulement ; TID historiques documentés, valeurs brutes sinon ; CAN utilise Mode 06 |
+| 06 | Obd2FeatureEngine, ObdCanMonitorRecords, ObdLegacyMonitorValues | ObdJ1979FunctionalScan, ObdJ1979LegacyScan / j1979_monitor_scaling, j1979_legacy_monitor | CAN MID/TID/UASID, legacy TID/CID/limites ; unités connues uniquement |
+| 08 | ObdMode08Inventory, ElmJ1979EvapTest, ElmJ1979LegacyMutation | ObdJ1979EvapTest, ObdJ1979LegacyMutation / recettes CAN et legacy | Inventaire et préparation EVAP TID 01, ACK distinct de fin du test ; autres TID seulement sur définition applicable |
+| 09 | Obd2FeatureEngine, ObdJ1979ExtendedVehicleInfo, ObdScanJsonExport | ObdJ1979VehicleInfoDiscovery, ObdJ1979ExtendedVehicleInfo / j1979_vehicle_info, j1979_legacy_info | VIN/CALID/CVN/nom, compteurs et textes documentés ; données inconnues brutes, réponses manquantes explicites |
+
+Transport de recette : CAN classique ISO 15765-4 (ELM 6–9, J2534 Windows, SocketCAN Linux) et J1850 PWM/VPW, ISO 9141-2, ISO 14230-4 (ELM 1–5, variantes J2534 legacy documentées). USB natif : captures et autorisations existantes à conserver, qualification de carte séparée. Ne pas assimiler la présence d'un codec à un chemin matériel validé.
+
+Preuves intermédiaires : Android [47667783418](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47667783418) au SHA bec0c2a4e7ae09cf8efb30604bf59ad82aeb71d5, natifs Windows/Linux [47666918424](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47666918424) au SHA 9aae3a1a3e935d38e202e00fb2da0f6b72a866db, firmware [47667783400](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47667783400). Ces lots ne sont pas le préflight final. Restent le rapprochement des définitions historiques par édition et extensions GM/Chevrolet applicables, l'inventaire des cas non applicables et le gate complet sur un SHA unique. Les essais véhicule réel sont une recette distincte, non bloquante pour la clôture logicielle.
+
 ## Périmètre de clôture J1979 pour v2.1.0 — décision du 06/12/2026
 
 La révision J1979DA_202607 est exclue du gate de cette version. Tester les services et définitions documentés applicables aux générations de véhicules déjà en circulation et au parc cible, sans extrapoler les nouvelles éditions. Les références historiques à l'annexe de juillet 2026 comme préalable sont caduques. Les catalogues extensibles restent disponibles ; l'absence de cette édition ne doit pas bloquer la recette. Les contrôles de couverture logicielle, intégration et recettes restent exigés ; qualification physique distincte.
