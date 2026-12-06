@@ -1,3 +1,7 @@
+## 06/12/2026 — validation PID 65 dans le scan physique et le firmware
+
+Suppression de l'exception PID 65 du scan physique Android : le décodeur catégoriel commun contrôle maintenant longueur, support et bits réservés, préserve la réponse en cas de rejet et n'émet aucune projection invalide. Firmware classifySelectedCan : deux octets et nibbles supérieurs réservés, en cohérence avec les définitions Kotlin/C#/C++ existantes. Statut RAW historique et USB Live raw-only inchangés. Tests de transport simulé et de toutes les combinaisons support/état ajoutés. Dernier lot 5F/86/88 : CI Android, firmware, ESP32 et préflight réussies au SHA b2c31bded76d23861727c273654bfe97a71150d0 ; nouveau lot non validé. Aucun checkpoint volontaire, aucune fusion, Firebase, matériel ou publication.
+
 ## 06/12/2026 — rapprochement des acquisitions firmware Mode 01
 
 Les trois définitions historiques 5F (exigences d'émissions déclarées), 86 (concentrations PM) et 88 (historique SCR), déjà présentes sur les hôtes, sont contrôlées dans classifySelectedCan : largeur 1/5/13 octets, masque PM 03 et état SCR cohérent avec bits réservés. Statut RAW conservé, y compris les codes 5F inconnus. Le classificateur historique CJ/1 et le parcours USB Live brut restent inchangés. Tests exhaustifs des 256 octets de code/masque/état pour chaque PID, longueurs et NRC ajoutés ; non exécutés sur ce nouveau SHA. Aucun checkpoint volontaire, aucune qualification physique ou publication. J1979 reste en cours.

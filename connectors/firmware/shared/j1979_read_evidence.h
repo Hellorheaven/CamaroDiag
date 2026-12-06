@@ -216,6 +216,10 @@ class J1979ReadEvidence {
         case 0x5f: // declared heavy-duty emissions requirement
           if(len!=3)return Result::Invalid;
           break;
+        case 0x65: // independent support and state bits for auxiliary inputs
+          if(len!=4||(reply[2]&0xf0u)||(reply[3]&0xf0u))
+            return Result::Invalid;
+          break;
         case 0x86: // independently available PM mass sensors
           if(len!=7||(reply[2]&0xfcu))return Result::Invalid;
           break;

@@ -67,6 +67,45 @@ class J1979NetworkCampaignTest {
         assertFalse("04" in sent||"0801" in sent)
     }
 
+    @Test fun directPhysicalPid65RejectsMalformedStatusButKeepsRawEvidence()=runBlocking {
+        suspend fun scan(payload:String)=J1979NetworkCampaign.runPhysicalRecipe(
+            0x7E0,0x7E8,vin,{req,_->
+                when(val q=ElmJ1979EvapTest.hex(req)){
+                    "0902"->bytes("490201")+vin.toByteArray()
+                    "03"->bytes("4300")
+                    "07"->bytes("4700")
+                    "0A"->bytes("4A00")
+                    "0100"->bytes("410000000001")
+                    "0120"->bytes("412000000001")
+                    "0140"->bytes("414000000001")
+                    "0160"->bytes("416008000000")
+                    "0165"->bytes(payload)
+                    "020200"->bytes("4202000000")
+                    "0600"->bytes("460000000000")
+                    "0800"->bytes("480000000000")
+                    "0900"->bytes("490040000000")
+                    else->error("Unexpected request $q")
+                }
+            },{})
+        for(valid in listOf("41650000","41650F0F","41650100")){
+            val report=scan(valid)
+            val row=report.steps.single { it.requestHex=="0165" }
+            assertEquals("RAW",row.status)
+            assertNotNull(row.application)
+            assertEquals(1,report.statusRecords.size)
+            assertEquals(valid,row.responseHex)
+        }
+        for(invalid in listOf("416501","4165010000","41651000","41650080")){
+            val report=scan(invalid)
+            val row=report.steps.single { it.requestHex=="0165" }
+            assertEquals("FAILED",row.status)
+            assertEquals("INVALID_CATEGORICAL_RECORD",row.detail)
+            assertEquals(invalid,row.responseHex)
+            assertNull(row.application)
+            assertTrue(report.statusRecords.isEmpty())
+        }
+    }
+
     @Test fun selectedMode06ConflictStopsBothCampaignsAndPreservesRawResponse()=runBlocking {
         val first="0101240064000000C8"
         val response="46"+first+"0101240032000000C8"

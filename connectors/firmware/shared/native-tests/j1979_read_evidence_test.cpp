@@ -90,6 +90,21 @@ int main(){
   }
   assert(E::classifySelectedCan(emissionReq,2,emission,4)==R::Invalid);
   assert(E::classify(V::ClassicCan,emissionReq,2,emission,4)==R::Raw);
+  const uint8_t auxReq[]={1,0x65};
+  uint8_t aux[]={0x41,0x65,0,0,0};
+  for(unsigned support=0;support<=255;++support){
+    aux[2]=static_cast<uint8_t>(support);
+    for(unsigned state=0;state<=255;++state){
+      aux[3]=static_cast<uint8_t>(state);
+      const bool valid=support<=15&&state<=15;
+      assert(E::classifySelectedCan(auxReq,2,aux,4)==
+        (valid?R::Raw:R::Invalid));
+    }
+  }
+  aux[2]=0x0f;aux[3]=0x0f;
+  assert(E::classifySelectedCan(auxReq,2,aux,3)==R::Invalid);
+  assert(E::classifySelectedCan(auxReq,2,aux,5)==R::Invalid);
+  assert(E::classify(V::ClassicCan,auxReq,2,aux,3)==R::Raw);
   const uint8_t pmReq[]={1,0x86};
   uint8_t pm[]={0x41,0x86,0,0xff,0xff,0xff,0xff,0};
   for(unsigned mask=0;mask<=255;++mask){
@@ -115,7 +130,7 @@ int main(){
   assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,16)==R::Invalid);
   scrHistory[2]=0x01;
   assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
-  for(const auto* req:{emissionReq,pmReq,scrHistoryReq}){
+  for(const auto* req:{emissionReq,auxReq,pmReq,scrHistoryReq}){
     const uint8_t nrc[]={0x7f,1,0x11};
     const uint8_t pendingReply[]={0x7f,1,0x78};
     assert(E::classifySelectedCan(req,2,nrc,sizeof(nrc))==R::Negative);

@@ -654,8 +654,10 @@ internal object J1979NetworkCampaign {
                                 multi=ObdJ1979MultiSignal.tryRecord(q,response,evidence.status)
                                 require(multi!=null){"Invalid multi-signal record"}
                             }
-                            if(pid!=0x65&&ObdJ1979Status.width(pid)!=null)
-                                require(ObdJ1979Status.tryRecord(q,response,evidence.status)!=null)
+                            if(ObdJ1979Status.width(pid)!=null)
+                                require(ObdJ1979Status.tryRecord(q,response,evidence.status)!=null){
+                                    "INVALID_CATEGORICAL_RECORD"
+                                }
                             if(ObdJ1979ScalingContext.isConfiguration(pid))
                                 require(ObdJ1979ScalingContext.validConfiguration(pid,reply.drop(2).map(::u)))
                             if(pid==0x41)require(ObdJ1979OperatingContext.decodeCycle(reply.drop(2).map(::u),null)!=null)
