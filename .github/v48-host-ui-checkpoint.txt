@@ -168,3 +168,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped exact Mode06 GM footnote serialization parity: absent footnote null, numbered notes preserved, independent forged note rejection, mismatch field path only. Source 0b07baf7f7ac4e7ffba2f9f07ecaed78d791cfd2. Native host suites and actual cross-host fixtures. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped PID65 current/historical catalogue status replay after successful actual Windows-to-Linux Mode06 gate 47680832652 / 146181690613. Validate native transmission status evidence in genuine Windows fixture and independent Linux archive regression. Source 73c208d6310158e986a9e9c7122ff4dc31a1a8fb. No release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped Windows Mode06 console parity validation: standard monitor/test identities, SAE 2011 scaling, explicit GM candidate and separate conditional scaling, Linux bounded presentation description compatibility, cross-host report replay. Source 5d4cf9f3935de085c3ab5d6dfc0f8c8abe6ba95a. No release, merge, Firebase deployment or physical qualification.
