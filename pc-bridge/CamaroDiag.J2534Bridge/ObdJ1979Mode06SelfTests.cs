@@ -112,6 +112,42 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x98,0x97,0x84)==null,
             "Unknown and ambiguous GM tests remain unnamed");
 
+        foreach(var (gmId,gmKey,gmNote) in new (int,string,int?)[]{
+            (0xA5A524,"cylinder4-misfire-ewma-oem",null),
+            (0xA6A524,"cylinder5-misfire-ewma-oem",null),
+            (0xA7A524,"cylinder6-misfire-ewma-oem",null),
+            (0xA8A524,"cylinder7-misfire-ewma-oem",null),
+            (0xA9A524,"cylinder8-misfire-ewma-oem",null),
+            (0xB2E024,"dpf-post-injection-temperature-low-count",null),
+            (0xB2E124,"dpf-post-injection-temperature-high-count",null),
+            (0xB2E224,"dpf-hci-injection-temperature-low-count",null),
+            (0xB2E324,"dpf-hci-injection-temperature-high-count",null),
+            (0xB2E424,"dpf-after-injection-temperature-low-count",null),
+            (0xB2E524,"dpf-after-injection-temperature-high-count",null),
+            (0xB2F004,"dpf-efficiency-normalized",16),
+            (0xB2F017,"dpf-efficiency-pressure",null),
+            (0xB2F120,"dpf-regeneration-frequency-ratio",15),
+            (0xB2F136,"dpf-regeneration-frequency-mass",14),
+            (0xB2F296,"dpf-injector-regeneration-temperature-low",null),
+            (0xB2F396,"dpf-injector-regeneration-temperature-high",null),
+            (0xB2F496,"dpf-stage1-regeneration-temperature-low",null),
+            (0xB2F596,"dpf-stage1-regeneration-temperature-high",null),
+            (0xB2F606,"dpf-efficiency-monitor-ratio",16),
+            (0xB2F683,"dpf-efficiency-monitor-signed",null),
+            (0xB2F724,"dpf-nonfunctional-count",null),
+            (0xB2F817,"dpf-differential-pressure-high",16),
+            (0xB2F981,"dpf-bank1-substrate-missing",21),
+            (0xB2FA83,"dpf-bank1-substrate-degraded",21),
+            (0xB3F981,"dpf-bank2-substrate-missing",21),
+            (0xB3FA83,"dpf-bank2-substrate-degraded",21),
+        }){
+            var gmMatch=ObdJ1979Mode06.FindGmCandidate((byte)(gmId>>16),(byte)((gmId>>8)&255),(byte)(gmId&255));
+            Check(gmMatch is not null&&gmMatch.Key==gmKey&&gmMatch.Footnote==gmNote,"Exact GM misfire and DPF reference.");
+        }
+        Check(ObdJ1979Mode06.FindGmCandidate(0xA4,0xA5,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xAA,0xA5,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xB3,0xF8,0x17)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xB2,0xF9,0x83)==null,"No extrapolation across cylinder, bank or scale.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)
