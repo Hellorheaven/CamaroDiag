@@ -261,6 +261,44 @@ class ObdCanMonitorRecordsTest {
         assertNull(ObdCanMonitorRecords.addressedSupport("7E8 06 46 00 80 00 00 00\n460080000000",0))
     }
 
+    @Test fun structuredEvidenceDistinguishesAnonymousBudgetAndAddressedResults() = runBlocking {
+        var clock = 0L
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, timeout ->
+            clock += minOf(60L, timeout)
+            when(cmd) {
+                "0600" -> "4600C0000000"
+                "0601" -> "460101240064000000C8"
+                else -> error("Unexpected $cmd")
+            }
+        })
+        val anonymous = requireNotNull(engine.readCanMonitorEvidence(100L,null) { clock })
+        assertTrue(anonymous.supportComplete)
+        assertFalse(anonymous.complete)
+        assertEquals(setOf(1,2),anonymous.supportedMids)
+        assertTrue(anonymous.supportedMidsByResponder.isEmpty())
+        assertEquals(setOf(2),anonymous.unqueriedMids)
+        assertEquals(100,anonymous.reads.first().anonymousRecords.single().value)
+        assertTrue(anonymous.reads.first().recordsByResponder.isEmpty())
+        assertFalse(anonymous.reads.last().queried)
+        val addressed = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            when(cmd) {
+                "0600" -> "7E8 06 46 00 80 00 00 00\n7E9 06 46 00 80 00 00 00"
+                "0601" -> "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+                else -> error("Unexpected $cmd")
+            }
+        }, physicalElmHeaders=true)
+        val report = requireNotNull(addressed.readCanMonitorEvidence())
+        assertEquals(mapOf("7E8" to setOf(1),"7E9" to setOf(1)),report.supportedMidsByResponder)
+        val read = report.reads.single()
+        assertTrue(read.queried)
+        assertFalse(read.complete)
+        assertEquals(setOf("7E9"),read.unresolvedResponders)
+        assertEquals(setOf("7E8"),read.recordsByResponder.keys)
+        assertTrue(read.anonymousRecords.isEmpty())
+        assertTrue(report.supportComplete)
+        assertFalse(report.complete)
+    }
+
     @Test fun requestBudgetKeepsVerifiedResultsWithoutQueryingRemainingMids() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<Pair<String, Long>>()
