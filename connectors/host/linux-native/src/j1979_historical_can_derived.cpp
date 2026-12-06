@@ -60,6 +60,29 @@ bool equal(const Value& a,const Value& b){
     for(const auto& [k,x]:bb){const auto i=aa.find(k);if(i==aa.end()||!equal(i->second,x))return false;}
     return true;
 }
+// Report only the canonical field path, never captured diagnostic values.
+std::string difference(const Value& observed,const Value& expected,std::string path){
+    if(equal(observed,expected))return {};
+    if(const auto* fields=std::get_if<Value::Object>(&expected.data)){
+        if(const auto* actual=std::get_if<Value::Object>(&observed.data)){
+            for(const auto& [key,value]:*fields){
+                const auto it=actual->find(key);
+                const auto child=path+"."+key;
+                if(it==actual->end())return child+" (missing)";
+                if(auto mismatch=difference(it->second,value,child);!mismatch.empty())return mismatch;
+            }
+            return path+" (unexpected fields)";
+        }
+    }
+    if(const auto* items=std::get_if<Value::Array>(&expected.data)){
+        if(const auto* actual=std::get_if<Value::Array>(&observed.data)){
+            if(items->size()!=actual->size())return path+" (record count)";
+            for(std::size_t i=0;i<items->size();++i)
+                if(auto mismatch=difference(actual->at(i),items->at(i),path+"["+std::to_string(i)+"]");!mismatch.empty())return mismatch;
+        }
+    }
+    return path;
+}
 const Value* claim(const Value& body,std::string_view name){
     const Value* found=nullptr;
     for(const auto& [k,v]:body.object())if(key(k)==name){
@@ -369,7 +392,9 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         const auto current=monitors(p,true);
         // Accept an exact historical or exact extended schema; never strip unverified metadata.
         if(equal(canonical,json::parse_report(current)))m=current;
-        else require(equal(canonical,json::parse_report(m)),"Mode 06 derived monitor evidence differs from recorded bytes");
+        else if(!equal(canonical,json::parse_report(m)))
+            throw std::invalid_argument("Mode 06 derived monitor evidence differs: "+
+                difference(canonical,json::parse_report(current),"scaled_monitor_records"));
     }
     const auto& s=projection.status;const auto& c=projection.context;const auto& op=projection.operating;
     for(const auto& [name,encoded]:std::array<std::pair<std::string_view,std::string_view>,5>{{
@@ -378,7 +403,7 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
         if(const auto* saved=claim(body,name)){
             const auto canonical=name=="extended_vehicle_info"?canonical_info(*saved):normalize(*saved);
             if(!equal(canonical,json::parse_report(encoded)))
-                throw std::invalid_argument("Derived report differs from recorded bytes: "+std::string(name));
+                throw std::invalid_argument("Derived report differs from recorded bytes: "+difference(canonical,json::parse_report(encoded),std::string(name)));
             ++p.derived_groups_checked;
         }
     }
