@@ -153,8 +153,9 @@ class Replay{
     PlanInspection& out_;
     std::size_t index_{};
     bool halted_{};
+    bool native_final_identity_{};
 public:
-    explicit Replay(PlanInspection& out):out_(out){}
+    explicit Replay(PlanInspection& out,bool native_final_identity):out_(out),native_final_identity_(native_final_identity){}
     const Step* take(Bytes q){
         if(halted_)return nullptr;
         if(index_==out_.steps.size()){halted_=true;return nullptr;}
@@ -194,7 +195,8 @@ public:
             initial=take({1,0});if(!positive(initial))halted_=true;
         }
         out_.initial_vin=observed(take({9,2}));
-        if(out_.declared_vin&&out_.initial_vin!=out_.declared_vin)halted_=true;
+        if((out_.declared_vin&&out_.initial_vin!=out_.declared_vin)||
+            (native_final_identity_&&!out_.initial_vin))halted_=true;
         for(auto mode:{3,7,10})take({static_cast<std::uint8_t>(mode)});
         inventory(0,initial);
         const auto* trigger=take({2,2,0});
@@ -206,9 +208,10 @@ public:
             else out_.inventories[1].state="NOT_APPLICABLE";
         }
         inventory(2);inventory(3,nullptr,false);inventory(4);
-        if(out_.order==PlanOrder::android){
+        if(out_.order==PlanOrder::android||native_final_identity_){
             out_.final_vin=observed(take({9,2}));
-            if(out_.declared_vin&&out_.final_vin!=out_.declared_vin)halted_=true;
+            if((out_.declared_vin&&out_.final_vin!=out_.declared_vin)||
+                (native_final_identity_&&(!out_.final_vin||out_.final_vin!=out_.initial_vin)))halted_=true;
         }
         require(index_==out_.steps.size(),"Read operations recorded after plan halted");
         out_.sequence_exhausted=!halted_;
@@ -339,7 +342,32 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
         if(s.response){total+=s.response->size();require(total<=4*1024*1024,"Physical response byte limit");}
         out.steps.push_back(std::move(s));
     }
-    Replay(out).run();
+    // Native Windows scan-can retains the historical traversal order but
+    // appends an independent final VIN read. Old Python reports do not.
+    const auto* native_final=get(body,"native_final_identity_required");
+    const bool native_final_identity=native_final&&native_final->boolean();
+    if(native_final_identity){
+        const auto transport=text(body,"transport");
+        require(order==PlanOrder::historical&&
+            text(body,"schema")=="camarodiag-functional-j1979-can-v1"&&
+            (transport=="WINDOWS_J2534_ISOTP"||transport=="SYNTHETIC"),
+            "Unexpected native final identity contract");
+    }
+    Replay(out,native_final_identity).run();
+    if(native_final_identity){
+        const bool recorded=std::count_if(out.steps.begin(),out.steps.end(),[](const Step& s){
+            return s.request==Bytes{9,2};
+        })==2;
+        const bool checked=field(body,"final_vin_checked").boolean();
+        require((!recorded||checked)&&(!checked||recorded||out.stop_reason=="CANCELLED"),
+            "Native final VIN attempt differs from recorded sequence");
+        require(!out.completed||(recorded&&checked&&out.final_vin&&out.final_vin==out.initial_vin),
+            "Native completion requires consistent final VIN");
+        const bool rechecked=out.completed&&out.declared_vin&&out.initial_vin==out.declared_vin&&
+            checked&&out.final_vin==out.declared_vin;
+        require(field(body,"vin_rechecked").boolean()==rechecked,
+            "Native VIN recheck claim differs");
+    }
     require(vin_field(body,"observed_vin")==out.initial_vin,"Reported VIN differs from raw response");
     if(const auto* final=get(body,"final_vin");final)require(vin_field(body,"final_vin")==out.final_vin,"Final reported VIN differs");
     verify_basic_summary(body,out);
