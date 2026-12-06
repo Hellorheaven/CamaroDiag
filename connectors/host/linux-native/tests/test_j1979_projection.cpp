@@ -197,7 +197,7 @@ void statuses(){
     struct Definition{unsigned pid,width;std::vector<std::pair<unsigned,unsigned>> reserved;};
     const Definition definitions[]={
         {0x03,2,{}},{0x12,1,{}},{0x13,1,{}},{0x1c,1,{}},{0x1d,1,{}},{0x1e,1,{{0,0xfe}}},
-        {0x51,1,{}},{0x70,10,{{0,0xc0},{9,0xf0}}},{0x71,6,{{0,0xc0},{5,0xf0}}},
+        {0x51,1,{}},{0x5f,1,{}},{0x70,10,{{0,0xc0},{9,0xf0}}},{0x71,6,{{0,0xc0},{5,0xf0}}},
         {0x7d,1,{{0,0xf0}}},{0x7e,1,{{0,0xf0}}},{0x8b,7,{{0,0x80},{1,0xf0}}},
         {0x8f,7,{{0,0xf0},{1,0xfc},{4,0xfc}}},{0x90,3,{{0,0x80}}},
         {0x91,5,{{0,0xf0}}},{0x92,2,{}},{0x94,12,{{0,0xc0},{1,0x80}}}
@@ -214,6 +214,12 @@ void statuses(){
     states(3,"0203",{"CLOSED_FEEDBACK","UNKNOWN"});
     states(0x51,"16",{"HYBRID_REGENERATION"});
     states(0x51,"FF",{"UNKNOWN"});
+    for(unsigned raw=0;raw<=255;++raw){
+        const auto record=status_record(sample(0x5f,Data{static_cast<std::uint8_t>(raw)}).view());
+        const auto expected=raw==14?"EURO_IV_B1":raw==15?"EURO_V_B2":raw==16?"EURO_EEV_C":"UNKNOWN";
+        assert(record&&record->states.size()==1&&record->states[0].name=="declared-emission-requirement"&&
+            record->states[0].raw==raw&&record->states[0].state==expected);
+    }
     const auto two=status_record(sample(0x13,"10").view());
     const auto four=status_record(sample(0x1d,"10").view());
     assert(two&&four&&two->states[4].name=="oxygen-bank-2-sensor-1"&&four->states[4].name=="oxygen-bank-3-sensor-1");
