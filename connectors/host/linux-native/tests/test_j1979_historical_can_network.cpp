@@ -73,6 +73,10 @@ int main(int argc,char** argv){
                     assert((p.inventories[4].ids==std::vector<unsigned>{2,6}));
                     assert(p.measurements.size()==1&&p.measurements.front().number==60);
                     const auto derived=cd::json::parse_report(p.derived_summary);
+                    const auto& status=derived.at("status_records").array();
+                    assert(status.size()==1&&status.front().at("request_hex").string()=="0165");
+                    const auto& gear=status.front().at("states").array();
+                    assert(gear.size()==1&&gear.front().at("state").string()=="IN_GEAR");
                     const auto& monitors=derived.at("scaled_monitor_records").array();
                     assert(monitors.size()==3);
                     assert(monitors[0].at("monitor_key").string()=="o2-b1-s1");
