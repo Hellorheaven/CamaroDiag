@@ -62,13 +62,13 @@ internal fun AccountLicenseStatus(
     )
 }
 
-private data class AdminAccountRow(
+internal data class AdminAccountRow(
     val uid: String, val email: String, val admin: Boolean, val owner: Boolean,
     val disabled: Boolean, val verified: Boolean, val licensed: Boolean?,
     val passwordLinked: Boolean
 )
 
-private fun parseAdminAccount(raw: Any?): AdminAccountRow? {
+internal fun parseAdminAccount(raw: Any?): AdminAccountRow? {
     val m = raw as? Map<*, *> ?: return null
     val uid = (m["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
     // A missing role flag is not an ordinary account: never offer edits
@@ -90,10 +90,10 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     val functions = remember { FirebaseFunctions.getInstance("europe-west1") }
     val actorUser = FirebaseAuth.getInstance().currentUser
     val actor = actorUser?.uid
-    var rows by remember(actor) { mutableStateOf<List<AdminAccountRow>>(emptyList()) }
-    var next by remember(actor) { mutableStateOf<String?>(null) }
-    var busy by remember(actor) { mutableStateOf(false) }
-    var error by remember(actor) { mutableStateOf<String?>(null) }
+    var rows by remember(actorUser) { mutableStateOf<List<AdminAccountRow>>(emptyList()) }
+    var next by remember(actorUser) { mutableStateOf<String?>(null) }
+    var busy by remember(actorUser) { mutableStateOf(false) }
+    var error by remember(actorUser) { mutableStateOf<String?>(null) }
     fun failure(exception: Throwable?): String {
         val code = (exception as? FirebaseFunctionsException)?.code
         return when (code) {
@@ -121,10 +121,10 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                 else "Account administration service failed ($code)."
         }
     }
-    var pending by remember(actor) { mutableStateOf<AdminChange?>(null) }
-    var selected by remember(actor) { mutableStateOf<AdminAccountRow?>(null) }
-    var active by remember(actor) { mutableStateOf(true) }
-    DisposableEffect(actor) { onDispose { active = false } }
+    var pending by remember(actorUser) { mutableStateOf<AdminChange?>(null) }
+    var selected by remember(actorUser) { mutableStateOf<AdminAccountRow?>(null) }
+    var active by remember(actorUser) { mutableStateOf(true) }
+    DisposableEffect(actorUser) { onDispose { active = false } }
     fun current() = active && actor != null &&
         FirebaseAuth.getInstance().currentUser === actorUser
     fun load(reset: Boolean) {
@@ -181,7 +181,7 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             if (selected?.uid == result.uid) selected = result
         }
     }
-    LaunchedEffect(actor) { load(true) }
+    LaunchedEffect(actorUser) { load(true) }
     val yes = stringResource(R.string.admin_table_yes)
     val no = stringResource(R.string.admin_table_no)
     val unknown = stringResource(R.string.admin_table_unknown)

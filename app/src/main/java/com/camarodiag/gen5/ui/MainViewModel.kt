@@ -190,9 +190,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (previous == next) return
         accessSnapshot = next
         if (previous.level == next.level && previous.profile == next.profile && previous.uid == next.uid) return
-        if (previous.level == LicenseLevel.OWNER && next.level != LicenseLevel.OWNER) {
+        if (previous.permitsOwnerTests() && !next.permitsOwnerTests()) {
             functionalTestGeneration++
             functionalTestJob?.cancel()
+            functionalCatalogueJob?.cancel()
             _functionalTestState.value = FunctionalTestState()
         }
         if (!next.permitsPremium(LicenseRolloutConfig.ENABLED)) {
@@ -281,6 +282,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         traceAnalysisJob?.cancel()
         functionalTestGeneration++
         functionalTestJob?.cancel()
+        functionalCatalogueJob?.cancel()
         functionalTestJob = null
         _functionalTestState.value = FunctionalTestState()
         // A connection started under another Firebase account must never
@@ -6347,6 +6349,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val owner = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(owner)) return
         val account = accountSessionGeneration
         val connection = nextConnectionGeneration()
         val approved = target.copy(channel=channel.copy(connectionGeneration=connection))
@@ -6435,6 +6438,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val owner=authenticatedAccountUid?:return
+        if (!confirmFunctionalTestOwner(owner)) return
         val account=accountSessionGeneration
         val connection=nextConnectionGeneration()
         val approved=requested.copy(channel=channel.copy(connectionGeneration=connection))
@@ -6527,6 +6531,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val owner = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(owner)) return
         val account = accountSessionGeneration
         val connection = nextConnectionGeneration()
         val approved = target.copy(channel=channel.copy(connectionGeneration=connection))
@@ -6629,13 +6634,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val owner = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(owner)) return
         val account = accountSessionGeneration
         val connection = nextConnectionGeneration()
         val approved = target.copy(connectionGeneration=connection)
         val execution = ++functionalTestGeneration
         fun current() = isCurrentAccountGeneration(account) && execution == functionalTestGeneration &&
             connection == connectionAttemptGeneration && confirmedVehicle == _vehicle.value &&
-            FirebaseAuth.getInstance().currentUser?.uid == owner
+            confirmFunctionalTestOwner(owner)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             if (!confirmFunctionalTestOwner(owner) || !current()) {
                 if(publishScan&&current()) _obdScanMessage.value=localizedContext.getString(R.string.functional_tests_denied)
@@ -6723,6 +6729,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             fullObdScanJob?.isCompleted==false || mileageAuditJob?.isCompleted==false ||
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest) return
         val accountUid = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(accountUid)) {
+            _functionalTestState.value = FunctionalTestState(
+                error = localizedContext.getString(R.string.functional_tests_denied))
+            return
+        }
         val sessionGeneration = accountSessionGeneration
         val connection = connectionAttemptGeneration
         val selectedProfile = _vehicle.value
@@ -7098,6 +7109,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             nativeFunctionalCleanup?.isCompleted==false||_liveCanMonitorState.value.isCapturing||
             _liveCanMonitorState.value.isSendingRequest||obdManager.j1979LiveProtocol!=plan.protocol)return
         val account=authenticatedAccountUid?:return
+        if (!confirmFunctionalTestOwner(account)) return
         val generation=accountSessionGeneration
         val execution=++functionalTestGeneration
         fun current()=execution==functionalTestGeneration&&isCurrentAccountGeneration(generation)&&
@@ -7167,6 +7179,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             nativeFunctionalCleanup?.isCompleted==false||_liveCanMonitorState.value.isCapturing||
             _liveCanMonitorState.value.isSendingRequest)return
         val account=authenticatedAccountUid?:return
+        if (!confirmFunctionalTestOwner(account)) return
         val generation=accountSessionGeneration
         val execution=++functionalTestGeneration
         fun current()=execution==functionalTestGeneration&&isCurrentAccountGeneration(generation)&&
@@ -7236,6 +7249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
             obdManager.j1979LiveProtocol != plan.target.protocol) return
         val account = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(account)) return
         val generation = accountSessionGeneration
         val execution = ++functionalTestGeneration
         fun current() = execution == functionalTestGeneration && isCurrentAccountGeneration(generation) &&
@@ -7291,6 +7305,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             nativeFunctionalCleanup?.isCompleted==false||_liveCanMonitorState.value.isCapturing||
             _liveCanMonitorState.value.isSendingRequest||obdManager.j1979LiveProtocol!=plan.target.protocol)return
         val account=authenticatedAccountUid?:return
+        if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration=accountSessionGeneration
         val execution=++functionalTestGeneration
         fun current()=execution==functionalTestGeneration&&isCurrentAccountGeneration(accountGeneration)&&
@@ -7348,11 +7363,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
             obdManager.legacyMutationProtocol!=target.protocol) return
         val account=authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration=accountSessionGeneration
         val execution=++functionalTestGeneration
         fun current()=execution==functionalTestGeneration &&
             isCurrentAccountGeneration(accountGeneration) && authenticatedAccountUid==account &&
-            confirmedConnection==connectionAttemptGeneration && confirmedVehicle==_vehicle.value
+            confirmedConnection==connectionAttemptGeneration && confirmedVehicle==_vehicle.value && confirmFunctionalTestOwner(account)
         functionalTestJob=viewModelScope.launch {
             if(!confirmFunctionalTestOwner(account)||!current())return@launch
             val protocol=FunctionalProtocol.entries.single { it.expectedLegacyElmProtocol==target.protocol }
@@ -7398,12 +7414,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
             obdManager.legacyMutationProtocol != target.protocol) return
         val account = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration = accountSessionGeneration
         val execution = ++functionalTestGeneration
         val immutableTarget = target.copy(sources=target.sources.toList())
         fun current() = execution == functionalTestGeneration &&
             isCurrentAccountGeneration(accountGeneration) && authenticatedAccountUid == account &&
-            confirmedConnection == connectionAttemptGeneration && confirmedVehicle == _vehicle.value
+            confirmedConnection == connectionAttemptGeneration && confirmedVehicle == _vehicle.value && confirmFunctionalTestOwner(account)
         functionalTestJob = viewModelScope.launch {
             if (!confirmFunctionalTestOwner(account) || !current()) return@launch
             val started = System.currentTimeMillis()
@@ -7477,11 +7494,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _liveCanMonitorState.value.isCapturing || _liveCanMonitorState.value.isSendingRequest ||
             !obdManager.isElmEvapCandidate) return
         val account = authenticatedAccountUid ?: return
+        if (!confirmFunctionalTestOwner(account)) return
         val accountGeneration = accountSessionGeneration
         val execution = ++functionalTestGeneration
         fun current() = execution == functionalTestGeneration &&
             isCurrentAccountGeneration(accountGeneration) && authenticatedAccountUid == account &&
-            confirmedConnection == connectionAttemptGeneration && confirmedVehicle == _vehicle.value
+            confirmedConnection == connectionAttemptGeneration && confirmedVehicle == _vehicle.value && confirmFunctionalTestOwner(account)
         functionalTestJob = viewModelScope.launch {
             if (!confirmFunctionalTestOwner(account) || !current()) return@launch
             _functionalTestState.value = FunctionalTestState(
