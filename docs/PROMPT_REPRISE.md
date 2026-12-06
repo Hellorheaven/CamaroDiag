@@ -1,3 +1,7 @@
+## 06/12/2026 — admission des identités Mode09 Android par source
+
+Le moteur Android ne valide plus un ensemble anonyme mélangé avec une réponse négative, un autre InfoType ou une erreur adaptateur. Une PDU à zéro enregistrement invalide le lot du même répondant ; les autres répondants complets restent indépendants et les octets originaux conservés. Tests de mélange et d'attribution explicite : 928aab3, 48e4b1c. La validation Android du checkpoint f81f803 (47688370695) a réussi ; hôtes 47688367939 et Android 47688379172 du lot suivant étaient encore en cours au relevé. Nouveau lot à valider, aucun merge, publication, Firebase ou essai physique. Rapprochement normatif et gate final ouverts.
+
 ## 06/12/2026 — cohérence de la longueur ISO-TP Android
 
 Le checkpoint hôtes 47687907699 sur 7ff80d1 réussit (correctifs Windows sans enregistrements et Linux délai final). Le parseur Android d'enveloppes d'identification limitait les trames physiques à 1024 octets et les réponses assemblées/numérotées à 255, alors que le décodeur admet une PDU classique de 4095 octets. Alignement des trois formes à 4095, contrôle hexadécimal linéaire et séquence CF conservée. Tests de 255 CALID (4083 octets), troncature et dépassement. Commits 8672b46, d148f83. Les nouvelles régressions Android et Windows legacy (8644558, 8104c86) restent à valider ensemble. Aucun merge, publication, Firebase ou essai physique ; rapprochement historique et gate final ouverts.
