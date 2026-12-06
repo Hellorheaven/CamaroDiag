@@ -1952,17 +1952,31 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
-    fun keepsEmissionRequirementsPidAsAnEncodedValue() = runBlocking {
+    fun decodesHistoricalEmissionRequirementAndRetainsRawValue() = runBlocking {
+        for ((raw, expected) in listOf(0x0E to "EURO_IV_B1", 0x0F to "EURO_V_B2",
+            0x10 to "EURO_EEV_C", 0xFF to "UNKNOWN")) {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "015F") "415F%02X".format(java.util.Locale.ROOT,raw) else "NO DATA"
+            })
+            val value = engine.readLiveData(setOf(0x5F)).single()
+            assertEquals("declared-emission-requirement", value.name)
+            assertEquals(expected, value.value)
+            assertEquals("", value.unit)
+            assertEquals(listOf(raw), value.raw)
+        }
+    }
+
+    @Test
+    fun liveScrHistoryExposesFlagsAndDistancesWithoutOdometerInference() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
-            if (command == "015F") "415F10" else "NO DATA"
+            if (command == "0188") "418881128400010002000300040005" else "NO DATA"
         })
-
-        val value = engine.readLiveData(setOf(0x5F)).single()
-
-        assertEquals("Emission requirements to which vehicle is designed", value.name)
-        assertEquals("10", value.value)
-        assertEquals("raw", value.unit)
-        assertEquals(listOf(0x10), value.raw)
+        val values = engine.readLiveData(setOf(0x88))
+        assertEquals(26, values.size)
+        assertEquals("ACTIVE", values.single { it.name=="scr-inducement-active" }.value)
+        val distances=values.filter { it.unit=="km" }
+        assertEquals(listOf("1","2","3","4","5"), distances.map { it.value })
+        assertTrue(distances.all { it.name.startsWith("scr-") })
     }
 
     @Test
