@@ -65,6 +65,30 @@ internal static class ObdJ1979Status
             new("vgt-control-b",5,2,3,Loop,5)]),
         [0x7D]=new(1,[(0,0xF0)],Nte("nox")),
         [0x7E]=new(1,[(0,0xF0)],Nte("pm")),
+        // J1979DA_201110 B115, current and four rolling SCR history blocks.
+        [0x88]=new(13,[(0,0x70)],[
+            new("scr-inducement-active",0,7,1,On),
+            new("scr-current-low-reagent",0,0,1,On),
+            new("scr-current-incorrect-reagent",0,1,1,On),
+            new("scr-current-consumption-deviation",0,2,1,On),
+            new("scr-current-high-nox",0,3,1,On),
+            new("scr-history-1-low-reagent",1,0,1,On),
+            new("scr-history-1-incorrect-reagent",1,1,1,On),
+            new("scr-history-1-consumption-deviation",1,2,1,On),
+            new("scr-history-1-high-nox",1,3,1,On),
+            new("scr-history-2-low-reagent",1,4,1,On),
+            new("scr-history-2-incorrect-reagent",1,5,1,On),
+            new("scr-history-2-consumption-deviation",1,6,1,On),
+            new("scr-history-2-high-nox",1,7,1,On),
+            new("scr-history-3-low-reagent",2,0,1,On),
+            new("scr-history-3-incorrect-reagent",2,1,1,On),
+            new("scr-history-3-consumption-deviation",2,2,1,On),
+            new("scr-history-3-high-nox",2,3,1,On),
+            new("scr-history-4-low-reagent",2,4,1,On),
+            new("scr-history-4-incorrect-reagent",2,5,1,On),
+            new("scr-history-4-consumption-deviation",2,6,1,On),
+            new("scr-history-4-high-nox",2,7,1,On),
+        ]),
         [0x8B]=new(7,[(0,0x80),(1,0xF0)],[new("dpf-regeneration",1,0,1,On,0),
             new("dpf-regeneration-type",1,1,1,Enumerate("PASSIVE","ACTIVE"),1),
             new("nox-adsorber-regeneration",1,2,1,On,2),new("nox-adsorber-desulfurization",1,3,1,On,3)]),
@@ -86,6 +110,7 @@ internal static class ObdJ1979Status
     internal static IReadOnlyList<StatusValue>? DecodeData(int pid,ReadOnlySpan<byte> data)
     {
         if(!Definitions.TryGetValue(pid,out var definition)||data.Length!=definition.Width)return null;
+        if(pid==0x88&&(data[0]&0x80)==0&&(data[0]&0x0F)!=0)return null;
         foreach(var (offset,mask) in definition.Reserved)
             if((data[offset]&mask)!=0)return null;
         var states=new List<StatusValue>();
@@ -107,7 +132,7 @@ internal static class ObdJ1979Status
     internal static Record? TryRecord(string requestHex,string? responseHex,string status)
     {
         if(status is not ("RAW" or "PASSED")||requestHex.Length!=4||responseHex is null||
-            responseHex.Length>28)return null;
+            responseHex.Length>30)return null;
         try{
             var states=DecodeResponse(Convert.FromHexString(requestHex),Convert.FromHexString(responseHex));
             return states is null?null:new(requestHex,states);
