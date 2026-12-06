@@ -16,6 +16,8 @@ Utilisation :
     Inspection locale uniquement ; aucune autorisation de flash.
   CamaroDiag.J2534Bridge.exe --first-install-connector-firmware COM5 DOSSIER_COMPOSANTS --isolated
     Premier flash propriétaire : ROM ESP32-S3, quatre binaires et fichiers .sha256, vérification MD5 réelle.
+  CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 --official --isolated
+    Téléchargement automatique du binaire officiel et contrôle SHA-256 avant le flash.
   CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 firmware.bin firmware.bin.sha256 --isolated
     Mise à jour USB-C sans clé ni compte propriétaire ; vérification SHA-256 de la mémoire.
   CamaroDiag.J2534Bridge.exe --probe-connector-rom COM5 --isolated
