@@ -1770,6 +1770,33 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun decodesAbsoluteAndOffsetEncodedEvapPressureWithExactWidth() = runBlocking {
+        suspend fun read(pid: Int, raw: String): List<ObdValue> {
+            val command = "01%02X".format(pid)
+            val echo = "41%02X".format(pid)
+            return Obd2FeatureEngine(ObdCommandChannel { requested, _ ->
+                if (requested == command) echo + raw else "NO DATA"
+            }).readLiveData(setOf(pid))
+        }
+        for ((raw,expected) in listOf("0000" to "0.000", "0001" to "0.005",
+            "00C8" to "1.000", "FFFF" to "327.675")) {
+            val value = read(0x53,raw).single()
+            assertEquals(expected,value.value)
+            assertEquals("kPa",value.unit)
+        }
+        for ((raw,expected) in listOf("0000" to "-32767.00", "7FFE" to "-1.00",
+            "7FFF" to "0.00", "8000" to "1.00", "FFFF" to "32768.00")) {
+            val value = read(0x54,raw).single()
+            assertEquals(expected,value.value)
+            assertEquals("Pa",value.unit)
+        }
+        for (pid in listOf(0x53,0x54)) {
+            assertTrue(read(pid,"80").isEmpty())
+            assertTrue(read(pid,"800000").isEmpty())
+        }
+    }
+
+    @Test
     fun decodesSignedEvaporativeVapourPressureWithoutUnsignedBias() = runBlocking {
         for ((raw, expected) in listOf(
             "0000" to "0.00", "0004" to "1.00", "FFFC" to "-1.00",
