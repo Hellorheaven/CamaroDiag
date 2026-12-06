@@ -39,7 +39,7 @@ object ObdJ1979Mode09Data {
 
     fun decode(requestHex: String, responseHex: String): Record? {
         val request = octets(requestHex, 2) ?: return null
-        val response = octets(responseHex, 1030) ?: return null
+        val response = octets(responseHex, 4095) ?: return null
         if (request.size != 2 || response.size < 3 ||
             request[0] != 9 || response[0] != 0x49 ||
             request[1] != response[1])
@@ -54,7 +54,7 @@ object ObdJ1979Mode09Data {
                 listOf(response.drop(3).map(Int::toChar).joinToString(""))
             }
             4 -> {
-                if (count !in 1..16 || response.size != 3 + count * 16)
+                if (count !in 1..255 || response.size != 3 + count * 16)
                     return null
                 (0 until count).map { index ->
                     paddedAscii(response.subList(3 + index * 16, 19 + index * 16))
@@ -62,7 +62,7 @@ object ObdJ1979Mode09Data {
                 }
             }
             6 -> {
-                if (count !in 1..64 || response.size != 3 + count * 4)
+                if (count !in 1..255 || response.size != 3 + count * 4)
                     return null
                 (0 until count).map { index ->
                     canonical(response.subList(3 + index * 4, 7 + index * 4))
