@@ -1480,6 +1480,7 @@ class Obd2FeatureEngine(
         var complete = false
         var expectedResponders: Set<String>? = null
         var addressedInventory: Boolean? = null
+        var allPagesComplete = true
         for (base in 0..0xE0 step 0x20) {
             currentCoroutineContext().ensureActive()
             val response = ask("09%02X".format(Locale.ROOT, base), 2500L)
@@ -1506,9 +1507,10 @@ class Obd2FeatureEngine(
                 expectedResponders = requiredSources,
                 unresolvedResponders = requiredSources - admittedBySource.keys,
                 unexpectedResponders = observedSources - requiredSources,
-                responseComplete = if (addressed != null) records.isNotEmpty() && addressed.complete
+                responseComplete = if (scopeChanged || records.isEmpty()) false
+                    else if (addressed != null) addressed.complete
                     else if (!legacy && physicalElmHeaders) false
-                    else records.isNotEmpty() && messages.size == records.size)
+                    else messages.size == records.size)
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val types = supportedBySource.getOrPut(source) { linkedSetOf() }
@@ -1528,9 +1530,14 @@ class Obd2FeatureEngine(
                         supported += base + bit + 1
                 }
             }
-            if (!pageComplete) break
+            allPagesComplete = allPagesComplete && pageComplete
+            // A valid addressed responder can still advertise further pages
+            // when a different ECU failed. Preserve that responder's coverage
+            // without ever re-certifying the aggregate inventory as complete.
+            // Anonymous and legacy records cannot safely use this recovery.
+            if (!pageComplete && (addressed == null || physicalResponder != null)) break
             if (records.none { (it.last() and 1) != 0 }) {
-                complete = true
+                complete = allPagesComplete
                 break
             }
         }
