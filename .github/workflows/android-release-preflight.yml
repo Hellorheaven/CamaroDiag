@@ -62,7 +62,8 @@ jobs:
           grep -Fx 'release: v2.1.0' "$marker"
           grep -Fx 'versionCode: 67' "$marker"
           grep -Fx 'python-migration: complete' "$marker"
-          grep -Ex 'protocol-closure: (pending|complete)' "$marker"
+          grep -Fx 'protocol-closure: complete' "$marker"
+          if grep -Fxq 'protocol-closure: pending' "$marker"; then exit 1; fi
           grep -Fx 'VERSION_PREFIX=2.1' version.properties
           grep -Fx 'VERSION_CODE_BASE=67' version.properties
           echo "RELEASE_PATCH=0" >> "$GITHUB_ENV"
