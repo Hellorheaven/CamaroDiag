@@ -196,6 +196,49 @@ class ObdCanMonitorRecordsTest {
         assertNull(ObdCanMonitorRecords.results(frames.replace("7E9","18DAF111"),1,"18DAF110"))
     }
 
+    @Test fun functionalCanMonitorsKeepResponderHeadersAndCorrelateSupportAndResults() = runBlocking {
+        suspend fun scan(next: String, measurement: String): Pair<String, List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+                commands += cmd
+                when (cmd) {
+                    "0600" -> "7E8 06 46 00 80 00 00 01\n7E9 06 46 00 80 00 00 00"
+                    "0620" -> next
+                    "0601" -> measurement
+                    "0621" -> "7E8 10 0A 46 21 01 24 00 05\n7E8 21 00 00 00 C8"
+                    else -> error("Unexpected command $cmd")
+                }
+            }, physicalElmHeaders = true)
+            return requireNotNull(engine.readMonitorTests()) to commands
+        }
+        val ecm = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val tcm = "7E9 10 0A 46 01 01 24 00 32\n7E9 21 00 00 00 C8"
+        val valid = scan("7E8 06 46 20 80 00 00 00", "$ecm\n$tcm")
+        assertEquals(listOf("0600","0620","0601","0621"), valid.second)
+        assertTrue(valid.first.lines().any { "RAW=0064" in it && it.endsWith("ECU=7E8") })
+        assertTrue(valid.first.lines().any { "RAW=0032" in it && it.endsWith("ECU=7E9") })
+        assertFalse("PARTIAL" in valid.first)
+        val partial = scan("7E9 06 46 20 80 00 00 00", ecm)
+        assertEquals(listOf("0600","0620","0601"), partial.second)
+        assertTrue("MID=01: N/A ECU=7E9" in partial.first)
+        assertTrue(partial.first.endsWith("PARTIAL"))
+        val anonymous = scan("462080000000", "460101240064000000C8")
+        assertFalse("RAW=" in anonymous.first)
+        assertTrue(anonymous.first.endsWith("PARTIAL"))
+        val foreign = scan("7E8 06 46 20 80 00 00 00",
+            ecm + "\n" + tcm.replace("7E9","7EA"))
+        assertFalse("ECU=7EA" in foreign.first)
+        assertTrue(foreign.first.endsWith("PARTIAL"))
+    }
+
+    @Test fun addressedMonitorMeasurementsRejectConflictingValuesForSameTest() {
+        val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val conflict = first.replace("00 64","00 32")
+        assertNull(ObdCanMonitorRecords.addressedResults("$first\n$conflict",1)?.get("7E8"))
+        assertEquals(1, ObdCanMonitorRecords.addressedResults("$first\n$first",1)?.get("7E8")?.size)
+        assertNull(ObdCanMonitorRecords.addressedSupport("7E8 06 46 00 80 00 00 00\n460080000000",0))
+    }
+
     @Test fun requestBudgetKeepsVerifiedResultsWithoutQueryingRemainingMids() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<Pair<String, Long>>()
