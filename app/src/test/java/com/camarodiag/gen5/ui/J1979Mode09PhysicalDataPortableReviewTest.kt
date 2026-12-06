@@ -68,6 +68,19 @@ class J1979Mode09PhysicalDataPortableReviewTest {
         assertFalse(output.getBoolean("permits_programming"))
     }
 
+    @Test fun replaysFullCountCalidReportWithoutForgedValues() {
+        val ids = (1..255).map { "CAL%013d".format(java.util.Locale.ROOT, it) }
+        val raw = "4904FF" + ids.joinToString("").encodeToByteArray()
+            .joinToString("") { "%02X".format(it.toInt() and 255) }
+        val report = evidence().put("info_type",4).put("request_hex","0904")
+            .put("response_hex",raw).put("values",JSONArray(ids))
+        assertEquals(ids,replay(report).values)
+        reject(JSONObject(report.toString()).put("response_hex",raw.dropLast(2)))
+        val forged=ids.toMutableList()
+        forged[254]="FORGED"
+        reject(JSONObject(report.toString()).put("values",JSONArray(forged)))
+    }
+
     @Test fun replaysExtendedIptAndRejectsCounterForgery(){
         val counters=ByteArray(35)
         counters[0]=0x49; counters[1]=8; counters[2]=16
