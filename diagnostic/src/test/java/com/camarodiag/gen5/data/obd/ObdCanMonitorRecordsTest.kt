@@ -231,6 +231,28 @@ class ObdCanMonitorRecordsTest {
         assertTrue(foreign.first.endsWith("PARTIAL"))
     }
 
+    @Test fun malformedPeerDoesNotStopIndependentMode06Continuation() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            commands += cmd
+            when (cmd) {
+                "0600" -> "7E8 06 46 00 80 00 00 01\n7E9 06 46 00 80 00"
+                "0620" -> "7E8 06 46 20 80 00 00 01\n7E9 06 46 20 40 00 00 00"
+                "0640" -> "7E8 06 46 40 80 00 00 00"
+                "0601","0621","0641" -> {
+                    val mid = cmd.takeLast(2)
+                    "7E8 10 0A 46 $mid 01 24 00 64\n7E8 21 00 00 00 C8"
+                }
+                else -> error("Unexpected $cmd")
+            }
+        }, physicalElmHeaders = true)
+        val report = requireNotNull(engine.readMonitorTests())
+        assertEquals(listOf("0600","0620","0640","0601","0621","0641"),commands)
+        assertTrue(report.endsWith("PARTIAL"))
+        assertEquals(3,report.lines().count { it.endsWith("ECU=7E8") })
+        assertFalse("ECU=7E9" in report)
+    }
+
     @Test fun addressedMonitorMeasurementsRejectConflictingValuesForSameTest() {
         val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
         val conflict = first.replace("00 64","00 32")
