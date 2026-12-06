@@ -66,3 +66,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — correct shell continuation in Mode 06 checkpoint command; re-run grouped checks.
 
 2026-12-06 — continue monitor test filter into stacktrace flags; corrected checkpoint command.
+
+2026-12-06 — grouped physical Mode 06 and Mode 08 inventory scope, source f373d7212095c404c78f7466df1dc6ba9aa294ec. Prior run 47657063756 blocked by Maven Central HTTP 429 on JUnit/json/hamcrest before unit test compilation; no Kotlin diagnostic. Firebase individual probe Android checkpoint 47656732413 passed with APK 15990209171. Validate both diagnostic test classes and application regressions; no Firebase backend changes, actuation, public Release, merge or physical qualification.
