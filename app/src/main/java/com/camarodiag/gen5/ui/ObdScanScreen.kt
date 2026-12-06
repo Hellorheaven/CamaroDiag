@@ -553,6 +553,24 @@ fun ObdScanScreen(
                                 read.anonymousRecords.forEach { Mode06ScanRecord(it) }
                             }
                         }
+                    } ?: report.legacyMode06?.let { mode ->
+                        Text(stringResource(R.string.obd_mode06_anonymous),color = TextMuted,fontSize = 11.sp)
+                        Text(stringResource(R.string.obd_mode06_no_verdict),color = TextMuted,fontSize = 11.sp)
+                        if (!mode.complete)
+                            Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                        InfoLine("TID",mode.supportedTids.sorted().joinToString(" ") { "%02X".format(it) }
+                            .ifBlank { "—" })
+                        mode.reads.forEach { read ->
+                            Text("TID %02X".format(read.tid),color = TextPrimary,fontSize = 11.sp)
+                            if (!read.queried)
+                                Text(stringResource(R.string.obd_mode06_unqueried),color = CamaroAmber,fontSize = 11.sp)
+                            else if (!read.complete)
+                                Text(stringResource(R.string.obd_mode06_partial),color = CamaroAmber,fontSize = 11.sp)
+                            read.decoded.forEach { record ->
+                                Text(com.camarodiag.gen5.data.obd.ObdLegacyMonitorValues.format(record),
+                                    color = TextPrimary,fontFamily = FontFamily.Monospace,fontSize = 11.sp)
+                            }
+                        }
                     } ?: Text(report.monitorTestRaw ?: stringResource(R.string.obd_not_available),
                         color = TextPrimary, fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                 }
