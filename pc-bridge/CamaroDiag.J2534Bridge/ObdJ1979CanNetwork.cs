@@ -30,7 +30,7 @@ internal static class ObdJ1979CanNetwork
         public bool WholeVehicleCoverageVerified=>false;
         public string[] NotExecuted=>["MODE_04_CLEAR","MODE_08_CONTROL"];
         // Distinguish current complete selection/terminal-row semantics from old exports.
-        public string NativeNetworkContract=>"PER_ECU_FINAL_VIN_V1";
+        public string NativeNetworkContract=>"PER_ECU_FINAL_VIN_V2";
     }
     internal interface IPhysicalSession:IDisposable
     {
