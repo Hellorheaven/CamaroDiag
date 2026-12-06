@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, ratés et DPF
+
+Ajout de 27 triplets exacts GMLAN rev4 (pp.29–33) Kotlin/C#/C++ et tests de chacun, total 245 candidats, notes conservées et aucune présomption de support véhicule (7568a3e à 01bd044). Les TID 0B/0C historiques et conversions existantes sont inchangés. Validation Android 47690926908 et hôtes 47691291231 réussie ; autres checkpoints Android 47691301578, 47691563144 et hôtes 47691551367 en cours au relevé initial ; firmware/ESP32/préflight du lot 70/71/8B réussis. Nouveau lot à valider, rapprochement historique et gate final ouverts ; aucun merge, publication, Firebase ou matériel.
+
 ## 06/12/2026 — cohérence des projections mixtes PID 70/71/8B
 
 Les trois décodeurs numériques Kotlin/C#/C++ rejettent désormais les bits réservés des octets J/F/B des PID 70/71/8B, comme leurs décodeurs catégoriels existants. Tests exhaustifs 256 valeurs par PID et par moteur (d2eb8ee à c4bc73a). Pas de nouvelle définition normative ni d'inférence de support véhicule. Checkpoints précédents Android 47690926908, 47691301578 et hôtes 47691291231 encore en cours au relevé ; firmware, ESP32 et préflight du lot 93/94 réussis. Nouveau lot à valider de manière groupée, aucun merge, publication, Firebase ou matériel. Rapprochement historique et gate final ouverts.
