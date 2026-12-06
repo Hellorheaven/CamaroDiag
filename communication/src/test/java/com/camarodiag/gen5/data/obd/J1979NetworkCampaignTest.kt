@@ -67,6 +67,63 @@ class J1979NetworkCampaignTest {
         assertFalse("04" in sent||"0801" in sent)
     }
 
+    @Test fun selectedMode06ConflictStopsBothCampaignsAndPreservesRawResponse()=runBlocking {
+        val first="0101240064000000C8"
+        val response="46"+first+"0101240032000000C8"
+        val repeated="46"+first+first
+        val distinctScale="46"+first+"0101FF0032000000C8"
+        val requestLog=mutableListOf<String>()
+        fun replyFor(q:String,monitor:String):ByteArray {
+            requestLog+=q
+            return when(q){
+                "0902"->bytes("490201")+vin.toByteArray()
+                "03"->bytes("4300")
+                "07"->bytes("4700")
+                "0A"->bytes("4A00")
+                "0100"->bytes("410008000000")
+                "0105"->bytes("410564")
+                "020200"->bytes("4202000000")
+                "0600"->bytes("460080000000")
+                "0601"->bytes(monitor)
+                "0800"->bytes("480000000000")
+                "0900"->bytes("490040000000")
+                else->error("Unexpected request $q")
+            }
+        }
+        val physical=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
+            {q,_->replyFor(ElmJ1979EvapTest.hex(q),response)},{})
+        assertFalse(physical.completed)
+        assertEquals("INVALID_MODE06_SELECTED_DATA",physical.stopReason)
+        assertEquals("0601",requestLog.last())
+        assertEquals("FAILED",physical.steps.last().status)
+        assertEquals(response,physical.steps.last().responseHex)
+        assertNull(physical.steps.last().application)
+        assertTrue(physical.scaledMonitorRecords.isEmpty())
+        requestLog.clear()
+        val network=J1979NetworkCampaign.run(plan.copy(selectedResponseIds=listOf(0x7E8)),{
+            reply("7E8 06 41 00 08 00 00 00 CC")
+        },{_,_->},{_,q,_->
+            val data=replyFor(ElmJ1979EvapTest.hex(q),response)
+            J1979LiveRecorder.Reply(data,ElmJ1979EvapTest.hex(data))
+        },{})
+        assertFalse(network.completed)
+        assertEquals("0601",requestLog.last())
+        val ecu=network.ecus.single()
+        assertEquals("FAILED",ecu.steps.last().status)
+        assertEquals("INVALID_MODE06_SELECTED_DATA",ecu.steps.last().detail)
+        assertEquals(response,ecu.steps.last().responseHex)
+        assertNull(ecu.steps.last().application)
+        assertTrue(ecu.scaledMonitorRecords.isEmpty())
+        for(valid in listOf(repeated,distinctScale)){
+            requestLog.clear()
+            val scan=J1979NetworkCampaign.runPhysicalRecipe(0x7E0,0x7E8,vin,
+                {q,_->replyFor(ElmJ1979EvapTest.hex(q),valid)},{})
+            assertTrue(scan.completed)
+            assertEquals(2,scan.scaledMonitorRecords.size)
+            assertEquals(listOf(0,1),scan.scaledMonitorRecords.map { it.recordIndex })
+        }
+    }
+
     @Test fun translatedPhysicalScanStopsOnVinMismatchAndTransportFault()=runBlocking {
         val wrong=J1979NetworkCampaign.runPhysicalRecipe(0x18DA10F1,0x18DAF110,vin,
             {q,_->assertEquals("0902",ElmJ1979EvapTest.hex(q));bytes("490201")+"1G1FA1RXXR0123456".toByteArray()},{})

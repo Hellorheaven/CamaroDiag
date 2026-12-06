@@ -62,7 +62,7 @@ data class J1979NetworkEcu(
     val steps: List<J1979NetworkStep>,val inventories: List<J1979NetworkInventory>
 ) {
     val scaledMonitorRecords get()=steps.flatMap {
-        ObdCanMonitorRecords.project(it.requestHex,it.responseHex,it.status)
+        ObdCanMonitorRecords.projectSelected(it.requestHex,it.responseHex,it.status)
     }
     val statusRecords get()=steps.mapNotNull {
         ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
@@ -127,7 +127,7 @@ data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?
         ObdJ1979OperatingContext.Observation(it.requestHex,it.responseHex,it.status)
     })
     val scaledMonitorRecords get()=steps.flatMap {
-        ObdCanMonitorRecords.project(it.requestHex,it.responseHex,it.status)
+        ObdCanMonitorRecords.projectSelected(it.requestHex,it.responseHex,it.status)
     }
 }
 
@@ -359,6 +359,12 @@ internal object J1979NetworkCampaign {
                         else {
                             status=evidence.status
                             detail=evidence.negativeResponseCode()?.let { "NRC_"+ElmJ1979EvapTest.hex(it,2) }
+                            if(status in setOf("RAW","PASSED") && request.size==2 &&
+                                u(request[0])==6 && u(request[1])%32!=0 &&
+                                ObdCanMonitorRecords.projectSelected(command,response,"PASSED").isEmpty()){
+                                status="FAILED";detail="INVALID_MODE06_SELECTED_DATA";evidence=null
+                                stop=detail
+                            }
                             if(status in setOf("RAW","PASSED")&&command=="0141"&&
                                 ObdJ1979OperatingContext.decodeCycle(requireNotNull(reply.payload).drop(2).map(::u),null)==null){
                                 status="FAILED";detail="INVALID_DRIVE_CYCLE";evidence=null
@@ -653,6 +659,11 @@ internal object J1979NetworkCampaign {
                             if(ObdJ1979ScalingContext.isConfiguration(pid))
                                 require(ObdJ1979ScalingContext.validConfiguration(pid,reply.drop(2).map(::u)))
                             if(pid==0x41)require(ObdJ1979OperatingContext.decodeCycle(reply.drop(2).map(::u),null)!=null)
+                        }
+                        if(mode==6&&pid!=null&&pid%32!=0 &&
+                            ObdCanMonitorRecords.projectSelected(q,response,"PASSED").isEmpty()){
+                            stop="INVALID_MODE06_SELECTED_DATA"
+                            throw IllegalArgumentException(stop)
                         }
                         if(mode==9&&pid!=null&&pid%32==0 &&
                             ObdJ1979Mode09Availability.decode(q,response)==null){

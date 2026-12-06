@@ -1,3 +1,7 @@
+## 06/12/2026 — validation Mode 06 dans les campagnes Android générales
+
+Les scans réseau et physiques sélectionnés valident maintenant les réponses Mode 06 de données via projectSelected avant de retenir un résultat positif. Une contradiction TID/UASID stoppe la campagne avec INVALID_MODE06_SELECTED_DATA, conserve la réponse brute et retire la preuve applicative. Les projections dérivées utilisent également projectSelected. Régressions sur acquisition réseau et physique, répétitions identiques et unités distinctes ajoutées ; CI non encore validée. Aucun merge, Firebase, matériel ou publication ; clôture J1979 ouverte.
+
 ## 06/12/2026 — cohérence des preuves physiques Mode 06 sur les trois hôtes
 
 Android export et relecture, Windows acquisition/encodage/relecture et Linux acquisition/relecture refusent les valeurs ou limites contradictoires d'un même TID/UASID pour une source sélectionnée. Les répétitions identiques et leurs index sont conservés dans les preuves brutes, les UASID différents restent admis. Les décodeurs hors ligne génériques et schémas de rapport ne changent pas. Tests natifs ajoutés et borne Linux de certificat alignée à 454. CI à vérifier, pas de qualification physique, merge, Firebase ou Release ; clôture J1979 ouverte.
