@@ -121,7 +121,11 @@ data class ObdFreezeTriggerEvidence(
 
 data class ObdVehicleInfoRead(val infoType: Int, val rawResponse: String, val positiveRecords: List<List<Int>>,
     val extendedRecords: List<ObdJ1979ExtendedVehicleInfo.Result> = emptyList(),
-    val recordsByResponder: Map<String, List<List<Int>>> = emptyMap())
+    val recordsByResponder: Map<String, List<List<Int>>> = emptyMap(),
+    val expectedResponders: Set<String> = emptySet(),
+    val unresolvedResponders: Set<String> = emptySet(),
+    val unexpectedResponders: Set<String> = emptySet(),
+    val responseComplete: Boolean? = null)
 
 data class ObdScanReport(
     val supportedPids: Set<Int>,
@@ -164,7 +168,8 @@ data class ObdScanReport(
     val mode09IdentityEvidence: Map<Int, ObdMode09IdentityEvidence> = emptyMap(),
     val freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null,
     val freezeFrameSupportReads:List<ObdFreezeFrameRead> = emptyList(),
-    val dtcModeReads: List<ObdDtcModeRead> = emptyList()
+    val dtcModeReads: List<ObdDtcModeRead> = emptyList(),
+    val vehicleInfoSupportedTypesByResponder: Map<String, Set<Int>> = emptyMap()
 ) {
     /** Missing and explicitly unavailable modes must both remain unknown. */
     val unverifiedDtcModes: Set<Int> get() = setOf(3, 7, 10).filterTo(linkedSetOf()) {
@@ -1317,7 +1322,8 @@ class Obd2FeatureEngine(
     }
 
     private data class VehicleInfoInventory(val supported: Set<Int>, val complete: Boolean,
-        val reads: List<ObdVehicleInfoRead>, val anonymousVin: String? = null)
+        val reads: List<ObdVehicleInfoRead>, val anonymousVin: String? = null,
+        val supportedByResponder: Map<String, Set<Int>> = emptyMap())
 
     /** Strip only the exact command echo; never discard an unrelated diagnostic record.
      * ELM echo settings are not guaranteed on every supported connector. */
@@ -1360,7 +1366,8 @@ class Obd2FeatureEngine(
     /** Only the responder that advertised continuation may extend its inventory.
      * Preserve anonymous legacy/ELM observations without inventing addresses. */
     private data class AddressedInfoPage(
-        val records: Map<String, List<Int>>, val complete: Boolean
+        val records: Map<String, List<Int>>, val complete: Boolean,
+        val observedResponders: Set<String> = emptySet()
     )
 
     private fun addressedInfoPage(response: String, base: Int, expected: Set<String>?,
@@ -1383,7 +1390,8 @@ class Obd2FeatureEngine(
             source to record
         }.toMap()
         return AddressedInfoPage(admitted, admitted.isNotEmpty() &&
-            admitted.keys == groups.keys && (expected == null || admitted.keys == expected))
+            admitted.keys == groups.keys && (expected == null || admitted.keys == expected),
+            groups.keys)
     }
 
     /** The union is only an inventory, not proof that every ECU supports each type.
@@ -1414,8 +1422,17 @@ class Obd2FeatureEngine(
             }
             val admittedBySource = if (records.isEmpty()) emptyMap()
                 else addressed?.records.orEmpty()
+            val requiredSources = expectedResponders ?: physicalResponder?.let { setOf(it) }
+                ?: addressed?.observedResponders.orEmpty()
+            val observedSources = addressed?.observedResponders.orEmpty()
             reads += ObdVehicleInfoRead(base, response, records,
-                recordsByResponder = admittedBySource.mapValues { listOf(it.value) })
+                recordsByResponder = admittedBySource.mapValues { listOf(it.value) },
+                expectedResponders = requiredSources,
+                unresolvedResponders = requiredSources - admittedBySource.keys,
+                unexpectedResponders = observedSources - requiredSources,
+                responseComplete = if (addressed != null) records.isNotEmpty() && addressed.complete
+                    else if (!legacy && physicalElmHeaders) false
+                    else records.isNotEmpty() && messages.size == records.size)
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val types = supportedBySource.getOrPut(source) { linkedSetOf() }
@@ -1447,13 +1464,16 @@ class Obd2FeatureEngine(
             currentCoroutineContext().ensureActive()
             val response = ask("09%02X".format(Locale.ROOT, type), 2500L)
             val clean = mode09WithoutEcho(response, type)
+            val expectedSources = supportedBySource.filterValues { type in it }.keys.toSet()
+            val groups = if (!legacy && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) &&
+                ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
+                ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) else null
             val addressedRecords: Map<String, List<List<Int>>> = when {
                 legacy || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyMap()
                 physicalResponder != null -> scopedMode09Records(response, type, physicalResponder)
                     .takeIf { it.isNotEmpty() }?.let { mapOf(physicalResponder to it) }.orEmpty()
                 addressedInventory == true -> {
-                    val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean).orEmpty()
-                    groups.mapNotNull { (source, rows) ->
+                    groups.orEmpty().mapNotNull { (source, rows) ->
                         if (type !in supportedBySource[source].orEmpty()) return@mapNotNull null
                         val pdus = rows?.map { it.bytes }?.distinct() ?: return@mapNotNull null
                         if (pdus.isEmpty() || pdus.any { it.size <= 2 || it[0] != 0x49 || it[1] != type })
@@ -1473,12 +1493,29 @@ class Obd2FeatureEngine(
             val extended = if (!legacy && type in ObdJ1979ExtendedVehicleInfo.extendedTypes)
                 records.mapNotNull { ObdJ1979ExtendedVehicleInfo.can(type,it) }
             else emptyList() // Anonymous legacy fragments must never be merged.
-            reads += ObdVehicleInfoRead(type, response, records, extended, addressedRecords)
+            val missing = expectedSources - addressedRecords.keys
+            val unexpected = groups.orEmpty().keys - expectedSources
+            // A correctly shaped but unknown InfoType is retained as RAW.
+            // A known extended type with an invalid body does not establish a
+            // complete response even if its service/type envelope is valid.
+            val invalidKnownSources = addressedRecords.filterValues { pdus ->
+                type in ObdJ1979ExtendedVehicleInfo.extendedTypes &&
+                    pdus.any { ObdJ1979ExtendedVehicleInfo.can(type,it) == null }
+            }.keys
+            val addressedRead = physicalResponder != null || addressedInventory == true
+            val responseComplete = if (addressedRead)
+                records.isNotEmpty() && missing.isEmpty() && unexpected.isEmpty() && invalidKnownSources.isEmpty()
+                else if (legacy) null
+                else records.isNotEmpty() && (type !in ObdJ1979ExtendedVehicleInfo.extendedTypes ||
+                    records.size == extended.size)
+            reads += ObdVehicleInfoRead(type, response, records, extended, addressedRecords,
+                expectedSources, missing + invalidKnownSources, unexpected, responseComplete)
         }
         val candidate = if (legacy) ObdLegacyRecords.anonymousVin(
             reads.firstOrNull { it.infoType == 1 }?.positiveRecords.orEmpty(),
             reads.firstOrNull { it.infoType == 2 }?.positiveRecords.orEmpty()) else null
-        return VehicleInfoInventory(supported, complete, reads, candidate)
+        return VehicleInfoInventory(supported, complete, reads, candidate,
+            supportedBySource.mapValues { it.value.toSet() })
     }
 
     private suspend fun collectReadOnlyScan(
@@ -1564,6 +1601,7 @@ class Obd2FeatureEngine(
             vehicleInfoSupportedTypes = vehicleInfo.supported,
             vehicleInfoSupportComplete = vehicleInfo.complete,
             vehicleInfoReads = vehicleInfo.reads,
+            vehicleInfoSupportedTypesByResponder = vehicleInfo.supportedByResponder,
             mode05 = mode05,
             mode08 = mode08,
             negotiatedElmProtocol = protocolNumber.takeIf { discovery.firstUnresolvedPid != 1 },
