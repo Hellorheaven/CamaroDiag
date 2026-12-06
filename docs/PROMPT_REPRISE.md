@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement des acquisitions firmware Mode 01
+
+Les trois définitions historiques 5F (exigences d'émissions déclarées), 86 (concentrations PM) et 88 (historique SCR), déjà présentes sur les hôtes, sont contrôlées dans classifySelectedCan : largeur 1/5/13 octets, masque PM 03 et état SCR cohérent avec bits réservés. Statut RAW conservé, y compris les codes 5F inconnus. Le classificateur historique CJ/1 et le parcours USB Live brut restent inchangés. Tests exhaustifs des 256 octets de code/masque/état pour chaque PID, longueurs et NRC ajoutés ; non exécutés sur ce nouveau SHA. Aucun checkpoint volontaire, aucune qualification physique ou publication. J1979 reste en cours.
+
 ## 06/12/2026 — validation Mode 06 dans le firmware sélectionné
 
 Le classificateur d'acquisition CAN du firmware, le contrôle du lien applicatif alternatif et le producteur CJ/1 refusent désormais les valeurs ou limites contradictoires pour un TID/UASID identique, sans changer le classificateur générique historique. Répétitions identiques et unités distinctes conservées. En cas de contradiction, arrêt de campagne LinkFault ; le format CJ/1 existant ne conserve pas les octets d'une réponse en état Fault, contrairement aux rapports hôtes. Tests synthétiques ajoutés (valeur, limite, répétitions, unités, écriture de preuve). Pas de lancement volontaire de checkpoint intermédiaire ni de validation matérielle. Gate J1979 final encore ouvert.

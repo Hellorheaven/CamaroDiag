@@ -202,12 +202,30 @@ class J1979ReadEvidence {
     return len>=3&&reply[0]==0x41&&reply[1]==req[1]?Result::Raw:Result::Invalid;
   }
 
-  // New selected CAN acquisition must not accept contradictory records.
+  // New selected CAN acquisition applies the host's additional documented
+  // Mode 01 layouts and rejects contradictory monitor records.
   // Keep the generic historical classifier unchanged for raw replay.
   static Result classifySelectedCan(const uint8_t* req,size_t n,
       const uint8_t* reply,size_t len){
     if(len>4095)return Result::Invalid;
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
+    if(shape==Result::Raw&&n==2&&req[0]==1){
+      // These definitions are already implemented on all three hosts.
+      // Keep RAW status so that CJ/1 historical classification stays stable.
+      switch(req[1]){
+        case 0x5f: // declared heavy-duty emissions requirement
+          if(len!=3)return Result::Invalid;
+          break;
+        case 0x86: // independently available PM mass sensors
+          if(len!=7||(reply[2]&0xfcu))return Result::Invalid;
+          break;
+        case 0x88: // SCR current state and rolling history
+          if(len!=15||(reply[2]&0x70u)||
+             (!(reply[2]&0x80u)&&(reply[2]&0x0fu)))return Result::Invalid;
+          break;
+        default:break;
+      }
+    }
     if(shape!=Result::Positive||n!=2||req[0]!=6||req[1]%32==0)
       return shape;
     // The structural classifier has already checked record boundaries.

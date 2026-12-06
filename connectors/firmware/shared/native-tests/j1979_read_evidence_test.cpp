@@ -80,6 +80,47 @@ int main(){
   assert(E::classify(V::ClassicCan,scrReq,2,scr,sizeof(scr))==R::Raw);
   scr[2]=0x10;
   assert(E::classify(V::ClassicCan,scrReq,2,scr,sizeof(scr))==R::Invalid);
+  // The new selected acquisition guard follows the existing host layouts
+  // for 5F, 86 and 88 without retroactively changing historical CJ/1 replay.
+  const uint8_t emissionReq[]={1,0x5f};
+  uint8_t emission[]={0x41,0x5f,0x0e,0};
+  for(unsigned code=0;code<=255;++code){
+    emission[2]=static_cast<uint8_t>(code);
+    assert(E::classifySelectedCan(emissionReq,2,emission,3)==R::Raw);
+  }
+  assert(E::classifySelectedCan(emissionReq,2,emission,4)==R::Invalid);
+  assert(E::classify(V::ClassicCan,emissionReq,2,emission,4)==R::Raw);
+  const uint8_t pmReq[]={1,0x86};
+  uint8_t pm[]={0x41,0x86,0,0xff,0xff,0xff,0xff,0};
+  for(unsigned mask=0;mask<=255;++mask){
+    pm[2]=static_cast<uint8_t>(mask);
+    assert(E::classifySelectedCan(pmReq,2,pm,7)==
+      (mask<=3?R::Raw:R::Invalid));
+  }
+  pm[2]=3;
+  assert(E::classifySelectedCan(pmReq,2,pm,6)==R::Invalid);
+  assert(E::classifySelectedCan(pmReq,2,pm,8)==R::Invalid);
+  assert(E::classify(V::ClassicCan,pmReq,2,pm,6)==R::Raw);
+  const uint8_t scrHistoryReq[]={1,0x88};
+  uint8_t scrHistory[16]={0x41,0x88};
+  std::memset(scrHistory+3,0xff,12);
+  for(unsigned state=0;state<=255;++state){
+    scrHistory[2]=static_cast<uint8_t>(state);
+    const bool valid=state==0||(state>=0x80&&state<=0x8f);
+    assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,15)==
+      (valid?R::Raw:R::Invalid));
+  }
+  scrHistory[2]=0x8f;
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,14)==R::Invalid);
+  assert(E::classifySelectedCan(scrHistoryReq,2,scrHistory,16)==R::Invalid);
+  scrHistory[2]=0x01;
+  assert(E::classify(V::ClassicCan,scrHistoryReq,2,scrHistory,15)==R::Raw);
+  for(const auto* req:{emissionReq,pmReq,scrHistoryReq}){
+    const uint8_t nrc[]={0x7f,1,0x11};
+    const uint8_t pendingReply[]={0x7f,1,0x78};
+    assert(E::classifySelectedCan(req,2,nrc,sizeof(nrc))==R::Negative);
+    assert(E::classifySelectedCan(req,2,pendingReply,sizeof(pendingReply))==R::Pending);
+  }
   const uint8_t calReq[]={9,4},cvnReq[]={9,6},nameReq[]={9,10};
   uint8_t calReply[35]={0x49,4,2};
   std::memcpy(calReply+3,"CAL_A",5);
