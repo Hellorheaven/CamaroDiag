@@ -897,6 +897,50 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09AddressedContinuationCannotBeSuppliedByDifferentEcu() = runBlocking {
+        suspend fun scan(next: String): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "0900" -> "7E8 06 49 00 01 00 00 01\r7E9 06 49 00 00 00 00 00"
+                    "0920" -> next
+                    else -> "NO DATA"
+                }
+            }).fullReadOnlyScan()
+        val foreign = scan("7E9 06 49 20 80 00 00 00")
+        assertEquals(setOf(8), foreign.vehicleInfoSupportedTypes)
+        assertFalse(foreign.vehicleInfoSupportComplete == true)
+        assertTrue(foreign.vehicleInfoReads.single { it.infoType == 0x20 }.positiveRecords.isEmpty())
+        val anonymous = scan("492080000000")
+        assertEquals(setOf(8), anonymous.vehicleInfoSupportedTypes)
+        assertFalse(anonymous.vehicleInfoSupportComplete == true)
+        val valid = scan("7E8 06 49 20 80 00 00 00")
+        assertEquals(setOf(8, 0x21), valid.vehicleInfoSupportedTypes)
+        assertEquals(true, valid.vehicleInfoSupportComplete)
+        val mixed = scan("7E8 06 49 20 80 00 00 00\r7E9 06 49 20 40 00 00 00")
+        assertEquals(setOf(8, 0x21), mixed.vehicleInfoSupportedTypes)
+        assertFalse(mixed.vehicleInfoSupportComplete == true)
+    }
+
+    @Test
+    fun mode09PhysicalInventoryRejectsForeignHeadersButSupportsAssembledPayload() = runBlocking {
+        suspend fun scan(raw: String): ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "0900" -> raw
+                    else -> "NO DATA"
+                }
+            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        val foreign = scan("7E8 06 49 00 01 00 00 00")
+        assertTrue(foreign.vehicleInfoSupportedTypes.isEmpty())
+        assertFalse(foreign.vehicleInfoSupportComplete == true)
+        val valid = scan("490001000000")
+        assertEquals(setOf(8), valid.vehicleInfoSupportedTypes)
+        assertEquals(true, valid.vehicleInfoSupportComplete)
+    }
+
+    @Test
     fun mode09MissingContinuationIsNotACompleteInventory() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {

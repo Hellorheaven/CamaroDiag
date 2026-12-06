@@ -1079,33 +1079,76 @@ class Obd2FeatureEngine(
 
     /** Strip only the exact command echo; never discard an unrelated diagnostic record.
      * ELM echo settings are not guaranteed on every supported connector. */
-    private fun mode09Records(response: String, type: Int): List<List<Int>> {
+    private fun mode09WithoutEcho(response: String, type: Int): String {
         val command = "09%02X".format(Locale.ROOT, type)
-        val clean = response.lineSequence()
+        return response.lineSequence()
             .filterNot { it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals(command, ignoreCase = true) }
             .joinToString("\n")
-        return ObdNumberedIdentityFrames.parseAll(clean).orEmpty()
+    }
+
+    private fun mode09Records(response: String, type: Int): List<List<Int>> =
+        ObdNumberedIdentityFrames.parseAll(mode09WithoutEcho(response, type)).orEmpty()
+
+    /** Only the responder that advertised continuation may extend its inventory.
+     * Preserve anonymous legacy/ELM observations without inventing addresses. */
+    private data class AddressedInfoPage(
+        val records: Map<String, List<Int>>, val complete: Boolean
+    )
+
+    private fun addressedInfoPage(response: String, base: Int, expected: Set<String>?,
+        physicalResponder: String?): AddressedInfoPage? {
+        val clean = mode09WithoutEcho(response, base)
+        if (!ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) && physicalResponder == null)
+            return null
+        val groups = if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean))
+            ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+                rows?.map { it.bytes }
+            } else mapOf(requireNotNull(physicalResponder) to
+                ObdNumberedIdentityFrames.parseAll(clean))
+        if (groups == null) return AddressedInfoPage(emptyMap(), false)
+        val admitted = groups.mapNotNull { (source, rows) ->
+            if ((physicalResponder != null && source != physicalResponder) ||
+                (expected != null && source !in expected)) return@mapNotNull null
+            val record = rows?.distinct()?.singleOrNull() ?: return@mapNotNull null
+            if (record.size != 6 || record[0] != 0x49 || record[1] != base ||
+                (base == 0xE0 && record.last() and 1 != 0)) return@mapNotNull null
+            source to record
+        }.toMap()
+        return AddressedInfoPage(admitted, admitted.isNotEmpty() &&
+            admitted.keys == groups.keys && (expected == null || admitted.keys == expected))
     }
 
     /** The union is only an inventory, not proof that every ECU supports each type.
      * Preserve complete records separately; no invented units or counter labels. */
-    private suspend fun discoverVehicleInfo(legacy: Boolean = false): VehicleInfoInventory = withHeaderlessRecords {
+    private suspend fun discoverVehicleInfo(legacy: Boolean = false,
+        physicalResponder: String? = null): VehicleInfoInventory = withHeaderlessRecords {
         val supported = linkedSetOf<Int>()
         val reads = mutableListOf<ObdVehicleInfoRead>()
         var complete = false
+        var expectedResponders: Set<String>? = null
+        var addressedInventory: Boolean? = null
         for (base in 0..0xE0 step 0x20) {
             currentCoroutineContext().ensureActive()
             val response = ask("09%02X".format(Locale.ROOT, base), 2500L)
             val messages = mode09Records(response, base)
             val offset = if (legacy) 3 else 2
-            val records = if (legacy) ObdLegacyRecords.infoPage(base, response).orEmpty()
-                else messages.filter { it.size == 6 && it[0] == 0x49 && it[1] == base &&
+            val addressed = if (legacy) null else addressedInfoPage(response, base,
+                expectedResponders, physicalResponder)
+            val scopeChanged = addressedInventory?.let { it != (addressed != null) } == true
+            val records = when {
+                scopeChanged || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) -> emptyList()
+                legacy -> ObdLegacyRecords.infoPage(base, response).orEmpty()
+                addressed != null -> addressed.records.values.toList()
+                else -> messages.filter { it.size == 6 && it[0] == 0x49 && it[1] == base &&
                     (base != 0xE0 || it.last() and 1 == 0) }
+            }
             reads += ObdVehicleInfoRead(base, response, records)
             if (records.isEmpty()) break
-            // Keep verified observations, but do not certify completeness when
-            // another responder returned a malformed or unrelated record.
-            val pageComplete = messages.size == records.size
+            addressedInventory = addressed != null
+            // Keep independently verified observations, but do not certify a
+            // complete inventory when a responder is missing or malformed.
+            val pageComplete = addressed?.complete ?: (messages.size == records.size)
+            expectedResponders = addressed?.records?.filterValues { it.last() and 1 != 0 }?.keys
             for (record in records) {
                 for (bit in 0 until 31) {
                     if ((record[offset + bit / 8] and (1 shl (7 - bit % 8))) != 0)
@@ -1159,7 +1202,7 @@ class Obd2FeatureEngine(
         val legacy = protocolNumber != null && protocolNumber in 1..5
         val canEvidence = physicalCanResponder != null || respondingEcus.isNotEmpty() ||
             protocolNumber != null && protocolNumber in 6..9
-        val vehicleInfo = discoverVehicleInfo(legacy)
+        val vehicleInfo = discoverVehicleInfo(legacy, physicalCanResponder)
         // A legacy anonymous segmented response must never be decoded by
         // the CAN identity parser or used as a verified physical VIN.
         val vin = if (legacy) null else readVin()
