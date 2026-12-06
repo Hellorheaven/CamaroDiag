@@ -1,5 +1,9 @@
 # Recettes fonctionnelles par protocole / Protocol acceptance
 
+## Périmètre de clôture J1979 pour v2.1.0 — décision du 06/12/2026
+
+La révision J1979DA_202607 est exclue du gate de cette version. Tester les services et définitions documentés applicables aux générations de véhicules déjà en circulation et au parc cible, sans extrapoler les nouvelles éditions. Les références historiques à l'annexe de juillet 2026 comme préalable sont caduques. Les catalogues extensibles restent disponibles ; l'absence de cette édition ne doit pas bloquer la recette. Les contrôles de couverture logicielle, intégration et recettes restent exigés ; qualification physique distincte.
+
 ## SAE J1979 — nouvelle voie Linux C (27/11/2026)
 
 La voie `connectors/host/linux-native` peut recevoir un plan Mode 02
