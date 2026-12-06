@@ -177,6 +177,25 @@ class ObdCanMonitorRecordsTest {
             "46218024000100000002218124000200000003", 0x21)?.size)
     }
 
+    @Test fun physicalSupportAndResultsRejectForeignHeadersAndMixedRecords() {
+        val own = "7E9 06 46 00 80 00 00 00"
+        val foreign = "7E8 06 46 00 40 00 00 00"
+        assertEquals(setOf(1),ObdCanMonitorRecords.support(own,0,"7E9")?.mids)
+        assertEquals(setOf(1),ObdCanMonitorRecords.support("460080000000",0,"7E9")?.mids)
+        assertNull(ObdCanMonitorRecords.support(foreign,0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("$own\n$foreign",0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("$own\n7E9 06 46 00 40 00 00 00",0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("460080000000\nCAN ERROR",0,"7E9"))
+        assertEquals(setOf(1,2),ObdCanMonitorRecords.support("$own\n$foreign",0)?.mids)
+        val frames = "7E9 10 0A 46 01 01 24 00 64\n7E9 21 00 00 00 C8"
+        assertEquals(100,ObdCanMonitorRecords.results(frames,1,"7E9")?.single()?.value)
+        assertNull(ObdCanMonitorRecords.results(frames.replace("7E9","7E8"),1,"7E9"))
+        assertNull(ObdCanMonitorRecords.results(frames+"\n7E8 03 7F 06 22",1,"7E9"))
+        assertNull(ObdCanMonitorRecords.results("460101240064000000C8\n7F0622",1,"7E9"))
+        assertEquals(100,ObdCanMonitorRecords.results(frames.replace("7E9","18DAF110"),1,"18DAF110")?.single()?.value)
+        assertNull(ObdCanMonitorRecords.results(frames.replace("7E9","18DAF111"),1,"18DAF110"))
+    }
+
     @Test fun requestBudgetKeepsVerifiedResultsWithoutQueryingRemainingMids() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<Pair<String, Long>>()

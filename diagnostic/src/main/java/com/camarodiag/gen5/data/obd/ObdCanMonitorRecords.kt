@@ -451,21 +451,28 @@ object ObdCanMonitorRecords {
         }
     }
 
-    private fun messages(response: String, mid: Int): List<List<Int>>? {
+    private fun messages(response: String, mid: Int, physicalResponder: String?): List<List<Int>>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
         // Remove only the exact command echo, not a prefix of a response.
         val command = "06%02X".format(Locale.ROOT, mid)
         val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
-            .filter { it.filterNot(Char::isWhitespace) != command }.joinToString("\n")
-        val records = ObdNumberedIdentityFrames.parseAll(clean) ?: return null
+            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        val records = if (physicalResponder != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return null
+            if (groups.keys != setOf(physicalResponder)) return null
+            groups[physicalResponder]?.map { it.bytes } ?: return null
+        } else ObdNumberedIdentityFrames.parseAll(clean) ?: return null
         return records.takeIf { it.isNotEmpty() && it.all { record ->
             record.firstOrNull() == 0x46
         } }
     }
 
-    fun support(response: String, base: Int): Support? {
+    fun support(response: String, base: Int, physicalResponder: String? = null): Support? {
         if (base !in 0..0xE0 || base % 32 != 0) return null
-        val records = messages(response, base) ?: return null
+        val records = messages(response, base, physicalResponder) ?: return null
         if (records.any { it.size != 6 || it[1] != base }) return null
+        // A selected ECU cannot advertise conflicting bitmaps in the same read.
+        if (physicalResponder != null && records.distinct().size != 1) return null
         // E0 is the last representable page: continuation would require MID 0x100.
         if (base == 0xE0 && records.any { it[5] and 1 != 0 }) return null
         val mids = linkedSetOf<Int>()
@@ -476,9 +483,9 @@ object ObdCanMonitorRecords {
         return Support(mids, records.any { it[5] and 1 != 0 })
     }
 
-    fun results(response: String, mid: Int): List<Result>? {
+    fun results(response: String, mid: Int, physicalResponder: String? = null): List<Result>? {
         if (mid !in 1..255 || mid % 32 == 0) return null
-        val messages = messages(response, mid) ?: return null
+        val messages = messages(response, mid, physicalResponder) ?: return null
         val result = mutableListOf<Result>()
         for (message in messages) {
             val data = message.drop(1)

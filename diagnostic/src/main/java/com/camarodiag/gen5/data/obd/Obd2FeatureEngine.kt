@@ -973,6 +973,7 @@ class Obd2FeatureEngine(
      * this budget and still executes under the exclusive session. */
     internal suspend fun readMonitorTests(
         budgetMs: Long,
+        physicalResponder: String? = null,
         monotonicMs: () -> Long
     ): String? = withHeaderlessRecords {
         require(budgetMs > 0)
@@ -992,7 +993,7 @@ class Obd2FeatureEngine(
         var incomplete = false
         for (pageIndex in 0 until 8) {
             val response = request(baseMid)
-            val page = response?.let { ObdCanMonitorRecords.support(it, baseMid) }
+            val page = response?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
             if (page == null) {
                 if (discovered) incomplete = true
                 break
@@ -1014,7 +1015,7 @@ class Obd2FeatureEngine(
                 }
                 break
             }
-            val records = ObdCanMonitorRecords.results(response, mid)
+            val records = ObdCanMonitorRecords.results(response, mid, physicalResponder)
             if (records.isNullOrEmpty()) {
                 incomplete = true
                 result += "MID=%02X: N/A".format(Locale.ROOT, mid)
@@ -1265,7 +1266,9 @@ class Obd2FeatureEngine(
         // Distinct legacy TID/CID records and CAN MID/TID/UASID records.
         val mode06 = if (legacy) withHeaderlessRecords {
             ObdLegacyOxygenTests.scanMode06({ command, timeout -> ask(command, timeout) })
-        } else if (canEvidence) readMonitorTests() else null
+        } else if (canEvidence) readMonitorTests(20_000L, physicalCanResponder) {
+            System.nanoTime() / 1_000_000L
+        } else null
         val mode08 = if (legacy || canEvidence) withHeaderlessRecords {
             ObdMode08Discovery.discover(legacy, physicalCanResponder) { command, timeout -> ask(command, timeout) }
         } else null

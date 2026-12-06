@@ -430,6 +430,38 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode06DoesNotAuthorizeForeignSupportOrMeasurements() = runBlocking {
+        suspend fun scan(bitmap:String, continuation:String, value:String): Pair<ObdScanReport,List<String>> {
+            val commands=mutableListOf<String>()
+            val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                commands+=command
+                when(command) {
+                    "0100" -> "410000000000"
+                    "0600" -> bitmap
+                    "0620" -> continuation
+                    "0601" -> value
+                    else -> "NO DATA"
+                }
+            })
+            return engine.fullPhysicalCanScan("7E9",emptyMap()){_,_->null} to commands
+        }
+        val foreign = scan("7E8 06 46 00 80 00 00 00","NO DATA","460101240064000000C8")
+        assertNull(foreign.first.monitorTestRaw)
+        assertFalse("0601" in foreign.second)
+        val partial=scan("460080000001","7E8 06 46 20 80 00 00 00","460101240064000000C8")
+        assertTrue(partial.first.monitorTestRaw.orEmpty().contains("RAW=0064"))
+        assertTrue(partial.first.monitorTestRaw.orEmpty().endsWith("PARTIAL"))
+        assertFalse("0621" in partial.second)
+        val wrongValue=scan("460080000000","NO DATA",
+            "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8")
+        assertEquals("MID=01: N/A\nPARTIAL",wrongValue.first.monitorTestRaw)
+        assertTrue(wrongValue.first.rawLog.any { it.contains("7E8 10 0A") })
+        val valid=scan("460080000000","NO DATA","460101240064000000C8")
+        assertTrue(valid.first.monitorTestRaw.orEmpty().contains("RAW=0064"))
+        assertFalse(valid.first.monitorTestRaw.orEmpty().contains("PARTIAL"))
+    }
+
+    @Test
     fun physicalScanNeverIssuesElmOrFunctionalDiscoveryCommands() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
