@@ -1216,10 +1216,10 @@ class Obd2FeatureEngine(
             discovered = true
             for ((source, page) in admitted) for (mid in page.mids)
                 supported.getOrPut(mid) { linkedSetOf() }.add(source)
-            if (admitted.keys != pages.keys || (expected != null && admitted.keys != expected)) {
+            if (admitted.keys != pages.keys || (expected != null && admitted.keys != expected))
                 incomplete = true
-                break
-            }
+            // A missing or malformed source cannot extend its inventory.
+            // Still follow continuation bits from independently valid ECUs.
             expected = admitted.filterValues { it.more }.keys
             if (expected.isEmpty()) break
         }
@@ -1316,9 +1316,36 @@ class Obd2FeatureEngine(
         log.clear()
         return collectReadOnlyScan(adapterInfo, listOf(responderCanId),
             physicalCanResponder = responderCanId, readDtcRecords = {
-                PhysicalObdDtcSnapshot(
-                    decodeDtcPayload(3, ask("03")),
-                    decodeDtcPayload(7, ask("07")), decodeDtcPayload(10, ask("0A")))
+                val reads = mutableListOf<ObdDtcModeRead>()
+                suspend fun read(mode: Int): List<ObdDtc>? {
+                    val command = "%02X".format(Locale.ROOT,mode)
+                    val raw = ask(command)
+                    val service = mode + 0x40
+                    val pdu = when {
+                        SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw) -> null
+                        ObdNumberedDtcRecords.hasPhysicalHeaders(raw) -> {
+                            val groups = ObdNumberedDtcRecords.parsePhysicalByResponder(raw,service)
+                            groups?.takeIf { it.keys == setOf(responderCanId) }?.get(responderCanId)
+                        }
+                        else -> raw.trim().filterNot(Char::isWhitespace)
+                            .takeIf { it.matches(Regex("(?:[0-9A-Fa-f]{2}){2,512}")) }
+                            ?.chunked(2)?.map { it.toInt(16) }
+                    }
+                    val result = pdu?.takeIf { ObdNumberedDtcRecords.validPositive(it,service) }
+                        ?.let { bytes ->
+                            // The transport remains responsible for its decoder;
+                            // only hand it a complete counted CAN application PDU.
+                            decodeDtcPayload(mode,bytes.joinToString("") {
+                                "%02X".format(Locale.ROOT,it)
+                            })
+                        }
+                    reads += ObdDtcModeRead(mode,raw,
+                        result?.let { mapOf(responderCanId to it) }.orEmpty(),
+                        if (result == null) setOf(responderCanId) else emptySet(),
+                        result != null)
+                    return result
+                }
+                PhysicalObdDtcSnapshot(read(3),read(7),read(10),reads.toList())
             })
     }
 
