@@ -389,6 +389,14 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
         require(equal_value(required(root,"discovery"),required(*body,"discovery")),"Duplicated discovery differs");
     }
     no_claims(*body);
+    const auto* contract=property(*body,"native_network_contract");
+    const bool strict_windows=contract!=nullptr;
+    if(strict_windows){
+        require(windows&&contract->string()=="PER_ECU_FINAL_VIN_V1",
+            "Unsupported native network contract");
+        require(property(*body,"declared_vin")!=nullptr,"Windows network VIN declaration missing");
+        out.duration_ms=bounded_int(required(*body,"duration_ms"),3600000);
+    }
     out.vin=vin_value(optional(*body,"declared_vin"));
     if(expected_vin)require(out.vin==expected_vin,"Network VIN differs from independent target");
     if(android)require(out.vin.has_value(),"Selected physical network VIN missing");
@@ -440,10 +448,10 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
     });
     const auto& rows=array(required(*body,android?"ecus":"ecu_reports"),max_targets);
     require(rows.size()<=out.selected.size(),"Unselected physical ECU");
-    if(native)require(rows.size()==out.selected.size(),"Native report must retain every selected ECU row");
+    if(native||strict_windows)require(rows.size()==out.selected.size(),"Native report must retain every selected ECU row");
     if(out.completed)require(all_eligible&&rows.size()==out.selected.size(),"Completed network lacks selected ECU");
     bool terminal=false;
-    std::string native_stop=native&&!all_eligible?"SELECTED_RESPONDER_UNVERIFIED":"";
+    std::string native_stop=(native||strict_windows)&&!all_eligible?"SELECTED_RESPONDER_UNVERIFIED":"";
     for(std::size_t i=0;i<rows.size();++i){
         const auto& v=rows[i];no_claims(v);
         PhysicalRow row{};
@@ -455,6 +463,25 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
         require(row.status=="PASSED"||row.status=="FAILED"||row.status=="NOT_TESTED","Invalid ECU result status");
         row.error=optional_text(v,android?"stop_reason":"error");
         const auto& evidence=android?v:optional(v,"report");
+        if(strict_windows){
+            if(!native_stop.empty())
+                require(row.status=="NOT_TESTED"&&evidence.null()&&row.error==native_stop,
+                    "Windows report did not preserve terminal untested row");
+            else if(row.status=="PASSED")
+                require(!evidence.null()&&row.error.empty(),"Successful Windows ECU lacks clean result");
+            else{
+                require(!row.error.empty(),"Incomplete Windows ECU lacks reason");
+                if(!evidence.null())require(row.status=="NOT_TESTED","Retained Windows ECU evidence has invalid status");
+                else if(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED")
+                    require(row.status=="NOT_TESTED","Unattempted Windows ECU has invalid status");
+                else require(row.status=="FAILED","Windows open failure has invalid status");
+            }
+            if(!evidence.null()){
+                const auto* marker=property(evidence,"native_final_identity_required");
+                require(marker&&marker->boolean()==out.vin.has_value(),
+                    "Windows ECU final identity contract differs from network scope");
+            }
+        }
         if(!evidence.null()){
             no_claims(evidence);
             if(const auto* tx=property(evidence,"tx_can_id"))require(address(*tx)==row.pair.tx,"Inner physical TX differs");
@@ -477,6 +504,8 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
             row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin,windows);
             if(!row.plan->steps.empty())require(all_eligible&&!terminal,"Read attempted after unverified or terminal target");
             require(row.status!="PASSED"||row.plan->completed,"Successful ECU lacks complete physical plan");
+            if(strict_windows)require(row.plan->completed==(row.status=="PASSED"),
+                "Windows row outcome differs from physical completion");
             if(!row.plan->completed&&(android||windows||terminal_error(row.error)||terminal_error(row.plan->stop_reason)))terminal=true;
             }
         }else{
@@ -495,12 +524,13 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                 native_stop=row.error;terminal=true;
             }
         }
+        if(strict_windows&&native_stop.empty()&&row.status!="PASSED")native_stop=row.error;
         if(out.completed)require(row.status=="PASSED"&&
             (native?(row.native_plan&&row.native_plan->completed):(row.plan&&row.plan->completed)),
             "Completed network contains failed ECU");
         out.rows.push_back(std::move(row));
     }
-    if(native)require(out.stop==native_stop&&out.completed==native_stop.empty(),"Native network stop differs from selected ECU outcomes");
+    if(native||strict_windows)require(out.stop==native_stop&&out.completed==native_stop.empty(),"Native network stop differs from selected ECU outcomes");
     return out;
 }
 std::string report(const NetworkInspection& r,std::string_view digest){
