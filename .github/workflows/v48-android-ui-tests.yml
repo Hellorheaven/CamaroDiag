@@ -67,9 +67,16 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           node --test tools/admin/github-distribution-boundary.test.cjs
           gradle wrapper --gradle-version 8.11.1
+      - name: Validate Firebase account and license backend without deployment
+        run: |
+          node --check functions/index.js
+          node --check functions/account-admin.js
+          node --check functions/license-status.js
+          node --test functions/account-policy.test.js functions/entitlement-policy.test.js
       - name: Compile affected Android screens and execute targeted regressions
         run: |
           ./gradlew -PreleasePatch=0 :app:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.auth.*' \
             --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' \
             --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' \
             --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \

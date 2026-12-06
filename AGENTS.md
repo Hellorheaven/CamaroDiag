@@ -1,5 +1,11 @@
 # Règles durables de développement — CamaroDiag
 
+## Priorité propriétaire du 06/12/2026 — droits et tests fonctionnels
+
+- Suspendre la finalisation J1979 le temps de terminer les droits propriétaire/administrateur, les licences, la simulation des profils par les propriétaires et les tests fonctionnels. Reprendre ensuite le protocole et les évolutions restantes ; ne pas fermer les issues sans validation.
+- Les droits locaux dépendent uniquement du compte Firebase validé et de son état de licence ; aucune connexion OBD ni requête Firebase par essai local. Distinguer une licence non accordée, une consultation indisponible et un refus de session. L'administration distante doit toujours vérifier les rôles actuels côté serveur. Les propriétaires peuvent simuler localement un utilisateur standard ou licencié ; les administrateurs non propriétaires n'ont pas cette capacité. La simulation ne modifie aucun droit Firebase, ne permet pas une action propriétaire distante et doit être annulée si le rôle réel disparaît.
+- Exécuter les contrôles locaux dans les tests fonctionnels même sans OBD ; conserver les essais physiques sans transport compatible à NON TESTÉ et les protections des opérations mutatrices. Ne pas confondre compilation, tests logiciels, déploiement Firebase et recette réelle. Aucun déploiement Firebase, merge ou Release non autorisé.
+
 ## Décision propriétaire — prochaine Release 2.1.0 (04/12/2026)
 
 - La prochaine version publique est **v2.1.0**, et non v2.0.50. Base Android 67, patch 0, au-dessus du versionCode 66 de la V49.

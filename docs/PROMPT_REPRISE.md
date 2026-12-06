@@ -1,3 +1,8 @@
+## Reprise prioritaire droits / licences — 06/12/2026
+
+- PR #117, branche `chore/unified-ci`. Demande propriétaire du 06/12 : terminer en priorité droits, licences, simulation propriétaire et tests fonctionnels, avant de reprendre J1979. Les corrections J1979 / kilométriques précédentes ont passé les tests Android et produit un Debug au SHA `66b53f0c52655027fe06d79c8b1df1305072423f` ([run 47631052060](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47631052060)).
+- Commits droits `4a504fc`, `2129e84`, `3cf5756`, `2ad7aa6`, `6dba158` : rôle réel distinct du profil effectif, simulation propriétaire seulement, droits locaux sans connexion OBD, rafraîchissement depuis Mon compte, statut licence vérifié, refus explicite de session, administration et contrôles locaux, annulation et refus de callbacks obsolètes. Les tests Android et backend ont été ajoutés ; vérifier le résultat du checkpoint ciblé avant de déclarer le lot logiciel validé. Le backend Firebase modifié n'est pas déployé ; la recette avec les vrais comptes et matériel reste distincte. Ne pas activer les paiements ni publier une Release.
+
 ## Reprise actuelle après V49 — 04/12/2026
 
 **Cette section remplace les états historiques de reprise ci-dessous.** PR #117, branche `chore/unified-ci`, à conserver ouverte. Reprendre son HEAD réel avant toute modification.
