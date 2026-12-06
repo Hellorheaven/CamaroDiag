@@ -916,7 +916,7 @@ class Obd2FeatureEngine(
     private data class VinRead(val value: String? = null, val rejected: Boolean = false,
         val physical: Boolean = false)
 
-    private fun classifyVinRead(raw: String): VinRead {
+    private fun classifyVinRead(raw: String, requireCount: Boolean = false): VinRead {
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
             return VinRead(physical = physical)
@@ -930,7 +930,7 @@ class Obd2FeatureEngine(
                 continue
             if (message.getOrNull(0) != 0x49 || message.getOrNull(1) != 0x02)
                 return VinRead(rejected = true, physical = physical)
-            val records = recordData(message.drop(2), 17)
+            val records = recordData(message.drop(2), 17, requireCount || physical || ':' in raw)
             val record = records?.singleOrNull()
                 ?: return VinRead(rejected = true, physical = physical)
             val vin = record.map(Int::toChar).joinToString("")
@@ -955,7 +955,7 @@ class Obd2FeatureEngine(
             val addressed = groups.orEmpty().mapNotNull { (source, rows) ->
                 if (rows.isNullOrEmpty() || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
                     return@mapNotNull null
-                val vin = classifyVinRead(groupsResponse(rows)).value ?: return@mapNotNull null
+                val vin = classifyVinRead(groupsResponse(rows), requireCount = true).value ?: return@mapNotNull null
                 source to listOf(vin)
             }.toMap()
             identityEvidence[2] = previous.copy(
@@ -1079,7 +1079,7 @@ class Obd2FeatureEngine(
     // Prefer physically addressed evidence for ECU attribution. A successful
     // anonymous reply is kept separately; it never becomes a guessed address.
     private suspend fun readIdentityField(command: String, physicalResponder: String? = null,
-        decode: (String) -> List<String>): List<String> {
+        decode: (String, Boolean) -> List<String>): List<String> {
         val type = command.substring(2).toInt(16)
         // A failed fresh read must never leave a previous field in the snapshot.
         identityEvidence.remove(type)
@@ -1088,7 +1088,7 @@ class Obd2FeatureEngine(
             val records = scopedMode09Records(raw, type, physicalResponder)
             val values = decode(records.joinToString("\n") { bytes ->
                 bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-            })
+            }, true)
             // A headerless PDU delivered by the pinned physical channel
             // has transport-confirmed provenance; a foreign header does not.
             identityEvidence[type] = ObdMode09IdentityEvidence(
@@ -1099,7 +1099,7 @@ class Obd2FeatureEngine(
         }
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
-        val anonymous = if (firstPhysical) emptyList() else decode(firstRaw)
+        val anonymous = if (firstPhysical) emptyList() else decode(firstRaw, ':' in firstRaw)
         // Preserve the first observation even if the physical retry throws.
         identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
             headerlessResponse = firstRaw.takeUnless { firstPhysical },
@@ -1122,7 +1122,7 @@ class Obd2FeatureEngine(
                     unresolved += address
                     continue
                 }
-                val values = decode(groupsResponse(records))
+                val values = decode(groupsResponse(records), true)
                 if (values.isEmpty()) unresolved += address else addressed[address] = values
             }
             attributionIncomplete = groups == null || unresolved.isNotEmpty()
@@ -1149,17 +1149,17 @@ class Obd2FeatureEngine(
     suspend fun readCalibrationIds(): List<String> = readCalibrationIdsScoped(null)
 
     private suspend fun readCalibrationIdsScoped(responder: String?): List<String> =
-        readIdentityField("0904", responder) { decodeAsciiRecords(it, 0x49, 0x04, 16) }
+        readIdentityField("0904", responder) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x04, 16, counted) }
 
     suspend fun readCalibrationVerificationNumbers(): List<String> = readCalibrationVerificationNumbersScoped(null)
 
     private suspend fun readCalibrationVerificationNumbersScoped(responder: String?): List<String> =
-        readIdentityField("0906", responder) { decodeHexRecords(it, 0x49, 0x06, 4) }
+        readIdentityField("0906", responder) { raw, counted -> decodeHexRecords(raw, 0x49, 0x06, 4, counted) }
 
     suspend fun readEcuName(): List<String> = readEcuNameScoped(null)
 
     private suspend fun readEcuNameScoped(responder: String?): List<String> =
-        readIdentityField("090A", responder) { decodeAsciiRecords(it, 0x49, 0x0A, 20) }
+        readIdentityField("090A", responder) { raw, counted -> decodeAsciiRecords(raw, 0x49, 0x0A, 20, counted) }
     /** Reads standardized OBD identity fields independently; unsupported optional records do not abort the read. */
     suspend fun readEcuIdentification(): ObdEcuIdentification {
         identityEvidence.clear()
@@ -1514,7 +1514,7 @@ class Obd2FeatureEngine(
         val vin = records.takeIf { it.isNotEmpty() }?.let {
             classifyVinRead(it.joinToString("\n") { bytes ->
                 bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-            }).value
+            }, requireCount = true).value
         }
         identityEvidence[2] = ObdMode09IdentityEvidence(
             recordsByResponder = vin?.let { mapOf(responder to listOf(it)) }.orEmpty(),
@@ -1831,16 +1831,17 @@ class Obd2FeatureEngine(
         return bytes.takeIf { it.isNotEmpty() }
     }
 
-    private fun identityRecords(response: String, service: Int, pid: Int, width: Int): List<List<Int>>? {
+    private fun identityRecords(response: String, service: Int, pid: Int, width: Int,
+        requireCount: Boolean): List<List<Int>>? {
         val messages = ObdNumberedIdentityFrames.parseAll(response) ?: return null
         val matching = messages.filter { it.getOrNull(0) == service && it.getOrNull(1) == pid }
         if (matching.isEmpty()) return null
         val result = mutableListOf<List<Int>>()
         for (message in matching) {
             val data = message.drop(2)
-            val records = recordData(data, width) ?: return null
-            // VIN is one fixed record per responding ECU.
-            if (pid == 0x02 && records.size != 1) return null
+            val records = recordData(data, width, requireCount) ?: return null
+            // VIN and ECU name are single records per responding ECU.
+            if (pid in setOf(0x02, 0x0A) && records.size != 1) return null
             result += records
         }
         return result
@@ -1850,9 +1851,10 @@ class Obd2FeatureEngine(
         response: String,
         service: Int,
         pid: Int,
-        recordWidth: Int
+        recordWidth: Int,
+        requireCount: Boolean
     ): List<String> {
-        val records = identityRecords(response, service, pid, recordWidth) ?: return emptyList()
+        val records = identityRecords(response, service, pid, recordWidth, requireCount) ?: return emptyList()
         val decoded = records.map { record ->
             fun field(bytes: List<Int>): String? {
                 val text = bytes.map(Int::toChar).joinToString("").trimEnd('\u0000')
@@ -1876,9 +1878,10 @@ class Obd2FeatureEngine(
         response: String,
         service: Int,
         pid: Int,
-        recordWidth: Int
+        recordWidth: Int,
+        requireCount: Boolean
     ): List<String> {
-        val records = identityRecords(response, service, pid, recordWidth) ?: return emptyList()
+        val records = identityRecords(response, service, pid, recordWidth, requireCount) ?: return emptyList()
         return records.map { record -> record.joinToString("") { "%02X".format(Locale.US, it) } }
     }
 
@@ -1887,16 +1890,17 @@ class Obd2FeatureEngine(
      * A count-less payload is accepted only when its length is an exact multiple
      * of the known record width (some legacy adapters strip count bytes).
      */
-    private fun recordData(data: List<Int>, recordWidth: Int): List<List<Int>>? {
-        if (data.isEmpty() || recordWidth <= 0) return null
+    private fun recordData(data: List<Int>, recordWidth: Int, requireCount: Boolean): List<List<Int>>? {
+        if (data.isEmpty() || recordWidth <= 0 || data.size > 4093) return null
         val count = data.first()
-        if (count in 1..32) {
-            // Never truncate an overlong response or reinterpret its declared
-            // count byte as a count-less identity record.
-            if (data.size != 1 + count * recordWidth) return null
+        // The count byte is unsigned, not limited to 32. The complete CAN
+        // PDU must still fit within the classic ISO-TP length limit.
+        if (data.size == 1 + count * recordWidth)
             return data.drop(1).chunked(recordWidth)
-        }
-        if (data.size % recordWidth == 0) return data.chunked(recordWidth)
+        // Retain legacy anonymous adapter compatibility only. Addressed
+        // and numbered CAN records must never fall back to count-less data.
+        if (!requireCount && count !in 0..32 && data.size % recordWidth == 0)
+            return data.chunked(recordWidth)
         return null
     }
 
