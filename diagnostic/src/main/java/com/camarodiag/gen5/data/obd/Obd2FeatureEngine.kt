@@ -226,9 +226,11 @@ class Obd2FeatureEngine(
     /** An entire freeze-frame record belongs to one responding ECU.
      * Do not switch to another responder when a later PID is unavailable. */
     private fun freezeFrameValue(response: String, pid: Int, nonzeroDtc: Boolean = false): List<Int>? {
+        if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response))return null
         val observations = CamaroUdsProtocol.parseFreezeFrameObservations(response, pid)
         val grouped = observations.groupBy { it.responder }
-        val valid = grouped.mapNotNull { (source, rows) ->
+        val scoped=if(grouped.keys.any { it!=null })grouped.filterKeys { it!=null }else grouped
+        val valid = scoped.mapNotNull { (source, rows) ->
             val unique = rows.map { it.bytes }.distinct().singleOrNull() ?: return@mapNotNull null
             if (nonzeroDtc && unique.all { it == 0 }) return@mapNotNull null
             source to unique
@@ -373,7 +375,8 @@ class Obd2FeatureEngine(
             val pidHex = "%02X".format(Locale.US, basePid)
             val response = ask("01$pidHex")
             requireCurrent()
-            val grouped = CamaroUdsProtocol.parsePidObservations(response, pidHex,
+            val grouped = if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response))emptyMap()
+                else CamaroUdsProtocol.parsePidObservations(response, pidHex,
                 primaryPowertrainResponderOnly).filter { it.bytes.size == 4 }
                 .groupBy { it.responder }
             val candidates = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
@@ -454,6 +457,7 @@ class Obd2FeatureEngine(
             val response = ask("01%02X".format(Locale.US, pid), 1200L)
             val observations = CamaroUdsProtocol.parsePidObservations(response, "%02X".format(Locale.ROOT, pid))
             val groups = observations.groupBy { it.responder }
+            val adapterFailed=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
             val hasAddress = groups.keys.any { it != null }
             val evidence = mutableListOf<ObdMode01Observation>()
             for ((responder, rows) in groups) {
@@ -465,7 +469,7 @@ class Obd2FeatureEngine(
                 // remain eligible as before (a distinct value remains required).
                 val contextual = pid in setOf(0x01,0x1D,0x41) ||
                     ObdJ1979OperatingContext.isTrim(pid)
-                val eligible = (!contextual || rows.size == 1) && dataRows.size == 1 &&
+                val eligible = !adapterFailed && (!contextual || rows.size == 1) && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
                     !(responder == null && byResponder.isNotEmpty() && physicalCanResponder == null) &&
                     !(responder != null && byResponder.isNotEmpty() && pid !in byResponder[responder].orEmpty()) &&
@@ -605,7 +609,8 @@ class Obd2FeatureEngine(
             freezeFrameSource=null
             return null
         }
-        val raw = (requireNotNull(data)[0] shl 8) or data[1]
+        val verified=requireNotNull(data)
+        val raw = (verified[0] shl 8) or verified[1]
         if (raw == 0) return null
         val prefix = "PCBU"[(raw shr 14) and 0x03]
         val digit = (raw shr 12) and 0x03
