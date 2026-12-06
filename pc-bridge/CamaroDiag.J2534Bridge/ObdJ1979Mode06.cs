@@ -831,9 +831,9 @@ internal static class ObdJ1979Mode06
             throw new ArgumentException("Mode 06 test request requires one MID.", nameof(request));
         if (request[1] % 0x20 == 0)
             throw new ArgumentException("Availability MID is not a monitor test.", nameof(request));
-        if (response.Length < 10 || response[0] != 0x46 ||
+        if (response.Length < 10 || response.Length > 4095 || response[0] != 0x46 ||
             (response.Length - 1) % 9 != 0)
-            throw new InvalidDataException("Mode 06 CAN tests require nine bytes per test record.");
+            throw new InvalidDataException("Mode 06 CAN tests require nine bytes per test record within a classic ISO-TP PDU (4095 bytes).");
 
         var results = new List<Test>((response.Length - 1) / 9);
         for (var offset = 1; offset < response.Length; offset += 9)
