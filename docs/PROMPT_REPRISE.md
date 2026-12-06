@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, EGR/VVT/EVAP
+
+62 triplets exacts GMLAN rev4 pp.16–19 ajoutés aux trois moteurs et fixtures, soit 636 triplets uniques identiques. 3C/E0–E4 non résolus sans contexte, 39/3B sans UASID explicite. Validation groupée Android et hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; rapprochement historique et gate final ouverts.
+
 ## 06/12/2026 — rapprochement GM Mode 06, MID 07/21/31
 
 34 triplets exacts GMLAN rev4 pp.14–15 ajoutés aux trois moteurs et fixtures, soit 574 triplets uniques identiques. 31/AE/24 et 31/AF/24 exclus (ambiguïté), pas de nouvelle conversion de 21/A7/83 (incohérence documentaire). Validation groupée Android et hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; rapprochement historique et gate final ouverts.

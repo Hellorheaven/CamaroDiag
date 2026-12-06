@@ -132,3 +132,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — GM Mode06 115 additional MID 03/04 references, actual Android regressions. Source 1d1a64a015d880ec519333573b2509e293e73847. No final gate or release.
 
 2026-12-06 — GM Mode06 34 exact MID 07/21/31 references and regression fixtures; grouped validation, no final gate or release.
+
+2026-12-06 — GM Mode06 62 exact EGR/VVT/EVAP references and regression fixtures; grouped validation, no final gate or release.

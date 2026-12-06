@@ -503,6 +503,68 @@ internal static class ObdJ1979Mode06SelfTests
             (0x31B024,"egr-low-pressure-insufficient-flow",17),
             (0x31B182,"egr-high-pressure-model-insufficient-flow",19),
             (0x31B282,"egr-low-pressure-model-insufficient-flow",19),
+            (0x31B382,"egr-high-pressure-model-excessive-flow",19),
+            (0x31B482,"egr-low-pressure-model-excessive-flow",19),
+            (0x35B2AF,"vvlr-oil-valve1-stuck-high",16),
+            (0x35B3AF,"vvlr-oil-valve1-stuck-low",16),
+            (0x35B4AF,"vvlr-oil-valve2-stuck-high",16),
+            (0x35B5AF,"vvlr-oil-valve2-stuck-low",16),
+            (0x35C024,"sliding-cam-a-actuator-a-profile-performance",16),
+            (0x35C124,"sliding-cam-a-actuator-b-profile-performance",16),
+            (0x35C224,"sliding-cam-a-actuator-c-profile-performance",16),
+            (0x35C324,"sliding-cam-a-actuator-d-profile-performance",16),
+            (0x35C424,"sliding-cam-a-actuator-e-profile-performance",16),
+            (0x35C524,"sliding-cam-a-actuator-f-profile-performance",16),
+            (0x35C624,"sliding-cam-a-actuator-g-profile-performance",16),
+            (0x35C724,"sliding-cam-a-actuator-h-profile-performance",16),
+            (0x35CA24,"sliding-cam-a-position-sensor-a-performance",16),
+            (0x35CB24,"sliding-cam-a-position-sensor-b-performance",16),
+            (0x35CC24,"sliding-cam-a-position-sensor-c-performance",16),
+            (0x35CD24,"sliding-cam-a-position-sensor-d-performance",16),
+            (0x35CE24,"sliding-cam-a-position-sensor-e-performance",16),
+            (0x35CF24,"sliding-cam-a-position-sensor-f-performance",16),
+            (0x35D024,"sliding-cam-a-sleeve-sensor-a-performance",16),
+            (0x35D124,"sliding-cam-a-sleeve-sensor-b-performance",16),
+            (0x35D224,"sliding-cam-a-actuator-a-pin-stuck",16),
+            (0x35D324,"sliding-cam-a-actuator-b-pin-stuck",16),
+            (0x35D424,"sliding-cam-a-actuator-c-pin-stuck",16),
+            (0x35D524,"sliding-cam-a-actuator-d-pin-stuck",16),
+            (0x35D624,"sliding-cam-a-actuator-e-pin-stuck",16),
+            (0x35D724,"sliding-cam-a-actuator-f-pin-stuck",16),
+            (0x35D824,"sliding-cam-a-actuator-g-pin-stuck",16),
+            (0x35D924,"sliding-cam-a-actuator-h-pin-stuck",16),
+            (0x35DA24,"sliding-cam-a-sleeve-sensor-a-unintended-shift",16),
+            (0x35DB24,"sliding-cam-a-sleeve-sensor-b-unintended-shift",16),
+            (0x36C024,"sliding-cam-b-actuator-a-profile-performance",16),
+            (0x36C124,"sliding-cam-b-actuator-b-profile-performance",16),
+            (0x36C224,"sliding-cam-b-actuator-c-profile-performance",16),
+            (0x36C324,"sliding-cam-b-actuator-d-profile-performance",16),
+            (0x36C424,"sliding-cam-b-sleeve-sensor-a-performance",16),
+            (0x36C524,"sliding-cam-b-sleeve-sensor-b-performance",16),
+            (0x36C624,"sliding-cam-b-actuator-a-pin-stuck",16),
+            (0x36C724,"sliding-cam-b-actuator-b-pin-stuck",16),
+            (0x36C824,"sliding-cam-b-actuator-c-pin-stuck",16),
+            (0x36C924,"sliding-cam-b-actuator-d-pin-stuck",16),
+            (0x36CA24,"sliding-cam-b-sleeve-sensor-a-unintended-shift",16),
+            (0x36CB24,"sliding-cam-b-sleeve-sensor-b-unintended-shift",16),
+            (0x3AEC0A,"evap-large-leak-erev-test1",null),
+            (0x3AED0A,"evap-large-leak-erev-test2",null),
+            (0x3AEEFD,"evap-large-leak-erev-test3",null),
+            (0x3CC332,"evap-small-leak-diameter",null),
+            (0x3CC3B0,"evap-small-leak-slope",null),
+            (0x3CC805,"evap-natural-vacuum-small-leak",null),
+            (0x3CC820,"evap-natural-vacuum-small-leak",null),
+            (0x3CC8FD,"evap-natural-vacuum-small-leak",null),
+            (0x3CC920,"evap-natural-vacuum-rezero",null),
+            (0x3CC9FE,"evap-canister-vent-valve-stuck-closed",null),
+            (0x3CCA24,"evap-fuel-level-plausibility",null),
+            (0x3CCB24,"evap-natural-vacuum-plausibility",null),
+            (0x3CCBFE,"evap-canister-purge-valve-stuck-open",null),
+            (0x3CE5FE,"evap-vent-valve-stuck-open-pressure",null),
+            (0x3CE62E,"evap-vent-valve-stuck-closed-boolean",null),
+            (0x3CE7FE,"evap-vent-valve-stuck-closed-pressure",null),
+            (0x3CE8FD,"evap-vent-valve-stuck-closed-kpa",null),
+            (0x3CE9FD,"evap-pump-tank-restriction-pressure",16),
         }){
             var additionalMatch=ObdJ1979Mode06.FindGmCandidate((byte)(additionalId>>16),(byte)((additionalId>>8)&255),(byte)(additionalId&255));
             Check(additionalMatch is not null&&additionalMatch.Key==additionalKey&&additionalMatch.Footnote==additionalNote,"Exact GM additional sensor reference.");
@@ -512,7 +574,10 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x04,0xE2,0x81)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x31,0xAF,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x07,0x8B,0x24)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x22,0xA7,0x83)==null,"No extrapolation between sensors or scaling IDs.");
+            ObdJ1979Mode06.FindGmCandidate(0x22,0xA7,0x83)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x36,0xCC,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x35,0xB2,0xB0)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x3C,0xE9,0x2E)==null,"No extrapolation between sensors or scaling IDs.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)
