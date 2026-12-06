@@ -2175,6 +2175,47 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalCanDtcEvidenceRequiresExactCountAndSelectedResponder() = runBlocking {
+        suspend fun scan(confirmed: String): Pair<ObdScanReport,List<Pair<Int,String>>> {
+            val decoded = mutableListOf<Pair<Int,String>>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "03" -> confirmed
+                    "07" -> "4700"
+                    "0A" -> "7E9 02 4A 00"
+                    else -> "NO DATA"
+                }
+            })
+            val report = engine.fullPhysicalCanScan("7E9",emptyMap()) { mode,pdu ->
+                decoded += mode to pdu
+                if (mode == 3) listOf(ObdDtc("P0300","confirmed")) else emptyList()
+            }
+            return report to decoded
+        }
+        for (raw in listOf("43010300","7E9 04 43 01 03 00")) {
+            val (report,decoded) = scan(raw)
+            assertEquals(listOf(3 to "43010300",7 to "4700",10 to "4A00"),decoded)
+            assertEquals(setOf(3,7,10),report.verifiedDtcModes)
+            assertEquals(3,report.dtcModeReads.size)
+            assertEquals(mapOf("7E9" to report.confirmedDtcs),report.dtcModeReads.first().recordsByResponder)
+            assertEquals(mapOf("7E9" to emptyList<ObdDtc>()),report.dtcModeReads.last().recordsByResponder)
+        }
+        for (raw in listOf("43020300","43010000","430000","7F0311","NO DATA",
+            "7E8 04 43 01 03 00","7E9 04 43 01 03 00\n7E8 02 43 00",
+            "7E9 04 43 01 03 00\n43010000")) {
+            val (report,decoded) = scan(raw)
+            assertEquals(listOf(7,10),decoded.map { it.first })
+            assertTrue(report.confirmedDtcs.isEmpty())
+            assertEquals(setOf(7,10),report.verifiedDtcModes)
+            val read = report.dtcModeReads.first()
+            assertFalse(read.complete)
+            assertEquals(raw,read.rawResponse)
+            assertEquals(setOf("7E9"),read.unresolvedResponders)
+        }
+    }
+
+    @Test
     fun partialAddressedDtcModeRetainsCodesButCannotClaimCompleteRead() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
