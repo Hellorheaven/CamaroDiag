@@ -1,3 +1,7 @@
+## 06/12/2026 — borne de fragments Mode09 legacy J2534 Windows
+
+Les chemins ELM et le décodeur Linux limitent déjà les lots legacy à 128 fragments. Le moteur Windows sélectionné applique maintenant également cette borne aux réponses du fournisseur J2534 et aux compteurs Mode09 : aucun succès ou CVN publié au-delà de la limite locale. Tests de 128 et 129 fragments sur la recette sélectionnée, sans modifier la limite CAN ISO-TP historique. Commits 8644558, 8104c86. Sur 7ff80d1 Android 47687909964, firmware 47687909979, ESP32 47687909958 et préflight 47687910316 réussis ; hôtes 47687907699 en cours au relevé. Le nouveau lot Windows nécessite encore validation groupée, aucun merge, publication, Firebase ou essai physique. Clôture normative J1979 et gate final ouverts.
+
 ## 06/12/2026 — contrôle final de la campagne Mode09 Linux
 
 Le moteur Linux vérifie désormais le délai global et la monotonie de l'horloge une dernière fois avant de restituer les résultats, y compris si aucun InfoType implémenté n'a été annoncé. Le contexte doit toujours être actif. Tests injectés à la limite exacte du budget avec zéro et un enregistrement : 48a58a1, 5429915. Validation groupée des hôtes avec les correctifs Windows du lot précédent ; aucune qualification physique, fusion, Firebase ou publication. Clôture normative J1979 et gate final ouverts.
