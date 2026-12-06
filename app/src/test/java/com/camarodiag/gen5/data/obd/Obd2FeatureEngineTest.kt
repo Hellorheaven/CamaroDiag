@@ -793,6 +793,50 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode02RejectsInvalidEnvelopeEvenBesideValidPositive() = runBlocking {
+        suspend fun scan(trigger: String, bitmap: String = "42000008000000",
+            value: String = "4205007F"): ObdScanReport {
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "0100" -> "410000000000"
+                    "020200" -> trigger
+                    "020000" -> bitmap
+                    "020500" -> value
+                    else -> "NO DATA"
+                }
+            })
+            return engine.fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+        }
+        val own = "7E9 05 42 02 00 01 71"
+        for (invalid in listOf(
+            "$own\n7E8 03 7F 02 11",
+            "$own\n7E8 04 42 05 00 7F",
+            "$own\n7E8 05 42 02 00 01",
+            "$own\n4202000171",
+            "4202000171\n7F0211",
+            "4202000000\n4202010171"
+        )) {
+            val report = scan(invalid)
+            assertEquals(ObdFreezeTriggerStatus.UNVERIFIED, report.freezeFrameTriggerEvidence?.status)
+            assertEquals(invalid, report.freezeFrameTriggerEvidence?.rawResponse)
+            assertNull(report.freezeFrameDtc)
+            assertTrue(report.freezeFrameSupportReads.isEmpty())
+        }
+        val badBitmap = scan(own, "7E9 07 42 00 00 08 00 00 00\n7E8 03 7F 02 11")
+        assertEquals(false, badBitmap.freezeFrameSupportComplete)
+        assertTrue(badBitmap.freezeFrameSupportedPids.isEmpty())
+        val badValue = scan(own, value = "4205007F\n4205017E")
+        assertEquals(true, badValue.freezeFrameSupportComplete)
+        assertTrue(badValue.freezeFrame.isEmpty())
+        assertNull(badValue.freezeFrameReads.single().verifiedBytes)
+        val valid = scan(own, "7E9 07 42 00 00 08 00 00 00", "7E9 04 42 05 00 7F")
+        assertEquals("P0171", valid.freezeFrameDtc?.code)
+        assertEquals(listOf(0x7F), valid.freezeFrame[5])
+        val duplicate = scan("4202000171\n4202000171")
+        assertEquals("P0171", duplicate.freezeFrameDtc?.code)
+    }
+
+    @Test
     fun mode02RejectsContinuationBeyondTerminalSupportPage() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
