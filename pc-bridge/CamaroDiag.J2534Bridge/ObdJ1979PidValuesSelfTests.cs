@@ -73,6 +73,8 @@ internal static class ObdJ1979PidValuesSelfTests
             .Contains("vehicle-speed=100 km/h"),
             "Invariant unit label for calibrated signal.");
 
+        Check(ObdJ1979PidValues.Decode([2,0x0C,1],[0x42,0x0C,1,0x12,0x34,0x56]) is null,
+            "Manufacturer frame cannot reuse the standard scalar catalogue.");
         var freeze = ObdJ1979PidValues.Decode([0x02, 0x0C, 0x00],
             [0x42, 0x0C, 0x00, 0x0F, 0xA0]);
         Check(freeze is { Number: 1000, Mode: 0x02 },
