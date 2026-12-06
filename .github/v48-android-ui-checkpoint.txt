@@ -80,3 +80,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped J1979 Mode 01 envelope integrity and Mode 08/09 per-ECU inventory/Android UI regressions; source 81242072e7c3d85d7b030df778f93fad287a6ebe. Previous DTC checkpoint 47665086894 completed successfully. No release request.
 
 2026-12-06 — grouped Mode 05 structured legacy test inventory and UI; Mode 01 foreign continuation completeness contract. Prior run 47665965948 failed MultiResponderPidTest (old expectation). Repeat targeted Android regression suite for Modes 01,05,08,09; no release request.
+
+2026-12-06 — grouped Android Mode 04/08 CAN and legacy identity revalidation, Mode 05/08/09 structured standalone JSON exports. Source d7274466a09c2d18da4c62846f48519a99e71be7. Prior Android checkpoint 47666394894 successful; native Windows 47666918424 successful, Linux running. Include newly selected oxygen and mutation recipe unit tests. No release request.
