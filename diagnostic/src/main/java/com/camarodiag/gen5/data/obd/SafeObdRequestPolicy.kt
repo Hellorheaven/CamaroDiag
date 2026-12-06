@@ -167,6 +167,7 @@ object SafeObdRequestPolicy {
             val records = ObdNumberedIdentityFrames.parseAll(clean) ?: return false
             val matching = records.filter { it.getOrNull(0) == request.service + 0x40 &&
                 it.getOrNull(1) == request.parameter }
+            if (request.service == 0x09 && matching.size != records.size) return false
             return matching.isNotEmpty() && matching.all { assembled ->
                 hasPositiveResponse(request, assembled.joinToString("") {
                     "%02X".format(java.util.Locale.ROOT, it)
@@ -216,38 +217,14 @@ object SafeObdRequestPolicy {
                                 bytes.takeLast(2).toInt(16) and 1 == 0)) return true
                         continue
                     }
-                    if (pid in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
-                        // Port of j1979_vehicle_info.py: exact signed-free IPT
-                        // vectors and fixed-width identifiers. Reuse the
-                        // native CAN decoder; do not infer monitor PASS/FAIL
-                        // or vehicle authenticity from a positive Mode 09.
-                        val record = bytes.chunked(2).map { it.toInt(16) }
-                        if (ObdJ1979ExtendedVehicleInfo.can(pid,record)==null)
-                            continue
-                        return true
-                    }
-                    val width = when (pid) {
-                        0x02 -> 17 // VIN, exactly one record
-                        0x04 -> 16 // Calibration identifier
-                        0x06 -> 4  // Calibration verification number
-                        0x0A -> 20 // ECU name
-                        else -> continue
-                    }
-                    val count = bytes.substring(4, 6).toIntOrNull(16) ?: continue
-                    if (count <= 0 || (pid == 0x02 && count != 1) ||
-                        bytes.length != 6 + 2 * count * width) continue
-                    if (pid != 0x06) {
-                        val values = (0 until count).map { index ->
-                            bytes.substring(6 + index * width * 2, 6 + (index + 1) * width * 2)
-                                .chunked(2).mapNotNull { it.toIntOrNull(16)?.toChar() }
-                                .joinToString("").trim(' ', '\u0000')
-                        }
-                        if (pid == 0x02) {
-                            if (!Regex("[A-HJ-NPR-Z0-9]{17}").matches(values.single())) continue
-                        } else if (values.any { value ->
-                                value.isBlank() || value.any { it !in ' '..'~' }
-                            }) continue
-                    }
+                    // Reuse the same strict full-count decoder as the
+                    // native evidence and campaign paths; no duplicate
+                    // interpretation of record counts or ASCII padding.
+                    val record = ObdJ1979Mode09Data.decode(request.elmCommand, bytes) ?: continue
+                    if (record.values.any { it.isBlank() }) continue
+                    if (pid == 0x0A && (record.values.single().substringBefore('-').isBlank() ||
+                            record.values.single().substringAfter('-').isBlank())) continue
+                    return true
                 }
                 if (request.service in setOf(0x03, 0x07, 0x0A)) {
                     val count = bytes.substring(2, 4).toIntOrNull(16) ?: continue
