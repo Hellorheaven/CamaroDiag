@@ -116,6 +116,33 @@ int main(int argc,char** argv){
         "\"completed\":true,\"discovery\":"+discovery()+",\"network\":"+data+"}";
     auto w=history::inspect_network(cd::json::parse_report(windows),std::string(vin));
     assert(w.completed&&w.admission.platform=="J2534");
+    // The Windows network now preserves the per-ECU final identity
+    // contract; legacy reports without the marker still replay above.
+    auto modern=cd::json::parse_report(windows);
+    auto& network=std::get<cd::json::Value::Object>(
+        std::get<cd::json::Value::Object>(modern.data).at("network").data);
+    auto& ecus=std::get<cd::json::Value::Array>(network.at("ecu_reports").data);
+    for(auto& ecu:ecus){
+        auto& body=std::get<cd::json::Value::Object>(
+            std::get<cd::json::Value::Object>(ecu.data).at("report").data);
+        auto& observations=std::get<cd::json::Value::Array>(body.at("steps").data);
+        observations.push_back(observations.front());
+        body["nativeFinalIdentityRequired"]=cd::json::Value{true};
+        body["finalVinChecked"]=cd::json::Value{true};
+        body["finalVin"]=cd::json::Value{std::string(vin)};
+        body["identityRechecked"]=cd::json::Value{true};
+    }
+    const auto modern_checked=history::inspect_network(modern,std::string(vin));
+    assert(modern_checked.completed&&modern_checked.rows.size()==2);
+    for(const auto& ecu:modern_checked.rows)assert(ecu.plan->final_vin==vin);
+    auto modern_json=cd::json::serialize(modern);
+    rejects(replace(modern_json,"\"identityRechecked\":true","\"identityRechecked\":false"));
+    rejects(replace(modern_json,"\"finalVinChecked\":true","\"finalVinChecked\":false"));
+    rejects(replace(modern_json,"\"finalVin\":\"1G1FF3D36C9104199\"","\"finalVin\":\"2G1FF3D36C9104199\""));
+    // Without an independently identified Windows network scope the
+    // nested marker cannot authorize a different replay sequence.
+    rejects(cd::json::serialize(cd::json::Value{network}));
+
     rejects(replace(windows,"\"ignored_frame_count\":0","\"ignored_frame_count\":1"));
     auto proof=cd::json::parse_report(history::report(r,"sha"));
     assert(!proof.at("derived_projections_verified").boolean()&&!proof.at("current_authorization_verified").boolean());
