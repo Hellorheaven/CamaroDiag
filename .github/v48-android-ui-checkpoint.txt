@@ -62,3 +62,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Firebase diagnostics individual checks and explicit Firestore coverage, source 8adf8ad07252af565e52c170a8ec48bd7a307617. Verify no unrelated callable invoked in individual runs, safe role preflight before license, reject incoherent license rows, differentiate successful owner-only list from ordinary Firestore reads, preserve prior guards. Previous Android full targeted tests and Debug APK succeeded 47651082125. No backend changes, Firebase deployment, hardware qualification, public release or merge.
 
 2026-12-06 — grouped J1979 physical Mode 06 support/result scope, source 59f53ae682887617bac540d8497710a06dda118c. Preserve old functional APIs and shared request deadline, validate foreign/mixed/contradictory 11-bit and 29-bit records and partial scans; explicitly execute ObdCanMonitorRecordsTest. Include current Firebase UI regressions, no backend changes/deployment, hardware qualification, public release or merge.
+
+2026-12-06 — correct shell continuation in Mode 06 checkpoint command; re-run grouped checks.
