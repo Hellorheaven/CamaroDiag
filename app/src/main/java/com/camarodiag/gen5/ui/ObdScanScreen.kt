@@ -475,6 +475,10 @@ fun ObdScanScreen(
                             Text(stringResource(R.string.obd_mode08_partial), color = CamaroAmber, fontSize = 11.sp)
                         Text(mode.supportedTests.sorted().joinToString(", ") { "TID %02X".format(it) }
                             .ifBlank { stringResource(R.string.obd_not_available) }, color = TextPrimary)
+                        mode.supportedTestsByResponder.toSortedMap().forEach { (source, tests) ->
+                            Text("$source: " + tests.sorted().joinToString(", ") { "TID %02X".format(it) }
+                                .ifBlank { "—" }, color = TextMuted, fontSize = 11.sp)
+                        }
                         Text(stringResource(R.string.obd_mode08_no_execution), color = TextMuted, fontSize = 11.sp)
                     }
                 }
