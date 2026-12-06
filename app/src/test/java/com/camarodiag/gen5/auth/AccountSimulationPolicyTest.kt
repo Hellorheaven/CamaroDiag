@@ -32,15 +32,34 @@ class AccountSimulationPolicyTest {
     @Test fun unauthorizedAccountCannotEnterAnySimulation() {
         for(profile in AccountSimulationProfile.entries)
             assertEquals(AccountSimulationProfile.REAL,
-                AccountSimulationPolicy.effectiveProfile(profile,false))
+                AccountSimulationPolicy.effectiveProfile(profile,LicenseLevel.FREE))
+    }
+
+    @Test fun ordinaryLicensedUserOrAdminCannotManufacturePreviewRights() {
+        for (role in listOf(LicenseLevel.FREE, LicenseLevel.PREMIUM)) {
+            for (requested in AccountSimulationProfile.entries) {
+                val snapshot = AccountAccessSnapshot.fromGate("account", role, requested, true)
+                assertEquals(AccountSimulationProfile.REAL, snapshot.profile)
+                assertEquals(role, snapshot.level)
+                assertFalse(snapshot.permitsOwnerTests())
+            }
+        }
+        val real = AccountAccessSnapshot.fromGate("owner", LicenseLevel.OWNER,
+            AccountSimulationProfile.REAL, true)
+        assertTrue(real.permitsOwnerTests())
+        for (profile in listOf(AccountSimulationProfile.STANDARD, AccountSimulationProfile.LICENSED)) {
+            val simulated = AccountAccessSnapshot.fromGate("owner", LicenseLevel.OWNER, profile, true)
+            assertFalse(simulated.permitsOwnerTests())
+            assertEquals(LicenseLevel.OWNER, simulated.realLevel)
+        }
     }
 
     @Test fun authorizedPreviewUsesExplicitRestrictionsWithoutOwnerPrivilege() {
         for(real in LicenseLevel.entries) {
             assertEquals(real,AccountSimulationPolicy.effectiveLevel(real,AccountSimulationProfile.REAL))
-            assertEquals(LicenseLevel.FREE,
+            assertEquals(if(real==LicenseLevel.OWNER) LicenseLevel.FREE else real,
                 AccountSimulationPolicy.effectiveLevel(real,AccountSimulationProfile.STANDARD))
-            assertEquals(LicenseLevel.PREMIUM,
+            assertEquals(if(real==LicenseLevel.OWNER) LicenseLevel.PREMIUM else real,
                 AccountSimulationPolicy.effectiveLevel(real,AccountSimulationProfile.LICENSED))
         }
         assertTrue(AccountSimulationPolicy.restrictionsEnabled(AccountSimulationProfile.STANDARD,false))

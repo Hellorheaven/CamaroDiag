@@ -6323,8 +6323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun confirmFunctionalTestOwner(expectedUid: String): Boolean =
         authenticatedAccountUid == expectedUid &&
             FirebaseAuth.getInstance().currentUser?.uid == expectedUid &&
-            currentLicenseLevel == LicenseLevel.OWNER &&
-            currentSimulationProfile == com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+            currentAccess().permitsOwnerTests()
 
 
     fun runNativeFreezeFunctionalTest(
@@ -6763,7 +6762,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             fun current(): Boolean = execution == functionalTestGeneration &&
                 isCurrentAccountGeneration(sessionGeneration) &&
-                connection == connectionAttemptGeneration && selectedProfile == _vehicle.value
+                connection == connectionAttemptGeneration && selectedProfile == _vehicle.value &&
+                confirmFunctionalTestOwner(accountUid)
             fun mark(
                 key: String, outcome: FunctionalTestOutcome,
                 english: String, french: String

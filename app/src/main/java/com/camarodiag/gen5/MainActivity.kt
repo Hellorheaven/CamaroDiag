@@ -43,13 +43,17 @@ class MainActivity : ComponentActivity() {
                     CamaroAuthGate(
                         onAccountChanged = viewModel::onAccountSessionChanged,
                         onAccountDeleted = viewModel::onAccountDeleted
-                    ) { openAccount, accessLevel, refreshLicense, simulationProfile, accountUid, licenseConfirmed ->
+                    ) { openAccount, realLevel, refreshLicense, simulationProfile, accountUid, licenseConfirmed ->
+                        val profile = com.camarodiag.gen5.auth.AccountSimulationPolicy.effectiveProfile(
+                            simulationProfile, realLevel)
+                        val effective = com.camarodiag.gen5.auth.AccountSimulationPolicy.effectiveLevel(realLevel, profile)
                         androidx.compose.runtime.SideEffect {
-                            viewModel.setLicenseLevel(accessLevel, accountUid, simulationProfile, licenseConfirmed)
+                            viewModel.setLicenseLevel(realLevel, accountUid, profile, licenseConfirmed)
                         }
                         CamaroDiagApp(
                             viewModel, systemLocale, openAccount,
-                            accessLevel, refreshLicense, simulationProfile, licenseConfirmed
+                            effective, refreshLicense, profile,
+                            if (profile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL) true else licenseConfirmed
                         )
                     }
                 }

@@ -339,13 +339,12 @@ fun CamaroAuthGate(
         var requestedSimulation by remember(user.uid, user) {
             mutableStateOf(AccountSimulationProfile.REAL)
         }
-        val simulation = AccountSimulationPolicy.effectiveProfile(requestedSimulation, accountAdminAllowed)
+        val ownerSimulationAllowed = accessLevel == LicenseLevel.OWNER
+        val simulation = AccountSimulationPolicy.effectiveProfile(requestedSimulation, accessLevel)
         val effectiveLevel = AccountSimulationPolicy.effectiveLevel(accessLevel, simulation)
-        LaunchedEffect(accountAdminAllowed) {
-            if (!accountAdminAllowed) {
-                requestedSimulation = AccountSimulationProfile.REAL
-                administrationOpen = false
-            }
+        LaunchedEffect(ownerSimulationAllowed, accountAdminAllowed) {
+            if (!ownerSimulationAllowed) requestedSimulation = AccountSimulationProfile.REAL
+            if (!accountAdminAllowed) administrationOpen = false
         }
         val simulated = simulation != AccountSimulationProfile.REAL
         // Account action belongs to the app's TopAppBar; an overlay here would
@@ -370,8 +369,8 @@ fun CamaroAuthGate(
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(simulation) {
-                    content({ accountOpen = true }, effectiveLevel, { retryValidation++ }, simulation,
-                        user.uid, if (simulated) true else licenseChecked)
+                    content({ accountOpen = true }, accessLevel, { retryValidation++ }, simulation,
+                        user.uid, licenseChecked)
                 }
             }
         }
@@ -403,13 +402,26 @@ fun CamaroAuthGate(
                         AccountLicenseStatus(french, effectiveLevel,
                             if (simulated) true else licenseChecked,
                             if (simulated) "simulation" else licenseSource)
-                        if (accountAdminAllowed) {
+                        Text(
+                            if (simulated) {
+                                if (french) "Profil simulé (compte propriétaire réel inchangé)"
+                                else "Simulated profile (real owner account unchanged)"
+                            } else if (ownerSimulationAllowed) {
+                                if (french) "Rôle : Propriétaire" else "Role: Owner"
+                            } else if (accountAdminAllowed) {
+                                if (french) "Rôle : Administrateur" else "Role: Administrator"
+                            } else {
+                                if (french) "Rôle : Utilisateur" else "Role: User"
+                            },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        if (ownerSimulationAllowed) {
                             Spacer(Modifier.height(8.dp))
                             Text(if (french) "Tester les droits utilisateur" else "Test user permissions",
                                 style = MaterialTheme.typography.titleSmall)
                             for (profile in AccountSimulationProfile.entries) {
                                 val name = when (profile) {
-                                    AccountSimulationProfile.REAL -> if (french) "Compte réel" else "Real account"
+                                    AccountSimulationProfile.REAL -> if (french) "Propriétaire (compte réel)" else "Owner (real account)"
                                     AccountSimulationProfile.LICENSED -> if (french) "Utilisateur avec licence" else "Licensed user"
                                     AccountSimulationProfile.STANDARD -> if (french) "Utilisateur standard (sans licence)" else "Standard user (unlicensed)"
                                 }
