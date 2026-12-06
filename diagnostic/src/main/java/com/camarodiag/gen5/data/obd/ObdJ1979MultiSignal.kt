@@ -366,8 +366,15 @@ object ObdJ1979MultiSignal {
             Field("engine-friction-torque", "%", 0, 1, 1, 1, -125, -1, false, null),
         )),
         0x8F to Definition(7,0x0F,listOf(
-            Field("pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, false, null),
-            Field("pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, false, null),
+            Field("pm-sensor-bank-1-output", "%", 2, 2, 1, 100, 0, 1, true, null),
+            Field("pm-sensor-bank-2-output", "%", 5, 2, 1, 100, 0, 3, true, null),
+        )),
+        0x90 to Definition(3,0x00,listOf(
+            Field("wwh-vehicle-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, null),
+        )),
+        0x91 to Definition(5,0x00,listOf(
+            Field("wwh-ecu-continuous-mi-hours", "h", 1, 2, 1, 1, 0, -1, false, null),
+            Field("wwh-ecu-highest-b1-hours", "h", 3, 2, 1, 1, 0, -1, false, null),
         )),
         0x93 to Definition(3,0x01,listOf(
             Field("cumulative-continuous-mi", "h", 1, 2, 1, 1, 0, 0, false, null),
@@ -396,6 +403,8 @@ object ObdJ1979MultiSignal {
         if(data.size!=definition.width||data.any { it !in 0..255 })return null
         if(definition.supportMask!=0&&data[0] and definition.supportMask.inv()!=0)return null
         if(pid==0x88 && (data[0] and 0x70 != 0 || data[0] and 0x80 == 0 && data[0] and 0x0F != 0))return null
+        if(pid==0x90 && data[0] and 0x80 != 0 || pid==0x91 && data[0] and 0xF0 != 0)return null
+        if(pid==0x8F && (data[1] and 0xFC != 0 || data[4] and 0xFC != 0))return null
         val alternate=when(pid){0x6B->4;0x6F->2;else->0}
         if(alternate!=0 && (data[0] and (data[0] shr alternate) and ((1 shl alternate)-1))!=0)return null
         return buildList {
