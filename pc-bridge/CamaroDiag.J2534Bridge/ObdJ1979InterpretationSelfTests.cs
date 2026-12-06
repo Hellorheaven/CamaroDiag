@@ -62,6 +62,20 @@ internal static class ObdJ1979InterpretationSelfTests
             [0x02, 0x02, 1], [0x42, 0x02, 1, 0x01, 0x30]);
         Check(trigger.Positive && trigger.Description.EndsWith("freeze-frame=1 DTC=P0130"),
             "Freeze-frame number and stored trigger code are both preserved.");
+        var manufacturerFrame=ObdJ1979Interpretation.Interpret(
+            [2,0x0C,1],[0x42,0x0C,1,0x12,0x34,0x56]);
+        Check(manufacturerFrame.Positive&&manufacturerFrame.Description.Contains("RAW=123456")&&
+            manufacturerFrame.Description.Contains("freeze-frame=1")&&
+            !manufacturerFrame.Description.Contains("rpm"),"Manufacturer frame data is not given a standard scale.");
+        Reject<InvalidDataException>(()=>ObdJ1979Interpretation.Interpret(
+            [2,0x0C,1],[0x42,0x0C,0,0x12,0x34]),"Manufacturer frame must echo its number.");
+        Reject<InvalidDataException>(()=>ObdJ1979Interpretation.Interpret(
+            [2,0x99,1],[0x42,0x99,1]),"Manufacturer frame requires data.");
+        var unboundedFrame=ObdJ1979Interpretation.Interpret(
+            [2,0x0C,1,0x05,1],[0x42,0x0C,1,0x12,0x34,0x56,0x05,1,0x64]);
+        Check(unboundedFrame.Description.Contains("unparsed-from-PID=0C freeze-frame=1")&&
+            unboundedFrame.Description.Contains("raw=0C01123456050164")&&
+            !unboundedFrame.Description.Contains("rpm"),"No inferred widths in manufacturer multi-frame data.");
         var emptyFrame = ObdJ1979Interpretation.Interpret(
             [0x02, 0x02, 0], [0x42, 0x02, 0, 0, 0]);
         Check(emptyFrame.Positive && emptyFrame.Description.EndsWith("DTC=none"),
