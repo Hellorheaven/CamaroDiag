@@ -100,7 +100,7 @@ jobs:
             const lines = Buffer.from(marker.content, 'base64').toString('utf8').trim().split(/\r?\n/);
             if (lines[0] !== 'release: v2.1.0' || !lines.includes('versionCode: 67') ||
                 !lines.includes('scope: android-apk-only') ||
-                !lines.some(l => /^protocol-closure: (pending|complete)$/.test(l)) || !lines.includes('python-migration: complete')) {
+                !lines.includes('protocol-closure: complete') || lines.includes('protocol-closure: pending') || !lines.includes('python-migration: complete')) {
               throw Error('Missing explicit release request');
             }
             const {data: comparison} = await github.rest.repos.compareCommits({
@@ -149,7 +149,7 @@ jobs:
             const {data: previous} = await github.rest.repos.getLatestRelease({owner, repo});
             if (previous.tag_name !== 'v2.0.49' || previous.draft || previous.prerelease ||
                 !/Android versionCode\s*:\s*66\b/i.test(previous.body || '')) throw Error('Expected published V49 predecessor');
-            core.notice('Owner-requested 2.1.0 APK only; verified migration and Android preflight at exact predecessor; no hardware qualification or protocol closure.');
+            core.notice('Owner-requested 2.1.0 APK only; required J1979 software closure declaration, verified migration and Android preflight at exact predecessor; no hardware qualification.');
       - name: Accept main release source
         if: github.ref == 'refs/heads/main'
         run: echo "Building main revision $GITHUB_SHA"
@@ -400,7 +400,7 @@ jobs:
             Android versionCode: 67
             Owner-requested release snapshot of PR #117.
             Android unit tests, debug/release lint, release build and signing continuity verified by the publishing workflow.
-            First-party Python removed; native host migration and Android preflight verified. Mileage audit remains read-only. No claim of full protocol closure or hardware qualification.
+            First-party Python removed; native host migration and Android preflight verified. J1979 software closure required for this publication. Mileage audit remains read-only. No claim of physical qualification or closure of other protocols.
           files: |
             app/build/outputs/apk/release/CamaroDiag-release.apk
             app/build/outputs/apk/release/CamaroDiag-release.apk.sha256
