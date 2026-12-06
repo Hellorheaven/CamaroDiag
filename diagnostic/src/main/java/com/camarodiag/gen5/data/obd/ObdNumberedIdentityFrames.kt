@@ -13,6 +13,8 @@ internal object ObdNumberedIdentityFrames {
      * each separate; a truncated second record must not validate the first
      * as the only observed identity.
      */
+    // Classic 12-bit ISO-TP length, including service, InfoType and count.
+    private const val MAX_PDU_BYTES = 4095
     private val canHeader = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,})")
 
     private fun physicalLines(response: String): List<String> =
@@ -66,7 +68,7 @@ internal object ObdNumberedIdentityFrames {
                 1 -> {
                     if (address in pending || frame.size != 8) return null
                     val length = ((frame[0] and 15) shl 8) or frame[1]
-                    if (length !in 8..1024) return null
+                    if (length !in 8..MAX_PDU_BYTES) return null
                     pending[address] = Pending(length, frame.drop(2).toMutableList())
                 }
                 2 -> {
@@ -145,7 +147,8 @@ internal object ObdNumberedIdentityFrames {
                 // Headerless complete records may be mixed with numbered
                 // responses. A physical header is not inferred here.
                 val compact = line.filterNot(Char::isWhitespace)
-                if (!compact.matches(Regex("(?:[0-9A-F]{2}){3,255}"))) {
+                if (compact.length !in 6..(MAX_PDU_BYTES * 2) || compact.length % 2 != 0 ||
+                    compact.any { it !in "0123456789ABCDEF" }) {
                     // Retain support for a single compact numbered block.
                     return if (records.isEmpty() && index == 0) parse(lines.joinToString("\n"))?.let(::listOf)
                     else null
@@ -165,7 +168,7 @@ internal object ObdNumberedIdentityFrames {
         val header = text.substring(0, markers.first().range.first).trim()
         if (!header.matches(Regex("[0-9A-F]{3}"))) return null
         val expected = header.toInt(16)
-        if (expected !in 3..255) return null
+        if (expected !in 3..MAX_PDU_BYTES) return null
         val bytes = mutableListOf<Int>()
         for ((row, marker) in markers.withIndex()) {
             if (marker.groupValues[1].toInt(16) != row % 16) return null
