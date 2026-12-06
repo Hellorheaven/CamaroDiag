@@ -64,3 +64,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped J1979 physical Mode 06 support/result scope, source 59f53ae682887617bac540d8497710a06dda118c. Preserve old functional APIs and shared request deadline, validate foreign/mixed/contradictory 11-bit and 29-bit records and partial scans; explicitly execute ObdCanMonitorRecordsTest. Include current Firebase UI regressions, no backend changes/deployment, hardware qualification, public release or merge.
 
 2026-12-06 — correct shell continuation in Mode 06 checkpoint command; re-run grouped checks.
+
+2026-12-06 — continue monitor test filter into stacktrace flags; corrected checkpoint command.
