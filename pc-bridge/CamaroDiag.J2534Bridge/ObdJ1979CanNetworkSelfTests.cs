@@ -36,6 +36,30 @@ internal static class ObdJ1979CanNetworkSelfTests
     }
     private static IsoTpCanFdSession.CanFrame Positive(uint id,byte first=0x80)=>
         new(id,false,[6,0x41,0,first,0,0,0,0xCC]);
+    // CI-only synthetic fixtures: exercise the actual acquisition recipe
+    // and production JSON serializer without loading a driver.
+    internal static int WriteReplayFixtures(string directory)
+    {
+        if(!Directory.Exists(directory))throw new ArgumentException("Existing fixture directory required.");
+        var discovery=ObdJ1979CanNetwork.DiscoverAsync(new Link([Positive(0x7E8),Positive(0x7E9)]),
+            false,TimeSpan.FromSeconds(1),CancellationToken.None,()=>{}).GetAwaiter().GetResult();
+        foreach(var variant in new[]{"complete","mismatch","unavailable","cancelled","raw"}){
+            string? reference=variant=="raw"?null:Vin;
+            var network=variant=="cancelled"?
+                ObdJ1979CanNetwork.Scan(discovery,[0x7E8,0x7E9],_=>throw new OperationCanceledException(),
+                    reference,TimeSpan.FromSeconds(20),()=>{}):
+                ObdJ1979CanNetwork.Scan(discovery,[0x7E8,0x7E9],pair=>
+                    new Physical(Vin,pair.ResponseId==0x7E8?"0123":"0456"){
+                        FinalVin=variant=="mismatch"?"1FA6P8TH0L5100000":null,
+                        FinalVinUnavailable=variant=="unavailable"
+                    },reference,TimeSpan.FromSeconds(20),()=>{});
+            var report=new ObdJ1979CanNetworkCli.Report("camarodiag-functional-j1979-can-network-v1",
+                "SAE-J1979","synthetic-ci","SYNTHETIC",33,500000,false,
+                DateTimeOffset.UnixEpoch,DateTimeOffset.UnixEpoch,discovery,network,null);
+            ObdJ1979CanNetworkCli.WriteNew(Path.Combine(directory,variant+".json"),report);
+        }
+        return 0;
+    }
     internal static int Run()
     {
         int count=0;
