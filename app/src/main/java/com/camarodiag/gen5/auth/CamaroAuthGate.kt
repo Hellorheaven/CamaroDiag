@@ -124,7 +124,7 @@ fun CamaroAuthGate(
                 ) return false
                 val sameEmail = !previousEmail.isNullOrBlank() && previousEmail == user.email
                 val owner = sameEmail && validationPrefs.getBoolean("local_owner_$targetUid", false)
-                accountAdminAllowed = sameEmail && validationPrefs.getBoolean("local_admin_$targetUid", false)
+                accountAdminAllowed = owner || (sameEmail && validationPrefs.getBoolean("local_admin_$targetUid", false))
                 val knownLicense = hasFreshLocalLicense(sameEmail)
                 licenseChecked = if (owner || knownLicense) true else false
                 licenseSource = if (owner) "owner" else if (knownLicense)
@@ -450,6 +450,14 @@ fun CamaroAuthGate(
                                         })
                                     Text(name)
                                 }
+                            }
+                        }
+                        if (!simulated) {
+                            TextButton(onClick = {
+                                retryValidation++
+                            }) {
+                                Text(if (french) "Actualiser mes droits et ma licence"
+                                    else "Refresh my permissions and license")
                             }
                         }
                         if (accountAdminAllowed && !simulated) {

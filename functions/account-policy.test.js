@@ -89,3 +89,12 @@ test("owner license and local diagnostics are independent of sign-in provider, u
   assert.equal(isAccountOwner({ emailVerified: true, customClaims: { admin_accounts: true } }), false);
   assert.equal(isAccountOwner({ emailVerified: true, customClaims: { owner_functional_tests: "true" } }), false);
 });
+
+test("account edits protect real owner and caller independently of license or current adapter", () => {
+  const { mayEditAccount } = require("./account-policy");
+  assert.equal(mayEditAccount("admin", {uid:"ordinary"}), true);
+  assert.equal(mayEditAccount("admin", {uid:"other-admin", customClaims:{admin_accounts:true}}), true);
+  for (const target of [null, {}, {uid:"admin"}, {uid:"owner",customClaims:{owner_functional_tests:true}},
+    {uid:"disabled-owner",disabled:true,customClaims:{owner_functional_tests:true}}])
+    assert.equal(mayEditAccount("admin", target), false);
+});

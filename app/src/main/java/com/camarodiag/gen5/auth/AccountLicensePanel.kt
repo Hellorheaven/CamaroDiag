@@ -71,8 +71,13 @@ private data class AdminAccountRow(
 private fun parseAdminAccount(raw: Any?): AdminAccountRow? {
     val m = raw as? Map<*, *> ?: return null
     val uid = (m["uid"] as? String)?.takeIf { it.isNotBlank() } ?: return null
-    return AdminAccountRow(uid, m["email"] as? String ?: "", m["administrator"] == true,
-        m["functionalTests"] == true, m["disabled"] == true, m["emailVerified"] == true,
+    // A missing role flag is not an ordinary account: never offer edits
+    // on an incomplete or incompatible server response.
+    val admin = m["administrator"] as? Boolean ?: return null
+    val owner = m["functionalTests"] as? Boolean ?: return null
+    val disabled = m["disabled"] as? Boolean ?: return null
+    val verified = m["emailVerified"] as? Boolean ?: return null
+    return AdminAccountRow(uid, m["email"] as? String ?: "", admin, owner, disabled, verified,
         (m["license"] as? Map<*, *>)?.get("licensed") as? Boolean,
         (m["providers"] as? List<*>)?.contains("password") == true)
 }
@@ -83,7 +88,8 @@ private data class AdminChange(val row: AdminAccountRow, val action: String, val
 @Composable
 internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     val functions = remember { FirebaseFunctions.getInstance("europe-west1") }
-    val actor = FirebaseAuth.getInstance().currentUser?.uid
+    val actorUser = FirebaseAuth.getInstance().currentUser
+    val actor = actorUser?.uid
     var rows by remember(actor) { mutableStateOf<List<AdminAccountRow>>(emptyList()) }
     var next by remember(actor) { mutableStateOf<String?>(null) }
     var busy by remember(actor) { mutableStateOf(false) }
@@ -119,7 +125,8 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
     var selected by remember(actor) { mutableStateOf<AdminAccountRow?>(null) }
     var active by remember(actor) { mutableStateOf(true) }
     DisposableEffect(actor) { onDispose { active = false } }
-    fun current() = active && actor != null && FirebaseAuth.getInstance().currentUser?.uid == actor
+    fun current() = active && actor != null &&
+        FirebaseAuth.getInstance().currentUser === actorUser
     fun load(reset: Boolean) {
         if (busy || !current()) return
         val token = if (reset) null else next ?: return
@@ -127,7 +134,8 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
         error = null
         if (reset) { rows = emptyList(); next = null; selected = null }
         val payload = if (token == null) emptyMap<String, String>() else mapOf("pageToken" to token)
-        functions.getHttpsCallable("adminListAccounts").call(payload).addOnCompleteListener { task ->
+        functions.getHttpsCallable("adminListAccounts")
+            .withTimeout(20L, java.util.concurrent.TimeUnit.SECONDS).call(payload).addOnCompleteListener { task ->
             if (!current()) return@addOnCompleteListener
             busy = false
             val data = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
@@ -136,8 +144,13 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
             if (raw == null || page == null || page.size != raw.size) {
                 error = failure(task.exception); return@addOnCompleteListener
             }
-            rows = (rows + page).distinctBy { it.uid }
-            next = data?.get("nextPageToken") as? String
+            val cursor = data?.get("nextPageToken") as? String
+            if (page.map { it.uid }.distinct().size != page.size ||
+                (cursor != null && (cursor.isBlank() || cursor == token))) {
+                error = failure(null); return@addOnCompleteListener
+            }
+            rows = (rows + page).associateBy { it.uid }.values.toList()
+            next = cursor
         }
     }
     fun editable(row: AdminAccountRow) = row.uid != actor && !row.owner
@@ -147,7 +160,8 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
         error = null
         val data = mutableMapOf<String, Any>("uid" to change.row.uid, "action" to change.action)
         change.value?.let { data["value"] = it }
-        functions.getHttpsCallable("adminUpdateAccount").call(data).addOnCompleteListener { task ->
+        functions.getHttpsCallable("adminUpdateAccount")
+            .withTimeout(20L, java.util.concurrent.TimeUnit.SECONDS).call(data).addOnCompleteListener { task ->
             if (!current()) return@addOnCompleteListener
             busy = false
             val envelope = if (task.isSuccessful) task.result?.data as? Map<*, *> else null
@@ -203,7 +217,8 @@ internal fun AccountAdministrationDialog(french: Boolean, onClose: () -> Unit) {
                                     enabled = !busy && editable(row) && row.licensed != null && !row.disabled &&
                                         (row.licensed == true || row.verified), modifier = Modifier.width(100.dp)) { Text(status(row.licensed)) }
                                 TextButton(onClick = { pending = AdminChange(row, "administrator", !row.admin) },
-                                    enabled = !busy && editable(row), modifier = Modifier.width(130.dp)) {
+                                    enabled = !busy && editable(row) &&
+                                        (row.admin || (row.verified && !row.disabled)), modifier = Modifier.width(130.dp)) {
                                     Text(if (row.owner) stringResource(R.string.admin_table_owner) else status(row.admin))
                                 }
                                 TextButton(onClick = { pending = AdminChange(row, "disable", !row.disabled) },

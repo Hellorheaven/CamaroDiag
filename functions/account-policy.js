@@ -49,12 +49,16 @@ function isAccountAdministrator(user) {
     user.emailVerified === true && user.customClaims?.admin_accounts === true);
 }
 
-// Account deletion never targets the caller, an owner or an administrator.
-function mayDeleteAccount(actorUid, target) {
+// No account administration action may target the caller or an owner.
+function mayEditAccount(actorUid, target) {
   return typeof actorUid === "string" && !!actorUid && typeof target?.uid === "string" &&
     !!target.uid && target.uid !== actorUid &&
-    target.customClaims?.owner_functional_tests !== true &&
-    target.customClaims?.admin_accounts !== true;
+    target.customClaims?.owner_functional_tests !== true;
 }
 
-module.exports = { isAccountOwner, isAccountAdministrator, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };
+// Account deletion additionally protects administrators.
+function mayDeleteAccount(actorUid, target) {
+  return mayEditAccount(actorUid, target) && target.customClaims?.admin_accounts !== true;
+}
+
+module.exports = { isAccountOwner, isAccountAdministrator, mayEditAccount, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };

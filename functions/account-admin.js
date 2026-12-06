@@ -12,7 +12,7 @@ const adminRole = "admin_accounts";
 // Do not require attestation until real debug/release validation succeeds.
 const ENFORCE_APP_CHECK = process.env.CAMARODIAG_ENFORCE_APP_CHECK === "true";
 const { licenseStatus } = require("./license-status");
-const { isSessionRevoked, displayLicenseWithoutLookup, isAccountAdministrator, mayDeleteAccount } = require("./account-policy");
+const { isSessionRevoked, displayLicenseWithoutLookup, isAccountAdministrator, mayDeleteAccount, mayEditAccount } = require("./account-policy");
 
 function adminIdentity(request) {
     if (!request.auth?.uid)
@@ -82,7 +82,9 @@ exports.adminGetAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK },
         throw new HttpsError("invalid-argument", "Adresse e-mail invalide.");
     try {
         const user = await getAuth().getUserByEmail(email.trim().toLowerCase());
-        return { account: await visibleAccount(user) };
+        const account = await visibleAccount(user);
+        await requireCurrentAdmin(actor, request.auth.token.auth_time);
+        return { account };
     } catch (e) {
         if (e.code === "auth/user-not-found")
             throw new HttpsError("not-found", "Compte introuvable.");
@@ -101,10 +103,11 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     if (uid === actor)
         throw new HttpsError("failed-precondition", "Modification de son propre compte interdite.");
     const auth = getAuth();
+    // Recheck the actor immediately before retrieving current target roles.
+    // Do not infer either role from the client or the older list response.
+    await requireCurrentAdmin(actor, request.auth.token.auth_time);
     const target = await auth.getUser(uid);
-    // Never allow ordinary admins to disable or alter a functional-test owner.
-    // Owner enrolment stays exclusive to its separate, HMAC-guarded script.
-    if (target.customClaims?.owner_functional_tests === true)
+    if (!mayEditAccount(actor, target))
         throw new HttpsError("permission-denied", "Compte propriétaire protégé.");
     if (action === "delete") {
         if (value !== true || !mayDeleteAccount(actor, target))
@@ -121,8 +124,8 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
     } else if (action === "license") {
         if (typeof value !== "boolean")
             throw new HttpsError("invalid-argument", "Valeur booléenne requise.");
-        if (value && (!target.emailVerified || !target.email))
-            throw new HttpsError("failed-precondition", "Un compte avec e-mail vérifié est requis.");
+        if (value && (target.disabled || !target.emailVerified || !target.email))
+            throw new HttpsError("failed-precondition", "Un compte actif avec e-mail vérifié est requis.");
         await getFirestore().collection("licenses").doc(uid).set({
             uid,
             emailLower: (target.email || "").trim().toLowerCase(),
@@ -148,7 +151,9 @@ exports.adminUpdateAccount = onCall({ region, enforceAppCheck: ENFORCE_APP_CHECK
         if (value) claims[adminRole] = true;
         else delete claims[adminRole];
         await auth.setCustomUserClaims(uid, claims);
-        await auth.revokeRefreshTokens(uid);
+        // Removing a privilege invalidates outstanding sessions. Granting it
+        // does not force a sign-out: the recipient can refresh their rights.
+        if (!value) await auth.revokeRefreshTokens(uid);
     }
     return { account: await visibleAccount(await auth.getUser(uid)) };
 });
