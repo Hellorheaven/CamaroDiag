@@ -217,6 +217,11 @@ internal static class Program
         if (args.Contains(NativeE39QualifiedBenchCli.Command, StringComparer.OrdinalIgnoreCase))
             return await NativeE39QualifiedBenchCli.RunAsync(args);
 
+        // Dedicated synthetic export for cross-platform CI, no driver or network access.
+        if (args.Length>0 && args[0]=="--self-test-j1979-network-export"){
+            if(args.Length!=2)return 2;
+            return ObdJ1979CanNetworkSelfTests.WriteReplayFixtures(args[1]);
+        }
         // Offline, no-driver validation for Windows CI. Never starts a bridge listener.
         if (args.Contains("--self-test", StringComparer.OrdinalIgnoreCase))
             return BridgeSelfTests.Run();
