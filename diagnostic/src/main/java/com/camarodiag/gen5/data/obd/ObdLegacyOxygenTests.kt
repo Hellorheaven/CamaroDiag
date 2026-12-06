@@ -20,11 +20,12 @@ data class ObdMode05SensorInventory(
     val advertisedTids: Set<Int>,
     val supportComplete: Boolean,
     val queriedTids: Set<Int>,
-    val results: List<ObdMode05Result>
+    val results: List<ObdMode05Result>,
+    val incompleteResponseTids: Set<Int> = emptySet()
 ) {
     val unresolvedTids: Set<Int> get() = advertisedTids - results.map { it.tid }.toSet()
     val unqueriedTids: Set<Int> get() = advertisedTids - queriedTids
-    val complete: Boolean get() = supportComplete && unresolvedTids.isEmpty()
+    val complete: Boolean get() = supportComplete && unresolvedTids.isEmpty() && incompleteResponseTids.isEmpty()
 }
 
 data class ObdMode05Report(
@@ -111,6 +112,7 @@ internal object ObdLegacyOxygenTests {
             val tids = linkedSetOf<Int>()
             val queried = linkedSetOf<Int>()
             val results = mutableListOf<ObdMode05Result>()
+            val incompleteResponses = linkedSetOf<Int>()
             var supportComplete = false
             var supportMalformed = false
             for (base in 0..0xE0 step 32) {
@@ -144,11 +146,16 @@ internal object ObdLegacyOxygenTests {
                     it.size == (if (tid in 1..4) 4 else 6) &&
                         it[0] == 0x45 && it[1] == tid && it[2] == sensor
                 }
-                if (reads.size > before) queried += tid
+                if (reads.size > before) {
+                    queried += tid
+                    val read = reads.last()
+                    if (rows.isEmpty() || records(read.command, read.rawResponse)?.size != rows.size)
+                        incompleteResponses += tid
+                }
                 results += rows.map { ObdMode05Result(tid, sensor, it.drop(3)) }
             }
             inventories += ObdMode05SensorInventory(sensor, tids.toSet(), supportComplete,
-                queried.toSet(), results.toList())
+                queried.toSet(), results.toList(), incompleteResponses.toSet())
         }
         currentCoroutineContext().ensureActive()
         return ObdMode05Report(protocol, complete && inventories.all { it.complete }, sensors.toSet(),
