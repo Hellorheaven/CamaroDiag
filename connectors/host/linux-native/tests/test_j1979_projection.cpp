@@ -100,6 +100,7 @@ void multi_catalogue(){
     {0x83,9,0x0F,0x0F,4},
     {0x84,1,0x00,0x00,1},
     {0x85,10,0x0F,0x0F,4},
+    {0x86,5,0x03,0x03,2},
     {0x87,5,0x03,0x03,2},
     {0x89,41,0x1F,0x1F,10},
     {0x8A,41,0x1F,0x1F,10},
@@ -112,7 +113,7 @@ void multi_catalogue(){
     {0x94,12,0x3F,0x3F,5},
     {0x9C,17,0xFF,0xFF,8}
     };
-    static_assert(sizeof(definitions)/sizeof(definitions[0])==67);
+    static_assert(sizeof(definitions)/sizeof(definitions[0])==68);
     unsigned total=0;
     for(const auto& d:definitions){
         total+=d.fields;
@@ -132,13 +133,19 @@ void multi_catalogue(){
             if(forbidden){raw[0]=std::uint8_t(forbidden);assert(!multi_signal(sample(d.pid,raw).view()));}
         }
     }
-    assert(total==230);
+    assert(total==232);
     assert(!multi_width(0xff));
 }
 void measurements(){
     numbers(0x66,"010400FFFF",{32});
     const auto maf=multi_signal(sample(0x66,"010400FFFF").view());
     assert(maf&&maf->signals.size()==1&&maf->signals[0].name=="maf-a"&&maf->signals[0].unit=="g/s");
+    numbers(0x86,"030050FFFF",{1,819.1875});
+    numbers(0x86,"010050FFFF",{1});
+    numbers(0x86,"020050FFFF",{819.1875});
+    numbers(0x86,"00FFFFFFFF",{});
+    const auto pm=multi_signal(sample(0x86,"020050FFFF").view());
+    assert(pm&&pm->signals[0].name=="pm-mass-concentration-bank-2-sensor-1"&&pm->signals[0].unit=="mg/m3");
     numbers(0x67,"035A28",{50,0});
     numbers(0x67,"00FFFF",{});
     assert(!multi_signal(sample(0x67,"045A28").view()));
