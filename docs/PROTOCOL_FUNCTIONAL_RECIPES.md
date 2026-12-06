@@ -11,7 +11,7 @@ Référentiel de travail : ISO 15031-5:2006 (services classiques, annexes C/E/F)
 | 03/07/0A | Obd2FeatureEngine, ObdDtcModeRead, ObdScanJsonExport | ObdJ1979FunctionalScan et ObdJ1979LegacyScan / j1979_can_network_scan, j1979_legacy_scan | DTC confirmés/en attente/permanents, preuves incomplètes ; 0A seulement si applicable |
 | 04 | ElmJ1979ClearRecipe, ElmJ1979LegacyMutation | ObdJ1979ClearRecipe, ObdJ1979LegacyMutation / recette CAN et j1979_legacy_mutation | Intervention indépendante, deux confirmations, baseline, réponse et relecture ; pas de programmation OEM |
 | 05 | ObdLegacyOxygenTests, ObdLegacyMonitorValues, écran/export scan | ObdJ1979LegacyScan, ObdJ1979LegacyMonitorValues / j1979_legacy_monitor | Protocoles 1..5 seulement ; TID historiques documentés, valeurs brutes sinon ; CAN utilise Mode 06 |
-| 06 | Obd2FeatureEngine, ObdCanMonitorRecords, ObdLegacyMonitorValues | ObdJ1979FunctionalScan, ObdJ1979LegacyScan / j1979_monitor_scaling, j1979_legacy_monitor | CAN MID/TID/UASID, legacy TID/CID/limites ; unités connues uniquement |
+| 06 | Obd2FeatureEngine.readCanMonitorEvidence, ObdCanMode06Report, ObdCanMonitorRecords, ObdLegacyMonitorValues | ObdJ1979FunctionalScan, ObdJ1979LegacyScan / j1979_monitor_scaling, j1979_legacy_monitor | CAN MID/TID/UASID, legacy TID/CID/limites ; unités connues uniquement |
 | 08 | ObdMode08Inventory, ElmJ1979EvapTest, ElmJ1979LegacyMutation | ObdJ1979EvapTest, ObdJ1979LegacyMutation / recettes CAN et legacy | Inventaire et préparation EVAP TID 01, ACK distinct de fin du test ; autres TID seulement sur définition applicable |
 | 09 | Obd2FeatureEngine, ObdJ1979ExtendedVehicleInfo, ObdScanJsonExport | ObdJ1979VehicleInfoDiscovery, ObdJ1979ExtendedVehicleInfo / j1979_vehicle_info, j1979_legacy_info | VIN/CALID/CVN/nom, compteurs et textes documentés ; données inconnues brutes, réponses manquantes explicites |
 
@@ -42,16 +42,21 @@ rejoués sur le même SHA. Les schémas JSON Linux C ont un suffixe
 `linux-c-v1` tant que la projection commune Windows/Android n'est pas
 complète. Un résultat logiciel réussi ne remplace pas la recette ECU réelle.
 
-**Restant pour clôturer J1979 :** restauration de toutes les capacités
-protocolaires Linux Python, interopérabilité complète des exports,
-reprise des interfaces Linux et fonctions hors Mode 02, dernier raccordement
-firmware/ECU, complétude de couverture normative avec référence autorisée,
-et gate de clôture. L'APK Release signé n'est pas encore généré.
+**État actualisé au 06/12/2026 :** ce paragraphe du 27/11 est historique.
+La migration de langage zéro Python first-party a été validée sur V49,
+SHA e081375bdd1e0d5719419f1dd3c349b66235fe05, campagnes 47392141271 et
+47392141267. Les fonctions natives des autres modes sont intégrées (voir
+matrice ci-dessus). La 2.1.0 exige encore le rapprochement fonctionnel des
+définitions historiques et extensions GM applicables, la validation des
+derniers lots et le gate final sur un SHA unique. La qualification
+matérielle est distincte ; J1979DA_202607 exclue. Ne pas réouvrir un
+chantier Python sur la seule foi d'un état ancien. L'APK 2.1.0 signé
+n'est pas encore généré.
 
 ---
 
 Les modèles ci-dessous sont des candidats, pas des confirmations de compatibilité sur un VIN. Vérifier ECU, marché, variante, câblage et interface. / Candidates only: verify actual ECU, market, variant, wiring and interface. Priorité Camaro puis parc disponible / Camaro first, then owner's fleet.
-Statut logiciel distinct de la recette physique : **Terminé — à tester en réel** (software complete — physical test pending), puis **Terminé — validé en réel** sur le périmètre prouvé. DoIP : logiciel validé au SHA e3b5f2a5a0ef704da7a5d622ef8b11116f337d96 ; recette fonctionnelle dédiée à compléter ; aucun essai réel revendiqué. J1979 : en cours (migration Linux C native partielle, gate non lancé).
+Statut logiciel distinct de la recette physique : **Terminé — à tester en réel** (software complete — physical test pending), puis **Terminé — validé en réel** sur le périmètre prouvé. DoIP : logiciel validé au SHA e3b5f2a5a0ef704da7a5d622ef8b11116f337d96 ; recette fonctionnelle dédiée à compléter ; aucun essai réel revendiqué. J1979 : en cours (migration de langage validée sur V49, fonctions natives des dix modes documentées, clôture fonctionnelle et gate 2.1.0 non attestés).
 | Protocole | Candidats prioritaires / candidates | Interface et preuve / interface and evidence |
 |---|---|---|
 | SAE J1979 | Camaro 2012; Mach-E 2023 (réponse OBD déjà observée); 207 CC 2010; Corolla 2023; X1 F48 2020 | ELM/STN/J2534 compatible; PID, DTC, VIN, services applicables |
@@ -403,7 +408,7 @@ CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native-prefix interrupted.cf 1
 CamaroDiag.J2534Bridge.exe --verify-j1979-freeze-native-prefix interrupted.cf partial.json verification.json 1G1FA1E30D1234567
 ```
 
-Les chemins des sorties ne peuvent remplacer les sources. Les contrôles sont des tests de cohérence logicielle, non une preuve de transport physique. Le contenu normatif autorisé J1979DA_202607 et la qualification des cartes CU/5–CI/5 restent des points distincts à finaliser avant la clôture complète du protocole.
+Les chemins des sorties ne peuvent remplacer les sources. Les contrôles sont des tests de cohérence logicielle, non une preuve de transport physique. Le contenu normatif J1979DA_202607 est hors périmètre de la 2.1.0 et la qualification des cartes CU/5–CI/5 constitue une recette physique distincte.
 
 ### SAE J1979 Mode 02 — parcours multi-trames natif et legacy (développement)
 
@@ -679,13 +684,13 @@ EN: Linux SocketCAN and fixed-profile ELM now expose physical PID bitmap discove
 
 Les moteurs Kotlin, C# et C++20 reconnaissent 70 identifiants de moniteur CAN historiques de l'annexe D, table D.1, ISO 15031-5:2006 : sondes O2 et chauffage, catalyseur et chauffage, EGR, EVAP, air secondaire, alimentation et ratés d'allumage. Les clés stables (par exemple `misfire-cylinder-1`) sont distinctes du MID, du TID, de l'UASID et du verdict. Les identifiants de pages et les identifiants non documentés restent sans libellé. Ne jamais extrapoler les attributions OEM ni les nouvelles éditions. Référence historique déjà utilisée par le projet : https://studylib.net/doc/25827573/iso-15031-5-2006 (annexe D).
 
-Android : diagnostic texte et rapports dérivés ; Windows : résultat de capture Mode 06 ; Linux : aperçu structuré des rapports Mode 06. Les fichiers sources portables et leurs règles de rejeu restent inchangés. Tester les 256 valeurs possibles, les limites des familles, la conservation du MID brut et l'absence de libellé inventé. Les définitions J1979DA_202607 restent à obtenir ; aucune couverture normative moderne intégrale ni qualification physique revendiquée.
+Android : diagnostic texte et rapports dérivés ; Windows : résultat de capture Mode 06 ; Linux : aperçu structuré des rapports Mode 06. Les fichiers sources portables et leurs règles de rejeu restent inchangés. Tester les 256 valeurs possibles, les limites des familles, la conservation du MID brut et l'absence de libellé inventé. L'édition J1979DA_202607 est hors périmètre 2.1.0 ; aucune couverture normative moderne intégrale ni qualification physique revendiquée.
 
 ### SAE J1979 — identification des tests Mode 06 (05/12/2026)
 
 Les tables 161–162 de la référence historique ISO 15031-5:2006 §7.6.3.3 définissent douze TID standard. Les moteurs natifs exposent leur classification historique et des clés de test contextualisées : dix paramètres de transition des sondes O2 et deux compteurs de ratés par cylindre (MID A2–AD, UASID 24). Les TID constructeur 80–FE restent bruts, sans inventer leur signification. Les TID non définis en 2006 ne sont pas déclarés réservés dans les éditions modernes. Le libellé et l'unité ne constituent pas un verdict de réussite du moniteur ; zéro compteurs ne prouve pas sa complétion.
 
-La projection est utilisée par le diagnostic Android et ses rapports dérivés, les rapports dérivés Windows et l'aperçu Linux. Les schémas portables de preuve d'acquisition restent inchangés. Tests de familles, contextes contradictoires et limites des espaces TID ajoutés aux trois moteurs. Référence historique : https://studylib.net/doc/25827573/iso-15031-5-2006 (tables 161–162, §7.6.3.4). J1979DA_202607 et les définitions spécifiques GM restent à fournir pour la clôture exhaustive.
+La projection est utilisée par le diagnostic Android et ses rapports dérivés, les rapports dérivés Windows et l'aperçu Linux. Les schémas portables de preuve d'acquisition restent inchangés. Tests de familles, contextes contradictoires et limites des espaces TID ajoutés aux trois moteurs. Référence historique : https://studylib.net/doc/25827573/iso-15031-5-2006 (tables 161–162, §7.6.3.4). Les définitions spécifiques GM applicables restent à rapprocher ; J1979DA_202607 est hors périmètre 2.1.0.
 
 ### SAE J1979 — conversions UASID supplémentaires (05/12/2026)
 
