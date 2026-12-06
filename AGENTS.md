@@ -1,5 +1,12 @@
 # Règles durables de développement — CamaroDiag
 
+## Décision propriétaire du 06/12/2026 — périmètre normatif J1979 pour v2.1.0
+
+- L'édition SAE J1979DA_202607 (juillet 2026) et les nouvelles définitions propres à cette édition sont hors du périmètre de clôture de la 2.1.0. Son absence n'est plus un blocage. Cette décision supplante toutes les mentions antérieures exigeant spécifiquement ce catalogue.
+- Prioriser SAE J1979 classique et les versions effectivement applicables aux véhicules du parc cible déjà en circulation, notamment Camaro 2012, puis les autres véhicules et transports prévus. Vérifier les définitions historiques et extensions GM/Chevrolet sur des sources documentées ; ne pas inventer de PID, unité, service ou applicabilité. Conserver les mécanismes de catalogue extensible et les capacités existantes.
+- La clôture logicielle doit couvrir les services 01 à 0A applicables, y compris les opérations mutatrices prises en charge avec les protections convenues, les API natives, les transports applicables, la recette indépendante et le gate final. Le matériel réel reste une recette séparée. Ne pas annoncer une conformité universelle aux éditions exclues ou une qualification physique.
+- Autorisation propriétaire maintenue : publier l'APK Android Release v2.1.0 signé, versionCode 67, après cette clôture logicielle et les validations exactes requises. Aucune fusion ni modification Firebase de production autorisée par cette décision. J1979-2 reste un chantier distinct.
+
 ## Priorité propriétaire du 06/12/2026 — droits et tests fonctionnels
 
 - Suspendre la finalisation J1979 le temps de terminer les droits propriétaire/administrateur, les licences, la simulation des profils par les propriétaires et les tests fonctionnels. Reprendre ensuite le protocole et les évolutions restantes ; ne pas fermer les issues sans validation.
