@@ -44,6 +44,19 @@ int main(){
         std::string::npos);
     assert(proof.find("\"authenticity_verified\":false")!=
         std::string::npos);
+    Page largePage{};
+    assert(decode("0900","490010000000",largePage));
+    Capture largeInventory{{largePage},{4}};
+    DataRecord largeData{};
+    std::string largeRaw="4904FF";
+    for(unsigned i=0;i<255*16;++i)largeRaw+="41";
+    assert(decode_data("0904",largeRaw,largeData));
+    const auto largeEvidence=socket_data_report(
+        {largeInventory,largeData},0x7e0,0x7e8,500000,"can0");
+    DataReview largeReview{};
+    assert(replay_physical_data(largeEvidence,largeReview)&&largeReview.values.size()==255);
+    assert(!physical_data_review_report(largeReview).empty());
+    reject(mutate(largeEvidence,std::string(16,'A'),std::string(16,'B')));
     // Replay the complete physical IPT record, not a made-up monitor verdict.
     Page sparkPage{};
     assert(decode("0900","490001000000",sparkPage));
