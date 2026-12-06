@@ -143,6 +143,10 @@ void measurements(){
     numbers(0x66,"010400FFFF",{32});
     const auto maf=multi_signal(sample(0x66,"010400FFFF").view());
     assert(maf&&maf->signals.size()==1&&maf->signals[0].name=="maf-a"&&maf->signals[0].unit=="g/s");
+    numbers(0x93,"00FFFF",{});
+    numbers(0x93,"01FFFF",{65535});
+    numbers(0x94,"3F73FFFF0000FFFE0001FFFF",{0,65534,1});
+    assert(!multi_signal(sample(0x94,"3F80FFFF0000FFFE0001FFFF").view()));
     numbers(0x90,"0CFFFF",{65535});
     numbers(0x91,"030001FFFF",{1,65535});
     numbers(0x8f,"0A008000007FFF",{-327.68,327.67});
@@ -260,6 +264,7 @@ void statuses(){
         pm->states[1].name=="pm-sensor-bank-1-regenerating");
     states(0x92,"8180",{"NOT_CLOSED_LOOP","CLOSED_LOOP"});
     states(0x94,"017300000000000000000000",{"ACTIVE","ENABLED","ACTIVE","UNSUPPORTED"});
+    states(0x94,"0072FFFFFFFFFFFFFFFFFFFF",{"ENABLED","ACTIVE","UNSUPPORTED"});
 }
 void readiness_parity(){
     // Python's historical Mode01 PID01 decoded readiness vocabulary.
