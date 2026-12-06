@@ -59,6 +59,22 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(report.DtcModes.Single(x=>x.Mode==3).Codes?.Count==0 &&
             report.DtcModes.Single(x=>x.Mode==10).Codes is null,"Positive empty DTC vs unknown");
         Assert(report.Measurements.Single(x=>x.Pid==12).Number==0,"Decoded zero RPM retained");
+        Assert(report.MonitorAndInfoReads.Single() is
+            {Mode:9,Identifier:2,InitialStatus:"PASSED",Observations.Count:1},
+            "Advertised VIN binds the independently acquired initial observation");
+        var interruptedMonitors=ObdJ1979FunctionalScan.Run((request,timeout)=>
+            Convert.ToHexString(request) switch {
+                "0600"=>[0x46,0,0xC0,0,0,0],
+                "0601"=>throw new IOException("Disconnected after discovery"),
+                _=>Exchange(request,timeout)
+            },()=>{},TimeSpan.FromMinutes(1));
+        Assert(interruptedMonitors.MonitorAndInfoReads.Count==2 &&
+            interruptedMonitors.MonitorAndInfoReads[0] is
+                {Mode:6,Identifier:1,InitialStatus:"FAILED",Observations.Count:1} &&
+            interruptedMonitors.MonitorAndInfoReads[1] is
+                {Mode:6,Identifier:2,InitialStatus:"NOT_QUERIED",Observations.Count:0},
+            "Advertised but unqueried monitors differ from transport failures");
+
         Assert(report.Steps.Single(x=>x.RequestHex=="0101").ApplicationEvidence?.Readiness?.MilOn==false,
             "Readiness structured without claiming test results");
 
@@ -96,6 +112,16 @@ internal static class ObdJ1979FunctionalScanSelfTests
                     Assert(nrc.GetProperty("shape").GetString()=="NEGATIVE"&&nrc.GetProperty("negative_response_code").GetInt32()==17&&
                         nrc.EnumerateObject().Count()==2,"historical negative response shape");
                     Assert(root.GetProperty("advertised_control_tests")[0].GetInt32()==1,"control discovery only");
+                    var identity=root.GetProperty("monitor_and_info_reads")[0];
+                    Assert(identity.GetProperty("mode").GetInt32()==9 &&
+                        identity.GetProperty("identifier").GetInt32()==2 &&
+                        identity.GetProperty("initial_status").GetString()=="PASSED" &&
+                        identity.GetProperty("observations").GetArrayLength()==2 &&
+                        identity.GetProperty("observations")[1].GetProperty("response_hex").GetString()==
+                            Convert.ToHexString(new byte[]{0x49,2,1}.Concat(
+                                System.Text.Encoding.ASCII.GetBytes(options.ExpectedVin!)).ToArray()),
+                        "VIN recheck remains distinct from initial observation in JSON");
+
                 }
                 var prior=File.ReadAllBytes(path);
                 bool collided=false;
