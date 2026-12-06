@@ -487,6 +487,12 @@ fun ObdScanScreen(
                                 Text(stringResource(R.string.obd_mode05_sensor_missing,
                                     hexList(sensor.unqueriedTids), hexList(sensor.unresolvedTids),
                                     hexList(sensor.incompleteResponseTids)), color = CamaroAmber, fontSize = 11.sp)
+                            sensor.results.forEach { result ->
+                                result.decoded?.let { decoded ->
+                                    InfoLine("TID %02X".format(result.tid),
+                                        com.camarodiag.gen5.data.obd.ObdLegacyMonitorValues.format(decoded))
+                                }
+                            }
                         }
                         mode.reads.forEach { read ->
                             InfoLine(read.command, read.positiveRecords.takeIf { it.isNotEmpty() }
