@@ -88,6 +88,25 @@ class ObdIdentityMultiResponderTest {
         assertEquals(ids, engine(numbered).readCalibrationIds())
     }
 
+    @Test fun incompleteOrUnrelatedIdentityRecordsCannotEstablishACompleteSource() = runBlocking {
+        val valid = "49060101020304"
+        for (extra in listOf("490600", "7F0911", "490401" + hex("ABCDEFGH12345678"), "CAN ERROR")) {
+            val reader = engine(valid + "\r" + extra)
+            assertTrue(reader.readCalibrationVerificationNumbers().isEmpty())
+            assertTrue(reader.mode09IdentityEvidenceSnapshot().getValue(6).headerlessValues.isEmpty())
+        }
+        // A zero-count PDU from the same responder is incomplete evidence.
+        // Another independently complete ECU still retains its own CVN.
+        val mixed = (frames("7E8", valid) + frames("7E8", "490600") +
+            frames("7EA", "490601AABBCCDD")).joinToString("\r")
+        val reader = engine(mixed)
+        assertEquals(listOf("AABBCCDD"), reader.readCalibrationVerificationNumbers())
+        val evidence = reader.mode09IdentityEvidenceSnapshot().getValue(6)
+        assertEquals(mapOf("7EA" to listOf("AABBCCDD")), evidence.recordsByResponder)
+        assertEquals(setOf("7E8"), evidence.unresolvedResponders)
+        assertTrue(evidence.physicalAttributionIncomplete)
+    }
+
     @Test fun headerlessInterleavingRetriesWithPhysicalHeaders() = runBlocking {
         val a = frames("7E8", "490401" + hex("ABCDEFGH12345678"))
         val b = frames("7EA", "490401" + hex("IJKLMNOP12345678"))
