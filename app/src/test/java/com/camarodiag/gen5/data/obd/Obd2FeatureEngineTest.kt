@@ -1240,6 +1240,7 @@ class Obd2FeatureEngineTest {
             }).fullPhysicalCanScan(responder, emptyMap()) { _, _ -> null }
         val valid = scan()
         assertEquals(vin, valid.vin)
+        assertEquals(mapOf("7E9" to listOf(vin)),valid.mode09IdentityEvidence.getValue(2).recordsByResponder)
         assertEquals(listOf("CALIBRATION12345"), valid.calibrationIds)
         assertEquals(listOf("01020304"), valid.calibrationVerificationNumbers)
         assertEquals(listOf("ECU-TEST"), valid.ecuNames)
@@ -1266,6 +1267,7 @@ class Obd2FeatureEngineTest {
             "0908" to replies.getValue("0908") + "\n7F0922",
             "090A" to replies.getValue("090A") + "\n7F0922"))
         assertNull(invalid.vin)
+        assertEquals(setOf("7E9"),invalid.mode09IdentityEvidence.getValue(2).unresolvedResponders)
         assertTrue(invalid.calibrationIds.isEmpty())
         assertTrue(invalid.calibrationVerificationNumbers.isEmpty())
         assertTrue(invalid.ecuNames.isEmpty())
@@ -1644,6 +1646,33 @@ class Obd2FeatureEngineTest {
         assertEquals(vin, engine.readVin())
         assertEquals(listOf(3500L, 5000L, 5000L), timeouts)
         assertEquals(listOf("ATH0", "ATS0", "0902", "0902", "ATH1", "ATS0", "0902"), commands)
+    }
+
+    @Test
+    fun vinEvidenceSeparatesPhysicalSourcesFromAnonymousAndConflictingReads() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val other = "3FMTK3SU0PMA00001"
+        val anonymous = "490201" + vin.map { "%02X".format(it.code) }.joinToString("")
+        var response = anonymous
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            if (command == "0902") response else "OK"
+        })
+        assertEquals(vin,engine.readVin())
+        assertEquals(listOf(vin),engine.mode09IdentityEvidenceSnapshot().getValue(2).headerlessValues)
+        response = (physicalVinFrames(vin,"7E8") + physicalVinFrames(vin,"7E9")).joinToString("\n")
+        assertEquals(vin,engine.readVin())
+        val valid = engine.mode09IdentityEvidenceSnapshot().getValue(2)
+        assertEquals(mapOf("7E8" to listOf(vin),"7E9" to listOf(vin)),valid.recordsByResponder)
+        assertTrue(valid.headerlessValues.isEmpty())
+        assertFalse(valid.physicalAttributionIncomplete)
+        response = (physicalVinFrames(vin,"7E8") + physicalVinFrames(other,"7E9")).joinToString("\n")
+        assertNull(engine.readVin())
+        val conflict = engine.mode09IdentityEvidenceSnapshot().getValue(2)
+        assertEquals(mapOf("7E8" to listOf(vin),"7E9" to listOf(other)),conflict.recordsByResponder)
+        assertTrue(conflict.physicalAttributionIncomplete)
+        response = "NO DATA"
+        assertNull(engine.readVin())
+        assertTrue(engine.mode09IdentityEvidenceSnapshot().getValue(2).recordsByResponder.isEmpty())
     }
 
     @Test
