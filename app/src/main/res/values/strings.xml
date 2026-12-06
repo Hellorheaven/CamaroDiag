@@ -1642,4 +1642,13 @@
     <string name="obd_mode09_headerless_notice">Headerless identity records are shown separately; no CAN address can be inferred.</string>
     <string name="obd_combustion_applicability_notice">Combustion-engine PID applicability is not verified for this vehicle. Zero and encoding-limit values may not represent a physical sensor or engine condition.</string>
     <string name="obd_fuel_trim_encoding_limit">Fuel trim encoding limit (raw %1$s); verify applicability and operating conditions before interpreting.</string>
+    <string name="obd_mode06_inventory">Advertised monitor IDs: %1$d</string>
+    <string name="obd_mode06_partial">Monitor inventory or response incomplete.</string>
+    <string name="obd_mode06_no_verdict">Encoded results and numeric limits do not verify monitor completion or pass/fail.</string>
+    <string name="obd_mode06_unqueried">Not queried within the acquisition budget.</string>
+    <string name="obd_mode06_missing_sources">Unresolved ECUs</string>
+    <string name="obd_mode06_unexpected_sources">Unexpected ECUs</string>
+    <string name="obd_mode06_anonymous">Anonymous response — ECU not identified</string>
+    <string name="obd_mode06_scaled">Value %1$s · min %2$s · max %3$s %4$s</string>
+    <string name="obd_mode06_gm_candidate">GM reference candidate (applicability unverified): %1$s</string>
 </resources>
