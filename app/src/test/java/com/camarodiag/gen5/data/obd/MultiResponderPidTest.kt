@@ -16,7 +16,9 @@ class MultiResponderPidTest {
         })
         val result = engine.discoverPidAvailability()
         assertEquals(setOf(0x0C, 0x0D, 0x5B), result.supported)
-        assertNull(result.firstUnresolvedPid)
+        assertEquals(0x21, result.firstUnresolvedPid)
+        assertTrue(result.attributionIncomplete)
+        assertEquals(mapOf("7E8" to setOf(0x0C), "7E9" to setOf(0x0D,0x5B)), result.byResponder)
     }
 
     @Test fun missingContinuationForOneResponderIsNotCompleteEvidence() = runBlocking {
