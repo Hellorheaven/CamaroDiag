@@ -49,6 +49,36 @@ int main(int argc,char** argv){
         std::ofstream out(argv[2],std::ios::binary|std::ios::trunc);
         out<<data<<'\n';out.close();return out?0:2;
     }
+    if(argc==3&&std::string_view(argv[1])=="--verify-windows-fixtures"){
+        const std::string base=argv[2];
+        constexpr auto synthetic_vin="1G1FA1RXXR0123456";
+        for(const auto variant:{"complete","mismatch","unavailable","cancelled","raw"}){
+            std::ifstream in(base+"/"+variant+".json",std::ios::binary);
+            if(!in)throw std::runtime_error(std::string("Missing Windows fixture: ")+variant);
+            const std::string source((std::istreambuf_iterator<char>(in)),{});
+            const std::string_view kind=variant;
+            const auto checked=history::inspect_network(cd::json::parse_report(source),
+                kind=="raw"?std::nullopt:std::optional<std::string>{synthetic_vin});
+            assert(checked.admission.platform=="J2534"&&checked.rows.size()==2);
+            assert(checked.completed==(kind=="complete"||kind=="raw"));
+            if(kind=="complete"||kind=="raw"){
+                for(const auto& ecu:checked.rows){
+                    assert(ecu.status=="PASSED"&&ecu.plan);
+                    assert(ecu.plan->initial_vin==synthetic_vin);
+                    assert(kind=="raw"?!ecu.plan->final_vin.has_value():ecu.plan->final_vin==synthetic_vin);
+                }
+                assert(checked.rows[0].plan->dtcs[0].codes->at(0)=="P0123");
+                assert(checked.rows[1].plan->dtcs[0].codes->at(0)=="P0456");
+            }else{
+                const auto expected=kind=="mismatch"?"FINAL_VIN_MISMATCH":
+                    kind=="unavailable"?"FINAL_VIN_UNVERIFIED":"CANCELLED";
+                assert(checked.stop==expected&&checked.rows[1].status=="NOT_TESTED"&&
+                    checked.rows[1].error==expected&&!checked.rows[1].plan);
+                assert(kind=="cancelled"?!checked.rows[0].plan.has_value():checked.rows[0].plan.has_value());
+            }
+        }
+        return 0;
+    }
     assert(argc==1);
     auto r=history::inspect_network(cd::json::parse_report(data),std::string(vin));
     auto lower=history::inspect_network(cd::json::parse_report(replace(data,"\"addressing\":\"11BIT\"","\"addressing\":\"11bit\"")),std::string(vin));
