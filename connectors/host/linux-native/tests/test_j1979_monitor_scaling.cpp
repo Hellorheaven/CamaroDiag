@@ -91,6 +91,82 @@ int main(void) {
     assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
     assert(!gm_monitor_candidate(0x98,0x90,0x84));
     assert(!gm_monitor_candidate(0x98,0x97,0x84));
+    struct BankOneExpected {unsigned id;std::string_view key;unsigned note;};
+    const BankOneExpected bank_one_expected[]{
+        {0x011006,"wideband-slow-response",1},
+        {0x018016,"pm-temperature-plausibility",0},
+        {0x01802B,"lambda-rich-to-lean-switch-count",10},
+        {0x018124,"pm-temperature-performance-count",16},
+        {0x01812B,"lambda-lean-to-rich-switch-count",10},
+        {0x018241,"pm-shunt-current",16},
+        {0x018341,"pm-regeneration-electrode-current",16},
+        {0x018404,"pm-regeneration-electrode-difference",16},
+        {0x01850C,"pm-protection-tube-voltage",16},
+        {0x018724,"pm-sensitivity-count",16},
+        {0x018941,"pm-circuit-low-current",21},
+        {0x018FB1,"lambda-positive-slope",0},
+        {0x0190B1,"lambda-negative-slope",0},
+        {0x019190,"lambda-delayed-rich-to-lean",11},
+        {0x019290,"lambda-delayed-lean-to-rich",11},
+        {0x019310,"lambda-dynamic-period",16},
+        {0x019490,"lambda-dynamic-symmetry",16},
+        {0x019583,"pm-protection-tube-signed-performance",21},
+        {0x019641,"pm-processor-current",21},
+        {0x01981E,"lambda-stuck-lean-ratio",0},
+        {0x01990A,"lambda-stuck-lean-voltage",0},
+        {0x019A10,"lambda-stuck-lean-time",0},
+        {0x019B10,"lambda-stuck-rich-time",0},
+        {0x01D024,"lambda-overrun-plausibility-count",0},
+        {0x01D124,"lambda-dynamic-signal-count",0},
+        {0x01D210,"nox-high-to-low-time",0},
+        {0x01D211,"nox-dynamic-response-time",0},
+        {0x01D386,"nox-high-signal",0},
+        {0x01D424,"nox-signal-debounce-count",0},
+        {0x01D486,"nox-low-signal",0},
+        {0x01D5AF,"nox-signal-ewma",0},
+        {0x01D5B0,"nox-signal-ewma",0},
+        {0x01E010,"lambda-increasing-low-time",0},
+        {0x01E090,"lambda-increasing-signed-time",16},
+        {0x01E110,"lambda-increasing-high-time",0},
+        {0x01E210,"lambda-decreasing-low-time",0},
+        {0x01E290,"lambda-decreasing-signed-time",16},
+        {0x01E310,"lambda-decreasing-high-time",14},
+        {0x01E320,"lambda-decreasing-high-ratio",15},
+        {0x01E430,"oxygen-part-load-high",0},
+        {0x01E530,"oxygen-part-load-low",0},
+        {0x01E610,"nox-low-to-high-delay",15},
+        {0x01E611,"nox-low-to-high-time",14},
+        {0x01E720,"nox-low-to-high-ratio",0},
+        {0x01E8B0,"oxygen-overrun-plausibility-percent",0},
+        {0x01E824,"oxygen-overrun-plausibility-count",17},
+        {0x01E9B0,"oxygen-load-plausibility-percent",0},
+        {0x01E924,"oxygen-load-plausibility-count",17},
+        {0x01EA24,"nox-heater-sense-count",0},
+        {0x01D624,"nox-high-to-low-count",16},
+        {0x01ED24,"oxygen-load-plausibility-count",17},
+        {0x01EDB0,"oxygen-overrun-plausibility-percent",16},
+        {0x01EE24,"oxygen-load-plausibility-count",17},
+        {0x01EEB0,"oxygen-load-plausibility-percent",16},
+        {0x01EF20,"nox-self-diagnostic-ratio",16},
+        {0x01F010,"lambda-increasing-low-time",16},
+        {0x01F090,"lambda-sensor2-increasing-signed-time",16},
+        {0x01F110,"lambda-increasing-high-time",16},
+        {0x01F210,"lambda-decreasing-low-time",16},
+        {0x01F290,"lambda-sensor2-decreasing-signed-time",16},
+        {0x01F320,"lambda-decreasing-high-ratio",16},
+        {0x01F482,"nox-sensor1-min-offset",16},
+        {0x01F582,"nox-sensor2-min-offset",16},
+        {0x01F604,"nox-sensor2-slow-response",16},
+        {0x01F782,"nox-sensor3-min-offset",16},
+        {0x01F820,"nox-sensor3-self-diagnostic-ratio",16},
+    };
+    for(const auto& item:bank_one_expected){
+        const auto candidate=gm_monitor_candidate(item.id>>16,(item.id>>8)&255,item.id&255);
+        assert(candidate&&candidate->key==item.key&&candidate->footnote==item.note);
+    }
+    assert(!gm_monitor_candidate(0x01,0x82,0x24));
+    assert(!gm_monitor_candidate(0x01,0xf4,0x83));
+    assert(!gm_monitor_candidate(0x01,0xe3,0x90));
     struct LambdaExpected {unsigned id;std::string_view key;unsigned note;};
     const LambdaExpected lambda_expected[]{
         {0x051006,"wideband-slow-response",1},
