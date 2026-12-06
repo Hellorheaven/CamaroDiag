@@ -474,7 +474,7 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     (!row.native_plan->completed&&row.error==row.native_plan->stop_reason),
                     "Native ECU row error differs from replay");
             }else{
-            row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin);
+            row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin,windows);
             if(!row.plan->steps.empty())require(all_eligible&&!terminal,"Read attempted after unverified or terminal target");
             require(row.status!="PASSED"||row.plan->completed,"Successful ECU lacks complete physical plan");
             if(!row.plan->completed&&(android||windows||terminal_error(row.error)||terminal_error(row.plan->stop_reason)))terminal=true;
