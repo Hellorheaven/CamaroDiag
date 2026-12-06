@@ -73,7 +73,9 @@
     <string name="functional_tests_passed">OK (preuve physique)</string>
     <string name="functional_tests_failed">ÉCHEC</string>
     <string name="functional_tests_skipped">NON TESTÉ</string>
-    <string name="functional_tests_denied">Accès refusé : connectez le compte Google autorisé.</string>
+    <string name="functional_tests_denied">Accès refusé : un compte administrateur / propriétaire authentifié dans son profil réel est nécessaire.</string>
+    <string name="functional_account_checks_run">Tester les droits du compte (sans OBD)</string>
+    <string name="functional_account_checks_hint">Les contrôles locaux du compte ne nécessitent ni véhicule ni connexion OBD. Les essais physiques sont distincts.</string>
     <string name="functional_tests_not_connected">Aucune interface OBD physique connectée : tests matériels non exécutés.</string>
     <string name="functional_tests_cancelled">Campagne de tests annulée.</string>
     <string name="tab_modules">Calculateurs</string>

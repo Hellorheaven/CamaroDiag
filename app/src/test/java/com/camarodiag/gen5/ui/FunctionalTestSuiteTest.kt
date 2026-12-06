@@ -16,7 +16,8 @@ class FunctionalTestSuiteTest {
             com.camarodiag.gen5.auth.LicenseLevel.OWNER,
             com.camarodiag.gen5.auth.AccountSimulationProfile.REAL, true)
         val checks = FunctionalTestPlanner.accountChecks(access)
-        assertEquals(4, checks.size)
+        assertEquals(5, checks.size)
+        assertEquals(FunctionalTestOutcome.PASSED, checks.single { it.key == "account:role-aliases" }.outcome)
         assertTrue(checks.all { it.outcome == FunctionalTestOutcome.PASSED })
         assertTrue(checks.all { it.group == "account" })
         assertTrue(FunctionalTestPlanner.initial(emptyList(), "DISCONNECTED", false)

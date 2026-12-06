@@ -35,7 +35,7 @@ class AccountSimulationPolicyTest {
                 AccountSimulationPolicy.effectiveProfile(profile,LicenseLevel.FREE))
     }
 
-    @Test fun ordinaryLicensedUserOrAdminCannotManufacturePreviewRights() {
+    @Test fun ordinaryLicensedOrStandardUserCannotManufacturePreviewRights() {
         for (role in listOf(LicenseLevel.FREE, LicenseLevel.PREMIUM)) {
             for (requested in AccountSimulationProfile.entries) {
                 val snapshot = AccountAccessSnapshot.fromGate("account", role, requested, true)

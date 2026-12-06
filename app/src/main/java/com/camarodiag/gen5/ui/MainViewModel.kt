@@ -6722,6 +6722,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         job.start()
     }
 
+    /** Independent of OBD state, vehicle selection and any running physical test.
+     * Does not replace or cancel the existing vehicle campaign or its evidence. */
+    fun runLocalAccountChecks(): List<FunctionalTestCheck> {
+        val access = currentAccess()
+        return FunctionalTestPlanner.accountChecks(access)
+    }
+
     fun runFunctionalTests(protocol: FunctionalProtocol? = null, doIpTarget: DoIpFunctionalTarget? = null) {
         if (protocol != null && !protocol.implemented) return
         if (protocol == FunctionalProtocol.DOIP && doIpTarget?.valid != true) return

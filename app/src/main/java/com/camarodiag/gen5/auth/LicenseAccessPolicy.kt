@@ -41,6 +41,7 @@ object LicenseAccessPolicy {
         email?.trim()?.let { Normalizer.normalize(it, Normalizer.Form.NFKC) }
             ?.lowercase(Locale.ROOT)?.takeIf { it.contains("@") }
 
+    @Suppress("UNUSED_PARAMETER") // Keep compatibility with existing callers; role is not provider-specific.
     fun resolve(
         uid: String?,
         email: String?,
@@ -52,7 +53,7 @@ object LicenseAccessPolicy {
     ): LicenseLevel {
         if (uid.isNullOrBlank() || !emailVerified || normalizeEmail(email) == null)
             return LicenseLevel.FREE
-        if (OwnerFunctionalTestPolicy.isAllowed(providerIds, signedClaims))
+        if (OwnerFunctionalTestPolicy.hasRole(signedClaims))
             return LicenseLevel.OWNER
         val verifiedEmail = normalizeEmail(email) ?: return LicenseLevel.FREE
         val validUntil = license?.expiresAtEpochMillis

@@ -132,8 +132,15 @@ object FunctionalTestPlanner {
         val unauthorized = com.camarodiag.gen5.auth.AccountAccessSnapshot.fromGate(uid,
             com.camarodiag.gen5.auth.LicenseLevel.FREE,
             com.camarodiag.gen5.auth.AccountSimulationProfile.LICENSED, true)
+        val verified = mapOf<String, Any?>("email_verified" to true)
+        val equivalentRoles = listOf("admin_accounts", "owner_functional_tests").all { claim ->
+            val claims = verified + (claim to true)
+            com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy.isLocalAllowed(claims) &&
+                com.camarodiag.gen5.auth.AccountAdminAccessPolicy.isAllowed(claims)
+        } && !com.camarodiag.gen5.auth.OwnerFunctionalTestPolicy.isLocalAllowed(
+            verified + ("license_active" to true))
         return listOf(
-            row("owner", "Current owner session", "Session propriétaire actuelle",
+            row("owner", "Current administrator / owner session", "Session administrateur / propriétaire actuelle",
                 access.permitsOwnerTests() && access.permitsPremium(true)),
             row("standard", "Standard profile restrictions", "Restrictions du profil standard",
                 standard.level == com.camarodiag.gen5.auth.LicenseLevel.FREE &&
@@ -143,7 +150,9 @@ object FunctionalTestPlanner {
                     licensed.permitsPremium(true) && !licensed.permitsOwnerTests()),
             row("isolation", "Preview and session isolation", "Isolation des profils et sessions",
                 unauthorized.profile == profile && !unauthorized.permitsPremium(true) &&
-                    !access.forAccount(uid, null).permitsOwnerTests())
+                    !access.forAccount(uid, null).permitsOwnerTests()),
+            row("role-aliases", "Administrator / owner role equivalence", "Équivalence administrateur / propriétaire",
+                equivalentRoles)
         )
     }
 

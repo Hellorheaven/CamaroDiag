@@ -24,6 +24,13 @@ class FunctionalTestsQuickAccessTest {
             Regex("Button\\(onClick = onRunAll").findAll(source).count())
     }
 
+    @Test fun accountChecksAreIndependentOfPhysicalControls() {
+        val local = source.indexOf("OutlinedButton(onClick = { accountChecks = onRunAccountChecks() }")
+        assertTrue(local > 0 && local < source.indexOf("if (showDetailedTests) {"))
+        assertTrue(source.contains("functional_account_checks_hint"))
+        assertTrue(source.contains("var accountChecks by remember"))
+    }
+
     @Test fun individualReadTestsAppearBeforeExpertSettings() {
         val direct = source.indexOf("onClick = { onRunProtocol(protocol, null) }")
         val expert = source.indexOf("if (showDetailedTests) {")

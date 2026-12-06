@@ -46,6 +46,7 @@ import com.camarodiag.gen5.domain.model.VehicleProfile
 fun FunctionalTestsScreen(
     state: FunctionalTestState,
     onRunAll: () -> Unit,
+    onRunAccountChecks: () -> List<FunctionalTestCheck>,
     onStop: () -> Unit,
     onExport: () -> Unit,
     onRunProtocol: (FunctionalProtocol, DoIpFunctionalTarget?) -> Unit,
@@ -89,6 +90,7 @@ fun FunctionalTestsScreen(
     onRunNativeUsb: (android.hardware.usb.UsbDevice, com.camarodiag.gen5.data.obd.CamaroDiagConnectorNativeCampaign.Target,
         android.net.Uri, Long, VehicleProfile) -> Unit
 ) {
+    var accountChecks by remember { mutableStateOf<List<FunctionalTestCheck>>(emptyList()) }
     var selected by remember { mutableStateOf(FunctionalProtocol.J1979) }
     var expanded by remember { mutableStateOf(false) }
     // Individual campaigns are primary functionality, not a hidden expert mode.
@@ -231,13 +233,20 @@ fun FunctionalTestsScreen(
                         Button(onClick = onRunAll, enabled = !state.running, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.functional_tests_run))
                         }
-                        if (!standardReadAvailable) {
-                            Text(
-                                if (androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr")
-                                    "Les contrôles locaux des droits fonctionnent sans OBD. Les essais physiques indisponibles restent non testés."
-                                else "Local permission checks work without OBD. Unavailable physical tests remain untested.",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                        OutlinedButton(onClick = { accountChecks = onRunAccountChecks() },
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.functional_account_checks_run))
+                        }
+                        Text(stringResource(R.string.functional_account_checks_hint),
+                            style = MaterialTheme.typography.bodySmall)
+                        for (check in accountChecks) {
+                            val label = if (fr) check.labelFr else check.labelEn
+                            val outcome = stringResource(if (check.outcome == FunctionalTestOutcome.PASSED)
+                                R.string.functional_tests_passed else R.string.functional_tests_failed)
+                            Text("$label : $outcome",
+                                color = if (check.outcome == FunctionalTestOutcome.FAILED)
+                                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodySmall)
                         }
                         if (state.running) {
                             Row(verticalAlignment = Alignment.CenterVertically,

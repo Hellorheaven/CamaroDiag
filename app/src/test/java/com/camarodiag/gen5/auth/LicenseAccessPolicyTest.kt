@@ -30,6 +30,14 @@ class LicenseAccessPolicyTest {
         assertEquals(LicenseLevel.FREE, check(claims = mapOf(LicenseAccessPolicy.PREMIUM_CLAIM to "true")))
     }
 
+    @Test fun roleAliasesGrantFullAccessWithoutLicenseOrGoogleProvider() {
+        for (claim in listOf("admin_accounts", "owner_functional_tests")) {
+            assertEquals(LicenseLevel.OWNER, check(record = null, claims = mapOf(claim to true)))
+            assertEquals(LicenseLevel.FREE, check(record = null, claims = mapOf(claim to true), verified = false))
+            assertEquals(LicenseLevel.FREE, check(record = null, claims = mapOf(claim to "true")))
+        }
+    }
+
     @Test fun normalizationMatchesServerForCompatibilityCharacters() {
         assertEquals("user@example.com", LicenseAccessPolicy.normalizeEmail(" Ｕｓｅｒ＠Ｅｘａｍｐｌｅ．ｃｏｍ "))
         assertEquals(LicenseLevel.PREMIUM, check(email = "Ｕｓｅｒ＠Ｅｘａｍｐｌｅ．ｃｏｍ"))
