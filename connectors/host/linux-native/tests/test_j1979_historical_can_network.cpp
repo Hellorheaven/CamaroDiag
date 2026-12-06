@@ -121,6 +121,8 @@ int main(int argc,char** argv){
                 }
                 for(const auto& ecu:checked.rows){
                     const auto& p=*ecu.plan;
+                    assert(p.current_native_recorded_evidence_verified);
+                    assert(cd::json::parse_report(history::plan_report(p)).at("current_native_recorded_evidence_verified").boolean());
                     assert(p.inventories[2].ids==std::vector<unsigned>{1});
                     assert((p.inventories[4].ids==std::vector<unsigned>{2,4,6,8,10,11,13,15}));
                     assert(p.dtcs[0].codes&&p.dtcs[0].codes->size()==40);
@@ -268,7 +270,10 @@ int main(int argc,char** argv){
     }
     const auto modern_checked=history::inspect_network(modern,std::string(vin));
     assert(modern_checked.completed&&modern_checked.rows.size()==2);
-    for(const auto& ecu:modern_checked.rows)assert(ecu.plan->final_vin==vin);
+    for(const auto& ecu:modern_checked.rows){
+        assert(ecu.plan->final_vin==vin);
+        assert(!ecu.plan->current_native_recorded_evidence_verified);
+    }
     network["nativeNetworkContract"]=cd::json::Value{std::string("PER_ECU_FINAL_VIN_V1")};
     network["durationMs"]=cd::json::Value{cd::json::Integer{"100"}};
     assert(history::inspect_network(modern,std::string(vin)).completed);
