@@ -362,6 +362,17 @@ int main(){
     derived.insert(derived.begin()+5,row("0103","41030204","RAW"));
     derived[8]=row("0600","460080000000");
     derived.insert(derived.begin()+9,row("0601","4601010703E8000007D0"));
+    // Descriptions of multi-record monitor results are bounded by raw record count.
+    auto long_description=derived;
+    auto& monitor_step=long_description[9];
+    const auto detail_offset=monitor_step.find("\"detail\":null");
+    assert(detail_offset!=std::string::npos);
+    monitor_step.replace(detail_offset,std::string_view("\"detail\":null").size(),
+        "\"detail\":\""+std::string(400,'x')+"\"");
+    assert(inspect_plan(cd::json::parse_report(wrap(long_description)),PlanOrder::historical,std::string(vin)).completed);
+    const auto overlong=monitor_step.find(std::string(400,'x'));
+    monitor_step.replace(overlong,400,std::string(513,'x'));
+    rejects(wrap(long_description));
     auto report=wrap(derived);
     const auto native=inspect_plan(cd::json::parse_report(report),PlanOrder::historical,std::string(vin));
     const auto groups=cd::json::parse_report(native.derived_summary);
@@ -381,19 +392,19 @@ int main(){
     report+=R"(,"scaled_monitor_records":[{"request_hex":"0601","record_index":0,"monitor_id":1,"test_id":1,"unit_scaling_id":7,"value_encoded":1000,"minimum_encoded":0,"maximum_encoded":2000,"scaled":{"definition":"ISO15031-5:2006-ANNEX-E-SUBSET","unit":"rpm","value":250.0,"minimum":0,"maximum":500,"numeric_relation":"WITHIN","monitor_verdict":null}}]})";
     assert(inspect_plan(cd::json::parse_report(report),PlanOrder::historical,std::string(vin)).derived_groups_checked==1);
     // Extended Windows report must match every added field, not just legacy arithmetic.
-    auto extended=report;
-    const auto field=extended.find("\"scaled\":{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\"");
+    auto extended_monitor_report=report;
+    const auto field=extended_monitor_report.find("\"scaled\":{\"definition\":\"ISO15031-5:2006-ANNEX-E-SUBSET\"");
     assert(field!=std::string::npos);
-    extended.insert(field,R"("monitor_key":"o2-b1-s1","monitor_definition":"ISO15031-5:2006-ANNEX-D","test_key":"rich-lean-threshold","test_namespace":"STANDARD_2006","gm_reference_candidate":null,"gm_reference_scaled":null,"additional_scaled_2011":null,)");
-    const auto modern_monitor=inspect_plan(cd::json::parse_report(extended),PlanOrder::historical,std::string(vin));
+    extended_monitor_report.insert(field,R"("monitor_key":"o2-b1-s1","monitor_definition":"ISO15031-5:2006-ANNEX-D","test_key":"rich-lean-threshold","test_namespace":"STANDARD_2006","gm_reference_candidate":null,"gm_reference_scaled":null,"additional_scaled_2011":null,)");
+    const auto modern_monitor=inspect_plan(cd::json::parse_report(extended_monitor_report),PlanOrder::historical,std::string(vin));
     assert(modern_monitor.derived_groups_checked==1);
     assert(cd::json::parse_report(modern_monitor.derived_summary).at("scaled_monitor_records").array().front().at("monitor_key").string()=="o2-b1-s1");
-    auto forged_monitor=extended;
+    auto forged_monitor=extended_monitor_report;
     const auto key_position=forged_monitor.find("rich-lean-threshold");assert(key_position!=std::string::npos);
-    forged_monitor.replace(key_position,19,"invented-monitor");rejects(forged_monitor);
-    forged_monitor=extended;
+    forged_monitor.replace(key_position,std::string_view("rich-lean-threshold").size(),"invented-monitor");rejects(forged_monitor);
+    forged_monitor=extended_monitor_report;
     const auto gm_position=forged_monitor.find("\"gm_reference_candidate\":null");assert(gm_position!=std::string::npos);
-    forged_monitor.replace(gm_position,29,"\"gm_reference_candidate\":{}");rejects(forged_monitor);
+    forged_monitor.replace(gm_position,std::string_view("\"gm_reference_candidate\":null").size(),"\"gm_reference_candidate\":{}");rejects(forged_monitor);
     const auto raw_position=report.find("\"value_encoded\":1000");assert(raw_position!=std::string::npos);
     report.replace(raw_position,std::string("\"value_encoded\":1000").size(),"\"value_encoded\":1001");
     rejects(report);
