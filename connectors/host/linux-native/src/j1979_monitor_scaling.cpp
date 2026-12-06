@@ -862,6 +862,14 @@ std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid
         case 0xA7A524:return GmMonitorCandidate{"cylinder6-misfire-ewma-oem",0};
         case 0xA8A524:return GmMonitorCandidate{"cylinder7-misfire-ewma-oem",0};
         case 0xA9A524:return GmMonitorCandidate{"cylinder8-misfire-ewma-oem",0};
+        case 0xAA0B24:return GmMonitorCandidate{"cylinder9-misfire-ewma-calculated",16};
+        case 0xAA0C24:return GmMonitorCandidate{"cylinder9-misfire-cycle-count-calculated",16};
+        case 0xAB0B24:return GmMonitorCandidate{"cylinder10-misfire-ewma-calculated",16};
+        case 0xAB0C24:return GmMonitorCandidate{"cylinder10-misfire-cycle-count-calculated",16};
+        case 0xAC0B24:return GmMonitorCandidate{"cylinder11-misfire-ewma-calculated",16};
+        case 0xAC0C24:return GmMonitorCandidate{"cylinder11-misfire-cycle-count-calculated",16};
+        case 0xAD0B24:return GmMonitorCandidate{"cylinder12-misfire-ewma-calculated",16};
+        case 0xAD0C24:return GmMonitorCandidate{"cylinder12-misfire-cycle-count-calculated",16};
         case 0xB2E024:return GmMonitorCandidate{"dpf-post-injection-temperature-low-count",0};
         case 0xB2E124:return GmMonitorCandidate{"dpf-post-injection-temperature-high-count",0};
         case 0xB2E224:return GmMonitorCandidate{"dpf-hci-injection-temperature-low-count",0};

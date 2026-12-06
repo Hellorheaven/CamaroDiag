@@ -336,6 +336,9 @@ int main(void) {
     assert(!gm_monitor_candidate(0x44,0xed,0x24));
     assert(!gm_monitor_candidate(0x45,0xea,0x24));
     assert(!gm_monitor_candidate(0x43,0xd3,0x13));
+    assert(!gm_monitor_candidate(0xaa,0x0b,0x23));
+    assert(!gm_monitor_candidate(0xae,0x0c,0x24));
+    assert(!gm_monitor_candidate(0xaa,0xa5,0x24));
     struct DownstreamExpected {unsigned id;std::string_view key;unsigned note;};
     const DownstreamExpected downstream_expected[]{
         {0x01F990,"lambda-sensor3-increasing-time",16},
@@ -554,6 +557,14 @@ int main(void) {
         {0xA7A524,"cylinder6-misfire-ewma-oem",0},
         {0xA8A524,"cylinder7-misfire-ewma-oem",0},
         {0xA9A524,"cylinder8-misfire-ewma-oem",0},
+        {0xAA0B24,"cylinder9-misfire-ewma-calculated",16},
+        {0xAA0C24,"cylinder9-misfire-cycle-count-calculated",16},
+        {0xAB0B24,"cylinder10-misfire-ewma-calculated",16},
+        {0xAB0C24,"cylinder10-misfire-cycle-count-calculated",16},
+        {0xAC0B24,"cylinder11-misfire-ewma-calculated",16},
+        {0xAC0C24,"cylinder11-misfire-cycle-count-calculated",16},
+        {0xAD0B24,"cylinder12-misfire-ewma-calculated",16},
+        {0xAD0C24,"cylinder12-misfire-cycle-count-calculated",16},
         {0xB2E024,"dpf-post-injection-temperature-low-count",0},
         {0xB2E124,"dpf-post-injection-temperature-high-count",0},
         {0xB2E224,"dpf-hci-injection-temperature-low-count",0},

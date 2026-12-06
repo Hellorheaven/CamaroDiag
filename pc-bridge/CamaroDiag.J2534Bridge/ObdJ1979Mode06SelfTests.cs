@@ -118,6 +118,14 @@ internal static class ObdJ1979Mode06SelfTests
             (0xA7A524,"cylinder6-misfire-ewma-oem",null),
             (0xA8A524,"cylinder7-misfire-ewma-oem",null),
             (0xA9A524,"cylinder8-misfire-ewma-oem",null),
+            (0xAA0B24,"cylinder9-misfire-ewma-calculated",16),
+            (0xAA0C24,"cylinder9-misfire-cycle-count-calculated",16),
+            (0xAB0B24,"cylinder10-misfire-ewma-calculated",16),
+            (0xAB0C24,"cylinder10-misfire-cycle-count-calculated",16),
+            (0xAC0B24,"cylinder11-misfire-ewma-calculated",16),
+            (0xAC0C24,"cylinder11-misfire-cycle-count-calculated",16),
+            (0xAD0B24,"cylinder12-misfire-ewma-calculated",16),
+            (0xAD0C24,"cylinder12-misfire-cycle-count-calculated",16),
             (0xB2E024,"dpf-post-injection-temperature-low-count",null),
             (0xB2E124,"dpf-post-injection-temperature-high-count",null),
             (0xB2E224,"dpf-hci-injection-temperature-low-count",null),
@@ -595,7 +603,10 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0x3C,0xE9,0x2E)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x44,0xED,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x45,0xEA,0x24)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x43,0xD3,0x13)==null,"No extrapolation between sensors or scaling IDs.");
+            ObdJ1979Mode06.FindGmCandidate(0x43,0xD3,0x13)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xAA,0x0B,0x23)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xAE,0x0C,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xAA,0xA5,0x24)==null,"No extrapolation between sensors or scaling IDs.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)

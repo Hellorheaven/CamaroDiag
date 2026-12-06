@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, ratés cylindres 9–12
+
+Huit triplets AA–AD/0B–0C/24 documentés pp.31–32 et note 16 (2017+) ajoutés aux trois moteurs et fixtures, soit 659 triplets uniques identiques. Les variantes des cylindres 1–8 et exceptions des notes 4/7/13 restent contextuelles ; aucun remappage ni recalcul sans identification du véhicule. Notes historiques documentées. SAE générique inchangé. CI en attente, aucun merge, publication, Firebase ou matériel ; gate final ouvert.
+
 ## 06/12/2026 — projection GM résistance de chauffage
 
 Six triplets D3/84 existants (MID 41/42/43/45/46/47) projetés séparément en ohms signés à 0,001/bit, conversion SAE historique conservée. Tests limites, brut et non-extrapolation ajoutés Android/Windows/Linux. Catalogue inchangé 651. Référence GM pp.20–24. Validation groupée à effectuer, aucun merge, publication, Firebase ou matériel ; gate final ouvert.
