@@ -942,7 +942,7 @@ class Obd2FeatureEngineTest {
 
     @Test
     fun physicalMode09IdentityAndExtendedRecordsKeepPinnedResponder() = runBlocking {
-        val vin = "2G1FF3D36C9104199"
+        val vin = "1G1FA1RXXR0123456"
         fun ascii(value: String) = value.map { "%02X".format(it.code) }.joinToString("")
         val replies = mapOf(
             "0900" to "490055400000",
@@ -953,10 +953,10 @@ class Obd2FeatureEngineTest {
             "090A" to "490A01" + ascii("ECU-TEST".padEnd(20)),
             "0100" to "410000000000"
         )
-        suspend fun scan(overrides: Map<String, String> = emptyMap()): ObdScanReport =
+        suspend fun scan(overrides: Map<String, String> = emptyMap(), responder: String = "7E9"): ObdScanReport =
             Obd2FeatureEngine(ObdCommandChannel { command, _ ->
                 overrides[command] ?: replies[command] ?: "NO DATA"
-            }).fullPhysicalCanScan("7E9", emptyMap()) { _, _ -> null }
+            }).fullPhysicalCanScan(responder, emptyMap()) { _, _ -> null }
         val valid = scan()
         assertEquals(vin, valid.vin)
         assertEquals(listOf("CALIBRATION12345"), valid.calibrationIds)
@@ -996,6 +996,12 @@ class Obd2FeatureEngineTest {
             "0906" to "7E9 07 49 06 01 01 02 03 04"))
         assertEquals(vin, addressed.vin)
         assertEquals(listOf("01020304"), addressed.mode09IdentityEvidence.getValue(6).recordsByResponder["7E9"])
+        val extendedCan = scan(mapOf("0906" to "18DAF110 07 49 06 01 01 02 03 04"), "18DAF110")
+        assertEquals(listOf("01020304"),
+            extendedCan.mode09IdentityEvidence.getValue(6).recordsByResponder["18DAF110"])
+        val foreignExtendedCan = scan(mapOf("0906" to "18DAF111 07 49 06 01 01 02 03 04"), "18DAF110")
+        assertTrue(foreignExtendedCan.calibrationVerificationNumbers.isEmpty())
+        assertEquals(setOf("18DAF110"), foreignExtendedCan.mode09IdentityEvidence.getValue(6).unresolvedResponders)
     }
 
     @Test

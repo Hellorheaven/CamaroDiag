@@ -50,8 +50,9 @@ data class PhysicalObdDtcSnapshot(
     val modeCounts: Map<Int, Int?> get() = linkedMapOf(3 to confirmed?.size, 7 to pending?.size, 10 to permanent?.size)
 }
 
-/** Standard Mode 09 evidence, not OEM ECU authentication. A headerless
- * result never supplies a responder association. Incomplete streams remain
+/** Standard Mode 09 evidence, not OEM ECU authentication. A functional
+ * headerless result never supplies a responder association; a pinned physical
+ * transport may explicitly supply it. Incomplete streams remain
  * explicitly unresolved, even if a different ECU answered successfully. */
 data class ObdMode09IdentityEvidence(
     val recordsByResponder: Map<String, List<String>> = emptyMap(),
