@@ -48,6 +48,17 @@ internal static class ObdJ1979InterpretationSelfTests
                 "duplicate scale configuration rejected");
             Check(ObdJ1979ScalingContext.LegacyProject([..samples,config],null).Records.Count==0,"anonymous scaling omitted");
         }
+        // Empty counted identity replies remain structurally readable by the low-level
+        // decoder but cannot be reported as a successful diagnostic observation.
+        foreach (byte kind in new byte[] { 0x04, 0x06 })
+        {
+            Reject<InvalidDataException>(() => ObdJ1979Interpretation.Interpret(
+                [0x09, kind], [0x49, kind, 0]), "Zero identity records are not a successful read.");
+        }
+        var populatedCvn = ObdJ1979Interpretation.Interpret(
+            [0x09, 0x06], [0x49, 0x06, 1, 0, 0, 0, 0]);
+        Check(populatedCvn.Positive && populatedCvn.Description.Contains("count=1 raw=00000000"),
+            "A present all-zero CVN is distinct from an absent record.");
         var support = ObdJ1979Interpretation.Interpret(
             [0x01, 0x00], [0x41, 0x00, 0x80, 0, 0, 1]);
         Check(support.Positive && support.Description.Contains("supported=01,20") &&
