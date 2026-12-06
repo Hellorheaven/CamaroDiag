@@ -102,8 +102,8 @@ internal static class ObdJ1979Status
         [0x91]=new(5,[(0,0xF0)],[new("ecu-mi",0,0,15,Mi)]),
         [0x92]=new(2,[],FuelControl()),
         [0x94]=new(12,[(0,0xC0),(1,0x80)],[new("nox-warning",1,0,1,On,0),
-            new("inducement-level-1",1,1,3,Induce,0),new("inducement-level-2",1,3,3,Induce,0),
-            new("inducement-level-3",1,5,3,Induce,0)])
+            new("inducement-level-1",1,1,3,Induce),new("inducement-level-2",1,3,3,Induce),
+            new("inducement-level-3",1,5,3,Induce)])
     };
 
     internal static int? Width(int pid)=>Definitions.TryGetValue(pid,out var d)?d.Width:null;
