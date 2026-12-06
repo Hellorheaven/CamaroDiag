@@ -153,6 +153,27 @@ int main(){
         const auto final_match=native(both,true,"null","\"1G1FF3D36C9104199\"",true,true);
         const auto checked=inspect_plan(cd::json::parse_report(final_match),PlanOrder::historical,std::string(vin));
         assert(checked.completed&&checked.final_vin==vin&&checked.sequence_exhausted);
+        auto member_report=final_match;
+        member_report.pop_back();
+        member_report+=",\"monitor_and_info_reads\":[{\"mode\":9,\"identifier\":2,"
+            "\"initial_status\":\"PASSED\",\"observations\":["+v+","+v+"]}]}";
+        assert(inspect_plan(cd::json::parse_report(member_report),PlanOrder::historical,std::string(vin)).completed);
+        for(const auto& [original,replacement]:{
+            std::pair{R"("initial_status":"PASSED")",R"("initial_status":"NOT_QUERIED")"},
+            std::pair{R"("identifier":2)",R"("identifier":4)"},
+            std::pair{R"("observations":[)",R"("observations":[{"request_hex":"0902","response_hex":null,"status":"PASSED","duration_ms":5},)"}}){
+            auto forged=member_report;
+            const auto offset=forged.find(original);
+            assert(offset!=std::string::npos);
+            forged.replace(offset,std::string_view(original).size(),replacement);
+            rejects(forged);
+        }
+        auto forged_response=member_report;
+        const auto final_nested=forged_response.rfind("4902013147314646334433364339313034313939");
+        assert(final_nested!=std::string::npos);
+        forged_response.replace(final_nested,40,"4902013247314646334433364339313034313939");
+        rejects(forged_response);
+
         rejects(native(steps,true,"null","null",false,false));
         rejects(native(both,true,"null","\"1G1FF3D36C9104199\"",false,true));
         rejects(native(both,true,"null","\"1G1FF3D36C9104199\"",true,false));
