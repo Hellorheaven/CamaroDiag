@@ -330,6 +330,21 @@ internal static class ObdJ1979InterpretationSelfTests
             "Truncated PM record rejected.");
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
+        var noxCounterReply=Convert.FromHexString("41943F73FFFF0000FFFE0001FFFF");
+        var noxCounters=ObdJ1979MultiSignal.DecodeResponse([1,0x94],noxCounterReply);
+        Check(noxCounters is not null&&noxCounters.Select(x=>x.Number).SequenceEqual(new double[]{0,65534,1}),
+            "Unavailable NOx counters are not measured hours.");
+        noxCounterReply[3]=0x80;
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x94],noxCounterReply) is null,
+            "Reserved status bit rejects numeric NOx projection.");
+        var noxIndependent=ObdJ1979Status.DecodeResponse([1,0x94],
+            Convert.FromHexString("41940072FFFFFFFFFFFFFFFFFFFF"));
+        Check(noxIndependent is {Count:3}&&noxIndependent.Select(x=>x.State)
+            .SequenceEqual(new[]{"ENABLED","ACTIVE","UNSUPPORTED"}),
+            "Inducement levels are independent of warning support.");
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x93],[0x41,0x93,0,255,255]) is {Count:0}&&
+            ObdJ1979MultiSignal.DecodeResponse([1,0x93],[0x41,0x93,1,255,255])?.Single().Number==65535,
+            "Cumulative MI counter has independent support and full unsigned range.");
         var wwhHours=ObdJ1979MultiSignal.DecodeResponse([1,0x91],[0x41,0x91,3,0,1,255,255]);
         Check(wwhHours is not null&&wwhHours.Select(x=>x.Number).SequenceEqual(new double[]{1,65535}),
             "Individual ECU WWH MI and B1 hour counters.");
