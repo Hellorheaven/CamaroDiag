@@ -114,3 +114,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — Historical PID 5F and 86 native categorical and multi-signal definitions; run actual Android regressions. Previous 47689418258 completed successfully. No final gate or release.
 
 2026-12-06 — Historical PID 88 B115 SCR flags and distance counters, 13-byte record, native Android regression suite. Source 147840e79c1a134b98f318c5d218c1211108373b. No final gate or release.
+
+2026-12-06 — Historical PID 8F signed PM output, WWH 90/91 hours and reserved bits, plus updated live 5F contract and SCR 88 integration. Actual Android regressions required. Source 8066167815c50477c8315d7e915ad0ab22223eb7. No final gate or release.
