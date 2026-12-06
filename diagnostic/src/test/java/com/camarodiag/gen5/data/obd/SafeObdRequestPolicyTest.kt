@@ -309,6 +309,26 @@ class SafeObdRequestPolicyTest {
     }
 
     @Test
+    fun segmentedDtcConsoleRequiresCompleteCountedRecordsFromSelectedEcu() {
+        for (service in listOf(3,7,10)) {
+            val request = requireNotNull(SafeObdRequestPolicy.parse("%02X".format(service)))
+            val positive = "%02X".format(service+0x40)
+            val first = "7E8 10 08 $positive 03 01 71 03 00"
+            val last = "7E8 21 01 33"
+            val complete = "$first\n$last"
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,complete))
+            assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(request,complete,"7E8"))
+            assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,complete,"7E9"))
+            for (invalid in listOf(first,"$first\n"+last.replace("7E8","7E9"),
+                "$first\n"+last.replace("21","22"),
+                complete.replace("$positive 03","$positive 04"),
+                "$complete\n7E9 03 7F %02X 11".format(service))) {
+                assertEquals(invalid,false,SafeObdRequestPolicy.hasPositiveResponse(request,invalid))
+            }
+        }
+    }
+
+    @Test
     fun mode09SupportPagesRequireExactWidthAndTerminalPage() {
         for (base in 0..0xE0 step 0x20) {
             val request = requireNotNull(SafeObdRequestPolicy.parse("09%02X".format(base)))
