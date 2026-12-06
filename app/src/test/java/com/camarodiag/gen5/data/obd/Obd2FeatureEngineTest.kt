@@ -604,6 +604,26 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun physicalMode02EvidenceKeepsNegotiatedResponderForAssembledPayloads() = runBlocking {
+        val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when(command) {
+                "0100"->"410000000000"
+                "020200"->"4202000171"
+                "020000"->"42000008000000"
+                "020500"->"4205007F"
+                else->"NO DATA"
+            }
+        })
+        val report=engine.fullPhysicalCanScan("7E9",emptyMap()){_,_->null}
+        assertEquals("7E9",report.freezeFrameResponder)
+        val evidence=requireNotNull(report.freezeFrameTriggerEvidence)
+        assertEquals(ObdFreezeTriggerStatus.PRESENT,evidence.status)
+        assertEquals("7E9",evidence.selectedResponder)
+        assertEquals("7E9",evidence.observations.single().responder)
+        assertEquals("4202000171",evidence.rawResponse)
+    }
+
+    @Test
     fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
         val commands=mutableListOf<String>()
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
