@@ -409,6 +409,9 @@ internal static class ObdJ1979MultiSignal
         if((pid==0x90&&(data[0]&0x80)!=0)||(pid==0x91&&(data[0]&0xF0)!=0))return null;
         if(pid==0x8F&&((data[1]&0xFC)!=0||(data[4]&0xFC)!=0))return null;
         if(pid==0x94&&(data[1]&0x80)!=0)return null;
+        // Match categorical admission for mixed measurements and states.
+        if((pid==0x70&&(data[9]&0xF0)!=0)||(pid==0x71&&(data[5]&0xF0)!=0)||
+            (pid==0x8B&&(data[1]&0xF0)!=0))return null;
         int alternate=pid==0x6B?4:pid==0x6F?2:0;
         if(alternate!=0&&(data[0]&(data[0]>>alternate)&((1<<alternate)-1))!=0)return null;
         var result=new List<Signal>();
