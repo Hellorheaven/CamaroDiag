@@ -117,9 +117,15 @@ internal sealed partial class BridgeDesktopForm : Form
     private static readonly Color ThemeAmber=Color.FromArgb(245,158,11);
     private static readonly Color ThemeText=Color.FromArgb(241,245,249);
     private static readonly Color ThemeMuted=Color.FromArgb(148,163,184);
+    private static readonly Color ThemeCard=Color.FromArgb(53,53,61);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control,object> ThemedControls=new();
     private static void ApplyCamaroTheme(Control root)
     {
-        root.BackColor=root is Form?ThemeBackground:ThemeSurface;
+        if(ThemedControls.TryGetValue(root,out _))return;
+        ThemedControls.Add(root,new object());
+        root.BackColor=root is Form or TabPage?ThemeBackground:
+            root is TableLayoutPanel or FlowLayoutPanel or GroupBox?ThemeCard:
+            root is Label or CheckBox or RadioButton?Color.Transparent:ThemeSurface;
         root.ForeColor=ThemeText;
         switch(root){
             case Button button:
@@ -150,6 +156,7 @@ internal sealed partial class BridgeDesktopForm : Form
             case TabControl tabs:
                 tabs.DrawMode=TabDrawMode.OwnerDrawFixed;
                 tabs.DrawItem+=(_,e)=>{
+                    if(e.Index<0||e.Index>=tabs.TabPages.Count)return;
                     bool selected=e.Index==tabs.SelectedIndex;
                     using var background=new SolidBrush(selected?ThemeElevated:ThemeSurface);
                     e.Graphics.FillRectangle(background,e.Bounds);
