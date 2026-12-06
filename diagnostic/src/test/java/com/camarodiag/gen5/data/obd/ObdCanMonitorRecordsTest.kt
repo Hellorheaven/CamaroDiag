@@ -469,6 +469,40 @@ class ObdCanMonitorRecordsTest {
             Triple(0x04FBB0,"oxygen-sensor3-overrun-percent",16),
             Triple(0x04FC24,"oxygen-sensor4-load-count",17),
             Triple(0x04FCB0,"oxygen-sensor3-load-percent",16),
+            Triple(0x078A24,"post-catalyst-open-test",null),
+            Triple(0x078B0A,"post-catalyst-rich-test",null),
+            Triple(0x078C0A,"post-catalyst-lean-test",null),
+            Triple(0x07910A,"post-catalyst-initial-rich-to-lean-delay",null),
+            Triple(0x07920A,"post-catalyst-initial-lean-to-rich-delay",null),
+            Triple(0x079303,"post-catalyst-slow-rich-to-lean",null),
+            Triple(0x079403,"post-catalyst-slow-lean-to-rich",null),
+            Triple(0x21A206,"oxidation-catalyst-passive-efficiency",null),
+            Triple(0x21A239,"oxidation-catalyst-passive-efficiency",16),
+            Triple(0x21A384,"main-catalyst-efficiency",16),
+            Triple(0x21A484,"pre-catalyst-efficiency",16),
+            Triple(0x21A511,"doc2-dpf-regeneration-efficiency",16),
+            Triple(0x21A684,"nox-no2-feed-gas-monitor",18),
+            Triple(0x21A783,"catalyst-system-low-efficiency",20),
+            Triple(0x31A02F,"egr-slow-increasing-flow",15),
+            Triple(0x31A082,"egr-slow-increasing-flow",14),
+            Triple(0x31A12F,"egr-slow-decreasing-flow",15),
+            Triple(0x31A182,"egr-slow-decreasing-flow",14),
+            Triple(0x31A205,"egr-cooler-efficiency",16),
+            Triple(0x31A206,"egr-cooler-efficiency",null),
+            Triple(0x31A382,"egr-excessive-flow",null),
+            Triple(0x31A482,"egr-insufficient-flow",null),
+            Triple(0x31A52F,"egr-b-slow-increasing-flow",16),
+            Triple(0x31A62F,"egr-b-slow-decreasing-flow",16),
+            Triple(0x31A705,"egr-low-pressure-cooler-efficiency",null),
+            Triple(0x31A8FD,"egrf-deceleration-service-test",null),
+            Triple(0x31A9FD,"egrf-quick-test",6),
+            Triple(0x31AA24,"oxygen-positive-rationality-count",null),
+            Triple(0x31AB24,"oxygen-negative-rationality-count",null),
+            Triple(0x31AC24,"throttle-airflow-positive-deviation",null),
+            Triple(0x31AD24,"throttle-airflow-negative-deviation",null),
+            Triple(0x31B024,"egr-low-pressure-insufficient-flow",17),
+            Triple(0x31B182,"egr-high-pressure-model-insufficient-flow",19),
+            Triple(0x31B282,"egr-low-pressure-model-insufficient-flow",19),
         )
         for((id,key,note) in expected){
             val result=lookup(id shr 16,(id shr 8) and 255,id and 255)
@@ -478,6 +512,9 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x04,0xF9,0x2F))
         assertNull(lookup(0x03,0xFC,0x81))
         assertNull(lookup(0x04,0xE2,0x81))
+        assertNull(lookup(0x31,0xAF,0x24))
+        assertNull(lookup(0x07,0x8B,0x24))
+        assertNull(lookup(0x22,0xA7,0x83))
     }
 
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {

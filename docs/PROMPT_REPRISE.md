@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement GM Mode 06, MID 07/21/31
+
+34 triplets exacts GMLAN rev4 pp.14–15 ajoutés aux trois moteurs et fixtures, soit 574 triplets uniques identiques. 31/AE/24 et 31/AF/24 exclus (ambiguïté), pas de nouvelle conversion de 21/A7/83 (incohérence documentaire). Validation groupée Android et hôtes à effectuer. Aucun merge, publication, Firebase ou matériel ; rapprochement historique et gate final ouverts.
+
 ## 06/12/2026 — borne PDU Mode 06 Windows
 
 Le décodeur direct Windows DecodeTests accepte désormais au plus 4095 octets comme les moteurs CAN classiques Linux/Android et la projection portable existante. Régression ajoutée : 454 enregistrements (4087 octets) acceptés, 455 (4096 octets) refusés sans projection partielle. Commits 0d6af57 et 445f628. Tests écrits, non exécutés sur ces commits ; intégrer à la prochaine validation hôtes groupée avec le rapprochement GM. Aucune nouvelle définition ni preuve matérielle, aucun merge, Firebase ou Release. Gate J1979 final encore ouvert.

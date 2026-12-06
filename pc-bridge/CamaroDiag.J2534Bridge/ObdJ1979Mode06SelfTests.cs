@@ -469,13 +469,50 @@ internal static class ObdJ1979Mode06SelfTests
             (0x04FBB0,"oxygen-sensor3-overrun-percent",16),
             (0x04FC24,"oxygen-sensor4-load-count",17),
             (0x04FCB0,"oxygen-sensor3-load-percent",16),
+            (0x078A24,"post-catalyst-open-test",null),
+            (0x078B0A,"post-catalyst-rich-test",null),
+            (0x078C0A,"post-catalyst-lean-test",null),
+            (0x07910A,"post-catalyst-initial-rich-to-lean-delay",null),
+            (0x07920A,"post-catalyst-initial-lean-to-rich-delay",null),
+            (0x079303,"post-catalyst-slow-rich-to-lean",null),
+            (0x079403,"post-catalyst-slow-lean-to-rich",null),
+            (0x21A206,"oxidation-catalyst-passive-efficiency",null),
+            (0x21A239,"oxidation-catalyst-passive-efficiency",16),
+            (0x21A384,"main-catalyst-efficiency",16),
+            (0x21A484,"pre-catalyst-efficiency",16),
+            (0x21A511,"doc2-dpf-regeneration-efficiency",16),
+            (0x21A684,"nox-no2-feed-gas-monitor",18),
+            (0x21A783,"catalyst-system-low-efficiency",20),
+            (0x31A02F,"egr-slow-increasing-flow",15),
+            (0x31A082,"egr-slow-increasing-flow",14),
+            (0x31A12F,"egr-slow-decreasing-flow",15),
+            (0x31A182,"egr-slow-decreasing-flow",14),
+            (0x31A205,"egr-cooler-efficiency",16),
+            (0x31A206,"egr-cooler-efficiency",null),
+            (0x31A382,"egr-excessive-flow",null),
+            (0x31A482,"egr-insufficient-flow",null),
+            (0x31A52F,"egr-b-slow-increasing-flow",16),
+            (0x31A62F,"egr-b-slow-decreasing-flow",16),
+            (0x31A705,"egr-low-pressure-cooler-efficiency",null),
+            (0x31A8FD,"egrf-deceleration-service-test",null),
+            (0x31A9FD,"egrf-quick-test",6),
+            (0x31AA24,"oxygen-positive-rationality-count",null),
+            (0x31AB24,"oxygen-negative-rationality-count",null),
+            (0x31AC24,"throttle-airflow-positive-deviation",null),
+            (0x31AD24,"throttle-airflow-negative-deviation",null),
+            (0x31B024,"egr-low-pressure-insufficient-flow",17),
+            (0x31B182,"egr-high-pressure-model-insufficient-flow",19),
+            (0x31B282,"egr-low-pressure-model-insufficient-flow",19),
         }){
             var additionalMatch=ObdJ1979Mode06.FindGmCandidate((byte)(additionalId>>16),(byte)((additionalId>>8)&255),(byte)(additionalId&255));
             Check(additionalMatch is not null&&additionalMatch.Key==additionalKey&&additionalMatch.Footnote==additionalNote,"Exact GM additional sensor reference.");
         }
         Check(ObdJ1979Mode06.FindGmCandidate(0x04,0xF9,0x2F)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x03,0xFC,0x81)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x04,0xE2,0x81)==null,"No extrapolation between sensors or scaling IDs.");
+            ObdJ1979Mode06.FindGmCandidate(0x04,0xE2,0x81)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x31,0xAF,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x07,0x8B,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x22,0xA7,0x83)==null,"No extrapolation between sensors or scaling IDs.");
         Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xA1,0x8F,65535,32768,32767)
             is {Unit:"us",Value:-1,Minimum:-32768,Maximum:32767,Definition:ObdJ1979Mode06.GmMode06Reference}&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xF1,0xFB,65535,32768,32767)
