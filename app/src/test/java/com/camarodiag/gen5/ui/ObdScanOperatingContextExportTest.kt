@@ -4,6 +4,13 @@ import com.camarodiag.gen5.data.obd.ObdFreezeFrameRead
 import com.camarodiag.gen5.data.obd.ObdMode01Observation
 import com.camarodiag.gen5.data.obd.ObdMode01Read
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdMode05Report
+import com.camarodiag.gen5.data.obd.ObdMode05SensorInventory
+import com.camarodiag.gen5.data.obd.ObdMode05Result
+import com.camarodiag.gen5.data.obd.ObdMode08Inventory
+import com.camarodiag.gen5.data.obd.ObdMode08Page
+import com.camarodiag.gen5.data.obd.ObdVehicleInfoRead
+import com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -71,6 +78,46 @@ class ObdScanOperatingContextExportTest {
         assertFalse(root.getBoolean("combustionParameterApplicabilityVerified"))
         assertTrue(root.getJSONArray("liveData").getJSONObject(0).getBoolean("temperatureAtEncodingLimit"))
         assertTrue(root.getJSONArray("liveData").getJSONObject(1).getBoolean("fuelTrimAtEncodingLimit"))
+    }
+
+    @Test fun exportPreservesLegacyTestsAndAddressedMode08And09Inventories() {
+        val pdu = listOf(0x49,8,16) + List(32) { 0 }
+        val mode08Pdu = listOf(0x48,0,0x80,0,0,0)
+        val mode08Other = listOf(0x48,0,0x40,0,0,0)
+        val scan = report(emptyList(),emptyMap()).copy(
+            mode05 = ObdMode05Report(3,false,setOf(1),emptyList(),
+                mapOf(0x13 to setOf(1)),listOf(ObdMode05SensorInventory(
+                    1,setOf(1,5,6),true,setOf(1,5),listOf(ObdMode05Result(1,1,listOf(90))),setOf(5)))),
+            mode08 = ObdMode08Inventory(setOf(1,2),true,listOf(
+                ObdMode08Page(0,"0800","raw",listOf(mode08Pdu,mode08Other),
+                    mapOf("7E8" to mode08Pdu,"7E9" to mode08Other))),
+                supportedTestsByResponder = mapOf("7E8" to setOf(1),"7E9" to setOf(2))),
+            vehicleInfoReads = listOf(ObdVehicleInfoRead(8,"raw",listOf(pdu),
+                listOf(requireNotNull(ObdJ1979ExtendedVehicleInfo.can(8,pdu))),
+                mapOf("7E8" to listOf(pdu))))
+        )
+        val root = JSONObject(ObdScanJsonExport.encode(scan,42))
+        val legacy = root.getJSONObject("mode05")
+        assertEquals("ANONYMOUS",legacy.getString("responderAttribution"))
+        assertEquals(1,legacy.getJSONObject("presenceByPid").getJSONArray("13").getInt(0))
+        val sensor = legacy.getJSONArray("sensorInventories").getJSONObject(0)
+        assertFalse(sensor.getBoolean("complete"))
+        assertEquals(6,sensor.getJSONArray("unqueriedTids").getInt(0))
+        assertEquals(5,sensor.getJSONArray("incompleteResponseTids").getInt(0))
+        assertEquals(2,sensor.getJSONArray("unresolvedTids").length())
+        assertEquals(90,sensor.getJSONArray("results").getJSONObject(0).getJSONArray("encodedData").getInt(0))
+        val control = root.getJSONObject("mode08")
+        assertFalse(control.getBoolean("actuationPerformed"))
+        assertEquals(2,control.getJSONObject("supportedTestsByResponder").getJSONArray("7E9").getInt(0))
+        assertEquals(0x80,control.getJSONArray("pages").getJSONObject(0)
+            .getJSONObject("recordsByResponder").getJSONArray("7E8").getInt(2))
+        val info = root.getJSONArray("vehicleInfoReads").getJSONObject(0)
+        assertEquals(35,info.getJSONObject("recordsByResponder").getJSONArray("7E8").getJSONArray(0).length())
+        assertEquals(1,info.getJSONObject("extendedRecordsByResponder").getJSONArray("7E8").length())
+        assertFalse(info.getJSONObject("extendedRecordsByResponder").has("7E9"))
+        val absent = JSONObject(ObdScanJsonExport.encode(report(emptyList(),emptyMap()),42))
+        assertTrue(absent.isNull("mode05"))
+        assertTrue(absent.isNull("mode08"))
     }
 
     @Test fun exportRetainsSourceScopedCycleAndUnverifiedUpperBank() {
