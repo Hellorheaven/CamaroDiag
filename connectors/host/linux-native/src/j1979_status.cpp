@@ -42,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -110,6 +110,30 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         const std::string prefix=pid==0x7d?"nox-nte-":"pm-nte-";
         for(unsigned i=0;i<names.size();++i)r.field(prefix+names[i],0,i,1,on);
         break;}
+    case 0x88:
+        if(r.reserved({{0,0x70}})||(!(r.data[0]&0x80)&&(r.data[0]&0x0f)))return {};
+        r.field("scr-inducement-active",0,7,1,on);
+        r.field("scr-current-low-reagent",0,0,1,on);
+        r.field("scr-current-incorrect-reagent",0,1,1,on);
+        r.field("scr-current-consumption-deviation",0,2,1,on);
+        r.field("scr-current-high-nox",0,3,1,on);
+        r.field("scr-history-1-low-reagent",1,0,1,on);
+        r.field("scr-history-1-incorrect-reagent",1,1,1,on);
+        r.field("scr-history-1-consumption-deviation",1,2,1,on);
+        r.field("scr-history-1-high-nox",1,3,1,on);
+        r.field("scr-history-2-low-reagent",1,4,1,on);
+        r.field("scr-history-2-incorrect-reagent",1,5,1,on);
+        r.field("scr-history-2-consumption-deviation",1,6,1,on);
+        r.field("scr-history-2-high-nox",1,7,1,on);
+        r.field("scr-history-3-low-reagent",2,0,1,on);
+        r.field("scr-history-3-incorrect-reagent",2,1,1,on);
+        r.field("scr-history-3-consumption-deviation",2,2,1,on);
+        r.field("scr-history-3-high-nox",2,3,1,on);
+        r.field("scr-history-4-low-reagent",2,4,1,on);
+        r.field("scr-history-4-incorrect-reagent",2,5,1,on);
+        r.field("scr-history-4-consumption-deviation",2,6,1,on);
+        r.field("scr-history-4-high-nox",2,7,1,on);
+        break;
     case 0x8b:
         if(r.reserved({{0,0x80},{1,0xf0}}))return {};
         r.field("dpf-regeneration",1,0,1,on,0);
