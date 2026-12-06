@@ -396,7 +396,19 @@ void verify_derived_summary(const Value& body,PlanInspection& p){
             throw std::invalid_argument("Mode 06 derived monitor evidence differs: "+
                 difference(canonical,json::parse_report(current),"scaled_monitor_records"));
     }
-    const auto& s=projection.status;const auto& c=projection.context;const auto& op=projection.operating;
+    // PID 65 is supported by current native exporters, but historical
+    // archives legitimately omitted it. Verify the complete chosen catalogue.
+    auto s=projection.status;
+    if(const auto* saved=claim(body,"status_records")){
+        std::ostringstream current;
+        cd::j1979::write_status_json(current,observations);
+        const auto canonical=normalize(*saved);
+        if(equal(canonical,json::parse_report(current.str())))s=current.str();
+        else if(!equal(canonical,json::parse_report(s)))
+            throw std::invalid_argument("Status evidence differs: "+
+                difference(canonical,json::parse_report(current.str()),"status_records"));
+    }
+    const auto& c=projection.context;const auto& op=projection.operating;
     for(const auto& [name,encoded]:std::array<std::pair<std::string_view,std::string_view>,5>{{
         {"scaled_monitor_records",m},{"extended_vehicle_info",v},{"status_records",s},
         {"contextual_measurements",c},{"operating_context",op}}}){
