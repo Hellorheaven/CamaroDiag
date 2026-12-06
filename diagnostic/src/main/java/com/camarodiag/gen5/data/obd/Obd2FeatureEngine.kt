@@ -224,11 +224,34 @@ class Obd2FeatureEngine(
     private var freezeFrameTriggerEvidence:ObdFreezeTriggerEvidence?=null
     private val freezeFrameSupportReads=mutableListOf<ObdFreezeFrameRead>()
 
+    /** Validate the entire physical response before the tolerant PID decoder
+     * discards unrelated, negative or malformed records. A selected transport
+     * may return an assembled anonymous PDU, but cannot contradict its route. */
+    private fun freezeFramePhysicalEnvelopeValid(response: String, pid: Int,
+        physicalResponder: String?): Boolean {
+        if (physicalResponder == null) return true
+        val command = "02%02X00".format(Locale.ROOT, pid)
+        val clean = response.lineSequence().filterNot {
+            it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
+                .equals(command, ignoreCase = true)
+        }.joinToString("\n")
+        val records = if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
+            if (groups.keys != setOf(physicalResponder)) return false
+            groups[physicalResponder]?.map { it.bytes } ?: return false
+        } else ObdNumberedIdentityFrames.parseAll(clean) ?: return false
+        return records.isNotEmpty() && records.all { bytes ->
+            val pdu = bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+            CamaroUdsProtocol.parseFreezeFrameObservations(pdu, pid).size == 1
+        }
+    }
+
     /** An entire freeze-frame record belongs to one responding ECU.
      * Do not switch to another responder when a later PID is unavailable. */
     private fun freezeFrameValue(response: String, pid: Int, nonzeroDtc: Boolean = false,
         physicalResponder: String? = null): List<Int>? {
-        if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response))return null
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) ||
+            !freezeFramePhysicalEnvelopeValid(response, pid, physicalResponder)) return null
         val observations = CamaroUdsProtocol.parseFreezeFrameObservations(response, pid)
         // A physical channel already identifies its ECU. Explicit foreign headers
         // contradict that context; anonymous PDUs are attributed only to that channel.
@@ -615,10 +638,11 @@ class Obd2FeatureEngine(
         val scoped=if(addressed)groups.filterKeys { it!=null }else groups
         val conflicting=scoped.values.any { rows->rows.map { it.bytes }.distinct().size!=1 }
         val hasAdapterFailure=SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)
-        val data=if(hasAdapterFailure || foreignResponder)null else
+        val invalidEnvelope = !freezeFramePhysicalEnvelopeValid(response, 0x02, physicalResponder)
+        val data=if(hasAdapterFailure || foreignResponder || invalidEnvelope)null else
             freezeFrameValue(response,0x02,nonzeroDtc=true,physicalResponder=physicalResponder)
         val status=when {
-            hasAdapterFailure || foreignResponder->ObdFreezeTriggerStatus.UNVERIFIED
+            hasAdapterFailure || foreignResponder || invalidEnvelope->ObdFreezeTriggerStatus.UNVERIFIED
             conflicting->ObdFreezeTriggerStatus.CONFLICTING
             data!=null->ObdFreezeTriggerStatus.PRESENT
             scoped.isNotEmpty()&&scoped.values.all { rows->rows.all { row->row.bytes==listOf(0,0) } }->
