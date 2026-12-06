@@ -905,6 +905,8 @@ class Obd2FeatureEngine(
 
     private fun classifyVinRead(raw: String): VinRead {
         val physical = ObdNumberedIdentityFrames.hasPhysicalHeaders(raw)
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
+            return VinRead(physical = physical)
         val messages = ObdNumberedIdentityFrames.parseAll(raw)
             ?: return VinRead(physical = physical)
         // Never ignore an unexpected positive service, a negative response
@@ -931,10 +933,35 @@ class Obd2FeatureEngine(
         return VinRead(vins.first(), physical = physical)
     }
 
-    private suspend fun readVinRecord(timeoutMs: Long): VinRead =
-        classifyVinRead(ask("0902", timeoutMs))
+    private suspend fun readVinRecord(timeoutMs: Long): VinRead {
+        val raw = ask("0902", timeoutMs)
+        val classified = classifyVinRead(raw)
+        val previous = identityEvidence[2] ?: ObdMode09IdentityEvidence()
+        if (classified.physical) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(raw)
+            val addressed = groups.orEmpty().mapNotNull { (source, rows) ->
+                if (rows.isNullOrEmpty() || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))
+                    return@mapNotNull null
+                val vin = classifyVinRead(groupsResponse(rows)).value ?: return@mapNotNull null
+                source to listOf(vin)
+            }.toMap()
+            identityEvidence[2] = previous.copy(
+                recordsByResponder = addressed,
+                unresolvedResponders = groups.orEmpty().keys - addressed.keys,
+                physicalResponse = raw,
+                physicalAttributionIncomplete = classified.value == null ||
+                    previous.headerlessValues.any { it != classified.value })
+        } else {
+            identityEvidence[2] = previous.copy(
+                headerlessValues = listOfNotNull(classified.value),
+                headerlessResponse = raw,
+                physicalAttributionIncomplete = physicalElmHeaders || classified.value == null)
+        }
+        return classified
+    }
 
     private suspend fun readVinInternal(requirePhysicalConfirmation: Boolean): String? {
+        identityEvidence.remove(2)
         val first = withHeaderlessRecords {
             val observation = readVinRecord(3500L)
             if (observation.value != null || observation.rejected || !physicalElmHeaders)
@@ -963,6 +990,7 @@ class Obd2FeatureEngine(
      * before it is used for a vehicle-scoped operation. */
     suspend fun readVinForVerification(): String? {
         if (physicalElmHeaders) return readVinInternal(requirePhysicalConfirmation = true)
+        identityEvidence.remove(2)
         return withHeaderlessRecords {
             ask("ATH0")
             ask("ATS0")
@@ -1467,11 +1495,19 @@ class Obd2FeatureEngine(
 
     private suspend fun readVinScoped(responder: String?): String? {
         if (responder == null) return readVin()
-        val records = scopedMode09Records(ask("0902", 3500L), 2, responder)
-        if (records.isEmpty()) return null
-        return classifyVinRead(records.joinToString("\n") { bytes ->
-            bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-        }).value
+        identityEvidence.remove(2)
+        val raw = ask("0902", 3500L)
+        val records = scopedMode09Records(raw, 2, responder)
+        val vin = records.takeIf { it.isNotEmpty() }?.let {
+            classifyVinRead(it.joinToString("\n") { bytes ->
+                bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
+            }).value
+        }
+        identityEvidence[2] = ObdMode09IdentityEvidence(
+            recordsByResponder = vin?.let { mapOf(responder to listOf(it)) }.orEmpty(),
+            unresolvedResponders = if (vin == null) setOf(responder) else emptySet(),
+            physicalResponse = raw, physicalAttributionIncomplete = vin == null)
+        return vin
     }
 
     /** Only the responder that advertised continuation may extend its inventory.
