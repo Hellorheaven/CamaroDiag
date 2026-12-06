@@ -1,3 +1,7 @@
+## 06/12/2026 — validation stricte Mode09 dans la console Android
+
+La console réutilise maintenant ObdJ1979Mode09Data pour les InfoTypes de données : plus de validation parallèle permissive du nom ECU, des compteurs ou du bourrage NUL. Un nom ECU exige un enregistrement et ses deux champs non vides, les blocs numérotés ne peuvent plus ignorer des réponses étrangères/négatives. La whitelist de lecture seule ne change pas. Tests du nom ECU, du CALID à NUL initial, de 255 CVN et de blocs mixtes, commits 5691a3f et dd60434. Nouveau lot Android à valider ; aucune qualification physique, fusion, Firebase ou publication. Rapprochement normatif historique et gate final ouverts.
+
 ## 06/12/2026 — parité des campagnes et rapports Mode09 CAN dédiés
 
 Les checkpoints hôtes 47688367939 (f81f803) et Android 47688535743 (af2b5fd), firmware 47688535858, ESP32 47688535805 et préflight 47688535783 réussissent. Les décodeurs dédiés Android/Windows/Linux, acquisition physique dédiée et relecture/export des rapports acceptent désormais la longueur ISO-TP classique jusqu'à 4095 octets et les compteurs CALID/CVN de 1 à 255. Les bornes des scans génériques Linux, la limite de rapport 64 Kio, la corrélation des demandes et les protections de source restent inchangées. Tests synthétiques de 4083 octets CALID, 255 CVN nuls présents, troncature, dépassement, falsification et acquisition sélectionnée (série b072d6c à 821f680). Validation groupée nécessaire ; aucune preuve matérielle, fusion, Firebase ou publication. Rapprochement normatif et gate final ouverts.
