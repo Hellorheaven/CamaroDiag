@@ -278,7 +278,19 @@ fun ObdScanScreen(
                         report.vehicleInfoReads.filter { it.infoType % 32 != 0 }.forEach { read ->
                             Text(stringResource(R.string.obd_mode09_raw, read.infoType), fontSize = 11.sp)
                             Text(read.rawResponse.take(1024), fontFamily = FontFamily.Monospace, fontSize = 11.sp)
-                            read.extendedRecords.forEach { J1979ExtendedVehicleInfoContent(it) }
+                            if (read.recordsByResponder.isEmpty()) {
+                                read.extendedRecords.forEach { J1979ExtendedVehicleInfoContent(it) }
+                            } else {
+                                read.recordsByResponder.toSortedMap().forEach { (source, records) ->
+                                    Text(source, color = TextMuted, fontSize = 11.sp)
+                                    records.forEach { bytes ->
+                                        Text(bytes.joinToString(" ") { "%02X".format(it) },
+                                            fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                                        com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfo
+                                            .can(read.infoType, bytes)?.let { J1979ExtendedVehicleInfoContent(it) }
+                                    }
+                                }
+                            }
                         }
                     }
                     InfoLine(stringResource(R.string.obd_supported_pids),
