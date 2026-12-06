@@ -70,6 +70,24 @@ internal object ObdNumberedDtcRecords {
         return PhysicalFrame(match.groupValues[1], data)
     }
 
+    fun hasPhysicalHeaders(response: String): Boolean =
+        physicalLines(response).any { physicalHeader.containsMatchIn(it) }
+
+    /** Reassemble each source independently. A malformed source cannot lend
+     * its frames to another ECU or make its missing result look like zero DTCs.
+     * Unclassified lines invalidate attribution for the entire response. */
+    fun parsePhysicalByResponder(response: String, positiveService: Int): Map<String, List<Int>?>? {
+        val groups = linkedMapOf<String, MutableList<String>>()
+        for (line in physicalLines(response)) {
+            val address = physicalHeader.find(line)?.groupValues?.get(1) ?: return null
+            groups.getOrPut(address) { mutableListOf() }.add(line)
+        }
+        if (groups.isEmpty()) return null
+        return groups.mapValues { (_, rows) ->
+            parsePhysical(rows.joinToString("\n"), positiveService)?.singleOrNull()
+        }
+    }
+
     fun hasMultiFrame(response: String, positiveService: Int): Boolean =
         physicalLines(response).any { line ->
             val bytes = frame(line, positiveService)?.bytes
