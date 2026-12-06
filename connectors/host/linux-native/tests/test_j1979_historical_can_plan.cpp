@@ -423,6 +423,23 @@ int main(){
     const auto raw_position=report.find("\"value_encoded\":1000");assert(raw_position!=std::string::npos);
     report.replace(raw_position,std::string("\"value_encoded\":1000").size(),"\"value_encoded\":1001");
     rejects(report);
+    // PID65 in a newer native status projection; the older archive may
+    // omit this catalogue entry, but a claimed value must match the bytes.
+    auto aux_status_steps=steps;
+    aux_status_steps[4]=row("0100","410008000001");
+    aux_status_steps.insert(aux_status_steps.begin()+5,{
+        row("0120","412000000001"),row("0140","414000000001"),
+        row("0160","416008000000")});
+    aux_status_steps.insert(aux_status_steps.begin()+9,row("0165","41650202","RAW"));
+    auto aux_status_body=wrap(aux_status_steps);aux_status_body.pop_back();
+    const auto legacy_aux=inspect_plan(cd::json::parse_report(aux_status_body+",\"status_records\":[]}"),
+        PlanOrder::historical,std::string(vin));
+    assert(legacy_aux.derived_groups_checked==1);
+    auto current_aux=aux_status_body+R"(,"status_records":[{"request_hex":"0165","states":[{"pid":101,"name":"automatic-transmission-gear-state","raw_encoded":1,"state":"IN_GEAR"}]}]})";
+    const auto verified_aux=inspect_plan(cd::json::parse_report(current_aux),PlanOrder::historical,std::string(vin));
+    assert(verified_aux.derived_groups_checked==1);
+    assert(cd::json::parse_report(verified_aux.derived_summary).at("status_records").array().size()==1);
+    current_aux.replace(current_aux.find("IN_GEAR"),7,"PARK_OR_NEUTRAL");rejects(current_aux);
     auto multis=steps;
     // PID 14 (narrowband) with unavailable trim, PID 24 with historical
     // arithmetic, and extended PID 84 with an exact old-catalogue exclusion.
