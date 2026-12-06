@@ -91,6 +91,44 @@ int main(void) {
     assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
     assert(!gm_monitor_candidate(0x98,0x90,0x84));
     assert(!gm_monitor_candidate(0x98,0x97,0x84));
+    struct GmExpected {unsigned id;std::string_view key;unsigned note;};
+    const GmExpected gm_expected[]{
+        {0xA5A524,"cylinder4-misfire-ewma-oem",0},
+        {0xA6A524,"cylinder5-misfire-ewma-oem",0},
+        {0xA7A524,"cylinder6-misfire-ewma-oem",0},
+        {0xA8A524,"cylinder7-misfire-ewma-oem",0},
+        {0xA9A524,"cylinder8-misfire-ewma-oem",0},
+        {0xB2E024,"dpf-post-injection-temperature-low-count",0},
+        {0xB2E124,"dpf-post-injection-temperature-high-count",0},
+        {0xB2E224,"dpf-hci-injection-temperature-low-count",0},
+        {0xB2E324,"dpf-hci-injection-temperature-high-count",0},
+        {0xB2E424,"dpf-after-injection-temperature-low-count",0},
+        {0xB2E524,"dpf-after-injection-temperature-high-count",0},
+        {0xB2F004,"dpf-efficiency-normalized",16},
+        {0xB2F017,"dpf-efficiency-pressure",0},
+        {0xB2F120,"dpf-regeneration-frequency-ratio",15},
+        {0xB2F136,"dpf-regeneration-frequency-mass",14},
+        {0xB2F296,"dpf-injector-regeneration-temperature-low",0},
+        {0xB2F396,"dpf-injector-regeneration-temperature-high",0},
+        {0xB2F496,"dpf-stage1-regeneration-temperature-low",0},
+        {0xB2F596,"dpf-stage1-regeneration-temperature-high",0},
+        {0xB2F606,"dpf-efficiency-monitor-ratio",16},
+        {0xB2F683,"dpf-efficiency-monitor-signed",0},
+        {0xB2F724,"dpf-nonfunctional-count",0},
+        {0xB2F817,"dpf-differential-pressure-high",16},
+        {0xB2F981,"dpf-bank1-substrate-missing",21},
+        {0xB2FA83,"dpf-bank1-substrate-degraded",21},
+        {0xB3F981,"dpf-bank2-substrate-missing",21},
+        {0xB3FA83,"dpf-bank2-substrate-degraded",21},
+    };
+    for(const auto& item:gm_expected){
+        const auto candidate=gm_monitor_candidate(item.id>>16,(item.id>>8)&255,item.id&255);
+        assert(candidate&&candidate->key==item.key&&candidate->footnote==item.note);
+    }
+    assert(!gm_monitor_candidate(0xa4,0xa5,0x24));
+    assert(!gm_monitor_candidate(0xaa,0xa5,0x24));
+    assert(!gm_monitor_candidate(0xb3,0xf8,0x17));
+    assert(!gm_monitor_candidate(0xb2,0xf9,0x83));
     assert(j1979_monitor_scale_gm_reference(0x81,0xa1,0x8f,65535,32768,32767,&extra));
     assert(!strcmp(extra.unit,"us")&&extra.value==-1&&extra.minimum==-32768);
     assert(j1979_monitor_scale_gm_reference(0x81,0xf1,0xfb,65535,32768,32767,&extra));
