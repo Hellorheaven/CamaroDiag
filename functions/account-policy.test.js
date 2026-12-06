@@ -76,3 +76,16 @@ test("verified current account role is independent of OBD and sign-in provider",
   assert.equal(isAccountAdministrator({ emailVerified: true }), false);
   assert.equal(isAccountAdministrator(null), false);
 });
+
+test("owner license and local diagnostics are independent of sign-in provider, unlike remote first install", () => {
+  const { isAccountOwner } = require("./account-policy");
+  for (const providerId of ["password", "google.com"]) {
+    const owner = { emailVerified: true, disabled: false,
+      providerData: [{ providerId }], customClaims: { owner_functional_tests: true } };
+    assert.equal(isAccountOwner(owner), true);
+    assert.equal(isAccountOwner({ ...owner, disabled: true }), false);
+    assert.equal(isAccountOwner({ ...owner, emailVerified: false }), false);
+  }
+  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { admin_accounts: true } }), false);
+  assert.equal(isAccountOwner({ emailVerified: true, customClaims: { owner_functional_tests: "true" } }), false);
+});

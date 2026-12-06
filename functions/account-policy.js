@@ -36,10 +36,17 @@ function isVerifiedGoogleSession(token) {
     token?.firebase?.sign_in_provider === "google.com";
 }
 
+/** Owner rights for local diagnostics and license status follow the account.
+ * Remote Debug and first-install retain their independent Google-session policy. */
+function isAccountOwner(user) {
+  return !!user && user.disabled !== true && user.emailVerified === true &&
+    user.customClaims?.owner_functional_tests === true;
+}
+
 /** Administrative permissions are account properties, not a second sign-in. */
 function isAccountAdministrator(user) {
-  return !!user && user.disabled !== true && user.emailVerified === true &&
-    (user.customClaims?.admin_accounts === true || user.customClaims?.owner_functional_tests === true);
+  return isAccountOwner(user) || (!!user && user.disabled !== true &&
+    user.emailVerified === true && user.customClaims?.admin_accounts === true);
 }
 
 // Account deletion never targets the caller, an owner or an administrator.
@@ -50,4 +57,4 @@ function mayDeleteAccount(actorUid, target) {
     target.customClaims?.admin_accounts !== true;
 }
 
-module.exports = { isAccountAdministrator, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };
+module.exports = { isAccountOwner, isAccountAdministrator, mayDeleteAccount, displayLicenseWithoutLookup, isSessionRevoked, isVerifiedGoogleSession, isValidAuthTime, isRecentAuthTime };

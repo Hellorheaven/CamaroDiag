@@ -218,13 +218,14 @@ fun CamaroAuthGate(
                                     licenseTask.result?.data as? Map<*, *> else null
                                 val licensed = data?.get("licensed") as? Boolean
                                 val source = data?.get("source") as? String
-                                if (data?.get("verified") == true && licensed != null &&
-                                    OfflineSessionPolicy.isOrdinaryLicenseSource(source)) {
+                                if (OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(
+                                        licensed, source, data?.get("verified") == true)) {
+                                    val granted = licensed == true
                                     licenseChecked = true
                                     licenseSource = source
-                                    accessLevel = if (licensed) LicenseLevel.PREMIUM else LicenseLevel.FREE
+                                    accessLevel = if (granted) LicenseLevel.PREMIUM else LicenseLevel.FREE
                                     if (verifiedEmail) validationPrefs.edit {
-                                        putBoolean("local_license_$targetUid", licensed)
+                                        putBoolean("local_license_$targetUid", granted)
                                         putString("local_license_source_$targetUid", licenseSource)
                                         putLong("local_license_verified_$targetUid", System.currentTimeMillis())
                                     }
@@ -234,6 +235,21 @@ fun CamaroAuthGate(
                                     val denied = code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED ||
                                         code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
                                         code == com.google.firebase.functions.FirebaseFunctionsException.Code.FAILED_PRECONDITION
+                                    // An explicit session denial invalidates account rights, not just
+                                    // the license badge. A transient Internet failure does not.
+                                    if (code == com.google.firebase.functions.FirebaseFunctionsException.Code.UNAUTHENTICATED ||
+                                        code == com.google.firebase.functions.FirebaseFunctionsException.Code.PERMISSION_DENIED) {
+                                        accountAdminAllowed = false
+                                        accessLevel = LicenseLevel.FREE
+                                        licenseChecked = false
+                                        licenseSource = null
+                                        clearLocalRights()
+                                        validatedAccountUid = null
+                                        validatedUser = null
+                                        latestOnAccountChanged(null)
+                                        validationError = "invalid"
+                                        return@addOnCompleteListener
+                                    }
                                     // A delayed response must not extend an expired cached entitlement.
                                     if (denied || !hasFreshLocalLicense(sameEmail)) {
                                         licenseChecked = false

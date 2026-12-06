@@ -36,6 +36,22 @@ class OfflineSessionPolicyTest {
         }
     }
 
+    @Test fun onlyConsistentVerifiedOrdinaryLicenseResponsesAreCached() {
+        for (source in listOf("promotion", "purchase", "administrative")) {
+            assertTrue(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, source, true))
+            assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, source, false))
+        }
+        for (source in listOf("none", "mismatch", "administrative"))
+            assertTrue(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(false, source, true))
+        for (source in listOf(null, "owner", "unavailable", "disabled", "unverified", "unknown")) {
+            assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, source, true))
+            assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(false, source, true))
+        }
+        assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(true, "none", true))
+        assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(false, "purchase", true))
+        assertFalse(OfflineSessionPolicy.acceptsOrdinaryLicenseResponse(null, "administrative", true))
+    }
+
     @Test fun recentAuthenticationDoesNotRenewAnExpiredLicenseLookup() {
         val now = 1_800_000_000_000L
         val authentication = now - 60_000L

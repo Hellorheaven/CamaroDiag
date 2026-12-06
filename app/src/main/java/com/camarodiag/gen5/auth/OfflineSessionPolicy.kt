@@ -9,7 +9,16 @@ internal object OfflineSessionPolicy {
 
     /** An owner role is a signed Auth claim, not a transferable license.
      * Never reinterpret an old owner response as a purchased/promotional entitlement. */
-    fun isOrdinaryLicenseSource(source: String?): Boolean = source != "owner"
+    fun isOrdinaryLicenseSource(source: String?): Boolean =
+        source == null || source in setOf("promotion", "purchase", "administrative", "none", "mismatch")
+
+    /** A server response must contain an explicit, internally consistent grant. */
+    fun acceptsOrdinaryLicenseResponse(licensed: Boolean?, source: String?, verified: Boolean): Boolean =
+        verified && when (licensed) {
+            true -> source in setOf("promotion", "purchase", "administrative")
+            false -> source in setOf("none", "mismatch", "administrative")
+            null -> false
+        }
 
     fun allowsCachedLicense(sameEmail: Boolean, source: String?, lastLookupMillis: Long,
         nowMillis: Long): Boolean =
