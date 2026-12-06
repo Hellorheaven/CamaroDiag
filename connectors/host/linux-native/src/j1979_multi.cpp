@@ -524,6 +524,9 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     if((pid==0x90&&(support&0x80))||(pid==0x91&&(support&0xf0)))return {};
     if(pid==0x8f&&(((*data)[1]&0xfc)||((*data)[4]&0xfc)))return {};
     if(pid==0x94&&((*data)[1]&0x80))return {};
+    // Match categorical admission for mixed measurements and states.
+    if((pid==0x70&&((*data)[9]&0xf0))||(pid==0x71&&((*data)[5]&0xf0))||
+        (pid==0x8b&&((*data)[1]&0xf0)))return {};
     const unsigned alternate=pid==0x6b?4:pid==0x6f?2:0;
     if(alternate&&(support&(support>>alternate)&((1u<<alternate)-1)))return {};
     const bool contextual=dependency(pid).has_value();
