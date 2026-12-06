@@ -44,6 +44,15 @@ int main(){
         item.values[0]=="CALID-123");
     const auto cvn=reply(6,std::string{char(1),char(0x23),char(0x45),char(0x67)});
     assert(decode_data("0906",cvn,item)&&item.values[0]=="01234567");
+    const auto full_calid=reply(4,std::string(255*16,'A'),255);
+    assert(full_calid.size()==8166&&decode_data("0904",full_calid,item));
+    assert(item.values==std::vector<std::string>(255,std::string(16,'A')));
+    assert(data_report(item).size()<64u*1024u);
+    assert(rejected("0904",full_calid.substr(0,full_calid.size()-2)));
+    assert(rejected("0904",full_calid+std::string(26,'0')));
+    assert(decode_data("0906",reply(6,std::string(255*4,'\0'),255),item));
+    assert(item.values==std::vector<std::string>(255,"00000000"));
+    assert(rejected("0906","490600"));
     const auto name=reply(10,std::string("ECM1-Powertrain")+std::string(5,'\0'));
     assert(decode_data("090A",name,item)&&item.values[0]=="ECM1-Powertrain");
     std::string spark(32,'\0');
