@@ -128,6 +128,22 @@ int main(){
     try{(void)discover_and_read_data(endTime,current,clock,1000,6);}
     catch(const std::runtime_error&){failed=true;}
     assert(failed&&sends==2);
+    // Long but structurally valid replies fit the full classic ISO-TP PDU.
+    sends=0;tick=100;active=true;
+    auto fullCalid=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;tick+=10;
+        if(req[1]==0)response={0x49,0,0x10,0,0,0};
+        else {
+            assert(req[1]==4);
+            response={0x49,4,255};
+            response.insert(response.end(),255*16,'A');
+        }
+        return 0;
+    };
+    const auto full=discover_and_read_data(fullCalid,current,clock,1000,4);
+    assert(sends==2&&full.data.values.size()==255);
+    assert(!socket_data_report(full,0x7e0,0x7e8,500000,"can0").empty());
     // The exchange contract is deliberately injectable. A broken provider
     // cannot force an unbounded hexadecimal conversion before validation.
     sends=0;tick=100;active=true;failed=false;
@@ -135,7 +151,7 @@ int main(){
         std::vector<std::uint8_t>& response,unsigned)->int{
         ++sends;tick+=10;
         if(req[1]==0)response={0x49,0,4,0,0,0};
-        else response=std::vector<std::uint8_t>(1031,0x49);
+        else response=std::vector<std::uint8_t>(4096,0x49);
         return 0;
     };
     try{(void)discover_and_read_data(unbounded,current,clock,1000,6);}
