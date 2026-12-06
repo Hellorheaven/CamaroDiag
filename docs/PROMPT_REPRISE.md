@@ -1,3 +1,20 @@
+## Clôture du lot logiciel droits / licences — 06/12/2026
+
+**Validé au SHA `dffe3ead5dd6959d29e7daa125bf35fa00676fb3`.** Android : [run 47640736560](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47640736560), tous les contrôles ciblés réussis (y compris les fonctions callable avec SDK doublé) et [APK Debug 2.1.0, versionCode 67](https://github.com/Hellorheaven/CamaroDiag/actions/runs/47640736560/artifacts/15984535361). Windows/Linux et premier flash Firebase validés au SHA `d2826a3` ; aucun changement natif depuis. Ceci clôt les corrections et validations logicielles ciblées, pas la recette de production ni les campagnes ECU physiques.
+
+### Contrat de droits définitif
+
+- Rôle unique administrateur/propriétaire : tous droits Premium, administration, gestion des licences, simulation, tests fonctionnels, Debug. `admin_accounts: true` canonique, `owner_functional_tests: true` alias de compatibilité uniquement. Retrait des deux claims ; conservation de tous les autres claims. Identité/roles dans Auth, seuls documents de licence dans `licenses/{uid}`. Pas de migration obligatoire.
+- Compte ordinaire licencié : fonctions Premium sans accès administration, simulation, tests privés ou Debug. Compte standard : temps réel, lecture/effacement DTC et fonctions de base ; fonctions Premium visibles mais bloquées.
+- Aucune dépendance des droits locaux à l'OBD. Distinguer connexion Internet, session Firebase et disponibilité physique du matériel. Simulation locale, aucun changement de rôle/licence Firebase, aucun achat ; sortie et invalidation du profil si changement de compte/perte des droits. Bouton de tests de droits indépendant des campagnes physiques ; un test sans ECU ne valide pas l'ECU.
+- Ne pas réintroduire de rôle admin restreint, de liste parallèle de propriétaires ni de dépendance OBD pour les droits. Les prérequis opérationnels du premier flash et du Debug restent identiques pour les deux alias.
+
+### Déploiement et recette restants (autorisation séparée)
+
+Ne déployer ni Firestore rules, ni données, ni paiement Stripe. Après autorisation explicite, vérifier le projet Firebase cible et les droits de déploiement, puis cibler exclusivement les cinq fonctions déjà exportées dans `functions/index.js` : `getMyLicenseStatus`, `adminListAccounts`, `adminGetAccount`, `adminUpdateAccount`, `checkConnectorFirstInstallOwner` (codebase accounts, région europe-west1). Vérifier que les versions des fonctions sont actives et les logs exempts d'erreur. Aucun lancement du script de provisionnement et aucune modification manuelle des comptes de production.
+
+Recette Android sur vrais comptes : actualiser depuis Mon compte, vérifier l'équivalence des deux alias existants, ouvrir le tableau des utilisateurs, essayer les deux profils simulés et en sortir, vérifier les restrictions de navigation et l'absence de mutation Firebase. Lancer les cinq contrôles locaux sans OBD. Vérifier l'attribution/retrait de licence et de rôle uniquement sur un compte de test autorisé, puis restaurer son état initial. Refaire le contrôle avec OBD connecté sans modifier les droits. Les essais physiques restent distincts. Ne pas fermer les issues #118/#121 avant recette appropriée ni fusionner PR #117. Aucun changement de canal Release.
+
 ## Décision définitive droits — 06/12/2026
 
 - Administrateur = propriétaire, sans distinction de privilèges : trois profils effectifs (administrateur/propriétaire, licencié, standard). Commits `e30333c`, `fd427e0` : un rôle commun dans Auth Android/Firebase/Windows/Linux, alias historique préservé, attribution canonique `admin_accounts`, retrait des deux claims, simulation et tests pour tous les administrateurs, gestion symétrique des pairs. Pas de migration ni déploiement de Firebase. Les protections de session Google pour Debug/premier flash restent identiques pour les deux alias. L'ancien lot Android 956a4b4 a passé le run 47634093312 mais ne valide pas cette correction. Vérifier les checkpoints Android/backend et natifs du nouveau HEAD.
