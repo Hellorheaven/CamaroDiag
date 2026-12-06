@@ -1998,6 +1998,56 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun canDtcReadRejectsLegacyFallbackAndUnresolvedZeroCount() = runBlocking {
+        suspend fun evidence(raw: String): List<ObdDtc>? =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if (command == "03") raw else "NO DATA"
+            }).readDtcModeEvidence()[3]
+        val zero = "7E8 02 43 00"
+        val valid = "7E8 04 43 01 03 00"
+        assertEquals(emptyList<ObdDtc>(), evidence(zero))
+        for (raw in listOf(
+            "7E8 05 43 02 01 71 00",
+            "7E8 05 43 01 71 00 00",
+            "7E8 04 43 01 00 00",
+            "$zero\n7E9 03 43 02 01",
+            "$zero\n7E9 03 7F 03 11",
+            "$zero\n7E8 04 43 01 03 00",
+            "$valid\n43010171",
+            "$valid\nCAN ERROR"
+        )) assertNull(raw, evidence(raw))
+        assertEquals(listOf("P0300"), evidence("$valid\n7E9 03 43 02 01")?.map { it.code })
+        val multiframe = "7E8 10 08 43 03 01 71 03 00\n7E8 21 01 33"
+        assertEquals(setOf("P0171","P0300","P0133"), evidence(multiframe)?.map { it.code }?.toSet())
+        assertNull(evidence(multiframe.substringBeforeLast("\n")))
+    }
+
+    @Test
+    fun negotiatedCanFullScanKeepsDtcHeadersAndRejectsAnonymousMode() = runBlocking {
+        val headersAtReads = mutableListOf<Boolean>()
+        var headers = true
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when (command) {
+                "ATH0" -> { headers = false; "OK" }
+                "ATH1" -> { headers = true; "OK" }
+                "ATS0", "ATS1" -> "OK"
+                "ATDPN" -> "A6"
+                "0100" -> "7E8 06 41 00 00 00 00 00"
+                "03" -> { headersAtReads += headers; "7E8 04 43 01 03 00" }
+                "07" -> { headersAtReads += headers; "7E8 02 47 00" }
+                "0A" -> { headersAtReads += headers; "4A00" }
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val report = engine.fullReadOnlyScan()
+        assertEquals(listOf(true,true,true), headersAtReads)
+        assertEquals(listOf("P0300"), report.confirmedDtcs.map { it.code })
+        assertEquals(setOf(3,7), report.verifiedDtcModes)
+        assertTrue(10 in report.unavailableDtcModes)
+        assertTrue(report.rawLog.any { it.contains("0A -> 4A00") })
+    }
+
+    @Test
     fun compactCanResponderHeadersCannotBeDecodedAsFaultData() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
