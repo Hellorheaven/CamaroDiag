@@ -330,6 +330,16 @@ internal static class ObdJ1979InterpretationSelfTests
             "Truncated PM record rejected.");
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
+        var wwhHours=ObdJ1979MultiSignal.DecodeResponse([1,0x91],[0x41,0x91,3,0,1,255,255]);
+        Check(wwhHours is not null&&wwhHours.Select(x=>x.Number).SequenceEqual(new double[]{1,65535}),
+            "Individual ECU WWH MI and B1 hour counters.");
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x90],[0x41,0x90,12,255,255])?.Single().Number==65535,
+            "Vehicle WWH continuous MI hours.");
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x91],[0x41,0x91,16,0,1,255,255]) is null,
+            "Reserved WWH bits rejected.");
+        var signedPm=ObdJ1979MultiSignal.DecodeResponse([1,0x8F],[0x41,0x8F,10,0,128,0,0,127,255]);
+        Check(signedPm is not null&&signedPm.Select(x=>x.Number).SequenceEqual(new double[]{-327.68,327.67}),
+            "Signed PM normalized output, not unsigned concentration.");
         var scrReply=Convert.FromHexString("41888112840001000200030004FFFF");
         var scrNumbers=ObdJ1979MultiSignal.DecodeResponse([1,0x88],scrReply);
         Check(scrNumbers is not null&&scrNumbers.Select(x=>x.Number).SequenceEqual(new double[]{1,2,3,4,65535}),
