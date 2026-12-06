@@ -347,6 +347,18 @@ jobs:
         run: dotnet build pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug -warnaserror
       - name: Run existing Windows bridge self-tests including multi-responder legacy J1979
         run: dotnet run --project pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test
+      - name: Export synthetic Windows J1979 network reports using production serializer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path j1979-windows-fixtures
+          dotnet run --project pc-bridge/CamaroDiag.J2534Bridge/CamaroDiag.J2534Bridge.csproj --configuration Debug --no-build -- --self-test-j1979-network-export j1979-windows-fixtures
+          if ($LASTEXITCODE -ne 0) { throw "Synthetic network export failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: j1979-windows-synthetic-network
+          path: j1979-windows-fixtures/*.json
+          if-no-files-found: error
+          retention-days: 3
       - name: Compile and self-test migrated native Windows USB prototype discovery
         run: |
           dotnet build connectors/host/windows-discovery/WindowsDiscovery.csproj --configuration Debug -warnaserror
@@ -367,3 +379,22 @@ jobs:
           if ($LASTEXITCODE -ne 2) { throw "Invalid checksum option was not rejected" }
           & $bridge --help
           if ($LASTEXITCODE -ne 0) { throw "Help failed" }
+  j1979-cross-host-replay:
+    needs: windows-native-ui
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: j1979-windows-synthetic-network
+          path: j1979-windows-fixtures
+      - name: Install native test dependencies
+        run: sudo apt-get update && sudo apt-get install -y qt6-base-dev libssl-dev libcurl4-openssl-dev libsqlite3-dev zlib1g-dev pkg-config
+      - name: Replay real Windows serialization on Linux
+        run: |
+          set -euo pipefail
+          make -C connectors/host/linux-native -j2 test-j1979-historical-can-network CXXFLAGS="-O0 -g0"
+          connectors/host/linux-native/test-j1979-historical-can-network --verify-windows-fixtures j1979-windows-fixtures
