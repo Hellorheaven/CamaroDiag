@@ -122,3 +122,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — PID 70/71/8B reserved-bit admission exhaustive regressions; actual Android tests. Source c4bc73ae472f36a6376565f7127f4f4e5a8eb8ed. No final gate or release.
 
 2026-12-06 — GM Mode06 27 additional exact references for misfire and DPF, actual Android regressions. Source 01bd044365fbcd2a6c733c3732cdf70a85871f4f. No final gate or release.
+
+2026-12-06 — GM Mode06 33 bank 2 lambda references MID 05/06, actual Android regressions. Source fefc60b9fd24eb156f58ad987380ec6ac632b2bd. No final gate or release.
