@@ -619,6 +619,32 @@ internal static class ObdJ1979Mode06SelfTests
             ((IList<ObdJ1979Mode06.Test>)records).Clear(),
             "Decoded Mode 06 test records cannot be erased by a caller.");
         Check(records.Count == 2, "Mode 06 test records survive mutation attempt.");
+        // A 4095-byte classic ISO-TP envelope admits at most 454 complete
+        // Mode 06 records: one service byte plus nine bytes per record.
+        static byte[] MonitorPayload(int count)
+        {
+            var payload = new byte[1 + 9 * count];
+            payload[0] = 0x46;
+            for (var offset = 1; offset < payload.Length; offset += 9)
+            {
+                payload[offset] = 0x21;
+                payload[offset + 1] = 0x80;
+                payload[offset + 2] = 0x24;
+            }
+            return payload;
+        }
+        var maximumPayload = MonitorPayload(454);
+        var oversizedPayload = MonitorPayload(455);
+        Check(maximumPayload.Length == 4087 &&
+            ObdJ1979Mode06.DecodeTests([6,0x21],maximumPayload).Count == 454,
+            "Largest complete classic Mode 06 PDU is accepted.");
+        Check(oversizedPayload.Length == 4096,
+            "Next complete Mode 06 record crosses the ISO-TP bound.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979Mode06.DecodeTests([6,0x21],oversizedPayload),
+            "Oversized complete Mode 06 PDU is rejected by the direct decoder.");
+        Check(ObdJ1979Mode06.Project("0621",Convert.ToHexString(oversizedPayload),"PASSED").Count == 0,
+            "Oversized Mode 06 PDU produces no partial engineering evidence.");
         Reject<InvalidDataException>(() =>
             ObdJ1979Mode06.DecodeTests([0x06, 0x21],
                 [0x46, 0x22, 0x80, 0x24, 0x00, 0x64, 0, 0, 0, 0xC8]),
