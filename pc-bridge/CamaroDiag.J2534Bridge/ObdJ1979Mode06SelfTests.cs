@@ -625,6 +625,30 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.DecodeGmReferenceScale(0x81,0xB1,0x84,0,0,1)==null&&
             ObdJ1979Mode06.DecodeGmReferenceScale(0x44,0xD3,0x13,0,0,1)==null,
             "No GM heater unit extrapolation to other triples");
+        foreach(byte mid in new byte[]{1,2,3,4})
+        foreach(byte tid in new byte[]{0xF4,0xF5,0xF7}){
+            var ppm=ObdJ1979Mode06.DecodeGmReferenceScale(mid,tid,0x82,65535,32768,32767);
+            Check(ppm is {Unit:"ppm",Definition:ObdJ1979Mode06.GmMode06Reference}&&
+                Math.Abs(ppm.Value+0.1)<1e-12&&Math.Abs(ppm.Minimum+3276.8)<1e-9&&
+                Math.Abs(ppm.Maximum-3276.7)<1e-9,"GM NOx ppm exact reference");
+        }
+        foreach(var (mid,tid,factor,unit) in new (byte,byte,double,string)[]{
+            (1,0xD5,0.003052,"%"),(2,0xD5,1,"%"),(3,0xD5,1,"%"),(4,0xD5,1,"%"),
+            (2,0xE1,1,"%"),(2,0xE0,1,"1"),(3,0xE0,1,"1")}){
+            var nox=ObdJ1979Mode06.DecodeGmReferenceScale(mid,tid,0xAF,65535,32768,32767);
+            Check(nox is not null&&nox.Unit==unit&&Math.Abs(nox.Value+factor)<1e-12&&
+                Math.Abs(nox.Minimum+32768*factor)<1e-9&&Math.Abs(nox.Maximum-32767*factor)<1e-9,
+                "GM NOx AF exact reference");
+        }
+        Check(ObdJ1979Mode06.DecodeGmReferenceScale(0x35,0xB2,0xAF,0,0,1)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(0x31,0xA0,0x82,0,0,1)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(4,0xE0,0xAF,0,0,1)==null&&
+            ObdJ1979Mode06.DecodeGmReferenceScale(5,0xF4,0x82,0,0,1)==null,
+            "No GM NOx projection extrapolation");
+        var noxConsole=ObdJ1979Interpretation.Interpret([6,2],
+            Convert.FromHexString("4602F482FFFF80007FFF")).Description;
+        Check(noxConsole.Contains("GM_UNIT=ppm")&&noxConsole.Contains("GM_APPLICABILITY=UNVERIFIED"),
+            "GM NOx ppm console evidence");
         var heaterConsole=ObdJ1979Interpretation.Interpret([6,0x43],
             Convert.FromHexString("4643D384FFFF80007FFF")).Description;
         Check(heaterConsole.Contains("GM_UNIT=ohm")&&heaterConsole.Contains("GM_APPLICABILITY=UNVERIFIED"),

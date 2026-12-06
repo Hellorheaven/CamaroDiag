@@ -840,6 +840,16 @@ object ObdCanMonitorRecords {
             return when(uasid){
                 0x8F -> projectScale(Scale("us",1.0,true,0.0))
                 0xFB -> projectScale(Scale("kPa",10.0,true,0.0))
+                // GM reference projections are not replacements for the SAE UASID table.
+                0x82 -> if(mid in 1..4 && (tid==0xF4 || tid==0xF5 || tid==0xF7))
+                    projectScale(Scale("ppm",0.1,true,0.0)) else null
+                0xAF -> when {
+                    mid==1 && tid==0xD5 -> projectScale(Scale("%",0.003052,true,0.0))
+                    mid in 2..4 && tid==0xD5 || mid==2 && tid==0xE1 ->
+                        projectScale(Scale("%",1.0,true,0.0))
+                    mid in 2..3 && tid==0xE0 -> projectScale(Scale("1",1.0,true,0.0))
+                    else -> null
+                }
                 0x84 -> if(tid==0xD3 && mid in setOf(0x41,0x42,0x43,0x45,0x46,0x47))
                     projectScale(Scale("ohm",0.001,true,0.0)) else null
                 else -> null

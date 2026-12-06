@@ -35,6 +35,37 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x3D,0xC7,0x32))
     }
 
+    @Test fun gmNoxReferenceUsesExactTripleWithoutOverwritingSaeScaling() {
+        for(mid in 1..4) for(tid in listOf(0xF4,0xF5,0xF7)){
+            val r=ObdCanMonitorRecords.Result(mid,tid,0x82,65535,32768,32767)
+            val gm=r.gmReferenceScaled()!!
+            assertEquals("ppm",gm.unit)
+            assertEquals(-0.1,gm.value,1e-12)
+            assertEquals(-3276.8,gm.minimum,1e-9)
+            assertEquals(3276.7,gm.maximum,1e-9)
+            assertEquals("1",r.scaled()!!.unit)
+        }
+        val af=listOf(
+            Triple(1,0xD5,0.003052),Triple(2,0xD5,1.0),Triple(3,0xD5,1.0),
+            Triple(4,0xD5,1.0),Triple(2,0xE1,1.0),Triple(2,0xE0,1.0),Triple(3,0xE0,1.0))
+        for((mid,tid,factor) in af){
+            val r=ObdCanMonitorRecords.Result(mid,tid,0xAF,65535,32768,32767)
+            val gm=r.gmReferenceScaled()!!
+            assertEquals(if(tid==0xE0) "1" else "%",gm.unit)
+            assertEquals(-factor,gm.value,1e-12)
+            assertEquals(-32768*factor,gm.minimum,1e-9)
+            assertEquals(32767*factor,gm.maximum,1e-9)
+            assertEquals(-0.01,r.scaled()!!.value,1e-12)
+            assertTrue(r.rawText().contains("GM_APPLICABILITY=UNVERIFIED"))
+        }
+        for(r in listOf(
+            ObdCanMonitorRecords.Result(0x35,0xB2,0xAF,0,0,1),
+            ObdCanMonitorRecords.Result(0x31,0xA0,0x82,0,0,1),
+            ObdCanMonitorRecords.Result(4,0xE0,0xAF,0,0,1),
+            ObdCanMonitorRecords.Result(5,0xF4,0x82,0,0,1)
+        )) assertNull(r.gmReferenceScaled())
+    }
+
     @Test fun gmHeaterResistanceUsesExactSignedOhmProjection() {
         for(mid in listOf(0x41,0x42,0x43,0x45,0x46,0x47)){
             val record=ObdCanMonitorRecords.Result(mid,0xD3,0x84,65535,32768,32767)

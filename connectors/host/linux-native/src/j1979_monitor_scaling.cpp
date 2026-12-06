@@ -156,10 +156,20 @@ bool j1979_monitor_scale_gm_reference(uint8_t mid,uint8_t tid,uint8_t id,
     static constexpr definition timing{0x8f,"us",1,true,0};
     static constexpr definition pressure{0xfb,"kPa",10,true,0};
     static constexpr definition heater_resistance{0x84,"ohm",0.001,true,0};
+    static constexpr definition nox_offset{0x82,"ppm",0.1,true,0};
+    static constexpr definition nox_ewma_fine{0xaf,"%",0.003052,true,0};
+    static constexpr definition nox_percent{0xaf,"%",1,true,0};
+    static constexpr definition nox_signed{0xaf,"1",1,true,0};
     const definition *d=nullptr;
     if(cd::j1979::gm_monitor_candidate(mid,tid,id)){
         if(id==0x8f)d=&timing;
         if(id==0xfb)d=&pressure;
+        if(id==0x82&&mid>=1&&mid<=4&&(tid==0xf4||tid==0xf5||tid==0xf7))d=&nox_offset;
+        if(id==0xaf){
+            if(mid==1&&tid==0xd5)d=&nox_ewma_fine;
+            else if((mid>=2&&mid<=4&&tid==0xd5)||(mid==2&&tid==0xe1))d=&nox_percent;
+            else if((mid==2||mid==3)&&tid==0xe0)d=&nox_signed;
+        }
         if(id==0x84&&tid==0xd3&&(mid==0x41||mid==0x42||mid==0x43||mid==0x45||mid==0x46||mid==0x47))d=&heater_resistance;
     }
     return project_scale(d,id,raw,low,high,out);

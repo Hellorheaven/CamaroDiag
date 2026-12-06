@@ -1,3 +1,7 @@
+## 06/12/2026 — projections GM NOx et périmètre complet confirmé
+
+Le propriétaire confirme la couverture intégrale des définitions SAE J1979 applicables et des extensions GM documentées, sans exclusion sur le nombre de cylindres. Ajout de 19 projections de référence NOx exactes (12 ppm et 7 AF), distinctes du décodage SAE, dans les trois moteurs. Tests limites, brut, non-extrapolation. 659 triplets catalogue inchangés. CI à valider ; clôture J1979 et release non réalisées. Aucun merge, Firebase, matériel.
+
 ## 06/12/2026 — rapprochement GM Mode 06, ratés cylindres 9–12
 
 Huit triplets AA–AD/0B–0C/24 documentés pp.31–32 et note 16 (2017+) ajoutés aux trois moteurs et fixtures, soit 659 triplets uniques identiques. Les variantes des cylindres 1–8 et exceptions des notes 4/7/13 restent contextuelles ; aucun remappage ni recalcul sans identification du véhicule. Notes historiques documentées. SAE générique inchangé. CI en attente, aucun merge, publication, Firebase ou matériel ; gate final ouvert.

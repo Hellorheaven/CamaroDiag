@@ -8,6 +8,8 @@
 
 ## Décision propriétaire du 06/12/2026 — périmètre normatif J1979 pour v2.1.0
 
+- Confirmation de couverture complète : ne pas exclure une définition SAE/GM documentée au seul motif qu'elle ne concerne pas une Camaro, notamment les configurations jusqu'à 12 cylindres. Distinguer classification standard SAE et référence constructeur, sans double décodage ni supposition d'applicabilité ; les capacités réellement déclarées par l'ECU et le contexte véhicule déterminent les résultats exploités. Maintenir les exclusions d'édition et les validations ci-dessous.
+
 - L'édition SAE J1979DA_202607 (juillet 2026) et les nouvelles définitions propres à cette édition sont hors du périmètre de clôture de la 2.1.0. Son absence n'est plus un blocage. Cette décision supplante toutes les mentions antérieures exigeant spécifiquement ce catalogue.
 - Prioriser SAE J1979 classique et les versions effectivement applicables aux véhicules du parc cible déjà en circulation, notamment Camaro 2012, puis les autres véhicules et transports prévus. Vérifier les définitions historiques et extensions GM/Chevrolet sur des sources documentées ; ne pas inventer de PID, unité, service ou applicabilité. Conserver les mécanismes de catalogue extensible et les capacités existantes.
 - La clôture logicielle doit couvrir les services 01 à 0A applicables, y compris les opérations mutatrices prises en charge avec les protections convenues, les API natives, les transports applicables, la recette indépendante et le gate final. Le matériel réel reste une recette séparée. Ne pas annoncer une conformité universelle aux éditions exclues ou une qualification physique.

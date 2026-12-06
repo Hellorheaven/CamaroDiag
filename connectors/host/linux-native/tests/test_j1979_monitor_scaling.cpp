@@ -614,6 +614,30 @@ int main(void) {
     assert(!j1979_monitor_scale_gm_reference(0x44,0xd3,0x84,0,0,1,&extra));
     assert(!j1979_monitor_scale_gm_reference(0x81,0xb1,0x84,0,0,1,&extra));
     assert(!j1979_monitor_scale_gm_reference(0x44,0xd3,0x13,0,0,1,&extra));
+    for(uint8_t mid:std::array<uint8_t,4>{1,2,3,4})
+    for(uint8_t tid:std::array<uint8_t,3>{0xf4,0xf5,0xf7}){
+        assert(j1979_monitor_scale_gm_reference(mid,tid,0x82,65535,32768,32767,&extra));
+        assert(!strcmp(extra.unit,"ppm")&&std::abs(extra.value+0.1)<1e-12&&
+            std::abs(extra.minimum+3276.8)<1e-9&&std::abs(extra.maximum-3276.7)<1e-9);
+        j1979_monitor_record historical{};
+        assert(j1979_monitor_scale(0x82,65535,32768,32767,&historical));
+        assert(!strcmp(historical.unit,"1"));
+    }
+    struct NoxProjection {uint8_t mid,tid;double factor;const char* unit;};
+    const NoxProjection nox_projections[]={{1,0xd5,0.003052,"%"},{2,0xd5,1,"%"},
+        {3,0xd5,1,"%"},{4,0xd5,1,"%"},{2,0xe1,1,"%"},{2,0xe0,1,"1"},{3,0xe0,1,"1"}};
+    for(const auto& item:nox_projections){
+        assert(j1979_monitor_scale_gm_reference(item.mid,item.tid,0xaf,65535,32768,32767,&extra));
+        assert(!strcmp(extra.unit,item.unit)&&std::abs(extra.value+item.factor)<1e-12&&
+            std::abs(extra.minimum+32768*item.factor)<1e-9&&std::abs(extra.maximum-32767*item.factor)<1e-9);
+        j1979_monitor_record historical{};
+        assert(j1979_monitor_scale(0xaf,65535,32768,32767,&historical));
+        assert(std::abs(historical.value+0.01)<1e-12);
+    }
+    assert(!j1979_monitor_scale_gm_reference(0x35,0xb2,0xaf,0,0,1,&extra));
+    assert(!j1979_monitor_scale_gm_reference(0x31,0xa0,0x82,0,0,1,&extra));
+    assert(!j1979_monitor_scale_gm_reference(4,0xe0,0xaf,0,0,1,&extra));
+    assert(!j1979_monitor_scale_gm_reference(5,0xf4,0x82,0,0,1,&extra));
     unsigned known_tids=0;
     for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
     assert(known_tids==10);

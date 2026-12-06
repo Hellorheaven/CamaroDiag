@@ -218,3 +218,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — GM Mode06 scoped differential heater resistance projection; native regression fixtures, no final gate or release.
 
 2026-12-06 — GM Mode06 eight cylinder 9–12 calculated misfire references with model-year footnote and exact-match regressions; no final gate or release.
+
+2026-12-06 — GM Mode06 nineteen exact NOx reference projections and regression fixtures; no final gate or release.

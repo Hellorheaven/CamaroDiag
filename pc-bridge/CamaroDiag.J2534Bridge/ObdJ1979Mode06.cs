@@ -890,6 +890,11 @@ internal static class ObdJ1979Mode06
         {
             0x8F => ("us",1d,true,0d),
             0xFB => ("kPa",10d,true,0d),
+            // Reference-only manufacturer projections; do not overwrite SAE scaling.
+            0x82 when mid>=1 && mid<=4 && (tid is 0xF4 or 0xF5 or 0xF7) => ("ppm",0.1d,true,0d),
+            0xAF when mid==1 && tid==0xD5 => ("%",0.003052d,true,0d),
+            0xAF when (mid>=2 && mid<=4 && tid==0xD5) || (mid==2 && tid==0xE1) => ("%",1d,true,0d),
+            0xAF when (mid is 2 or 3) && tid==0xE0 => ("1",1d,true,0d),
             0x84 when tid==0xD3 && (mid is 0x41 or 0x42 or 0x43 or 0x45 or 0x46 or 0x47) => ("ohm",0.001d,true,0d),
             _ => null
         };
