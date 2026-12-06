@@ -84,3 +84,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Android Mode 04/08 CAN and legacy identity revalidation, Mode 05/08/09 structured standalone JSON exports. Source d7274466a09c2d18da4c62846f48519a99e71be7. Prior Android checkpoint 47666394894 successful; native Windows 47666918424 successful, Linux running. Include newly selected oxygen and mutation recipe unit tests. No release request.
 
 2026-12-06 — grouped Mode 03/07/0A source-scoped DTC completeness, Android UI/JSON evidence and historical Mode 05 shared scaling integration. Source d6beacb8e94f417933f67ceb7a9c53d271dacc2b. Previous Android checkpoint 47667138171 and native Windows/Linux 47666918424 completed successfully. No release request.
+
+2026-12-06 — grouped Mode 09 per-source support, expected/unresolved/unexpected responders, response completeness, UI and JSON exports. Prior Android checkpoint 47667783418 success. No release request.
