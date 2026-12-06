@@ -62,6 +62,7 @@
     <string name="firmware_update_install">Installer le firmware (indisponible)</string>
     <string name="tab_more">Plus</string>
     <string name="tab_functional_tests">Tests fonctionnels</string>
+    <string name="tab_firebase_tests">Tests Firebase</string>
     <string name="functional_tests_title">Tests fonctionnels — calculateurs et OBD</string>
     <string name="functional_tests_readonly">Lance les contrôles de lecture seule possibles sur l’interface physique connectée. Les autres interfaces et les calculateurs non vérifiés restent NON TESTÉS. Aucun effacement, actionneur ou flash.</string>
     <string name="functional_tests_show_details">Tests individuels et outils avancés</string>

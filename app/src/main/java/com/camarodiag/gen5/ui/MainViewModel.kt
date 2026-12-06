@@ -6328,6 +6328,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             currentAccess().permitsOwnerTests()
 
 
+    /** Explicit online diagnostic, not tied to the OBD transport. */
+    fun canRunFirebaseTests(uid: String): Boolean = confirmFunctionalTestOwner(uid)
+
     fun runNativeFreezeFunctionalTest(
         device: android.hardware.usb.UsbDevice,
         requested: com.camarodiag.gen5.data.obd.CamaroDiagConnectorFreezeCampaign.Target,

@@ -62,6 +62,7 @@
     <string name="firmware_update_install">Install firmware (not available)</string>
     <string name="tab_more">More</string>
     <string name="tab_functional_tests">Functional tests</string>
+    <string name="tab_firebase_tests">Firebase tests</string>
     <string name="functional_tests_title">Functional tests — ECUs and OBD</string>
     <string name="functional_tests_readonly">Run all available read-only checks on the currently connected physical adapter. Other connectors and unverified ECUs are listed as NOT TESTED. No erase, actuation or flashing.</string>
     <string name="functional_tests_show_details">Individual tests and advanced tools</string>
