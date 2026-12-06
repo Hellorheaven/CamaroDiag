@@ -19,6 +19,7 @@ internal static class ObdJ1979FunctionalScan
             ObservedVin==DeclaredVin ? "MATCH" : "MISMATCH";
         public string? FinalVin {get;init;}
         public bool FinalVinChecked {get;init;}
+        public bool NativeFinalIdentityRequired {get;init;}
         public bool IdentityRechecked => Completed && DeclaredVin is not null && ObservedVin==DeclaredVin && FinalVinChecked && FinalVin==DeclaredVin;
         public bool CancellationObserved {get;init;}
         public bool Cancelled => CancellationObserved||StopReason=="CANCELLED";
@@ -334,7 +335,8 @@ internal static class ObdJ1979FunctionalScan
         }
         return new(vin, steps.ToArray(), !expired,
             ["MODE_04_CLEAR", "MODE_05_LEGACY", "MODE_08_CONTROL"], stopReason,expectedVin){
-                DurationMs=watch.ElapsedMilliseconds,FinalVin=finalVin,FinalVinChecked=finalVinChecked};
+                DurationMs=watch.ElapsedMilliseconds,FinalVin=finalVin,FinalVinChecked=finalVinChecked,
+                NativeFinalIdentityRequired=requireFinalIdentity};
     }
 
     // Python j1979.physical_pair: distinguish direct addressing from
