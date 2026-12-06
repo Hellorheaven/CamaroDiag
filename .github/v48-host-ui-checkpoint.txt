@@ -186,3 +186,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — Legacy selected J2534 Mode09 128/129 fragment boundary; previous host checkpoint 47687907699 successful. Native host and cross-host replay only. Source d148f833692ded83b036997d05f0c626c8ebbdb2. No final gate, merge, Release, Firebase or physical qualification.
 
 2026-12-06 — Dedicated native Mode09 full classical ISO-TP 4095-byte PDU and 255 CALID/CVN support, physical capture and replay, 64 KiB report bound unchanged. Validate Windows/Linux and cross-host. Source 821f6808fccfbfcad46d753f601f2aa9092f724d. No final gate, merge, Release, Firebase or physical qualification.
+
+2026-12-06 — Historical J1979DA_201110 B76 PID 5F categorical decoder and all byte values, Windows/Linux source e4c69db66d33210a047dcff8b6aea2b6d25b5979. Targeted host regressions only, no final gate or release.
