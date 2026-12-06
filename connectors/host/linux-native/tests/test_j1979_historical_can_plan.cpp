@@ -371,7 +371,7 @@ int main(){
         "\"detail\":\""+std::string(400,'x')+"\"");
     assert(inspect_plan(cd::json::parse_report(wrap(long_description)),PlanOrder::historical,std::string(vin)).completed);
     const auto overlong=monitor_step.find(std::string(400,'x'));
-    monitor_step.replace(overlong,400,std::string(513,'x'));
+    monitor_step.replace(overlong,400,std::string(769,'x'));
     rejects(wrap(long_description));
     auto report=wrap(derived);
     const auto native=inspect_plan(cd::json::parse_report(report),PlanOrder::historical,std::string(vin));
