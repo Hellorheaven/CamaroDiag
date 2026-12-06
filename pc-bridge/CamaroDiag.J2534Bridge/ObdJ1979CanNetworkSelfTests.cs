@@ -21,6 +21,7 @@ internal static class ObdJ1979CanNetworkSelfTests
         public List<string> Sent {get;}=[];
         public string? FinalVin {get;init;}
         public bool FinalVinUnavailable {get;init;}
+        public bool RichFixture {get;init;}
         public byte[] Exchange(byte[] req,int timeout){
             var command=Convert.ToHexString(req);Sent.Add(command);
             return command switch {
@@ -28,6 +29,12 @@ internal static class ObdJ1979CanNetworkSelfTests
                 "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(Sent.Count(x=>x=="0902")>1?FinalVin??vin:vin)],
                 "03"=>[0x43,1,..Convert.FromHexString(dtc)],
                 "07"=>[0x47,0],"0A"=>[0x4A,0],"020200"=>[0x42,2,0,0,0],
+                "0100" when RichFixture=>[0x41,0,8,0,0,0],
+                "0105" when RichFixture=>[0x41,5,100],
+                "0600" when RichFixture=>[0x46,0,0x80,0,0,0],
+                "0601" when RichFixture=>[0x46,1,1,7,0,2,0,1,0,3],
+                "0900" when RichFixture=>[0x49,0,0x44,0,0,0],
+                "0906" when RichFixture=>[0x49,6,1,0x12,0x34,0x56,0x78],
                 _=>[(byte)(req[0]+0x40),req[1],0,0,0,0]
             };
         }
@@ -51,7 +58,7 @@ internal static class ObdJ1979CanNetworkSelfTests
                 ObdJ1979CanNetwork.Scan(discovery,[0x7E8,0x7E9],pair=>
                     new Physical(Vin,pair.ResponseId==0x7E8?"0123":"0456"){
                         FinalVin=variant=="mismatch"?"1FA6P8TH0L5100000":null,
-                        FinalVinUnavailable=variant=="unavailable"
+                        FinalVinUnavailable=variant=="unavailable",RichFixture=true
                     },reference,TimeSpan.FromSeconds(20),()=>{});
             var report=new ObdJ1979CanNetworkCli.Report("camarodiag-functional-j1979-can-network-v1",
                 "SAE-J1979","synthetic-ci","SYNTHETIC",33,500000,false,
