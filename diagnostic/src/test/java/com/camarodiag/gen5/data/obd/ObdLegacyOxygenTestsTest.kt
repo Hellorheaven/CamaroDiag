@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdLegacyOxygenTestsTest {
+    @Test fun historicalMode05ScalesDoNotInferVerdictsOrUnknownUnits() {
+        val voltage = ObdMode05Result(1,1,listOf(90)).decoded
+        assertEquals("V",voltage?.scaled?.unit)
+        assertEquals(0.45,requireNotNull(voltage?.scaled).value,0.000001)
+        val timing = requireNotNull(ObdMode05Result(5,2,listOf(40,50,100)).decoded?.scaled)
+        assertEquals("s",timing.unit)
+        assertEquals(0.16,timing.value,0.000001)
+        assertEquals(0.2,requireNotNull(timing.minimum),0.000001)
+        assertEquals("BELOW",timing.numericRelation)
+        val unknown = requireNotNull(ObdMode05Result(0x21,1,listOf(40,50,100)).decoded)
+        assertNull(unknown.scaled)
+        assertEquals("283264",unknown.encodedDataHex)
+        assertNull(ObdMode05Result(5,3,listOf(40,50,100)).decoded)
+        assertNull(ObdMode05Result(5,1,listOf(40,50)).decoded)
+    }
+
     @Test fun exactProtocolNumberIsRequired() {
         assertEquals(3, ObdLegacyOxygenTests.protocolNumber("ATDPN\rA3\r>"))
         assertEquals(6, ObdLegacyOxygenTests.protocolNumber("6"))
