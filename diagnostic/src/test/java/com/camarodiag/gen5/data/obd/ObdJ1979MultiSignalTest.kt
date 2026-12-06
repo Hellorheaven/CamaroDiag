@@ -81,6 +81,21 @@ class ObdJ1979MultiSignalTest {
         assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,"4186030050FF"))
     }
 
+    @Test fun mixedRecordsShareReservedBitAdmission() {
+        for ((pid,width,offset) in listOf(Triple(0x70,10,9),Triple(0x71,6,5),Triple(0x8B,7,1))) {
+            for (statusByte in 0..255) {
+                val payload=MutableList(width){0}
+                payload[0]=if(pid==0x8B)0x7F else 0x3F
+                payload[offset]=statusByte
+                val numeric=ObdJ1979MultiSignal.decodeData(pid,payload)
+                val categorical=ObdJ1979Status.decodeData(pid,payload)
+                assertEquals(statusByte < 16,numeric!=null)
+                assertEquals(categorical!=null,numeric!=null)
+                if(numeric!=null)assertEquals(if(pid==0x8B)3 else 4,numeric.size)
+            }
+        }
+    }
+
     @Test fun supportMasksAndWidthsAreStrict() {
         val maf=requireNotNull(ObdJ1979MultiSignal.decodeData(0x66,data("010400FFFF")))
         assertEquals(listOf("maf-a"),maf.map { it.name })
