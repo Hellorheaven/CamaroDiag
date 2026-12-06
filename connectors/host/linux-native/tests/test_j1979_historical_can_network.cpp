@@ -73,7 +73,13 @@ int main(int argc,char** argv){
                     assert((p.inventories[4].ids==std::vector<unsigned>{2,6}));
                     assert(p.measurements.size()==1&&p.measurements.front().number==60);
                     const auto derived=cd::json::parse_report(p.derived_summary);
-                    assert(derived.at("scaled_monitor_records").array().size()==1);
+                    const auto& monitors=derived.at("scaled_monitor_records").array();
+                    assert(monitors.size()==3);
+                    assert(monitors[0].at("monitor_key").string()=="o2-b1-s1");
+                    assert(monitors[1].at("gm_reference_candidate").at("key").string()=="lambda-transition-ratio");
+                    assert(!monitors[1].at("gm_reference_candidate").at("applicability_verified").boolean());
+                    assert(monitors[2].at("additional_scaled_2011").at("unit").string()=="g");
+                    assert(monitors[2].at("scaled").null());
                     assert(p.application_evidence_checked==p.steps.size());
                 }
                 assert(checked.rows[0].plan->dtcs[0].codes->at(0)=="P0123");
