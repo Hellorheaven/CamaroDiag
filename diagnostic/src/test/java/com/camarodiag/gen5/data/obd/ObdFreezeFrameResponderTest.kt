@@ -31,10 +31,54 @@ class ObdFreezeFrameResponderTest {
         assertEquals(mapOf(12 to listOf(0x1A, 0xF8)), engine.readFreezeFrame(setOf(5, 12)))
     }
 
+    @Test fun callerSelectionCannotInventFreezeFrameSupport() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when(command) {
+                "020200" -> "7E9 05 42 02 00 01 71"
+                "020000" -> "7E9 07 42 00 00 08 00 00 00"
+                "020500" -> "7E9 04 42 05 00 66"
+                else -> error("Unadvertised request: $command")
+            }
+        })
+        assertEquals(mapOf(5 to listOf(0x66)),engine.readFreezeFrame(setOf(5,12)))
+        assertEquals(listOf("020200","020000","020500"),commands)
+    }
+
+    @Test fun absentFreezeFrameDoesNotDispatchSelectedPids() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            "4202000000"
+        })
+        assertTrue(engine.readFreezeFrame(setOf(5)).isEmpty())
+        assertEquals(listOf("020200"),commands)
+    }
+
+    @Test fun triggerRefreshDiscardsEarlierInventory() = runBlocking {
+        val commands = mutableListOf<String>()
+        var firstInventory = true
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            commands += command
+            when(command) {
+                "020200" -> "7E9 05 42 02 00 01 71"
+                "020000" -> if(firstInventory) "7E9 07 42 00 00 08 00 00 00"
+                    else "7E9 07 42 00 00 00 10 00 00"
+                else -> error("Unexpected request: $command")
+            }
+        })
+        assertEquals(setOf(5),engine.discoverFreezeFrameSupportedPids())
+        firstInventory=false
+        assertTrue(engine.readFreezeFrame(setOf(5)).isEmpty())
+        assertEquals(listOf("020000","020200","020000"),commands)
+    }
+
     @Test fun contradictoryRepliesFromSelectedEcuAreNotMeasurements() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
                 "020200" -> "7E9 05 42 02 00 01 71"
+                "020000" -> "7E9 07 42 00 00 08 00 00 00"
                 "020500" -> "7E9 04 42 05 00 66\r7E9 04 42 05 00 77"
                 else -> "NO DATA"
             }
