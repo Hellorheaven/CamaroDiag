@@ -1864,13 +1864,17 @@ class Obd2FeatureEngine(
 
     private fun identityRecords(response: String, service: Int, pid: Int, width: Int,
         requireCount: Boolean): List<List<Int>>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
         val messages = ObdNumberedIdentityFrames.parseAll(response) ?: return null
-        val matching = messages.filter { it.getOrNull(0) == service && it.getOrNull(1) == pid }
-        if (matching.isEmpty()) return null
+        // Unattributed records cannot be separated safely from unrelated or
+        // negative replies. Addressed callers already isolate each responder.
+        if (messages.isEmpty() || messages.any { it.getOrNull(0) != service || it.getOrNull(1) != pid })
+            return null
         val result = mutableListOf<List<Int>>()
-        for (message in matching) {
+        for (message in messages) {
             val data = message.drop(2)
             val records = recordData(data, width, requireCount) ?: return null
+            if (records.isEmpty()) return null
             // VIN and ECU name are single records per responding ECU.
             if (pid in setOf(0x02, 0x0A) && records.size != 1) return null
             result += records
