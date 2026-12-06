@@ -330,6 +330,21 @@ internal static class ObdJ1979InterpretationSelfTests
             "Truncated PM record rejected.");
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
+        var scrReply=Convert.FromHexString("41888112840001000200030004FFFF");
+        var scrNumbers=ObdJ1979MultiSignal.DecodeResponse([1,0x88],scrReply);
+        Check(scrNumbers is not null&&scrNumbers.Select(x=>x.Number).SequenceEqual(new double[]{1,2,3,4,65535}),
+            "SCR rolling distance counters retained separately.");
+        var scrStates=ObdJ1979Status.TryRecord("0188",Convert.ToHexString(scrReply),"RAW")?.States;
+        Check(scrStates is {Count:21}&&scrStates.Where(x=>x.State=="ACTIVE").Select(x=>x.Name)
+            .SequenceEqual(new[]{"scr-inducement-active","scr-current-low-reagent","scr-history-1-incorrect-reagent",
+                "scr-history-2-low-reagent","scr-history-3-consumption-deviation","scr-history-4-high-nox"}),
+            "SCR current and historical flags kept separate.");
+        Check(ObdJ1979Interpretation.Interpret([1,0x88],scrReply).Description.Contains("scr-history-4-active-distance"),
+            "SCR history and status appear together in console.");
+        scrReply[2]=1;
+        Check(ObdJ1979Status.DecodeResponse([1,0x88],scrReply) is null&&
+            ObdJ1979MultiSignal.DecodeResponse([1,0x88],scrReply) is null,
+            "Inactive SCR with active reasons rejected.");
         var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
         var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
         Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
