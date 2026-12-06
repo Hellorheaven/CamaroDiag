@@ -89,6 +89,16 @@ internal object ObdScanJsonExport {
             put("pendingDtcs", dtcs(report.pendingDtcs))
             put("permanentDtcs", dtcs(report.permanentDtcs))
             put("unavailableDtcModes", JSONArray(report.unverifiedDtcModes.sorted()))
+            put("dtcModeReads", JSONArray(report.dtcModeReads.map { read ->
+                JSONObject().put("mode", read.mode).put("rawResponse", read.rawResponse)
+                    .put("complete", read.complete)
+                    .put("unresolvedResponders", JSONArray(read.unresolvedResponders.sorted()))
+                    .put("recordsByResponder", JSONObject().apply {
+                        read.recordsByResponder.toSortedMap().forEach { (source, codes) ->
+                            put(source, dtcs(codes))
+                        }
+                    })
+            }))
             put("readiness", report.readiness ?: JSONObject.NULL)
             put("freezeFrameDtc", report.freezeFrameDtc?.let { dtc(it) } ?: JSONObject.NULL)
             put("freezeFrame", JSONObject().apply {
