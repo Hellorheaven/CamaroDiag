@@ -113,7 +113,7 @@ std::string monitors(const PlanInspection& p,bool extended=false){
                     <<",\"test_namespace\":"<<json::quote(cd::j1979::test_namespace(m.test_id))
                     <<",\"gm_reference_candidate\":";
                 if(gm)o<<"{\"key\":"<<json::quote(gm->key)
-                    <<",\"reference\":\"GM-GMLAN-MODE06-REV4\",\"footnote\":"<<gm->footnote
+                    <<",\"reference\":\"GM-GMLAN-MODE06-REV4\",\"footnote\":"<<(gm->footnote?std::to_string(gm->footnote):"null")
                     <<",\"applicability_verified\":false}";
                 else o<<"null";
                 j1979_monitor_record gm_scaled{},extra{};
