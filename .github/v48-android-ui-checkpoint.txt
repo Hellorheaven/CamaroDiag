@@ -98,3 +98,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Android Mode06 console parity validation after successful all-host checkpoint 02ed08b: preserve documented GM candidate key, note and separate GM reference scaling in raw console, without applicability claim. Source d6427d64221f25a86b90cb290324558df47e1091. Existing diagnostic and Android regressions, no release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped Android freeze-frame advertised PID admission and responder regression; trigger presence, intersect explicit selection with verified inventory, invalidate earlier inventory when reading trigger. Source e8aee33add1301b1166ca2f121738e97eecf29fc. No release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped Android Mode09 ECU name independent field padding and malformed ASCII regressions, after successful freeze-frame admission checkpoint c9c9467. Source d6d3e81751eeae83500a7d66a55c6c15d177451c. No release, merge, Firebase deployment or physical qualification.
