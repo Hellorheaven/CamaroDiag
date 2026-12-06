@@ -128,6 +128,54 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0xB2,0xF9,0x83))
     }
 
+    @Test fun gmBankTwoLambdaCandidatesAreExact() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        val expected=listOf(
+            Triple(0x051006,"wideband-slow-response",1),
+            Triple(0x05802B,"lambda-rich-to-lean-switch-count",null),
+            Triple(0x05812B,"lambda-lean-to-rich-switch-count",null),
+            Triple(0x058220,"lambda-transition-ratio",null),
+            Triple(0x05830A,"lambda-half-period-low-threshold",null),
+            Triple(0x05840A,"lambda-half-period-high-threshold",null),
+            Triple(0x058510,"lambda-half-period-rich-to-lean",null),
+            Triple(0x058610,"lambda-half-period-lean-to-rich",null),
+            Triple(0x058710,"lambda-half-period-sum",null),
+            Triple(0x058890,"lambda-transition-asymmetry",null),
+            Triple(0x058906,"wideband-slow-response",null),
+            Triple(0x058EB1,"lambda-average-slope",null),
+            Triple(0x058FB1,"lambda-positive-slope",null),
+            Triple(0x0590B1,"lambda-negative-slope",null),
+            Triple(0x059190,"lambda-delayed-rich-to-lean",null),
+            Triple(0x059290,"lambda-delayed-lean-to-rich",null),
+            Triple(0x059310,"lambda-dynamic-period",16),
+            Triple(0x059490,"lambda-dynamic-symmetry",16),
+            Triple(0x05981E,"lambda-stuck-lean-ratio",null),
+            Triple(0x05990A,"lambda-stuck-lean-voltage",null),
+            Triple(0x059A10,"lambda-stuck-lean-time",null),
+            Triple(0x059B10,"lambda-stuck-rich-time",null),
+            Triple(0x060520,"post-catalyst-fuel-cut-transition",null),
+            Triple(0x06810A,"post-catalyst-below-target-voltage",9),
+            Triple(0x06820A,"post-catalyst-above-target-voltage",null),
+            Triple(0x068610,"post-catalyst-rich-to-lean-delay",null),
+            Triple(0x068A24,"post-catalyst-open-test",null),
+            Triple(0x068B0A,"post-catalyst-rich-test",null),
+            Triple(0x068C0A,"post-catalyst-lean-test",null),
+            Triple(0x06910A,"post-catalyst-initial-rich-to-lean-delay",null),
+            Triple(0x06920A,"post-catalyst-initial-lean-to-rich-delay",null),
+            Triple(0x069303,"post-catalyst-slow-rich-to-lean",null),
+            Triple(0x069403,"post-catalyst-slow-lean-to-rich",null),
+        )
+        for((id,key,note) in expected){
+            val result=lookup(id shr 16,(id shr 8) and 255,id and 255)
+            assertEquals(key,result?.key)
+            assertEquals(note,result?.footnote)
+        }
+        assertNull(lookup(0x05,0x93,0x90))
+        assertNull(lookup(0x06,0x81,0x24))
+        assertNull(lookup(0x07,0x81,0x0A))
+        assertNull(lookup(0x06,0x93,0x10))
+    }
+
     @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
