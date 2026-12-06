@@ -391,8 +391,9 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
     no_claims(*body);
     const auto* contract=property(*body,"native_network_contract");
     const bool strict_windows=contract!=nullptr;
+    const bool complete_native_evidence=strict_windows&&contract->string()=="PER_ECU_FINAL_VIN_V2";
     if(strict_windows){
-        require(windows&&contract->string()=="PER_ECU_FINAL_VIN_V1",
+        require(windows&&(contract->string()=="PER_ECU_FINAL_VIN_V1"||complete_native_evidence),
             "Unsupported native network contract");
         require(property(*body,"declared_vin")!=nullptr,"Windows network VIN declaration missing");
         out.duration_ms=bounded_int(required(*body,"duration_ms"),3600000);
@@ -501,7 +502,7 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     (!row.native_plan->completed&&row.error==row.native_plan->stop_reason),
                     "Native ECU row error differs from replay");
             }else{
-            row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin,windows);
+            row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin,windows,complete_native_evidence);
             if(!row.plan->steps.empty())require(all_eligible&&!terminal,"Read attempted after unverified or terminal target");
             require(row.status!="PASSED"||row.plan->completed,"Successful ECU lacks complete physical plan");
             if(strict_windows)require(row.plan->completed==(row.status=="PASSED"),
