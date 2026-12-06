@@ -74,6 +74,15 @@ internal static class ObdJ1979FunctionalScanSelfTests
             interruptedMonitors.MonitorAndInfoReads[1] is
                 {Mode:6,Identifier:2,InitialStatus:"NOT_QUERIED",Observations.Count:0},
             "Advertised but unqueried monitors differ from transport failures");
+        var budgetGuard=interruptedMonitors with{
+            Steps=interruptedMonitors.Steps.Select(step=>step.RequestHex=="0601"?
+                step with{Status="NOT_TESTED",Detail="BUDGET_EXHAUSTED",ResponseHex=null,DurationMs=0}:step).ToArray()
+        };
+        Assert(budgetGuard.MonitorAndInfoReads[0] is
+            {InitialStatus:"NOT_QUERIED",Observations.Count:1} &&
+            budgetGuard.MonitorAndInfoReads[0].Observations[0].Detail=="BUDGET_EXHAUSTED",
+            "A budget guard records why the request was not dispatched");
+
 
         Assert(report.Steps.Single(x=>x.RequestHex=="0101").ApplicationEvidence?.Readiness?.MilOn==false,
             "Readiness structured without claiming test results");
