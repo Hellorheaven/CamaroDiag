@@ -6,6 +6,22 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun wwhObdHoursAndSignedParticulateOutput() {
+        val vehicle=ObdJ1979MultiSignal.decodeData(0x90,data("0CFFFF"))!!.single()
+        assertEquals("wwh-vehicle-continuous-mi-hours",vehicle.name)
+        assertEquals(65535.0,vehicle.number,0.0)
+        val ecu=ObdJ1979MultiSignal.decodeData(0x91,data("030001FFFF"))!!
+        assertEquals(listOf(1.0,65535.0),ecu.map { it.number })
+        assertTrue(ecu.all { it.unit=="h" })
+        assertNull(ObdJ1979MultiSignal.decodeData(0x90,data("800001")))
+        assertNull(ObdJ1979MultiSignal.decodeData(0x91,data("100001FFFF")))
+        val pm=ObdJ1979MultiSignal.decodeData(0x8F,data("0A008000007FFF"))!!
+        assertEquals(listOf(-327.68,327.67),pm.map { it.number })
+        assertEquals(listOf(32768L,32767L),pm.map { it.rawEncoded })
+        assertEquals(-0.01,ObdJ1979MultiSignal.decodeData(0x8F,data("0200FFFF000000"))!!.single().number,0.0)
+        assertNull(ObdJ1979MultiSignal.decodeData(0x8F,data("0204FFFF000000")))
+    }
+
     @Test fun historicalScrHistoryDistancesAndFlagsAreIndependent() {
         val raw=data("8112840001000200030004FFFF")
         val numbers=ObdJ1979MultiSignal.decodeData(0x88,raw)!!
