@@ -370,6 +370,19 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979Status.DecodeResponse([1,0x88],scrReply) is null&&
             ObdJ1979MultiSignal.DecodeResponse([1,0x88],scrReply) is null,
             "Inactive SCR with active reasons rejected.");
+        foreach(var (mixedPid,mixedWidth,statusOffset) in new[]{(0x70,10,9),(0x71,6,5),(0x8B,7,1)}){
+            for(var statusByte=0;statusByte<=255;statusByte++){
+                var mixedPayload=new byte[mixedWidth];
+                mixedPayload[0]=(byte)(mixedPid==0x8B?0x7F:0x3F);
+                mixedPayload[statusOffset]=(byte)statusByte;
+                var mixedNumeric=ObdJ1979MultiSignal.DecodeData(mixedPid,mixedPayload);
+                var mixedStates=ObdJ1979Status.DecodeData(mixedPid,mixedPayload);
+                Check((mixedNumeric is not null)==(statusByte<16)&&
+                    (mixedStates is not null)==(mixedNumeric is not null)&&
+                    (mixedNumeric is null||mixedNumeric.Count==(mixedPid==0x8B?3:4)),
+                    "Mixed PID projections must agree on reserved state bits.");
+            }
+        }
         var boost=new byte[12];boost[0]=0x41;boost[1]=0x70;boost[2]=4;boost[11]=14;
         var states=ObdJ1979Status.DecodeResponse([1,0x70],boost);
         Check(states is {Count:1}&&states[0].State=="CLOSED_LOOP","boost mask isolates status A");
