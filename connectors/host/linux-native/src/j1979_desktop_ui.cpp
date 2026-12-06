@@ -323,8 +323,8 @@ public:
     explicit FirmwareRomAbout(QString executable,QWidget* parent=nullptr):QWidget(parent),executable_(std::move(executable)){
         auto* layout=new QVBoxLayout(this);
         layout->addWidget(new QLabel(tr2("Firmware ESP32-S3 — USB-C","ESP32-S3 firmware — USB-C")));
-        auto* info=new QLabel(tr2("Téléchargez les fichiers binaires et SHA-256 depuis GitHub. Premier flash : compte propriétaire et mode ROM. Mise à jour : mode maintenance, sans clé.",
-            "Download binary and SHA-256 files from GitHub. First flash: owner account and ROM mode. Update: maintenance mode, no key."));
+        auto* info=new QLabel(tr2("La mise à jour télécharge le binaire officiel, contrôle le SHA-256 et vérifie la mémoire flash. Premier flash : compte propriétaire et mode ROM.",
+            "Update downloads the official binary, checks SHA-256 and verifies flash. First flash: owner account and ROM mode."));
         info->setWordWrap(true);layout->addWidget(info);
         ports_=new QComboBox;
         isolated_=new QCheckBox(tr2("Connecteur débranché du véhicule","Connector disconnected from vehicle"));
@@ -350,12 +350,7 @@ public:
             start(Operation::first,{"--first-install-connector-firmware",ports_->currentText(),directory,"--isolated"},"INSTALL\n");
         });
         connect(update_,&QPushButton::clicked,this,[this]{
-            const auto image=QFileDialog::getOpenFileName(this,tr2("Firmware","Firmware"),{},"Firmware (*.bin)");
-            if(image.isEmpty())return;
-            const auto hash=QFileDialog::getOpenFileName(this,tr2("Empreinte SHA-256","SHA-256 checksum"),{},"SHA-256 (*.sha256)");
-            if(hash.isEmpty())return;
-            if(QMessageBox::question(this,tr2("Mise à jour","Update"),tr2("Écrire le firmware et vérifier la mémoire ?","Write firmware and verify flash?"))!=QMessageBox::Yes)return;
-            start(Operation::update,{"--update-connector-firmware",ports_->currentText(),image,hash,"--isolated"},"UPDATE\n");
+            start(Operation::update,{"--update-connector-firmware",ports_->currentText(),"--official","--isolated"},"UPDATE\n");
         });
         connect(cancel_,&QPushButton::clicked,this,[this]{if(process_->state()!=QProcess::NotRunning)process_->kill();});
         connect(process_,&QProcess::started,this,[this]{
@@ -671,6 +666,26 @@ public:
 int main(int argc,char** argv){
     QApplication app(argc,argv);
     app.setApplicationName("CamaroDiag J1979");app.setOrganizationName("CamaroDiag");
+    app.setStyle("Fusion");
+    app.setStyleSheet(QStringLiteral(R"CAMARO(
+        QWidget { background-color: #0B0E14; color: #F1F5F9; }
+        QGroupBox { background-color: #131924; border: 1px solid #334155; border-radius: 8px; margin-top: 12px; padding: 12px; }
+        QGroupBox::title { subcontrol-origin: margin; left: 12px; color: #F59E0B; }
+        QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QTextEdit, QListWidget, QTableView {
+            background-color: #131924; border: 1px solid #64748B; border-radius: 6px; padding: 6px;
+            selection-background-color: #F59E0B; selection-color: #0B0E14;
+        }
+        QPushButton { background-color: #131924; color: #F59E0B; border: 1px solid #64748B; border-radius: 10px; padding: 8px 14px; min-height: 20px; }
+        QPushButton:hover { background-color: #1B2332; border-color: #F59E0B; }
+        QPushButton:pressed, QPushButton:default { background-color: #F59E0B; color: #0B0E14; }
+        QPushButton:disabled { background-color: #1B2332; color: #94A3B8; border-color: #334155; }
+        QTabBar::tab { background-color: #131924; color: #94A3B8; padding: 10px 16px; }
+        QTabBar::tab:selected { background-color: #1B2332; color: #F59E0B; border-bottom: 2px solid #F59E0B; }
+        QHeaderView::section { background-color: #1B2332; color: #F1F5F9; padding: 6px; }
+        QProgressBar { border: 1px solid #64748B; border-radius: 5px; text-align: center; }
+        QProgressBar::chunk { background-color: #F59E0B; }
+        QToolTip { background-color: #1B2332; color: #F1F5F9; border: 1px solid #64748B; }
+    )CAMARO"));
     const bool smoke=argc==2&&std::string_view(argv[1])=="--self-test-ui";
     if(geteuid()==0&&!smoke){
         QMessageBox::critical(nullptr,"Droits administrateur","Ne pas exécuter cette interface graphique en root. Configurez les droits locaux sur le connecteur.");
