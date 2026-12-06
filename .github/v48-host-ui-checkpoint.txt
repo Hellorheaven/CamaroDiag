@@ -184,3 +184,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — grouped Mode09 host validation: Windows rejects zero-count identity observations while preserving present zero CVN; Linux final campaign deadline and monotonic clock checked before result publication, empty and populated regression fixtures. Source 54299150b7cd26780f2cdc6c5f1653ea32174b6a. Native host and cross-host replay only, no final gate, merge, Release, Firebase or physical qualification.
 
 2026-12-06 — Legacy selected J2534 Mode09 128/129 fragment boundary; previous host checkpoint 47687907699 successful. Native host and cross-host replay only. Source d148f833692ded83b036997d05f0c626c8ebbdb2. No final gate, merge, Release, Firebase or physical qualification.
+
+2026-12-06 — Dedicated native Mode09 full classical ISO-TP 4095-byte PDU and 255 CALID/CVN support, physical capture and replay, 64 KiB report bound unchanged. Validate Windows/Linux and cross-host. Source 821f6808fccfbfcad46d753f601f2aa9092f724d. No final gate, merge, Release, Firebase or physical qualification.
