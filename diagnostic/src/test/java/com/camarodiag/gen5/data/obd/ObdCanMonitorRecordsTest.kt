@@ -843,6 +843,24 @@ class ObdCanMonitorRecordsTest {
         assertFalse("ECU=7E9" in report)
     }
 
+    @Test fun selectedMonitorMeasurementsShareSingleSourceConflictPolicy() {
+        val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val conflict = first.replace("00 64", "00 32")
+        val alternateScale = first.replace("01 01 24", "01 01 FF")
+        val lookup = ObdCanMonitorRecords::results
+        assertNull(lookup("$first\n$conflict", 1, "7E8"))
+        assertEquals(1, lookup("$first\n$first", 1, "7E8")?.size)
+        val both = lookup("$first\n$alternateScale", 1, "7E8")!!
+        assertEquals(listOf(0x24, 0xFF), both.map { it.uasid })
+        assertEquals(2, lookup("$first\n$conflict", 1, null)?.size)
+        // The same constraint applies when a selected transport strips headers.
+        val bare = "460101240064000000C8"
+        val bareConflict = "460101240032000000C8"
+        assertNull(lookup("$bare\n$bareConflict", 1, "7E8"))
+        assertEquals(1, lookup("$bare\n$bare", 1, "7E8")?.size)
+        assertEquals(2, lookup("$bare\n$bareConflict", 1, null)?.size)
+    }
+
     @Test fun addressedMonitorMeasurementsRejectConflictingValuesForSameTest() {
         val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
         val conflict = first.replace("00 64","00 32")

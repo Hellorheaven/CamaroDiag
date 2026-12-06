@@ -1,3 +1,7 @@
+## 06/12/2026 — cohérence des résultats Mode 06 Android par calculateur
+
+La lecture ciblée et l'acquisition avec attribution physique partagent maintenant la validation d'une source unique : les doublons strictement identiques sont dédupliqués, les mesures contradictoires d'un même TID/UASID sont refusées. Des UASID distincts restent autorisés, même TID. La lecture sans attribution conserve les enregistrements bruts et n'invente aucune identité. Tests avec et sans en-tête physique ajoutés ; compilation/CI à vérifier. Catalogue GM inchangé (659), aucun merge, Firebase, matériel ou publication.
+
 ## 06/12/2026 — projections GM NOx et périmètre complet confirmé
 
 Le propriétaire confirme la couverture intégrale des définitions SAE J1979 applicables et des extensions GM documentées, sans exclusion sur le nombre de cylindres. Ajout de 19 projections de référence NOx exactes (12 ppm et 7 AF), distinctes du décodage SAE, dans les trois moteurs. Tests limites, brut, non-extrapolation. 659 triplets catalogue inchangés. CI à valider ; clôture J1979 et release non réalisées. Aucun merge, Firebase, matériel.

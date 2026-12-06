@@ -956,8 +956,16 @@ object ObdCanMonitorRecords {
     fun results(response: String, mid: Int, physicalResponder: String?): List<Result>? {
         if (mid !in 1..255 || mid % 32 == 0) return null
         val messages = messages(response, mid, physicalResponder) ?: return null
-        return resultRecords(messages, mid)
+        val rows = resultRecords(messages, mid) ?: return null
+        // A selected responder is a single measurement source, whether the
+        // adapter supplies physical headers or strips them in selected mode.
+        return if (physicalResponder != null) coherentSingleSource(rows) else rows
     }
+
+    private fun coherentSingleSource(rows: List<Result>): List<Result>? =
+        rows.distinct().takeIf { unique ->
+            unique.groupBy { it.tid to it.uasid }.values.all { it.size == 1 }
+        }
 
     private fun resultRecords(messages: List<List<Int>>, mid: Int): List<Result>? {
         if (messages.isEmpty()) return null
@@ -997,9 +1005,7 @@ object ObdCanMonitorRecords {
     internal fun addressedResults(response: String, mid: Int): Map<String, List<Result>?>? {
         if (mid !in 1..255 || mid % 32 == 0) return null
         return addressedMessages(response, mid)?.mapValues { (_, records) ->
-            records?.let { resultRecords(it, mid) }?.distinct()?.takeIf { rows ->
-                rows.groupBy { it.tid to it.uasid }.values.all { it.size == 1 }
-            }
+            records?.let { resultRecords(it, mid) }?.let(::coherentSingleSource)
         }
     }
 }
