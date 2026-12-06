@@ -355,7 +355,14 @@ bool historical_application_admitted(const Step& s){
         return s.detail=="NRC_"+hex(std::span(*s.response).subspan(2));
     return sh!=Shape::invalid&&s.status==status(sh);
 }
-PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin,bool windows_network){
+PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std::string> vin,bool windows_network,bool complete_native_evidence){
+    if(complete_native_evidence){
+        require(windows_network&&order==PlanOrder::historical,"Current evidence requires Windows network scope");
+        for(auto name:{"inventory","dtc_modes","measurements","monitor_and_info_reads"})
+            require(!field(body,name).null(),"Missing current native basic evidence group");
+        for(const auto& step:field(body,"steps").array())
+            (void)field(step,"application_evidence");
+    }
     no_claims(body);
     if(vin)require(cd_j1979_native_vin(vin->data(),vin->size()),"Invalid external VIN");
     if(order==PlanOrder::android)require(vin.has_value(),"Android campaign requires external VIN");
@@ -407,7 +414,7 @@ PlanInspection inspect_plan(const Value& body,PlanOrder order,std::optional<std:
     require(vin_field(body,"observed_vin")==out.initial_vin,"Reported VIN differs from raw response");
     if(const auto* final=get(body,"final_vin");final)require(vin_field(body,"final_vin")==out.final_vin,"Final reported VIN differs");
     verify_basic_summary(body,out);
-    verify_derived_summary(body,out);
+    verify_derived_summary(body,out,complete_native_evidence);
     verify_historical_metadata(body,out);
     return out;
 }
