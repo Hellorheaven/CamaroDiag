@@ -48,7 +48,7 @@ struct PlanInspection {
 // Verifies read-only request order and the historical application envelope.
 // Derived report projections are intentionally not certified by this API.
 PlanInspection inspect_plan(const json::Value& body,PlanOrder,std::optional<std::string> vin,
-    bool windows_network=false);
+    bool windows_network=false,bool complete_native_evidence=false);
 // Inspect a standalone Python SocketCAN scan export, without attesting
 // adapter identity, physical origin or whether the vehicle was contacted.
 PlanInspection inspect_socketcan_export(const json::Value&,std::optional<std::string> vin);
@@ -76,6 +76,6 @@ struct HistoricalProjections {
     std::string status,multi,old_multi,context,operating;
 };
 HistoricalProjections historical_projections(std::span<const cd::j1979::Observation>);
-void verify_derived_summary(const json::Value&,PlanInspection&);
+void verify_derived_summary(const json::Value&,PlanInspection&,bool complete_native_evidence=false);
 std::string plan_report(const PlanInspection&,std::string_view digest={});
 }
