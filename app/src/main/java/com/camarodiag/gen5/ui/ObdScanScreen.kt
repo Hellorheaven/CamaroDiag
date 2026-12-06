@@ -460,6 +460,20 @@ fun ObdScanScreen(
                         if (!mode.complete)
                             Text(stringResource(R.string.obd_mode05_partial), color = CamaroAmber, fontSize = 11.sp)
                         Text(stringResource(R.string.obd_mode05_raw_notice), color = TextMuted, fontSize = 11.sp)
+                        fun hexList(values: Set<Int>) = values.sorted()
+                            .joinToString(", ") { "%02X".format(it) }.ifBlank { "—" }
+                        mode.presenceByPid.toSortedMap().forEach { (pid, masks) ->
+                            Text(stringResource(R.string.obd_mode05_presence_layout, pid, hexList(masks)),
+                                color = TextMuted, fontSize = 11.sp)
+                        }
+                        mode.sensorInventories.forEach { sensor ->
+                            Text(stringResource(R.string.obd_mode05_sensor_inventory, sensor.sensorMask,
+                                hexList(sensor.advertisedTids), hexList(sensor.queriedTids)), fontSize = 11.sp)
+                            if (!sensor.complete)
+                                Text(stringResource(R.string.obd_mode05_sensor_missing,
+                                    hexList(sensor.unqueriedTids), hexList(sensor.unresolvedTids),
+                                    hexList(sensor.incompleteResponseTids)), color = CamaroAmber, fontSize = 11.sp)
+                        }
                         mode.reads.forEach { read ->
                             InfoLine(read.command, read.positiveRecords.takeIf { it.isNotEmpty() }
                                 ?.joinToString("\n") { record -> record.joinToString(" ") { "%02X".format(it) } }
