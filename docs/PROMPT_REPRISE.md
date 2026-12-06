@@ -1,3 +1,7 @@
+## 06/12/2026 — rapprochement historique PID 88
+
+J1979DA_201110 B115 pp.82–84 consultées : ajout des projections SCR du PID 88 aux trois moteurs natifs (21 états, 5 distances glissantes, aucun kilométrage total ni effacement). Longueur 13, contrôle des bits réservés et état inactif contradictoire ; tests des projections et console, commits 7b54cd8 à 147840e. Relevé CI précédent : 47690243778 completed/success, 47690243776 in_progress/pending, 47690243858 completed/success, 47690243866 completed/success, 47690233197 in_progress/pending. Nouveau lot à valider ; rapprochement historique et gate final ouverts. Aucun merge, publication, Firebase ou recette physique.
+
 ## 06/12/2026 — rapprochement historique PID 86
 
 Ajout du PID 86 J1979DA_201110 B113 p.80 aux projections multi-signaux Kotlin/C#/C++ : deux concentrations PM indépendantes, 1/80 mg/m3, masque 03 et largeur 5. Tests limites, présence, troncature et console ; commits 82467ed à 884fe28. Référence historique vérifiée sur la table et documentée dans PROTOCOL_FUNCTIONAL_RECIPES.md ; aucune présomption de support Camaro. Relevé CI : 47689418375 completed/success, 47689418283 completed/success, 47689418282 completed/success, 47689418258 completed/success, 47689853219 completed/failure. Nouveau lot à valider ; aucun merge, Firebase, publication ou recette physique. Rapprochement historique et gate final ouverts.
