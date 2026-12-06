@@ -105,9 +105,26 @@ internal static class ObdJ1979LegacyMutation
                     p.Source != engineSource && p.Payload.Length == 3 && p.Payload[0] == 0x7F &&
                     p.Payload[1] == 1 && p.Payload[2] is 0x11 or 0x12 or 0x31);
         }
-        try
+        bool EvapSupported()
         {
-            if (!Scope()) return Finish("NOT_TESTED","RESPONDER_SET_UNVERIFIED");
+                var x = Query("SUPPORT",[8,0,0,0,0,0,0]);
+                var ackSources = new HashSet<byte>();
+                foreach (byte s in expected)
+                {
+                    var rows = For(x,s);
+                    if (rows.Length == 0) continue; // no advertised support observed
+                    if (rows.Length != 1 || rows[0].Length != 7 ||
+                        !rows[0].AsSpan(0,3).SequenceEqual(new byte[]{0x48,0,0}))
+                        return false;
+                    if ((rows[0][3]&0x80)!=0) ackSources.Add(s);
+                }
+                // Do not request preparation when any unexpected module also
+                // advertises the TID. Even then scope remains functional.
+                return ackSources.SetEquals(new[]{engineSource});
+        }
+        string? VerifyIdentity()
+        {
+            bool engineVerified = false;
             var counts = Query("IDENTITY",[9,1]);
             var fragments = Query("IDENTITY",[9,2]);
             foreach (byte s in expected)
@@ -117,14 +134,21 @@ internal static class ObdJ1979LegacyMutation
                 if (count.Length == 0 && rows.Length == 0 && s != engineSource) continue;
                 if (count.Length != 1 || !count[0].SequenceEqual(new byte[]{0x49,1,5}) ||
                     rows.Length != 5 || rows.Where((r,i) => r.Length != 7 || r[0] != 0x49 || r[1] != 2 || r[2] != i+1).Any())
-                    return Finish("NOT_TESTED","VIN_SEQUENCE_UNVERIFIED");
+                    return "VIN_SEQUENCE_UNVERIFIED";
                 var data = rows.SelectMany(r => r.Skip(3)).ToArray();
                 if (expectedVin is null || !data.AsSpan(0,3).SequenceEqual(new byte[3]) ||
                     !data.AsSpan(3).SequenceEqual(System.Text.Encoding.ASCII.GetBytes(expectedVin)))
-                    return Finish("NOT_TESTED","VIN_MISMATCH");
-                if (s == engineSource) vin = expectedVin;
+                    return "VIN_MISMATCH";
+                if (s == engineSource) engineVerified = true;
             }
-            if (vin is null) return Finish("NOT_TESTED","ENGINE_VIN_UNVERIFIED");
+            if (!engineVerified) return "ENGINE_VIN_UNVERIFIED";
+            vin = expectedVin;
+            return null;
+        }
+        try
+        {
+            if (!Scope()) return Finish("NOT_TESTED","RESPONDER_SET_UNVERIFIED");
+            if (VerifyIdentity() is string identityError) return Finish("NOT_TESTED",identityError);
             var ackSources = expected.ToHashSet();
             if (operation == Operation.Clear)
             {
@@ -135,28 +159,19 @@ internal static class ObdJ1979LegacyMutation
             }
             else
             {
-                var x = Query("SUPPORT",[8,0,0,0,0,0,0]);
+                if (!EvapSupported()) return Finish("NOT_TESTED","EVAP_TARGET_UNVERIFIED");
                 ackSources.Clear();
-                foreach (byte s in expected)
-                {
-                    var rows = For(x,s);
-                    if (rows.Length == 0) continue; // no advertised support observed
-                    if (rows.Length != 1 || rows[0].Length != 7 ||
-                        !rows[0].AsSpan(0,3).SequenceEqual(new byte[]{0x48,0,0}))
-                        return Finish("NOT_TESTED","CONTROL_SUPPORT_UNVERIFIED");
-                    if ((rows[0][3]&0x80)!=0) ackSources.Add(s);
-                }
-                // Do not request preparation when any unexpected module also
-                // advertises the TID. Even then scope remains functional.
-                if (!ackSources.SetEquals(new[]{engineSource})) return Finish("NOT_TESTED","EVAP_TARGET_UNVERIFIED");
+                ackSources.Add(engineSource);
             }
             if (!Scope() || !Zero(0x0D,[0x41,0x0D,0]) || !Zero(0x0C,[0x41,0x0C,0,0]))
                 return Finish("NOT_TESTED","STATIONARY_OR_SCOPE_UNVERIFIED");
             // Persist the actual initial evidence before the write boundary.
             // Recheck authorization and fresh stationary state after disk I/O.
             saveBaseline(Finish("BASELINE_SAVED"));
-            if (!Scope() || !Zero(0x0D,[0x41,0x0D,0]) || !Zero(0x0C,[0x41,0x0C,0,0]))
-                return Finish("NOT_TESTED","STATIONARY_EVIDENCE_CHANGED");
+            if (!Scope() || VerifyIdentity() is not null ||
+                (operation == Operation.EvapPreparation && !EvapSupported()) ||
+                !Zero(0x0D,[0x41,0x0D,0]) || !Zero(0x0C,[0x41,0x0C,0,0]))
+                return Finish("NOT_TESTED","CONTEXT_CHANGED_AFTER_BASELINE");
             requireActive();
             attempted = true;
             byte[] request = operation == Operation.Clear ? [4] : [8,1,0,0,0,0,0];
@@ -177,12 +192,15 @@ internal static class ObdJ1979LegacyMutation
             if (operation == Operation.Clear)
             {
                 Snapshot("AFTER",after,afterModes);
+                bool finalIdentity = Scope() && VerifyIdentity() is null;
+                if (completeAck && !finalIdentity)
+                    return Finish("ACKNOWLEDGED_PARTIAL","FINAL_IDENTITY_UNVERIFIED");
                 if (completeAck && after.Values.All(x => x is not null))
                 {
-                    if (afterModes.Values.Any(m => m["03"]!.Length > 0 || m["07"] is { Length: > 0 }))
-                        return Finish("ACKNOWLEDGED_READBACK", "DTCS_STILL_PRESENT");
                     if (afterModes.Values.Any(m => m["07"] is null))
                         return Finish("ACKNOWLEDGED_PARTIAL", "PENDING_READBACK_UNAVAILABLE");
+                    if (afterModes.Values.Any(m => m["03"]!.Length > 0 || m["07"] is { Length: > 0 }))
+                        return Finish("ACKNOWLEDGED_READBACK", "DTCS_STILL_PRESENT");
                     return Finish("ACKNOWLEDGED_READBACK");
                 }
             }
