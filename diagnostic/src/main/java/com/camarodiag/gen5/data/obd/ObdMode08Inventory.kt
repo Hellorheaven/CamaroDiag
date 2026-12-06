@@ -16,6 +16,7 @@ internal object ObdMode08Discovery {
     suspend fun discover(legacy: Boolean, physicalResponder: String? = null,
         budgetMs: Long = 20_000L,
         clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+        requireAddressed: Boolean = false,
         request: suspend (String, Long) -> String): ObdMode08Inventory {
         require(budgetMs > 0)
         val start = clockMs()
@@ -44,6 +45,7 @@ internal object ObdMode08Discovery {
             var pageComplete = false
             val records = when {
                 SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw) ||
+                    (requireAddressed && !headers && physicalResponder == null) ||
                     addressedInventory?.let { it != addressed } == true -> emptyList()
                 addressed -> {
                     val groups = if (headers)
