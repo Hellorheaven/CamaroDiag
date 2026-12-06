@@ -53,6 +53,14 @@ private fun J1979NetworkStep.verifiedMode09Data():ObdJ1979Mode09Data.Record? {
     return decoded.takeIf { it==mode09Data && it.requestHex==requestHex && it.responseHex==responseHex }
 }
 
+private fun J1979NetworkStep.verifiedMultiSignal():ObdJ1979MultiSignal.Record? =
+    ObdJ1979MultiSignal.tryRecord(requestHex,responseHex,status)
+        ?.takeIf { it==multiSignalRecord }
+
+private fun J1979NetworkStep.verifiedExtendedInfo():ObdJ1979ExtendedVehicleInfo.Result? =
+    ObdJ1979ExtendedVehicleInfo.tryRaw(requestHex,responseHex,status)
+        ?.takeIf { it==extendedVehicleInfo }
+
 data class J1979NetworkInventory(
     val mode: Int,val status: String,val advertised: List<Int>,val pages: Int
 )
@@ -115,8 +123,8 @@ data class J1979PhysicalScanResult(val tx:Int,val rx:Int,val declaredVin:String?
     val mode09Availability get()=ObdJ1979Mode09Availability.replay(steps.map {
         ObdJ1979Mode09Availability.Observation(it.requestHex,it.responseHex,it.status)
     })
-    val extendedVehicleInfo get()=steps.mapNotNull { it.extendedVehicleInfo }
-    val multiSignalRecords get()=steps.mapNotNull { it.multiSignalRecord }
+    val extendedVehicleInfo get()=steps.mapNotNull { it.verifiedExtendedInfo() }
+    val multiSignalRecords get()=steps.mapNotNull { it.verifiedMultiSignal() }
     val statusRecords get()=steps.mapNotNull {
         ObdJ1979Status.tryRecord(it.requestHex,it.responseHex,it.status)
     }

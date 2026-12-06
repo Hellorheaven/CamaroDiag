@@ -67,6 +67,50 @@ class J1979NetworkCampaignTest {
         assertFalse("04" in sent||"0801" in sent)
     }
 
+    @Test fun physicalDerivedRecordsRequireMatchingRetainedDecodeAndRawBytes() {
+        val multiHex="4167035A28"
+        val infoHex="490810"+"0001".repeat(16)
+        val multi=J1979NetworkStep("0167",multiHex,null,"RAW",null,1,null,
+            multiSignalRecord=ObdJ1979MultiSignal.tryRecord("0167",multiHex,"RAW"))
+        val info=J1979NetworkStep("0908",infoHex,null,"RAW",null,1,null,
+            extendedVehicleInfo=ObdJ1979ExtendedVehicleInfo.tryRaw("0908",infoHex,"RAW"))
+        assertNotNull(multi.multiSignalRecord)
+        assertNotNull(info.extendedVehicleInfo)
+        fun report(vararg rows:J1979NetworkStep)=J1979PhysicalScanResult(
+            0x7E0,0x7E8,vin,vin,rows.toList(),false,null,2)
+        val admitted=report(multi,info)
+        assertEquals(listOf(multi.multiSignalRecord),admitted.multiSignalRecords)
+        assertEquals(listOf(info.extendedVehicleInfo),admitted.extendedVehicleInfo)
+        val target=J1979LiveTarget(6,0x7E8,vin)
+        fun json(r:J1979PhysicalScanResult)=J1979DerivedEvidenceJson.physicalScan(
+            r,target,"test","2026-12-06T00:00:00Z","2026-12-06T00:00:01Z")
+        assertEquals(1,json(admitted).getJSONArray("multi_signal_records").length())
+        assertEquals(1,json(admitted).getJSONArray("extended_vehicle_info").length())
+        val changedMulti=listOf(multi.copy(status="FAILED"),multi.copy(status="TIMEOUT"),
+            multi.copy(requestHex="0168"),multi.copy(responseHex=null),
+            multi.copy(responseHex="4167035B28"),multi.copy(multiSignalRecord=null),
+            multi.copy(multiSignalRecord=multi.multiSignalRecord!!.copy(signals=emptyList())))
+        val changedInfo=listOf(info.copy(status="FAILED"),info.copy(status="PASSED"),
+            info.copy(requestHex="090B"),info.copy(responseHex=null),
+            info.copy(responseHex="4908100002"+"0001".repeat(15)),
+            info.copy(extendedVehicleInfo=null),
+            info.copy(extendedVehicleInfo=info.extendedVehicleInfo!!.copy(ignitionCycles=999)))
+        for(row in changedMulti){
+            val rejected=report(row,info)
+            assertTrue(rejected.multiSignalRecords.isEmpty())
+            assertEquals(1,rejected.extendedVehicleInfo.size)
+            assertEquals(0,json(rejected).getJSONArray("multi_signal_records").length())
+            assertEquals(row.responseHex,rejected.steps[0].responseHex)
+        }
+        for(row in changedInfo){
+            val rejected=report(multi,row)
+            assertTrue(rejected.extendedVehicleInfo.isEmpty())
+            assertEquals(1,rejected.multiSignalRecords.size)
+            assertEquals(0,json(rejected).getJSONArray("extended_vehicle_info").length())
+            assertEquals(row.responseHex,rejected.steps[1].responseHex)
+        }
+    }
+
     @Test fun directPhysicalPid65RejectsMalformedStatusButKeepsRawEvidence()=runBlocking {
         suspend fun scan(payload:String)=J1979NetworkCampaign.runPhysicalRecipe(
             0x7E0,0x7E8,vin,{req,_->

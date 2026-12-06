@@ -1,3 +1,7 @@
+## 06/12/2026 — corrélation des projections multi-signaux et InfoTypes étendus Android
+
+Le rapport physique recalcule les projections multi-signaux et les InfoTypes étendus à partir des octets et du statut retenus, puis vérifie leur égalité avec le décodage acquis. Un statut incorrect, un PID/InfoType différent, une réponse absente/modifiée ou un objet dérivé altéré ne produit plus de projection. Les données brutes et les autres étapes restent intactes. Tests unitaires et export JSON enrichis ; aucune modification de schéma historique. CI automatique du lot 2190140 verte (Android écran, firmware, ESP32, préflight), nouveaux tests non exécutés explicitement. Aucun merge, Firebase, matériel ou release ; gate final ouvert.
+
 ## 06/12/2026 — restitution PID 65 dans le rapport physique Android
 
 Le filtre résiduel 0165 a été retiré de J1979PhysicalScanResult.statusRecords : les mesures catégorielles valides sont désormais exportées, comme dans le scan réseau, sans inventer les états non annoncés. Les réponses rejetées restent absentes des projections. La régression d'acquisition couvre maintenant aussi l'export JSON (masque nul, quatre indicateurs, prise de force seule, réponses invalides). Les workflows automatiques du lot 1127d3f ont réussi pour Android écran, firmware, ESP32 et préflight ; cela ne prouve pas l'exécution de ce test de communication. Aucun checkpoint volontaire, aucune fusion, Firebase ou release. Gate final J1979 encore ouvert.
