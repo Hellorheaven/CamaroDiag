@@ -1,3 +1,7 @@
+## 06/12/2026 — cohérence Mode 06 dans les campagnes générales Windows/Linux
+
+Les recettes CAN sélectionnées des deux ponts refusent les contradictions TID/UASID, arrêtent les échanges, gardent les octets et omettent les projections invalides. Le classificateur Linux conserve le motif INVALID_MODE06_RECORDS pour la trame malformée et ajoute INVALID_MODE06_SELECTED_DATA pour les contradictions ; le sérialiseur refuse un résultat positif incohérent fourni par un appelant. Windows projette les résultats sélectionnés sans changer le décodeur générique. Tests de scans simulés, répétitions identiques et UASID distincts ajoutés. CI à vérifier ; aucun merge, Firebase, matériel ou publication.
+
 ## 06/12/2026 — validation Mode 06 dans les campagnes Android générales
 
 Les scans réseau et physiques sélectionnés valident maintenant les réponses Mode 06 de données via projectSelected avant de retenir un résultat positif. Une contradiction TID/UASID stoppe la campagne avec INVALID_MODE06_SELECTED_DATA, conserve la réponse brute et retire la preuve applicative. Les projections dérivées utilisent également projectSelected. Régressions sur acquisition réseau et physique, répétitions identiques et unités distinctes ajoutées ; CI non encore validée. Aucun merge, Firebase, matériel ou publication ; clôture J1979 ouverte.

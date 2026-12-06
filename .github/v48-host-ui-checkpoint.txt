@@ -222,3 +222,5 @@ Recheck native UI compilation after run 46327290216: correct existing C# collect
 2026-12-06 — GM Mode06 nineteen exact NOx reference projections and regression fixtures; no final gate or release.
 
 2026-12-06 — Mode06 selected physical evidence cross-host consistency and native regression fixtures, no final gate or release.
+
+2026-12-06 — Mode06 selected Windows/Linux general scan consistency and simulated transport regressions; no final gate or release.

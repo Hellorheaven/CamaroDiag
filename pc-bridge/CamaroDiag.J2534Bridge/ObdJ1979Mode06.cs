@@ -870,12 +870,20 @@ internal static class ObdJ1979Mode06
         byte UnitScalingId,ushort ValueEncoded,ushort MinimumEncoded,ushort MaximumEncoded,ScaledValue? Scaled);
 
     internal static IReadOnlyList<EngineeringRecord> Project(string requestHex,string? responseHex,string status)
+        => ProjectCore(requestHex,responseHex,status,false);
+
+    internal static IReadOnlyList<EngineeringRecord> ProjectSelected(string requestHex,string? responseHex,string status)
+        => ProjectCore(requestHex,responseHex,status,true);
+
+    private static IReadOnlyList<EngineeringRecord> ProjectCore(string requestHex,string? responseHex,string status,bool selected)
     {
         if(status!="PASSED"||requestHex.Length!=4||responseHex is null||responseHex.Length>8190)return [];
         try {
             byte[] req=Convert.FromHexString(requestHex);
             if(req[0]!=6||req[1]%32==0)return [];
-            return DecodeTests(req,Convert.FromHexString(responseHex)).Select((test,index)=>
+            var response=Convert.FromHexString(responseHex);
+            var records=selected?DecodeSelectedTests(req,response):DecodeTests(req,response);
+            return records.Select((test,index)=>
                 new EngineeringRecord(requestHex.ToUpperInvariant(),index,test.MonitorId,test.TestId,
                     test.UnitScalingId,test.Value,test.Minimum,test.Maximum,test.Scaled)).ToArray();
         } catch(FormatException){return [];}

@@ -18,7 +18,7 @@ typedef struct {
     bool coolant_pair, bad_coolant_mask;
     bool odometer_pages, advertise_odometer, truncate_odometer;
     bool truncate_vin,truncate_dtc,pending_nrc,wrong_rpm_pid,cancel_after_vin;
-    bool info_count_available,mode08_control_available;
+    bool info_count_available,mode08_control_available,conflicting_monitor;
 } stub;
 static uint64_t clock_fake(void *ctx) { return static_cast<stub *>(ctx)->now; }
 static bool current_fake(void *ctx) {
@@ -125,7 +125,10 @@ static int exchange_fake(void *ctx, const uint8_t *req, size_t n,
         static const uint8_t test_record[10]={
             0x46,0x21,0x01,0x07,0x03,0xE8,0x00,0x00,0x07,0xD0
         };
-        bytes=test_record;size=sizeof(test_record);
+        static const uint8_t contradictory[]={0x46,0x21,0x01,0x07,0x03,0xE8,0,0,0x07,0xD0,
+            0x21,0x01,0x07,0x03,0xE9,0,0,0x07,0xD0};
+        bytes=s->conflicting_monitor?contradictory:test_record;
+        size=s->conflicting_monitor?sizeof(contradictory):sizeof(test_record);
     } else if (s->info_count_available && n==2 && req[0]==9 && req[1]==1) {
         static const uint8_t count_record[3]={0x49,1,1};
         bytes=count_record;size=sizeof(count_record);
@@ -190,6 +193,13 @@ int main(void) {
     assert(!strcmp(check.status,"RAW"));
     assert(!j1979_can_classify_read(q6,2,r6,sizeof(r6)-1,&check));
     assert(!strcmp(check.status,"FAILED")&&!strcmp(check.detail,"INVALID_MODE06_RECORDS"));
+    const uint8_t conflicting[]={0x46,1,1,7,0,1,0,0,0,2,1,1,7,0,2,0,0,0,2};
+    const uint8_t identical[]={0x46,1,1,7,0,1,0,0,0,2,1,1,7,0,1,0,0,0,2};
+    const uint8_t different_scale[]={0x46,1,1,7,0,1,0,0,0,2,1,1,0xff,0,2,0,0,0,2};
+    assert(!j1979_can_classify_read(q6,2,conflicting,sizeof(conflicting),&check));
+    assert(!strcmp(check.status,"FAILED")&&!strcmp(check.detail,"INVALID_MODE06_SELECTED_DATA"));
+    assert(j1979_can_classify_read(q6,2,identical,sizeof(identical),&check));
+    assert(j1979_can_classify_read(q6,2,different_scale,sizeof(different_scale),&check));
     const uint8_t q21[]{1,0x21},r21[]{0x41,0x21,0x01,0x02};
     assert(j1979_can_classify_read(q21,2,r21,sizeof(r21),&check));
     assert(!j1979_can_classify_read(q21,2,r21,3,&check));
@@ -649,6 +659,17 @@ int main(void) {
     const char *late_mismatch_rpm=strstr(text,"\"name\":\"engine-rpm\"");
     assert(late_mismatch_rpm && strstr(late_mismatch_rpm,"\"number\":null"));
     assert(strstr(text,"\"identity_rechecked\":false"));
+    fclose(output);j1979_can_result_free(&r);
+    s=stub{};s.current=true;s.force_monitor=true;s.conflicting_monitor=true;
+    p=plan(&s);assert(j1979_can_scan(&p,&r)==0);
+    assert(!r.completed&&!strcmp(r.stop_reason,"INVALID_MODE06_SELECTED_DATA"));
+    const auto& bad_monitor=r.steps[r.step_count-1];
+    assert(bad_monitor.request[0]==6&&bad_monitor.request[1]==0x21&&
+        bad_monitor.response_size==19&&!strcmp(bad_monitor.status,"FAILED")&&
+        !strcmp(bad_monitor.detail,"INVALID_MODE06_SELECTED_DATA"));
+    assert(s.emitted[s.count-1][0]==6&&s.emitted[s.count-1][1]==0x21);
+    output=tmpfile();assert(output);
+    assert(j1979_can_write_json(output,&p,&r,"vcan0"));
     fclose(output);j1979_can_result_free(&r);
     s = stub{}; s.current=true; s.force_partial_mode06=true;
     p=plan(&s);assert(j1979_can_scan(&p,&r)==0);

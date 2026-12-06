@@ -74,6 +74,27 @@ internal static class ObdJ1979FunctionalScanSelfTests
             interruptedMonitors.MonitorAndInfoReads[1] is
                 {Mode:6,Identifier:2,InitialStatus:"NOT_QUERIED",Observations.Count:0},
             "Advertised but unqueried monitors differ from transport failures");
+        var conflictingReply=Convert.FromHexString("460101240064000000C80101240032000000C8");
+        sent.Clear();
+        var conflict=ObdJ1979FunctionalScan.Run((request,timeout)=>{
+            var q=Convert.ToHexString(request);
+            if(q=="0600"){sent.Add(q);return [0x46,0,0xC0,0,0,0];}
+            if(q=="0601"){sent.Add(q);return conflictingReply;}
+            return Exchange(request,timeout);
+        },()=>{},TimeSpan.FromMinutes(1));
+        Assert(!conflict.Completed&&conflict.StopReason=="INVALID_MODE06_SELECTED_DATA"&&
+            sent.Last()=="0601"&&conflict.Steps.Last().Status=="FAILED"&&
+            conflict.Steps.Last().ResponseHex==Convert.ToHexString(conflictingReply)&&
+            conflict.Steps.Last().ApplicationEvidence is null&&conflict.MonitorTests.Count==0&&
+            conflict.ScaledMonitorRecords.Count==0,"Contradictory selected Mode 06 stops scan, preserves raw bytes");
+        foreach(var valid in new[]{"460101240064000000C80101240064000000C8",
+            "460101240064000000C80101FF0032000000C8"}){
+            var good=ObdJ1979FunctionalScan.Run((request,timeout)=>Convert.ToHexString(request) switch{
+                "0600"=>[0x46,0,0x80,0,0,0],"0601"=>Convert.FromHexString(valid),
+                _=>Exchange(request,timeout)},()=>{},TimeSpan.FromMinutes(1));
+            Assert(good.Completed&&good.MonitorTests.Count==2&&good.ScaledMonitorRecords.Count==2,
+                "Repeated coherent records or distinct UASID preserved");
+        }
         var budgetGuard=interruptedMonitors with{
             Steps=interruptedMonitors.Steps.Select(step=>step.RequestHex=="0601"?
                 step with{Status="NOT_TESTED",Detail="BUDGET_EXHAUSTED",ResponseHex=null,DurationMs=0}:step).ToArray()

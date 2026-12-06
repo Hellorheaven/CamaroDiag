@@ -62,14 +62,11 @@ internal static class ObdJ1979FunctionalScan
             .Select(s=>ObdJ1979ExtendedVehicleInfo.Can(
                 Convert.ToByte(s.RequestHex[2..],16),Convert.FromHexString(s.ResponseHex!))).ToArray();
         public IReadOnlyList<object> ScaledMonitorRecords => Steps.SelectMany(s=>
-            ObdJ1979Mode06.Project(s.RequestHex,s.ResponseHex,s.Status)).Select(ObdJ1979Mode06.Evidence).ToArray();
+            ObdJ1979Mode06.ProjectSelected(s.RequestHex,s.ResponseHex,s.Status)).Select(ObdJ1979Mode06.Evidence).ToArray();
         public IReadOnlyList<ObdJ1979Mode06.Test> MonitorTests => Steps
-            .Where(s=>s.Status=="PASSED" && s.RequestHex.Length==4 &&
-                s.RequestHex.StartsWith("06", StringComparison.Ordinal) &&
-                Convert.ToByte(s.RequestHex[2..],16)%32!=0 && s.ResponseHex is not null)
-            .SelectMany(s=>ObdJ1979Mode06.DecodeTests(
-                Convert.FromHexString(s.RequestHex),Convert.FromHexString(s.ResponseHex!)))
-            .ToArray();
+            .SelectMany(s=>ObdJ1979Mode06.ProjectSelected(s.RequestHex,s.ResponseHex,s.Status))
+            .Select(row=>new ObdJ1979Mode06.Test(row.MonitorId,row.TestId,row.UnitScalingId,
+                row.ValueEncoded,row.MinimumEncoded,row.MaximumEncoded)).ToArray();
         public IReadOnlyList<J1979CampaignSemantics.Measurement> Measurements => Steps
             .Where(s=>s.Status=="PASSED").Select(s=>s.ApplicationEvidence?.Measurement)
             .OfType<J1979CampaignSemantics.Measurement>().ToArray();
@@ -151,6 +148,15 @@ internal static class ObdJ1979FunctionalScan
                     steps.Add(new(Convert.ToHexString(request), Convert.ToHexString(response),
                         "NOT_TESTED", $"NRC_{reply.NegativeResponseCode:X2}", timer.ElapsedMilliseconds,application));
                     return null;
+                }
+                if(request.Length==2&&request[0]==6&&request[1]%32!=0){
+                    try{_=ObdJ1979Mode06.DecodeSelectedTests(request,response);}
+                    catch(InvalidDataException){
+                        expired=true;stopReason="INVALID_MODE06_SELECTED_DATA";
+                        steps.Add(new(Convert.ToHexString(request),Convert.ToHexString(response),
+                            "FAILED",stopReason,timer.ElapsedMilliseconds));
+                        return null;
+                    }
                 }
                 // Unknown records must still carry data beyond the echoed
                 // identifier (and frame number for Mode 02).

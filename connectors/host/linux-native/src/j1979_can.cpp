@@ -115,10 +115,15 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
             return false;
         }
     }
-    if (request[0]==6 && request[1]%32u!=0 &&
-        !j1979_monitor_count(request,response,n)) {
-        snprintf(step->detail,sizeof(step->detail),"INVALID_MODE06_RECORDS");
-        return false;
+    if (request[0]==6 && request[1]%32u!=0) {
+        if(!j1979_monitor_count(request,response,n)){
+            snprintf(step->detail,sizeof(step->detail),"INVALID_MODE06_RECORDS");
+            return false;
+        }
+        if(!j1979_monitor_selected_count(request,response,n)){
+            snprintf(step->detail,sizeof(step->detail),"INVALID_MODE06_SELECTED_DATA");
+            return false;
+        }
     }
     if (request[0]==1 && request[1]==0x50 &&
         (response[3]||response[4]||response[5])) {
@@ -240,6 +245,8 @@ static j1979_can_step *read_one(const j1979_can_plan *p, j1979_can_result *r,
     }
     if (!j1979_can_classify_read(request, count, answer.data(), capacity, step)) {
         snprintf(step->status, sizeof(step->status), "FAILED");
+        if(!strcmp(step->detail,"INVALID_MODE06_SELECTED_DATA"))
+            stop(r,step->detail);
     }
     return step;
 }
@@ -476,6 +483,10 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
             (step.response_size && !step.response) ||
             !memchr(step.status,0,sizeof(step.status)) ||
             !memchr(step.detail,0,sizeof(step.detail))) return false;
+        if(step.request_size==2&&step.request[0]==6&&step.request[1]%32u!=0&&
+            (!strcmp(step.status,"RAW")||!strcmp(step.status,"PASSED"))&&
+            !j1979_monitor_selected_count(step.request,step.response,step.response_size))
+            return false;
     }
     // Do not turn externally supplied result flags into verified values.
     // The independently selected reference and both observed identities
@@ -587,7 +598,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
         if (fputs(",\"monitor_records\":[",f)==EOF) return false;
         if (s->request_size==2 && s->request[0]==6 &&
             !strcmp(s->status,"RAW") && s->response) {
-            size_t record_count=j1979_monitor_count(s->request,s->response,
+            size_t record_count=j1979_monitor_selected_count(s->request,s->response,
                                                     s->response_size);
             for (size_t j=0;j<record_count;++j) {
                 j1979_monitor_record monitor{};
