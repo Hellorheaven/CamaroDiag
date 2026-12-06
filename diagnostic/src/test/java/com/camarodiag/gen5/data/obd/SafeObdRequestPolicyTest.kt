@@ -354,7 +354,7 @@ class SafeObdRequestPolicyTest {
     @Test
     fun physicalEcuNameReadRequiresMatchingMode09Pid() {
         val name = requireNotNull(SafeObdRequestPolicy.parse("090A"))
-        val encodedName = "ECM".padEnd(20, ' ').toByteArray(Charsets.US_ASCII)
+        val encodedName = ("ECM1-" + "Powertrain".padEnd(15, '\u0000')).toByteArray(Charsets.US_ASCII)
             .joinToString(" ") { "%02X".format(java.util.Locale.ROOT, it.toInt() and 0xFF) }
         assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(
             name, "49 0A 01 $encodedName"))
@@ -403,6 +403,30 @@ class SafeObdRequestPolicyTest {
         assertNull(SafeObdRequestPolicy.parse("0909"))
         assertNull(SafeObdRequestPolicy.parse("04"))
         assertNull(SafeObdRequestPolicy.parse("08"))
+    }
+
+    @Test
+    fun consoleUsesStrictMode09IdentityDecoder() {
+        fun hex(text: String) = text.encodeToByteArray().joinToString("") {
+            "%02X".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
+        val name = requireNotNull(SafeObdRequestPolicy.parse("090A"))
+        val good = hex("ECM\u0000-" + "Powertrain".padEnd(15,'\u0000'))
+        assertEquals(true, SafeObdRequestPolicy.hasPositiveResponse(name,"490A01"+good))
+        for (invalid in listOf(
+            "490A02"+good+good,
+            "490A01"+hex("ECM1/"+"Powertrain".padEnd(15,'\u0000')),
+            "490A01"+hex("ECM1-"+" ".repeat(15))
+        )) assertEquals(invalid,false,SafeObdRequestPolicy.hasPositiveResponse(name,invalid))
+        val calid=requireNotNull(SafeObdRequestPolicy.parse("0904"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(calid,
+            "490401"+hex("\u0000"+"CALID".padEnd(15,'\u0000'))))
+        val cvn=requireNotNull(SafeObdRequestPolicy.parse("0906"))
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(cvn,"4906FF"+"00".repeat(255*4)))
+        val numbered="007\r0: 490601010203\r1: 04"
+        assertEquals(true,SafeObdRequestPolicy.hasPositiveResponse(cvn,numbered))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(cvn,numbered+"\r7F0911"))
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(cvn,numbered+"\r490600"))
     }
 
     @Test
