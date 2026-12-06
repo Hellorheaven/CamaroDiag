@@ -128,3 +128,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — GM Mode06 66 additional MID 01 lambda/PM/NOx references, actual Android regressions. Source 58bc8c24b053bd8a78ebacbd39b915ed1b3fd1e3. No final gate or release.
 
 2026-12-06 — GM Mode06 81 additional MID 01/02 downstream sensor references, actual Android regressions. Source e801ef07fcd8bd471a1b9da78c0b08b151698c94. No final gate or release.
+
+2026-12-06 — GM Mode06 115 additional MID 03/04 references, actual Android regressions. Source 1d1a64a015d880ec519333573b2509e293e73847. No final gate or release.
