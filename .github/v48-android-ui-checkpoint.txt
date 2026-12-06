@@ -102,3 +102,5 @@ J1979 documentation/Mode 09 typed read-only console checkpoint: validate exact I
 2026-12-06 — grouped Android Mode09 ECU name independent field padding and malformed ASCII regressions, after successful freeze-frame admission checkpoint c9c9467. Source d6d3e81751eeae83500a7d66a55c6c15d177451c. No release, merge, Firebase deployment or physical qualification.
 
 2026-12-06 — grouped Android counted Mode09 identity records beyond 32, exact length and physical source admission, anonymous compatibility preserved. Source 9035b5aff98f7b516f9cdf54a236c8d636dce04f. No release, merge, Firebase deployment or physical qualification.
+
+2026-12-06 — grouped Android Mode09 nonstandard ECU name observation preservation and strict standard distinction, real captured Mach-E regression, raw screen and JSON export. Source 1971f1cbf1d45080ca746aff2a5e1e367b79bb99. No release, merge, Firebase deployment or physical qualification.
