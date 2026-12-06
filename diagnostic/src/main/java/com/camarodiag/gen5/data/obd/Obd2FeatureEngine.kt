@@ -236,8 +236,13 @@ class Obd2FeatureEngine(
                 .equals(command, ignoreCase = true)
         }.joinToString("\n")
         fun valid(bytes: List<Int>): Boolean {
-            val pdu = bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-            return CamaroUdsProtocol.parseFreezeFrameObservations(pdu, pid).size == 1
+            // Records are already application PDUs. Do not let the tolerant
+            // ELM parser interpret an extra PCI/length byte a second time.
+            if (bytes.size <= 3 || bytes[0] != 0x42 || bytes[1] != pid || bytes[2] != 0)
+                return false
+            val dataSize = bytes.size - 3
+            return if (pid == 0x02 || pid == 0x03) dataSize == 2
+                else SafeObdRequestPolicy.validMode01DataWidth(pid, dataSize)
         }
         if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
             val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
