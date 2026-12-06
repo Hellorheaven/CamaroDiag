@@ -108,6 +108,11 @@
     <string name="obd_no_dtcs">No DTC returned by standard services 03/07/0A.</string>
     <string name="obd_freeze_frame">Freeze frame (Mode 02)</string>
     <string name="obd_trigger_dtc">Trigger DTC</string>
+    <string name="obd_freeze_trigger_present">Stored frame confirmed by a nonzero trigger DTC.</string>
+    <string name="obd_freeze_trigger_absent">No stored frame reported by the observed responder(s).</string>
+    <string name="obd_freeze_trigger_unknown">Frame presence unverified: absent, refused or invalid response.</string>
+    <string name="obd_freeze_trigger_conflict">Conflicting trigger replies; frame not selected.</string>
+    <string name="obd_freeze_support_pages">Independent Mode 02 support bitmaps</string>
     <string name="obd_no_freeze_frame">No usable freeze-frame data.</string>
     <string name="obd_mode06_results">Mode 06 monitor results</string>
     <string name="obd_raw_scan_log">Raw scan log</string>
