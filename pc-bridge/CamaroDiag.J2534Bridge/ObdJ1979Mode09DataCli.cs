@@ -40,7 +40,7 @@ internal static class ObdJ1979Mode09DataCli
     {
         ArgumentNullException.ThrowIfNull(requestHex);
         ArgumentNullException.ThrowIfNull(responseHex);
-        if (requestHex.Length != 4 || responseHex.Length is < 6 or > 2060 ||
+        if (requestHex.Length != 4 || responseHex.Length is < 6 or > 8190 ||
             (responseHex.Length & 1) != 0)
             throw new InvalidDataException("Mode 09 request or response length is invalid.");
         byte[] request, response;
@@ -67,8 +67,7 @@ internal static class ObdJ1979Mode09DataCli
             0x08 or 0x0B or 0x0D or 0x0F => ExtendedValues(request[1], response),
             _ => throw new InvalidDataException("Unsupported Mode 09 InfoType.")
         };
-        if (values.Length is < 1 or > 64 ||
-            request[1] == 0x04 && values.Length > 16)
+        if (values.Length is < 1 or > 255)
             throw new InvalidDataException("Unbounded or empty Mode 09 record count.");
 
         return new Inspection(request[1], Convert.ToHexString(request),
