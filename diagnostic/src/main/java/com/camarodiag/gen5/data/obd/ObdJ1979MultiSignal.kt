@@ -303,6 +303,11 @@ object ObdJ1979MultiSignal {
             Field("reagent-level", "%", 5, 1, 100, 255, 0, 2, false, null),
             Field("nox-warning-runtime", "s", 6, 4, 1, 1, 0, 3, false, null),
         )),
+        // J1979DA_201110 B113, independently supported PM mass concentration sensors.
+        0x86 to Definition(5,0x03,listOf(
+            Field("pm-mass-concentration-bank-1-sensor-1", "mg/m3", 1, 2, 1, 80, 0, 0, false, null),
+            Field("pm-mass-concentration-bank-2-sensor-1", "mg/m3", 3, 2, 1, 80, 0, 1, false, null),
+        )),
         0x87 to Definition(5,0x03,listOf(
             Field("manifold-pressure-a", "kPa", 1, 2, 1, 32, 0, 0, false, null),
             Field("manifold-pressure-b", "kPa", 3, 2, 1, 32, 0, 1, false, null),
