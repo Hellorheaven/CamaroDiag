@@ -66,6 +66,18 @@ class ObdJ1979Mode09DataTest {
         assertNull(ObdJ1979Mode09Data.decode("090A",
             response(10, ("ECM1/"+"Powertrain".padEnd(15,'\u0000')).encodeToByteArray())))
     }
+    @Test fun fullCountByteForDedicatedCalidAndCvnDecoder() {
+        val ids = (1..255).map { "CAL%013d".format(java.util.Locale.ROOT, it) }
+        val raw = response(4, ids.joinToString("").encodeToByteArray(), 255)
+        assertEquals(8166, raw.length)
+        assertEquals(ids, ObdJ1979Mode09Data.decode("0904", raw)?.values)
+        assertNull(ObdJ1979Mode09Data.decode("0904", raw.dropLast(2)))
+        assertNull(ObdJ1979Mode09Data.decode("0904", raw + "00".repeat(13)))
+        val cvns = response(6, ByteArray(255 * 4), 255)
+        assertEquals(List(255) { "00000000" }, ObdJ1979Mode09Data.decode("0906", cvns)?.values)
+        assertNull(ObdJ1979Mode09Data.decode("0906", "490600"))
+    }
+
     @Test fun recordsAreIndependentImmutableSnapshots() {
         val record = requireNotNull(ObdJ1979Mode09Data.decode(
             "0906", response(6, byteArrayOf(1,2,3,4))))
