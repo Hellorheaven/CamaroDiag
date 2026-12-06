@@ -96,6 +96,38 @@ int main(){
         assert(raw.at("basic_summary").at("measurements").array().empty());
         assert(raw.at("derived_summary").at("operating_context").at("drive_cycle").null());
     }
+    {
+        const Bytes vin_response{0x49,2,1,'1','G','1','F','F','3','D','3','6','C','9','1','0','4','1','9','9'};
+        const std::vector<Step> rows{
+            {{9,2},vin_response,"PASSED","",1},
+            {{6,0},Bytes{0x46,0,0xC0,0,0,1},"PASSED","",2},
+            {{6,0x20},Bytes{0x46,0x20,0x80,0,0,0},"PASSED","",2},
+            {{6,1},Bytes{0x46,1,1,0x24,0,1,0,0,0,2},"PASSED","",3},
+            {{6,2},std::nullopt,"TIMEOUT","TIMEOUT",4},
+            {{9,0},Bytes{0x49,0,0x40,0,0,0},"PASSED","",2},
+            {{9,2},vin_response,"PASSED","",5}
+        };
+        const auto report=cd::json::parse_report(observed_scan_export(rows,true,true,""));
+        const auto& members=report.at("monitor_and_info_reads").array();
+        assert(members.size()==4);
+        assert(members[0].at("identifier").unsigned_integer()==1&&
+            members[0].at("initial_status").string()=="PASSED"&&
+            members[0].at("observations").array()[0].at("response_hex").string()=="46010124000100000002");
+        assert(members[1].at("identifier").unsigned_integer()==2&&
+            members[1].at("initial_status").string()=="TIMEOUT"&&
+            members[1].at("observations").array()[0].at("response_hex").null());
+        assert(members[2].at("identifier").unsigned_integer()==0x21&&
+            members[2].at("initial_status").string()=="NOT_QUERIED"&&
+            members[2].at("observations").array().empty());
+        assert(members[3].at("mode").unsigned_integer()==9&&
+            members[3].at("identifier").unsigned_integer()==2&&
+            members[3].at("observations").array().size()==2&&
+            members[3].at("observations").array()[1].at("duration_ms").unsigned_integer()==5);
+        // Preserve the existing identity gate for derived inventory claims.
+        const auto unverified=cd::json::parse_report(observed_scan_export(rows,false,false,"VIN_UNVERIFIED"));
+        assert(unverified.at("monitor_and_info_reads").array().empty());
+        assert(unverified.at("steps").array().size()==rows.size());
+    }
     const auto v=row("0902","4902013147314646334433364339313034313939");
     const auto support=row("0100","410008000000");
     const auto temp=row("0105","410564");
