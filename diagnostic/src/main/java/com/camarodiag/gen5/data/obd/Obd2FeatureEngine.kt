@@ -74,7 +74,9 @@ data class ObdMode09IdentityEvidence(
     val headerlessValues: List<String> = emptyList(),
     val physicalResponse: String? = null,
     val headerlessResponse: String? = null,
-    val physicalAttributionIncomplete: Boolean = false
+    val physicalAttributionIncomplete: Boolean = false,
+    val nonstandardEcuNamesByResponder: Map<String, List<String>> = emptyMap(),
+    val nonstandardHeaderlessEcuNames: List<String> = emptyList()
 ) {
     // Exact value overlap is not an ECU association. Keep every distinct
     // anonymous value that has no matching addressed observation.
@@ -1078,6 +1080,21 @@ class Obd2FeatureEngine(
 
     // Prefer physically addressed evidence for ECU attribution. A successful
     // anonymous reply is kept separately; it never becomes a guessed address.
+    // A complete, printable nonstandard name is useful field evidence,
+    // but does not qualify as a decoded SAE ECU name.
+    private fun nonstandardEcuNames(raw: String): List<String> {
+        if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw))return emptyList()
+        val messages=ObdNumberedIdentityFrames.parseAll(raw) ?: return emptyList()
+        val candidates=messages.map { message ->
+            if(message.size!=23||message.take(3)!=listOf(0x49,0x0A,1)||message[7]==0x2D)
+                return emptyList()
+            val name=message.drop(3).map(Int::toChar).joinToString("").trimEnd('\u0000')
+            if(name.isBlank()||name.any { it !in ' '..'~' })return emptyList()
+            name.trim()
+        }
+        return candidates.distinct()
+    }
+
     private suspend fun readIdentityField(command: String, physicalResponder: String? = null,
         decode: (String, Boolean) -> List<String>): List<String> {
         val type = command.substring(2).toInt(16)
@@ -1086,25 +1103,30 @@ class Obd2FeatureEngine(
         if (physicalResponder != null) {
             val raw = ask(command, 3500L)
             val records = scopedMode09Records(raw, type, physicalResponder)
-            val values = decode(records.joinToString("\n") { bytes ->
+            val normalized=records.joinToString("\n") { bytes ->
                 bytes.joinToString("") { "%02X".format(Locale.ROOT, it) }
-            }, true)
+            }
+            val values = decode(normalized, true)
+            val candidates=if(type==10&&values.isEmpty())nonstandardEcuNames(normalized) else emptyList()
             // A headerless PDU delivered by the pinned physical channel
             // has transport-confirmed provenance; a foreign header does not.
             identityEvidence[type] = ObdMode09IdentityEvidence(
                 recordsByResponder = if (values.isNotEmpty()) mapOf(physicalResponder to values) else emptyMap(),
                 unresolvedResponders = if (values.isEmpty()) setOf(physicalResponder) else emptySet(),
-                physicalResponse = raw, physicalAttributionIncomplete = values.isEmpty())
+                physicalResponse = raw, physicalAttributionIncomplete = values.isEmpty(),
+                nonstandardEcuNamesByResponder=if(candidates.isNotEmpty())mapOf(physicalResponder to candidates) else emptyMap())
             return values
         }
         val firstRaw = withHeaderlessRecords { ask(command, 3500L) }
         val firstPhysical = ObdNumberedIdentityFrames.hasPhysicalHeaders(firstRaw)
         val anonymous = if (firstPhysical) emptyList() else decode(firstRaw, ':' in firstRaw)
+        val anonymousCandidates=if(type==10&&!firstPhysical&&anonymous.isEmpty())nonstandardEcuNames(firstRaw) else emptyList()
         // Preserve the first observation even if the physical retry throws.
         identityEvidence[type] = ObdMode09IdentityEvidence(headerlessValues = anonymous,
             headerlessResponse = firstRaw.takeUnless { firstPhysical },
             physicalResponse = firstRaw.takeIf { firstPhysical },
-            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders)
+            physicalAttributionIncomplete = firstPhysical || physicalElmHeaders,
+            nonstandardHeaderlessEcuNames=anonymousCandidates)
         val physical = when {
             firstPhysical -> firstRaw
             physicalElmHeaders -> ask(command, 3500L)
@@ -1112,6 +1134,7 @@ class Obd2FeatureEngine(
         }
         val addressed = linkedMapOf<String, List<String>>()
         val unresolved = linkedSetOf<String>()
+        val candidatesByResponder=linkedMapOf<String,List<String>>()
         var attributionIncomplete = physical != null
         if (physical != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(physical)) {
             val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(physical)
@@ -1122,8 +1145,15 @@ class Obd2FeatureEngine(
                     unresolved += address
                     continue
                 }
-                val values = decode(groupsResponse(records), true)
-                if (values.isEmpty()) unresolved += address else addressed[address] = values
+                val normalized=groupsResponse(records)
+                val values = decode(normalized, true)
+                if (values.isEmpty()) {
+                    unresolved += address
+                    if(type==10){
+                        val candidates=nonstandardEcuNames(normalized)
+                        if(candidates.isNotEmpty())candidatesByResponder[address]=candidates
+                    }
+                } else addressed[address] = values
             }
             attributionIncomplete = groups == null || unresolved.isNotEmpty()
             if (groups == null) log += "Mode 09 $command: physical response could not be separated safely"
@@ -1134,7 +1164,8 @@ class Obd2FeatureEngine(
             }
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed.toMap(), unresolved.toSet(),
-            anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete)
+            anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete,
+            candidatesByResponder.toMap(),anonymousCandidates)
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
