@@ -35,7 +35,6 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, true)
         setContent {
             val language by viewModel.language.collectAsState()
-            val activeAccountUid by viewModel.activeAccountUid.collectAsState()
             val followSystem by viewModel.followSystemLanguage.collectAsState()
             val systemLocale = LocalConfiguration.current.locales[0]
             LaunchedEffect(followSystem, systemLocale) { viewModel.refreshSystemLanguage(systemLocale) }
@@ -44,13 +43,17 @@ class MainActivity : ComponentActivity() {
                     CamaroAuthGate(
                         onAccountChanged = viewModel::onAccountSessionChanged,
                         onAccountDeleted = viewModel::onAccountDeleted
-                    ) { openAccount, accessLevel, refreshLicense ->
-                        LaunchedEffect(accessLevel, activeAccountUid) {
-                            viewModel.setLicenseLevel(accessLevel, activeAccountUid)
+                    ) { openAccount, realLevel, refreshLicense, simulationProfile, accountUid, licenseConfirmed ->
+                        val profile = com.camarodiag.gen5.auth.AccountSimulationPolicy.effectiveProfile(
+                            simulationProfile, realLevel)
+                        val effective = com.camarodiag.gen5.auth.AccountSimulationPolicy.effectiveLevel(realLevel, profile)
+                        androidx.compose.runtime.SideEffect {
+                            viewModel.setLicenseLevel(realLevel, accountUid, profile, licenseConfirmed)
                         }
                         CamaroDiagApp(
                             viewModel, systemLocale, openAccount,
-                            accessLevel, refreshLicense
+                            effective, refreshLicense, profile,
+                            if (profile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL) true else licenseConfirmed
                         )
                     }
                 }

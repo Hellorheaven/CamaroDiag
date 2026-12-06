@@ -1,0 +1,20 @@
+scope: android-apk-only
+release: v2.1.0
+versionCode: 67
+protocol-closure: pending
+python-migration: complete
+pull-request: 117
+source-baseline: e870dc93a9eb472769a723d41fd4db75c04bac95
+reason: Grouped validation of 2.1.0 Android mileage presentation, per-DID history, ordered CSV/JSONL evidence and negotiated Windows J2534 observation. Native Linux/Windows regression and Android tests/lint/Debug on exact checkpoint. This is validation only, not a publication request. No physical qualification, no merge.
+trigger: exact same-repository PR synchronization or push
+retry: 2026-12-05 — align independent Mode 09 responder regression with retained valid evidence, preserve strict VIN agreement, correct eight Kotlin compiler diagnostics. Revalidate complete Android tests/lint/Debug and native hosts; no public release.
+checkpoint: 2026-12-05 — validate grouped SAE J1979 catalogue scope capacity, Unicode label parity, selected PID admission, timeout and invalid application envelopes. Full native host regressions and Android tests/lint/Debug. Validation only; no release publication, no merge.
+retry: 2026-12-05 — fix native Windows CS0136 regression test local name collision; assert Android raw transcript retention and align privilege claim rejection with Linux. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate Mode 09 and PID portable evidence strict typing, original unsigned numeric tokens, failed page chronology, controlled overflow rejection and source stability. Android tests/lint/Debug and native Windows/Linux. Validation only; no publication or merge.
+checkpoint: 2026-12-05 — validate raw initial/final VIN export admission, unique discovered responder, repeated Mode 09 evidence, ordered PID/monitor pages and semantic Windows scope comparison. Android tests/lint/Debug and native Windows/Linux; validation only, no publication or merge.
+checkpoint: 2026-12-05 — validate direct and network J1979 scans, pending and empty application responses, Mode 09 record bounds and independent receipt replay. Android tests/lint/Debug and native Windows/Linux. Validation only; no publication or merge.
+checkpoint: 2026-12-05 — validate direct physical scan terminal NRC and timeout classification, legacy/new negative receipt evidence, and pending PDU retention through actual ELM connection. Android tests/lint/Debug and native hosts. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate shared historical Mode 06 monitor identities and native consumer integration, plus portable adapter label Unicode and numeric token parity. Android tests/lint/Debug and native Windows/Linux. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate Mode 06 historical TID identification and 13 additive J1979DA 2011 scaling definitions, native consumer integration, preserved portable proof semantics. Android tests/lint/Debug and native Windows/Linux. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate grouped GM Mode 06 exact reference catalogue (218 associations), scoped 8F/FB arithmetic and native consumers. Android tests/lint/Debug and native Windows/Linux. Validation only; no release or merge.
+checkpoint: 2026-12-05 — validate account roles independent of OBD connection, explicit OBD disconnected label, account administration and licensed/unlicensed local preview, bounded cached session restoration. Android tests/lint/Debug and native hosts. No public release or backend deployment.

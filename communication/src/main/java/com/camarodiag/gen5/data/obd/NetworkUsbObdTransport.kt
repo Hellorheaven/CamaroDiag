@@ -48,6 +48,51 @@ class ElmUsbTransport(private val context: Context) {
                 "${it.device.productName ?: "USB OBD"} (#${it.device.deviceId})"
             }
 
+    // The existing driver enumeration and permission receiver are also used
+    // by the standalone native legacy recipe; do not open a shared session.
+    private fun dedicatedLegacyDriver(deviceId:Int):com.hoho.android.usbserial.driver.UsbSerialDriver {
+        val candidates=UsbSerialProber.getDefaultProber().findAllDrivers(usbManager)
+            .filter { it.device.deviceId==deviceId }
+        require(candidates.size==1) { "USB serial adapter is missing or ambiguously enumerated" }
+        val driver=candidates.single()
+        val labels=availableDevices()
+        require(CamaroDiagConnectorDiscovery.allowsUsbDriverFamily(driver.device.productName,false)&&
+            !CamaroDiagConnectorDiscovery.requiresLegacyKklIsolation(deviceId,labels)&&
+            !CamaroDiagConnectorDiscovery.requiresDedicatedUsbDiscovery(deviceId,labels)) {
+            "Selected USB device is not an admitted dedicated ELM adapter"
+        }
+        require(driver.ports.size==1) { "Dedicated legacy USB requires one explicit serial interface" }
+        return driver
+    }
+
+    internal fun requireDedicatedLegacyUsb(deviceId:Int) {
+        check(!isConnected) { "Shared USB transport is active" }
+        val driver=dedicatedLegacyDriver(deviceId)
+        if(!usbManager.hasPermission(driver.device)){
+            val intent=Intent(UsbPermissionReceiver.ACTION).setPackage(context.packageName)
+            val flags=PendingIntent.FLAG_UPDATE_CURRENT or
+                if(Build.VERSION.SDK_INT>=31)PendingIntent.FLAG_MUTABLE else 0
+            usbManager.requestPermission(driver.device,PendingIntent.getBroadcast(context,deviceId,intent,flags))
+            throw UsbPermissionPendingException()
+        }
+    }
+
+    internal fun openDedicatedLegacyUsb(deviceId:Int,protocol:Int,baud:Int,headered:Boolean,
+        current:()->Boolean):ElmLegacyResponseFrames.SerialSession {
+        check(!isConnected) { "Shared USB transport is active" }
+        require(protocol in 1..5&&baud in setOf(9600,19200,38400,57600,115200,230400))
+        if(!current())throw kotlinx.coroutines.CancellationException("Legacy USB context ended")
+        val driver=dedicatedLegacyDriver(deviceId)
+        check(usbManager.hasPermission(driver.device)) { "USB permission changed" }
+        val port=driver.ports.single()
+        check(!port.isOpen) { "Dedicated USB interface is already open" }
+        val connection=usbManager.openDevice(driver.device)
+            ?:throw java.io.IOException("Unable to open dedicated legacy USB device")
+        // openUsbSerial owns this connection from here and closes it on
+        // configuration failure as well as successful campaign completion.
+        return ElmLegacyResponseFrames.openUsbSerial(port,connection,protocol,baud,headered,current)
+    }
+
     suspend fun connect(
         deviceId: Int,
         baudRate: Int = 38400,
@@ -293,12 +338,14 @@ class ElmWifiTransport(
         }
     }
 
-    fun read(buffer: ByteArray): Int {
+    fun read(buffer: ByteArray, timeoutMs: Int = 1200): Int {
+        require(timeoutMs in 1..30_000) { "Wi-Fi read timeout must be finite and positive" }
         val activeSocket = synchronized(sessionLock) {
             if (connectionLost) throw ObdTransportDisconnectedException("Wi-Fi OBD adapter disconnected")
             socket
         } ?: return -1
         return try {
+            activeSocket.soTimeout = timeoutMs
             val count = activeSocket.getInputStream().read(buffer)
             synchronized(sessionLock) {
                 if (socket !== activeSocket) {

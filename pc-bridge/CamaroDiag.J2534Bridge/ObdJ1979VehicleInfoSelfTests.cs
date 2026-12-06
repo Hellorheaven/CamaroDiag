@@ -21,11 +21,82 @@ internal static class ObdJ1979VehicleInfoSelfTests
             catch (T) { thrown = true; }
             Check(thrown, name);
         }
+        var folder = Directory.CreateTempSubdirectory("j1979-mode09-offline-");
+        try
+        {
+            var output = Path.Combine(folder.FullName, "page.json");
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0920", "492080000001", output]) == 0,
+                "Mode 09 page 20 is exportable without a CAN adapter.");
+            using (var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(output)))
+            {
+                var json = document.RootElement;
+                Check(json.GetProperty("base_info_type").GetInt32() == 0x20 &&
+                    json.GetProperty("info_types").EnumerateArray().Select(x => x.GetInt32())
+                        .SequenceEqual(new[] {0x21, 0x40}) &&
+                    !json.GetProperty("ecu_identity_verified").GetBoolean() &&
+                    !json.GetProperty("physical_vehicle_verified").GetBoolean() &&
+                    json.GetProperty("ecu_rx_can_id").ValueKind ==
+                        System.Text.Json.JsonValueKind.Null,
+                    "Offline report never invents source identity or vehicle validation.");
+            }
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0920", "492080000001", output]) == 2,
+                "Existing Mode 09 offline evidence may not be overwritten.");
+            foreach (var (request, reply) in new[] {
+                ("0920", "490080000001"), ("09E0", "49E000000001"),
+                ("0921", "492180000001"), ("092", "492080000001"),
+                ("0920", "49208000000G")
+            })
+            {
+                var destination = Path.Combine(folder.FullName, Guid.NewGuid().ToString("N") + ".json");
+                Check(ObdJ1979Mode09AvailabilityCli.Run(
+                    [ObdJ1979Mode09AvailabilityCli.Command, request, reply, destination]) == 2 &&
+                    !File.Exists(destination),
+                    "Malformed, unrelated or overflowing Mode 09 page fails before evidence creation.");
+            }
+            var mixed = Path.Combine(folder.FullName, "mixed.json");
+            Check(ObdJ1979Mode09AvailabilityCli.Run(
+                [ObdJ1979Mode09AvailabilityCli.Command, "0900", "490080000000",
+                    mixed, "--isotp-exchange"]) == 2 && !File.Exists(mixed),
+                "Mixed offline/active commands cannot open the J2534 driver.");
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
         var available = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x54, 0, 0, 0x01]);
         Check(available.InfoTypes.SequenceEqual(new byte[] { 0x02, 0x04, 0x06, 0x20 }) &&
             available.HasNextPage,
             "Mode 09 bitmap enumerates InfoTypes without invented availability.");
+        Reject<NotSupportedException>(() =>
+            ((IList<byte>)available.InfoTypes)[0] = 0x0F,
+            "Mode 09 InfoType availability is immutable after decoding.");
+        Check(ObdJ1979VehicleInfo.BuildSupportedPageRequest(0x20)
+                .SequenceEqual(new byte[] {0x09, 0x20}),
+            "Next Mode 09 InfoType page uses a distinct exact request.");
+        var extension = ObdJ1979VehicleInfo.DecodeSupportedPage(
+            [0x09, 0x20], [0x49, 0x20, 0x80, 0, 0, 1]);
+        Check(extension.BaseInfoType == 0x20 &&
+            extension.InfoTypes.SequenceEqual(new byte[] {0x21, 0x40}) &&
+            extension.HasNextPage,
+            "Mode 09 extended page maps bits relative to the echoed base.");
+        var terminal = ObdJ1979VehicleInfo.DecodeSupportedPage(
+            [0x09, 0xE0], [0x49, 0xE0, 0x80, 0, 0, 0]);
+        Check(terminal.InfoTypes.SequenceEqual(new byte[] {0xE1}) && !terminal.HasNextPage,
+            "Final Mode 09 InfoType page never wraps to 00.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfo.DecodeSupportedPage(
+                [0x09, 0x20], [0x49, 0x00, 0x80, 0, 0, 0]),
+            "Mode 09 response from an unrelated page is rejected.");
+        Reject<InvalidDataException>(() =>
+            ObdJ1979VehicleInfo.DecodeSupportedPage(
+                [0x09, 0xE0], [0x49, 0xE0, 0, 0, 0, 1]),
+            "Mode 09 bitmap cannot advertise InfoType 100.");
+        Reject<ArgumentException>(() =>
+            ObdJ1979VehicleInfo.BuildSupportedPageRequest(0x21),
+            "Unaligned Mode 09 page requests are rejected.");
         var noNext = ObdJ1979VehicleInfo.DecodeSupported(
             [0x49, 0x00, 0x40, 0, 0, 0]);
         Check(noNext.InfoTypes.SequenceEqual(new byte[] { 2 }) &&
@@ -42,6 +113,9 @@ internal static class ObdJ1979VehicleInfoSelfTests
         var decodedIds = ObdJ1979VehicleInfo.DecodeCalibrationIds(ids);
         Check(decodedIds.Identifiers.SequenceEqual(new[] { first, second }),
             "Two CALID records must preserve order and exact ASCII values.");
+        Reject<NotSupportedException>(() =>
+            ((IList<string>)decodedIds.Identifiers).Clear(),
+            "Mode 09 CALID snapshot cannot be cleared.");
         var padded = new byte[] { 0x49, 0x04, 0x01 }
             .Concat(Encoding.ASCII.GetBytes("CAL-A"))
             .Concat(new byte[11]).ToArray();
@@ -53,6 +127,9 @@ internal static class ObdJ1979VehicleInfoSelfTests
             [0x49, 0x06, 0x02, 0x01, 0x02, 0x03, 0x04, 0xAB, 0xCD, 0xEF, 0x10]);
         Check(cvns.HexValues.SequenceEqual(new[] { "01020304", "ABCDEF10" }),
             "CVN remains four raw bytes per record; no OEM proof inferred.");
+        Reject<NotSupportedException>(() =>
+            ((IList<string>)cvns.HexValues)[0] = "00000000",
+            "Mode 09 CVN snapshot cannot be overwritten.");
         Check(ObdJ1979VehicleInfo.DecodeCalibrationIds(
                 [0x49, 0x04, 0x00]).Identifiers.Count == 0,
             "Positive empty CALID list is not invented.");

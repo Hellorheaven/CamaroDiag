@@ -2,6 +2,20 @@ package com.camarodiag.gen5.data.obd
 
 import java.util.Locale
 
+/** Exact request shapes; no session change, broadcast, clearing or writes. */
+fun isMileageContextRead(payload:ByteArray):Boolean {
+    if(payload.size<2)return false
+    val sid=payload[0].toInt() and 255
+    val sub=payload[1].toInt() and 255
+    return when(sid){
+        0x1A -> payload.size==2&&sub==0x90
+        0x12 -> (sub==1&&payload.size==2)||(sub==2&&payload.size==6)
+        0x19 -> (sub==2&&payload.size==3&&payload[2]==0xFF.toByte())||
+            (sub==3&&payload.size==2)||(sub in setOf(4,6)&&payload.size==6)
+        else -> false
+    }
+}
+
 /**
  * Explicit UDS permissions. The default policy is read-only.
  *
@@ -250,6 +264,37 @@ class UdsClient private constructor(
         }
     }
 
+    /** Raw application reply for a bounded read-only DID exploration. Unlike
+     * readDataByIdentifier this retains a correlated terminal negative reply.
+     * Pending responses must be resolved by the selected transport; the caller
+     * must stop the channel if it cannot continue waiting safely. */
+    suspend fun observeDataByIdentifier(did:Int,attemptTimeoutMs:Long):ByteArray {
+        require(did in 0..0xFFFF && did in policy.readDids) {
+            "Exploration requires an explicit DID allowlist."
+        }
+        require(attemptTimeoutMs in 1..timeoutMs)
+        val response=channel.observeRead(byteArrayOf(0x22,(did shr 8).toByte(),did.toByte()),attemptTimeoutMs)
+        // The mileage engine owns application-level classification; retain
+        // short malformed PDUs as evidence instead of converting them into
+        // transport exceptions. The channel still owns ISO-TP framing.
+        return boundedMileageReply(response)
+    }
+
+    /** Strictly response-bearing identity and diagnostic-history reads. */
+    suspend fun observeMileageContext(payload:ByteArray,attemptTimeoutMs:Long):ByteArray {
+        val request=payload.copyOf()
+        require(isMileageContextRead(request)&&attemptTimeoutMs in 1..timeoutMs)
+        // Do not discard malformed application bytes before the history
+        // engine can classify and record the actual response.
+        return boundedMileageReply(channel.observeRead(request,attemptTimeoutMs))
+    }
+
+    // Preserve every byte within the classic ISO-TP application limit. A
+    // bounded oversize marker remains invalid to the mileage classifier;
+    // never turn a truncated oversize PDU into a valid positive response.
+    private fun boundedMileageReply(response:ByteArray):ByteArray =
+        response.copyOf(minOf(response.size,4096))
+
     suspend fun readDataByIdentifier(did: Int): ByteArray {
         require(did in 0..0xFFFF)
         require(policy.readDids.isEmpty() || did in policy.readDids) { "DID is not in the read allowlist." }
@@ -279,7 +324,7 @@ class UdsClient private constructor(
     suspend fun readDtcReport(statusMask: Int = 0xFF): UdsDtcReport {
         require(statusMask in 0..0xFF)
         val data = readDtcInformation(0x02, byteArrayOf(statusMask.toByte()))
-        return UdsDtcDecoder.decodeReadDtcInformation(data)
+        return UdsDtcDecoder.decodeStatusMaskReport(data, statusMask)
     }
 
     suspend fun readDtcByStatusMask(statusMask: Int = 0xFF): List<UdsDtcRecord> {
@@ -294,10 +339,7 @@ class UdsClient private constructor(
             UdsDtcRecord(
                 dtc = record.rawDtc,
                 status = record.statusByte,
-                raw = byteArrayOf(
-                    report.statusAvailabilityMask.toByte(),
-                    report.formatIdentifier.toByte()
-                ) + rawBytes
+                raw = byteArrayOf(report.statusAvailabilityMask.toByte()) + rawBytes
             )
         }
     }

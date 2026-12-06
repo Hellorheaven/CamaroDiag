@@ -2,6 +2,8 @@ package com.camarodiag.gen5.data.obd
 
 import com.camarodiag.gen5.domain.model.CamaroGeneration
 import com.camarodiag.gen5.domain.model.DiagnosticDtc
+import com.camarodiag.gen5.domain.model.DiagnosticWireEvidence
+import com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException
 import com.camarodiag.gen5.domain.model.VehicleProfile
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -27,6 +29,9 @@ interface RawCanFrameTransport {
 /** Complete UDS payload transport. The provider may perform ISO-TP itself (e.g. STPX). */
 interface UdsPayloadTransport {
     suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray
+    /** Read-only evidence path: transports may return a complete but invalid application PDU
+     * for the diagnostic caller to classify. Never bypass physical responder or framing checks. */
+    suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray = exchange(payload, timeoutMs)
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long)
 }
 
@@ -40,6 +45,10 @@ class IsoTpUdsPayloadTransport(
     private val channel = IsoTpChannel(transport, requestCanId, responseCanId, extendedCanId)
     override suspend fun exchange(payload: ByteArray, timeoutMs: Long): ByteArray =
         channel.exchange(payload, timeoutMs)
+    override suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require((payload.size == 3 && payload[0] == 0x22.toByte()) || isMileageContextRead(payload))
+        return channel.observeRead(payload, timeoutMs)
+    }
     override suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) =
         channel.sendOnly(payload, timeoutMs)
 }
@@ -77,6 +86,30 @@ internal class IsoTpChannel(
                 (response[2].toInt() and 0xFF) == 0x78)
         }
         return response
+    }
+
+    /** Observe one complete response without extending the exchange on NRC 78.
+     * The diagnostic caller stops the physical pass on pending. */
+    suspend fun observeRead(payload: ByteArray, timeoutMs: Long): ByteArray {
+        require(timeoutMs in 1..30_000L)
+        require(payload.isNotEmpty() && payload.size <= SINGLE_FRAME_MAX_BYTES)
+        val deadline = clock() + timeoutMs * NANOS_PER_MILLISECOND
+        val trace = StringBuilder()
+        sendPayload(payload, timeoutMs)
+        return try {
+            receivePayload(timeoutMs, deadline) { frame ->
+                if (trace.isNotEmpty()) trace.append('\n')
+                trace.append((if (frame.extendedId) "%08X" else "%03X")
+                    .format(Locale.ROOT, frame.arbitrationId))
+                trace.append(' ')
+                trace.append(frame.data.joinToString(" ") { "%02X".format(Locale.ROOT,it.toInt() and 255) })
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (trace.isEmpty()) throw e
+            throw DiagnosticWireRejectedException(DiagnosticWireEvidence.capture("CAN_ISOTP",trace.toString()),e)
+        }
     }
 
     suspend fun sendOnly(payload: ByteArray, timeoutMs: Long) {
@@ -167,8 +200,9 @@ internal class IsoTpChannel(
         }
     }
 
-    private suspend fun receivePayload(timeoutMs: Long): ByteArray {
-        val first = awaitFrame(timeoutMs)
+    private suspend fun receivePayload(timeoutMs: Long, deadline: Long? = null,
+        onFrame: ((CanFrame) -> Unit)? = null): ByteArray {
+        val first = awaitFrame(timeoutMs, deadline, onFrame)
         requireFrameLength(first, 2, "First ISO-TP response")
         val frameType = (first.data[0].toInt() and 0xF0) shr 4
 
@@ -193,7 +227,7 @@ internal class IsoTpChannel(
 
         var expectedSequence = 1
         while (copied < length) {
-            val frame = awaitFrame(timeoutMs)
+            val frame = awaitFrame(timeoutMs, deadline, onFrame)
             requireFrameLength(frame, 2, "ISO-TP consecutive response")
             if ((frame.data[0].toInt() and 0xF0) != 0x20) {
                 throw IsoTpException("Expected ISO-TP consecutive frame.")
@@ -219,16 +253,23 @@ internal class IsoTpChannel(
         transport.send(CanFrame(requestCanId, frame, extendedCanId))
     }
 
-    private suspend fun awaitFrame(timeoutMs: Long): CanFrame {
-        val deadline = System.nanoTime() + timeoutMs.coerceAtLeast(1L) * NANOS_PER_MILLISECOND
+    private suspend fun awaitFrame(timeoutMs: Long, observationDeadline: Long? = null,
+        onFrame: ((CanFrame) -> Unit)? = null): CanFrame {
+        fun now() = if (observationDeadline == null) System.nanoTime() else clock()
+        val deadline = observationDeadline ?: (now() + timeoutMs.coerceAtLeast(1L) * NANOS_PER_MILLISECOND)
+        fun timeout(): Exception = if (observationDeadline != null)
+            java.util.concurrent.TimeoutException("ISO-TP observation deadline exceeded.")
+        else IsoTpException("Timed out waiting for ISO-TP response.")
         while (true) {
-            val remainingNanos = deadline - System.nanoTime()
-            if (remainingNanos <= 0L) {
-                throw IsoTpException("Timed out waiting for CAN response 0x" + responseCanId.toString(16).uppercase(Locale.ROOT) + ".")
-            }
+            val remainingNanos = deadline - now()
+            if (remainingNanos <= 0L) throw timeout()
             val remainingMs = ((remainingNanos + NANOS_PER_MILLISECOND - 1) / NANOS_PER_MILLISECOND).coerceAtLeast(1L)
-            val frame = transport.receive(remainingMs) ?: throw IsoTpException("Timed out waiting for ISO-TP response.")
-            if (frame.arbitrationId == responseCanId && frame.extendedId == extendedCanId) return frame
+            val frame = transport.receive(remainingMs) ?: throw timeout()
+            if (frame.arbitrationId == responseCanId && frame.extendedId == extendedCanId) {
+                onFrame?.invoke(frame)
+                if (observationDeadline != null && deadline - now() <= 0L) throw timeout()
+                return frame
+            }
         }
     }
 
@@ -306,9 +347,9 @@ class UdsReadOnlyClient(
         return response.copyOfRange(2, response.size)
     }
 
-    /** Reads and decodes the ECU's declared DTC format without guessing OEM definitions. */
+    /** Reads ISO 14229 19/02; no format identifier is present in this wire response. */
     suspend fun readDtcReport(statusMask: Int = 0xFF): UdsDtcReport =
-        UdsDtcDecoder.decodeReadDtcInformation(readDtcInformation(statusMask))
+        UdsDtcDecoder.decodeStatusMaskReport(readDtcInformation(statusMask), statusMask)
 
     private fun verifyPositiveResponse(response: ByteArray, requestedService: Int) {
         require(response.isNotEmpty()) { "ECU returned an empty UDS response." }

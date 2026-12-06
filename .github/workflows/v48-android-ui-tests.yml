@@ -1,0 +1,160 @@
+name: V48 targeted Android screen regressions
+# V48 owner-authorized targeted correction validation; not the Release gate.
+on:
+  pull_request:
+    types: [synchronize]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checkpoint:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 117 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'chore/unified-ci')
+    runs-on: ubuntu-latest
+    outputs:
+      requested: ${{ steps.marker.outputs.requested }}
+      sha: ${{ steps.marker.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - id: marker
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          echo "sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || git diff --name-only HEAD^ HEAD | grep -Fxq -e '.github/v48-android-ui-checkpoint.txt' -e '.github/v48-firmware-native-checkpoint.txt'; then
+            echo "requested=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "requested=false" >> "$GITHUB_OUTPUT"
+          fi
+  android-ui:
+    needs: checkpoint
+    if: needs.checkpoint.outputs.requested == 'true'
+    concurrency:
+      group: v48-android-ui-tests-${{ needs.checkpoint.outputs.sha }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.checkpoint.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.11.1'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 14742923
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Verify checkout and artifact distribution boundary
+        env:
+          EXPECTED_SHA: ${{ needs.checkpoint.outputs.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node --test tools/admin/github-distribution-boundary.test.cjs
+          gradle wrapper --gradle-version 8.11.1
+      - name: Validate Firebase account and license backend without deployment
+        run: |
+          node --check functions/index.js
+          node --check functions/account-admin.js
+          node --check functions/license-status.js
+          node --test functions/account-policy.test.js functions/entitlement-policy.test.js functions/connector-first-install-owner-policy.test.js functions/account-admin.integration.test.js tools/admin/enroll-functional-test-owner.test.mjs
+      - name: Compile affected Android screens and execute targeted regressions
+        run: |
+          ./gradlew -PreleasePatch=0 :app:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.auth.*' \
+            --tests 'com.camarodiag.gen5.ui.ActionMenuGuideTest' \
+            --tests 'com.camarodiag.gen5.ui.CalibrationWorkspaceNavigationTest' \
+            --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \
+            --tests 'com.camarodiag.gen5.ui.FunctionalTestsQuickAccessTest' \
+            --tests 'com.camarodiag.gen5.ui.FunctionalTestSuiteTest' \
+            --tests 'com.camarodiag.gen5.ui.UpdatesScreenFirmwareAvailabilityTest' \
+            --tests 'com.camarodiag.gen5.ui.CamaroDiagReleaseAssetPolicyTest' \
+            --tests 'com.camarodiag.gen5.ui.CamaroDiagFirmwareBenchDownloadsTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugBuildCatalogTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugArchiveVerifierTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugInstallPolicyTest' \
+            --tests 'com.camarodiag.gen5.ui.DebugOwnerSessionTest' \
+            --tests 'com.camarodiag.gen5.ui.LocaleResourcesIntegrityTest' \
+            --tests 'com.camarodiag.gen5.data.obd.MultiResponderPidTest' \
+            --tests 'com.camarodiag.gen5.data.obd.Obd2FeatureEngineTest' \
+            --tests 'com.camarodiag.gen5.ui.ObdScanOperatingContextExportTest' \
+            --stacktrace --warning-mode=fail
+      - name: Validate J1979 operating-context and one/two-byte trim decoder contracts
+        run: |
+          ./gradlew -PreleasePatch=0 :diagnostic:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.SafeObdRequestPolicyTest' \
+            --tests 'com.camarodiag.gen5.data.obd.UdsClientTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979OperatingContextTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ScalingContextTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdJ1979ExtendedVehicleInfoTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdCanMonitorRecordsTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdLegacyOxygenTestsTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ObdMode08DiscoveryTest' \
+            --stacktrace --warning-mode=fail
+      - name: Validate Gen5 GMLAN mileage reference routes and counter correlation
+        run: |
+          ./gradlew -PreleasePatch=0 :mileageaudit:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.mileageaudit.MileageAuditEngineTest' \
+            --stacktrace --warning-mode=fail
+      - name: Validate translated Python J1979 legacy workflows on Android
+        run: |
+          ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyMutationTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979ClearRecipeTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ElmJ1979LegacyReadTest' \
+            --tests 'com.camarodiag.gen5.data.obd.J1979NetworkCampaignTest' \
+            --tests 'com.camarodiag.gen5.data.obd.EcuBackupArchiveTest.translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope' \
+            --tests 'com.camarodiag.gen5.data.obd.DoIpGatewayControlTraceTest.pythonTraceJournalCompatibility' \
+            --stacktrace --warning-mode=fail
+      - name: Validate field-replayed ELM monitor rejection, OBD identity and mileage evidence
+        run: |
+          ./gradlew -PreleasePatch=0 :communication:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.ElmObdSessionProfileTest' \
+            --tests 'com.camarodiag.gen5.data.obd.ElmUdsPayloadTransportTest' \
+            --tests 'com.camarodiag.gen5.data.obd.StnUdsPayloadTransportTest' \
+            --tests 'com.camarodiag.gen5.data.obd.J2534BridgeProtocolTest' \
+            :app:testDebugUnitTest \
+            --tests 'com.camarodiag.gen5.data.obd.Obd2FeatureEngineTest' \
+            --tests 'com.camarodiag.gen5.ui.ObdScanOperatingContextExportTest' \
+            --tests 'com.camarodiag.gen5.ui.CanConsolePrimaryActionsTest' \
+            --stacktrace --warning-mode=fail
+      - name: Assemble installable owner Debug APK after successful targeted regressions
+        run: ./gradlew -PreleasePatch=0 :app:assembleDebug --stacktrace --warning-mode=fail
+      - name: Retain owner Debug APK for Camaro mileage road-test
+        uses: actions/upload-artifact@v7
+        with:
+          name: CamaroDiag-debug-pr-117-${{ needs.checkpoint.outputs.sha }}
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain targeted test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: v48-android-ui-tests-${{ needs.checkpoint.outputs.sha }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/**
+            app/build/test-results/testDebugUnitTest/**
+            diagnostic/build/reports/tests/testDebugUnitTest/**
+            diagnostic/build/test-results/testDebugUnitTest/**
+            mileageaudit/build/reports/tests/testDebugUnitTest/**
+            mileageaudit/build/test-results/testDebugUnitTest/**
+            communication/build/reports/tests/testDebugUnitTest/**
+            communication/build/test-results/testDebugUnitTest/**
+          if-no-files-found: ignore
+          retention-days: 14

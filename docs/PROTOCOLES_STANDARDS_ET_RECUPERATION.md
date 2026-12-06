@@ -32,6 +32,16 @@ Ne pas confondre : norme publiée, codec validé par tests unitaires, transport 
 
 Le modèle de vérification `EcuPostFlashAssessment` représente ces preuves et refuse de transformer « non testé » en « OK » ; il **n'envoie aucune commande au calculateur**. Le transport DoIP peut transmettre des services UDS quelconques, y compris d'écriture ; la compatibilité matérielle reste à tester. Les services d'écriture nécessitent le consentement opérateur et les réelles sessions/conditions OEM.
 
+## Contrôle des sauvegardes et du BIN d'origine — C6 (PR117)
+
+Le pont Windows propose désormais une comparaison **hors ligne** du BIN original 3 Mio par le bouton « Comparer le BIN original » de l'onglet « Récupération ECU », et par la commande :
+
+`CamaroDiag.J2534Bridge.exe --inspect-write-journal tentative.jsonl original-3MiB.bin`
+
+Cette comparaison exige le manifeste `<journal>.meta.json` (VIN/OSID et SHA-256 de l'image d'origine), le journal et les blocs de secteur physiques intègres. Le BIN complet doit avoir le même SHA-256 ; chaque secteur physiquement sauvegardé est relu depuis le disque et comparé octet par octet à sa zone du BIN. Un échec interdit de présenter ce fichier comme une restauration qualifiée. L'intégrité du dossier **ne démontre pas** que le calculateur pourra démarrer, recevoir des données, ou être récupéré. Ne jamais effacer ni programmer automatiquement.
+
+Sur Android, `EcuWriteTransaction.inspectRecoveryEvidence(journalFile, target, vin)` inspecte le journal existant, son enchaînement SHA-256, les preuves `BASELINE_CHECKED` et les fichiers physiques `<journal>.blocks/*.ecu-block`. Le verdict différencie **originaux sauvegardés intègres** et **état de transaction potentiellement incomplet**. Aucune instance de pilote ECU n'est nécessaire ; les données ne sont ni modifiées ni envoyées à un réseau.
+
 ## Restauration des secteurs physiquement sauvegardés
 
 - Le moteur existant enregistre avant l'effacement les **octets originaux lus sur le véritable ECU** dans `<journal>.blocks/<adresse>-<taille>.ecu-block`. Les métadonnées incluent région, adresse, taille, SHA-256 et sont associées aux événements du journal. Conserver aussi `<journal>.meta.json` (VIN/OSID) et l'image de référence.
@@ -40,7 +50,13 @@ Le modèle de vérification `EcuPostFlashAssessment` représente ces preuves et 
 - **Avant chaque nouvelle écriture/restauration** : état ECU actuel et identité VIN/OSID vérifiés par une lecture indépendante, géométrie et état d'effacement compris, tension sécurisée, chemin de reprogrammation et mode récupération éprouvés sur ce matériel, vraie clé OEM si nécessaire, restauration des checksums et voisins selon le profil, puis **nouvel avertissement OK et confirmation Oui/Non**. Les sauvegardes sont immuables et une nouvelle transaction produit son propre journal.
 - ECU muet, alimentation interrompue, application qui ne démarre plus : le transport standard peut être inutilisable ; procédure boot/recovery bench, BDM/JTAG ou équipement constructeur suivant le modèle, **aucune promesse de rollback CAN/K-Line/DoIP**. Ne pas retenter un flash non qualifié.
 
-L'onglet **Récupération ECU** du pont Windows indique désormais combien de blocs originaux ont réellement passé les vérifications des fichiers physiques et que les tests du véhicule sont distincts de la fin du journal. Les contrôles de fichiers sont OFFLINE : ni connexion au véhicule, ni remise en état automatique.
+L'onglet **Récupération ECU** et la commande Windows `--inspect-write-journal <journal.jsonl>` vérifient désormais le journal **et** les sauvegardes physiques (adresses, tailles, SHA-256), avant tout verdict positif de l'inspection CLI. Le contrôle `MatchesSiliconEraseGeometry` exige les limites exactes de secteurs dans la carte silicium MPC5566 ; une sauvegarde tronquée, déplacée, dupliquée ou de taille incohérente n'est pas présentée comme une géométrie valide. Un secteur peut cependant être cohérent sur le silicium sans que la **carte électronique, le firmware ou la procédure OEM** soient qualifiés pour sa restauration.
+
+Le manifeste `<journal>.meta.json` est inspecté hors ligne avec une longueur maximale de 16 Kio, des champs uniques, VIN/OSID, famille E39/E39A et SHA-256 valides. Une absence ou une modification invalide le contexte d'identité sauvegardée sans supprimer les originaux. Il ne s'agit pas d'une preuve d'identité ECU en direct. La réservation interprocessus de DLL J2534 n'est garantie qu'entre les processus utilisant le même profil Windows, pas les comptes tiers ni les autres outils.
+
+L'inspecteur hors ligne de la CLI Windows retourne une erreur si une transaction est marquée terminée mais que la preuve de cible `.meta.json`, les blocs physiques ou leur géométrie sont absents/incohérents. L'interface détaille séparément les résultats afin de guider une vérification manuelle sans masquer un incident matériel.
+
+Un journal interrompu conserve l'accès à l'inspection hors ligne des octets originaux physiques : la console précise l'adresse potentiellement effacée et ne prétend jamais que l'ECU a été restauré. Aucune vérification hors ligne ne prouve l'état actuel du calculateur, le redémarrage moteur ou le retour des services de diagnostic. **Aucune reprise ni écriture automatique n'est déclenchée.**
 
 ## Vérification et limites de ce lot
 
@@ -312,6 +328,11 @@ Sur la branche unique de la PR #95, des codecs **logiciels** supplémentaires so
 **À développer** : construction complète des requêtes par service et version normative, profil des PID/InfoType et métadonnées J1979DA, décodage des réponses distinctes des services 03/07/0A par transport, recherche multi-ECU et gestion des timeouts, raccordement aux liens SAE J1850/K-Line/CAN et à l'interface, puis tests interopérabilité et matériel. Les codecs n'accordent aucune capacité de programmation OEM.
 
 
+
+### SAE J1979 Mode 09 — découverte des InfoTypes par ECU (PR #117)
+
+La commande `--j1979-mode09-info` réutilise les paramètres physiques CAN/J2534 de `--j1979-pids`, mais réalise uniquement des requêtes **09 00, 09 20, ...** sur le même ECU. Elle s'arrête dès que le bit de continuation n'est plus annoncé ; une page manquante, une réponse négative, une page d'un autre ECU ou une annulation interrompent la découverte. Chaque réponse est corrélée à la page demandée, et les résultats sont conservés sans mutation. Les requêtes sont en lecture seule : **les InfoTypes annoncés ne prouvent ni la présence d'une information particulière, ni les droits d'écriture, ni une validation matérielle**. L'exemple d'adresse 7E0/7E8 est illustratif et doit correspondre au calculateur réellement ciblé.
+
 ## SAE J1979 : découverte physique des PID (lot protocole 23/11/2026)
 
 La commande Windows `--j1979-pids` utilise un canal **CAN brut SAE J2534** avec un moteur ISO-TP (sans double segmentation). Elle demande explicitement l'adaptateur, le débit et une paire physique TX/RX. Le moteur envoie successivement les pages 00, 20, 40, ... E0 des PID annoncés, sur **un ECU**; un échec de réponse n'est pas converti en liste vide. Les requêtes sont uniquement celles des modes 01 et 02, et un index de freeze frame est exigé pour le mode 02 lorsqu'il diffère de zéro.
@@ -321,6 +342,7 @@ Exemple de syntaxe, adresses illustratives (pas de validation sur véhicule) :
 ```text
 CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000
 CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000
 CamaroDiag.J2534Bridge.exe --isotp-exchange --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --fd false --payload 0902 --j1979-decode true
 ```
 
@@ -501,3 +523,90 @@ Un seul protocole est actif pour ce travail : **ISO-TP CAN classique**, sans bas
 **Statut :** code et tests enregistrés dans la branche PR #95 ; checkpoint Debug unique demandé en fin de tranche. En l'absence du rapport GitHub Actions au SHA exact, écrire **NON VALIDÉ** et garder la valeur d'avancement logiciel indicative précédente. La qualification J2534 matériel, bus-off, timing réel, performances, compatibilité sur plusieurs ECU, opérations OEM d'écriture et restauration/anti-brick restent **OUVERTES**. Une validation logicielle isolée ne clôture pas le protocole au sens de la qualification véhicule.
 
 Références documentaires indépendantes : [Linux ISO-TP](https://docs.kernel.org/networking/iso15765-2.html), [python-can-isotp](https://can-isotp.readthedocs.io/en/latest/isotp/implementation.html). Aucune norme commerciale redistribuée.
+
+## Reprise SAE J1979 après clôture logicielle DoIP (26/11/2026)
+
+Le protocole actif est SAE J1979 classique. Scan Android Mode 01 : lecture de tous les PID annoncés hors pages de support, conservation des octets bruts même sans définition et export JSON `mode01Reads` avec attribution, éligibilité et nombre de valeurs décodées. Les réponses contradictoires ou anonymes non attribuables ne deviennent pas des mesures. Aucun service mutateur lancé par le scan. Ce lot n'est pas la clôture J1979 ; compléter les services et raccordements applicables avant validation groupée.
+
+## SAE J1979 Mode 09 — disponibilité par ECU, preuves et rejeu Windows/Linux
+
+La découverte physique Windows s'effectue sur **un ECU explicitement ciblé** ; les pages
+`09 20`, `09 40` etc. ne sont demandées que si la page précédente annonce sa continuité.
+L'exécution prend un budget borné et refuse réponse négative, mauvais écho et annulation.
+Les informations annoncées ne constituent jamais une preuve d'identité, de droit d'écriture
+ou de compatibilité opérationnelle.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000 --output-json preuve-mode09.json
+CamaroDiag.J2534Bridge.exe --inspect-j1979-mode09-availability 0920 492080000001 preuve-hors-ligne.json
+camarodiag-native --inspect-j1979-mode09-availability 0920 492080000001 preuve-linux.json
+```
+
+Les adresses CAN sont **des exemples**, pas une compatibilité Camaro 2012 confirmée.
+La commande d'inspection hors ligne n'ouvre aucun matériel : son export
+`camarodiag-j1979-mode09-availability-offline-v1` identifie explicitement la
+source comme observations fournies et conserve la requête/réponse hexadécimales.
+Un chemin de preuve déjà existant est refusé. L'export Windows après découverte
+utilise un autre schéma, `camarodiag-j1979-mode09-availability-can-v1`, avec
+les adresses TX/RX, le débit demandé et les échanges exacts. Dans les deux cas,
+`physical_vehicle_verified=false` et `permits_programming=false`.
+
+**Limite :** ni la découverte des pages, ni l'inspection des données fournies
+ne réalisent le scan exhaustif de tous les services SAE J1979, l'identification
+VIN, un test réel sur calculateur, une recette de mise en conformité, ni une
+validation de signature constructeurs. La recette finale reste séparée.
+
+### SAE J1979 Mode 09 — contrôle des adresses CAN physiques
+
+L'inspection active Windows et Linux accepte uniquement des paires physiques
+corrélées ISO 15765-4 : `7E0..7E7 → 7E8..7EF` en CAN 11 bits ou
+`18DAxxF1 → 18DAF1xx` en CAN 29 bits. Les identifiants de réponse
+étrangers à l'ECU demandé, l'adresse fonctionnelle `7DF`, les débits
+incompatibles et la discordance du drapeau 11/29 bits sont refusés avant
+l'ouverture du pilote J2534. Le rejeu hors ligne applique les mêmes contrôles
+aux preuves importées. Cette corrélation ne constitue ni authentification ni
+essai en conditions réelles.
+
+### SAE J1979 CAN physique — réponse négative d'attente (NRC 78)
+
+Le lecteur Windows J2534 pour les pages de disponibilité Mode 01, 02 et 09
+accepte un maximum de huit réponses transitoires `7F MODE 78` de **l'ECU
+physique explicitement choisi**, puis exige la réponse terminale avant
+l'échéance globale initiale. Une réponse d'attente ne constitue pas une page
+valide et n'entraîne **aucun nouvel envoi** de la requête CAN ; l'excès,
+l'annulation, un silence ultérieur, le changement de service ou le dépassement
+du délai échouent sans publier d'inventaire fictif. La voie SocketCAN native
+applique déjà cette limite et aucun essai ECU réel n'est revendiqué.
+
+### SAE J1979 — même appariement physique pour les pages PID Modes 01/02
+
+La découverte Windows des pages PID des Modes 01/02 exige désormais les
+mêmes paires CAN physiques que le Mode 09, avec le drapeau 11/29 bits
+correspondant, un débit ISO 15765-4 de 250 ou 500 kbit/s, l'absence de
+CAN-FD et de préfixe d'adressage ISO-TP additionnel. Une adresse fonctionnelle
+`7DF`, une réponse d'un autre ECU ou une combinaison incohérente sont
+refusées **avant tout envoi CAN**. Cette restriction concerne exclusivement
+la voie de découverte physique : la découverte fonctionnelle multiple reste
+une opération distincte, explicite et en lecture seule.
+
+### SAE J1979 — preuves physiques PID Modes 01/02 (Windows)
+
+Une découverte PID physique explicite conserve, par page, la **requête
+réellement transmise** et la **réponse applicative reçue** de l'ECU CAN
+sélectionné. Le schéma `camarodiag-j1979-pid-availability-can-v1` inclut
+le mode, le numéro de trame gelée pour le Mode 02, les pages et PID annoncés,
+le transport CAN classique, la paire TX/RX physique et le débit déclaré.
+
+```text
+CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000 --output-json pids.json
+CamaroDiag.J2534Bridge.exe --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0 --timeout-ms 5000 --output-json freeze-pids.json
+CamaroDiag.J2534Bridge.exe --verify-j1979-pids-report pids.json pids-review.json
+```
+
+Le vérificateur hors ligne re-décode les bitmaps depuis chaque réponse et
+refuse une page manquante, ajoutée ou contradictoire, un CAN ID étranger,
+un contenu non canonique, une revendication de validation réelle ou une
+écriture du rapport sur un fichier existant. Il lie le résultat
+`CONSISTENT_OFFLINE` à l'empreinte SHA-256 du fichier source original.
+Ni la découverte ni sa preuve n'attestent la conformité J1979DA exhaustive,
+le véhicule réel, la conformité d'une mesure PID ou l'identité ECU.

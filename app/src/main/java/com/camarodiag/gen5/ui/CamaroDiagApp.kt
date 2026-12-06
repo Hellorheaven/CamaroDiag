@@ -43,6 +43,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.camarodiag.gen5.domain.model.*
+import com.camarodiag.gen5.mileageaudit.MileageAuditEngine
 import com.camarodiag.gen5.control.VehicleControlCatalog
 import com.camarodiag.gen5.control.ControlAvailability
 import com.camarodiag.gen5.control.RemoteStartSafetyGate
@@ -109,13 +110,32 @@ enum class DiagTab(val labelEn: String, val labelFr: String, val labelResourceId
     CALIBRATION("ECU / Maps", "ECU / Cartographie", R.string.tab_calibration),
     OBD_SCAN("Full OBD Scan", "Scan OBD complet", R.string.tab_obd_scan),
     FUNCTIONAL_TESTS("Functional Tests", "Tests fonctionnels", R.string.tab_functional_tests),
+    FIREBASE_TESTS("Firebase tests", "Tests Firebase", R.string.tab_firebase_tests),
     DEBUG_DOWNLOADS("Debug Builds", "Versions Debug", R.string.tab_debug_builds),
     LICENSE("License", "Licence", R.string.tab_license),
+    UPDATES("Updates", "Mises à jour", R.string.tab_updates),
     GUIDE("Guide", "Guide", R.string.tab_guide),
     CONTROL("Controls", "Pilotage", R.string.tab_controls),
     ABOUT("About", "À propos", R.string.about_title),
     SETTINGS("Settings", "Réglages", R.string.tab_settings)
 }
+
+/** Navigation grouped by task rather than the order in which features were added. */
+internal data class ActionMenuSection(val titleRes: Int, val tabs: List<DiagTab>)
+
+internal fun actionMenuSections(ownerTestsAllowed: Boolean, licenseEnabled: Boolean): List<ActionMenuSection> =
+    listOf(
+        ActionMenuSection(R.string.menu_group_diagnostic,
+            listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE)),
+        ActionMenuSection(R.string.menu_group_tools,
+            listOf(DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL)),
+        ActionMenuSection(R.string.menu_group_owner,
+            if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) else emptyList()),
+        ActionMenuSection(R.string.menu_group_information,
+            listOf(DiagTab.GUIDE, DiagTab.UPDATES) +
+                (if (licenseEnabled) listOf(DiagTab.LICENSE) else emptyList()) +
+                listOf(DiagTab.ABOUT))
+    ).filter { it.tabs.isNotEmpty() }
 
 
 @Composable
@@ -168,10 +188,16 @@ private fun localizedBusName(bus: CanBusType): String = when (bus) {
 fun CamaroDiagApp(
     viewModel: MainViewModel, systemLocale: Locale, onOpenAccount: () -> Unit,
     licenseLevel: LicenseLevel,
-    onRefreshLicense: () -> Unit
+    onRefreshLicense: () -> Unit,
+    simulationProfile: com.camarodiag.gen5.auth.AccountSimulationProfile =
+        com.camarodiag.gen5.auth.AccountSimulationProfile.REAL,
+    licenseConfirmed: Boolean? = true
 ) {
-    val ownerTestsAllowed = licenseLevel == LicenseLevel.OWNER
-    val premiumAllowed = !LicenseRolloutConfig.ENABLED || licenseLevel != LicenseLevel.FREE
+    val simulationActive = simulationProfile != com.camarodiag.gen5.auth.AccountSimulationProfile.REAL
+    val restrictionsEnabled = com.camarodiag.gen5.auth.AccountSimulationPolicy.restrictionsEnabled(
+        simulationProfile, LicenseRolloutConfig.ENABLED)
+    val ownerTestsAllowed = !simulationActive && licenseLevel == LicenseLevel.OWNER
+    val premiumAllowed = !restrictionsEnabled || licenseLevel != LicenseLevel.FREE
     val premiumTabs = remember {
         setOf(
             DiagTab.MODULES, DiagTab.CAN_SNIFFER, DiagTab.MILEAGE,
@@ -197,10 +223,20 @@ fun CamaroDiagApp(
     val modules by viewModel.modules.collectAsState()
     val dtcs by viewModel.dtcs.collectAsState()
     val livePids by viewModel.livePids.collectAsState()
+    val detectedLiveSensors by viewModel.detectedLiveSensors.collectAsState()
+    val dtcScanNotice by viewModel.dtcScanNotice.collectAsState()
     val isStreaming by viewModel.isStreamingLive.collectAsState()
     val liveRecording by viewModel.liveRecordingState.collectAsState()
     val liveTelemetryMessage by viewModel.liveTelemetryMessage.collectAsState()
     val mileageReport by viewModel.mileageReport.collectAsState()
+    val mileageAuditBusy by viewModel.mileageAuditBusy.collectAsState()
+    val mileageExploration by viewModel.mileageExploration.collectAsState()
+    val mileageHistory by viewModel.mileageExploreHistory.collectAsState()
+    val mileageExploreBusy by viewModel.mileageExploreBusy.collectAsState()
+    val mileageExploreMessage by viewModel.mileageExploreMessage.collectAsState()
+    val mileageCandidates by viewModel.mileageCandidates.collectAsState()
+    val observedStandardVin by viewModel.observedStandardVin.collectAsState()
+    val observedObdResponders by viewModel.observedObdResponders.collectAsState()
     val savedSessions by viewModel.savedSessions.collectAsState()
     val calibrationWorkspace by viewModel.calibrationWorkspace.collectAsState()
     val liveCanMonitorState by viewModel.liveCanMonitorState.collectAsState()
@@ -212,12 +248,12 @@ fun CamaroDiagApp(
     var currentTab by remember { mutableStateOf(DiagTab.SETUP) }
     var premiumPreviewTab by remember { mutableStateOf<DiagTab?>(null) }
     var moreExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(licenseLevel) {
-        if (!LicenseRolloutConfig.ENABLED && currentTab == DiagTab.LICENSE)
+    LaunchedEffect(licenseLevel, ownerTestsAllowed, restrictionsEnabled) {
+        if (!restrictionsEnabled && currentTab == DiagTab.LICENSE)
             currentTab = DiagTab.SETUP
         if (!ownerTestsAllowed &&
-            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS)
-        ) currentTab = if (LicenseRolloutConfig.ENABLED) DiagTab.LICENSE else DiagTab.SETUP
+            currentTab in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS, DiagTab.DEBUG_DOWNLOADS)
+        ) currentTab = if (restrictionsEnabled) DiagTab.LICENSE else DiagTab.SETUP
         if (!premiumAllowed && currentTab in premiumTabs) currentTab = DiagTab.LICENSE
     }
     val permissionContext = LocalContext.current
@@ -273,8 +309,9 @@ fun CamaroDiagApp(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
         if (results.values.all { it }) {
-            viewModel.refreshPairedDevices()
-            pendingBluetoothMac?.let(viewModel::connectRealBluetooth)
+            val selected = pendingBluetoothMac
+            if (selected == null) viewModel.refreshPairedDevices()
+            else viewModel.connectRealBluetooth(selected)
         }
         pendingBluetoothMac = null
     }
@@ -283,8 +320,9 @@ fun CamaroDiagApp(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            viewModel.refreshPairedDevices()
-            pendingBluetoothMac?.let(viewModel::connectRealBluetooth)
+            val selected = pendingBluetoothMac
+            if (selected == null) viewModel.refreshPairedDevices()
+            else viewModel.connectRealBluetooth(selected)
         }
         pendingBluetoothMac = null
     }
@@ -300,8 +338,8 @@ fun CamaroDiagApp(
         if (required.all {
             ContextCompat.checkSelfPermission(permissionContext, it) == PackageManager.PERMISSION_GRANTED
         }) {
-            viewModel.refreshPairedDevices()
-            mac?.let(viewModel::connectRealBluetooth)
+            if (mac == null) viewModel.refreshPairedDevices()
+            else viewModel.connectRealBluetooth(mac)
         } else {
             pendingBluetoothMac = mac
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -345,6 +383,36 @@ fun CamaroDiagApp(
         uri?.let { viewModel.importCalibrationFile(it) }
     }
 
+    var pendingDoIpProfile by remember { mutableStateOf<Triple<String, Long, VehicleProfile>?>(null) }
+    val doIpProfilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val context = pendingDoIpProfile
+        pendingDoIpProfile = null
+        if (uri != null && context != null && viewModel.canResumeExport(context.second, context.first) &&
+            viewModel.vehicle.value == context.third) viewModel.importDoIpBackupProfile(uri)
+    }
+
+    var pendingDoIpArchive by remember {
+        mutableStateOf<Pair<Triple<String, Long, VehicleProfile>, com.camarodiag.gen5.data.obd.DoIpMemoryBackup.Scope>?>(null)
+    }
+    val doIpArchivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val pending = pendingDoIpArchive
+        pendingDoIpArchive = null
+        if (uri != null && pending != null && viewModel.canResumeExport(pending.first.second, pending.first.first) &&
+            viewModel.vehicle.value == pending.first.third)
+            viewModel.verifyDirectDoIpBackup(uri, pending.second)
+    }
+
+    var pendingPhysicalRecovery by remember {
+        mutableStateOf<Pair<Pair<String, Long>, PhysicalRecoveryIdentity>?>(null)
+    }
+    val physicalRecoveryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        val pending = pendingPhysicalRecovery
+        pendingPhysicalRecovery = null
+        if (uri != null && pending != null && viewModel.canResumeExport(pending.first.second, pending.first.first)) {
+            viewModel.inspectPhysicalRecoveryFolder(uri, pending.second)
+        }
+    }
+
     val ecuBackupPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(viewModel::verifyEcuBackup)
     }
@@ -386,8 +454,12 @@ fun CamaroDiagApp(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(summary)
                     Text(
-                        if (frenchPreview) "Cette fonction nécessite une licence CamaroDiag. Les données temps réel et les codes défauts restent gratuits."
-                        else "This feature requires a CamaroDiag license. Live data and trouble codes remain free."
+                        when (licenseConfirmed) {
+                            null -> stringResource(R.string.license_status_checking)
+                            false -> stringResource(R.string.license_status_unavailable)
+                            true -> if (frenchPreview) "Cette fonction nécessite une licence CamaroDiag. Les données temps réel et les codes défauts restent gratuits."
+                                else "This feature requires a CamaroDiag license. Live data and trouble codes remain free."
+                        }
                     )
                 }
             },
@@ -413,7 +485,15 @@ fun CamaroDiagApp(
                             letterSpacing = 1.6.sp
                         )
                         Text(
-                            text = "${localizedGenerationName(vehicle.generation)} • ${vehicle.modelYear} • ${vehicle.engine.rpo} • ${vehicle.market.code}",
+                            text = when {
+                                observedStandardVin != null && !VehicleVinMatcher.isCamaroCandidate(observedStandardVin!!) ->
+                                    stringResource(R.string.obd_connected_other_vehicle, observedStandardVin!!)
+                                observedStandardVin == null && adapter.tier != AdapterTier.DISCONNECTED &&
+                                    !adapter.deviceName.contains("Demo", ignoreCase = true) &&
+                                    !adapter.deviceName.contains("Simulated", ignoreCase = true) ->
+                                    stringResource(R.string.obd_connected_identity_unverified)
+                                else -> "${localizedGenerationName(vehicle.generation)} • ${vehicle.modelYear} • ${vehicle.engine.rpo} • ${vehicle.market.code}"
+                            },
                             fontSize = 12.sp,
                             color = TextMuted
                         )
@@ -436,7 +516,7 @@ fun CamaroDiagApp(
                             Text("OBD", color = OkGreen, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                         else -> {
-                            Text(stringResource(R.string.status_offline), color = TextMuted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text(stringResource(R.string.status_obd_disconnected), color = TextMuted, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                         }
                     }
                 }
@@ -492,8 +572,10 @@ fun CamaroDiagApp(
                         DiagTab.CALIBRATION,
                         DiagTab.OBD_SCAN,
                         DiagTab.FUNCTIONAL_TESTS,
+                        DiagTab.FIREBASE_TESTS,
                         DiagTab.DEBUG_DOWNLOADS,
                         DiagTab.LICENSE,
+                        DiagTab.UPDATES,
                         DiagTab.GUIDE,
                         DiagTab.CONTROL,
                         DiagTab.ABOUT,
@@ -514,18 +596,16 @@ fun CamaroDiagApp(
                     expanded = moreExpanded,
                     onDismissRequest = { moreExpanded = false }
                 ) {
-                    (listOf(DiagTab.MODULES) +
-                        (if (LicenseRolloutConfig.ENABLED) listOf(DiagTab.LICENSE) else emptyList()) +
-                        (if (ownerTestsAllowed) listOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.DEBUG_DOWNLOADS) else emptyList()) +
-                        listOf(
-                        DiagTab.MILEAGE,
-                        DiagTab.CAN_SNIFFER,
-                        DiagTab.CALIBRATION,
-                        DiagTab.OBD_SCAN,
-                        DiagTab.GUIDE,
-                        DiagTab.CONTROL,
-                        DiagTab.ABOUT
-                    )).forEach { tab ->
+                    actionMenuSections(ownerTestsAllowed, restrictionsEnabled)
+                        .forEachIndexed { index, section ->
+                            if (index > 0) HorizontalDivider(color = TextMuted.copy(alpha = 0.25f))
+                            Text(
+                                stringResource(section.titleRes),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextMuted
+                            )
+                            section.tabs.forEach { tab ->
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -543,7 +623,8 @@ fun CamaroDiagApp(
                                 moreExpanded = false
                             }
                         )
-                    }
+                            }
+                        }
                 }
             }
         }
@@ -646,21 +727,115 @@ fun CamaroDiagApp(
                     // Physical CDJ/USB checkpoint capture is not implemented (C5): never enable it as a working export.
                     onConnectWifi = { host, port -> viewModel.connectWifi(host, port) }
                 )
-                DiagTab.MODULES -> ModulesScreen(modules)
+                DiagTab.MODULES -> ModulesScreen(
+                    modules, obdScanReport, isObdScanning, { viewModel.runFullObdScan() },
+                    FunctionalTestPlanner.currentResponders(functionalTests, connectionGeneration, vehicle.vin),
+                    obdScanMessage, observedObdResponders,
+                    onExport = {
+                        val epoch = connectionGeneration
+                        val snapshot = obdScanReport
+                        val topology = modules
+                        val responders = (snapshot?.respondingEcuAddresses ?: (observedObdResponders +
+                            FunctionalTestPlanner.currentResponders(functionalTests, epoch, vehicle.vin))).distinct().sorted()
+                        withExportFolder { viewModel.exportModuleInventory(epoch, snapshot, topology, responders) }
+                    }
+                )
                 DiagTab.LICENSE -> {
-                    if (LicenseRolloutConfig.ENABLED) {
-                        LicenseScreen(licenseLevel, onRefreshLicense)
+                    if (restrictionsEnabled) {
+                        LicenseScreen(licenseLevel, onRefreshLicense, simulation = simulationActive,
+                            confirmed = licenseConfirmed)
                     } else {
                         HardwareGuideScreen()
                     }
                 }
                 DiagTab.DEBUG_DOWNLOADS -> {
-                    if (ownerTestsAllowed) DebugDownloadsScreen()
+                    LaunchedEffect(Unit) { currentTab = DiagTab.ABOUT }
+                }
+                DiagTab.FIREBASE_TESTS -> {
+                    if (ownerTestsAllowed) {
+                        key(accountUid) {
+                            FirebaseTestsScreen(accountUid, viewModel::canRunFirebaseTests)
+                        }
+                    }
                 }
                 DiagTab.FUNCTIONAL_TESTS -> {
                     if (ownerTestsAllowed) FunctionalTestsScreen(
                         state = functionalTests,
+                        vehicle = vehicle,
+                        connectionGeneration = connectionGeneration,
+                        evapAvailable = adapter.tier != AdapterTier.DISCONNECTED &&
+                            !calibrationWorkspace.isJ2534BridgeConnected && viewModel.canRunFunctionalEvapTest(),
+                        onRunEvap = { approval, epoch, profile ->
+                            viewModel.runFunctionalEvapTest(approval, epoch, profile)
+                        },
+                        onRunClear = { approval, epoch, profile ->
+                            viewModel.runFunctionalClearTest(approval, epoch, profile)
+                        },
+                        legacyAvailableProtocol = viewModel.functionalLegacyMutationProtocol(),
+                        onRunLegacy = { target, approval, epoch, profile ->
+                            viewModel.runFunctionalLegacyMutation(target, approval, epoch, profile)
+                        },
+                        onRunLegacyRead = { target, epoch, profile ->
+                            viewModel.runFunctionalLegacyRead(target,epoch,profile)
+                        },
+                        liveProtocol = viewModel.functionalLiveProtocol(),
+                        standardReadAvailable = viewModel.canConsoleReadObd(),
+                        onRunLive = { plan,epoch,profile -> viewModel.runFunctionalLive(plan,epoch,profile) },
+                        onExportLiveCsv = { withExportFolder { viewModel.exportFunctionalLiveCsv() } },
+                        onExportNativeScalar = { csv -> withExportFolder { viewModel.exportFunctionalNativeScalar(csv) } },
+                        onInspectNativeMaintenancePrefix = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeMaintenancePrefix(source,epoch,profile) }
+                        },
+                        onInspectNativeMaintenance = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeMaintenance(source,epoch,profile) }
+                        },
+                        onInspectNativePrefix = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeLivePrefix(source,epoch,profile) }
+                        },
+                        onInspectNativeLiveComplete = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeLiveComplete(source,epoch,profile) }
+                        },
+                        onVerifyNativeLivePrefix = { capture,report,epoch,profile,prefix ->
+                            withExportFolder { viewModel.verifyFunctionalNativeLivePrefix(capture,report,epoch,profile,prefix) }
+                        },
+                        onInspectNativeFreezePrefix = { source,epoch,profile ->
+                            withExportFolder { viewModel.inspectFunctionalNativeFreezePrefix(source,epoch,profile) }
+                        },
+                        onVerifyNativeFreezePrefix = { capture,report,epoch,profile ->
+                            withExportFolder { viewModel.verifyFunctionalNativeFreezePrefix(capture,report,epoch,profile) }
+                        },
+                        onVerifyNativeScalar = { capture,report,epoch,profile ->
+                            withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile) }
+                        },
+                        onCompareNativeScalar = { captures,tx,rx,extended,epoch,profile,candidate ->
+                            withExportFolder { viewModel.compareFunctionalNativeScalar(captures,tx,rx,extended,epoch,profile,candidate) }
+                        },
+                        onVerifyNativeScalarCsv = { capture,report,epoch,profile ->
+                            withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile,csv=true) }
+                        },
+                        onVerifyNativeRawCsv = { capture,report,epoch,profile ->
+                            withExportFolder { viewModel.verifyFunctionalNativeScalar(capture,report,epoch,profile,raw=true) }
+                        },
+                        onVerifyNativeMaintenance = { capture,report,epoch,profile,prefix ->
+                            withExportFolder { viewModel.verifyFunctionalNativeMaintenance(capture,report,epoch,profile,prefix) }
+                        },
+                        onProjectCatalogue = { catalogue,reference,report,pin,epoch,profile,csv ->
+                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,csv=csv) }
+                        },
+                        onVerifyCatalogue = { catalogue,reference,report,projection,pin,epoch,profile,csv ->
+                            withExportFolder { viewModel.projectFunctionalCatalogue(catalogue,reference,report,pin,epoch,profile,projection,csv) }
+                        },
+                        onRunFreeze = { plan,epoch,profile -> viewModel.runFunctionalFreeze(plan,epoch,profile) },
+                        onRunNetwork = { plan,epoch,profile -> viewModel.runFunctionalNetwork(plan,epoch,profile) },
+                        onRunPhysicalScan = { target,budget,epoch,profile -> viewModel.runFunctionalPhysicalScan(target,budget,epoch,profile) },
+                        nativeUsbEnabled = adapter.tier == AdapterTier.DISCONNECTED && !calibrationWorkspace.isJ2534BridgeConnected,
+                        onRunNativeUsb = viewModel::runNativeUsbFunctionalTest,
+                        onRunNativeFreeze = viewModel::runNativeFreezeFunctionalTest,
+                        onRunNativeMaintenance = viewModel::runNativeMaintenanceFunctionalTest,
+                        onRunNativeLive = viewModel::runNativeLiveFunctionalTest,
                         onRunAll = { viewModel.runFunctionalTests() },
+                        onRunAccountChecks = viewModel::runLocalAccountChecks,
+                        onRunProtocol = { protocol, target -> viewModel.runFunctionalTests(protocol, target) },
                         onStop = { viewModel.cancelFunctionalTests() },
                         onExport = {
                             withExportFolder {
@@ -676,16 +851,12 @@ fun CamaroDiagApp(
                     recording = liveRecording,
                     telemetryMessage = liveTelemetryMessage,
                     accountUid = accountUid,
-                    vehicleIdentity = selectedSavedVehicleId?.let { "garage_$it" }
-                        ?: vehicle.vin.trim().uppercase(Locale.ROOT)
-                            .takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) }
-                            ?.let { "vin_$it" },
-                    catalogSignals = calibrationWorkspace.nativeSignals
-                        .filterNot { it.hidden }
-                        .map { LiveSensorDefinition("ECU:" + it.id, it.name, it.name) } +
-                        calibrationWorkspace.obdbSignals
-                            .filterNot { it.hidden }
-                            .map { LiveSensorDefinition("OBDB:" + it.id, it.name, it.name) },
+                    vehicleIdentity = observedStandardVin?.let { observed ->
+                        if (VehicleVinMatcher.normalize(vehicle.vin) == observed && selectedSavedVehicleId != null)
+                            "garage_$selectedSavedVehicleId" else "vin_$observed"
+                    },
+                    detectedSensors = detectedLiveSensors,
+                    connectionGeneration = connectionGeneration,
                     onToggleStream = { viewModel.toggleLiveStream() },
                     onToggleUnits = {
                         viewModel.setUnitSystem(if (units == UnitSystem.METRIC) UnitSystem.IMPERIAL else UnitSystem.METRIC)
@@ -702,23 +873,69 @@ fun CamaroDiagApp(
                 DiagTab.CAN_SNIFFER -> CanSnifferScreen(
                     state = liveCanMonitorState,
                     isAvailable = viewModel.canMonitorAvailable(),
+                    monitorUnavailableReason = viewModel.canMonitorUnavailableReason(),
+                    availableRawCanProfiles = viewModel.availableMonitorCanProfiles(),
+                    transmitRawCanProfiles = viewModel.availableRawCanProfiles(),
                     canReadObdAvailable = viewModel.canConsoleReadObd(),
                     canTransmitAvailable = adapter.supportsCanTransmit,
                     canExportAvailable = viewModel.canExportCanCapture(),
                     knownModules = modules,
-                    onStart = { can29Bit -> viewModel.startCanMonitor(can29Bit = can29Bit) },
-                    onStop = { viewModel.stopCanMonitor() },
+                    onStart = { viewModel.startSelectedCanMonitor() },
+                    onInspectConnection = { viewModel.inspectCanConsoleConnection() },
+                    onProfileChange = viewModel::setCanConsoleMonitorProfile,
+                    onStop = { if (liveCanMonitorState.isDoIpActive) viewModel.cancelDirectDoIp() else viewModel.stopCanMonitor() },
                     onSendRequest = { viewModel.sendCanConsoleInput(it) },
                     onConfirmRawFrame = { frame, epoch, approval ->
                         viewModel.confirmRawCanConsoleFrame(frame, epoch, approval)
                     },
                     onClearHistory = { viewModel.clearCanConsoleHistory() },
-                    onExport = { withExportFolder { viewModel.exportCanCapture("CamaroDiag_CAN_${System.currentTimeMillis()}.txt") } }
+                    onExport = { withExportFolder { viewModel.exportCanCapture("CamaroDiag_CAN_${System.currentTimeMillis()}.txt") } },
+                    onExportRecent = {
+                        val snapshot = liveCanMonitorState
+                        val epoch = connectionGeneration
+                        withExportFolder { viewModel.exportRecentCanDiagnostics(snapshot, epoch) }
+                    }
                 )
-                DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
-                DiagTab.MILEAGE -> MileageScreen(mileageReport, { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } })
-                DiagTab.ABOUT -> LazyColumn {
-                    item { AboutUpdateCard() }
+                DiagTab.DTCS -> DtcScreen(dtcs, vehicle, calibrationWorkspace.vinComparison, connectionGeneration, dtcScanNotice, { viewModel.scanDtcs() }, { approval, epoch, confirmedVehicle -> viewModel.clearDtcs(approval, epoch, confirmedVehicle) })
+                DiagTab.MILEAGE -> MileageScreen(mileageReport,
+                    { viewModel.runMileageAudit() }, { withExportFolder { viewModel.saveCurrentSession() } },
+                    mileageExploration,mileageExploreBusy,mileageExploreMessage,mileageCandidates,
+                    viewModel::exploreMileageDids,viewModel::stopMileageExploration,
+                    { jsonl -> withExportFolder { viewModel.exportMileageExploration(jsonl) } },
+                    viewModel::restoreMileageExploration,mileageHistory,viewModel::selectMileageHistoryCapture,
+                    mileageAuditBusy,
+                    // Recompute from the observed adapter and history at composition,
+                    // never from a saved topology alone.
+                    viewModel.mileageRouteInventory(),
+                    vehicle.modelYear==2012,viewModel::probeMileageRoute,
+                    { withExportFolder { viewModel.exportMileageRouteInventory() } })
+                DiagTab.UPDATES -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!com.camarodiag.gen5.BuildConfig.DEBUG || ownerTestsAllowed) item {
+                        AboutUpdateCard(ownerTestsAllowed)
+                    }
+                    item {
+                        FirmwareUsbUpdateCard(
+                            available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                !calibrationWorkspace.isJ2534BridgeConnected,
+                            ownerTestsAllowed = ownerTestsAllowed,
+                            viewModel = viewModel,
+                            romInspection = {
+                                FirmwareRomInspectionCard(
+                                    available = adapter.tier == AdapterTier.DISCONNECTED && !isBusy &&
+                                        !calibrationWorkspace.isJ2534BridgeConnected,
+                                    accountUid = accountUid,
+                                    connectionGeneration = connectionGeneration,
+                                    onInspect = { device, control, data ->
+                                        viewModel.inspectConnectorRom(device, control, data)
+                                    }
+                                )
+                            }
+                        )
+                    }
+                    if (ownerTestsAllowed) item { DebugDownloadsScreen() }
+                }
+                DiagTab.ABOUT -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { AboutAppCard() }
                 }
                 DiagTab.OBD_SCAN -> ObdScanScreen(
                     report = obdScanReport,
@@ -729,11 +946,21 @@ fun CamaroDiagApp(
                     vehicle = vehicle,
                     accountUid = accountUid,
                     savedVehicleId = selectedSavedVehicleId,
-                    onRunScan = { viewModel.runFullObdScan() }
+                    onRunScan = { viewModel.runFullObdScan() },
+                    onExport = { report -> withExportFolder { viewModel.exportFullObdScan(report) } },
+                    nativeUsbPanel = if(ownerTestsAllowed && adapter.tier==AdapterTier.DISCONNECTED &&
+                        !calibrationWorkspace.isJ2534BridgeConnected) {
+                        { NativeUsbFunctionalPanel(!isBusy&&!isObdScanning&&!functionalTests.running,connectionGeneration,
+                            vehicle,viewModel::runNativeUsbObdScan,asScan=true) }
+                    } else null,
+                    onStopNativeScan = if(functionalTests.running && isObdScanning &&
+                        functionalTests.context?.transport=="NATIVE_USB_CU1") viewModel::cancelFunctionalTests else null
                 )
                 DiagTab.CALIBRATION -> CalibrationWorkspaceScreen(
                     state = calibrationWorkspace,
+                    consoleBusy = liveCanMonitorState.isCapturing || liveCanMonitorState.isSendingRequest,
                     canReadEnhancedUds = viewModel.canReadEnhancedUds(),
+                    availableUdsReadProfiles = viewModel::availableUdsReadProfiles,
                     vehicleLabel = "${vehicle.modelYear} Camaro ${vehicle.engine.rpo} • ${localizedGenerationName(vehicle.generation)}",
                     ecmType = vehicle.engine.ecmType,
                     isConnected = !adapter.deviceName.contains("Demo", ignoreCase = true) &&
@@ -757,6 +984,34 @@ fun CamaroDiagApp(
                     onSyncVehicleVinFromEcu = { viewModel.syncVehicleVinFromEcu(it) },
                     onReadUdsDid = { requestId, responseId, did, protocol -> viewModel.readUdsDid(requestId, responseId, did, protocol) },
                     onReadUdsDtcs = { requestId, responseId, protocol -> viewModel.readUdsDtcs(requestId, responseId, protocol) },
+                    onReadDirectDoIp = { host, tester, ecu, did, tls, operation, certificate, options ->
+                        viewModel.readDirectDoIp(host, tester, ecu, did, tls, operation, certificate = certificate, options = options)
+                    },
+                    doIpAccountUid = accountUid,
+                    doIpContextGeneration = liveCanMonitorState.consoleContextGeneration,
+                    onConfirmDoIpCommand = viewModel::confirmDirectDoIpCommand,
+                    onMonitorDirectDoIp = { host, tester, ecu, did, tls, samples, interval, operation, certificate, options ->
+                        viewModel.readDirectDoIp(host, tester, ecu, did, tls,
+                            operation, samples, interval, certificate = certificate, options = options)
+                    },
+                    onCancelDirectDoIp = viewModel::cancelDirectDoIp,
+                    onInspectDoIpGateway = viewModel::inspectDirectDoIpGateway,
+                    onExportDoIpMonitoring = { report -> withExportFolder { viewModel.exportDoIpMonitoring(report) } },
+                    onImportDoIpBackupProfile = {
+                        viewModel.activeAccountUid.value?.let { owner ->
+                            pendingDoIpProfile = Triple(owner, viewModel.exportAccountGeneration(), viewModel.vehicle.value)
+                            doIpProfilePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                        }
+                    },
+                    onVerifyDoIpBackup = { scope ->
+                        viewModel.activeAccountUid.value?.let { owner ->
+                            pendingDoIpArchive = Triple(owner, viewModel.exportAccountGeneration(), viewModel.vehicle.value) to scope
+                            doIpArchivePicker.launch(arrayOf("application/zip", "application/octet-stream"))
+                        }
+                    },
+                    onCaptureDoIpBackup = { host, tester, ecu, tls, scope, certificate, options ->
+                        withExportFolder { viewModel.captureDirectDoIpBackup(host, tester, ecu, tls, scope, certificate, options) }
+                    },
                     onConnectJ2534Bridge = { host, port, token, requestId, responseId, baud ->
                         viewModel.connectJ2534Bridge(host, port, token, requestId, responseId, baud)
                     },
@@ -785,6 +1040,21 @@ fun CamaroDiagApp(
                         }
                     },
                     onReadObdbSignal = { signalId, profile -> viewModel.readObdbSignal(signalId, profile) },
+                    onExportPhysicalRecovery = { identity, report ->
+                        withExportFolder { viewModel.exportPhysicalRecoveryInspection(identity, report) }
+                    },
+                    onInspectPhysicalRecoveryHistory = { identity, trees ->
+                        viewModel.inspectPhysicalRecoveryHistory(identity, trees)
+                    },
+                    onExportPhysicalRecoveryHistory = { report ->
+                        withExportFolder { viewModel.exportPhysicalRecoveryHistory(report) }
+                    },
+                    onInspectPhysicalRecovery = { identity ->
+                        viewModel.activeAccountUid.value?.let { owner ->
+                            pendingPhysicalRecovery = (owner to viewModel.exportAccountGeneration()) to identity
+                            physicalRecoveryPicker.launch(null)
+                        }
+                    },
                     onVerifyEcuBackup = { ecuBackupPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                     onImportFile = { calibrationFilePicker.launch(arrayOf("*/*")) },
                     onImportTrace = { canTracePicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel", "*/*")) },
@@ -818,7 +1088,11 @@ fun CamaroDiagApp(
                     },
                     onClearFile = { viewModel.clearCalibrationFile() }
                 )
-                DiagTab.GUIDE -> HardwareGuideScreen()
+                DiagTab.GUIDE -> HardwareGuideScreen(ownerTestsAllowed) { target ->
+                    if (target !in setOf(DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS) || ownerTestsAllowed) {
+                        currentTab = if (!premiumAllowed && target in premiumTabs) DiagTab.LICENSE else target
+                    }
+                }
                 DiagTab.CONTROL -> VehicleControlsScreen(vehicle)
                 DiagTab.SETTINGS -> SettingsScreen(
                     lang = lang,
@@ -862,7 +1136,7 @@ fun VehicleSetupScreen(
             Text("CHEVROLET CAMARO • ${localizedGenerationName(vehicle.generation).uppercase()} • ${vehicle.modelYear}", color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.vehicle_generation), color = TextMuted, fontSize = 13.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -951,7 +1225,7 @@ fun VehicleSetupScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.saved_vehicle_profiles_title), color = CamaroAmber, fontWeight = FontWeight.Bold)
                     OutlinedTextField(
@@ -1058,14 +1332,17 @@ fun AdapterScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (isJ2534BridgeConnected) stringResource(R.string.adapter_j2534_bridge_connected)
-                        else adapter.deviceName,
+                        when {
+                            isJ2534BridgeConnected -> stringResource(R.string.adapter_j2534_bridge_connected)
+                            adapter.tier == AdapterTier.DISCONNECTED -> stringResource(R.string.adapter_tier_disconnected)
+                            else -> adapter.deviceName
+                        },
                         fontWeight = FontWeight.Bold, color = CamaroAmber, fontSize = 16.sp
                     )
-                    if (!isJ2534BridgeConnected) {
+                    if (!isJ2534BridgeConnected && adapter.tier != AdapterTier.DISCONNECTED) {
                         Text(localizedAdapterTierName(adapter.tier), fontSize = 13.sp)
                     }
                     if (isJ2534BridgeConnected || adapter.tier != AdapterTier.DISCONNECTED) {
@@ -1083,19 +1360,38 @@ fun AdapterScreen(
                             fontSize = 12.sp, color = TextMuted
                         )
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BadgeChip("CAN 11-bit / 500k", adapter.supportsCanHeaders)
-                            BadgeChip("CAN TX", adapter.supportsCanTransmit)
-                            BadgeChip(stringResource(R.string.swcan_wiring_verified), adapter.supportsSwCan)
-                            BadgeChip(stringResource(R.string.long_response_mode), adapter.supportsLongFrames)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AdapterCapabilityLine(stringResource(R.string.adapter_can_headers), adapter.supportsCanHeaders)
+                            AdapterCapabilityLine(stringResource(R.string.adapter_can_tx_label), adapter.supportsCanTransmit)
+                            AdapterCapabilityLine(stringResource(R.string.swcan_wiring_verified), adapter.supportsSwCan)
+                            AdapterCapabilityLine(stringResource(R.string.long_response_mode), adapter.supportsLongFrames)
                         }
                     }
-                    if (adapter.rawProbeLog.isNotEmpty()) {
-                        Spacer(Modifier.height(6.dp))
-                        adapter.rawProbeLog.forEach { line ->
-                            Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
+                    if (adapter.acceptedElmProtocols.isNotEmpty()) {
+                        val names = adapter.acceptedElmProtocols.sorted().mapNotNull { number ->
+                            when (number) {
+                                1 -> "J1850 PWM"
+                                2 -> "J1850 VPW"
+                                3 -> "ISO 9141-2"
+                                4 -> "KWP2000 5-baud"
+                                5 -> "KWP2000 fast init"
+                                6 -> "CAN 11-bit / 500k"
+                                7 -> "CAN 29-bit / 500k"
+                                8 -> "CAN 11-bit / 250k"
+                                9 -> "CAN 29-bit / 250k"
+                                10 -> "J1939"
+                                else -> null
+                            }
                         }
+                        Text(stringResource(R.string.adapter_config_accepted, names.joinToString(", ")),
+                            fontSize = 11.sp, color = TextMuted)
                     }
+                    // if (adapter.rawProbeLog.isNotEmpty()) {
+                    //     Spacer(Modifier.height(6.dp))
+                    //     adapter.rawProbeLog.forEach { line ->
+                    //         Text(line, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
+                    //     }
+                    // }
                 }
             }
         }
@@ -1128,7 +1424,7 @@ fun AdapterScreen(
             errorMsg?.let { Text(it, color = WarnRed, fontSize = 12.sp) }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.usb_connection_title), fontWeight = FontWeight.Bold)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1186,7 +1482,7 @@ fun AdapterScreen(
                 fontSize = 11.sp
             )
             vxdiagProfiles.forEach { profile ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(profile.label, color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1209,10 +1505,10 @@ fun AdapterScreen(
         }
         item {
             Text(stringResource(R.string.adapter_simulation_profiles), fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onSelectSim("MX_PLUS") }, enabled = !isBusy) { Text("OBDLink MX+") }
-                OutlinedButton(onClick = { onSelectSim("ELM_15") }, enabled = !isBusy) { Text("ELM327 v1.5") }
-                OutlinedButton(onClick = { onSelectSim("CLONE") }, enabled = !isBusy) { Text(stringResource(R.string.adapter_tier_clone_elm)) }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = { onSelectSim("MX_PLUS") }, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text("OBDLink MX+") }
+                OutlinedButton(onClick = { onSelectSim("ELM_15") }, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text("ELM327 v1.5") }
+                OutlinedButton(onClick = { onSelectSim("CLONE") }, enabled = !isBusy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.adapter_tier_clone_elm)) }
             }
         }
     }
@@ -1312,7 +1608,7 @@ fun VehicleControlsScreen(vehicle: VehicleProfile) {
             Text(stringResource(R.string.control_gm_body_notice), color = TextMuted, fontSize = 12.sp)
         }
         items(capabilities) { capability ->
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(localizedVehicleControlTitle(capability.id), fontWeight = FontWeight.Bold)
@@ -1354,10 +1650,54 @@ fun VehicleControlsScreen(vehicle: VehicleProfile) {
 }
 
 @Composable
-fun ModulesScreen(modules: List<EcuModule>) {
+fun ModulesScreen(
+    modules: List<EcuModule>,
+    report: com.camarodiag.gen5.data.obd.ObdScanReport? = null,
+    scanning: Boolean = false,
+    onScan: (() -> Unit)? = null,
+    testedResponders: List<String> = emptyList(),
+    scanMessage: String? = null,
+    observedResponders: List<String> = emptyList(),
+    onExport: (() -> Unit)? = null
+) {
+    val respondingAddresses = (report?.respondingEcuAddresses ?: (observedResponders + testedResponders)).distinct().sorted()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             SectionTitle(stringResource(R.string.modules_vehicle_title))
+            if (onScan != null) {
+                Button(onClick = onScan, enabled = !scanning, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.obd_run_full_scan))
+                }
+            }
+            if (onExport != null) {
+                OutlinedButton(onClick = onExport, enabled = !scanning && (modules.isNotEmpty() || respondingAddresses.isNotEmpty()),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.modules_export_inventory))
+                }
+            }
+            scanMessage?.let { Text(it, color = TextMuted, fontSize = 12.sp) }
+            if (modules.isEmpty() && respondingAddresses.isEmpty()) {
+                Text(stringResource(R.string.modules_no_observed_responders), color = TextMuted)
+            }
+        }
+        if (respondingAddresses.isNotEmpty()) {
+            item {
+                SectionTitle(stringResource(R.string.modules_obd_responders))
+                if (report?.adapterInfo?.get("IDENTIFICATION").orEmpty().contains("SIMULATED", ignoreCase = true)) {
+                    Text(stringResource(R.string.obd_offline_simulation_notice), color = CamaroAmber)
+                }
+            }
+            items(respondingAddresses) { address ->
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(address, color = CamaroBlue, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.modules_oem_identity_unknown), color = TextMuted)
+                        report?.supportedPidsByResponder?.get(address)?.let { pids ->
+                            Text(stringResource(R.string.obd_pid_count_by_ecu, address) + ": " + pids.size)
+                        }
+                    }
+                }
+            }
         }
         items(modules) { mod ->
             val statusColor = when (mod.status) {
@@ -1379,7 +1719,7 @@ fun ModulesScreen(modules: List<EcuModule>) {
             val unavailable = mod.status != ModuleStatus.ACCESSIBLE
             Card(
                 modifier = Modifier.alpha(if (unavailable) 0.48f else 1f),
-                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1427,7 +1767,8 @@ fun LiveDataScreen(
     telemetryMessage: String?,
     vehicleIdentity: String?,
     accountUid: String?,
-    catalogSignals: List<LiveSensorDefinition>,
+    detectedSensors: List<LiveSensorDefinition>,
+    connectionGeneration: Long,
     onToggleStream: () -> Unit,
     onToggleUnits: () -> Unit,
     onToggleRecording: () -> Unit,
@@ -1443,16 +1784,16 @@ fun LiveDataScreen(
             preferences.getString(key, null)?.split(",")?.filter(String::isNotBlank)?.toSet()
         }
     }
-    var selectedPidIds by remember(storageKey) {
+    // Without a verified VIN, a selection belongs only to this connection.
+    val transientConnection = connectionGeneration.takeIf { storageKey == null }
+    var selectedPidIds by remember(storageKey, transientConnection) {
         mutableStateOf<Set<String>?>(storedSelection)
     }
-    var choosingSensors by remember(storageKey) { mutableStateOf(false) }
-    val allPidIds = pids.map { it.id }.toSet()
-    val liveCatalog = remember(pids, catalogSignals) {
-        LiveSensorCatalog.entriesWithObserved(
-            catalogSignals + pids.map { LiveSensorDefinition(it.id, it.labelEn, it.labelFr) }
-        )
+    var choosingSensors by remember(storageKey, connectionGeneration) { mutableStateOf(false) }
+    val liveCatalog = remember(detectedSensors) {
+        LiveSensorCatalog.availableEntries(detectedSensors)
     }
+    val allPidIds = liveCatalog.map { it.id }.toSet()
     val localeFrench = LocalConfiguration.current.locales[0].language.equals("fr", ignoreCase = true)
     // Android resources are authoritative for known signals. Legacy bilingual labels
     // remain a fallback only for signals discovered outside the known catalog.
@@ -1462,6 +1803,8 @@ fun LiveDataScreen(
         "STFT" to R.string.live_pid_stft,
         "LTFT" to R.string.live_pid_ltft,
         "BAT" to R.string.live_pid_bat,
+        "HYBRID_BAT_LIFE" to R.string.live_pid_hybrid_bat_life,
+        "ODOMETER" to R.string.live_pid_odometer,
         "SPD" to R.string.live_pid_speed,
         "TPS" to R.string.live_pid_throttle,
         "LOAD" to R.string.live_pid_load,
@@ -1502,12 +1845,15 @@ fun LiveDataScreen(
         signal.id to (sensorLabelResources[signal.id]?.let(sensorContext::getString)
             ?: if (localeFrench) signal.labelFr else signal.labelEn)
     }
-    val activePidIds = selectedPidIds ?: allPidIds
+    val activePidIds = (selectedPidIds ?: allPidIds).intersect(allPidIds)
     val visiblePids = pids.filter { it.id in activePidIds }
 
-    if (choosingSensors) {
-        var sensorQuery by remember(storageKey, choosingSensors) { mutableStateOf("") }
-        var pendingIds by remember(storageKey, choosingSensors) {
+    LaunchedEffect(allPidIds) {
+        if (allPidIds.isEmpty()) choosingSensors = false
+    }
+    if (choosingSensors && allPidIds.isNotEmpty()) {
+        var sensorQuery by remember(storageKey, connectionGeneration, choosingSensors) { mutableStateOf("") }
+        var pendingIds by remember(storageKey, connectionGeneration, choosingSensors) {
             mutableStateOf(activePidIds)
         }
         AlertDialog(
@@ -1530,29 +1876,15 @@ fun LiveDataScreen(
                             },
                             key = { it.id }
                         ) { signal ->
-                            val measured = LiveSensorCatalog.isMeasured(signal.id, allPidIds)
-                            Row(
-                                Modifier.fillMaxWidth().clickable(enabled = measured) {
-                                    pendingIds = if (signal.id in pendingIds) pendingIds - signal.id
-                                        else pendingIds + signal.id
-                                },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(
-                                    checked = signal.id in pendingIds,
-                                    enabled = measured,
-                                    onCheckedChange = { checked ->
-                                        pendingIds = if (checked) pendingIds + signal.id
-                                            else pendingIds - signal.id
-                                    }
-                                )
-                                Column {
+                            val updateChecked: (Boolean) -> Unit = { checked ->
+                                pendingIds = if (checked) pendingIds + signal.id else pendingIds - signal.id
+                            }
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = signal.id in pendingIds, onCheckedChange = updateChecked)
+                                Column(Modifier.weight(1f).clickable { updateChecked(signal.id !in pendingIds) }) {
                                     Text(sensorLabels[signal.id] ?: signal.id)
                                     Text(signal.id, color = TextMuted, fontSize = 11.sp)
-                                    if (!measured) {
-                                        Text(stringResource(R.string.obd_sensor_not_measured),
-                                            color = TextMuted, fontSize = 11.sp)
-                                    }
+                                    // Only session-observed signals are listed; no disabled catalogue rows.
                                 }
                             }
                         }
@@ -1561,9 +1893,10 @@ fun LiveDataScreen(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    selectedPidIds = pendingIds.toSet()
+                    val accepted = pendingIds.intersect(allPidIds)
+                    selectedPidIds = accepted
                     storageKey?.let { key ->
-                        preferences.edit { putString(key, pendingIds.sorted().joinToString(",")) }
+                        preferences.edit { putString(key, accepted.sorted().joinToString(",")) }
                     }
                     choosingSensors = false
                 }) { Text(stringResource(R.string.obd_sensor_ok)) }
@@ -1578,18 +1911,18 @@ fun LiveDataScreen(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.live_engine_telemetry))
-                    Row {
-                        TextButton(onClick = onToggleUnits) {
-                            Text(if (units == UnitSystem.METRIC) stringResource(R.string.units_metric) else stringResource(R.string.units_imperial), color = CamaroBlue)
-                        }
-                        TextButton(onClick = onToggleStream) {
-                            Text(if (isStreaming) stringResource(R.string.live_pause) else stringResource(R.string.live_resume), color = CamaroAmber)
-                        }
+                // Give the heading and actions independent width on small screens.
+                SectionTitle(stringResource(R.string.live_engine_telemetry))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onToggleUnits, modifier = Modifier.weight(1f)) {
+                        Text(if (units == UnitSystem.METRIC) stringResource(R.string.units_metric) else stringResource(R.string.units_imperial), color = CamaroBlue)
+                    }
+                    OutlinedButton(onClick = onToggleStream, modifier = Modifier.weight(1f)) {
+                        Text(if (isStreaming) stringResource(R.string.live_pause) else stringResource(R.string.live_resume))
                     }
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
@@ -1630,23 +1963,23 @@ fun LiveDataScreen(
                         telemetryMessage?.takeIf { it.isNotBlank() }?.let {
                             Text(it, color = WarnRed, fontSize = 11.sp)
                         }
-                        Text(
-                            stringResource(R.string.live_recording_notice),
-                            color = TextMuted, fontSize = 10.sp
-                        )
+                        // Text(
+                            // stringResource(R.string.live_recording_notice),
+                            // color = TextMuted, fontSize = 10.sp
+                        // )
                     }
                 }
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        stringResource(R.string.live_selected_sensors, visiblePids.size, pids.size),
+                        stringResource(R.string.live_selected_sensors, activePidIds.size, allPidIds.size),
                         color = CamaroAmber,
                         fontWeight = FontWeight.Bold
                     )
-                    Button(onClick = { choosingSensors = true }, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { choosingSensors = true }, enabled = liveCatalog.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.obd_choose_sensors))
                     }
                     TextButton(onClick = {
@@ -1661,10 +1994,24 @@ fun LiveDataScreen(
         items(visiblePids) { pid ->
             val displayVal = if (units == UnitSystem.METRIC) pid.metricValue else pid.imperialValue
             val displayUnit = if (units == UnitSystem.METRIC) pid.metricUnit else pid.imperialUnit
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                        Text(localizedLivePidLabel(pid), color = TextMuted, fontSize = 13.sp)
+                        val source = Regex("\\[([0-9A-F]{3}|[0-9A-F]{8})\\]$").find(pid.labelEn)?.groupValues?.get(1)
+                        val label = if (pid.labelEn.contains("(DEMO)", ignoreCase = true))
+                            localizedLivePidLabel(pid)
+                        else sensorLabels[pid.id] ?: localizedLivePidLabel(pid)
+                        Column(Modifier.weight(1f)) {
+                            Text(label, color = TextMuted, fontSize = 13.sp)
+                            if (pid.id in setOf("ECT", "IAT", "AMBIENT") &&
+                                pid.labelEn.contains("(encoding limit)")) {
+                                Text(stringResource(R.string.obd_temperature_encoding_limit,
+                                    if (pid.metricValue == -40.0) "00" else "FF"),
+                                    color = CamaroAmber, fontSize = 11.sp)
+                            }
+                            source?.let { Text(stringResource(R.string.obd_value_source, it),
+                                color = TextMuted, fontSize = 11.sp) }
+                        }
                         Text(
                             text = "${String.format(Locale.getDefault(), "%.1f", displayVal)} $displayUnit",
                             fontSize = 22.sp,
@@ -1687,20 +2034,34 @@ fun LiveDataScreen(
 fun CanSnifferScreen(
     state: LiveCanMonitorState,
     isAvailable: Boolean,
+    monitorUnavailableReason: Int?,
+    availableRawCanProfiles: Set<Int>,
+    transmitRawCanProfiles: Set<Int>,
     canReadObdAvailable: Boolean,
     canTransmitAvailable: Boolean,
     canExportAvailable: Boolean,
     knownModules: List<EcuModule>,
-    onStart: (Boolean) -> Unit,
+    onStart: () -> Unit,
+    onInspectConnection: () -> Unit,
+    onProfileChange: (Boolean, Int) -> Unit,
     onStop: () -> Unit,
     onSendRequest: (String) -> Unit,
     onConfirmRawFrame: (String, Long, EcuWriteConsentFlow.Approval) -> Unit,
     onClearHistory: () -> Unit,
-    onExport: () -> Unit
+    onExport: () -> Unit,
+    onExportRecent: (() -> Unit)? = null
 ) {
-    var requestInput by remember { mutableStateOf("01 0C") }
-    var monitorCan29Bit by remember { mutableStateOf(false) }
+    var requestInput by remember { mutableStateOf("") }
+    var showCaptureDetails by remember { mutableStateOf(false) }
+    var showConsoleHistory by remember { mutableStateOf(true) }
+    var showAdvancedFilters by remember { mutableStateOf(false) }
+    var showDecodedObservations by remember { mutableStateOf(false) }
+    val captureListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val captureScope = androidx.compose.runtime.rememberCoroutineScope()
+    val consoleScrollState = rememberScrollState()
+    val monitorCan29Bit = state.monitorCan29Bit
     var monitorFormatMenuExpanded by remember { mutableStateOf(false) }
+    // var bitrateMenuExpanded by remember { mutableStateOf(false) }
     var pendingRawFrameInput by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var writeConsentStep by remember { mutableStateOf(EcuWriteConsentFlow.Step.WARNING) }
     var frameSearch by remember { mutableStateOf("") }
@@ -1715,6 +2076,9 @@ fun CanSnifferScreen(
     LaunchedEffect(state.consoleContextGeneration) {
         pendingRawFrameInput = null
         writeConsentStep = EcuWriteConsentFlow.Step.WARNING
+        requestInput = ""
+        selectedObservedCanId = null
+        expandedFrameLine = null
     }
     // The menu describes CAN IDs seen in this session, not assumed ECU identities.
     val observedCanIds = remember(state.observedCanIds, report) {
@@ -1734,16 +2098,37 @@ fun CanSnifferScreen(
     }
     // Only identify a module by name if its actual CAN responder was observed
     // during a verified physical scan, not from the predicted vehicle topology.
-    val physicallyIdentifiedModules = remember(knownModules, observedCanIds) {
+    val physicallyIdentifiedModules = remember(knownModules, observedCanIds, state.bitrate) {
+        // A CAN ID on SW-CAN/250k is not the same physical responder as on HS-CAN 500k.
         knownModules.filter { module ->
-            module.status == ModuleStatus.ACCESSIBLE &&
+            state.bitrate == 500_000 && module.status == ModuleStatus.ACCESSIBLE &&
                 module.notesEn.startsWith("Observed ") &&
                 observedCanIds.any { it.hex.equals(module.rxHeader, ignoreCase = true) }
         }.associateBy { module ->
             observedCanIds.first { it.hex.equals(module.rxHeader, ignoreCase = true) }
         }
     }
-    val rawCanFrameInput = remember(requestInput) { RawCanFrameParser.parse(requestInput) != null }
+    val parsedRawFrame = remember(requestInput) { RawCanFrameParser.parse(requestInput) }
+    val rawCanFrameInput = parsedRawFrame != null
+    fun profile(extended: Boolean, bitrate: Int) =
+        com.camarodiag.gen5.data.obd.DiagnosticRouteSelector.rawCanProfile(extended, bitrate)
+    fun speedForProfile(selected: Int) = when (selected) {
+        61, 62 -> 33_333
+        8, 9 -> 250_000
+        else -> 500_000
+    }
+    val selectedMonitorProfile = profile(monitorCan29Bit, state.bitrate)
+    val rawProfileAvailable = state.bitrate != 33_333 && parsedRawFrame?.let {
+        profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
+    } == true
+    LaunchedEffect(availableRawCanProfiles, state.bitrate, state.monitorCan29Bit,
+        state.isCapturing, state.isSendingRequest) {
+        if (!state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
+            selectedMonitorProfile !in availableRawCanProfiles && availableRawCanProfiles.isNotEmpty()) {
+            val selected = availableRawCanProfiles.minOrNull() ?: return@LaunchedEffect
+            onProfileChange(selected in setOf(7, 9, 62), speedForProfile(selected))
+        }
+    }
     val unsafeRawCanInput = remember(requestInput) {
         RawCanFrameParser.parse(requestInput)?.let {
             !SafeRawCanTransmitPolicy.allows(it)
@@ -1769,57 +2154,79 @@ fun CanSnifferScreen(
             searchText = frameSearch
         )
     }
-    val visibleFrames = if (filterInputValid) {
-        report?.frames.orEmpty().filterCanTrace(traceFilter)
-            .filter { CanConsoleDisplayFilter.visibleTrace(it, selectedObservedCanId) }
-            .asReversed()
-    } else emptyList()
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val visibleFrames = remember(report, traceFilter, filterInputValid, selectedObservedCanId) {
+        if (filterInputValid) {
+            report?.frames.orEmpty().filterCanTrace(traceFilter)
+                .filter { CanConsoleDisplayFilter.visibleTrace(it, selectedObservedCanId) }
+                .asReversed()
+        } else emptyList()
+    }
+    LazyColumn(state = captureListState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle(stringResource(R.string.can_sniffer_title))
-                    Text(stringResource(R.string.can_sniffer_description), color = TextMuted, fontSize = 12.sp)
+                    Text(
+                        stringResource(if (state.isCapturing) R.string.can_capture_active
+                            else R.string.can_capture_inactive),
+                        color = if (state.isCapturing) OkGreen else TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+
+                    if (state.isDoIpActive) Text(stringResource(R.string.cal_doip_console_active), color = CamaroAmber, fontSize = 11.sp)
+                    // Text(stringResource(R.string.can_sniffer_description), color = TextMuted, fontSize = 12.sp)
                     Text(stringResource(R.string.can_sniffer_safety), color = CamaroAmber, fontSize = 11.sp)
-                    Text(stringResource(R.string.can_sniffer_bus_limit), color = TextMuted, fontSize = 10.sp)
-                    Text(stringResource(R.string.can_sniffer_stn_filter_notice), color = TextMuted, fontSize = 10.sp)
+                    TextButton(onClick = { showCaptureDetails = !showCaptureDetails }) {
+                        Text(stringResource(if (showCaptureDetails) R.string.can_hide_capture_details else R.string.can_show_capture_details))
+                    }
+                    if (showCaptureDetails) {
+                        Text(stringResource(R.string.can_sniffer_bus_limit), color = TextMuted, fontSize = 11.sp)
+                        Text(stringResource(R.string.can_sniffer_stn_filter_notice), color = TextMuted, fontSize = 11.sp)
+                        Text(stringResource(R.string.can_monitor_format_notice), color = TextMuted, fontSize = 11.sp)
+                    }
                     Box {
-                        OutlinedButton(
-                            onClick = { monitorFormatMenuExpanded = true },
-                            enabled = !state.isCapturing && !state.isSendingRequest,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(
-                                if (monitorCan29Bit) R.string.can_monitor_format_29
-                                else R.string.can_monitor_format_11
-                            ))
+                        OutlinedButton(onClick = { monitorFormatMenuExpanded = true },
+                            enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest && availableRawCanProfiles.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selectedMonitorProfile in availableRawCanProfiles)
+                                if (state.bitrate == 33_333) stringResource(R.string.can_console_swcan_profile, if (monitorCan29Bit) 29 else 11)
+                                else stringResource(R.string.can_console_capture_profile, state.bitrate / 1000, if (monitorCan29Bit) 29 else 11)
+                            else stringResource(R.string.cal_choose_compatible_profile))
                         }
-                        DropdownMenu(
-                            expanded = monitorFormatMenuExpanded,
-                            onDismissRequest = { monitorFormatMenuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.can_monitor_format_11)) },
-                                onClick = {
-                                    monitorCan29Bit = false
+                        DropdownMenu(expanded = monitorFormatMenuExpanded,
+                            onDismissRequest = { monitorFormatMenuExpanded = false }) {
+                            availableRawCanProfiles.sorted().forEach { selected ->
+                                val extended = selected in setOf(7, 9, 62)
+                                val speed = speedForProfile(selected)
+                                DropdownMenuItem(text = {
+                                    Text(if (speed == 33_333) stringResource(R.string.can_console_swcan_profile, if (extended) 29 else 11)
+                                        else stringResource(R.string.can_console_capture_profile, speed / 1000, if (extended) 29 else 11))
+                                }, onClick = {
+                                    onProfileChange(extended, speed)
                                     monitorFormatMenuExpanded = false
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.can_monitor_format_29)) },
-                                onClick = {
-                                    monitorCan29Bit = true
-                                    monitorFormatMenuExpanded = false
-                                }
-                            )
+                                })
+                            }
                         }
                     }
-                    Text(stringResource(R.string.can_monitor_format_notice),
-                        color = TextMuted, fontSize = 10.sp)
+                    Text(stringResource(R.string.can_capture_frame_summary,
+                        maxOf(state.receivedFrameCount, report?.frames?.size?.toLong() ?: 0L)),
+                        color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = { captureScope.launch { captureListState.scrollToItem(3) } },
+                        enabled = report?.frames?.isNotEmpty() == true, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_capture_open_frames))
+                    }
+                    if (state.bitrate == 33_333)
+                        Text(stringResource(R.string.can_console_swcan_receive_only), color = CamaroAmber, fontSize = 11.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onStart(monitorCan29Bit) },
-                            enabled = isAvailable && !state.isCapturing && !state.isSendingRequest,
+                            onClick = {
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
+                                onStart()
+                                captureScope.launch { captureListState.scrollToItem(2) }
+                            },
+                            enabled = isAvailable && selectedMonitorProfile in availableRawCanProfiles && !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -1828,7 +2235,7 @@ fun CanSnifferScreen(
                         }
                         OutlinedButton(
                             onClick = onStop,
-                            enabled = state.isCapturing,
+                            enabled = state.isCapturing || state.isDoIpActive,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Filled.Stop, contentDescription = null)
@@ -1836,14 +2243,27 @@ fun CanSnifferScreen(
                             Text(stringResource(R.string.can_sniffer_stop))
                         }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            showConsoleHistory = true
+                            selectedObservedCanId = null
+                            onInspectConnection()
+                            captureScope.launch { captureListState.scrollToItem(2) }
+                        },
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.can_console_inspect_connection))
+                    }
                     if (!isAvailable) {
-                        Text(
-                            stringResource(if (canReadObdAvailable)
-                                R.string.can_console_read_only_available
-                            else R.string.can_sniffer_unavailable),
-                            color = if (canReadObdAvailable) TextMuted else WarnRed,
-                            fontSize = 11.sp
-                        )
+                        Text(stringResource(monitorUnavailableReason ?: R.string.can_sniffer_unavailable),
+                            color = WarnRed, fontSize = 11.sp)
+                        if (canReadObdAvailable)
+                            Text(stringResource(R.string.can_console_read_only_available),
+                                color = TextMuted, fontSize = 11.sp)
+                    } else if (selectedMonitorProfile !in availableRawCanProfiles) {
+                        Text(stringResource(R.string.can_monitor_profile_not_admitted),
+                            color = WarnRed, fontSize = 11.sp)
                     } else if (!canReadObdAvailable) {
                         Text(stringResource(R.string.can_console_obd_unavailable),
                             color = TextMuted, fontSize = 11.sp)
@@ -1854,27 +2274,102 @@ fun CanSnifferScreen(
                 }
             }
         }
+        // Send and receive are primary functions on the same CAN page.
+        // Preserve the existing transmission capability and consent checks.
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Text(stringResource(R.string.can_console_transmit_heading),
+                        color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(stringResource(R.string.can_console_transmit_tip),
+                        color = TextPrimary, fontSize = 13.sp)
+                    OutlinedTextField(
+                        value = requestInput,
+                        onValueChange = { requestInput = it.take(48) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.can_console_input_label)) },
+                        placeholder = { Text("7E0 02 01 0C  •  01 0C") },
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest
+                    )
+                    Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 11.sp)
+                    if (rawCanFrameInput && !canTransmitAvailable) {
+                        Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
+                    }
+                    if (unsafeRawCanInput) {
+                        Text(stringResource(R.string.can_console_unsafe_can_payload),
+                            color = WarnRed, fontSize = 11.sp)
+                    }
+                    Button(
+                        onClick = {
+                            if (RawCanFrameParser.parse(requestInput) != null) {
+                                writeConsentStep = EcuWriteConsentFlow.Step.WARNING
+                                pendingRawFrameInput =
+                                    requestInput.trim() to state.consoleContextGeneration
+                            } else {
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
+                                onSendRequest(requestInput)
+                                captureScope.launch { captureListState.scrollToItem(2) }
+                            }
+                        },
+                        enabled = CanConsoleCapabilityPolicy.canSubmit(
+                            rawCanFrame = rawCanFrameInput,
+                            monitorAvailable = isAvailable && rawProfileAvailable,
+                            canTransmit = canTransmitAvailable,
+                            readObdAvailable = canReadObdAvailable,
+                            inputPresent = requestInput.isNotBlank() && !unsafeRawCanInput,
+                            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(R.string.can_console_history), color = CamaroAmber, fontWeight = FontWeight.Bold)
-                        TextButton(
-                            onClick = onExport,
-                            enabled = canExportAvailable
-                        ) {
-                            Text(stringResource(R.string.can_sniffer_export_raw), color = CamaroBlue)
+                        Text(stringResource(R.string.can_sniffer_send))
+                    }
+                    if (state.isSendingRequest) {
+                        Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
+                    }
+                    // The current capture status is already displayed above the transmit panel.
+                    state.message?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = TextMuted, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.can_console_history), modifier = Modifier.fillMaxWidth(),
+                        color = CamaroAmber, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    OutlinedButton(onClick = onExport, enabled = canExportAvailable,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.can_sniffer_export_raw))
+                    }
+                    OutlinedButton(
+                        onClick = onClearHistory,
+                        enabled = !state.isDoIpActive && !state.isCapturing && !state.isSendingRequest &&
+                            (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank()),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.can_console_clear))
+                    }
+                    if (onExportRecent != null && !canExportAvailable &&
+                        !state.isCapturing && !state.isSendingRequest && !state.isDoIpActive &&
+                        (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank())) {
+                        OutlinedButton(onClick = onExportRecent, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.can_export_recent_diagnostics))
                         }
-                        TextButton(
-                            onClick = onClearHistory,
-                            enabled = !state.isCapturing && !state.isSendingRequest &&
-                                (state.consoleHistory.isNotEmpty() || state.rawText.isNotBlank())
-                        ) {
-                            Text(stringResource(R.string.can_console_clear), color = CamaroBlue)
+                        Text(stringResource(R.string.can_export_recent_notice), color = CamaroAmber, fontSize = 11.sp)
+                    }
+                    if (state.isCapturing || state.isDoIpActive) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.can_sniffer_stop))
+                            }
+                            TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } },
+                                modifier = Modifier.weight(1f)) {
+                                Text(stringResource(R.string.can_capture_back_controls))
+                            }
                         }
                     }
                     Box {
@@ -1937,10 +2432,14 @@ fun CanSnifferScreen(
                             }
                         }
                     }
-                    Text(
-                        stringResource(R.string.can_console_filter_observed_note),
-                        color = TextMuted, fontSize = 10.sp
-                    )
+                    // Text(
+                        // stringResource(R.string.can_console_filter_observed_note),
+                        // color = TextMuted, fontSize = 10.sp
+                    // )
+                    TextButton(onClick = { showConsoleHistory = !showConsoleHistory }) {
+                        Text(stringResource(if (showConsoleHistory) R.string.can_hide_command_log else R.string.can_show_command_log))
+                    }
+                    if (showConsoleHistory || state.isCapturing || state.isSendingRequest) {
                     if (state.consoleHistory.isNotEmpty()) {
                         Text(
                             stringResource(R.string.can_console_history_recent_scope),
@@ -1953,8 +2452,12 @@ fun CanSnifferScreen(
                             selectedObservedCanId
                         )
                     }
+                    LaunchedEffect(visibleConsoleHistory.lastOrNull()?.id, state.isCapturing, state.isSendingRequest, consoleScrollState.maxValue) {
+                        if (showConsoleHistory || state.isCapturing || state.isSendingRequest)
+                            consoleScrollState.scrollTo(consoleScrollState.maxValue)
+                    }
                     Column(
-                        Modifier.fillMaxWidth().height(220.dp).verticalScroll(rememberScrollState()),
+                        Modifier.fillMaxWidth().height(320.dp).verticalScroll(consoleScrollState),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (visibleConsoleHistory.isEmpty()) {
@@ -1989,50 +2492,14 @@ fun CanSnifferScreen(
                             }
                         }
                     }
-                    HorizontalDivider(color = Color.DarkGray)
-                    OutlinedTextField(
-                        value = requestInput,
-                        onValueChange = { requestInput = it.take(48) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(R.string.can_console_input_label)) },
-                        placeholder = { Text("7E0 02 01 0C  •  01 0C") }
-                    )
-                    Text(stringResource(R.string.can_console_input_hint), color = TextMuted, fontSize = 10.sp)
-                    if (rawCanFrameInput && !canTransmitAvailable) {
-                        Text(stringResource(R.string.can_console_tx_unverified), color = WarnRed, fontSize = 11.sp)
+                    // Raw adapter bytes are available during capture, even before a complete
+                    // CAN record has been framed or the final trace report has been built.
+                    if (state.isCapturing && state.rawText.isNotBlank()) {
+                        Text(stringResource(R.string.can_capture_live_raw), color = CamaroBlue,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(state.rawText.takeLast(1200), fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp, color = TextPrimary)
                     }
-                    if (unsafeRawCanInput) {
-                        Text(stringResource(R.string.can_console_unsafe_can_payload),
-                            color = WarnRed, fontSize = 11.sp)
-                    }
-                    Button(
-                        onClick = {
-                            if (RawCanFrameParser.parse(requestInput) != null) {
-                                writeConsentStep = EcuWriteConsentFlow.Step.WARNING
-                                pendingRawFrameInput =
-                                    requestInput.trim() to state.consoleContextGeneration
-                            } else {
-                                onSendRequest(requestInput)
-                            }
-                        },
-                        enabled = CanConsoleCapabilityPolicy.canSubmit(
-                            rawCanFrame = rawCanFrameInput,
-                            monitorAvailable = isAvailable,
-                            canTransmit = canTransmitAvailable,
-                            readObdAvailable = canReadObdAvailable,
-                            inputPresent = requestInput.isNotBlank(),
-                            busy = state.isCapturing || state.isSendingRequest
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.can_sniffer_send))
-                    }
-                    if (state.isSendingRequest) {
-                        Text(stringResource(R.string.can_console_sending), color = CamaroAmber, fontSize = 11.sp)
-                    }
-                    state.message?.takeIf { it.isNotBlank() }?.let {
-                        Text(it, color = TextMuted, fontSize = 11.sp)
                     }
                 }
             }
@@ -2044,6 +2511,17 @@ fun CanSnifferScreen(
         } else {
             item {
                 Text(stringResource(R.string.can_sniffer_frame_count, report.frames.size), color = CamaroAmber, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { captureScope.launch { captureListState.scrollToItem(0) } },
+                        modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_capture_back_controls))
+                    }
+                    if (state.isCapturing) OutlinedButton(onClick = onStop, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_sniffer_stop))
+                    } else OutlinedButton(onClick = onExport, enabled = canExportAvailable, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.can_sniffer_export_raw))
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = directionFilter == "ALL",
@@ -2069,6 +2547,10 @@ fun CanSnifferScreen(
                     label = { Text(stringResource(R.string.can_sniffer_search)) },
                     placeholder = { Text("7E8 or 41 0C") },
                 )
+                TextButton(onClick = { showAdvancedFilters = !showAdvancedFilters }) {
+                    Text(stringResource(if (showAdvancedFilters) R.string.can_hide_advanced_filters else R.string.can_show_advanced_filters))
+                }
+                if (showAdvancedFilters) {
                 OutlinedTextField(
                     value = canIdFilter,
                     onValueChange = { canIdFilter = it.take(8) },
@@ -2087,6 +2569,7 @@ fun CanSnifferScreen(
                     placeholder = { Text(stringResource(R.string.can_trace_data_hint)) },
                     isError = parsedDataPrefix == null
                 )
+                }
                 if (!filterInputValid) {
                     Text(stringResource(R.string.can_trace_filter_invalid), color = WarnRed, fontSize = 11.sp)
                 }
@@ -2099,7 +2582,7 @@ fun CanSnifferScreen(
                         selectedObservedCanId = null
                     },
                     enabled = frameSearch.isNotBlank() || canIdFilter.isNotBlank() ||
-                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL",
+                        dataPrefixFilter.isNotBlank() || directionFilter != "ALL" || selectedObservedCanId != null,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(stringResource(R.string.can_trace_clear_filters))
@@ -2110,13 +2593,16 @@ fun CanSnifferScreen(
                     fontSize = 11.sp
                 )
             }
+            if (visibleFrames.isEmpty() && filterInputValid) item {
+                Text(stringResource(R.string.can_capture_no_matching_frames), color = TextMuted)
+            }
             items(visibleFrames, key = { it.lineNumber }) { frame ->
                 val expanded = expandedFrameLine == frame.lineNumber
                 Card(
                     modifier = Modifier.fillMaxWidth().clickable {
                         expandedFrameLine = if (expanded) null else frame.lineNumber
                     },
-                    colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                    colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(
@@ -2133,13 +2619,16 @@ fun CanSnifferScreen(
                         )
                         if (expanded) {
                             Text(
-                                "Timestamp: ${frame.timestampSeconds?.let { String.format(Locale.ROOT, "%.6f s", it) } ?: "not provided"}",
+                                stringResource(R.string.can_frame_timestamp,
+                                    frame.timestampSeconds?.let { String.format(Locale.ROOT, "%.6f s", it) }
+                                        ?: stringResource(R.string.obd_not_available)),
                                 color = TextMuted,
                                 fontSize = 10.sp
                             )
                             frame.data.forEachIndexed { index, byte ->
                                 Text(
-                                    "Byte ${index.toString().padStart(2, '0')}  •  0x${String.format(Locale.ROOT, "%02X", byte)}  •  ${byte.toString().padStart(3, '0')}  •  ${byte.toString(2).padStart(8, '0')}",
+                                    stringResource(R.string.can_frame_byte, index.toString().padStart(2, '0')) +
+                                        "  •  0x${String.format(Locale.ROOT, "%02X", byte)}  •  ${byte.toString().padStart(3, '0')}  •  ${byte.toString(2).padStart(8, '0')}",
                                     color = TextMuted,
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 10.sp
@@ -2149,6 +2638,12 @@ fun CanSnifferScreen(
                     }
                 }
             }
+            item {
+                OutlinedButton(onClick = { showDecodedObservations = !showDecodedObservations }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(if (showDecodedObservations) R.string.can_capture_hide_decoded else R.string.can_capture_show_decoded))
+                }
+            }
+            if (showDecodedObservations) {
             if (report.incompleteIsoTpMessages > 0) {
                 item {
                     Text(
@@ -2166,7 +2661,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.can_sniffer_dtc_heading), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.dtcObservations.takeLast(30).asReversed()) { observation ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Row(
                             Modifier.fillMaxWidth().padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2187,7 +2682,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.can_sniffer_pid_heading), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.pidObservations.takeLast(30).asReversed()) { observation ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Row(
                             Modifier.fillMaxWidth().padding(10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -2212,7 +2707,7 @@ fun CanSnifferScreen(
                     Text(stringResource(R.string.cal_trace_uds_services, services), color = CamaroAmber, fontWeight = FontWeight.Bold)
                 }
                 items(report.messages.takeLast(30).asReversed()) { message ->
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             val didLabel = message.did?.let {
                                 " • DID 0x${String.format(Locale.ROOT, "%04X", it)}"
@@ -2260,7 +2755,7 @@ fun CanSnifferScreen(
                         com.camarodiag.gen5.data.obd.UdsExchangeStatus.RESPONSE_PENDING -> stringResource(R.string.can_trace_exchange_pending)
                         com.camarodiag.gen5.data.obd.UdsExchangeStatus.UNANSWERED -> stringResource(R.string.can_trace_exchange_unanswered)
                     }
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("${request.serviceName}$didLabel$parameterLabel", color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             Text(stringResource(R.string.can_trace_exchange_summary, request.direction.name, request.canId, statusLabel), color = TextPrimary, fontSize = 11.sp)
@@ -2301,7 +2796,7 @@ fun CanSnifferScreen(
                             stringResource(R.string.can_trace_flow_stmin_us, micros)
                         }
                     } ?: stringResource(R.string.can_trace_flow_stmin_reserved, flow.separationTimeRaw)
-                    Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                         Text(
                             stringResource(
                                 R.string.can_trace_flow_control_detail,
@@ -2317,6 +2812,7 @@ fun CanSnifferScreen(
                     }
                 }
             }
+            }
         }
     }
     pendingRawFrameInput?.let { (frame, pendingEpoch) ->
@@ -2324,9 +2820,11 @@ fun CanSnifferScreen(
             frame = RawCanFrameParser.parse(frame),
             pendingContextGeneration = pendingEpoch,
             currentContextGeneration = state.consoleContextGeneration,
-            monitorAvailable = isAvailable,
+            monitorAvailable = isAvailable && state.bitrate != 33_333 && RawCanFrameParser.parse(frame)?.let {
+                profile(it.isExtended, state.bitrate) in transmitRawCanProfiles
+            } == true,
             canTransmit = canTransmitAvailable,
-            busy = state.isCapturing || state.isSendingRequest
+            busy = state.isDoIpActive || state.isCapturing || state.isSendingRequest
         )
         AlertDialog(
             onDismissRequest = {
@@ -2362,6 +2860,9 @@ fun CanSnifferScreen(
                                 writeConsentStep, confirmedYes = true,
                                 sameConnection = canConfirm
                             )?.let { approval ->
+                                showConsoleHistory = true
+                                selectedObservedCanId = null
+                                captureScope.launch { captureListState.scrollToItem(2) }
                                 onConfirmRawFrame(frame, pendingEpoch, approval)
                             }
                             pendingRawFrameInput = null
@@ -2480,7 +2981,7 @@ private fun localizedDtcDescription(dtc: DiagnosticDtc): String {
 }
 
 @Composable
-fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit) {
+fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparison: VehicleVinComparison?, connectionGeneration: Long, scanNotice: String?, onScan: () -> Unit, onClear: (EcuWriteConsentFlow.Approval, Long, VehicleProfile) -> Unit) {
     var confirmClear by remember { mutableStateOf(false) }
     var pendingClearGeneration by remember { mutableStateOf<Long?>(null) }
     var pendingClearVehicle by remember { mutableStateOf<VehicleProfile?>(null) }
@@ -2594,13 +3095,17 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
                 )
             }
         }
+        if (scanNotice != null && scanNotice.isNotEmpty()) {
+            item { Text(scanNotice, color = CamaroAmber) }
+        }
         if (dtcs.isEmpty()) {
             item {
-                Text(stringResource(R.string.dtc_none_returned), color = OkGreen)
+                if (scanNotice == "") Text(stringResource(R.string.dtc_none_returned), color = OkGreen)
+                else if (scanNotice == null) Text(stringResource(R.string.obd_data_unavailable), color = CamaroAmber)
             }
         } else {
             items(dtcs) { dtc ->
-                Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(modifier = Modifier.clickable { selectedDtc = dtc }, colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${dtc.code} (${dtc.module})", fontWeight = FontWeight.Bold, color = if (dtc.isPending) CamaroAmber else WarnRed, fontSize = 16.sp)
@@ -2695,30 +3200,20 @@ fun DtcScreen(dtcs: List<DiagnosticDtc>, vehicle: VehicleProfile, ecuVinComparis
 
 @Composable
 private fun localizedMileageSummary(report: MileageAuditReport): String {
-    val valid = report.readings.filter { reading ->
-        reading.kmValue?.let { it.isFinite() && it >= 0.0 } == true
-    }
-    val independent = valid.filter {
-        !it.profileEvidenceReference.isNullOrBlank() &&
-            it.confidence == ConfidenceLevel.HIGH &&
-            it.moduleId.uppercase() in setOf("BCM", "IPC", "ECM_TOTAL_ODO")
-    }.distinctBy { it.moduleId.uppercase() }
-    val values = independent.mapNotNull { it.kmValue }
-    val delta = if (values.size >= 2) values.maxOrNull()!! - values.minOrNull()!! else 0.0
-    return when {
-        report.hasDiscrepancy -> stringResource(R.string.mileage_summary_discrepancy, delta)
-        values.size >= 2 -> stringResource(R.string.mileage_summary_agreement, delta)
-        valid.isEmpty() -> stringResource(R.string.mileage_summary_no_data)
-        else -> stringResource(R.string.mileage_summary_insufficient, valid.size, independent.size)
-    }
+    // Do not recompute independent ECU counts in the presentation layer.
+    // The engine excludes contradictory and unverified observations.
+    val french = LocalConfiguration.current.locales[0].language == "fr"
+    return if (french) report.summaryFr else report.summaryEn
 }
 
 @Composable
 private fun localizedMileageSourceName(item: MileageSourceReading): String = when (item.moduleId) {
     "J2534" -> stringResource(R.string.mileage_source_j2534)
     "DEMO" -> stringResource(R.string.mileage_source_demo)
-    "ECM_A6" -> stringResource(R.string.mileage_source_ecm_a6)
+    "ECM_A6", "OBD_A6" -> stringResource(R.string.mileage_source_ecm_a6)
     "ECM_D3" -> stringResource(R.string.mileage_source_ecm_d3)
+    "OBD_D3" -> stringResource(R.string.mileage_source_obd_d3_raw)
+    "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_source_no_physical_connection)
     "BCM" -> stringResource(R.string.module_bcm_name)
     "IPC" -> stringResource(R.string.module_ipc_name)
     "ECM_TOTAL_ODO" -> stringResource(R.string.mileage_source_ecm_total)
@@ -2729,12 +3224,12 @@ private fun localizedMileageSourceName(item: MileageSourceReading): String = whe
 private fun localizedMileageDetails(item: MileageSourceReading): String = when (item.moduleId) {
     "J2534" -> stringResource(R.string.mileage_details_j2534)
     "DEMO" -> stringResource(R.string.mileage_details_demo)
-    "ECM_A6" -> stringResource(
+    "ECM_A6", "OBD_A6" -> stringResource(
         R.string.mileage_details_pid,
         "A6",
         if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
     )
-    "ECM_D3" -> stringResource(
+    "ECM_D3", "OBD_D3" -> stringResource(
         R.string.mileage_details_pid,
         "D3",
         if (item.didInfo.contains("not advertised by ECU")) stringResource(R.string.mileage_pid_not_advertised) else item.didInfo.substringAfter("•", item.didInfo).trim()
@@ -2755,6 +3250,10 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
     "J2534" -> stringResource(R.string.mileage_caveat_j2534)
     "DEMO" -> stringResource(R.string.mileage_caveat_demo)
     "ECM_A6" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_a6_valid else R.string.mileage_caveat_ecm_a6_missing)
+    "OBD_A6" -> stringResource(if (item.confidence != ConfidenceLevel.UNAVAILABLE && item.kmValue != null)
+        R.string.mileage_caveat_obd_a6_verified else R.string.mileage_caveat_obd_a6_unresolved)
+    "OBD_D3" -> stringResource(R.string.mileage_caveat_obd_d3_raw)
+    "NO_PHYSICAL_CONNECTION" -> stringResource(R.string.mileage_caveat_no_physical_connection)
     "ECM_D3" -> stringResource(if (item.kmValue != null) R.string.mileage_caveat_ecm_d3_valid else R.string.mileage_caveat_ecm_d3_missing)
     "BCM" -> stringResource(R.string.mileage_caveat_bcm)
     "IPC" -> stringResource(R.string.mileage_caveat_ipc)
@@ -2762,18 +3261,377 @@ private fun localizedMileageCaveat(item: MileageSourceReading): String = when (i
 }
 
 @Composable
+private fun mileageRouteAvailabilityLabel(value:MileageAuditEngine.RouteAvailability):String = stringResource(when(value){
+    MileageAuditEngine.RouteAvailability.AVAILABLE->R.string.mileage_route_available
+    MileageAuditEngine.RouteAvailability.DISCONNECTED->R.string.mileage_route_disconnected
+    MileageAuditEngine.RouteAvailability.SIMULATION->R.string.mileage_route_simulation
+    MileageAuditEngine.RouteAvailability.HARDWARE_UNSUPPORTED->R.string.mileage_route_unsupported
+    MileageAuditEngine.RouteAvailability.RECONFIGURE_BRIDGE->R.string.mileage_route_reconfigure
+})
+
+@Composable
+private fun mileageRouteEvidenceLabel(value:MileageAuditEngine.RouteEvidence):String = stringResource(when(value){
+    MileageAuditEngine.RouteEvidence.NOT_OBSERVED->R.string.mileage_route_not_observed
+    MileageAuditEngine.RouteEvidence.RESPONSE_OBSERVED->R.string.mileage_route_response
+    MileageAuditEngine.RouteEvidence.VIN_MATCHED->R.string.mileage_route_vin_matched
+    MileageAuditEngine.RouteEvidence.VIN_RECHECKED->R.string.mileage_route_vin_rechecked
+    MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT->R.string.mileage_route_conflict
+})
+
+@Composable
+private fun mileageComparisonLabel(value:MileageAuditEngine.ComparisonOutcome):String = stringResource(when(value){
+    MileageAuditEngine.ComparisonOutcome.NO_BASELINE->R.string.mileage_comparison_no_baseline
+    MileageAuditEngine.ComparisonOutcome.WIDTH_CHANGED->R.string.mileage_comparison_width_changed
+    MileageAuditEngine.ComparisonOutcome.DISPLAY_DECREASED->R.string.mileage_comparison_display_decreased
+    MileageAuditEngine.ComparisonOutcome.DISTANCE_TOO_SHORT->R.string.mileage_comparison_short
+    MileageAuditEngine.ComparisonOutcome.COUNTER_UNCHANGED->R.string.mileage_comparison_unchanged
+    MileageAuditEngine.ComparisonOutcome.COUNTER_DECREASED->R.string.mileage_comparison_decreased
+    MileageAuditEngine.ComparisonOutcome.NO_MATCHING_SCALE->R.string.mileage_comparison_scale_mismatch
+    MileageAuditEngine.ComparisonOutcome.CORRELATED->R.string.mileage_comparison_correlated
+})
+
+@Composable
 fun MileageScreen(
     report: MileageAuditReport?,
     onRefreshAudit: () -> Unit,
-    onSaveReport: () -> Unit
+    onSaveReport: () -> Unit,
+    exploration:MileageAuditEngine.Exploration?=null,
+    exploring:Boolean=false,
+    explorationMessage:String="",
+    candidates:List<MileageAuditEngine.Candidate> = emptyList(),
+    onExplore:(MileageAuditEngine.Route,String,String,String,String,Boolean,Boolean)->Unit={_,_,_,_,_,_,_->},
+    onStop:()->Unit={},
+    onExportExploration:(Boolean)->Unit={},
+    onRestoreExploration:()->Unit={},
+    history:List<MileageAuditEngine.Exploration> = emptyList(),
+    onSelectHistory:(Long,MileageAuditEngine.Route)->Unit={_,_->},
+    standardAuditBusy:Boolean=false,
+    routeInventory:List<MileageAuditEngine.RouteInventoryEntry> = emptyList(),
+    supportedVehicle:Boolean=true,
+    onProbeRoute:(MileageAuditEngine.Route,Boolean)->Unit={_,_->},
+    onExportRouteInventory:()->Unit={}
 ) {
+    val french=LocalConfiguration.current.locales[0].language=="fr"
+    fun tr(fr:String,en:String)=if(french)fr else en
+    var route by remember { mutableStateOf(MileageAuditEngine.Route.BCM) }
+    var menu by remember { mutableStateOf(false) }
+    var dids by remember { mutableStateOf("") }
+    var km by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var interval by remember { mutableStateOf("100") }
+    var includeFaultHistory by remember { mutableStateOf(true) }
+    var historyMenu by remember { mutableStateOf(false) }
+    var confirmed by remember { mutableStateOf(false) }
+    val list=remember(dids){runCatching { MileageAuditEngine.parseDidList(dids) }.getOrNull()}
+    val validKm=km.replace(',','.').toDoubleOrNull()?.let { it.isFinite()&&it in 0.0..10_000_000.0 }==true
     LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(stringResource(R.string.mileage_consistency))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = onRefreshAudit) { Text(stringResource(R.string.mileage_reread)) }
-                    Button(onClick = onSaveReport) { Text(stringResource(R.string.common_save)) }
+                    OutlinedButton(onClick = onRefreshAudit,enabled=!exploring&&!standardAuditBusy) {
+                        Text(stringResource(if(standardAuditBusy)R.string.mileage_audit_running else R.string.mileage_reread))
+                    }
+                    Button(onClick = onSaveReport,enabled=!standardAuditBusy&&!exploring) {
+                        Text(stringResource(R.string.common_save))
+                    }
+                }
+            }
+        }
+        item {
+            Card(colors=CardDefaults.cardColors(containerColor = UpdateCardSurface)){
+                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                    Text(tr("Explorateur GMLAN 0x22 – Camaro 2012","GMLAN 0x22 explorer – 2012 Camaro"),fontWeight=FontWeight.Bold)
+                    Text(tr("Lecture seule, véhicule immobilisé. Adresses candidates ; aucun DID kilométrique présumé.",
+                        "Read only, vehicle stationary. Candidate routes; no assumed odometer DID."),fontSize=12.sp)
+                    if(routeInventory.isNotEmpty()){
+                        Text(stringResource(R.string.mileage_route_inventory_title),fontWeight=FontWeight.Bold)
+                        Text(stringResource(R.string.mileage_route_inventory_hint),fontSize=11.sp,color=TextMuted)
+                        routeInventory.forEach { entry ->
+                            val available=entry.availability==MileageAuditEngine.RouteAvailability.AVAILABLE
+                            OutlinedButton(onClick={
+                                route=entry.route;confirmed=false
+                            },enabled=!exploring&&!standardAuditBusy&&supportedVehicle,
+                                modifier=Modifier.fillMaxWidth()){
+                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                    Text("%s · %03X/%03X · %s".format(entry.route.name,entry.route.tx,entry.route.rx,entry.route.bus.name),
+                                        fontWeight=FontWeight.SemiBold,fontSize=12.sp)
+                                    Text(mileageRouteAvailabilityLabel(entry.availability),fontSize=11.sp,
+                                        color=if(available)OkGreen else TextMuted)
+                                    Text(mileageRouteEvidenceLabel(entry.evidence),fontSize=11.sp,
+                                        color=if(entry.evidence==MileageAuditEngine.RouteEvidence.IDENTITY_CONFLICT)WarnRed else TextMuted)
+                                    val stampFormat=java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                                    entry.captureStartedAtMs?.let { time ->
+                                        Text(stringResource(R.string.mileage_route_evidence_time,
+                                            stampFormat.format(java.util.Date(time))),fontSize=10.sp,color=TextMuted)
+                                    }
+                                    entry.measurementStartedAtMs?.let { time ->
+                                        Text(stringResource(R.string.mileage_route_measurement_time,
+                                            stampFormat.format(java.util.Date(time))),fontSize=10.sp,color=TextMuted)
+                                        Text(stringResource(R.string.mileage_route_inventory_counts,
+                                            entry.positiveDids,entry.candidateDids,entry.remainingDids),fontSize=10.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if(routeInventory.isNotEmpty()){
+                        OutlinedButton(onClick=onExportRouteInventory,
+                            enabled=!exploring&&!standardAuditBusy&&supportedVehicle,modifier=Modifier.fillMaxWidth()){
+                            Text(stringResource(R.string.mileage_route_export))
+                        }
+                    }
+                    if(!supportedVehicle)Text(stringResource(R.string.mileage_route_2012_only),fontSize=12.sp,color=CamaroAmber)
+                    val selectedAvailability=routeInventory.firstOrNull { it.route==route }?.availability
+                    Box{
+                        OutlinedButton(onClick={menu=true},enabled=!exploring&&!standardAuditBusy&&supportedVehicle){
+                            Text("${route.name} • %03X / %03X • %s".format(route.tx,route.rx,route.bus.name))
+                        }
+                        DropdownMenu(expanded=menu,onDismissRequest={menu=false}){
+                            MileageAuditEngine.Route.entries.forEach { target->
+                                DropdownMenuItem(text={Text(target.name+" • "+target.bus.name)},onClick={
+                                    route=target;menu=false;confirmed=false
+                                })
+                            }
+                        }
+                    }
+                    selectedAvailability?.let {
+                        Text(mileageRouteAvailabilityLabel(it),fontSize=12.sp,color=TextMuted)
+                    }
+                    OutlinedTextField(dids,{dids=it.take(4000);confirmed=false},enabled=!exploring,
+                        label={Text(tr("DID hex : liste ou plage (max. 500)","Hex DIDs: list or range (max 500)"))},
+                        supportingText={Text(tr("Ex. F190, F180. Aucun balayage automatique.","E.g. F190, F180. No automatic sweep."))},
+                        modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(km,{km=it.take(16);confirmed=false},enabled=!exploring,singleLine=true,
+                        label={Text(tr("Kilométrage affiché (km)","Displayed odometer (km)"))},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(notes,{notes=it.take(256)},enabled=!exploring,
+                        label={Text(tr("Notes / avant ou après trajet","Notes / before or after drive"))},modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(interval,{interval=it.filter(Char::isDigit).take(3)},enabled=!exploring,singleLine=true,
+                        label={Text(tr("Intervalle (40–150 ms)","Interval (40–150 ms)"))},modifier=Modifier.fillMaxWidth())
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=includeFaultHistory,onCheckedChange={includeFaultHistory=it;confirmed=false},enabled=!exploring)
+                        Column {
+                            Text(stringResource(R.string.mileage_include_fault_history),fontSize=12.sp)
+                            Text(stringResource(R.string.mileage_include_fault_history_hint),fontSize=11.sp,color=TextMuted)
+                        }
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(checked=confirmed,onCheckedChange={confirmed=it},enabled=!exploring)
+                        Text(tr("Je confirme le calculateur, le véhicule et le bus sélectionnés.",
+                            "I confirm the selected ECU, vehicle and bus."),fontSize=12.sp)
+                    }
+                    val canReadRoute=!exploring&&!standardAuditBusy&&supportedVehicle&&
+                        (selectedAvailability==null||selectedAvailability==MileageAuditEngine.RouteAvailability.AVAILABLE)
+                    OutlinedButton(onClick={onProbeRoute(route,confirmed);confirmed=false},
+                        enabled=canReadRoute&&confirmed,modifier=Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.mileage_route_probe))
+                    }
+                    Text(stringResource(R.string.mileage_route_probe_hint),fontSize=11.sp,color=TextMuted)
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        Button(onClick={onExplore(route,dids,km,notes,interval,confirmed,includeFaultHistory);confirmed=false},
+                            enabled=canReadRoute&&confirmed&&list!=null&&validKm&&(interval.toIntOrNull()?:0) in 40..150){
+                            Text(tr("Explorer","Explore"))
+                        }
+                        OutlinedButton(onClick=onStop,enabled=exploring){Text(tr("Arrêter","Stop"))}
+                        OutlinedButton(onClick={onExportExploration(false)},enabled=!exploring&&exploration!=null){Text("CSV")}
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(onClick={onExportExploration(true)},enabled=!exploring&&exploration!=null,
+                            modifier=Modifier.weight(1f)){
+                            Text("JSONL")
+                        }
+                        OutlinedButton(onClick=onRestoreExploration,enabled=!exploring,modifier=Modifier.weight(1f)){
+                            Text(stringResource(R.string.mileage_history_restore))
+                        }
+                    }
+                    Text(stringResource(R.string.mileage_history_hint),fontSize=11.sp,color=TextMuted)
+                    if(history.isNotEmpty()) {
+                        Box {
+                            OutlinedButton(onClick={historyMenu=true},enabled=!exploring,
+                                modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.mileage_history_select,history.size))
+                            }
+                            DropdownMenu(expanded=historyMenu,onDismissRequest={historyMenu=false}) {
+                                history.asReversed().forEach { saved ->
+                                    val stamp=java.text.DateFormat.getDateTimeInstance(
+                                        java.text.DateFormat.SHORT,java.text.DateFormat.SHORT)
+                                        .format(java.util.Date(saved.startedAtMs))
+                                    DropdownMenuItem(text={
+                                        Column {
+                                            Text("${saved.plan.route.name} · $stamp")
+                                            Text(if(saved.plan.identityOnly)stringResource(R.string.mileage_route_probe_only)
+                                                else stringResource(R.string.mileage_history_entry,
+                                                    saved.plan.displayedKm,saved.attempts.size),fontSize=11.sp)
+                                            Text(stringResource(if(saved.vinRechecked)R.string.mileage_history_verified
+                                                else R.string.mileage_history_unverified),fontSize=10.sp)
+                                        }
+                                    },onClick={
+                                        historyMenu=false
+                                        onSelectHistory(saved.startedAtMs,saved.plan.route)
+                                    })
+                                }
+                            }
+                        }
+                    }
+                    exploration?.let { pass->
+                        Text("${pass.plan.route.name} · ${pass.attempts.size} · ${pass.stopReason?:if(pass.completed)"COMPLETE"else "RUNNING"}",
+                            fontFamily=FontFamily.Monospace,fontSize=12.sp)
+                        Text(stringResource(R.string.mileage_capture_timestamp,
+                            java.text.DateFormat.getDateTimeInstance().format(java.util.Date(pass.startedAtMs))),
+                            fontSize=11.sp,color=TextMuted)
+                        Text(stringResource(when{
+                            pass.plan.identityOnly->R.string.mileage_route_probe_only
+                            pass.plan.includeFaultHistory->R.string.mileage_fault_history_requested
+                            else->R.string.mileage_fault_history_skipped
+                        }),fontSize=11.sp,color=TextMuted)
+                        pass.observedVin?.let { Text("VIN ECU: $it",fontSize=12.sp) }
+                        Text(when {
+                            pass.identityConflict -> tr("Conflit d'identité : aucune hypothèse de kilométrage exploitable",
+                                "Identity conflict: no usable mileage hypothesis")
+                            pass.vinRechecked -> tr("VIN contrôlé avant/après","VIN checked before/after")
+                            else -> tr("Identité non revérifiée","Identity not rechecked")
+                        },fontSize=11.sp,color=if(pass.identityConflict)WarnRed else TextMuted)
+                        if(pass.context.isNotEmpty()){
+                            Text(tr("Identification / historiques de défauts (brut)",
+                                "Identity / fault records (raw)"),fontWeight=FontWeight.Bold,fontSize=12.sp)
+                            pass.context.takeLast(10).forEach { row->
+                                Text(row.kind.name+" "+row.requestHex+" "+row.status+" "+
+                                    row.responseHex.orEmpty().take(96),fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                                row.wireEvidence?.let { evidence->
+                                    Text(tr("Réponse transport rejetée (voir export complet)","Rejected wire response (see full export)")+
+                                        " · "+evidence.transport+" · "+evidence.originalCharacters,
+                                        fontSize=11.sp,color=CamaroAmber)
+                                }
+                            }
+                            Text(tr("Les données figées ne sont pas des odomètres décodés.",
+                                "Frozen data are not decoded odometers."),fontSize=12.sp)
+                        }
+                        val compatibleDids=remember(pass,exploring){
+                            if(exploring)emptyList()else MileageAuditEngine.distanceCompatibleDids(pass)
+                        }
+                        val reviews=remember(history,pass,exploring){
+                            if(exploring)emptyList()else MileageAuditEngine.reviewHistory(history,pass)
+                        }
+                        val reviewByDid=remember(reviews){reviews.associateBy { it.did }}
+                        var attemptFilter by remember(pass.startedAtMs,pass.plan.route){mutableStateOf("ALL")}
+                        var attemptPage by remember(pass.startedAtMs,pass.plan.route,attemptFilter){mutableStateOf(0)}
+                        val eligibleDids=remember(pass,exploring){
+                            if(exploring)emptySet()else pass.capture.observations.map { it.did }.toSet()
+                        }
+                        val remainingDids=remember(pass,exploring){
+                            if(exploring)emptyList()else pass.remainingDids
+                        }
+                        val filtered=remember(pass,attemptFilter,compatibleDids,reviewByDid,eligibleDids,remainingDids,exploring){
+                            if(exploring)emptyList()else when(attemptFilter){
+                                "COMPATIBLE"->pass.attempts.filter { it.did in compatibleDids &&
+                                    it.did in eligibleDids && it.status==MileageAuditEngine.ReplyStatus.POSITIVE_62 }
+                                "CORRELATED"->pass.attempts.filter { reviewByDid[it.did]?.outcome==
+                                    MileageAuditEngine.ComparisonOutcome.CORRELATED &&
+                                    it.did in eligibleDids && it.status==MileageAuditEngine.ReplyStatus.POSITIVE_62 }
+                                "UNRESOLVED"->pass.attempts.filter { it.did in remainingDids }
+                                else->pass.attempts
+                            }
+                        }
+                        if(!exploring&&pass.attempts.isNotEmpty()){
+                            Text(stringResource(R.string.mileage_review_title),fontWeight=FontWeight.Bold)
+                            Text(stringResource(R.string.mileage_review_summary,compatibleDids.size,
+                                reviews.count { it.outcome==MileageAuditEngine.ComparisonOutcome.CORRELATED }),
+                                fontSize=12.sp,color=TextMuted)
+                            var filterMenu by remember { mutableStateOf(false) }
+                            Box {
+                                val labels=mapOf("ALL" to R.string.mileage_review_all,
+                                    "COMPATIBLE" to R.string.mileage_review_compatible,
+                                    "CORRELATED" to R.string.mileage_review_correlated,
+                                    "UNRESOLVED" to R.string.mileage_review_unresolved)
+                                OutlinedButton(onClick={filterMenu=true}){
+                                    Text(stringResource(labels.getValue(attemptFilter)))
+                                }
+                                DropdownMenu(expanded=filterMenu,onDismissRequest={filterMenu=false}){
+                                    labels.forEach { (key,label)->
+                                        DropdownMenuItem(text={Text(stringResource(label))},onClick={
+                                            attemptFilter=key;filterMenu=false
+                                        })
+                                    }
+                                }
+                            }
+                            if(filtered.isEmpty())Text(stringResource(R.string.mileage_review_no_rows),fontSize=12.sp)
+                            else {
+                                val pageCount=(filtered.size+19)/20
+                                val page=attemptPage.coerceIn(0,pageCount-1)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,
+                                    verticalAlignment=Alignment.CenterVertically){
+                                    OutlinedButton(onClick={attemptPage=page-1},enabled=page>0){Text("‹")}
+                                    Text(stringResource(R.string.mileage_review_page,page+1,pageCount,filtered.size),fontSize=11.sp)
+                                    OutlinedButton(onClick={attemptPage=page+1},enabled=page+1<pageCount){Text("›")}
+                                }
+                            }
+                        }
+                        val visible=if(exploring)pass.attempts.takeLast(10)else
+                            filtered.drop(attemptPage.coerceIn(0,((filtered.size+19)/20-1).coerceAtLeast(0))*20).take(20)
+                        visible.forEach { row->
+                            Text("%04X %s %s".format(row.did,row.status.name,row.rawHex.orEmpty().take(96)),
+                                fontFamily=FontFamily.Monospace,fontSize=11.sp)
+                            row.wireEvidence?.let { evidence->
+                                Text(tr("Réponse transport rejetée (voir export complet)","Rejected wire response (see full export)")+
+                                    " · "+evidence.transport+" · "+evidence.originalCharacters,
+                                    fontSize=11.sp,color=CamaroAmber)
+                            }
+                            val conversions=MileageAuditEngine.candidateConversions(pass,row)
+                            if(conversions.isNotEmpty()){
+                                reviewByDid[row.did]?.let { review->
+                                    Text(mileageComparisonLabel(review.outcome),fontSize=11.sp,
+                                        color=if(review.outcome==MileageAuditEngine.ComparisonOutcome.CORRELATED)CamaroAmber else TextMuted)
+                                    review.beforeRaw?.let { before->
+                                        Text(stringResource(R.string.mileage_review_raw_change,before,review.afterRaw),
+                                            fontSize=10.sp,fontFamily=FontFamily.Monospace)
+                                    }
+                                }
+                                Text(tr("Hypothèses de distance (non validées)","Unverified distance hypotheses")+
+                                    ": "+conversions.entries.joinToString(" · ") { (scale,value)->
+                                        "%s %.2f km".format(scale.name,value)
+                                    },fontSize=10.sp,color=TextMuted)
+                            }
+                        }
+                        Text(tr("Heures moteur cumulées : non identifiées. Heures du cycle : non identifiées.",
+                            "Lifetime engine hours: unidentified. Current-cycle hours: unidentified."),fontSize=12.sp)
+                        if(!exploring&&remainingDids.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=remainingDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km=pass.plan.displayedKm.toString();includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
+                            }){Text(tr("Charger les DID non terminés","Load remaining DIDs"))}
+                        }
+                        if(!exploring&&compatibleDids.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=compatibleDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
+                            }){Text(stringResource(R.string.mileage_review_prepare_compatible,compatibleDids.size))}
+                        }
+                        if(!exploring&&eligibleDids.isNotEmpty()){
+                            OutlinedButton(onClick={
+                                route=pass.plan.route
+                                dids=eligibleDids.joinToString(","){it.toString(16).uppercase().padStart(4,'0')}
+                                km="";includeFaultHistory=pass.plan.includeFaultHistory;confirmed=false
+                            }){Text(tr("Préparer le relevé après trajet","Prepare after-drive capture"))}
+                        }
+                    }
+                    if(explorationMessage.isNotBlank())Text(explorationMessage,fontSize=12.sp,color=TextMuted)
+                    candidates.take(30).forEach { c->
+                        Text("%s %04X %s : %.1f → %.1f km".format(c.route.name,c.did,c.scale.name,c.beforeKm,c.afterKm),
+                            color=CamaroAmber,fontSize=12.sp)
+                        if(c.beforeTimestampMs!=null && c.afterTimestampMs!=null) {
+                            val format=java.text.DateFormat.getDateTimeInstance(
+                                java.text.DateFormat.SHORT,java.text.DateFormat.MEDIUM)
+                            Text(tr("Relevés comparés : ","Compared captures: ")+
+                                format.format(java.util.Date(c.beforeTimestampMs!!))+" → "+
+                                format.format(java.util.Date(c.afterTimestampMs!!)),
+                                color=TextMuted,fontSize=10.sp)
+                        }
+                    }
+                    if(candidates.isNotEmpty())Text(tr("Corrélation seulement : stockage indépendant non vérifié.",
+                        "Correlation only: independent storage not verified."),fontSize=12.sp)
                 }
             }
         }
@@ -2782,7 +3640,8 @@ fun MileageScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = if (rep.hasDiscrepancy) Color(0xFF3B1518) else SurfaceElevated)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = stringResource(R.string.mileage_engineering_summary, rep.vin),
+                            text = stringResource(R.string.mileage_engineering_summary,
+                                rep.vin.ifBlank { stringResource(R.string.obd_not_available) }),
                             fontWeight = FontWeight.Bold,
                             color = if (rep.hasDiscrepancy) WarnRed else OkGreen
                         )
@@ -2790,13 +3649,15 @@ fun MileageScreen(
                     }
                 }
             }
+            // A successful A6 read must not hide a missing BCM/IPC or raw D3.
+            // Every source in the exported report must remain visible here.
             items(rep.readings) { item ->
                 val confColor = when (item.confidence) {
                     ConfidenceLevel.HIGH -> OkGreen
                     ConfidenceLevel.MODERATE -> CamaroAmber
                     ConfidenceLevel.UNAVAILABLE -> TextMuted
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(localizedMileageSourceName(item), fontWeight = FontWeight.Bold)
@@ -2808,8 +3669,14 @@ fun MileageScreen(
                             )
                         }
                         Text(localizedMileageDetails(item), fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = TextMuted)
-                        Text(localizedMileageConfidence(item.confidence), color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text(localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
+                        Text(if (item.moduleId in setOf("ECM_A6", "OBD_A6") && item.kmValue != null &&
+                            item.confidence != ConfidenceLevel.UNAVAILABLE)
+                            stringResource(R.string.mileage_reported_odometer_confidence)
+                        else localizedMileageConfidence(item.confidence),
+                            color = confColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if(item.kmValue!=null && item.confidence==ConfidenceLevel.UNAVAILABLE)
+                            tr("Valeur brute non vérifiée ; exclue du bilan.","Unverified raw value; excluded from summary.")
+                            else localizedMileageCaveat(item), fontSize = 12.sp, color = TextMuted)
                     }
                 }
             }
@@ -2818,53 +3685,112 @@ fun MileageScreen(
 }
 
 @Composable
-fun HardwareGuideScreen() {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            SectionTitle(stringResource(R.string.guide_title))
-        }
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_recommended_mxplus),
-                        fontWeight = FontWeight.Bold, color = OkGreen
-                    )
-                    Text(
-                        stringResource(R.string.guide_mxplus_description),
-                        fontSize = 13.sp
-                    )
+private fun GuideTopicCard(titleRes: Int, descriptionRes: Int, target: DiagTab? = null,
+                           onOpen: (DiagTab) -> Unit = {}) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(titleRes),
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp
+            )
+            Text(
+                stringResource(descriptionRes),
+                color = TextPrimary,
+                fontSize = 14.sp
+            )
+            if (target != null) {
+                OutlinedButton(onClick = { onOpen(target) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.guide_open_screen, stringResource(target.labelResourceId)))
                 }
             }
         }
+    }
+}
+
+internal data class GuideTask(val title: Int, val body: Int, val destination: DiagTab)
+
+internal fun guideTasks(ownerTestsAllowed: Boolean): List<GuideTask> = buildList {
+    add(GuideTask(R.string.guide_codes_title, R.string.guide_codes_body, DiagTab.DTCS))
+    add(GuideTask(R.string.guide_live_title, R.string.guide_live_body, DiagTab.LIVE))
+    add(GuideTask(R.string.guide_can_title, R.string.guide_can_body, DiagTab.CAN_SNIFFER))
+    add(GuideTask(R.string.guide_modules_title, R.string.guide_modules_body, DiagTab.MODULES))
+    add(GuideTask(R.string.guide_mileage_title, R.string.guide_mileage_body, DiagTab.MILEAGE))
+    add(GuideTask(R.string.guide_maps_title, R.string.guide_maps_body, DiagTab.CALIBRATION))
+    if (ownerTestsAllowed) add(GuideTask(R.string.guide_tests_title, R.string.guide_tests_body, DiagTab.FUNCTIONAL_TESTS))
+    add(GuideTask(R.string.guide_updates_title, R.string.guide_updates_body, DiagTab.UPDATES))
+    add(GuideTask(R.string.guide_about_title, R.string.guide_about_body, DiagTab.ABOUT))
+}
+
+@Composable
+fun HardwareGuideScreen(ownerTestsAllowed: Boolean = false, onOpen: (DiagTab) -> Unit = {}) {
+    var showAdapterDetails by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    val quickStart = listOf(
+        GuideTask(R.string.guide_vehicle_step_title, R.string.guide_vehicle_step_body, DiagTab.SETUP),
+        GuideTask(R.string.guide_connect_step_title, R.string.guide_connect_step_body, DiagTab.ADAPTER),
+        GuideTask(R.string.guide_scan_step_title, R.string.guide_scan_step_body, DiagTab.OBD_SCAN)
+    )
+    val features = guideTasks(ownerTestsAllowed)
+    // Resolve localized strings in composition before filtering, not inside a lazy builder.
+    val visibleFeatures = features.filter { task ->
+        val heading = stringResource(task.title)
+        val body = stringResource(task.body)
+        val tab = stringResource(task.destination.labelResourceId)
+        search.isBlank() || listOf(heading, body, tab).any { it.contains(search.trim(), ignoreCase = true) }
+    }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_hscan_alternative),
-                        fontWeight = FontWeight.Bold, color = CamaroAmber
-                    )
-                    Text(
-                        stringResource(R.string.guide_vlinker_description),
-                        fontSize = 13.sp
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.guide_title))
+                Text(stringResource(R.string.guide_intro), color = TextPrimary, fontSize = 14.sp)
+                OutlinedTextField(value = search, onValueChange = { search = it.take(80) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.guide_search_tasks)) })
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.guide_clone_limitations),
-                        fontWeight = FontWeight.Bold, color = WarnRed
-                    )
-                    Text(
-                        stringResource(R.string.guide_clone_description),
-                        fontSize = 13.sp
-                    )
-                }
+            Text(
+                stringResource(R.string.guide_quick_start),
+                color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
+            )
+        }
+        items(quickStart, key = { "quick-" + it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
+        item {
+            Text(
+                stringResource(R.string.guide_choose_task),
+                color = CamaroAmber, fontWeight = FontWeight.Bold, fontSize = 17.sp
+            )
+        }
+        if (visibleFeatures.isEmpty()) item {
+            Text(stringResource(R.string.guide_no_matching_task), color = TextMuted)
+            TextButton(onClick = { search = "" }) { Text(stringResource(R.string.guide_reset_search)) }
+        }
+        items(visibleFeatures, key = { "feature-" + it.destination.name }) { task -> GuideTopicCard(task.title, task.body, task.destination, onOpen) }
+        item {
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showAdapterDetails = !showAdapterDetails }
+            ) {
+                Text(stringResource(if (showAdapterDetails) R.string.guide_hide_adapters else R.string.guide_show_adapters))
             }
         }
+        if (showAdapterDetails) {
+            item { GuideTopicCard(R.string.guide_adapter_basic_title, R.string.guide_adapter_basic_body) }
+            item { GuideTopicCard(R.string.guide_adapter_stn_title, R.string.guide_adapter_stn_body, DiagTab.ADAPTER, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_j2534_title, R.string.guide_adapter_j2534_body, DiagTab.ADAPTER, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_doip_title, R.string.guide_adapter_doip_body, DiagTab.CALIBRATION, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_native_title, R.string.guide_adapter_native_body, DiagTab.UPDATES, onOpen) }
+            item { GuideTopicCard(R.string.guide_adapter_advanced_title, R.string.guide_adapter_advanced_body) }
+        }
+        item { GuideTopicCard(R.string.guide_safety_title, R.string.guide_safety_body) }
     }
 }
 
@@ -2935,7 +3861,7 @@ fun SettingsScreen(
             SectionTitle(stringResource(R.string.settings_title))
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.vehicle_setup_header), fontWeight = FontWeight.Bold, color = CamaroAmber)
                     OutlinedButton(onClick = onOpenVehicle, modifier = Modifier.fillMaxWidth()) {
@@ -2954,7 +3880,7 @@ fun SettingsScreen(
             }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+            Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(stringResource(R.string.system_language_title), fontWeight = FontWeight.Bold)
                     Text(stringResource(R.string.system_language_current, selectedLanguageLabel), color = CamaroAmber)
@@ -2984,7 +3910,7 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    Text(stringResource(R.string.system_language_hint), color = TextMuted, fontSize = 12.sp)
+                    // Text(stringResource(R.string.system_language_hint), color = TextMuted, fontSize = 12.sp)
                     Text(stringResource(R.string.settings_current_vehicle), fontWeight = FontWeight.Bold)
                     Text(currentVehicle, color = TextMuted, fontSize = 12.sp)
                     Text(stringResource(R.string.settings_current_adapter), fontWeight = FontWeight.Bold)
@@ -3008,7 +3934,7 @@ fun SettingsScreen(
             }
         } else {
             items(sessions) { s ->
-                Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark)) {
+                Card(colors = CardDefaults.cardColors(containerColor = UpdateCardSurface)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(s.vehicleLabel, fontWeight = FontWeight.Bold, color = CamaroAmber)
@@ -3029,6 +3955,18 @@ fun SettingsScreen(
 @Composable
 fun SectionTitle(text: String) {
     Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+}
+
+@Composable
+private fun AdapterCapabilityLine(label: String, active: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(0.6f), fontSize = 13.sp)
+        // Constrain the chip too, so translated status text cannot starve the label.
+        Box(Modifier.weight(0.4f), contentAlignment = Alignment.CenterEnd) {
+            BadgeChip(stringResource(if (active) R.string.adapter_capability_detected else R.string.adapter_capability_unverified), active)
+        }
+    }
 }
 
 @Composable

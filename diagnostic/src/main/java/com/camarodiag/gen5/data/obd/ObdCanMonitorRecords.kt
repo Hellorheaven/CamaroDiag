@@ -1,0 +1,543 @@
+package com.camarodiag.gen5.data.obd
+
+import java.util.Locale
+
+/** SAE J1979 CAN Mode 06: support pages and complete 9-byte test records.
+ * Retain observed CAN responders; never invent an address for an anonymous channel. */
+object ObdCanMonitorRecords {
+    // ISO 15031-5:2006 Annex E, explicitly supported subset.
+    // No legacy or OEM-specific scaling; no monitor verdict inferred.
+    private data class Scale(val unit: String, val factor: Double, val signed: Boolean, val offset: Double)
+    private val scales = mapOf(
+        0x01 to Scale("1", 1.0, false, 0.0),
+        0x02 to Scale("1", 0.1, false, 0.0),
+        0x03 to Scale("1", 0.01, false, 0.0),
+        0x04 to Scale("1", 0.001, false, 0.0),
+        0x05 to Scale("1", 0.0000305, false, 0.0),
+        0x06 to Scale("1", 0.000305, false, 0.0),
+        0x07 to Scale("rpm", 0.25, false, 0.0),
+        0x08 to Scale("km/h", 0.01, false, 0.0),
+        0x09 to Scale("km/h", 1.0, false, 0.0),
+        0x0A to Scale("mV", 0.122, false, 0.0),
+        0x0B to Scale("V", 0.001, false, 0.0),
+        0x0C to Scale("V", 0.01, false, 0.0),
+        0x0D to Scale("mA", 0.00390625, false, 0.0),
+        0x0E to Scale("A", 0.001, false, 0.0),
+        0x0F to Scale("A", 0.01, false, 0.0),
+        0x10 to Scale("ms", 1.0, false, 0.0),
+        0x11 to Scale("ms", 100.0, false, 0.0),
+        0x12 to Scale("s", 1.0, false, 0.0),
+        0x13 to Scale("mOhm", 1.0, false, 0.0),
+        0x14 to Scale("ohm", 1.0, false, 0.0),
+        0x15 to Scale("kOhm", 1.0, false, 0.0),
+        0x16 to Scale("degC", 0.1, false, -40.0),
+        0x17 to Scale("kPa", 0.01, false, 0.0),
+        0x18 to Scale("kPa", 0.0117, false, 0.0),
+        0x19 to Scale("kPa", 0.079, false, 0.0),
+        0x1A to Scale("kPa", 1.0, false, 0.0),
+        0x1B to Scale("kPa", 10.0, false, 0.0),
+        0x1C to Scale("deg", 0.01, false, 0.0),
+        0x1D to Scale("deg", 0.5, false, 0.0),
+        0x1E to Scale("ratio", 0.0000305, false, 0.0),
+        0x1F to Scale("ratio", 0.05, false, 0.0),
+        0x20 to Scale("ratio", 0.00390625, false, 0.0),
+        0x21 to Scale("mHz", 1.0, false, 0.0),
+        0x22 to Scale("Hz", 1.0, false, 0.0),
+        0x23 to Scale("kHz", 1.0, false, 0.0),
+        0x24 to Scale("count", 1.0, false, 0.0),
+        0x25 to Scale("km", 1.0, false, 0.0),
+        0x26 to Scale("mV/ms", 0.1, false, 0.0),
+        0x27 to Scale("g/s", 0.01, false, 0.0),
+        0x28 to Scale("g/s", 1.0, false, 0.0),
+        0x29 to Scale("Pa/s", 0.25, false, 0.0),
+        0x2A to Scale("kg/h", 0.001, false, 0.0),
+        0x2B to Scale("count", 1.0, false, 0.0),
+        0x2C to Scale("g/cyl", 0.01, false, 0.0),
+        0x2D to Scale("mg/stroke", 0.01, false, 0.0),
+        0x2E to Scale("bool", 1.0, false, 0.0),
+        0x2F to Scale("%", 0.01, false, 0.0),
+        0x30 to Scale("%", 0.001526, false, 0.0),
+        0x31 to Scale("L", 0.001, false, 0.0),
+        0x32 to Scale("in", 0.0000305, false, 0.0),
+        0x33 to Scale("ratio", 0.00024414, false, 0.0),
+        0x34 to Scale("min", 1.0, false, 0.0),
+        0x35 to Scale("ms", 10.0, false, 0.0),
+        0x36 to Scale("g", 0.01, false, 0.0),
+        0x37 to Scale("g", 0.1, false, 0.0),
+        0x38 to Scale("g", 1.0, false, 0.0),
+        0x39 to Scale("%", 0.01, false, -327.68),
+        0x81 to Scale("1", 1.0, true, 0.0),
+        0x82 to Scale("1", 0.1, true, 0.0),
+        0x83 to Scale("1", 0.01, true, 0.0),
+        0x84 to Scale("1", 0.001, true, 0.0),
+        0x85 to Scale("1", 0.0000305, true, 0.0),
+        0x86 to Scale("1", 0.000305, true, 0.0),
+        0x8A to Scale("mV", 0.122, true, 0.0),
+        0x8B to Scale("V", 0.001, true, 0.0),
+        0x8C to Scale("V", 0.01, true, 0.0),
+        0x8D to Scale("mA", 0.00390625, true, 0.0),
+        0x8E to Scale("A", 0.001, true, 0.0),
+        0x90 to Scale("ms", 1.0, true, 0.0),
+        0x96 to Scale("degC", 0.1, true, 0.0),
+        0x9C to Scale("deg", 0.01, true, 0.0),
+        0x9D to Scale("deg", 0.5, true, 0.0),
+        0xA8 to Scale("g/s", 1.0, true, 0.0),
+        0xA9 to Scale("Pa/s", 0.25, true, 0.0),
+        0xAF to Scale("%", 0.01, true, 0.0),
+        0xB0 to Scale("%", 0.003052, true, 0.0),
+        0xB1 to Scale("mV/s", 2.0, true, 0.0),
+        0xFD to Scale("kPa", 0.001, true, 0.0),
+        0xFE to Scale("Pa", 0.25, true, 0.0),
+    )
+    // J1979-DA OCT2011 Annex E additions. Keep the 2006 projection
+    // stable for version-one portable evidence and expose newer arithmetic separately.
+    const val SCALE_2011_DEFINITION = "SAE-J1979DA:2011-ANNEX-E-ADDITIONS"
+    private val additionalScales2011 = mapOf(
+        0x3A to Scale("g", 0.001, false, 0.0),
+        0x3B to Scale("g", 0.0001, false, 0.0),
+        0x3C to Scale("us", 0.1, false, 0.0),
+        0x3D to Scale("mA", 0.01, false, 0.0),
+        0x3E to Scale("mm2", 0.00006103516, false, 0.0),
+        0x3F to Scale("L", 0.01, false, 0.0),
+        0x40 to Scale("ppm", 1.0, false, 0.0),
+        0x41 to Scale("uA", 0.01, false, 0.0),
+        0x87 to Scale("ppm", 1.0, true, 0.0),
+        0x99 to Scale("kPa", 0.1, true, 0.0),
+        0xAD to Scale("mg/stroke", 0.01, true, 0.0),
+        0xAE to Scale("mg/stroke", 0.1, true, 0.0),
+        0xFC to Scale("kPa", 0.01, true, 0.0),
+    )
+    /** Historical ISO 15031-5:2006 Annex D monitor identities. Unknown IDs
+     * remain unnamed; a later edition or OEM profile may define them. */
+    fun monitorKey(mid: Int): String? = when (mid) {
+        in 0x01..0x10 -> "o2-b${(mid-1)/4+1}-s${(mid-1)%4+1}"
+        in 0x21..0x24 -> "catalyst-b${mid-0x20}"
+        in 0x31..0x34 -> "egr-b${mid-0x30}"
+        0x39 -> "evap-cap-off"
+        0x3A -> "evap-leak-090in"
+        0x3B -> "evap-leak-040in"
+        0x3C -> "evap-leak-020in"
+        0x3D -> "evap-purge-flow"
+        in 0x41..0x50 -> "o2-heater-b${(mid-0x41)/4+1}-s${(mid-0x41)%4+1}"
+        in 0x61..0x64 -> "heated-catalyst-b${mid-0x60}"
+        in 0x71..0x74 -> "secondary-air-${mid-0x70}"
+        in 0x81..0x84 -> "fuel-system-b${mid-0x80}"
+        0xA1 -> "misfire-general"
+        in 0xA2..0xAD -> "misfire-cylinder-${mid-0xA1}"
+        else -> null
+    }
+
+    /** ISO 15031-5:2006 tables 161–162. Apply labels only to the
+     * historical monitor family; preserve unknown and OEM TIDs as raw. */
+    fun testKey(mid:Int,tid:Int,uasid:Int):String? = when {
+        mid in 1..0x10 -> when(tid) {
+            1 -> "rich-lean-threshold"
+            2 -> "lean-rich-threshold"
+            3 -> "switch-voltage-low"
+            4 -> "switch-voltage-high"
+            5 -> "rich-lean-time"
+            6 -> "lean-rich-time"
+            7 -> "cycle-voltage-min"
+            8 -> "cycle-voltage-max"
+            9 -> "transition-interval"
+            10 -> "sensor-period"
+            else -> null
+        }
+        mid in 0xA2..0xAD && uasid==0x24 -> when(tid) {
+            0x0B -> "misfire-ewma"
+            0x0C -> "misfire-cycle-count"
+            else -> null
+        }
+        else -> null
+    }
+    fun testNamespace(tid:Int):String = when(tid) {
+        in 1..12 -> "STANDARD_2006"
+        in 0x80..0xFE -> "MANUFACTURER_DEFINED_2006"
+        in 0..255 -> "RESERVED_2006"
+        else -> "INVALID"
+    }
+
+    // GM GMLAN rev4, pp. 1, 14–18. Exact triples only. A candidate is
+    // not proof of OEM applicability; consult the original vehicle footnotes.
+    const val GM_MODE06_REFERENCE = "GM-GMLAN-MODE06-REV4"
+    data class GmCandidate(val key:String,val footnote:Int?)
+    private val gmCandidates=mapOf(
+        0x018220 to GmCandidate("lambda-transition-ratio",null),
+        0x018305 to GmCandidate("lambda-dynamic-response",null),
+        0x01830A to GmCandidate("lambda-half-period-low-threshold",null),
+        0x01840A to GmCandidate("lambda-half-period-high-threshold",null),
+        0x018485 to GmCandidate("lambda-secondary-trim",null),
+        0x018510 to GmCandidate("lambda-half-period-rich-to-lean",null),
+        0x018610 to GmCandidate("lambda-half-period-lean-to-rich",null),
+        0x018710 to GmCandidate("lambda-half-period-sum",null),
+        0x018890 to GmCandidate("lambda-transition-asymmetry",3),
+        0x018906 to GmCandidate("wideband-slow-response",null),
+        0x018EB1 to GmCandidate("lambda-average-slope",null),
+        0x218405 to GmCandidate("catalyst-normalized-ewma",8),
+        0x21A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x21A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x21A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x21A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x21A101 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x228405 to GmCandidate("catalyst-normalized-ewma",9),
+        0x22A001 to GmCandidate("catalyst-fuel-cut-exit",null),
+        0x22A005 to GmCandidate("catalyst-normalized-diagnostic",null),
+        0x22A086 to GmCandidate("catalyst-signed-osc-ratio",null),
+        0x22A090 to GmCandidate("catalyst-osc-time-compensation",null),
+        0x22A101 to GmCandidate("catalyst-fuel-cut-exit",16),
+        0x359A9C to GmCandidate("vvt-exhaust-response",8),
+        0x359B9C to GmCandidate("vvt-exhaust-angle-error",8),
+        0x359D9C to GmCandidate("vvt-intake-response",8),
+        0x359E9C to GmCandidate("vvt-intake-angle-error",8),
+        0x35B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x35B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x369A9C to GmCandidate("vvt-exhaust-response",9),
+        0x369B9C to GmCandidate("vvt-exhaust-angle-error",9),
+        0x369D9C to GmCandidate("vvt-intake-response",9),
+        0x369E9C to GmCandidate("vvt-intake-angle-error",9),
+        0x36B024 to GmCandidate("vvt-intake-phaser-plausibility",null),
+        0x36B124 to GmCandidate("vvt-exhaust-phaser-plausibility",null),
+        0x398081 to GmCandidate("evap-tank-gross-leak",null),
+        0x39B0FE to GmCandidate("evap-gross-leak-pressure",null),
+        0x39B132 to GmCandidate("evap-gross-leak-diameter",null),
+        0x3AC031 to GmCandidate("evap-weak-vacuum-volume",12),
+        0x3AC03F to GmCandidate("evap-weak-vacuum-volume",null),
+        0x3AC0FD to GmCandidate("evap-weak-vacuum-pressure",null),
+        0x3AC111 to GmCandidate("evap-weak-vacuum-followup",null),
+        0x3BC232 to GmCandidate("evap-small-leak-diameter",null),
+        0x3BC2B0 to GmCandidate("evap-small-leak-slope",null),
+        0x3C8005 to GmCandidate("evap-natural-vacuum-ewma",null),
+        0x3CEA2E to GmCandidate("evap-pump-tank-restriction",17),
+        0x3D8881 to GmCandidate("purge-valve-leak",null),
+        0x3D8C81 to GmCandidate("canister-vent-restriction",null),
+        0x3DC411 to GmCandidate("evap-purge-natural-vacuum-duration",null),
+        0x3DC5FE to GmCandidate("purge-vacuum-pressure",null),
+        0x3DC611 to GmCandidate("vent-restriction-duration",5),
+        0x3DC7FD to GmCandidate("vent-restriction-pressure",null),
+        0x3DC731 to GmCandidate("vent-restriction-volume",null),
+        0x3DEAFE to GmCandidate("erev-vent-pressure",null),
+        0x3DEBFD to GmCandidate("erev-purge-flow-pressure",null),
+        0x3DEC24 to GmCandidate("erev-vent-performance-count",null),
+        0x3DED24 to GmCandidate("purge-pump-off-speed",16),
+        0x3DEE24 to GmCandidate("purge-pump-on-speed",16),
+        0x3DEFFD to GmCandidate("purge-pump-system-pressure",16),
+        0x3DF0FD to GmCandidate("purge-pump-assembly-pressure",16),
+        0x3DF120 to GmCandidate("purge-pump-pressure-ratio",16),
+        0x41D011 to GmCandidate("heater-activation-duration",null),
+        0x41D10F to GmCandidate("heater-current-feedback",null),
+        0x41D224 to GmCandidate("heater-feedback-sample-count",null),
+        0x41D384 to GmCandidate("heater-resistance-deviation",null),
+        0x42D011 to GmCandidate("heater-activation-duration",null),
+        0x42D10F to GmCandidate("heater-current-feedback",null),
+        0x42D224 to GmCandidate("heater-feedback-sample-count",null),
+        0x42D384 to GmCandidate("heater-resistance-deviation",null),
+        0x45D011 to GmCandidate("heater-activation-duration",null),
+        0x45D10F to GmCandidate("heater-current-feedback",null),
+        0x45D224 to GmCandidate("heater-feedback-sample-count",null),
+        0x45D384 to GmCandidate("heater-resistance-deviation",null),
+        0x46D011 to GmCandidate("heater-activation-duration",null),
+        0x46D10F to GmCandidate("heater-current-feedback",null),
+        0x46D224 to GmCandidate("heater-feedback-sample-count",null),
+        0x46D384 to GmCandidate("heater-resistance-deviation",null),
+        0x47D011 to GmCandidate("heater-activation-duration",null),
+        0x47D10F to GmCandidate("heater-current-feedback",null),
+        0x47D224 to GmCandidate("heater-feedback-sample-count",null),
+        0x47D384 to GmCandidate("heater-resistance-deviation",null),
+        0x418114 to GmCandidate("sensor-impedance",9),
+        0x428114 to GmCandidate("sensor-impedance",8),
+        0x458114 to GmCandidate("sensor-impedance",9),
+        0x468114 to GmCandidate("sensor-impedance",9),
+        0x41D311 to GmCandidate("heater-readiness-duration",null),
+        0x41D496 to GmCandidate("sensor-tip-temperature",null),
+        0x45D311 to GmCandidate("heater-readiness-duration",null),
+        0x45D496 to GmCandidate("sensor-tip-temperature",null),
+        0x42D514 to GmCandidate("heater-resistance-range",null),
+        0x46D514 to GmCandidate("heater-resistance-range",null),
+        0x418516 to GmCandidate("heater-temperature",null),
+        0x418610 to GmCandidate("pm-heater-duration",16),
+        0x428610 to GmCandidate("pm-heater-duration",16),
+        0x438610 to GmCandidate("pm-heater-duration",null),
+        0x448610 to GmCandidate("pm-heater-duration",16),
+        0x41D424 to GmCandidate("uego-heater-temperature-count",null),
+        0x42D496 to GmCandidate("uego-heater-temperature",16),
+        0x44D313 to GmCandidate("heater-resistance",16),
+        0x41D924 to GmCandidate("uego-heater-temperature-count",16),
+        0x42D924 to GmCandidate("uego-heater-temperature-count",16),
+        0x43D924 to GmCandidate("uego-heater-temperature-count",16),
+        0x44D924 to GmCandidate("uego-heater-temperature-count",16),
+        0x41FA11 to GmCandidate("pm-heater-regeneration-duration",16),
+        0x42FA11 to GmCandidate("pm-heater-regeneration-duration",16),
+        0x43FA11 to GmCandidate("pm-heater-regeneration-duration",16),
+        0x44FA11 to GmCandidate("pm-heater-regeneration-duration",16),
+        0x43E011 to GmCandidate("pm-heater-regeneration-duration",null),
+        0x43E02F to GmCandidate("pm-regeneration-percentage",16),
+        0x71E024 to GmCandidate("secondary-air-test-count",null),
+        0x71E1FD to GmCandidate("secondary-air-on-pressure-error",null),
+        0x71E2FD to GmCandidate("secondary-air-closed-valve-pressure-error",null),
+        0x71E3FD to GmCandidate("secondary-air-off-pressure-error",null),
+        0x71E502 to GmCandidate("secondary-air-pressure-variation",null),
+        0x72E024 to GmCandidate("secondary-air-test-count",null),
+        0x72E1FD to GmCandidate("secondary-air-on-pressure-error",null),
+        0x72E2FD to GmCandidate("secondary-air-closed-valve-pressure-error",null),
+        0x72E3FD to GmCandidate("secondary-air-off-pressure-error",null),
+        0x72E502 to GmCandidate("secondary-air-pressure-variation",null),
+        0x72E4FD to GmCandidate("secondary-air-interbank-pressure-difference",null),
+        0x72E605 to GmCandidate("secondary-air-interbank-variation-ratio",16),
+        0x81909C to GmCandidate("cylinder1-injection-retard",21),
+        0x81919C to GmCandidate("cylinder1-injection-advance",21),
+        0x81929C to GmCandidate("cylinder2-injection-retard",21),
+        0x81939C to GmCandidate("cylinder2-injection-advance",21),
+        0x81949C to GmCandidate("cylinder3-injection-retard",21),
+        0x81959C to GmCandidate("cylinder3-injection-advance",21),
+        0x81969C to GmCandidate("cylinder4-injection-retard",21),
+        0x81979C to GmCandidate("cylinder4-injection-advance",21),
+        0x81989C to GmCandidate("cylinder5-injection-retard",21),
+        0x81999C to GmCandidate("cylinder5-injection-advance",21),
+        0x819A9C to GmCandidate("cylinder6-injection-retard",21),
+        0x819B9C to GmCandidate("cylinder6-injection-advance",21),
+        0x819C9C to GmCandidate("cylinder7-injection-retard",21),
+        0x819D9C to GmCandidate("cylinder7-injection-advance",21),
+        0x819E9C to GmCandidate("cylinder8-injection-retard",21),
+        0x819F9C to GmCandidate("cylinder8-injection-advance",21),
+        0x81A13C to GmCandidate("cylinder1-injection-advance-time",14),
+        0x81A18F to GmCandidate("cylinder1-injection-advance-time",15),
+        0x81D13C to GmCandidate("cylinder1-injection-retard-time",14),
+        0x81D18F to GmCandidate("cylinder1-injection-retard-time",15),
+        0x81C024 to GmCandidate("cylinder1-injection-timing-count",20),
+        0x81A23C to GmCandidate("cylinder2-injection-advance-time",14),
+        0x81A28F to GmCandidate("cylinder2-injection-advance-time",15),
+        0x81D23C to GmCandidate("cylinder2-injection-retard-time",14),
+        0x81D28F to GmCandidate("cylinder2-injection-retard-time",15),
+        0x81C124 to GmCandidate("cylinder2-injection-timing-count",20),
+        0x81A33C to GmCandidate("cylinder3-injection-advance-time",14),
+        0x81A38F to GmCandidate("cylinder3-injection-advance-time",15),
+        0x81D33C to GmCandidate("cylinder3-injection-retard-time",14),
+        0x81D38F to GmCandidate("cylinder3-injection-retard-time",15),
+        0x81C224 to GmCandidate("cylinder3-injection-timing-count",20),
+        0x81A43C to GmCandidate("cylinder4-injection-advance-time",14),
+        0x81A48F to GmCandidate("cylinder4-injection-advance-time",15),
+        0x81D43C to GmCandidate("cylinder4-injection-retard-time",14),
+        0x81D48F to GmCandidate("cylinder4-injection-retard-time",15),
+        0x81C324 to GmCandidate("cylinder4-injection-timing-count",20),
+        0x81A53C to GmCandidate("cylinder5-injection-advance-time",14),
+        0x81A58F to GmCandidate("cylinder5-injection-advance-time",15),
+        0x81D53C to GmCandidate("cylinder5-injection-retard-time",14),
+        0x81D58F to GmCandidate("cylinder5-injection-retard-time",15),
+        0x81C424 to GmCandidate("cylinder5-injection-timing-count",20),
+        0x81A63C to GmCandidate("cylinder6-injection-advance-time",14),
+        0x81A68F to GmCandidate("cylinder6-injection-advance-time",15),
+        0x81D63C to GmCandidate("cylinder6-injection-retard-time",14),
+        0x81D68F to GmCandidate("cylinder6-injection-retard-time",15),
+        0x81C524 to GmCandidate("cylinder6-injection-timing-count",20),
+        0x81A73C to GmCandidate("cylinder7-injection-advance-time",14),
+        0x81A78F to GmCandidate("cylinder7-injection-advance-time",15),
+        0x81D73C to GmCandidate("cylinder7-injection-retard-time",14),
+        0x81D78F to GmCandidate("cylinder7-injection-retard-time",15),
+        0x81C624 to GmCandidate("cylinder7-injection-timing-count",20),
+        0x81A83C to GmCandidate("cylinder8-injection-advance-time",14),
+        0x81A88F to GmCandidate("cylinder8-injection-advance-time",15),
+        0x81D83C to GmCandidate("cylinder8-injection-retard-time",14),
+        0x81D88F to GmCandidate("cylinder8-injection-retard-time",15),
+        0x81C724 to GmCandidate("cylinder8-injection-timing-count",20),
+        0x81B184 to GmCandidate("fuel-imbalance-normal-ewma",16),
+        0x81B284 to GmCandidate("fuel-imbalance-optional-ewma",16),
+        0x82B184 to GmCandidate("fuel-imbalance-normal-ewma",16),
+        0x82B284 to GmCandidate("fuel-imbalance-optional-ewma",16),
+        0x81E024 to GmCandidate("fuel-ratio-max-deviation",15),
+        0x81E083 to GmCandidate("fuel-ratio-max-deviation",14),
+        0x81E124 to GmCandidate("fuel-ratio-min-deviation",15),
+        0x81E183 to GmCandidate("fuel-ratio-min-deviation",14),
+        0x81F0FB to GmCandidate("rail-pressure-positive-deviation",16),
+        0x81F1FB to GmCandidate("rail-pressure-negative-deviation",16),
+        0x81F224 to GmCandidate("fuel-regulator-1-pressure-low",16),
+        0x81F324 to GmCandidate("fuel-regulator-1-pressure-high",16),
+        0x81F424 to GmCandidate("fuel-regulator-2-pressure-low",16),
+        0x81F524 to GmCandidate("fuel-regulator-2-pressure-high",16),
+        0x85B030 to GmCandidate("turbo-vane-increasing-response",null),
+        0x85B130 to GmCandidate("turbo-vane-decreasing-response",null),
+        0x85B205 to GmCandidate("charge-cooler-efficiency",15),
+        0x85B206 to GmCandidate("charge-cooler-efficiency",14),
+        0x85B324 to GmCandidate("underboost-count",16),
+        0x85B3FC to GmCandidate("underboost-pressure",null),
+        0x85B424 to GmCandidate("overboost-count",16),
+        0x85B4FC to GmCandidate("overboost-pressure",null),
+        0x85B5AF to GmCandidate("turbo-vane-low-position",null),
+        0x85B6AF to GmCandidate("turbo-vane-high-position",null),
+        0x85B717 to GmCandidate("boost-increasing-response",null),
+        0x85B817 to GmCandidate("boost-decreasing-response",null),
+        0x85B924 to GmCandidate("excessive-boost-count",16),
+        0x85BAFC to GmCandidate("engine-underboost",null),
+        0x85BBFC to GmCandidate("engine-overboost",null),
+        0x908039 to GmCandidate("nox-trap-efficiency",16),
+        0x989184 to GmCandidate("def-quality",null),
+        0x989203 to GmCandidate("reductant-flow-low",null),
+        0x989303 to GmCandidate("reductant-flow-high",null),
+        0x989417 to GmCandidate("reductant-delivery-pressure",null),
+        0x98942F to GmCandidate("reductant-delivery-percentage",16),
+        0x9894FC to GmCandidate("reductant-delivery-signed-pressure",16),
+        0x989584 to GmCandidate("scr-catalyst-2",17),
+        0x989624 to GmCandidate("reductant-authority-count",18),
+        0x989806 to GmCandidate("reductant-compensation-1",21),
+        0x989906 to GmCandidate("reductant-compensation-2",21),
+        0x989A84 to GmCandidate("nox-catalyst-regeneration-efficiency",null),
+    )
+    fun gmCandidate(mid:Int,tid:Int,uasid:Int):GmCandidate? {
+        if(mid !in 0..255||tid !in 0..255||uasid !in 0..255)return null
+        return gmCandidates[(mid shl 16) or (tid shl 8) or uasid]
+    }
+
+    data class Scaled(val unit: String, val value: Double, val minimum: Double,
+        val maximum: Double, val numericRelation: String)
+    data class Support(val mids: Set<Int>, val more: Boolean)
+    data class Result(val mid: Int, val tid: Int, val uasid: Int,
+        val value: Int, val minimum: Int, val maximum: Int) {
+        fun scaled(): Scaled? = scales[uasid]?.let(::projectScale)
+        fun additionalScaled2011(): Scaled? = additionalScales2011[uasid]?.let(::projectScale)
+        /** Only reference-matched triples, not a universal UASID definition. */
+        fun gmReferenceScaled(): Scaled? {
+            if(gmCandidate(mid,tid,uasid)==null)return null
+            return when(uasid){
+                0x8F -> projectScale(Scale("us",1.0,true,0.0))
+                0xFB -> projectScale(Scale("kPa",10.0,true,0.0))
+                else -> null
+            }
+        }
+        private fun projectScale(scale: Scale): Scaled? {
+            if (listOf(value, minimum, maximum).any { it !in 0..65535 }) return null
+            if (uasid == 0x2E && listOf(value, minimum, maximum).any { it !in 0..1 }) return null
+            fun decode(raw: Int): Double =
+                (if (scale.signed && raw >= 32768) raw - 65536 else raw) * scale.factor + scale.offset
+            val observed = decode(value)
+            val low = decode(minimum)
+            val high = decode(maximum)
+            val relation = when {
+                low > high -> "INVERTED_LIMITS"
+                observed < low -> "BELOW"
+                observed > high -> "ABOVE"
+                else -> "WITHIN"
+            }
+            return Scaled(scale.unit, observed, low, high, relation)
+        }
+        fun rawText(): String {
+            val encoded = "MID=%02X TID=%02X UASID=%02X RAW=%04X MIN_RAW=%04X MAX_RAW=%04X"
+                .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
+            val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
+            val original = scaled()
+            val decoded = original ?: additionalScaled2011() ?: return identified
+            val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""
+            return identified + " VALUE=%s MIN=%s MAX=%s UNIT=%s"
+                .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit) + suffix
+        }
+    }
+
+    data class EngineeringRecord(val requestHex:String,val recordIndex:Int,val result:Result)
+
+    /** Original correlated CAN payload, not an adapter-formatted legacy reply. */
+    fun project(requestHex:String,responseHex:String?,status:String):List<EngineeringRecord> {
+        if(status!="PASSED"||!requestHex.matches(Regex("06[0-9A-Fa-f]{2}"))||
+            responseHex==null||responseHex.length>8190||responseHex.length%2!=0||
+            !responseHex.matches(Regex("[0-9A-Fa-f]+")))return emptyList()
+        val mid=requestHex.takeLast(2).toInt(16)
+        if(mid%32==0)return emptyList()
+        val bytes=responseHex.chunked(2).map { it.toInt(16) }
+        if(bytes.size<10||bytes[0]!=0x46||(bytes.size-1)%9!=0)return emptyList()
+        val data=bytes.drop(1).chunked(9)
+        if(data.any { it[0]!=mid })return emptyList()
+        return data.mapIndexed { index,row->
+            fun word(offset:Int)=(row[offset] shl 8) or row[offset+1]
+            EngineeringRecord(requestHex.uppercase(Locale.ROOT),index,
+                Result(mid,row[1],row[2],word(3),word(5),word(7)))
+        }
+    }
+
+    private fun messages(response: String, mid: Int, physicalResponder: String?): List<List<Int>>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
+        // Remove only the exact command echo, not a prefix of a response.
+        val command = "06%02X".format(Locale.ROOT, mid)
+        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        val records = if (physicalResponder != null && ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return null
+            if (groups.keys != setOf(physicalResponder)) return null
+            groups[physicalResponder]?.map { it.bytes } ?: return null
+        } else ObdNumberedIdentityFrames.parseAll(clean) ?: return null
+        return records.takeIf { it.isNotEmpty() && it.all { record ->
+            record.firstOrNull() == 0x46
+        } }
+    }
+
+    fun support(response: String, base: Int): Support? = support(response, base, null)
+
+    fun support(response: String, base: Int, physicalResponder: String?): Support? {
+        if (base !in 0..0xE0 || base % 32 != 0) return null
+        val records = messages(response, base, physicalResponder) ?: return null
+        return supportRecords(records, base, physicalResponder != null)
+    }
+
+    private fun supportRecords(records: List<List<Int>>, base: Int, singleSource: Boolean): Support? {
+        if (records.isEmpty() || records.any { it.size != 6 || it[0] != 0x46 || it[1] != base }) return null
+        // A selected ECU cannot advertise conflicting bitmaps in the same read.
+        if (singleSource && records.distinct().size != 1) return null
+        // E0 is the last representable page: continuation would require MID 0x100.
+        if (base == 0xE0 && records.any { it[5] and 1 != 0 }) return null
+        val mids = linkedSetOf<Int>()
+        for (r in records) for (bit in 0 until 31) {
+            if ((r[2 + bit / 8] and (1 shl (7 - bit % 8))) != 0)
+                mids += base + bit + 1
+        }
+        return Support(mids, records.any { it[5] and 1 != 0 })
+    }
+
+    fun results(response: String, mid: Int): List<Result>? = results(response, mid, null)
+
+    fun results(response: String, mid: Int, physicalResponder: String?): List<Result>? {
+        if (mid !in 1..255 || mid % 32 == 0) return null
+        val messages = messages(response, mid, physicalResponder) ?: return null
+        return resultRecords(messages, mid)
+    }
+
+    private fun resultRecords(messages: List<List<Int>>, mid: Int): List<Result>? {
+        if (messages.isEmpty()) return null
+        val result = mutableListOf<Result>()
+        for (message in messages) {
+            if (message.firstOrNull() != 0x46) return null
+            val data = message.drop(1)
+            if (data.isEmpty() || data.size % 9 != 0) return null
+            for (r in data.chunked(9)) {
+                if (r[0] != mid) return null
+                fun word(i: Int) = (r[i] shl 8) or r[i + 1]
+                result += Result(mid, r[1], r[2], word(3), word(5), word(7))
+            }
+        }
+        return result
+    }
+
+    private fun addressedMessages(response: String, mid: Int): Map<String, List<List<Int>>?>? {
+        if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return null
+        val command = "06%02X".format(Locale.ROOT, mid)
+        val clean = response.lineSequence().map { it.trim().uppercase(Locale.ROOT) }
+            .filter { it.removeSuffix(">").filterNot(Char::isWhitespace) != command }.joinToString("\n")
+        return ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)?.mapValues { (_, rows) ->
+            rows?.map { it.bytes }
+        }
+    }
+
+    /** Null map means attribution is impossible; a null row means that ECU
+     * did not supply a coherent positive response for this request. */
+    internal fun addressedSupport(response: String, base: Int): Map<String, Support?>? {
+        if (base !in 0..0xE0 || base % 32 != 0) return null
+        return addressedMessages(response, base)?.mapValues { (_, records) ->
+            records?.let { supportRecords(it, base, true) }
+        }
+    }
+
+    internal fun addressedResults(response: String, mid: Int): Map<String, List<Result>?>? {
+        if (mid !in 1..255 || mid % 32 == 0) return null
+        return addressedMessages(response, mid)?.mapValues { (_, records) ->
+            records?.let { resultRecords(it, mid) }?.distinct()?.takeIf { rows ->
+                rows.groupBy { it.tid to it.uasid }.values.all { it.size == 1 }
+            }
+        }
+    }
+}

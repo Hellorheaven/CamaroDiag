@@ -257,6 +257,56 @@ class StnUdsPayloadTransportTest {
         }.isFailure)
     }
 
+    @Test fun compactContinuationUsesConfiguredCanHeaderWidth() = runBlocking {
+        val transport=StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+            when {
+                command=="STI" -> "STN2255"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX") -> "7E8 62 12 34\n01020304\n>"
+                else -> "OK"
+            }
+        }
+        assertArrayEquals(byteArrayOf(0x62,0x12,0x34,1,2,3,4),
+            transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000))
+    }
+
+    @Test fun rejectsTerminalErrorsOrDataAfterPromptEvenWithPositivePrefix() = runBlocking {
+        for (raw in listOf(
+            "7E8 62 12 34 01\nBUFFER FULL",
+            "7E8 62 12 34 01\nSTOPPED",
+            "7E8 62 12 34 01\n?",
+            "7E8 62 12 34 01>7E8 62 12 34 02",
+            "7E8 62 12 34 01\nBAD CONTINUATION"
+        )) {
+            val transport=StnUdsPayloadTransport(0x7E0,0x7E8,33) { command,_ ->
+                when {
+                    command=="STI" -> "STN2255"
+                    command=="STDI" -> "OBDLink MX+"
+                    command.startsWith("STPX") -> raw
+                    else -> "OK"
+                }
+            }
+            val failure=runCatching { transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+            assertTrue(raw,failure is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+            assertEquals(raw,(failure as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence.text)
+        }
+    }
+
+    @Test fun rejectsOutOfRangeExtendedCanHeaderEvenAfterValidPayload() = runBlocking {
+        val raw="18DAF110 62 12 34 01\n20000000 62 12 34 02"
+        val transport=StnUdsPayloadTransport(0x18DA10F1,0x18DAF110,34) { command,_ ->
+            when {
+                command=="STI" -> "STN2255"
+                command=="STDI" -> "OBDLink MX+"
+                command.startsWith("STPX") -> raw
+                else -> "OK"
+            }
+        }
+        val error=runCatching { transport.observeRead(byteArrayOf(0x22,0x12,0x34),1000) }.exceptionOrNull()
+        assertTrue(error is com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException)
+        assertEquals(raw,(error as com.camarodiag.gen5.domain.model.DiagnosticWireRejectedException).evidence.text)
+    }
+
     @Test fun rejectsCanIdentifierAndProtocolFormatMismatch() {
         assertTrue(runCatching { StnUdsPayloadTransport(0x7E0, 0x7E8, 34) { _, _ -> "OK" } }.isFailure)
         assertTrue(runCatching { StnUdsPayloadTransport(0x18DA10F1, 0x18DAF110, 34) { _, _ -> "OK" } }.isSuccess)

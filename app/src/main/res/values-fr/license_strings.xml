@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="license_status_checking">Vérification des droits du compte…</string>
+    <string name="license_status_unavailable">Statut de la licence indisponible. Vérifiez Internet ou actualisez ; la connexion OBD est indépendante.</string>
     <string name="license_feature_summary">Sans licence : données temps réel, lecture et effacement des DTC. Une licence personnelle débloque les fonctions avancées. Les outils Debug restent réservés au propriétaire.</string>
     <string name="license_account_link">La licence est liée à votre compte Firebase et à votre adresse de connexion vérifiée.</string>
     <string name="license_no_browser">Aucun navigateur disponible.</string>
@@ -7,4 +9,26 @@
     <string name="license_activation_help">La licence est activée après confirmation du paiement par le serveur. Revenez ici et choisissez Actualiser. Une redirection seule ne délivre jamais de licence.</string>
     <string name="license_required_for_feature">Pour utiliser cette fonction, activez une licence sur le compte connecté.</string>
     <string name="license_checkout_not_open">L\'achat des licences n\'est pas encore ouvert. Les comptes vérifiés reçoivent actuellement une licence offerte, sauf révocation administrative.</string>
+    <string name="admin_table_title">Gestion des utilisateurs</string>
+    <string name="admin_table_refresh">Actualiser</string>
+    <string name="admin_table_close">Fermer</string>
+    <string name="admin_table_error">Échec. Reconnectez-vous si nécessaire.</string>
+    <string name="admin_table_email">Utilisateur</string>
+    <string name="admin_table_license">Licence</string>
+    <string name="admin_table_admin">Administrateur</string>
+    <string name="admin_table_active">Actif</string>
+    <string name="admin_table_verified">Vérifié</string>
+    <string name="admin_table_owner">Propriétaire</string>
+    <string name="admin_table_more">Autres utilisateurs</string>
+    <string name="admin_table_empty">Aucun utilisateur</string>
+    <string name="admin_table_revoke">Révoquer les sessions</string>
+    <string name="admin_table_reset">Réinitialiser le mot de passe</string>
+    <string name="admin_table_confirm">Confirmer</string>
+    <string name="admin_table_cancel">Annuler</string>
+    <string name="admin_table_yes">Oui</string>
+    <string name="admin_table_no">Non</string>
+    <string name="admin_table_unknown">Inconnu</string>
+    <string name="admin_table_actions">Actions</string>
+    <string name="admin_table_delete">Supprimer</string>
+    <string name="admin_table_delete_warning">Supprimer définitivement le compte %1$s ? Son accès sera supprimé. Cette opération est irréversible.</string>
 </resources>

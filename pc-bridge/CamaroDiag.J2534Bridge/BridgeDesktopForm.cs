@@ -88,10 +88,10 @@ internal sealed partial class BridgeDesktopForm : Form
         tabs.TabPages.Add(BuildRecoveryTab());
         tabs.TabPages.Add(BuildDiagnosticsTab());
         tabs.TabPages.Add(BuildFunctionalTestsTab());
-        tabs.TabPages.Add(BuildDebugDownloadsTab());
         tabs.TabPages.Add(BuildUpdatesTab());
         tabs.TabPages.Add(BuildHelpTab());
         Controls.Add(tabs);
+        ApplyCamaroTheme(this);
 
         foreach (var p in new[] { "33", "34", "35", "36", "63", "64" })
             protocol.Items.Add(p);
@@ -108,6 +108,58 @@ internal sealed partial class BridgeDesktopForm : Form
             consoleDevice?.Dispose();
             consoleDevice = null;
         };
+    }
+
+    // Shared palette with the Android update screen and Linux desktop.
+    private static readonly Color ThemeBackground=Color.FromArgb(11,14,20);
+    private static readonly Color ThemeSurface=Color.FromArgb(19,25,36);
+    private static readonly Color ThemeElevated=Color.FromArgb(27,35,50);
+    private static readonly Color ThemeAmber=Color.FromArgb(245,158,11);
+    private static readonly Color ThemeText=Color.FromArgb(241,245,249);
+    private static readonly Color ThemeMuted=Color.FromArgb(148,163,184);
+    private static void ApplyCamaroTheme(Control root)
+    {
+        root.BackColor=root is Form?ThemeBackground:ThemeSurface;
+        root.ForeColor=ThemeText;
+        switch(root){
+            case Button button:
+                button.FlatStyle=FlatStyle.Flat;
+                button.FlatAppearance.BorderColor=ThemeMuted;
+                button.FlatAppearance.MouseOverBackColor=ThemeElevated;
+                button.FlatAppearance.MouseDownBackColor=ThemeElevated;
+                button.ForeColor=ThemeAmber;
+                break;
+            case TextBoxBase:
+            case ComboBox:
+            case NumericUpDown:
+            case ListBox:
+                root.BackColor=ThemeElevated;
+                break;
+            case DataGridView grid:
+                grid.BackgroundColor=ThemeBackground;
+                grid.EnableHeadersVisualStyles=false;
+                grid.DefaultCellStyle.BackColor=ThemeSurface;
+                grid.DefaultCellStyle.ForeColor=ThemeText;
+                grid.DefaultCellStyle.SelectionBackColor=ThemeAmber;
+                grid.DefaultCellStyle.SelectionForeColor=ThemeBackground;
+                grid.ColumnHeadersDefaultCellStyle.BackColor=ThemeElevated;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor=ThemeText;
+                grid.RowHeadersDefaultCellStyle.BackColor=ThemeElevated;
+                grid.RowHeadersDefaultCellStyle.ForeColor=ThemeText;
+                break;
+            case TabControl tabs:
+                tabs.DrawMode=TabDrawMode.OwnerDrawFixed;
+                tabs.DrawItem+=(_,e)=>{
+                    bool selected=e.Index==tabs.SelectedIndex;
+                    using var background=new SolidBrush(selected?ThemeElevated:ThemeSurface);
+                    e.Graphics.FillRectangle(background,e.Bounds);
+                    TextRenderer.DrawText(e.Graphics,tabs.TabPages[e.Index].Text,tabs.Font,e.Bounds,
+                        selected?ThemeAmber:ThemeMuted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                };
+                break;
+        }
+        foreach(Control child in root.Controls)ApplyCamaroTheme(child);
+        root.ControlAdded+=(_,e)=>{if(e.Control is not null)ApplyCamaroTheme(e.Control);};
     }
 
     private static Button Button(string label) =>
@@ -201,12 +253,14 @@ internal sealed partial class BridgeDesktopForm : Form
 
         Row(panel, "IP à saisir dans Android", new Label
         {
-            Text = "Sélectionner ci-dessus l'adresse du réseau commun au téléphone.",
+            // Text = "Sélectionner ci-dessus l'adresse du réseau commun au téléphone."
+            Text = string.Empty,
             Dock = DockStyle.Fill, AutoSize = true
         }, copyIp);
         Row(panel, "Port à saisir", new Label
         {
-            Text = "Identique au port choisi avant le démarrage.", Dock = DockStyle.Fill,
+            // Text = "Identique au port choisi avant le démarrage."
+            Text = string.Empty, Dock = DockStyle.Fill,
             AutoSize = true
         }, copyPort);
         Row(panel, "Code TLS d'appairage", pairingCode, copyCode);

@@ -1,0 +1,93 @@
+package com.camarodiag.gen5.ui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+class ActionMenuGuideTest {
+    @Test fun ownerMenuIsOrderedAndEndsWithLicenseAndAbout() {
+        val sections = actionMenuSections(ownerTestsAllowed = true, licenseEnabled = true)
+        val tabs = sections.flatMap { it.tabs }
+        assertEquals(4, sections.size)
+        assertEquals(tabs.size, tabs.toSet().size)
+        assertEquals(
+            listOf(DiagTab.OBD_SCAN, DiagTab.MODULES, DiagTab.MILEAGE,
+                DiagTab.CAN_SNIFFER, DiagTab.CALIBRATION, DiagTab.CONTROL,
+                DiagTab.FUNCTIONAL_TESTS, DiagTab.FIREBASE_TESTS,
+                DiagTab.GUIDE, DiagTab.UPDATES, DiagTab.LICENSE, DiagTab.ABOUT), tabs)
+    }
+
+    @Test fun nonOwnerAndDisabledRolloutKeepValidInformationSection() {
+        for (licenseEnabled in listOf(true, false)) {
+            val sections = actionMenuSections(ownerTestsAllowed = false, licenseEnabled = licenseEnabled)
+            val tabs = sections.flatMap { it.tabs }
+            assertFalse(DiagTab.FUNCTIONAL_TESTS in tabs)
+            assertFalse(DiagTab.FIREBASE_TESTS in tabs)
+            assertFalse(DiagTab.DEBUG_DOWNLOADS in tabs)
+            assertEquals(licenseEnabled, DiagTab.LICENSE in tabs)
+            assertEquals(DiagTab.ABOUT, tabs.last())
+            assertTrue(DiagTab.UPDATES in tabs)
+            assertEquals(DiagTab.GUIDE, tabs[tabs.size - (if (licenseEnabled) 4 else 3)])
+        }
+    }
+
+    @Test fun guideRoutesAreUniqueAndOwnerGated() {
+        val public = guideTasks(false).map { it.destination }
+        val owner = guideTasks(true).map { it.destination }
+        assertEquals(public.size, public.toSet().size)
+        assertEquals(owner.size, owner.toSet().size)
+        assertFalse(DiagTab.FUNCTIONAL_TESTS in public)
+        assertFalse(DiagTab.DEBUG_DOWNLOADS in owner)
+        assertEquals(public.toSet() + DiagTab.FUNCTIONAL_TESTS, owner.toSet())
+        assertTrue(DiagTab.CAN_SNIFFER in public)
+        assertTrue(DiagTab.CALIBRATION in public)
+        assertTrue(DiagTab.ABOUT in public)
+    }
+
+    @Test fun publicReleaseUpdaterCannotDiscoverDebugApks() {
+        val ui = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+        val updater = File("src/main/java/com/camarodiag/gen5/ui/UpdateManager.kt").readText()
+        assertTrue(updater.contains("check(!BuildConfig.DEBUG)"))
+        assertTrue(updater.contains("val wanted = \"CamaroDiag-release.apk\""))
+        assertFalse(updater.contains("val wanted = if (channel == \"debug\")"))
+        assertTrue(updater.contains("if (!ownerTestsAllowed) return"))
+        assertTrue(ui.contains("if (ownerTestsAllowed) item { DebugDownloadsScreen() }"))
+    }
+
+    @Test fun guideSearchCannotBypassOwnerTaskSelection() {
+        val guide = File("src/main/java/com/camarodiag/gen5/ui/CamaroDiagApp.kt").readText()
+            .substringAfter("fun HardwareGuideScreen(").substringBefore("@Suppress")
+        assertTrue(guide.contains("val features = guideTasks(ownerTestsAllowed)"))
+        assertTrue(guide.contains("val visibleFeatures = features.filter"))
+        assertTrue(guide.contains("items(visibleFeatures"))
+        assertTrue(guide.contains("key = { \"quick-\" + it.destination.name }"))
+        assertTrue(guide.contains("key = { \"feature-\" + it.destination.name }"))
+        assertTrue(guide.contains("guide_no_matching_task"))
+        for (locale in listOf("values", "values-fr")) {
+            val labels = File("src/main/res/$locale/strings.xml").readText()
+            for (key in listOf("guide_adapter_stn_body", "guide_adapter_j2534_body",
+                "guide_adapter_doip_body", "guide_adapter_native_body", "guide_search_tasks"))
+                assertTrue(labels.contains("name=\"$key\""))
+        }
+    }
+
+    @Test fun guideHasLocalizedTaskAndSafetyCopy() {
+        val required = listOf("guide_title", "guide_intro", "guide_vehicle_step_title",
+            "guide_scan_step_body", "guide_can_body", "guide_maps_body",
+            "guide_tests_body", "guide_updates_body", "guide_safety_body",
+            "menu_group_information", "guide_open_screen", "guide_mileage_title", "guide_mileage_body", "guide_about_title", "guide_about_body")
+        for (locale in listOf("values", "values-fr")) {
+            val file = File("src/main/res/$locale/strings.xml")
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(file).getElementsByTagName("string")
+            val labels = (0 until nodes.length).map { nodes.item(it) as Element }
+                .associate { it.getAttribute("name") to it.textContent }
+            assertTrue("Guide labels missing in $locale",
+                required.all { !labels[it].isNullOrBlank() })
+        }
+    }
+}

@@ -1,0 +1,267 @@
+// Native C++20 regression fixture for CAN Mode 06.
+#include "j1979_monitor_scaling.h"
+#include "j1979_monitor_availability.hpp"
+#include <assert.h>
+#include <stdio.h>
+#include <cstring>
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <span>
+#include <vector>
+/* Synthetic engineering projection: no conclusion about monitor completion. */
+int main(void) {
+    unsigned additional=0;
+    for(unsigned id=0;id<256;++id){
+        j1979_monitor_record extra{},historic{};
+        if(j1979_monitor_scale_additional_2011(static_cast<uint8_t>(id),1,0,2,&extra)){
+            ++additional;
+            assert(!j1979_monitor_scale(static_cast<uint8_t>(id),1,0,2,&historic));
+        }
+    }
+    assert(additional==13);
+    j1979_monitor_record extra{};
+    assert(j1979_monitor_scale_additional_2011(0x3c,60000,0,65535,&extra));
+    assert(!strcmp(extra.unit,"us")&&std::abs(extra.value-6000)<0.000001);
+    assert(j1979_monitor_scale_additional_2011(0xfc,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"kPa")&&std::abs(extra.value+0.01)<0.000001&&
+        std::abs(extra.minimum+327.68)<0.000001&&extra.relation==J1979_MONITOR_WITHIN);
+    assert(!j1979_monitor_scale_additional_2011(0xff,1,0,2,&extra));
+    assert(!extra.scaled);
+    using cd::j1979::gm_monitor_candidate;
+    const auto vvt=gm_monitor_candidate(0x35,0x9e,0x9c);
+    assert(vvt&&vvt->key=="vvt-intake-angle-error"&&vvt->footnote==8);
+    const auto bank2=gm_monitor_candidate(0x36,0x9e,0x9c);
+    assert(bank2&&bank2->footnote==9);
+    const auto later=gm_monitor_candidate(0x22,0xa1,1);
+    assert(later&&later->footnote==16);
+    const auto lambda=gm_monitor_candidate(1,0x83,5);
+    const auto threshold=gm_monitor_candidate(1,0x83,0x0a);
+    assert(lambda&&lambda->key=="lambda-dynamic-response");
+    assert(threshold&&threshold->key=="lambda-half-period-low-threshold");
+    const auto evap=gm_monitor_candidate(0x3a,0xc0,0x3f);
+    assert(evap&&evap->key=="evap-weak-vacuum-volume");
+    assert(!gm_monitor_candidate(0x35,0x9e,0x24));
+    assert(!gm_monitor_candidate(0x37,0x9e,0x9c));
+    assert(!gm_monitor_candidate(0x135,0x9e,0x9c));
+    assert(!gm_monitor_candidate(0x31,0xae,0x24));
+    assert(!cd::j1979::test_key(0x35,0x9e,0x9c));
+    const auto vent_pressure=gm_monitor_candidate(0x3d,0xc7,0xfd);
+    const auto vent_volume=gm_monitor_candidate(0x3d,0xc7,0x31);
+    assert(vent_pressure&&vent_pressure->key=="vent-restriction-pressure");
+    assert(vent_volume&&vent_volume->key=="vent-restriction-volume");
+    const auto vent_note=gm_monitor_candidate(0x3d,0xc6,0x11);
+    assert(vent_note&&vent_note->footnote==5);
+    const auto pump_note=gm_monitor_candidate(0x3d,0xf1,0x20);
+    assert(pump_note&&pump_note->footnote==16);
+    const auto resistance=gm_monitor_candidate(0x45,0xd3,0x84);
+    const auto readiness=gm_monitor_candidate(0x45,0xd3,0x11);
+    assert(resistance&&resistance->key=="heater-resistance-deviation");
+    assert(readiness&&readiness->key=="heater-readiness-duration");
+    const auto impedance=gm_monitor_candidate(0x42,0x81,0x14);
+    assert(impedance&&impedance->footnote==8);
+    const auto air=gm_monitor_candidate(0x72,0xe4,0xfd);
+    assert(air&&air->key=="secondary-air-interbank-pressure-difference");
+    const auto injection=gm_monitor_candidate(0x81,0x90,0x9c);
+    assert(injection&&injection->footnote==21);
+    assert(!gm_monitor_candidate(0x71,0xe4,0xfd));
+    assert(!gm_monitor_candidate(0x48,0xd3,0x84));
+    assert(!gm_monitor_candidate(0x3d,0xc7,0x32));
+    for(unsigned cyl=1;cyl<=8;++cyl){
+        const auto retard=gm_monitor_candidate(0x81,0x90+(cyl-1)*2,0x9c);
+        const auto advance=gm_monitor_candidate(0x81,0x91+(cyl-1)*2,0x9c);
+        assert(retard&&retard->key=="cylinder"+std::to_string(cyl)+"-injection-retard");
+        assert(advance&&advance->key=="cylinder"+std::to_string(cyl)+"-injection-advance");
+        const auto time=gm_monitor_candidate(0x81,0xa0+cyl,0x3c);
+        const auto signed_time=gm_monitor_candidate(0x81,0xd0+cyl,0x8f);
+        const auto count=gm_monitor_candidate(0x81,0xbf+cyl,0x24);
+        assert(time&&time->footnote==14);
+        assert(signed_time&&signed_time->footnote==15);
+        assert(count&&count->footnote==20);
+    }
+    const auto rail=gm_monitor_candidate(0x81,0xf1,0xfb);
+    assert(rail&&rail->key=="rail-pressure-negative-deviation");
+    const auto boost_count=gm_monitor_candidate(0x85,0xb3,0x24);
+    const auto boost_pressure=gm_monitor_candidate(0x85,0xb3,0xfc);
+    assert(boost_count&&boost_count->key=="underboost-count");
+    assert(boost_pressure&&boost_pressure->key=="underboost-pressure");
+    const auto scr=gm_monitor_candidate(0x98,0x95,0x84);
+    assert(scr&&scr->footnote==17);
+    assert(!gm_monitor_candidate(0x81,0xa9,0x3c));
+    assert(!gm_monitor_candidate(0x85,0xb3,0xfb));
+    assert(!gm_monitor_candidate(0x98,0x90,0x84));
+    assert(!gm_monitor_candidate(0x98,0x97,0x84));
+    assert(j1979_monitor_scale_gm_reference(0x81,0xa1,0x8f,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"us")&&extra.value==-1&&extra.minimum==-32768);
+    assert(j1979_monitor_scale_gm_reference(0x81,0xf1,0xfb,65535,32768,32767,&extra));
+    assert(!strcmp(extra.unit,"kPa")&&extra.value==-10&&extra.minimum==-327680);
+    assert(!j1979_monitor_scale_gm_reference(0x82,0xa1,0x8f,65535,32768,32767,&extra));
+    assert(!j1979_monitor_scale_gm_reference(0x81,0xf2,0xfb,65535,32768,32767,&extra));
+    assert(!extra.scaled);
+    unsigned known_tids=0;
+    for(unsigned tid=0;tid<256;++tid)if(cd::j1979::test_key(1,tid,0x0b))++known_tids;
+    assert(known_tids==10);
+    assert(cd::j1979::test_key(0xa2,0x0b,0x24)=="misfire-ewma");
+    assert(cd::j1979::test_key(0xad,0x0c,0x24)=="misfire-cycle-count");
+    assert(!cd::j1979::test_key(0x21,1,0x0b));
+    assert(!cd::j1979::test_key(0xa1,0x0b,0x24));
+    assert(!cd::j1979::test_key(0xa2,0x0c,0xff));
+    assert(!cd::j1979::test_key(1,0x80,0x0b));
+    assert(!strcmp(cd::j1979::test_namespace(0x0c),"STANDARD_2006"));
+    assert(!strcmp(cd::j1979::test_namespace(0xfe),"MANUFACTURER_DEFINED_2006"));
+    assert(!strcmp(cd::j1979::test_namespace(0xff),"RESERVED_2006"));
+    unsigned known_mids=0;
+    for(unsigned mid=0;mid<256;++mid)if(cd::j1979::monitor_key(mid))++known_mids;
+    assert(known_mids==70);
+    assert(cd::j1979::monitor_key(0x10)=="o2-b4-s4");
+    assert(cd::j1979::monitor_key(0x50)=="o2-heater-b4-s4");
+    assert(cd::j1979::monitor_key(0x3c)=="evap-leak-020in");
+    assert(cd::j1979::monitor_key(0xad)=="misfire-cylinder-12");
+    for(unsigned mid:{0u,0x20u,0xaeu,0xe1u,0xffu,256u})
+        assert(!cd::j1979::monitor_key(mid));
+    // MID availability is not a nine-byte Mode 06 monitor test.
+    const std::array<std::uint8_t,2> page0{6,0};
+    const std::array<std::uint8_t,6> advertised{0x46,0,0x80,0,0,1};
+    const auto first=cd::j1979::decode_mode06_availability(page0,advertised);
+    assert(first&&first->base_mid==0&&first->next_page_advertised);
+    assert((first->monitor_ids==std::vector<std::uint8_t>{1,0x20}));
+    const std::array<std::uint8_t,2> lastpage{6,0xe0};
+    const std::array<std::uint8_t,6> terminal{0x46,0xe0,0x80,0,0,0};
+    const auto last=cd::j1979::decode_mode06_availability(lastpage,terminal);
+    assert(last&&last->monitor_ids.size()==1&&last->monitor_ids.front()==0xe1&&!last->next_page_advertised);
+    const std::array<std::uint8_t,6> overflowing{0x46,0xe0,0,0,0,1};
+    const std::array<std::uint8_t,6> wrong_echo{0x46,0x20,0x80,0,0,1};
+    assert(!cd::j1979::decode_mode06_availability(lastpage,overflowing));
+    assert(!cd::j1979::decode_mode06_availability(page0,wrong_echo));
+    assert(!cd::j1979::decode_mode06_availability(page0,
+        std::span<const std::uint8_t>(advertised.data(),5)));
+    for(unsigned page=0;page<=0xE0;page+=0x20){
+        const std::array<std::uint8_t,2> request_page{6,static_cast<std::uint8_t>(page)};
+        const std::array<std::uint8_t,6> reply{
+            0x46,static_cast<std::uint8_t>(page),0x80,0,0,0};
+        const auto result=cd::j1979::decode_mode06_availability(request_page,reply);
+        assert(result&&result->base_mid==page&&result->monitor_ids.size()==1&&
+            result->monitor_ids.front()==page+1&&!result->next_page_advertised);
+        const std::array<std::uint8_t,6> empty_page{
+            0x46,static_cast<std::uint8_t>(page),0,0,0,0};
+        const auto empty=cd::j1979::decode_mode06_availability(request_page,empty_page);
+        assert(empty&&empty->monitor_ids.empty()&&!empty->next_page_advertised);
+    }
+    const std::array<std::uint8_t,6> empty_advertised{0x46,0,0,0,0,1};
+    const auto only_next=cd::j1979::decode_mode06_availability(page0,empty_advertised);
+    assert(only_next&&only_next->monitor_ids.size()==1&&only_next->monitor_ids.front()==32&&
+        only_next->next_page_advertised);
+    const std::array<std::uint8_t,2> invalid_page{6,0xFF};
+    assert(!cd::j1979::decode_mode06_availability(invalid_page,advertised));
+    const std::array<std::uint8_t,2> invalid_service{1,0};
+    assert(!cd::j1979::decode_mode06_availability(invalid_service,advertised));
+    const std::array<std::uint8_t,2> test_mid{6,0x21};
+    assert(!cd::j1979::decode_mode06_availability(test_mid,advertised));
+    const uint8_t request[2]={6,0x21};
+    const uint8_t payload[10]={0x46,0x21,0x01,0x07,0x03,0xe8,0,0,0x07,0xd0};
+    j1979_monitor_record record{};
+    assert(j1979_monitor_count(request,payload,sizeof(payload))==1);
+    assert(j1979_monitor_decode(request,payload,sizeof(payload),0,&record));
+    assert(record.monitor_id==0x21 && record.test_id==1 &&
+           record.scaling_id==7 && record.encoded_value==1000);
+    assert(record.scaled && !strcmp(record.unit,"rpm"));
+    assert(record.value==250 && record.minimum==0 && record.maximum==500);
+    assert(record.relation==J1979_MONITOR_WITHIN);
+    assert(!strcmp(j1979_monitor_relation_name(record.relation),"WITHIN"));
+
+    /* Signed scaling mirrors the former Python 0x96 engineering definition. */
+    assert(j1979_monitor_scale(0x96,0xff9c,0xff38,0x0032,&record));
+    assert(record.scaled && !strcmp(record.unit,"degC") &&
+           record.value==-10 && record.minimum==-20 && record.maximum==5);
+    assert(record.relation==J1979_MONITOR_WITHIN);
+
+    assert(j1979_monitor_scale(0x01,12,0,10,&record));
+    assert(record.relation==J1979_MONITOR_ABOVE);
+    assert(j1979_monitor_scale(0x01,1,2,9,&record));
+    assert(record.relation==J1979_MONITOR_BELOW);
+    assert(j1979_monitor_scale(0x01,5,10,0,&record));
+    assert(record.relation==J1979_MONITOR_INVERTED);
+
+    assert(!j1979_monitor_scale(0x2e,2,0,1,&record));
+    assert(!record.scaled);
+    assert(j1979_monitor_scale(0x2e,1,0,1,&record));
+    assert(!strcmp(record.unit,"bool"));
+    assert(!j1979_monitor_scale(0xf0,1,0,2,&record));
+    unsigned defined=0;
+    for(unsigned id=0;id<256;++id){
+        j1979_monitor_record defined_record{};
+        constexpr std::array extra{0x81u,0x82u,0x83u,0x84u,0x85u,0x86u,0x8au,
+            0x8bu,0x8cu,0x8du,0x8eu,0x90u,0x96u,0x9cu,0x9du,0xa8u,0xa9u,
+            0xafu,0xb0u,0xb1u,0xfdu,0xfeu};
+        const bool expected=(id>=1&&id<=0x39)||
+            std::find(extra.begin(),extra.end(),id)!=extra.end();
+        const bool scaled=j1979_monitor_scale(static_cast<std::uint8_t>(id),0,0,1,&defined_record);
+        assert(scaled==expected);
+        if(scaled){
+            ++defined;
+            assert(defined_record.scaled&&defined_record.unit);
+        }else assert(!defined_record.scaled&&defined_record.unit==nullptr);
+    }
+    assert(defined==79); // Exact curated Annex E subset, same as Android and Windows.
+    assert(j1979_monitor_scale(0x16,400,0,1000,&record));
+    assert(record.value==0&&record.minimum==-40&&record.maximum==60);
+    assert(j1979_monitor_scale(0x39,32768,0,65535,&record));
+    const auto near=[](double a,double b){return std::abs(a-b)<1e-9;};
+    assert(record.value==0&&near(record.minimum,-327.68)&&near(record.maximum,327.67));
+    assert(j1979_monitor_scale(0x90,65535,32768,0,&record));
+    assert(record.value==-1&&record.minimum==-32768&&record.maximum==0&&!strcmp(record.unit,"ms"));
+    assert(j1979_monitor_scale(0xfd,65535,32768,32767,&record));
+    assert(near(record.value,-.001)&&near(record.minimum,-32.768)&&near(record.maximum,32.767));
+    assert(j1979_monitor_scale(0x2c,100,0,200,&record));
+    assert(record.value==1&&record.minimum==0&&record.maximum==2&&!strcmp(record.unit,"g/cyl"));
+    assert(!j1979_monitor_scale(0x99,0,0,1,&record));
+    assert(!record.scaled);
+
+    uint8_t unknown[10]={0x46,0x21,0x02,0xf0,0,1,0,0,0,2};
+    assert(j1979_monitor_decode(request,unknown,sizeof(unknown),0,&record));
+    assert(!record.scaled && record.encoded_value==1 &&
+           record.encoded_minimum==0 && record.encoded_maximum==2);
+    assert(record.monitor_id==0x21 && record.test_id==2 &&
+           record.scaling_id==0xf0 && record.unit==nullptr);
+    const uint8_t combined[]={0x46,
+        0x21,0x01,0x07,0x03,0xe8,0,0,0x07,0xd0,
+        0x21,0x03,0x2e,0,2,0,0,0,1,
+        0x21,0x04,0x96,0xff,0x9c,0xff,0x38,0,0x32};
+    assert(j1979_monitor_count(request,combined,sizeof(combined))==3);
+    assert(j1979_monitor_decode(request,combined,sizeof(combined),1,&record));
+    assert(record.monitor_id==0x21 && record.test_id==3 &&
+           record.scaling_id==0x2e && record.encoded_value==2 &&
+           record.encoded_minimum==0 && record.encoded_maximum==1 &&
+           !record.scaled && record.unit==nullptr);
+    assert(j1979_monitor_decode(request,combined,sizeof(combined),2,&record));
+    assert(record.monitor_id==0x21 && record.test_id==4 &&
+           record.scaling_id==0x96 && record.encoded_value==0xff9c &&
+           record.encoded_minimum==0xff38 && record.encoded_maximum==0x0032 &&
+           record.scaled && record.value==-10 && record.minimum==-20 &&
+           record.maximum==5);
+    unknown[1]=0x22;
+    assert(!j1979_monitor_decode(request,unknown,sizeof(unknown),0,&record));
+    assert(j1979_monitor_count(request,unknown,sizeof(unknown))==0);
+    assert(!j1979_monitor_decode(request,payload,sizeof(payload)-1,0,&record));
+    assert(!j1979_monitor_decode(request,payload,sizeof(payload),1,&record));
+    const uint8_t repeated[]={0x46,0x21,0x80,0x24,0,1,0,0,0,2,
+        0x21,0x80,0xff,0,2,0,1,0,3};
+    assert(j1979_monitor_count(request,repeated,sizeof(repeated))==2);
+    assert(j1979_monitor_decode(request,repeated,sizeof(repeated),0,&record)&&
+        record.test_id==0x80&&record.scaled&&record.value==1);
+    assert(j1979_monitor_decode(request,repeated,sizeof(repeated),1,&record)&&
+        record.test_id==0x80&&!record.scaled&&record.encoded_value==2);
+    const uint8_t inventory[2]={6,0};
+    assert(!j1979_monitor_count(inventory,repeated,sizeof(repeated)));
+    std::vector<uint8_t> max_payload(1+9*454,0);
+    max_payload[0]=0x46;
+    for(size_t pos=1;pos<max_payload.size();pos+=9)max_payload[pos]=request[1];
+    assert(j1979_monitor_count(request,max_payload.data(),max_payload.size())==454);
+    max_payload.resize(max_payload.size()+9);
+    max_payload[max_payload.size()-9]=request[1];
+    assert(!j1979_monitor_count(request,max_payload.data(),max_payload.size()));
+    uint8_t wrong_service[2]={1,0x21};
+    assert(!j1979_monitor_decode(wrong_service,payload,sizeof(payload),0,&record));
+    puts("C++20 native SAE J1979 CAN Mode06 scaling/unknown record checks written");
+    return 0;
+}

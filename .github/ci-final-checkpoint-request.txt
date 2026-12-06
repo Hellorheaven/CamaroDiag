@@ -1,0 +1,18 @@
+scope: chantier
+workstream: Android V47 release-blocker corrections
+protocol: SAE J1979
+branch: chore/unified-ci
+pull_request: 117
+phase: pre-release Debug acceptance only; protocol closure and hardware qualification remain pending
+previous-failed-release-run: 46298222755
+correction-commits:
+- 4442a0dc7e8c3c3ff712eb408745b64da33fe841
+- 2e2ccc49b91f820a83937667375c70eb233be787
+- bd3bd676da610069ee1ec9d5788ec081be1bc1b3
+criteria:
+- Mode09 lowercase wire mutation is real and must be rejected.
+- Legacy CF/1 terminal flags are independently checked; incomplete captures are never promoted.
+- Mode02 catalogue withholds interpreted values when campaign identity qualification is incomplete.
+- Run Android unit tests, lint and Debug assembly, plus existing Windows/native/connector checks.
+- No Release build, no publication, no merge, no hardware qualification.
+previous-checkpoint-record: 4442a0dc7e8c3c3ff712eb408745b64da33fe841:.github/ci-final-checkpoint-request.txt

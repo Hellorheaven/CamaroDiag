@@ -19,6 +19,29 @@ class CanConsoleRecordParserTest {
     }
 
     @Test
+    fun compactElmAdapterFramesRemainRxAndErrorTextRemainsSystem() {
+        val records = CanConsoleRecordParser.parse(
+            "7E84410C1AF8\r\n18DAF110037F2231\r\nNO DATA"
+        )
+        assertEquals(listOf("RX", "RX", "SYSTEM"), records.map { it.direction })
+        assertEquals("CAN ID=7E8 DLC=4 DATA=41 0C 1A F8", records[0].content)
+        assertEquals("CAN ID=18DAF110 DLC=3 DATA=7F 22 31", records[1].content)
+        assertFalse(records[2].succeeded)
+    }
+
+    @Test
+    fun separatedExtendedCanHeadersRemainPhysicalRxNotAdapterMessages() {
+        val records = CanConsoleRecordParser.parse(
+            "18 DA F1 10 3 7F 22 31\r\n" +
+            "18 DA F1 10 08 10 14 49 02 01 31 47 31\r\n" +
+            "18 DA F1 10 3 7F 22"
+        )
+        assertEquals(listOf("RX", "RX", "SYSTEM"), records.map { it.direction })
+        assertEquals("CAN ID=18DAF110 DLC=3 DATA=7F 22 31", records[0].content)
+        assertTrue(records[1].content.startsWith("CAN ID=18DAF110 DLC=8 "))
+    }
+
+    @Test
     fun zeroLengthCanFramesAreReceivedRatherThanSystemMessages() {
         val records = CanConsoleRecordParser.parse(
             "7E8 00\r\n18DAF110 0\r\n7E8 00 FF"
@@ -319,35 +342,80 @@ class CanConsoleRecordParserTest {
         assertFalse(tracker.hasFailureAtEnd())
     }
 
+    @Test fun fragmentedCompactElmMonitorFramesDoNotBecomeSystemNoise() {
+        val framer = CanConsoleStreamFramer()
+        val tracker = CanMonitorErrorTracker()
+        tracker.append("7E84")
+        tracker.append("410C1AF8\r\n18DAF110")
+        tracker.append("037F2231\r\n")
+        val first = framer.append("7E84")
+        val second = framer.append("410C1AF8\r\n18DAF110")
+        val third = framer.append("037F2231\r\n")
+        val frames = CanConsoleRecordParser.parse(
+            first.completeLines + second.completeLines + third.completeLines
+        )
+        assertEquals(2, frames.size)
+        assertTrue(frames.all { it.direction == "RX" })
+        assertFalse(tracker.hasFailureAtEnd())
+        assertEquals(0, first.discardedLines + second.discardedLines + third.discardedLines)
+    }
+
+    @Test fun acceptedAtspDoesNotProvePhysicalElmCanProtocolSelection() {
+        for (requested in 6..9) {
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$requested"))
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "A$requested"))
+            assertTrue(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "ATDPN\rA$requested\r>"))
+            for (wrong in 6..9) if (wrong != requested)
+                assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(requested, "$wrong"))
+        }
+        for (invalid in listOf("OK", "?", "", "NO DATA", "6\r7", "ATDPN\rOK")) {
+            assertFalse(invalid, CanMonitorProtocolPolicy.verifiedElmProtocol(6, invalid))
+        }
+        assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(61, "6"))
+        assertFalse(CanMonitorProtocolPolicy.verifiedElmProtocol(1, "1"))
+    }
+
     @Test fun monitorCommandSequencesConfigureAndRestoreOnlySelectedBusFormat() {
         assertEquals(
-            listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0"),
+            listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0"),
             CanMonitorProtocolPolicy.setupCommands(can29Bit = false, stn = false)
         )
         assertEquals(
-            listOf("ATSP7", "ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0"),
+            listOf("ATSP7", "ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0"),
             CanMonitorProtocolPolicy.setupCommands(can29Bit = true, stn = false)
         )
         assertEquals(
-            listOf("ATSP7", "ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0",
+            listOf("ATSP7", "ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0",
                 "ATCF 00000000", "ATCM 00000000", "STFAC"),
             CanMonitorProtocolPolicy.setupCommands(can29Bit = true, stn = true)
         )
         assertEquals(
-            listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATCAF0",
+            listOf("ATSP6", "ATE0", "ATL0", "ATS1", "ATH1", "ATD1", "ATCAF0",
                 "ATCF 000", "ATCM 000", "STFAC"),
             CanMonitorProtocolPolicy.setupCommands(can29Bit = false, stn = true)
         )
         assertEquals(
-            listOf("ATSP6", "ATE0", "ATL0", "ATH1", "ATS0", "ATCAF1"),
+            listOf("ATD0", "ATSP6", "ATSH 7DF", "ATE0", "ATL0", "ATH1", "ATS0", "ATCAF1"),
             CanMonitorProtocolPolicy.restoreCommands(stn = false)
         )
         assertEquals(
-            listOf("ATAR", "ATSP6", "ATE0", "ATL0", "ATH1", "ATS0", "ATCAF1"),
+            listOf("ATAR", "ATD0", "ATSP6", "ATSH 7DF", "ATE0", "ATL0", "ATH1", "ATS0", "ATCAF1"),
             CanMonitorProtocolPolicy.restoreCommands(stn = true)
         )
     }
 
+
+    @Test fun singleWireMonitorUsesRawStnPresetAndSilentReception() {
+        val speed = DiagnosticRouteSelector.SW_CAN_BITRATE
+        assertEquals("STP 61", CanMonitorProtocolPolicy.protocolCommand(false, speed))
+        assertEquals("STP 62", CanMonitorProtocolPolicy.protocolCommand(true, speed))
+        for (extended in listOf(false, true)) {
+            val commands = CanMonitorProtocolPolicy.setupCommands(extended, true, speed)
+            assertTrue(commands.containsAll(listOf("STCMM 0", "STCSEGR 0", "STCSEGT 0", "STFAC")))
+            assertFalse(commands.any { it.startsWith("ATSP") || it.startsWith("STPX") })
+        }
+        assertTrue(runCatching { CanMonitorProtocolPolicy.setupCommands(false, false, speed) }.isFailure)
+    }
 
     @Test fun diagnosticReplyStatusDistinguishesPositiveNegativeAndAdapterOnly() {
         val physical = requireNotNull(RawCanFrameParser.parse("7E0 03 22 F1 90"))

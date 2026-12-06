@@ -1,0 +1,160 @@
+Recheck native UI compilation after run 46327290216: correct existing C# collection expressions, scope names, nullable VIN, size and C++ byte conversion/indentation. No release.
+
+2026-12-02 — targeted C++20 J1979 legacy source-scoped Python-to-native projection and real Linux live report connection. Source HEAD prior to marker: c99151f69512f1314d79b74eba99f05bbc38dd2c. Build context test and legacy report translation unit; run native synthetic context regression. Debug only, no final gate, merge, Release or ECU write.
+
+2026-12-02 — targeted retest of integrated legacy C++ J1979 source-scoped operating context JSON. Source commit d4e7996b79f86f061e2a3a71f8ceb29276a8980e. Compile and execute both existing native context and legacy live suites plus host UI and Windows UI (Debug only). No final gate, vehicle qualification, merge or Release.
+
+2026-12-02 — targeted Windows selected-source legacy multi-responder J1979 fixes and tests, native Linux context JSON and legacy live regression validation. Source HEAD prior to marker: 2ce55b552ed7b7fe1183289392a23d4742e6fd8c. Run the existing Windows bridge Debug self-tests and native C++ suites. No full acceptance gate, merge or Release.
+
+2026-12-02 — migration parity Debug checkpoint: preserve parseable untrusted Mode 01 ECU observations for forensic export, forbid duplicate contextual promotion, correlate selected physical headerless Mode 02 trim and PID 1D layout. Source commit 8eae8342d2c8535f65d7327352235bcbeef5d82b. Validate actual Android targeted suites and native Linux/Windows host Debug suites at exact marker SHA. No final gate, Release, merge or physical ECU qualification.
+
+2026-12-02 — native migration Debug rerun for exact source 3dea2f542abe5fdb6af8c94edfe1c2d3d27bb24a: fix Kotlin diagnostic compiler (selected physical headerless Mode01, wire occurrence evidence), C++20 legacy LiveExchange test fixture trace clock naming, and Windows CF/1 forged-terminal regression; keep integrity checks strict. Compile Android plus Linux/Windows native tests, no final gate/Release/hardware.
+
+2026-12-02 — follow-up Windows Linux strict native parity test rerun. Source 3728626bf23694c88bf7918db8b756a0065eee5e: local historical claim verifier naming no longer collides with shared namespace and Windows PID90 known categorical status with strict width and genuinely unknown PID passthrough. Compile and run Debug UI/CLI tests, no final protocol acceptance or Release.
+
+2026-12-02 — next targeted J1979 Linux/Windows native regression at source 701c20b43ce7bfc54e78afaac5333e4227384cdd: receive bounded Mode08 support inventory pending responses on the existing physical selected CAN link, disambiguate historical C++20 freeze semantic value equality from std::equal; run Debug Windows self-tests, Linux native context/legacy live compilation and tests. No final protocol gate or Release.
+
+2026-12-02 — C++20 CF/1 replay aggregate initialization and CL/1 signed length comparison strict compiler fixes at source b57e5d4dbcf8027cc0100bb0e862b9898eb7fe5d. Run native Linux legacy J1979 regression and Windows Debug bridge tests on exact marker SHA. Full acceptance and Release prohibited until all Python is migrated.
+
+2026-12-02 — Linux C++20 native J1979 live diagnostic detail bounded-copy -Werror fix at source d08afb2a8228e55cbe5c4d9a93c21a787ce97960; rerun scoped Linux legacy context/USB live regression plus Windows Debug bridge self-tests. Native-only source closure still blocked.
+
+2026-12-02 — remove duplicated native MutationPlan::valid definition from legacy identity module (ODR linker fix) at fcb4105992b15c924e7c3fa759cb9c8b66192565. Rerun Linux J1979 legacy-live strict link and tests; Windows Debug self-test unchanged. No Python source removal or final gate.
+
+2026-12-03 — Validate signed J1979 wideband current, legacy historical operating context, and native scaling parity regressions in targeted host CI. No final gate or release.
+
+2026-12-03 — Recheck scoped native hosts after Linux full bridge and archive replay corrections.
+
+2026-12-03 — bundled native USB prototype discovery migration validation at exact source 33b5d511194c6b733b5c824541757e8590c97e09: new Windows C# ASCII discovery, safe port enumeration, no binary fallback, legacy CLI argument parity and simulated transport errors; Linux C++20 discovery framing/CLI suite and J1979 contextual source-location diagnostic. Compile and execute native WindowsDiscovery Debug self-tests plus Linux discovery/context/legacy live suites. No final gate, production device or Release.
+
+2026-12-03 — bundled Windows native prototype USB discovery validation after strict C# build fixes at bfee358ae28cf6a2868b24cc1c4fe4feedae6b41: compile WindowsDiscovery, execute binary/ASCII, CLI, CF/1, J1979 offline self-tests; retain Linux J1979 context and discovery assertions. Final Python deletion requires this real native validation; no Release/full gate.
+
+2026-12-03 — native discovery Python-retirement validation exact source 42d01dae6cb48db7be80bbddbafa83a8d53f1208: run new Node import and CLI-function integrity audit after removal of eight migrated Python files, and run existing scoped Linux USB discovery/SAE J1979 and Windows WindowsDiscovery + J2534 Debug tests. No final CI gate, Release, merge or physical ECU test.
+
+2026-12-03 — scoped Linux native J1979 legacy Python monitor regression migration source e75db6722196f3df4baf5e60447557dcdd29fb6d: execute existing and extended native Mode05/06 decoder tests for 10 historical TIDs, unsigned legacy limits, malformed request/response, two same-source responses, atomic malformed-row rejection and report identity gating. Run bundled native USB/import verification and Windows Debug self-tests too. No final gate/Release/physical ECU testing.
+
+2026-12-03 — native legacy Mode05/06 monitor projection regression retest after correct decimal-aware historical JSON parser at exact source 39ee8c5074bd5ca075c7bdf206c38686554c3ced; execute test-j1979-legacy-decoding and test-j1979-legacy-scan with identity/redaction checks and Windows USB discovery self-test. No Python deletion unless regression green. No final gate or Release.
+
+2026-12-03 — checkpoint after removal of one fully ported Python J1979 legacy monitor regression test at source 37d13832e27a423e0ed103106480af1b64e73351: rerun native Linux legacy decoder and scan export, native USB discovery, Python retained-import audit (50 files remaining), Windows bridges Debug tests. Preserve legacy monitor Python library and USB Live. No final C8/release/physical ECU qualification.
+
+2026-12-03 — Validate case/spacing-normalized ELM echoed requests for SAE J1850 PWM/VPW, ISO 9141, and KWP 14230 slow/fast via the existing native test-j1979-legacy; source e35078df2f876c835b3186d445060a385a216c7f. Include existing legacy decode/scan and Windows Debug suites; no Release/physical ECU verification.
+
+2026-12-03 — Grouped native migration verification at source e77c94cc15d8d4d533bbfb0edddedfafaa09e4b5: execute package-level stale import detection Node tests, remaining Python import/CLI reference integrity check, and native SAE J1979 legacy echo regression across all 5 bus protocols on Linux plus Windows Debug self-tests. Do not run full acceptance or Release.
+
+2026-12-03 — Final grouped targeted native migration reference audit: reject unrecognized first-party Python console entrypoint declarations (no false zero-script closure), validate retained package-level imports, and run Linux/Windows J1979 legacy native Debug suites at exact source ab2a7cb51446a73b2185cdcec4b44c09577bf53a. No full acceptance or physical ECU qualification.
+
+2026-12-03 — Grouped native SAE J1979 PID 55–58 primary-byte secondary O2 fuel-trim API parity; freeze-frame remains context-dependent, upper bank never inferred without selected ECU PID 1D; include test-j1979-measurement and existing host suites, source c94666a323a430b5772b3dbcd2869cdf70a44042.
+
+2026-12-03 — Native J1979 Mode01/Mode02 secondary O2 trim end-to-end CAN classifier regression for PID55–58: exact 1/2-byte widths, broken width, explicit frame echo; paired with measurement C++ API tests and host bridge self-tests. Source 0ce2657a94e9af2d3af303ee425a6c5747512c8f.
+
+2026-12-03 — Grouped final native J1979 trim fixture pass at 0966089c818dc924a1f86c6013e10fdddc3477e3: selected legacy Mode 01/02 PID55-58 shape, CAN physical classifier, C++ measurement direct projection, Linux native context and Windows bridge; no ECU hardware claims and preserve USB live.
+
+2026-12-03 — Complete the Python-only secure_transport TLS 1.3 reference retirement: native OpenSSL C++20 client/server mutual-auth, exact certificate SHA256 pin authorization, strict ALPN, TLS1.3-only, timeout and closed socket on failure, plus native Windows TLS discovery self-tests. Run native dedicated synthetic certificate regression. Retain USB transport unchanged, source c69d9011aaff354c543893e4cb9c47182123c5bb.
+
+2026-12-03 — Replace Python offline backup reference with C++20 offline_backup. Check exact-size independent secondary read before std::equal (short or long spans reject), durable exclusive file publication, SHA256 and strict manifest schema, symlink non-following and path aliases; test-offline-backup. Previously moved native TLS reference also tested. Source 94696b5b133c7b9f528b822b93b6e7e3c69acd10.
+
+2026-12-03 — Batch validate retirement of Python TLS and offline backup against strict C++20 Linux native tests, including TLS fixture compiler diagnostic fix, manifest readback SHA256, secondary span exact length and native Windows self-tests; source fc64cd8d442dce5725600dae96516f9c51423a8a. Preserve USB live.
+
+2026-12-03 — Retire Python programming_journal and test: native C++20 SQLite intent journal validates historical Python schema, exclusive create, fsync, strict sequence, every in-flight recovery_required state, stale writes and forged schema; grouped Linux/Windows host CI at abbde21ef54751c80a0445e1e5a08b3f1711bd1f. No ECU programming authorization; USB live retained.
+
+2026-12-03 — Grouped C++20 legacy J1979 CLI Python compatibility: --budget seconds (to 600 s), source discover, six serial baud allowlist, dedicated adapter confirmation alias, 15 s discovery default, no ATDPN probe after NO DATA / malformed PID00, five protocols unit tests; USB live preserved. Source 8162e8c45c15c5b0907b97a28bca9c79d20233aa.
+
+2026-12-03 — Port the last Python recovery_report_inspection.py-only Android/Windows report scenarios to existing C++ test_recovery_journal: uncertain address, journal SHA, original BIN independent binding, forged verified sector count; retire standalone Python report inspector + exclusively its test class, keep Python recovery bundle other tests and USB live. Source 4bf08d7199da3a1d4d39a484b20eafe2dc869083.
+
+2026-12-03 — Group final native recovery verifier suite after original-BIN fixture correction: baseline journal (not later RecoveryRequired journal) for independent image comparison. Target Linux C++20 test-recovery-journal, legacy J1979 early-stop and Windows C# self-tests; source 57f02f201d328b1efd5ea35c5a3a085fd69db477.
+
+2026-12-03 — Validate complete 0x300000-byte E39 original BIN image fixture with 8-byte sector at 0x1000 and aligned SHA256 metadata. Group native recovery report and J1979 legacy regression suites, source 8cc2e247af18f844365f0dd38f03a57283978a1f.
+
+2026-12-03 — Re-run native recovery verifier following exclusive temporary metadata fixture regeneration, retaining production create-new semantics and original 0x300000 E39 BIN size. Source 6fc8394f9743cc9ec02c0537f6a4e0c57a969f9c.
+
+2026-12-03 — ciblage Debug natif après migration de trois blocs Python Release et conservation des contrats des scans J1979 legacy. Source 5b73a7e11c3235a62dc09db1390d97337cae8256. Exécuter le workflow Linux J1979 (tests de contexte, scan legacy et décodage), audit Node et contrôles Windows, sans fusion, Release, ni écriture ECU.
+
+2026-12-03 — Correctif C++20 des quatre agrégats ScanCapture du test J1979 legacy après diagnostic réel du log Linux 47109983302. Source 2c51c37d764bbc34e79aee9429e5305849b5c9fc. Rejouer les validations ciblées natives Linux/Windows et Node, sans gate global ni Release.
+
+2026-12-03 — dernier lot J1979 ciblé : variantes anonymes ELM PWM/VPW/ISO9141/KWP slow/fast dans la même fixture native, test Python legacy boundaries retiré après succès vérifié Linux/Windows, scanner Node des scripts Python directs/pytest renforcé. Source 654928bea37445a8e9529feda328d2b941396ce5. Revalider compile/test-j1979-legacy-scan et Node sur Linux, Windows Debug. Aucune publication ni gate final.
+
+2026-12-03 — Migration des scénarios Python legacy source vers tests C++20: cinq protocoles, températures, MIL/readiness, DTC sélectionné, Mode06/Mode08, conflit d'adresses et checksum/protocole invalides. Source 6f0a41d38a9cf2f60906a0e4f804f8beba06071b. Relancer suites Linux J1979 legacy + tests Windows Debug et audit Python Node sans gate global, fusion, release ou matériel.
+
+2026-12-03 — Contrôle ciblé après ports J1979 legacy sélectionné (PID01/05/0C, Mode06/08, DTC, non-attribution ECU, découverte contradictoire) et DoIP double lecture native (5 vérifications identité, mutations de profil sans impact, fermeture à changement d'identité). Source e2cdabd379c922b0bb18254f2c8d216de45b09ed. Exécuter les suites Linux J1979, DoIP et tests Windows existants; pas de gate final, fusion ni publication.
+
+2026-12-03 — SAE J1979 export natif: source/attribution/scope, VIN observé et état prudent, disponibilité read-only Mode08, synthèse DTC 03/07/0A par ECU ou enregistrements anonymes. Tests C++20 sur 5 transports, assurance non-mélange, absence de codes en cas de VIN final incohérent. Source 2e301c352141e864cd630c315d86ea2e8903e20f. Rejouer Linux+Windows suite cible, audit Node; aucun merge/release.
+
+2026-12-03 — Correctif doublon JSON dans rapport J1979 anonyme après test Linux 47120156885; sérialiseur de readiness PID01 commun au live sélectionné et à la relecture historique, validation C++20 des données spark/diesel et scope d'identité, avec nouveau test-j1979-legacy-scan-history. Source d608de1761680fb6b82ee8f2d4b7bcbc9093caf6. Rejouer Linux+Windows et audit Node, aucun merge/release.
+
+2026-12-03 — Revalidation après correction du doublon du rapport anonyme (contrôle Linux 47120677792 déjà vert), portage C++ des champs readiness commun au replay historique, mesures scalaires par réponse, DTC, snapshots freeze, moniteurs raw et disponibilités Mode08; exige test-j1979-legacy-scan-history/projection, tous cinq protocoles, Windows. Source e10b910990e794cec7a079e5747559aed7b85a84. Pas de release, aucune suppression USB Live.
+
+2026-12-03 — Consolidation disponibilité antipollution PID01 SAE J1979 : décodeur partagé entre relecture historique, ELM327 legacy et SocketCAN ISO-TP (sans Python), correction de la portée VIN, contrôles statut/contrat CAN avec et sans VIN initial/final, rapport legacy protocol observed/stop/cancelled/duration. Source da870e66448db6d3b6809da9bc4f1a79b5d4c78e. Rejouer le lot hôte Linux J1979-CAN, legacy, history, projection et pont Windows, pas de gate final, merge ou release.
+
+2026-12-03 — contrôle de parité du stop_reason VIN legacy (selected source): distinction VIN absent/non vérifiable versus VIN différent, conservation des codes internes de replay et vérification d'aucune commande 03/mesure après refus de source; tests C++20 existants sur cinq protocoles et audit Python. SHA 8a5df73a319641d8629427a616cb08f108c0d19b. Pas de release ni fusion.
+
+2026-12-03 — Audit final du lot source-only SAE J1979 après retrait du test Python test_j1979_legacy_source.py; valider l'absence de références cassées (Node import et CLI), 5 transports ELM noVIN/VIN explicite, compilation CLI, prévention overwrites/symlink, tests du pont Windows. SHA source dde4568341d226ea8ad89a865908b2a07ae5c76a. Aucun gate final, release, merge ou suppression des fonctions USB Live.
+
+2026-12-03 — Migration Python test_j1979_legacy.py en natif : analyse ELM echo/SEARCHING et rejets mixed errors, allowlist 01/02/03/05/06/08/09, disponibilité Mode08 positive en headerless sur les 5 protocoles sans actuation, test source sélectionnée sans VIN, CLI exclusivité pour anonyme/découverte/sélection. Source 2fea0b7778430e955959490b491fa2be127b5224. CI Linux+Windows et audit Node sans merge/release ni tests ECU.
+
+2026-12-03 — Correction compilation C++20 -Werror/range-loop-construct révélée par CI 47125640557 dans les tests de portage legacy Python; itération const Data& et validation Mode08 positive/absente sur 5 transports, audit Node imports Python après suppression source-test et vérification Linux CLI réservations. SHA ac1314792d4f6169d6d908daada177bb32f31313; aucune release/merge.
+
+2026-12-03 — Second correctif du lot test J1979 legacy: variable control_available limitée à anonymous_campaign (erreur CI 47125799655), helper end(Fake&) conservé identique ; boucles Data par référence pour -Werror. Source 2ca9e90d976513b216a23de6811bc250b393532f. Revalidation des cinq variantes ELM, CLI, Android/Windows, audit Python. Pas de gate global.
+
+2026-12-03 — Contrôle Python audit Node post-suppression de test_j1979_legacy.py (21 fichiers Python restants), moteurs ELM J1979 natifs après correction C++20, Mode08 disponibilité sans commande de contrôle, CLI Linux exclusivité et erreur série avec budget 180000, pont Windows. Source f396e7e73cc94d182edec76caec8efb3b2f41115. CI ciblée uniquement ; aucun merge/release/ECU physique.
+
+2026-12-03 — Contrôle supplémentaire de l'identité J1979 en source sélectionnée sans VIN déclaré : ECU annonce VIN initial puis différent au contrôle final, rapport NOT_REQUESTED mais erreur FINAL_VIN_UNVERIFIED_OR_CHANGED et aucune mesure attribuée. Vérifier tout l'audit Python après passage à 21 fichiers. Source d77e2ed76c7f039523dd30141c2a4b7030f8df53. Aucun hardware, merge ou release.
+
+2026-12-03 — Parité CAN J1979 du Python résiduel: cas d'erreur post-lecture à la fermeture ISO-TP, conservations des octets et VIN, réponse DTC malformée, NRC78, mauvais PID, annulation après VIN, InfoType09 RAW, disponibilité Mode08 sans actionnement. Tests C++20 CAN, ISO-TP et Mode06 ajoutés au gate hôte ciblé ; source 27215e9dbcec3b0c2efb6810679dde9e32d378b2. Vérifier CI Linux+Windows avant retrait du test Python. Pas de matériel, de merge ou release.
+
+2026-12-03 — Post-retrait des 13 tests de référence Python J1979 CAN: audit des imports et CLI Python restants par Node strict, suite C++20 SocketCAN/ISO-TP/Mode06, 20 fichiers .py (19 modules + 1 test DoIP), prévention de l'écrasement et réponse sans interface sur vrai CLI Linux, pont Windows. SHA be85e1317db2dc63a1272e76b4b5c4541894eea9. Aucune fusion, publication, recette véhicule ni suppression USB Live.
+
+2026-12-03 — Validation parité native DoIP après migration tests Python: DTC UDS masques statuts, drapeaux observés, filtrage indisponible, NRC contradictoires, NACK DoIP générique longueur exacte et codes réservés. Contrôles C++20 test-doip-wire et audit Node des 20 fichiers Python restants, tests J1979 CAN/ISO-TP/Mode06 et Windows. SHA 44d490b4327ab8e398481c01ded7cf5eddef30e7. DoIP Python production et suite massive test_doip.py conservés ; aucun gate final ni recette ECU.
+
+2026-12-03 — Correctif C++20 strict -Werror=range-loop-construct (run DoIP 47143334614) pour les nouveaux cas NACK Python, plus vérification du code UDS status masks, refus d'une version gateway modifiée avant classification NACK; recompiler DoIP wire et garder USB Live. SHA 6bc6b62c4af87b3881f9df2d8db9fb57de6baeb0; 20 fichiers Python, 1 grand test DoIP intact. Aucun test véhicule/fusion/publication.
+
+2026-12-03 — Production SocketCAN J1979: projection advertised_control_tests depuis PID08 bitmap complet seulement (pas de commande 0801, pas d'actuation). Portage test DoIP DTC/masques et NACK + ref version gateway et correction -Werror. Vérifier CI Linux C++20/ISO-TP/DoIP, pont Windows, Python audit; source f8a721d1891326b2ef92dcc42afd98518e4e7ca8, 20 Python restants. Pas de fusion, publication, suppression USB Live.
+2026-12-04: native Python migration — standalone observation summaries C++/Kotlin/C# and ELM legacy discovery parity; validate existing host tests.
+2026-12-04: validate anonymous legacy Python port and observation summary; corrected compile errors.
+2026-12-04: validate migrated dedicated ELM serial lifecycle, direct CAN recipe, and corrected opt-in CLI installation and PID65 transport fixture.
+2026-12-04: native selected-source ELM C# migration, DoIP atomic publication and portable JSONL trace sinks; targeted regression validation.
+2026-12-04: verify native legacy ELM transport and standalone Windows report CLI, scoped operating and scaling adapters, and Windows trace-test sharing fix.
+2026-12-04: native legacy portable CLI and report parity; recheck Windows trace test compilation.
+2026-12-04: validate native C# direct CAN portable argument and receipt translation and exclusive output tests.
+2026-12-04: targeted native Windows J1979 scan-can routing, physical J2534 profile and driver evidence, budget aliases, cancellation and parser self-tests; source 18227ff40dc6820ba5223f63e7114c7edffa1d75. No final gate or release.
+2026-12-04: recheck Windows CS0136 correction, native legacy ELM dedicated CLI dispatch, parser aliases and source scope admission at b7916622daba3301b1aad930a014b82bb6d26429; targeted Linux/Windows only, no final gate or release.
+2026-12-04: validate J2534 strictly response-bearing GMLAN failure record and UDS history read additions, source 9b5d2d08c1207e0472592c806c45c955ea139960. No final gate or release.
+2026-12-04: native SocketCAN historical projection output and regression tests, Windows J2534 SW-CAN 33333/pin1 correction at 4aad2eb6b38a305c2a6260a70edeee0ebc364d13; no hardware or release gate.
+
+2026-12-04: validate GMLAN 12 inventory/record read and VIN context guards, native DoIP inventory parity and JSONL timestamp compatibility; source cea1c63e21b416a4bc44135e2cf429d9eaf9a954. Targeted regression only; no final gate, hardware qualification or release.
+
+2026-12-04: validate native DoIP CLI JSONL migration (loopback discovery/inventory, exclusive files, timeout prefix, backup/profile collision) and partial trace fsync; source 65ba173ed8a17512568f703fc658c806d88e18f2. Targeted host regressions only, no final gate.
+
+2026-12-04: validate native CAN and legacy J1979 historical console report integration, shared UTC timestamp, existing DoIP loopback and native regressions; source 0e44a0cb4c12f5a8f4351b0a9259961e2b4c242d. V49 authorized only after complete Python migration; no release or final gate.
+
+2026-12-04: J1979 source retirement after successful 47336566478; validate zero J1979 Python sources/entrypoints, both native Debian aliases and remaining DoIP references. Targeted host checkpoint only; V49 remains conditional on full Python removal.
+
+2026-12-04: native DoIP loopback CLI exact admission, DTC/stored record read, typed refusals, UDS/OBDonUDS monitor success and identity drift; validate shared UTC sample timestamp and five retired Python test methods; V49 still conditional, no publication.
+
+2026-12-04: validate native DoIP scoped discovery, actual pre-routing drift rejection, historical DTC/records decoder fixtures and UDS/OBDonUDS final identity guards; seven historical Python tests retired after CI 47340288371. No release.
+
+2026-12-04: validate native DoIP P2/P2-star bounds, OEM routing, sequence ownership and invalid VIN, real CLI double-read backup publication and final gateway drift. Fourteen Python tests retired after green 47347880601. No release.
+
+2026-12-04: verify native DoIP DID/OBDonUDS/WWH fixtures, fatal inventory TLS/drift, unique VIN deduplication and real terminal-confirmed read-only sequence CLI progress/refusal. Eighteen Python test methods removed after green 47348592148; 42 remain. No release.
+
+2026-12-04: validate final native DoIP CLI retirement failures, injected TLS-default inventory and memory selectors, final decoded identity guards and trace/refusal contracts. 22 Python tests retired after green 47352402469; 20 remain. No release.
+
+2026-12-04: validate final six historical DoIP contracts (passive scoped IPv6, deadline/idle, UDS inventory, extended data), packaged native DoIP alias and tracked Python consumer inventory. Fourteen tests retired after green 47375828325; six methods and six .py files remain. No release.
+
+2026-12-04: retry final native DoIP migration checkpoint after repairing invalid YAML in reference-inventory step; no changes to vehicle operations.
+
+2026-12-04: 2.1.0 grouped native host verification: Windows J2534 read-only observation, canonical request shape, selected ECU PDU provenance and timeout separation; Linux regression baseline preserved. Source 43d1e46379f2ca1e2287bef659e0ac3d7c23e809. No public release, no merge, no physical qualification.
+
+2026-12-06 — unified administrator/owner authorization on Windows and Linux; validate both claim aliases, reject Premium-only or invalid tokens, preserve operation-specific security. Source fd427e0e7e6cd1715eddc4c1b509407c16dd4ab9. No public Release, merge or deployment.
+
+2026-12-06 — grouped native Windows/Linux validation of legacy Mode 04/08 identity and support rechecks and CAN Mode 04 final VIN. Source ae8972f4dedf92b232575c74a7a55bb38ceada97. No release request; hardware acceptance remains separate.
+
+2026-12-06 — grouped native J1979 Debug checkpoint: Windows physical scan Mode 06/09 advertised member evidence and additive JSON, independent initial/final VIN observations and interrupted monitor inventory regressions. Source 5da481024efd81b1e4c3762ca0b835248a6dc28a. Run existing Windows and Linux native checks; no full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped native J1979 Debug checkpoint after successful run 47674773765: Linux observed-scan Mode 06/09 member report and compatibility CLI integration, Windows pre-dispatch budget guard, independent VIN observations and non-regressions. Source ce7540e8351e078b10c25d9d9db0b4c669e63dec. Compile and execute existing native Windows/Linux suites. No full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped J1979 native Debug checkpoint after success 47675284944. Validate Linux historical replay of Windows native final VIN and redundant Mode 06/09 member observation evidence, legacy archive compatibility and forged summary rejection. Source 8864a8d16b90ccf863460492d0dfdcbae4c4116b. Existing native Windows/Linux suites. No full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped J1979 native Debug checkpoint after successful 47675621640: Windows per-ECU final VIN verification for declared scope, stop later targets on missing or changed VIN, Linux J2534 network replay and regression tests; preserve unbound discovery and older archives. Source 77946f5d0418259844a3b4ed1d392bd9ae6f0a95. Existing Windows/Linux native suites. No full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped J1979 native Debug checkpoint after successful 47675986040: strict Windows network selection and terminal-row contract, per-ECU final identity markers, Linux historical replay rejects omitted selected targets and inconsistent stop reasons. Source 5fdc85f72d0a6c75945b23627c30a5fccc237658. Existing native Windows/Linux suites. No full acceptance, merge, Release or Firebase deployment.
+
+2026-12-06 — grouped J1979 native checkpoint after successful 47676313203. Validate Windows production JSON serializer to Linux independent replay using synthetic complete, mismatch, unavailable, cancelled and raw reports with two ECU, distinct DTC, PID05, MID01, VIN and CVN. Source 4a5d6e7d1eb151e3ee9c5edaf5ca1b394078c20a. Run existing native Windows/Linux suites and new j1979-cross-host-replay gate. No full acceptance, merge, Release or Firebase deployment.

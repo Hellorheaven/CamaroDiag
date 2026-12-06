@@ -1,0 +1,345 @@
+package com.camarodiag.gen5.data.obd
+
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ObdCanMonitorRecordsTest {
+    @Test fun additional2011ScalesAreVersionedAndPreserveHistoricalReplay() {
+        val known=(0..255).filter { ObdCanMonitorRecords.Result(1,1,it,1,0,2).additionalScaled2011()!=null }
+        assertEquals(listOf(0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC),known)
+        for(id in known)assertNull(ObdCanMonitorRecords.Result(1,1,id,1,0,2).scaled())
+        val timing=ObdCanMonitorRecords.Result(0x81,0xA1,0x3C,60000,0,65535)
+        assertEquals(6000.0,timing.additionalScaled2011()!!.value,0.000001)
+        assertTrue(timing.rawText().contains("DEFINITION="+ObdCanMonitorRecords.SCALE_2011_DEFINITION))
+        val pressure=ObdCanMonitorRecords.Result(0x85,0xB4,0xFC,65535,32768,32767)
+        assertEquals(-0.01,pressure.additionalScaled2011()!!.value,0.000001)
+        assertEquals(-327.68,pressure.additionalScaled2011()!!.minimum,0.000001)
+        assertEquals("WITHIN",pressure.additionalScaled2011()!!.numericRelation)
+        assertNull(ObdCanMonitorRecords.Result(1,1,0xFF,1,0,2).additionalScaled2011())
+    }
+
+    @Test fun gmHeaterPurgeAndAirCandidatesRetainExactScalingAndRestrictions() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        assertEquals("vent-restriction-pressure",lookup(0x3D,0xC7,0xFD)?.key)
+        assertEquals("vent-restriction-volume",lookup(0x3D,0xC7,0x31)?.key)
+        assertEquals(5,lookup(0x3D,0xC6,0x11)?.footnote)
+        assertEquals(16,lookup(0x3D,0xF1,0x20)?.footnote)
+        assertEquals("heater-resistance-deviation",lookup(0x45,0xD3,0x84)?.key)
+        assertEquals("heater-readiness-duration",lookup(0x45,0xD3,0x11)?.key)
+        assertEquals(8,lookup(0x42,0x81,0x14)?.footnote)
+        assertEquals("secondary-air-interbank-pressure-difference",lookup(0x72,0xE4,0xFD)?.key)
+        assertEquals(21,lookup(0x81,0x90,0x9C)?.footnote)
+        assertNull(lookup(0x71,0xE4,0xFD))
+        assertNull(lookup(0x48,0xD3,0x84))
+        assertNull(lookup(0x3D,0xC7,0x32))
+    }
+
+    @Test fun gmReferenceScalingRequiresTheDocumentedTriple() {
+        val timing=ObdCanMonitorRecords.Result(0x81,0xA1,0x8F,65535,32768,32767)
+        assertEquals(-1.0,timing.gmReferenceScaled()!!.value,0.0)
+        assertEquals("us",timing.gmReferenceScaled()!!.unit)
+        assertNull(timing.scaled())
+        assertNull(timing.additionalScaled2011())
+        assertNull(timing.copy(mid=0x82).gmReferenceScaled())
+        val rail=ObdCanMonitorRecords.Result(0x81,0xF1,0xFB,65535,32768,32767)
+        assertEquals(-10.0,rail.gmReferenceScaled()!!.value,0.0)
+        assertEquals(-327680.0,rail.gmReferenceScaled()!!.minimum,0.0)
+        assertNull(rail.copy(tid=0xF2).gmReferenceScaled())
+    }
+
+    @Test fun gmFuelAndBoostDefinitionsPreserveCylinderAndScaleVariants() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        for(cylinder in 1..8){
+            assertEquals("cylinder${cylinder}-injection-retard",lookup(0x81,0x90+(cylinder-1)*2,0x9C)?.key)
+            assertEquals("cylinder${cylinder}-injection-advance",lookup(0x81,0x91+(cylinder-1)*2,0x9C)?.key)
+            for((scale,note) in listOf(0x3C to 14,0x8F to 15)){
+                assertEquals("cylinder${cylinder}-injection-advance-time",lookup(0x81,0xA0+cylinder,scale)?.key)
+                assertEquals(note,lookup(0x81,0xD0+cylinder,scale)?.footnote)
+            }
+            assertEquals(20,lookup(0x81,0xBF+cylinder,0x24)?.footnote)
+        }
+        assertEquals("rail-pressure-negative-deviation",lookup(0x81,0xF1,0xFB)?.key)
+        assertEquals("underboost-count",lookup(0x85,0xB3,0x24)?.key)
+        assertEquals("underboost-pressure",lookup(0x85,0xB3,0xFC)?.key)
+        assertEquals(17,lookup(0x98,0x95,0x84)?.footnote)
+        assertNull(lookup(0x81,0xA9,0x3C))
+        assertNull(lookup(0x85,0xB3,0xFB))
+        assertNull(lookup(0x98,0x90,0x84)) // multiple source descriptions
+        assertNull(lookup(0x98,0x97,0x84))
+    }
+
+    @Test fun gmReferenceRequiresExactTripleAndPreservesApplicabilityNote() {
+        val lookup=ObdCanMonitorRecords::gmCandidate
+        assertEquals("vvt-intake-angle-error",lookup(0x35,0x9E,0x9C)?.key)
+        assertEquals(8,lookup(0x35,0x9E,0x9C)?.footnote)
+        assertEquals(9,lookup(0x36,0x9E,0x9C)?.footnote)
+        assertEquals(16,lookup(0x22,0xA1,1)?.footnote)
+        assertEquals("lambda-dynamic-response",lookup(1,0x83,5)?.key)
+        assertEquals("lambda-half-period-low-threshold",lookup(1,0x83,0x0A)?.key)
+        assertEquals("evap-weak-vacuum-volume",lookup(0x3A,0xC0,0x3F)?.key)
+        assertNull(lookup(0x35,0x9E,0x24))
+        assertNull(lookup(0x37,0x9E,0x9C))
+        assertNull(lookup(0x135,0x9E,0x9C))
+        assertNull(lookup(0x31,0xAE,0x24)) // ambiguous GM descriptions
+        assertNull(ObdCanMonitorRecords.testKey(0x35,0x9E,0x9C))
+    }
+
+    @Test fun historicalTestIdentifiersAreScopedAndManufacturerTestsRemainRaw() {
+        val lookup=ObdCanMonitorRecords::testKey
+        assertEquals(10,(0..255).count { lookup(1,it,0x0B)!=null })
+        assertEquals("rich-lean-threshold",lookup(1,1,0x0B))
+        assertEquals("sensor-period",lookup(0x10,0x0A,0x10))
+        assertEquals("misfire-ewma",lookup(0xA2,0x0B,0x24))
+        assertEquals("misfire-cycle-count",lookup(0xAD,0x0C,0x24))
+        assertNull(lookup(0x21,1,0x0B))
+        assertNull(lookup(0xA1,0x0B,0x24))
+        assertNull(lookup(0xA2,0x0C,0xFF))
+        assertNull(lookup(1,0x80,0x0B))
+        assertEquals("MANUFACTURER_DEFINED_2006",ObdCanMonitorRecords.testNamespace(0xFE))
+        assertEquals("RESERVED_2006",ObdCanMonitorRecords.testNamespace(0xFF))
+        assertEquals("STANDARD_2006",ObdCanMonitorRecords.testNamespace(0x0C))
+        assertTrue(ObdCanMonitorRecords.Result(0xA2,0x0C,0x24,3,0,65535)
+            .rawText().contains("TEST=misfire-cycle-count"))
+    }
+
+    @Test fun historicalMonitorIdentityCoversDefinedGroupsWithoutGuessing() {
+        val lookup=ObdCanMonitorRecords::monitorKey
+        assertEquals(70,(0..255).count { lookup(it)!=null })
+        for((mid,key) in mapOf(1 to "o2-b1-s1",0x10 to "o2-b4-s4",
+            0x21 to "catalyst-b1",0x3C to "evap-leak-020in",
+            0x50 to "o2-heater-b4-s4",0x74 to "secondary-air-4",
+            0xA1 to "misfire-general",0xAD to "misfire-cylinder-12"))
+            assertEquals(key,lookup(mid))
+        for(mid in listOf(-1,0,0x20,0x40,0xAE,0xE1,0xFF,256))
+            assertNull(lookup(mid))
+        assertTrue(ObdCanMonitorRecords.Result(0xA2,1,0xFF,1,0,2)
+            .rawText().contains("MONITOR=misfire-cylinder-1"))
+    }
+
+    @Test fun bitmapAndResultsAreSeparateNamespaces() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+            commands += cmd
+            when (cmd) {
+                "0600" -> "460080000001"
+                "0620" -> "462080000000"
+                "0601" -> "00A\r0: 460101240064\r1: 000000C8"
+                "0621" -> "46218024000100000002"
+                else -> "NO DATA"
+            }
+        })
+        val report = requireNotNull(engine.readMonitorTests())
+        assertEquals(listOf("0600","0620","0601","0621"), commands)
+        assertTrue(report.contains("MID=01 TID=01 UASID=24 RAW=0064"))
+        assertTrue(report.contains("MID=21 TID=80 UASID=24 RAW=0001"))
+        assertFalse(report.contains("PARTIAL"))
+    }
+
+    @Test fun knownMonitorScalingKeepsRawDataAndDecodesSignedLimits() {
+        val signed = requireNotNull(ObdCanMonitorRecords.results("46010190FFFF80000000", 1)).single()
+        val value = requireNotNull(signed.scaled())
+        assertEquals("ms", value.unit)
+        assertEquals(-1.0, value.value, 0.0)
+        assertEquals(-32768.0, value.minimum, 0.0)
+        assertEquals(0.0, value.maximum, 0.0)
+        assertEquals("WITHIN", value.numericRelation)
+        assertTrue(signed.rawText().contains("RAW=FFFF"))
+        assertTrue(signed.rawText().contains("UNIT=ms"))
+        val unknown = requireNotNull(ObdCanMonitorRecords.results("460101FF000100000002", 1)).single()
+        assertNull(unknown.scaled())
+        assertFalse(unknown.rawText().contains("UNIT="))
+        val inverted = ObdCanMonitorRecords.Result(1, 1, 0x24, 2, 3, 1)
+        assertEquals("INVERTED_LIMITS", inverted.scaled()?.numericRelation)
+        val voltage = ObdCanMonitorRecords.Result(1, 1, 0x0A, 1000, 0, 2000)
+        assertEquals(122.0, requireNotNull(voltage.scaled()).value, 1e-10)
+    }
+
+    @Test fun historicalScalingCatalogueAndOffsets() {
+        val defined=(0..255).filter { ObdCanMonitorRecords.Result(1,1,it,0,0,1).scaled()!=null }
+        assertEquals(79,defined.size)
+        assertFalse(defined.contains(0x99))
+        val temperature=ObdCanMonitorRecords.Result(1,1,0x16,400,0,1000).scaled()!!
+        assertEquals(0.0,temperature.value,1e-9)
+        assertEquals(-40.0,temperature.minimum,1e-9)
+        assertEquals(60.0,temperature.maximum,1e-9)
+        val percentage=ObdCanMonitorRecords.Result(1,1,0x39,32768,0,65535).scaled()!!
+        assertEquals(0.0,percentage.value,1e-9)
+        assertNull(ObdCanMonitorRecords.Result(1,1,0x2E,2,0,1).scaled())
+    }
+
+    @Test fun malformedOrUnavailableResultsNeverBecomeMeasurements() {
+        assertNull(ObdCanMonitorRecords.support("7F0611", 0))
+        assertNull(ObdCanMonitorRecords.support("46008000", 0))
+        assertNull(ObdCanMonitorRecords.results("4621802400010000", 0x21))
+        assertNull(ObdCanMonitorRecords.results("46228024000100000002", 0x21))
+        assertEquals(2, ObdCanMonitorRecords.results(
+            "46218024000100000002218124000200000003", 0x21)?.size)
+    }
+
+    @Test fun physicalSupportAndResultsRejectForeignHeadersAndMixedRecords() {
+        val own = "7E9 06 46 00 80 00 00 00"
+        val foreign = "7E8 06 46 00 40 00 00 00"
+        assertEquals(setOf(1),ObdCanMonitorRecords.support(own,0,"7E9")?.mids)
+        assertEquals(setOf(1),ObdCanMonitorRecords.support("460080000000",0,"7E9")?.mids)
+        assertNull(ObdCanMonitorRecords.support(foreign,0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("$own\n$foreign",0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("$own\n7E9 06 46 00 40 00 00 00",0,"7E9"))
+        assertNull(ObdCanMonitorRecords.support("460080000000\nCAN ERROR",0,"7E9"))
+        assertEquals(setOf(1,2),ObdCanMonitorRecords.support("$own\n$foreign",0)?.mids)
+        val frames = "7E9 10 0A 46 01 01 24 00 64\n7E9 21 00 00 00 C8"
+        assertEquals(100,ObdCanMonitorRecords.results(frames,1,"7E9")?.single()?.value)
+        assertNull(ObdCanMonitorRecords.results(frames.replace("7E9","7E8"),1,"7E9"))
+        assertNull(ObdCanMonitorRecords.results(frames+"\n7E8 03 7F 06 22",1,"7E9"))
+        assertNull(ObdCanMonitorRecords.results("460101240064000000C8\n7F0622",1,"7E9"))
+        assertEquals(100,ObdCanMonitorRecords.results(frames.replace("7E9","18DAF110"),1,"18DAF110")?.single()?.value)
+        assertNull(ObdCanMonitorRecords.results(frames.replace("7E9","18DAF111"),1,"18DAF110"))
+    }
+
+    @Test fun functionalCanMonitorsKeepResponderHeadersAndCorrelateSupportAndResults() = runBlocking {
+        suspend fun scan(next: String, measurement: String): Pair<String, List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+                commands += cmd
+                when (cmd) {
+                    "0600" -> "7E8 06 46 00 80 00 00 01\n7E9 06 46 00 80 00 00 00"
+                    "0620" -> next
+                    "0601" -> measurement
+                    "0621" -> "7E8 10 0A 46 21 01 24 00 05\n7E8 21 00 00 00 C8"
+                    else -> error("Unexpected command $cmd")
+                }
+            }, physicalElmHeaders = true)
+            return requireNotNull(engine.readMonitorTests()) to commands
+        }
+        val ecm = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val tcm = "7E9 10 0A 46 01 01 24 00 32\n7E9 21 00 00 00 C8"
+        val valid = scan("7E8 06 46 20 80 00 00 00", "$ecm\n$tcm")
+        assertEquals(listOf("0600","0620","0601","0621"), valid.second)
+        assertTrue(valid.first.lines().any { "RAW=0064" in it && it.endsWith("ECU=7E8") })
+        assertTrue(valid.first.lines().any { "RAW=0032" in it && it.endsWith("ECU=7E9") })
+        assertFalse("PARTIAL" in valid.first)
+        val partial = scan("7E9 06 46 20 80 00 00 00", ecm)
+        assertEquals(listOf("0600","0620","0601"), partial.second)
+        assertTrue("MID=01: N/A ECU=7E9" in partial.first)
+        assertTrue(partial.first.endsWith("PARTIAL"))
+        val anonymous = scan("462080000000", "460101240064000000C8")
+        assertFalse("RAW=" in anonymous.first)
+        assertTrue(anonymous.first.endsWith("PARTIAL"))
+        val foreign = scan("7E8 06 46 20 80 00 00 00",
+            ecm + "\n" + tcm.replace("7E9","7EA"))
+        assertFalse("ECU=7EA" in foreign.first)
+        assertTrue(foreign.first.endsWith("PARTIAL"))
+    }
+
+    @Test fun malformedPeerDoesNotStopIndependentMode06Continuation() = runBlocking {
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            commands += cmd
+            when (cmd) {
+                "0600" -> "7E8 06 46 00 80 00 00 01\n7E9 06 46 00 80 00"
+                "0620" -> "7E8 06 46 20 80 00 00 01\n7E9 06 46 20 40 00 00 00"
+                "0640" -> "7E8 06 46 40 80 00 00 00"
+                "0601","0621","0641" -> {
+                    val mid = cmd.takeLast(2)
+                    "7E8 10 0A 46 $mid 01 24 00 64\n7E8 21 00 00 00 C8"
+                }
+                else -> error("Unexpected $cmd")
+            }
+        }, physicalElmHeaders = true)
+        val report = requireNotNull(engine.readMonitorTests())
+        assertEquals(listOf("0600","0620","0640","0601","0621","0641"),commands)
+        assertTrue(report.endsWith("PARTIAL"))
+        assertEquals(3,report.lines().count { it.endsWith("ECU=7E8") })
+        assertFalse("ECU=7E9" in report)
+    }
+
+    @Test fun addressedMonitorMeasurementsRejectConflictingValuesForSameTest() {
+        val first = "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val conflict = first.replace("00 64","00 32")
+        assertNull(ObdCanMonitorRecords.addressedResults("$first\n$conflict",1)?.get("7E8"))
+        assertEquals(1, ObdCanMonitorRecords.addressedResults("$first\n$first",1)?.get("7E8")?.size)
+        assertNull(ObdCanMonitorRecords.addressedSupport("7E8 06 46 00 80 00 00 00\n460080000000",0))
+    }
+
+    @Test fun structuredEvidenceDistinguishesAnonymousBudgetAndAddressedResults() = runBlocking {
+        var clock = 0L
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, timeout ->
+            clock += minOf(60L, timeout)
+            when(cmd) {
+                "0600" -> "4600C0000000"
+                "0601" -> "460101240064000000C8"
+                else -> error("Unexpected $cmd")
+            }
+        })
+        val anonymous = requireNotNull(engine.readCanMonitorEvidence(100L,null) { clock })
+        assertTrue(anonymous.supportComplete)
+        assertFalse(anonymous.complete)
+        assertEquals(setOf(1,2),anonymous.supportedMids)
+        assertTrue(anonymous.supportedMidsByResponder.isEmpty())
+        assertEquals(setOf(2),anonymous.unqueriedMids)
+        assertEquals(100,anonymous.reads.first().anonymousRecords.single().value)
+        assertTrue(anonymous.reads.first().recordsByResponder.isEmpty())
+        assertFalse(anonymous.reads.last().queried)
+        val addressed = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            when(cmd) {
+                "0600" -> "7E8 06 46 00 80 00 00 00\n7E9 06 46 00 80 00 00 00"
+                "0601" -> "7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+                else -> error("Unexpected $cmd")
+            }
+        }, physicalElmHeaders=true)
+        val report = requireNotNull(addressed.readCanMonitorEvidence())
+        assertEquals(mapOf("7E8" to setOf(1),"7E9" to setOf(1)),report.supportedMidsByResponder)
+        val read = report.reads.single()
+        assertTrue(read.queried)
+        assertFalse(read.complete)
+        assertEquals(setOf("7E9"),read.unresolvedResponders)
+        assertEquals(setOf("7E8"),read.recordsByResponder.keys)
+        assertTrue(read.anonymousRecords.isEmpty())
+        assertTrue(report.supportComplete)
+        assertFalse(report.complete)
+    }
+
+    @Test fun requestBudgetKeepsVerifiedResultsWithoutQueryingRemainingMids() = runBlocking {
+        var clock = 0L
+        val commands = mutableListOf<Pair<String, Long>>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, timeout ->
+            commands += cmd to timeout
+            clock += minOf(60L, timeout)
+            when (cmd) {
+                "0600" -> "4600C0000000"
+                "0601" -> "460101240064000000C8"
+                else -> error("Unexpected command $cmd")
+            }
+        })
+        val report = requireNotNull(engine.readMonitorTests(100L) { clock })
+        assertEquals(listOf("0600" to 100L, "0601" to 40L), commands)
+        assertTrue(report.contains("MID=01 TID=01 UASID=24 RAW=0064"))
+        assertTrue(report.contains("UNQUERIED_MIDS=02"))
+        assertTrue(report.endsWith("PARTIAL"))
+    }
+
+    @Test fun emptyBitmapIsDistinctFromUnavailableOrIncompleteDiscovery() = runBlocking {
+        suspend fun scan(first: String): String? = Obd2FeatureEngine(ObdCommandChannel { cmd, _ ->
+            if (cmd == "0600") first else "NO DATA"
+        }).readMonitorTests(100L) { 0L }
+        assertEquals("DISCOVERED_MIDS=0", scan("460000000000"))
+        assertEquals("DISCOVERED_MIDS=0\nPARTIAL", scan("460000000001"))
+        assertNull(scan("NO DATA"))
+        assertNull(ObdCanMonitorRecords.support("46E000000001", 0xE0))
+        assertNotNull(ObdCanMonitorRecords.support("46E000000000", 0xE0))
+    }
+
+    @Test fun budgetExhaustedDuringDiscoveryDoesNotStartAnotherPage() = runBlocking {
+        var clock = 0L
+        val commands = mutableListOf<String>()
+        val engine = Obd2FeatureEngine(ObdCommandChannel { cmd, timeout ->
+            commands += cmd
+            clock += timeout
+            "460080000001"
+        })
+        val report = requireNotNull(engine.readMonitorTests(25L) { clock })
+        assertEquals(listOf("0600"), commands)
+        assertEquals("UNQUERIED_MIDS=01\nPARTIAL", report)
+    }
+
+}

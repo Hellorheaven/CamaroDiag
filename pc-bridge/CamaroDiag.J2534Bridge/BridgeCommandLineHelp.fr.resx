@@ -12,9 +12,55 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe --list-ports
   CamaroDiag.J2534Bridge.exe --self-test
   CamaroDiag.J2534Bridge.exe --probe-drivers
+  CamaroDiag.J2534Bridge.exe --inspect-connector-package FILE.cdu|FILE.cdfi
+    Inspection locale uniquement ; aucune autorisation de flash.
+  CamaroDiag.J2534Bridge.exe --first-install-connector-firmware COM5 DOSSIER_COMPOSANTS --isolated
+    Premier flash propriétaire : ROM ESP32-S3, quatre binaires et fichiers .sha256, vérification MD5 réelle.
+  CamaroDiag.J2534Bridge.exe --update-connector-firmware COM5 firmware.bin firmware.bin.sha256 --isolated
+    Mise à jour USB-C sans clé ni compte propriétaire ; vérification SHA-256 de la mémoire.
+  CamaroDiag.J2534Bridge.exe --probe-connector-rom COM5 --isolated
+    Connexion propriétaire requise. Isolez la carte ESP32-S3 et placez-la manuellement en mode ROM. Lecture seule ; aucun flash.
+  CamaroDiag.J2534Bridge.exe --j1979-legacy --adapter-index 0 --variant 2 --source 10 --confirm-legacy-profile --output legacy-vpw.json
+  CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --baud 38400 --source discover --budget 15 --confirm-dedicated-adapter --output legacy-sources.json
+  CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --source 10 --confirm-dedicated-adapter --output legacy-selected.json
+  CamaroDiag.J2534Bridge.exe --j1979-legacy --port COM5 --protocol 2 --confirm-dedicated-adapter --output legacy-anonymous.json
+  CamaroDiag.J2534Bridge.exe scan-can --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --confirm-physical-channel --output can-scan.json
+  CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --discover-only --confirm-functional-pid00 --output can-sources.json
+  CamaroDiag.J2534Bridge.exe --j1979-legacy-freeze --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --frame 00 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-freeze.json
+  CamaroDiag.J2534Bridge.exe --j1979-freeze-native --port COM5 --key-file host.key --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --frame 00 --confirm-physical-channel --capture freeze.cf --output freeze.json
+  CamaroDiag.J2534Bridge.exe export-j1979-capture --input campaign.cj --vehicle "Camaro 2012" --ecu ECM --connector bench --output campaign.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native freeze.cf inspected.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-freeze-native-prefix interrupted.cf DOCUMENTED_VIN partial.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-freeze-native-prefix interrupted.cf partial.json verified.json DOCUMENTED_VIN
+  CamaroDiag.J2534Bridge.exe --j1979-live-native --port COM5 --key-file host.key --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --pid 05 --pid 0C --cycles 30 --interval-ms 1000 --confirm-physical-channel --capture live.cl --output live.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-mode06-availability 0600 460080000001 availability.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-mode06-tests 0621 462180240064000000C82181240065000000C8 tests.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-native live.cl DOCUMENTED_VIN inspected.json
+  CamaroDiag.J2534Bridge.exe --export-j1979-live-native-csv live.cl DOCUMENTED_VIN live.csv
+  CamaroDiag.J2534Bridge.exe --project-j1979-live-native live.cl DOCUMENTED_VIN scalar.json
+  CamaroDiag.J2534Bridge.exe --export-j1979-live-native-values-csv live.cl DOCUMENTED_VIN values.csv
+  CamaroDiag.J2534Bridge.exe --verify-j1979-live-native-projection live.cl DOCUMENTED_VIN scalar.json [proof.json]
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-prefix interrupted.cl DOCUMENTED_VIN partial.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-portable live.cl DOCUMENTED_VIN inspected.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-live-portable live.cl DOCUMENTED_VIN inspected.json proof.json
+  CamaroDiag.J2534Bridge.exe --inspect-j1979-live-portable-prefix interrupted.cl DOCUMENTED_VIN partial.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-live-portable-prefix interrupted.cl DOCUMENTED_VIN partial.json prefix-proof.json
+  CamaroDiag.J2534Bridge.exe --compare-j1979-cl1-scalar --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --output comparison.json
+  CamaroDiag.J2534Bridge.exe --verify-j1979-cl1-scalar-comparison --capture first.cl --capture second.cl --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --comparison comparison.json --output comparison-proof.json
+  Inspection portable : sorties nouvelles ; code 0 campagne complète, 7 preuve cohérente mais campagne incomplète, 2 refus. Aucun rejeu hors ligne ne prouve l’authentification du connecteur ou la provenance physique.
+  CamaroDiag.J2534Bridge.exe --j1979-freeze --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --frame 00 --frame 01 --pid 0C --confirm-physical-channel --output freeze.json
+  CamaroDiag.J2534Bridge.exe --j1979-live --adapter-index 0 --protocol 33 --tx 7E0 --rx 7E8 --vin DOCUMENTED_VIN --pid 05 --pid 0C --cycles 30 --interval-ms 1000 --confirm-physical-channel --output live.json --csv live.csv
+  CamaroDiag.J2534Bridge.exe --j1979-legacy-live --adapter-index 0 --variant 2 --source 10 --vin DOCUMENTED_VIN --pid 05 --pid 0C --confirm-legacy-profile --confirm-functional-scope --output legacy-live.json --csv legacy-live.csv
+  Catalogue PID documenté hors ligne (capture live --raw-only, empreinte SHA-256 de la référence saisie indépendamment) :
+  CamaroDiag.J2534Bridge.exe --j1979-project-catalogue --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --output projection.json
+  CamaroDiag.J2534Bridge.exe --j1979-verify-catalogue --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --projection projection.json --output proof.json
+  CamaroDiag.J2534Bridge.exe --j1979-verify-catalogue-csv --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --projection projection.csv --output proof.json
+  CamaroDiag.J2534Bridge.exe --j1979-export-catalogue-csv --catalogue catalogue.json --reference reference.pdf --reference-sha256 REFERENCE_SHA256 --report raw-live.json --vin DOCUMENTED_VIN --output projection.csv
+  CamaroDiag.J2534Bridge.exe --j1979-network --adapter-index 0 --protocol 33 --source 7E8 --source 7E9 --confirm-functional-pid00 --confirm-physical-channels --output can-network.json
+    Lecture antipollution legacy sur une source de réponse documentée. Variante 1=PWM, 2=VPW, 3=ISO9141, 4=KWP slow, 5=KWP fast. Nouveau JSON requis ; aucun effacement/actionnement.
   CamaroDiag.J2534Bridge.exe --discover-connector COM5
   CamaroDiag.J2534Bridge.exe --inspect-connector-checkpoint checkpoint.bin
-  CamaroDiag.J2534Bridge.exe --inspect-write-journal attempt.jsonl
+  CamaroDiag.J2534Bridge.exe --inspect-write-journal attempt.jsonl original-3MiB.bin
   CamaroDiag.J2534Bridge.exe --inspect-e39-image original-3MiB.bin
   CamaroDiag.J2534Bridge.exe --port 35001
   CamaroDiag.J2534Bridge.exe --port 35001 --memory-read-profile profile.json
@@ -25,14 +71,16 @@ Utilisation :
   CamaroDiag.J2534Bridge.exe --doip-discover --broadcast-ip 192.168.1.255
   CamaroDiag.J2534Bridge.exe --doip-discover --host 192.0.2.10 --vin 1G1FA1RXXR0123456
   CamaroDiag.J2534Bridge.exe --doip-status --host 192.0.2.10 --doip-version 3
+  CamaroDiag.J2534Bridge.exe --doip-backup --host 192.0.2.10 --profile ecu-doip.json --archive backup.zip --confirm-read true
+  CamaroDiag.J2534Bridge.exe --doip-verify-backup --profile ecu-doip.json --archive backup.zip
   CamaroDiag.J2534Bridge.exe --doip-exchange --host 192.0.2.10 --tester 0E80 --ecu 1234 --payload 22F190 --uds-p2-ms 100 --uds-p2-star-ms 2000
 
 Exemples :
   --self-test                 Tests logiciels simulés, sans adaptateur ni calculateur.
   --probe-drivers             Liste des pilotes J2534 Windows, sans accès calculateur.
   --discover-connector COM5   Découverte série CD/1 d'une carte prototype isolée.
-  --inspect-write-journal attempt.jsonl
-                              Analyse d'un journal hors ligne, sans reprise ou effacement.
+  --inspect-write-journal attempt.jsonl [original-3MiB.bin]
+                              Analyse journal, blocs physiques et BIN original facultatif, sans accès au calculateur.
   --port 35001                Démarre le pont J2534 local avec appairage TLS.
                               Une vérification de mise à jour peut avoir lieu.
                               Ne jamais exposer ce port sur Internet.
@@ -50,17 +98,128 @@ Exemples :
                               vérifier la passerelle avant --doip-version.
   --doip-status               État passerelle ou --power-mode true par UDP.
                               --doip-version 2, 3 ou 4 ; 255 réservé à la découverte.
+  --doip-backup               Deux lectures de la zone ECU décrite par --profile JSON ;
+                              --host, --archive ZIP, --confirm-read true obligatoires.
+                              TLS par défaut ; --tls false explicite ; --certificate facultatif.
+                              --trace-file NOUVEAU.jsonl conserve les deux passes.
+                              Options --uds-p2-ms, --uds-p2-star-ms,
+                              --routing-activation-type, --routing-oem-data.
+  --doip-verify-backup        Contrôle hors ligne du ZIP et du profil ; aucun accès réseau.
   --doip-exchange             Diagnostic UDS par TCP/TLS : --host, --tester, --ecu,
                               --payload hexadécimal ; --tls true vérifie le serveur
                               et refuse le repli en clair ; --uds-p2-ms et
                               --uds-p2-star-ms fixent les délais.
                               Peut modifier l'ECU : identité et consentement
-                              explicite obligatoires ; ni contournement OEM ni
-                              flash ou récupération qualifiés sur véhicule.
+                              explicite obligatoires ; --trace-file NOUVEAU.jsonl
+                              journalise les datagrammes UDP et les PDU TCP/TLS,
+                              UTC, TX/RX et cible ; disponible en découverte/état,
+                              conservé en cas d'échec ; --sequence "22F190;1901FF"
+                              --expected-vin VIN : 1 à 16 commandes sur une session,
+                              TLS par défaut, arrêt sur erreur et consentement interactif.
+                              --ecu-inventory 1234,1235 avec --expected-vin VIN :
+                              vérifie 1 à 16 adresses explicites au lieu de --ecu,
+                              lecture seule, aucun balayage ; non vérifié ne veut pas dire absent.
+                              --obd-ecu-inventory 1234,1235 : vérifie F802/F810 stables ;
+                              VIN vérifié distinct de la reconnaissance OBDonUDS.
+                              --monitor-did F190 ou --obd-monitor-did F40C
+                              avec --expected-vin VIN, --samples 10, --interval-ms 1000.
+                              Monitoring en lecture seule, sur le même ECU, TLS par défaut.
+                              --uds-p2-ms et --uds-p2-star-ms facultatifs dans le délai global.
+                              Mesures provisoires avant vérification finale de l’identité.
+                              --monitor-dids 0xF40C:2,0xF40D:1 ou --obd-monitor-dids
+                              0xF40C:2,0xF40D:1 : mêmes délais, une requête par mesure.
+                              --obd-identify --expected-vin VIN vérifie une identité F802/F810
+                              stable, même si OBDonUDS n'est pas confirmé.
+                              Lectures OBD typées avec --expected-vin VIN : F802/F810
+                              avant/après. --uds-dids 0xF40C:2,0xF40D:1 peut ajouter
+                              --obd-verified true ; longueurs ECU réelles requises.
+                              --uds-did F187 ou --uds-scaling-did F40C avec
+                              --expected-vin VIN vérifie F190 avant/après.
+                              Octets ECU bruts, sans coefficients supposés.
+                              DTC UDS génériques avec le même VIN vérifié : --uds-dtc-mask 0xFF,
+                              --uds-dtc-count-mask 0xFF, --uds-snapshot 0x123456
+                              --uds-snapshot-record 1 ou --uds-extended-dtc 0x123456
+                              --uds-extended-record 2.
+                              --uds-severity-count 0x80 ou --uds-severity-list 0x80
+                              avec --uds-severity-status 0x08 ; --uds-severity-info 0x123456.
+                              Toutes exigent --expected-vin VIN.
+                              --uds-fault-counters avec --expected-vin VIN : compteurs FDC signés.
+                              --uds-historical-dtc 0x0B/0x0C/0x0D/0x0E (un seul choix)
+                              avec --expected-vin VIN : premier/dernier DTC détecté/confirmé.
+                              --uds-supported-dtcs ou --uds-snapshot-index avec
+                              --expected-vin VIN : inventaire des DTC ou index des snapshots.
+                              --uds-permanent-dtcs avec --expected-vin VIN : DTC permanents UDS.
+                              --uds-memory 0x02 avec --uds-memory-mask 0x08, ou
+                              --uds-memory-snapshot 0x123456 / --uds-memory-extended 0x123456
+                              avec --uds-memory-record 1. --expected-vin explicite requis.
+                              --uds-stored-record 0x01 avec --expected-vin VIN : enregistrement mémorisé individuel.
+                              --uds-all-stored-records F40C:2,F40D:1 avec --expected-vin VIN : catalogue DID documenté, tous les enregistrements.
+                              --uds-stored-record 0x01 --stored-did-lengths F40D:1 : décodage d’un enregistrement individuel, VIN obligatoire.
+                              --snapshot-did-lengths F40C:2,F40D:1 avec --uds-snapshot ou --obd-snapshot et numéro explicite : snapshots décodés.
+                              --extended-record-lengths 01:2,90:1 avec --uds-extended-dtc ou --obd-extended-dtc et numéro explicite : données étendues décodées.
+                              --uds-memory-snapshot ou --uds-memory-extended avec mémoire, numéro et catalogue correspondant : décodage de la mémoire sélectionnée.
+                              --uds-extended-record-support 0x01 ou --uds-extended-record-data 0x01
+                              avec --uds-extended-record-size 2 (longueur uniforme documentée).
+                              Les deux exigent --expected-vin VIN.
+                              UDS historique : --uds-mirror-mask 0x08 ou --uds-mirror-count 0x08 ;
+                              --uds-mirror-extended 0x010203 avec --uds-mirror-record 1 ;
+                              --uds-legacy-emissions-mask 0x08 ou --uds-legacy-emissions-count 0x08.
+                              --expected-vin VIN explicite ; aucun repli automatique.
+                              Ni contournement OEM ni flash ou récupération qualifiés.
+
+  --verify-j1979-mode09-report RAPPORT_CAN.json NOUVELLE_REVUE.json
+    Rejeu indépendant des pages Mode 09 ; SHA-256 lie la revue aux octets du fichier.
+    Sans ouverture d'adaptateur, ni authentification ECU ou validation véhicule.
 
 Chaque commande nécessite ses paramètres exacts. Utiliser --help seul :
 une invocation mélangeant aide et programmation est refusée sans accès matériel.
 L'aide n'active ni flash, ni EEPROM, ni écriture UDS brute.
 Les simulations ne valident pas les calculateurs physiques.
-Pont Linux x64/ARM64 avec CLI identique prévu dans l'issue #115.</value></data>
+Pont Linux x64/ARM64 avec CLI identique prévu dans l'issue #115.SAE J1979 Mode 09 — disponibilité des informations :
+  --j1979-mode09-info --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 5000 [--output-json NOUVEAU.json]
+    Découverte en lecture seule d’un ECU physique ISO-TP ; preuves TX/RX sans qualification matérielle.
+  --inspect-j1979-mode09-availability 0920 492080000001 NOUVEAU.json
+    Inspection hors ligne d’une page Mode 09, sans ouverture de pilote ni identité ECU supposée.
+
+SAE J1979 Modes 01/02 — preuves de disponibilité PID par calculateur :
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 1 --timeout-ms 5000 --output-json NOUVEAU.json
+  --j1979-pids --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --j1979-mode 2 --freeze-frame 0 --timeout-ms 5000 --output-json GEL.json
+  --verify-j1979-pids-report SOURCE.json NOUVELLE_PREUVE.json
+    ECU physique sélectionné, découverte des pages des Modes 01/02,
+    NRC 78 borné, échanges applicatifs TX/RX exacts, aucune mutation ni relance.
+    Le rejeu hors ligne reconstruit les PID depuis les octets, calcule le SHA-256 ;
+    aucun rapport ne certifie l'ECU ni la recette du véhicule réel.
+
+SAE J1979 Mode 06 — test de moniteur sur un ECU physique sélectionné :
+  --j1979-mode06-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --mid 21 --confirm-physical-channel yes --output-json NOUVEAU.json
+    Lecture seule J2534 ISO-TP. Découvrir d’abord les pages MID réellement
+    annoncées par le même ECU, puis lire uniquement un MID autorisé et sélectionné.
+    TX/RX applicatifs exacts et valeurs numériques, aucun verdict de moniteur inventé.
+  --verify-j1979-mode06-report SOURCE.json NOUVELLE_REVUE.json
+  --j1979-mode06-discover --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --j1979-mode06-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --verify-j1979-mode06-inventory SOURCE.json NOUVELLE_REVUE.json
+  --verify-j1979-mode06-campaign SOURCE.json NOUVELLE_REVUE.json
+  --extract-j1979-mode06-campaign-mid SOURCE.json 21 NOUVEAU.json
+    Rejeu indépendant hors ligne des pages et résultats depuis les octets bruts,
+    SHA-256 de la source. Aucun pilote, identité ECU ni programmation revendiquée.
+
+SAE J1979 Mode 09 — données d’un ECU physique sélectionné :
+  --j1979-mode09-read --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 10000 --info-type 06 --output-json NOUVEAU.json
+    Un seul ECU J2534, InfoTypes 02/04/06/08/0A/0B/0D/0F : vérifier les pages annoncées par l'ECU avant une seule lecture.
+    Les IPT 08/0B conservent les compteurs et numérateurs/dénominateurs, sans verdict de moniteur ni écriture 04/08.
+  --inspect-j1979-mode09-data 0906 49060101234567 NOUVEAU.json
+    Rejeu hors ligne des octets VIN, CALID, CVN, nom ECU, compteurs IPT ou identifiants de suivi complets, sans pilote ni identité véhicule inférée.
+    Les rapports conservent TX/RX exacts ; la lecture physique embarque la preuve des pages annoncées.
+
+SAE J1979 Mode 09 — revue indépendante des données physiques :
+  --verify-j1979-mode09-data-report SOURCE.json NOUVELLE_REVUE.json
+  --j1979-mode09-campaign --adapter-index 0 --tx-id 7E0 --rx-id 7E8 --baud 500000 --timeout-ms 30000 --confirm-physical-channel yes --output-json NOUVEAU.json
+  --verify-j1979-mode09-campaign SOURCE.json NOUVELLE_REVUE.json
+  --extract-j1979-mode09-campaign-type SOURCE.json 06 NOUVEAU.json
+    Relecture hors ligne des pages annoncées et de la donnée InfoType sélectionnée,
+    octets TX/RX, adresses CAN, adaptateur et SHA-256. Aucun pilote n'est ouvert ;
+    l'empreinte ne certifie ni l'ECU, ni le véhicule réel.
+
+</value></data>
 </root>

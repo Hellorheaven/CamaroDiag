@@ -1,0 +1,174 @@
+#include "j1979_mode09_physical.hpp"
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+#include <vector>
+int main(){
+    using namespace cd::j1979::mode09;
+    unsigned sends=0;
+    std::uint64_t tick=100;
+    bool active=true;
+    auto current=[&]{return active;};
+    auto clock=[&]{return tick;};
+    auto reply=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned timeout)->int{
+        assert(timeout>0&&timeout<=2500&&req.size()==2&&req[0]==9);
+        if(sends==0){
+            assert(req[1]==0);response={0x49,0,4,0,0,0};
+        }else{
+            assert(req[1]==6);response={0x49,6,1,1,0x23,0x45,0x67};
+        }
+        ++sends;tick+=10;return 0;
+    };
+    auto found=discover_and_read_data(reply,current,clock,1000,6);
+    assert(sends==2&&found.availability.pages.size()==1);
+    assert(found.data.values.size()==1&&found.data.values[0]=="01234567");
+    const auto doc=socket_data_report(found,0x7e0,0x7e8,500000,"can0");
+    assert(doc.find("\"schema\":\"camarodiag-j1979-mode09-read-can-v1\"")!=
+        std::string::npos);
+    assert(doc.find("\"source\":\"SOCKETCAN_PHYSICAL_LINK\"")!=
+        std::string::npos);
+    assert(doc.find("\"availability\":{")!=std::string::npos);
+    assert(doc.find("\"physical_vehicle_verified\":false")!=std::string::npos);
+    const auto elm=elm_data_report(found,0x7e0,0x7e8,6);
+    const std::string source="\"source\":\"ELM327_PHYSICAL_CAN_LINK\"";
+    const auto first=elm.find(source);
+    assert(first!=std::string::npos&&elm.find(source,first+source.size())!=std::string::npos);
+    assert(elm.find("SocketCAN:")==std::string::npos);
+    assert(elm.find("01234567")!=std::string::npos);
+    bool failed=false;
+    try{(void)socket_data_report(found,0x7e0,0x7e9,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    auto fake=found;fake.data.values[0]="FORGED";failed=false;
+    try{(void)socket_data_report(fake,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    auto wrong=found;wrong.availability.supported.clear();failed=false;
+    try{(void)socket_data_report(wrong,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    // A 35-byte spark IPT record is accepted only after its own
+    // selected ECU has advertised InfoType 08, without a second ECU scan.
+    sends=0;tick=100;active=true;
+    auto ipt=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned timeout)->int{
+        assert(req.size()==2&&req[0]==9&&timeout>0&&timeout<=2500);
+        if(sends++==0){
+            assert(req[1]==0);
+            response={0x49,0,0x01,0,0,0};
+        }else{
+            assert(req[1]==8);
+            response=std::vector<std::uint8_t>(35);
+            response[0]=0x49;response[1]=8;response[2]=16;
+            response[4]=10;response[6]=20;response[8]=3;response[10]=6;
+        }
+        tick+=10;return 0;
+    };
+    auto tracking=discover_and_read_data(ipt,current,clock,1000,8);
+    assert(sends==2&&tracking.data.values.size()==9);
+    assert(tracking.data.values[2]=="catalyst-bank-1=3/6");
+    const auto tracking_json=socket_data_report(
+        tracking,0x7e0,0x7e8,500000,"can0");
+    assert(tracking_json.find("\"info_type\":8")!=std::string::npos);
+    assert(tracking_json.find("general_denominator=10")!=std::string::npos);
+    sends=0;tick=100;failed=false;
+    auto unsupported=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        assert(req.size()==2&&req[1]==0&&sends==0);
+        ++sends;tick+=10;response={0x49,0,0x80,0,0,0};return 0;
+    };
+    try{(void)discover_and_read_data(unsupported,current,clock,1000,6);}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed&&sends==1);
+    sends=0;tick=100;active=true;failed=false;
+    auto revoked=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;response={0x49,0,4,0,0,0};active=false;return 0;
+    };
+    try{(void)discover_and_read_data(revoked,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==1);
+    sends=0;tick=100;active=true;failed=false;
+    auto late=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;
+        if(req[1]==0){tick+=10;response={0x49,0,4,0,0,0};}
+        else{tick=1500;response={0x49,6,1,1,0x23,0x45,0x67};}
+        return 0;
+    };
+    try{(void)discover_and_read_data(late,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    // A nested discovery must inherit the caller's first clock tick,
+    // rather than extending the budget by starting a second deadline.
+    sends=0;active=true;failed=false;
+    unsigned clockReads=0;
+    auto discontinuous=[&]() -> std::uint64_t {
+        return ++clockReads==1 ? 100u : 200u;
+    };
+    auto forbidden=[&](std::span<const std::uint8_t>,
+        std::vector<std::uint8_t>&,unsigned)->int{
+        ++sends;return 0;
+    };
+    try{(void)discover_and_read_data(forbidden,current,discontinuous,100,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==0);
+    // Even a syntactically correct data reply exactly at deadline is late.
+    sends=0;tick=100;clockReads=0;failed=false;
+    auto endTime=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;
+        if(req[1]==0){response={0x49,0,4,0,0,0};tick=110;}
+        else {response={0x49,6,1,1,0x23,0x45,0x67};tick=1100;}
+        return 0;
+    };
+    try{(void)discover_and_read_data(endTime,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    // The exchange contract is deliberately injectable. A broken provider
+    // cannot force an unbounded hexadecimal conversion before validation.
+    sends=0;tick=100;active=true;failed=false;
+    auto unbounded=[&](std::span<const std::uint8_t> req,
+        std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;tick+=10;
+        if(req[1]==0)response={0x49,0,4,0,0,0};
+        else response=std::vector<std::uint8_t>(1031,0x49);
+        return 0;
+    };
+    try{(void)discover_and_read_data(unbounded,current,clock,1000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    sends=0;tick=100;active=true;failed=false;
+    auto exchangeDeadline=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned limit)->int{
+        ++sends;
+        if(req[1]==0){response={0x49,0,4,0,0,0};tick+=1;}
+        else{response={0x49,6,1,1,0x23,0x45,0x67};tick+=limit;}
+        return 0;
+    };
+    try{(void)discover_and_read_data(exchangeDeadline,current,clock,10000,6);}
+    catch(const std::runtime_error&){failed=true;}
+    assert(failed&&sends==2);
+    sends=0;tick=100;active=true;
+    auto campaignExchange=[&](std::span<const std::uint8_t> req,std::vector<std::uint8_t>& response,unsigned)->int{
+        ++sends;tick+=10;
+        if(req[1]==0)response={0x49,0,0xC4,0,0,0}; // 01 (not implemented), 02, 06
+        else if(req[1]==2){
+            const std::string vin="1G1FA1RXXR0123456";
+            response={0x49,2,1};response.insert(response.end(),vin.begin(),vin.end());
+        }else if(req[1]==6)response={0x49,6,1,1,0x23,0x45,0x67};
+        else assert(false);
+        return 0;
+    };
+    const auto campaign=discover_and_read_all_data(campaignExchange,current,clock,1000);
+    assert(sends==3&&campaign.observations.size()==2&&campaign.observations[0].info_type==2&&campaign.observations[1].info_type==6);
+    const auto campaignReport=socket_data_campaign_report(campaign,0x7e0,0x7e8,500000,"can0");
+    assert(campaignReport.find("\"unimplemented_info_types\":[1]")!=std::string::npos);
+    auto partial=campaign;partial.observations.pop_back();failed=false;
+    try{(void)socket_data_campaign_report(partial,0x7e0,0x7e8,500000,"can0");}
+    catch(const std::invalid_argument&){failed=true;}
+    assert(failed);
+    return 0;
+}

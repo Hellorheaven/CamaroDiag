@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="j1979_live_prefix_verify_title">Verify interrupted CL/1 recording</string>
+    <string name="j1979_live_prefix_verify_report">Saved CL/1 prefix JSON</string>
+    <string name="j1979_live_prefix_verify_run">Replay and export prefix proof</string>
+    <string name="j1979_live_prefix_verify_scope">Checks complete original records only. Interrupted evidence never proves execution completion or physical provenance.</string>
+    <string name="j1979_live_prefix_verify_saved">Prefix report verified. Recording remains incomplete.</string>
+    <string name="j1979_live_prefix_verify_rejected">Prefix verification refused. Check original recording, VIN and report.</string>
+    <string name="j1979_live_complete_verify_title">Verify full CL/1 recording report</string>
+    <string name="j1979_live_complete_verify_report">Saved CL/1 report JSON</string>
+    <string name="j1979_live_complete_verify_run">Replay original and export proof</string>
+    <string name="j1979_live_complete_verify_scope">Requires a valid terminal. A valid negative terminal remains incomplete. Host credential declarations are not independently authenticated.</string>
+    <string name="j1979_live_complete_verify_saved">CL/1 report matches the original terminal recording. See proof for the actual completion state.</string>
+    <string name="j1979_live_complete_verify_rejected">CL/1 report rejected. Check original recording, independent VIN and report.</string>
+    <string name="j1979_live_complete_inspect_title">Inspect full CL/1 terminal recording</string>
+    <string name="j1979_live_complete_inspect_run">Replay and export full report</string>
+    <string name="j1979_live_complete_inspect_saved">Full CL/1 terminal report saved. See completion state in the report.</string>
+    <string name="j1979_live_complete_verify_host_failed">CL/1 original recording replayed. The saved host report declared failure or cancellation: integrity and execution remain unverified.</string>
+    <string name="j1979_live_complete_verify_host_failed_terminal_ok">Original CL/1 terminal recording is complete. The saved host report declared failure: host integrity and execution are not verified.</string>
+</resources>

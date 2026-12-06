@@ -17,6 +17,53 @@ class EcuBackupArchiveTest {
         EcuBackupManifest.Origin.IMPORTED_FILE
     )
 
+    @Test fun translatedDoIpPublicationIsExclusiveAndRechecksIndependentScope() {
+        val folder=java.nio.file.Files.createTempDirectory("doip-publish-").toFile()
+        try {
+            val scope=DoIpMemoryBackup.Scope("1G1FA1RXXR0123456",0x1000,0xE80,0x1000,
+                0x1234,"A1B2",0x100,4,2,"CALIBRATION")
+            val data=byteArrayOf(1,2,3,4)
+            val captured=DoIpMemoryBackup.createCapture(scope,data,data.copyOf())
+            val dest=folder.resolve("capture.zip").toPath()
+            var loads=0
+            val receipt=DoIpMemoryBackup.publishCapture(dest,captured,{loads++;scope})
+            assertEquals(2,loads)
+            assertEquals(captured.sha256,receipt.verification.sha256)
+            assertTrue(receipt.archiveIntegrityVerified&&receipt.independentReadsEqual)
+            assertFalse(receipt.physicalReadVerified||receipt.writeAuthorized)
+            val original=java.nio.file.Files.readAllBytes(dest)
+            assertTrue(runCatching {
+                DoIpMemoryBackup.publishCapture(dest,captured,{scope})
+            }.isFailure)
+            assertArrayEquals(original,java.nio.file.Files.readAllBytes(dest))
+            val archive=java.nio.file.Files.newInputStream(dest).use {
+                DoIpMemoryBackup.readArchiveContents(it,scope.length)
+            }
+            assertEquals(captured.sha256,archive.sha256)
+            val manifest=org.json.JSONObject(String(archive.manifest,Charsets.UTF_8))
+            assertEquals(receipt.verification.capturedAtUtc.toString(),manifest.getString("capturedAtUtc"))
+            assertEquals(scope.vin,manifest.getJSONObject("scope").getString("Vin"))
+            val rejected=folder.resolve("changed.zip").toPath()
+            var calls=0
+            assertTrue(runCatching {
+                DoIpMemoryBackup.publishCapture(rejected,captured,{
+                    if(++calls==1)scope else scope.copy(start=0x200)
+                })
+            }.isFailure)
+            assertEquals(2,calls)
+            assertFalse(java.nio.file.Files.exists(rejected))
+            assertEquals(listOf("capture.zip"),folder.list()!!.sorted())
+            var cancelled=0
+            assertTrue(runCatching {
+                DoIpMemoryBackup.publishCapture(rejected,captured,{scope}){
+                    if(++cancelled==4)throw java.util.concurrent.CancellationException()
+                }
+            }.isFailure)
+            assertFalse(java.nio.file.Files.exists(rejected))
+            assertEquals(listOf("capture.zip"),folder.list()!!.sorted())
+        } finally { folder.deleteRecursively() }
+    }
+
     @Test fun androidImportLimitIncludesWindowsMaximumDoubleReadAndManifest() {
         val maximumWindowsReadBytes = 16L * 1024 * 1024
         val independentPassBytes = 2L * maximumWindowsReadBytes

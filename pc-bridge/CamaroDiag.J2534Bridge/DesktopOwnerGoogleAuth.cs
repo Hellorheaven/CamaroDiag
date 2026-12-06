@@ -21,7 +21,30 @@ internal static class DesktopOwnerGoogleAuth
         Timeout = TimeSpan.FromSeconds(30)
     };
 
-    internal static async Task<DateTimeOffset> SignInAsync()
+    internal sealed class FirmwareOwnerSession(string uid, string token, string projectId, DateTimeOffset expires)
+    {
+        internal string Uid { get; } = uid;
+        internal DateTimeOffset Expires { get; } = expires;
+        internal async Task<bool> CheckAsync(CancellationToken cancellation){
+            if(DateTimeOffset.UtcNow>=Expires)return false;
+            using var request=new HttpRequestMessage(HttpMethod.Post,
+                "https://europe-west1-"+projectId+".cloudfunctions.net/checkConnectorFirstInstallOwner");
+            request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",token);
+            request.Content=new StringContent("{\"data\":{}}",Encoding.UTF8,"application/json");
+            using var response=await Http.SendAsync(request,cancellation);
+            if(!response.IsSuccessStatusCode)return false;
+            using var doc=JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellation));
+            return DateTimeOffset.UtcNow<Expires&&doc.RootElement.TryGetProperty("result",out var result)&&
+                result.TryGetProperty("ownerEligibilityVerified",out var allowed)&&allowed.ValueKind==JsonValueKind.True;
+        }
+    }
+    internal static async Task<DateTimeOffset> SignInAsync()=>(await SignInCoreAsync()).Expires;
+    internal static async Task<FirmwareOwnerSession> SignInFirmwareAsync(){
+        var session=await SignInCoreAsync();
+        if(!await session.CheckAsync(CancellationToken.None))throw new UnauthorizedAccessException("Owner eligibility denied");
+        return session;
+    }
+    private static async Task<FirmwareOwnerSession> SignInCoreAsync()
     {
         var clientId = Environment.GetEnvironmentVariable("CAMARODIAG_GOOGLE_DESKTOP_CLIENT_ID");
         var firebaseKey = Environment.GetEnvironmentVariable("CAMARODIAG_FIREBASE_WEB_API_KEY");
@@ -87,8 +110,10 @@ internal static class DesktopOwnerGoogleAuth
                 clientId, code!, redirect, verifier, timeout.Token);
             var firebaseToken = await FirebaseSignInAsync(
                 firebaseKey, googleToken, redirect, timeout.Token);
-            return await VerifyFirebaseOwnerTokenAsync(
-                firebaseToken, projectId, timeout.Token);
+            var expiry=await VerifyFirebaseOwnerTokenAsync(firebaseToken, projectId, timeout.Token);
+            using var verifiedClaims=JsonDocument.Parse(Decode(firebaseToken.Split('.')[1]));
+            var uid=verifiedClaims.RootElement.GetProperty("sub").GetString()!;
+            return new FirmwareOwnerSession(uid,firebaseToken,projectId,expiry);
         }
         finally
         {
@@ -194,8 +219,9 @@ internal static class DesktopOwnerGoogleAuth
             issued.GetInt64() > now + 60 ||
             !payload.TryGetProperty("auth_time", out var authenticationTime) ||
             authenticationTime.GetInt64() > now + 60 ||
-            !payload.TryGetProperty("owner_functional_tests", out var owner) ||
-            owner.ValueKind != JsonValueKind.True ||
+            !payload.TryGetProperty("email_verified", out var verifiedEmail) ||
+            verifiedEmail.ValueKind != JsonValueKind.True ||
+            !HasAdministratorRole(payload) ||
             !payload.TryGetProperty("firebase", out var firebase) ||
             !firebase.TryGetProperty("sign_in_provider", out var signInProvider) ||
             signInProvider.GetString() != "google.com")
@@ -205,6 +231,13 @@ internal static class DesktopOwnerGoogleAuth
         var shortExpiry = DateTimeOffset.UtcNow.AddMinutes(10);
         return signedExpiry < shortExpiry ? signedExpiry : shortExpiry;
     }
+
+    internal static bool HasAdministratorRole(JsonElement payload) =>
+        payload.ValueKind == JsonValueKind.Object &&
+        ((payload.TryGetProperty("admin_accounts", out var admin) &&
+          admin.ValueKind == JsonValueKind.True) ||
+         (payload.TryGetProperty("owner_functional_tests", out var owner) &&
+          owner.ValueKind == JsonValueKind.True));
 
     private static string Base64Url(byte[] data) =>
         Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');

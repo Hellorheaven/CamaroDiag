@@ -30,14 +30,9 @@ class CamaroUdsProtocolTest {
             "08" to 0x00, "09" to 0xFF)) {
             val headerless = "41$pid%02X".format(raw)
             assertArrayEquals(intArrayOf(raw),
-                CamaroUdsProtocol.parsePidBytes(
-                    headerless, pid, primaryPowertrainResponderOnly = true
-                ))
+                CamaroUdsProtocol.parseLfxFuelPidBytes(headerless, pid.toInt(16)))
             assertArrayEquals(intArrayOf(raw),
-                CamaroUdsProtocol.parsePidBytes(
-                    "7E8 03 41 $pid %02X".format(raw),
-                    pid, primaryPowertrainResponderOnly = true
-                ))
+                CamaroUdsProtocol.parseLfxFuelPidBytes("7E8 03 41 $pid %02X".format(raw), pid.toInt(16)))
             for (bad in listOf(
                 "7E9 03 41 $pid %02X".format(raw),
                 "7E8 04 41 $pid %02X 00".format(raw),
@@ -46,11 +41,28 @@ class CamaroUdsProtocolTest {
                 "NO DATA"
             )) {
                 assertNull("Invalid physical LFX fuel response: $bad",
-                    CamaroUdsProtocol.parsePidBytes(
-                        bad, pid, primaryPowertrainResponderOnly = true
-                    ))
+                    CamaroUdsProtocol.parseLfxFuelPidBytes(bad, pid.toInt(16)))
             }
         }
+    }
+
+    @Test
+    fun lfxFuelSurveyRejectsConflictsWithoutLosingStandardDualByteTrims() {
+        for (pid in 0x06..0x09) {
+            val hex = "%02X".format(pid)
+            val one = "7E8 03 41 $hex 80"
+            val two = "7E8 04 41 $hex 80 40"
+            assertArrayEquals(intArrayOf(0x80, 0x40),
+                CamaroUdsProtocol.parsePidBytes(two, hex, primaryPowertrainResponderOnly = true))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes(two, pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n$two", pid))
+            assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n7E8 03 41 $hex 40", pid))
+            assertArrayEquals(intArrayOf(0x80),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("$one\n$one", pid))
+            assertArrayEquals(intArrayOf(0x80),
+                CamaroUdsProtocol.parseLfxFuelPidBytes("7E9 03 41 $hex 40\n$one", pid))
+        }
+        assertNull(CamaroUdsProtocol.parseLfxFuelPidBytes("410D20", 0x0D))
     }
 
     @Test
@@ -79,6 +91,25 @@ class CamaroUdsProtocolTest {
                 "18DAF11003410C1AF8")) {
             assertNull("Invalid telemetry must not be interpreted: $invalid",
                 CamaroUdsProtocol.parsePidBytes(invalid, "0C"))
+        }
+    }
+
+    @Test
+    fun parsesPaddedPhysicalCanAndExplicitDlcWithoutTreatingPaddingAsData() {
+        val expected = intArrayOf(0x1A, 0xF8)
+        for (valid in listOf("7E8 04 41 0C 1A F8 AA AA AA",
+            "18DAF110 04 41 0C 1A F8 00 00 00",
+            "7E8 8 04 41 0C 1A F8 CC CC CC",
+            "7E8 04 41 0C 1A F8",
+            "7E804410C1AF8AAAAAA")) {
+            assertArrayEquals(valid, expected, CamaroUdsProtocol.parsePidBytes(valid, "0C"))
+        }
+        for (invalid in listOf("7E8 03 41 0C 1A F8 AA AA AA",
+            "7E8 05 41 0C 1A F8 AA AA AA",
+            "7E8 7 04 41 0C 1A F8 CC CC CC",
+            "04 41 0C 1A F8 00 00 00",
+            "7E8 41 0C 1A F8 00")) {
+            assertNull(invalid, CamaroUdsProtocol.parsePidBytes(invalid, "0C"))
         }
     }
 
@@ -167,6 +198,7 @@ class CamaroUdsProtocolTest {
     fun echoedAtCommandsWithSeparateOkAcknowledgementsRemainSupported() {
         val capabilities = CamaroUdsProtocol.evaluateAdapterProbe(
             deviceName = "OBDLink MX+",
+            hardwareResp = "OBDLink MX+",
             macAddress = "00:00:00:00:00:01",
             atzResp = "OBDLink",
             stiResp = "STN2120 v5.6.5",
@@ -271,6 +303,22 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun automaticSelectionDoesNotInventCanCapabilityOrProtocolSix() {
+        fun probe(protocol: Int?, reply: String) = CamaroUdsProtocol.evaluateAdapterProbe(
+            deviceName = "ELM", macAddress = "test", atzResp = "ELM327",
+            stiResp = "?", atalResp = "OK", stp61Resp = "?",
+            selectedElmProtocol = 0, reportedElmProtocol = protocol,
+            elmProtocolProbe = mapOf(7 to "OK"), transmitProbeResp = reply)
+        val can = probe(7, "18DAF110 06 41 00 BE 3E B8 13")
+        assertEquals(setOf(7), can.acceptedElmProtocols)
+        assertEquals(7, can.reportedElmProtocol)
+        assertTrue(can.supportsCanTransmit)
+        assertFalse(probe(3, "4100BE3EB813").supportsCanTransmit)
+        assertFalse(probe(null, "4100BE3EB813").supportsCanTransmit)
+        assertFalse(probe(7, "NO DATA").supportsCanTransmit)
+    }
+
+    @Test
     fun genericElmCloneCanUseStandardCanWithoutClaimingUdsCapabilities() {
         val capabilities = CamaroUdsProtocol.evaluateAdapterProbe(
             deviceName = "ELM327 Bluetooth",
@@ -333,6 +381,7 @@ class CamaroUdsProtocolTest {
     fun enablesSwCanOnlyForDocumentedMxHardwareWithAcceptedProtocol() {
         val mxPlus = CamaroUdsProtocol.evaluateAdapterProbe(
             deviceName = "OBDLink MX+",
+            hardwareResp = "OBDLink MX+",
             macAddress = "00:00:00:00:00:00",
             atzResp = "OBDLink",
             stiResp = "STN2120 v5.6.5",
@@ -365,6 +414,29 @@ class CamaroUdsProtocolTest {
         )
 
         assertFalse(capabilities.supportsSwCan)
+    }
+
+    @Test
+    fun configurationAcceptanceAndDisplayNameAreNotPhysicalVehicleEvidence() {
+        val capability = CamaroUdsProtocol.evaluateAdapterProbe(
+            deviceName = "OBDLink MX+", macAddress = "test", atzResp = "ELM327",
+            stiResp = "STN2255 v5.6.5", atalResp = "OK", stp61Resp = "OK",
+            elmProtocolProbe = mapOf(1 to "OK", 3 to "?", 8 to "OK", 10 to "ERROR")
+        )
+        assertEquals(setOf(1, 6, 8), capability.acceptedElmProtocols)
+        assertFalse(capability.supportsSwCan)
+        assertFalse(capability.supportsCanTransmit)
+    }
+
+    @Test
+    fun singleWireRawProfilesRequireHardwareAndIndividualAcknowledgements() {
+        fun probe(hardware: String, second: String) = CamaroUdsProtocol.evaluateAdapterProbe(
+            deviceName = "OBDLink MX+", macAddress = "test", atzResp = "OBDLink",
+            stiResp = "STN2255 v5.6.5", atalResp = "OK", stp61Resp = "OK",
+            hardwareResp = hardware, stnProtocolProbe = mapOf(61 to "OK", 62 to second))
+        assertEquals(setOf(61), probe("OBDLink MX+ r3.2.1", "?").acceptedStnProtocols)
+        assertEquals(setOf(61, 62), probe("OBDLink MX+ r3.2.1", "OK").acceptedStnProtocols)
+        assertTrue(probe("OBDLink LX", "OK").acceptedStnProtocols.isEmpty())
     }
 
     @Test

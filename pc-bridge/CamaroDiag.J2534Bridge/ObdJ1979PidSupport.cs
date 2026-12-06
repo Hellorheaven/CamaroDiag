@@ -7,6 +7,7 @@ namespace CamaroDiag.J2534Bridge;
 /// </summary>
 internal static class ObdJ1979PidSupport
 {
+    // A decoded page is a stable observation: callers must not change an ECU's advertised capabilities.
     internal sealed record Page(byte Mode, byte RequestedBase,
         IReadOnlyList<byte> SupportedPids, bool HasNextPage,
         byte? FreezeFrameNumber);
@@ -15,6 +16,10 @@ internal static class ObdJ1979PidSupport
         byte freezeFrameNumber = 0)
     {
         ValidatePage(mode, pageBase);
+        if (mode != 0x02 && freezeFrameNumber != 0)
+            throw new ArgumentException(
+                "Mode 01 PID availability does not accept a freeze-frame selector.",
+                nameof(freezeFrameNumber));
         return mode == 0x02 ?
             ObdJ1979Transaction.Request(mode, [pageBase, freezeFrameNumber]) :
             ObdJ1979Transaction.Request(mode, [pageBase]);
@@ -50,15 +55,15 @@ internal static class ObdJ1979PidSupport
         }
         var nextPage = basePid < 0xE0 &&
             supported.Contains((byte)(basePid + 0x20));
-        return new Page(request[0], basePid, supported, nextPage,
+        return new Page(request[0], basePid, Array.AsReadOnly(supported.ToArray()), nextPage,
             request[0] == 0x02 ? request[2] : null);
     }
 
     private static void ValidatePage(byte mode, byte pageBase)
     {
-        if (mode is not (0x01 or 0x02) ||
+        if (mode is not (0x01 or 0x02 or 0x08) ||
             pageBase > 0xE0 || pageBase % 0x20 != 0)
             throw new ArgumentException(
-                "Supported PID bitmap pages require Mode 01/02 and base 00..E0 by 20.");
+                "Supported PID bitmap pages require Mode 01/02/08 and base 00..E0 by 20.");
     }
 }

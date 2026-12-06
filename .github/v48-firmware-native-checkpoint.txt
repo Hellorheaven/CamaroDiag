@@ -1,0 +1,1 @@
+V48 native checkpoint: Qt process lifetime fix after successful build and failed offscreen teardown; Windows first-install verification message. Source baseline b80a2a5a864b1db7c42e40700b2e5f042a4e3097
