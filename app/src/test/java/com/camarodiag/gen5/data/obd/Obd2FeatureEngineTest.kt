@@ -2139,6 +2139,23 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09CountedRecordsBeyondThirtyTwoAndPhysicalCountlessRejection() = runBlocking {
+        suspend fun cvns(reply: String): List<String> =
+            Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if(command=="0906")reply else "OK"
+            }).readCalibrationVerificationNumbers()
+        val words=(1..33).map { "%08X".format(java.util.Locale.ROOT,it) }
+        assertEquals(words,cvns("490621"+words.joinToString("")))
+        assertTrue(cvns("490621"+words.dropLast(1).joinToString("")).isEmpty())
+        assertTrue(cvns("490600").isEmpty())
+        // An anonymous adapter's count-less compatibility must never
+        // become a positively attributed CAN identity record.
+        assertEquals(listOf("41424344"),cvns("490641424344"))
+        assertTrue(cvns("7E8 06 49 06 41 42 43 44 00").isEmpty())
+        assertTrue(cvns("7E8 07 49 06 21 41 42 43 44").isEmpty())
+    }
+
+    @Test
     fun ecuNameRequiresSeparatePrintableFieldsWithLocalPadding() = runBlocking {
         suspend fun name(value: String): List<String> {
             val reply = "490A01" + value.toByteArray(Charsets.US_ASCII)
