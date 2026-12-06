@@ -29,23 +29,13 @@ object SafeObdRequestPolicy {
     // Accepted commands are tiny; reject oversized text before allocating token lists.
     private const val MAX_INPUT_LENGTH = 32
 
+    // Derive read-only Mode 01 admission from the same native definitions
+    // used for decoding. A defined width is not proof of vehicle support.
+    // Unknown PIDs remain available in the separate raw diagnostic workflows.
     private val allowedParametersByService = mapOf(
-        // SAE J1979 current data and supported-PID bitmap requests.
-        0x01 to setOf(
-            0x00, 0x01, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B,
-            0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13,
-            0x14, 0x15, 0x16, 0x17, 0x1C, 0x1D, 0x1E, 0x1F,
-            0x20, 0x24, 0x25, 0x28, 0x29, 0x34, 0x35, 0x38, 0x39,
-            0x40, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A,
-            0x4B, 0x4C, 0x4F, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x5B,
-            // SAE J1979DA categorical fields already decoded by the native
-            // Android status catalog; read-only console access was missing.
-            0x60, 0x70, 0x71, 0x7D, 0x7E, 0x80, 0x8B, 0x8F,
-            0x90, 0x91, 0x92, 0x94, 0xA0, 0xC0, 0xE0
-        ),
-        // SAE J1979 Mode 09 read-only VIN/calibration and documented
-        // extended InfoTypes. Never grant a Mode 08 command or OEM write.
-        0x09 to setOf(0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F)
+        0x01 to (0..255).filter { expectedMode01DataBytes(it) != null }.toSet(),
+        0x09 to (setOf(0x02, 0x04, 0x06, 0x08, 0x0A, 0x0B, 0x0D, 0x0F) +
+            (0..0xE0 step 0x20))
     )
     // Standard diagnostic trouble-code retrieval modes; these have no PID parameter.
     private val parameterlessReadOnlyServices = setOf(0x03, 0x07, 0x0A)
@@ -136,10 +126,35 @@ object SafeObdRequestPolicy {
                 ObdNumberedDtcRecords.validPositive(it, positiveService)
             }
         }
-        if (request.service == 0x09 && ':' in response) {
+        // A segmented CAN reply must be reassembled by actual responder,
+        // never accepted by a plausible prefix or by borrowing another ECU's CF.
+        if (request.service in setOf(0x01,0x09) &&
+            ObdNumberedIdentityFrames.hasSegmentedPhysical(response)) {
+            val clean = response.lineSequence().filterNot {
+                it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
+                    .equals(request.elmCommand,ignoreCase = true)
+            }.joinToString("\n")
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return false
+            val scoped = if (expectedResponder == null) groups else
+                groups.filterKeys { it.equals(expectedResponder,ignoreCase = true) }
+            return scoped.values.any { rows ->
+                !rows.isNullOrEmpty() && rows.all { row ->
+                    row.bytes.firstOrNull() == request.service + 0x40 &&
+                        row.bytes.getOrNull(1) == request.parameter &&
+                        hasPositiveResponse(request,row.bytes.joinToString("") {
+                            "%02X".format(java.util.Locale.ROOT,it)
+                        })
+                }
+            }
+        }
+        if (request.service in setOf(0x01,0x09) && ':' in response) {
             if (expectedResponder != null) return false
-            val records = ObdNumberedIdentityFrames.parseAll(response) ?: return false
-            val matching = records.filter { it.getOrNull(0) == 0x49 &&
+            val clean = response.lineSequence().filterNot {
+                it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
+                    .equals(request.elmCommand,ignoreCase = true)
+            }.joinToString("\n")
+            val records = ObdNumberedIdentityFrames.parseAll(clean) ?: return false
+            val matching = records.filter { it.getOrNull(0) == request.service + 0x40 &&
                 it.getOrNull(1) == request.parameter }
             return matching.isNotEmpty() && matching.all { assembled ->
                 hasPositiveResponse(request, assembled.joinToString("") {
@@ -181,9 +196,15 @@ object SafeObdRequestPolicy {
                     val pid = requireNotNull(request.parameter)
                     val valueBytes = (bytes.length - expected.length) / 2
                     if (!validMode01DataWidth(pid, valueBytes)) continue
+                    if (pid == 0xE0 && bytes.takeLast(2).toInt(16) and 1 != 0) continue
                 }
                 if (request.service == 0x09) {
                     val pid = requireNotNull(request.parameter)
+                    if (pid % 32 == 0) {
+                        if (bytes.length == 12 && (pid != 0xE0 ||
+                                bytes.takeLast(2).toInt(16) and 1 == 0)) return true
+                        continue
+                    }
                     if (pid in ObdJ1979ExtendedVehicleInfo.extendedTypes) {
                         // Port of j1979_vehicle_info.py: exact signed-free IPT
                         // vectors and fixed-width identifiers. Reuse the
