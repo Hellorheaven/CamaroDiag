@@ -32,7 +32,10 @@ internal static class ObdJ1979CanNetworkSelfTests
                 "0100" when RichFixture=>[0x41,0,8,0,0,0],
                 "0105" when RichFixture=>[0x41,5,100],
                 "0600" when RichFixture=>[0x46,0,0x80,0,0,0],
-                "0601" when RichFixture=>[0x46,1,1,7,0,2,0,1,0,3],
+                // Standard arithmetic, a documented GM candidate and a 2011 addition.
+                "0601" when RichFixture=>[0x46,1,1,7,0,2,0,1,0,3,
+                    1,0x82,0x20,0,2,0,1,0,3,
+                    1,0x03,0x3A,0,2,0,1,0,3],
                 "0900" when RichFixture=>[0x49,0,0x44,0,0,0],
                 "0906" when RichFixture=>[0x49,6,1,0x12,0x34,0x56,0x78],
                 _=>[(byte)(req[0]+0x40),req[1],0,0,0,0]
