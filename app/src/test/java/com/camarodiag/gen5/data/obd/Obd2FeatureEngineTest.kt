@@ -10,6 +10,45 @@ import org.junit.Test
 
 class Obd2FeatureEngineTest {
 
+    @Test fun canMode08ScanPreservesHeadersAndRejectsUnattributedContinuation() = runBlocking {
+        suspend fun scan(continuation: String): ObdMode08Inventory {
+            var headers = true
+            val inventoryHeaders = mutableListOf<Boolean>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                when (command) {
+                    "ATH0" -> { headers = false; "OK" }
+                    "ATH1" -> { headers = true; "OK" }
+                    "ATS0", "ATS1" -> "OK"
+                    "ATDPN" -> "A6"
+                    "0100" -> "7E8 06 41 00 00 00 00 00"
+                    "0800" -> {
+                        inventoryHeaders += headers
+                        if (headers) "7E8 06 48 00 80 00 00 01\r7E9 06 48 00 40 00 00 00"
+                        else "480080000001\r480040000000"
+                    }
+                    "0820" -> {
+                        inventoryHeaders += headers
+                        continuation
+                    }
+                    else -> "NO DATA"
+                }
+            }, physicalElmHeaders = true)
+            val report = engine.fullReadOnlyScan()
+            assertEquals(listOf(true, true), inventoryHeaders)
+            assertTrue(headers)
+            return requireNotNull(report.mode08)
+        }
+        val valid = scan("7E8 06 48 20 80 00 00 00")
+        assertTrue(valid.complete)
+        assertEquals(setOf(1, 2, 33), valid.supportedTests)
+        for (invalid in listOf("482080000000", "7E9 06 48 20 80 00 00 00")) {
+            val partial = scan(invalid)
+            assertFalse(partial.complete)
+            assertEquals(setOf(1, 2), partial.supportedTests)
+            assertEquals(invalid, partial.pages.last().rawResponse)
+        }
+    }
+
     private fun mileageVinFrames(responder: String, vin: String): String {
         val payload = listOf(0x49, 2, 1) + vin.map(Char::code)
         val frames = listOf(listOf(0x10, payload.size) + payload.take(6)) +
