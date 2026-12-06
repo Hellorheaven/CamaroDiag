@@ -6,6 +6,27 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun historicalParticulateMassConcentrationUsesIndependentBanks() {
+        for(mask in 0..3) {
+            val result=requireNotNull(ObdJ1979MultiSignal.decodeData(0x86,
+                listOf(mask,0,80,255,255)))
+            assertEquals((0..1).filter { mask and (1 shl it)!=0 }.map { it+1 },
+                result.map { if(it.name=="pm-mass-concentration-bank-1-sensor-1") 1 else 2 })
+            result.forEach {
+                assertEquals("mg/m3",it.unit)
+                assertEquals(it.rawEncoded/80.0,it.number,1e-9)
+            }
+        }
+        assertEquals(819.1875,ObdJ1979MultiSignal.decodeData(0x86,
+            data("020050FFFF"))!!.single().number,0.0)
+        assertNull(ObdJ1979MultiSignal.decodeData(0x86,data("040050FFFF")))
+        assertNull(ObdJ1979MultiSignal.decodeData(0x86,data("030050FF")))
+        assertNull(ObdJ1979MultiSignal.decodeData(0x86,data("030050FFFF00")))
+        val request=requireNotNull(SafeObdRequestPolicy.parse("0186"))
+        assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request,"4186030050FFFF"))
+        assertFalse(SafeObdRequestPolicy.hasPositiveResponse(request,"4186030050FF"))
+    }
+
     @Test fun supportMasksAndWidthsAreStrict() {
         val maf=requireNotNull(ObdJ1979MultiSignal.decodeData(0x66,data("010400FFFF")))
         assertEquals(listOf("maf-a"),maf.map { it.name })
