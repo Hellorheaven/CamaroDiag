@@ -27,6 +27,8 @@ internal static class ObdJ1979CanNetworkSelfTests
             return command switch {
                 "0902" when Sent.Count(x=>x=="0902")>1 && FinalVinUnavailable=>[0x7F,9,0x31],
                 "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(Sent.Count(x=>x=="0902")>1?FinalVin??vin:vin)],
+                "03" when RichFixture=>[0x43,40,..Convert.FromHexString(dtc),
+                    ..Enumerable.Range(1,39).SelectMany(i=>new byte[]{0x01,(byte)i})],
                 "03"=>[0x43,1,..Convert.FromHexString(dtc)],
                 "07"=>[0x47,0],"0A"=>[0x4A,0],"020200"=>[0x42,2,0,0,0],
                 "0100" when RichFixture=>[0x41,0,8,0,0,1],
@@ -40,8 +42,18 @@ internal static class ObdJ1979CanNetworkSelfTests
                 "0601" when RichFixture=>[0x46,1,1,7,0,2,0,1,0,3,
                     1,0x82,0x20,0,2,0,1,0,3,
                     1,0x03,0x3A,0,2,0,1,0,3],
-                "0900" when RichFixture=>[0x49,0,0x44,0,0,0],
-                "0906" when RichFixture=>[0x49,6,1,0x12,0x34,0x56,0x78],
+                "0900" when RichFixture=>[0x49,0,0x55,0x6A,0,0],
+                "0904" when RichFixture=>[0x49,4,16,
+                    ..Enumerable.Range(0,16).SelectMany(i=>System.Text.Encoding.ASCII.GetBytes($"SYNTHETIC-CAL{i:D3}"))],
+                "0906" when RichFixture=>[0x49,6,32,0x12,0x34,0x56,0x78,
+                    ..Enumerable.Range(1,31).SelectMany(i=>new byte[]{0,0,0,(byte)i})],
+                "0908" when RichFixture=>[0x49,8,16,
+                    ..Enumerable.Range(0,16).SelectMany(i=>new byte[]{0,(byte)i})],
+                "090A" when RichFixture=>[0x49,10,1,..System.Text.Encoding.ASCII.GetBytes("ECM -SYNTHETIC ECU  ")],
+                "090B" when RichFixture=>[0x49,11,18,
+                    ..Enumerable.Range(0,18).SelectMany(i=>new byte[]{0,(byte)i})],
+                "090D" when RichFixture=>[0x49,13,1,..System.Text.Encoding.ASCII.GetBytes("SYNTHETIC-TRACK01")],
+                "090F" when RichFixture=>[0x49,15,1,..System.Text.Encoding.ASCII.GetBytes("SYNTHETIC-TRACK02")],
                 _=>[(byte)(req[0]+0x40),req[1],0,0,0,0]
             };
         }
