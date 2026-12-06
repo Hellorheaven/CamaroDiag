@@ -85,7 +85,7 @@ class J1979CanCampaign {
       using R=J1979ReadEvidence::Result;
       if(scratch.state==State::Positive||scratch.state==State::Raw||scratch.state==State::Negative){
         const auto shape=scratch.responseSize<=sizeof(scratch.response)?
-          J1979ReadEvidence::classify(J1979ReadEvidence::Variant::ClassicCan,
+          J1979ReadEvidence::classifySelectedCan(
             request,size,scratch.response,scratch.responseSize):R::Invalid;
         if((scratch.state==State::Positive&&shape!=R::Positive)||
            (scratch.state==State::Raw&&shape!=R::Raw)||

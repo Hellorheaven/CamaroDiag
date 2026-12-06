@@ -70,7 +70,7 @@ class J1979CanReadSession {
     const auto evidence=scoped_?J1979ReadEvidence::classifyFreeze(scope_,
       request_,requestSize_,observer_.message(),observer_.size()):liveScoped_?
       J1979ReadEvidence::classifyLive(liveScope_,request_,requestSize_,observer_.message(),observer_.size()):
-      J1979ReadEvidence::classify(J1979ReadEvidence::Variant::ClassicCan,
+      J1979ReadEvidence::classifySelectedCan(
         request_,requestSize_,observer_.message(),observer_.size());
     if(evidence==J1979ReadEvidence::Result::Pending){
       if(!observer_.consume())return fail();

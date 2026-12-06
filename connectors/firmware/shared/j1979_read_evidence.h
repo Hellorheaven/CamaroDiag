@@ -202,6 +202,26 @@ class J1979ReadEvidence {
     return len>=3&&reply[0]==0x41&&reply[1]==req[1]?Result::Raw:Result::Invalid;
   }
 
+  // New selected CAN acquisition must not accept contradictory records.
+  // Keep the generic historical classifier unchanged for raw replay.
+  static Result classifySelectedCan(const uint8_t* req,size_t n,
+      const uint8_t* reply,size_t len){
+    if(len>4095)return Result::Invalid;
+    const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
+    if(shape!=Result::Positive||n!=2||req[0]!=6||req[1]%32==0)
+      return shape;
+    // The structural classifier has already checked record boundaries.
+    // At most 454 records; compare encoded values and limits, not scales.
+    for(size_t i=1;i<len;i+=9){
+      for(size_t j=1;j<i;j+=9){
+        if(reply[i+1]!=reply[j+1]||reply[i+2]!=reply[j+2])continue;
+        for(size_t k=3;k<9;++k)
+          if(reply[i+k]!=reply[j+k])return Result::Invalid;
+      }
+    }
+    return shape;
+  }
+
   static Result classify(Variant variant,const uint8_t* req,size_t n,
                          const uint8_t* reply,size_t len) {
     if(!readRequest(variant,req,n)||!reply||!len||len>4095)return Result::Invalid;

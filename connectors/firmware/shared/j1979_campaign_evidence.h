@@ -37,7 +37,7 @@ class J1979CampaignEvidence final:public J1979CanCampaign::Sink {
     }
     if((state<=3)!=(r.responseSize>0))return fail();
     if(state<=3){
-      const auto shape=J1979ReadEvidence::classify(J1979ReadEvidence::Variant::ClassicCan,
+      const auto shape=J1979ReadEvidence::classifySelectedCan(
         req,n,r.response,r.responseSize);
       using R=J1979ReadEvidence::Result;
       if((state==1&&shape!=R::Positive)||(state==2&&shape!=R::Raw)||

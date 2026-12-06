@@ -81,6 +81,52 @@ class UntrustedApplication final:public C::ApplicationLink {
     else ++now;
   }
 };
+// Synthetic correlated application transport (including multiframe PDU).
+class MonitorApplication final:public C::ApplicationLink {
+ public:
+  enum class Case { Identical, DistinctScale, ContradictoryValue, ContradictoryLimit };
+  explicit MonitorApplication(Case c):kind(c){}
+  Case kind;
+  uint32_t now=0;
+  std::vector<std::vector<uint8_t>> requests;
+  bool active()override{return true;}
+  bool matches(uint32_t tx,uint32_t rx,bool ext)const override{
+    return tx==0x7e0&&rx==0x7e8&&!ext;
+  }
+  uint32_t monotonicMs()override{return now;}
+  void exchange(const uint8_t* req,size_t n,uint32_t,C::Exchange::Result& out)override{
+    std::vector<uint8_t> q(req,req+n);
+    requests.push_back(q);
+    std::vector<uint8_t> reply={0x7f,req[0],0x11};
+    out.state=C::State::Negative;
+    if(q==std::vector<uint8_t>{1,0})reply={0x41,0,0,0,0,0};
+    if(q==std::vector<uint8_t>{2,2,0})reply={0x42,2,0,0,0};
+    if(q==std::vector<uint8_t>{6,0})reply={0x46,0,0x80,0,0,0};
+    if(q==std::vector<uint8_t>{6,1}){
+      reply={0x46,1,1,0x24,0,100,0,0,0,200,
+                    1,1,0x24,0,100,0,0,0,200};
+      if(kind==Case::DistinctScale){reply[12]=0xff;reply[14]=50;}
+      if(kind==Case::ContradictoryValue)reply[14]=50;
+      if(kind==Case::ContradictoryLimit)reply[18]=201;
+    }
+    if(q==std::vector<uint8_t>{8,0})reply={0x48,0,0,0,0,0};
+    if(q==std::vector<uint8_t>{9,0})reply={0x49,0,0,0,0,0};
+    if(reply[0]!=0x7f)out.state=C::State::Positive;
+    std::memcpy(out.response,reply.data(),reply.size());
+    out.responseSize=reply.size();out.elapsedMs=1;++now;
+  }
+};
+class MonitorSink final:public C::Sink {
+ public:
+  unsigned count=0;
+  C::State monitorState=C::State::Idle;
+  size_t monitorSize=0;
+  bool observation(const uint8_t* req,size_t n,const C::Exchange::Result& r)override{
+    ++count;
+    if(n==2&&req[0]==6&&req[1]==1){monitorState=r.state;monitorSize=r.responseSize;}
+    return true;
+  }
+};
 int main(){
   C::Exchange::Result scratch;
   Fake f;Sink sink;
@@ -112,6 +158,22 @@ int main(){
     auto result=C::runApplication(badApp,0x7e0,0x7e8,false,10000,rejected,scratch);
     assert(result.end==C::End::LinkFault&&!result.transportObserved);
     assert(result.steps==1&&badApp.calls==1&&scratch.responseSize==0);
+  }
+  for(auto kind:{MonitorApplication::Case::Identical,MonitorApplication::Case::DistinctScale,
+      MonitorApplication::Case::ContradictoryValue,MonitorApplication::Case::ContradictoryLimit}){
+    MonitorApplication app(kind);MonitorSink observed;
+    const auto result=C::runApplication(app,0x7e0,0x7e8,false,10000,observed,scratch);
+    const bool valid=kind==MonitorApplication::Case::Identical||kind==MonitorApplication::Case::DistinctScale;
+    assert(result.steps==observed.count&&result.steps==app.requests.size());
+    if(valid){
+      assert(result.end==C::End::Complete&&result.monitorInventoryComplete);
+      assert(observed.monitorState==C::State::Positive&&observed.monitorSize==19);
+    }else{
+      assert(result.end==C::End::LinkFault&&!result.monitorInventoryComplete);
+      assert(observed.monitorState==C::State::Fault&&observed.monitorSize==0);
+      assert(app.requests.back()==std::vector<uint8_t>({6,1}));
+      assert(!result.controlInventoryComplete&&!result.identityInventoryComplete);
+    }
   }
   Fake invalid;Sink e;
   assert(C::run(invalid,0x7df,0x7e8,false,10000,e,scratch).end==C::End::LinkFault);

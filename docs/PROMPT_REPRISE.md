@@ -1,3 +1,7 @@
+## 06/12/2026 — validation Mode 06 dans le firmware sélectionné
+
+Le classificateur d'acquisition CAN du firmware, le contrôle du lien applicatif alternatif et le producteur CJ/1 refusent désormais les valeurs ou limites contradictoires pour un TID/UASID identique, sans changer le classificateur générique historique. Répétitions identiques et unités distinctes conservées. En cas de contradiction, arrêt de campagne LinkFault ; le format CJ/1 existant ne conserve pas les octets d'une réponse en état Fault, contrairement aux rapports hôtes. Tests synthétiques ajoutés (valeur, limite, répétitions, unités, écriture de preuve). Pas de lancement volontaire de checkpoint intermédiaire ni de validation matérielle. Gate J1979 final encore ouvert.
+
 ## 06/12/2026 — cohérence Mode 06 dans les campagnes générales Windows/Linux
 
 Les recettes CAN sélectionnées des deux ponts refusent les contradictions TID/UASID, arrêtent les échanges, gardent les octets et omettent les projections invalides. Le classificateur Linux conserve le motif INVALID_MODE06_RECORDS pour la trame malformée et ajoute INVALID_MODE06_SELECTED_DATA pour les contradictions ; le sérialiseur refuse un résultat positif incohérent fourni par un appelant. Windows projette les résultats sélectionnés sans changer le décodeur générique. Tests de scans simulés, répétitions identiques et UASID distincts ajoutés. CI à vérifier ; aucun merge, Firebase, matériel ou publication.
