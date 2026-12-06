@@ -106,7 +106,7 @@ std::string physical_data_review_report(const DataReview& data){
         (data.info_type==2||data.info_type==4||data.info_type==6||
          data.info_type==8||data.info_type==10||data.info_type==11||
          data.info_type==13||data.info_type==15)&&
-        !data.values.empty()&&data.values.size()<=64&&
+        !data.values.empty()&&data.values.size()<=255&&
         data.source_sha256.size()==64&&uppercase_hex(data.source_sha256),
         "Invalid Mode 09 replay certificate");
     Value::Array rows;
