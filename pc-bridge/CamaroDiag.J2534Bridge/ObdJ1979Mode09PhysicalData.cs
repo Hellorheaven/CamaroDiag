@@ -124,7 +124,7 @@ internal static class ObdJ1979Mode09PhysicalData
             var response=await ObdJ1979PendingResponse.ReceiveFinalAsync(link,settings,9,Remaining,token);
             token.ThrowIfCancellationRequested();
             if(Remaining()<=TimeSpan.Zero)throw new TimeoutException("Late Mode 09 data RX.");
-            if(response.Length is <3 or >1030)throw new InvalidDataException("Unbounded Mode 09 reply.");
+            if(response.Length is <3 or >4095)throw new InvalidDataException("Unbounded Mode 09 reply.");
             var parsed=ObdJ1979Mode09DataCli.Decode(Convert.ToHexString(request),Convert.ToHexString(response));
             if(parsed.InfoType!=type)throw new InvalidDataException("Mode 09 reply type mismatch.");
             observations.Add(parsed);
