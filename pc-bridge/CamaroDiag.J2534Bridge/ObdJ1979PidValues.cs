@@ -43,6 +43,10 @@ internal static class ObdJ1979PidValues
             (request[0] == 0x02 && result.Data[1] != request[2]))
             throw new InvalidDataException("PID or freeze-frame reply identity differs.");
         var values = result.Data.AsSpan(offset);
+        if(request[0]==2&&request[2]!=0){
+            if(values.IsEmpty)throw new InvalidDataException("Missing manufacturer freeze-frame data.");
+            return null;
+        }
         var pid = request[1];
         var needed = DataLength(pid);
         if (needed is null) return null;
