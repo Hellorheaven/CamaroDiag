@@ -1810,13 +1810,37 @@ class Obd2FeatureEngine(
             ) { command, timeout -> ask(command, timeout) }
             else -> null
         }
+        // A DPF comparison must not borrow a VIN from an anonymous ELM
+        // reply. With the headers restored, request one addressed confirmation
+        // only when TID 02 was actually advertised by a known responder.
+        val dpfSources = mode08?.supportedTestsByResponder.orEmpty()
+            .filterValues { 2 in it }.keys
+        val initialIdentity = identityEvidence[2]
+        var reportedVin = vin
+        if (vin != null && physicalCanResponder == null && physicalElmHeaders &&
+            !legacy && mode08?.complete == true && dpfSources.isNotEmpty() &&
+            dpfSources.none { initialIdentity?.recordsByResponder?.get(it)?.singleOrNull() == vin &&
+                initialIdentity?.physicalAttributionIncomplete == false }) {
+            currentCoroutineContext().ensureActive()
+            try {
+                val confirmation = readVinRecord(3500L)
+                if (confirmation.rejected || (confirmation.value != null && confirmation.value != vin)) {
+                    reportedVin = null
+                    log += "Mode 09 VIN: DPF comparison confirmation disagrees"
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                log += "Mode 09 VIN: DPF comparison confirmation unavailable (${error.javaClass.simpleName})"
+            }
+        }
         return ObdScanReport(
             supportedPids = supported,
             liveData = live,
             confirmedDtcs = dtcSnapshot.confirmed.orEmpty(),
             pendingDtcs = dtcSnapshot.pending.orEmpty(),
             permanentDtcs = dtcSnapshot.permanent.orEmpty(),
-            vin = vin,
+            vin = reportedVin,
             calibrationIds = calIds,
             calibrationVerificationNumbers = cvns,
             ecuNames = ecuNames,
