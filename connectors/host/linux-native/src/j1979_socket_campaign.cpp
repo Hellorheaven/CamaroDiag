@@ -28,7 +28,8 @@ struct ScanOwner {j1979_can_result data{};~ScanOwner(){j1979_can_result_free(&da
 struct LiveOwner {j1979_live_result data{};~LiveOwner(){j1979_live_free(&data);}};
 Result run(const Plan& p,Channel& c,j1979_live_observer observer=nullptr,void* observer_context=nullptr){
     require(p.valid(),"Invalid SCJ plan");
-    j1979_can_plan plan{Channel::query,Channel::tick,Channel::active,&c,p.tx,p.rx,p.budget_ms,p.vin.c_str()};
+    j1979_can_plan plan{Channel::query,Channel::tick,Channel::active,&c,p.tx,p.rx,p.budget_ms,
+        p.vin.empty()?nullptr:p.vin.c_str()};
     char* buffer=nullptr;std::size_t size=0;
     struct Stream{
         FILE* file;
@@ -259,7 +260,7 @@ json::Value proof(const Journal& j,const Result& r,std::string_view journal_dige
         return (c>='0'&&c<='9')||(c>='a'&&c<='f');}),"Invalid SCJ source digest");
     return Value{Value::Object{{"schema",text("camarodiag-j1979-socketcan-journal-inspection-v1")},
         {"journal_sha256",text(journal_digest)},{"operation",text(j.plan.operation==Operation::scan?"scan":"live")},
-        {"vin",text(j.plan.vin)},{"tx",num(j.plan.tx)},{"rx",num(j.plan.rx)},{"interface",text(j.plan.interface)},
+        {"vin",j.plan.vin.empty()?Value{}:text(j.plan.vin)},{"tx",num(j.plan.tx)},{"rx",num(j.plan.rx)},{"interface",text(j.plan.interface)},
         {"terminal",flag(j.terminal)},{"torn_tail",flag(j.torn)},{"verified_bytes",num(j.verified_bytes)},
         {"total_bytes",num(j.total_bytes)},{"callback_count",num(j.events.size())},{"exchanges",num(r.exchanges)},
         {"transport_callback_calls_with_recorded_result",num(r.dispatch_calls)},{"response_records",num(r.response_records)},

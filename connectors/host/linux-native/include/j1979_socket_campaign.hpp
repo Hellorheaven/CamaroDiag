@@ -16,6 +16,7 @@ enum class Operation {scan,live};
 struct Plan {
     Operation operation{};
     std::uint32_t tx{},rx{};
+    // Empty VIN is an explicit raw scan scope, never a live measurement scope.
     std::string vin,interface;
     unsigned budget_ms{},cycles{},interval_ms{};
     Data pids;

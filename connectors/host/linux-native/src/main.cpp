@@ -3044,7 +3044,7 @@ static bool parse_network(int argc,char** argv,NetworkOptions& o,NetworkMode mod
         o.budget_ms<o.window_ms)return false;
     if(!o.scan)return o.ids.empty()&&!o.vin&&!o.discover_vin&&!o.journal_directory&&!o.physical_confirmed;
     if(mode==NetworkMode::common&&!o.physical_confirmed)return false;
-    return (o.vin||o.discover_vin)&&!(o.discover_vin&&o.journal_directory)&&
+    return (o.vin||o.discover_vin)&&
         !o.ids.empty()&&std::all_of(o.ids.begin(),o.ids.end(),[&](auto id){
             return cd::network::response_pair(id,o.extended).has_value();
         });
@@ -3058,7 +3058,7 @@ static std::string network_utc_label(){
 }
 static int network_cli(int argc,char** argv,NetworkMode mode){
     NetworkOptions o;
-    if(!parse_network(argc,argv,o,mode))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin (no journal)");
+    if(!parse_network(argc,argv,o,mode))return error("Explicit CAN interface, addressing, scope, output and selected responders required; total budget must cover discovery window; use --vin or --discover-vin");
     const bool scan=o.scan;
     if(!isatty(STDIN_FILENO))return error("Interactive local consent required");
     fputs(scan?"Confirm stationary authorized vehicle, one functional PID00 discovery and subsequent selected physical read-only scans. Type yes: ":
@@ -4841,8 +4841,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native --j1979-elm-live --profile 6 --port /dev/ttyUSB0 --tx 7E0 --rx 7E8 --vin VIN --pid 0C --output live.json --confirm-physical-channel [--adapter-capture trace.ecr] [--adapter-journal trace.ejr] [--campaign-capture capture.ecp] [--native-report-output RAW.json] [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "    Numeric ELM exports require --native-report-output, --campaign-capture and --adapter-journal.\n"
         "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --vin VIN --output network.json --confirm-functional-scope [--extended] [--journal-directory NEW_DIR] [--window-ms 1500] [--budget-ms 180000]\n"
-        "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --confirm-functional-scope [--extended]\n"
-        "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window. Raw VIN discovery is read-only without journals; each ECU identity is observed separately.\n"
+        "  camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --confirm-functional-scope [--extended] [--journal-directory NEW_DIR]\n"
+        "    Network budget includes discovery, durable preparation and every selected ECU scan; must cover discovery window. Raw VIN discovery is read-only; optional journals retain each ECU identity separately, without a declared reference.\n"
         "    Historical aliases: --addressing 11bit|29bit, --source RX (repeat), --discovery-timeout SECONDS, --budget SECONDS, --confirm-functional-pid00. Do not mix equivalent options.\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --discover-only --discovery-ms 1500 --budget-seconds 180 --output responders.json --confirm-functional-pid00\n"
         "  camarodiag-native --j1979-network --interface can0 --addressing 11bit --source 7E8 --vin VIN --output network.json --confirm-functional-pid00 --confirm-physical-channels\n"
@@ -4934,9 +4934,9 @@ static void usage(FILE *stream) {
         "  camarodiag-native legacy-mutation --help\n"
         "  camarodiag-native --j1979-legacy-maintenance --operation clear --port /dev/ttyUSB0 --protocol 2 --engine-source 10 --source 10 --vin VIN --baseline baseline.json --intent intent.json --output result.json --confirm-functional-scope --acknowledge-maintenance-warning\n"
         "  camarodiag-native --inspect-j1979-legacy-discovery PROTOCOL RAW_RESPONSE RAW_ATDPN REPORT.json\n"
-        "  camarodiag-native inspect-socketcan-journal --journal CAPTURE.scj --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
-        "  camarodiag-native recover-socketcan-report --journal CAPTURE.scj --tx 7E0 --rx 7E8 --vin VIN --output REPORT.json\n"
-        "  camarodiag-native verify-socketcan-journal --journal CAPTURE.scj --report REPORT.json --tx 7E0 --rx 7E8 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native inspect-socketcan-journal --journal CAPTURE.scj --tx 7E0 --rx 7E8 (--vin VIN | --discover-vin) --output PROOF.json\n"
+        "  camarodiag-native recover-socketcan-report --journal CAPTURE.scj --tx 7E0 --rx 7E8 (--vin VIN | --discover-vin) --output REPORT.json\n"
+        "  camarodiag-native verify-socketcan-journal --journal CAPTURE.scj --report REPORT.json --tx 7E0 --rx 7E8 (--vin VIN | --discover-vin) --output PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-live TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-discovery TX RX REPORT.json PROOF.json\n"
@@ -5030,7 +5030,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-freeze --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-legacy-freeze --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-legacy --report REPORT.json [--vin VIN] --output PROOF.json\n"
-        "  camarodiag-native verify-network-journals --report NETWORK.json --journal-directory DIR --interface can0 --vin VIN --output PROOF.json\n"
+        "  camarodiag-native verify-network-journals --report NETWORK.json --journal-directory DIR --interface can0 (--vin VIN | --discover-vin) --output PROOF.json\n"
         "  camarodiag-native verify-network --report REPORT.json [--vin VIN] --output PROOF.json\n"
         "  camarodiag-native verify-scan-can --report REPORT.json --output PROOF.json [--vin VIN] [--tx TX --rx RX]\n"
         "    Supply independent TX/RX for a native scan; omit both for an original Python SocketCAN export.\n"
@@ -5175,26 +5175,32 @@ static int native_can_plan_cli(const char* tx_text,const char* rx_text,const cha
 }
 static int verify_network_journal_cli(int argc,char** argv){
     const char* report=nullptr;const char* directory=nullptr;const char* vin=nullptr;const char* interface=nullptr;const char* output=nullptr;
+    bool discover=false;
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
+        if(key=="--discover-vin"){
+            if(discover||vin)return error("Choose exactly one independent VIN scope");
+            discover=true;continue;
+        }
         if(i>=argc||std::string_view(argv[i]).starts_with("--"))return error("Missing network journal option value");
         const char* value=argv[i++];
         if(key=="--report"&&!report)report=value;
         else if(key=="--journal-directory"&&!directory)directory=value;
-        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--vin"&&!vin&&!discover&&cf1_valid_vin(value))vin=value;
         else if(key=="--interface"&&!interface)interface=value;
         else if(key=="--output"&&!output)output=value;
         else return error("Unexpected or duplicate network journal option");
     }
-    if(!report||!directory||!vin||!interface||!output)return error("Network report, directory, independent interface/VIN and output required");
+    if(!report||!directory||(!vin&&!discover)||!interface||!output)return error("Network report, directory, independent interface/VIN scope and output required");
     try{
         constexpr std::size_t maximum=64u*1024u*1024u;
         input original{},again{};
         if(!load_regular(report,maximum,&original))return error("Bounded native network report required");
         const auto root=cd::json::parse_report({reinterpret_cast<const char*>(original.bytes.get()),original.length},maximum);
-        const auto scope=cd::network::history::inspect_network(root,std::string(vin));
+        const auto scope=cd::network::history::inspect_network(root,discover?std::nullopt:std::optional<std::string>{vin});
+        if(discover&&scope.vin)return error("Raw discovery verification requires an undeclared VIN");
         auto journals=cd::network::history::load_network_journals(directory,scope.selected);
-        const auto proof=cd::network::history::verify_network_journals(root,journals,vin,interface,original.digest);
+        const auto proof=cd::network::history::verify_network_journals(root,journals,discover?"":vin,interface,original.digest);
         const auto encoded=cd::json::serialize(proof)+"\n";
         if(!load_regular(report,maximum,&again)||!same_input(&original,&again))return error("Network report changed");
         if(!atomic_create(output,encoded.data(),encoded.size()))return error("Network journal proof destination unavailable");
@@ -5204,19 +5210,24 @@ static int verify_network_journal_cli(int argc,char** argv){
 static int socket_campaign_cli(int argc,char** argv,std::string_view command){
     const char* path=nullptr;const char* report=nullptr;const char* output=nullptr;
     const char* vin=nullptr;const char* tx=nullptr;const char* rx=nullptr;
+    bool discover=false;
     for(int i=2;i<argc;){
         const std::string_view key(argv[i++]);
+        if(key=="--discover-vin"){
+            if(discover||vin)return error("Choose exactly one independent VIN scope");
+            discover=true;continue;
+        }
         if(i>=argc||std::string_view(argv[i]).starts_with("--"))return error("Missing SocketCAN journal argument");
         const char* value=argv[i++];
         if(key=="--journal"&&!path)path=value;
         else if(key=="--report"&&!report&&command=="verify-socketcan-journal")report=value;
         else if(key=="--output"&&!output)output=value;
-        else if(key=="--vin"&&!vin)vin=value;
+        else if(key=="--vin"&&!vin&&!discover&&cf1_valid_vin(value))vin=value;
         else if(key=="--tx"&&!tx)tx=value;
         else if(key=="--rx"&&!rx)rx=value;
         else return error("Unexpected or duplicate SocketCAN journal option");
     }
-    if(!path||!output||!vin||!tx||!rx||(command=="verify-socketcan-journal"&&!report))
+    if(!path||!output||(!vin&&!discover)||!tx||!rx||(command=="verify-socketcan-journal"&&!report))
         return error("SocketCAN journal, independent TX/RX/VIN and new output required");
     try{
         const auto id=[](std::string_view s){
@@ -5229,7 +5240,7 @@ static int socket_campaign_cli(int argc,char** argv,std::string_view command){
         if(!load_regular(path,cd::socketcampaign::max_journal,&original))return error("Invalid bounded SCJ file");
         const bool prefix=command=="inspect-socketcan-journal";
         const auto journal=cd::socketcampaign::decode({original.bytes.get(),original.length},prefix);
-        if(journal.plan.vin!=vin||journal.plan.tx!=id(tx)||journal.plan.rx!=id(rx))
+        if(journal.plan.vin!=(discover?"":vin)||journal.plan.tx!=id(tx)||journal.plan.rx!=id(rx))
             return error("SocketCAN journal differs from independent selected scope");
         const auto replay=cd::socketcampaign::replay(journal);
         std::string result;

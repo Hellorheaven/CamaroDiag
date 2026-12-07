@@ -21,13 +21,15 @@ bool digest_ok(std::string_view s){
 }
 json::Value verify_network_journals(const Value& source,const NetworkJournalInput& inputs,
     std::string_view vin,std::string_view interface,std::string_view report_digest){
-    require(vin.size()==17&&j1979_can_valid_vin(std::string(vin).c_str()),"Explicit independent network VIN required");
+    require(vin.empty()||(vin.size()==17&&j1979_can_valid_vin(std::string(vin).c_str())),
+        "Invalid independent network VIN");
     require(interface.find('\0')==std::string_view::npos&&j1979_isotp_valid_interface(std::string(interface).c_str()),
         "Explicit independent SocketCAN interface required");
     require(digest_ok(report_digest),"Invalid network report SHA-256");
     require(source.at("schema").string()=="camarodiag-j1979-can-network-linux-v1","Native network report required");
-    auto checked=inspect_network(source,std::string(vin));
+    auto checked=inspect_network(source,vin.empty()?std::nullopt:std::optional<std::string>{std::string(vin)});
     require(!checked.discovery_only&&checked.admission.platform=="LINUX_NATIVE","Selected native network required");
+    require(vin.empty()==!checked.vin.has_value(),"Declared network VIN scope differs from independent scope");
     if(checked.admission.acquisition)
         require(checked.admission.acquisition->interface==interface,"Declared network interface differs from independent journal scope");
     require(!inputs.discovery.empty()&&inputs.discovery.size()<=4u*1024u*1024u,"Bounded discovery evidence required");
@@ -130,7 +132,7 @@ json::Value verify_network_journals(const Value& source,const NetworkJournalInpu
     require(!checked.completed||complete,"Completed network lacks complete bound journals");
     return obj({{"schema",text("camarodiag-j1979-network-journal-inspection-v1")},
         {"network_report_sha256",text(report_digest)},{"discovery_sha256",text(socketcampaign::sha256(std::string_view(inputs.discovery)))},
-        {"vin",text(vin)},{"interface",text(interface)},{"network_completed",flag(checked.completed)},
+        {"vin",vin.empty()?Value{}:text(vin)},{"interface",text(interface)},{"network_completed",flag(checked.completed)},
         {"all_reported_campaigns_bound",flag(all_bound)},{"completed",flag(complete)},
         {"network_elapsed_consistent",flag(timing_consistent&&checked.stop!="CLOCK_INVALID")},
         {"declared_network_budget_ms",checked.budget_ms?num(*checked.budget_ms):Value{}},

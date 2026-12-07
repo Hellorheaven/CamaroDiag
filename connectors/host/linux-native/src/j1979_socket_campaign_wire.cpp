@@ -100,7 +100,9 @@ Event parse_event(const Value& v){
 }
 }
 bool Plan::valid()const{
-    if(!j1979_can_physical_pair(tx,rx)||vin.size()!=17||!j1979_can_valid_vin(vin.c_str())||
+    const bool raw_discovery=operation==Operation::scan&&vin.empty();
+    if(!j1979_can_physical_pair(tx,rx)||
+        (!raw_discovery&&(vin.size()!=17||!j1979_can_valid_vin(vin.c_str())))||
         !j1979_isotp_valid_interface(interface.c_str())||interface.find('\0')!=std::string::npos||
         budget_ms<1000||budget_ms>600000)return false;
     if(operation==Operation::scan)return !cycles&&!interval_ms&&pids.empty()&&!raw_recording_only&&!selected_inventory_only;

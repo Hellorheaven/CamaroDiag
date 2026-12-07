@@ -370,7 +370,8 @@ network_rejected "$@" --source 7E8 --discovery-timeout 1.5 --window-ms 1500
 network_rejected "$@" --source 7E8 --budget 180 --budget-ms 180000
 network_rejected "$@" --source 7E8 --budget 1 --discovery-timeout 1.5
 network_rejected "$@" --source 7E8 --confirm-functional-scope
-network_rejected "$@" --source 7E8 --journal-directory journals
+network_accepted "$@" --source 7E8 --journal-directory journals
+network_rejected "$@" --source 7E8 --journal-directory journals --vin 1G1FA1RXXR0123456
 network_accepted --j1979-can-discover --interface can0 --addressing 11bit --discovery-timeout 1.5 --output responders.json --confirm-functional-pid00
 network_rejected --j1979-can-discover --interface can0 --source 7E8 --output responders.json --confirm-functional-pid00
 network_rejected --j1979-can-discover --interface can0 --addressing 29bit --discovery-timeout 30.001 --output responders.json --confirm-functional-pid00
@@ -382,6 +383,7 @@ set -- --j1979-network --interface can0 --addressing 11bit --output shared-netwo
 network_accepted "$@" --discover-only --discovery-ms 1500 --budget-seconds 180
 network_accepted "$@" --source 7E8 --vin 1G1FA1RXXR0123456 --confirm-physical-channels
 network_accepted "$@" --source 7E8 --discover-vin --confirm-physical-channels
+network_accepted "$@" --source 7E8 --discover-vin --confirm-physical-channels --journal-directory journals
 network_rejected "$@" --source 7E8 --discover-vin
 network_rejected "$@" --source 7E8 --confirm-physical-channels
 network_rejected "$@" --discover-only --source 7E8

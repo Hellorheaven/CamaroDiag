@@ -29,6 +29,8 @@ struct NetworkJournalInput{
     std::map<std::uint32_t,socketcampaign::Data> journals;
 };
 // Inputs are exact bytes, not already-projected claims. No physical connection.
+// Empty independent VIN explicitly requests raw VIN discovery verification;
+// both the network declaration and every SCJ header must also omit a reference.
 json::Value verify_network_journals(const json::Value& source,const NetworkJournalInput&,
     std::string_view vin,std::string_view interface,std::string_view report_digest);
 // Read only the expected files through an anchored directory descriptor.

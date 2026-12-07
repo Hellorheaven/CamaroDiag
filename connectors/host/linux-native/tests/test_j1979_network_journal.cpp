@@ -62,8 +62,10 @@ sc::Plan plan(Pair pair,unsigned budget=90000){
     assert(p.valid());return p;
 }
 struct Captured{EcuReport row;sc::Data bytes;};
-Captured capture(Pair pair,unsigned budget=90000,Fake f={}){
-    File file;const auto p=plan(pair,budget);sc::Writer writer(file.fd,p);
+Captured capture(Pair pair,unsigned budget=90000,Fake f={},bool raw=false){
+    File file;auto p=plan(pair,budget);
+    if(raw)p.vin.clear();
+    sc::Writer writer(file.fd,p);
     const sc::Link link{exchange,clock,current,wait,&f};
     const auto result=sc::record(p,link,writer);sc::finish(writer,result);
     return {{pair,result.completed?"PASSED":"NOT_TESTED",result.stop,result.report},file.read()};
@@ -115,6 +117,33 @@ int main(){
     assert(proof.at("ecu_reports").array()[0].at("binding").string()=="TERMINAL_CALLBACK_REPLAY_MATCHED");
     assert(proof.at("declared_network_budget_ms").null());
     assert(proof.at("minimum_observed_elapsed_ms").unsigned_integer()==110);
+
+    // No VIN reference is invented for raw discovery. Two ECUs may report
+    // different identities; each is retained and independently replayed.
+    Fake different{};different.wrong_vin=true;
+    const auto raw_a=capture(first,90000,{},true),raw_b=capture(second,89000,different,true);
+    auto raw_scan=scan;raw_scan.vin.clear();raw_scan.ecus={raw_a.row,raw_b.row};
+    const auto raw_source=cd::json::parse_report(report(raw_scan));
+    const history::NetworkJournalInput raw_inputs{report(discovery),{{first.rx,raw_a.bytes},{second.rx,raw_b.bytes}}};
+    const auto raw_proof=history::verify_network_journals(raw_source,raw_inputs,"",iface,std::string(64,'b'));
+    assert(raw_proof.at("completed").boolean()&&raw_proof.at("vin").null());
+    assert(!raw_proof.at("physical_vehicle_verified").boolean());
+    const auto& raw_rows=raw_source.at("ecu_reports").array();
+    assert(raw_rows[0].at("report").at("declared_vin").null());
+    assert(raw_rows[0].at("report").at("observed_vin").string()==vin);
+    assert(raw_rows[1].at("report").at("observed_vin").string()=="2G1FA1RXXR0123456");
+    const auto raw_journal=sc::decode(raw_a.bytes,false);
+    assert(raw_journal.plan.vin.empty()&&sc::replay(raw_journal).report==raw_a.row.json);
+    assert(sc::proof(raw_journal,sc::replay(raw_journal),sc::sha256(raw_a.bytes)).at("vin").null());
+    rejects([&]{(void)check(raw_source,raw_inputs);});
+    rejects([&]{(void)history::verify_network_journals(source,inputs,"",iface,std::string(64,'b'));});
+    auto mixed_scope=raw_inputs;mixed_scope.journals[first.rx]=a.bytes;
+    rejects([&]{(void)history::verify_network_journals(raw_source,mixed_scope,"",iface,std::string(64,'b'));});
+    auto live_without_vin=raw_journal.plan;live_without_vin.operation=sc::Operation::live;
+    live_without_vin.cycles=1;live_without_vin.interval_ms=100;live_without_vin.pids={5};
+    assert(!live_without_vin.valid());
+    auto malformed_vin=raw_journal.plan;malformed_vin.vin="UNKNOWN";
+    assert(!malformed_vin.valid());
 
     auto budgeted=scan;
     budgeted.budget_ms=90010;budgeted.budget_includes_discovery=true;
