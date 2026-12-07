@@ -16,7 +16,7 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
-    bool close_fault{},classic_info{};
+    bool close_fault{},classic_info{},dpf{};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
@@ -37,6 +37,20 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
         }else out={static_cast<std::uint8_t>(q[0]+0x40),0};
     }
     else if(q[0]==2)out={0x42,2,0,0,0};
+    else if(f.dpf&&q[0]==1){
+        switch(q[1]){
+            case 0x00:out={0x41,0,0,0x18,0,1};break;
+            case 0x20:out={0x41,0x20,0,0,0,1};break;
+            case 0x40:out={0x41,0x40,0,0,0x80,1};break;
+            case 0x60:out={0x41,0x60,0,0,0,1};break;
+            case 0x80:out={0x41,0x80,0,0x20,0,0};break;
+            case 0x0c:out={0x41,0x0c,0x0c,0x80};break;
+            case 0x0d:out={0x41,0x0d,0};break;
+            case 0x51:out={0x41,0x51,4};break;
+            case 0x8b:out={0x41,0x8b,3,2,0,0,0,0,0};break;
+            default:assert(false);
+        }
+    }else if(f.dpf&&q[0]==8&&q[1]==0)out={0x48,0,0x40,0,0,0};
     else if(q[1]==0){
         if(q[0]==6&&f.partial)return 1;
         out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:q[0]==6&&f.mode06_case?0x80:0),
@@ -82,6 +96,24 @@ int main(){
     const auto raw=fixture({});
     const auto ok=history::inspect_native_plan(cd::json::parse_report(raw),pair,vin);
     assert(ok.completed&&ok.steps==11&&ok.stop_reason.empty());
+    const auto no_dpf=cd::json::parse_report(history::native_dpf_report(ok));
+    assert(no_dpf.at("support").string()=="NOT_ADVERTISED");
+    assert(no_dpf.at("fuel_type_encoded").null()&&!no_dpf.at("activation_authorized").boolean());
+    Fake diesel{};diesel.dpf=true;
+    const auto diesel_raw=fixture(diesel);
+    const auto diesel_result=history::inspect_native_plan(cd::json::parse_report(diesel_raw),pair,vin);
+    assert(diesel_result.completed);
+    const auto dpf=cd::json::parse_report(history::native_dpf_report(diesel_result));
+    assert(dpf.at("schema").string()=="camarodiag-j1979-dpf-assessment-v1");
+    assert(dpf.at("support").string()=="ADVERTISED"&&dpf.at("regeneration").string()=="NOT_IN_PROGRESS");
+    assert(dpf.at("regeneration_type").string()=="ACTIVE"&&dpf.at("fuel_type_encoded").unsigned_integer()==4);
+    assert(dpf.at("speed_kmh").unsigned_integer()==0&&dpf.at("rpm").unsigned_integer()==800);
+    assert(dpf.at("reason").string()=="OEM_CONDITIONS_REQUIRED"&&!dpf.at("activation_authorized").boolean());
+    assert(!dpf.at("physical_vehicle_verified").boolean()&&!dpf.at("regeneration_completion_verified").boolean());
+    rejects(replace(diesel_raw,"\"response_hex\":\"480040000000\"","\"response_hex\":\"480080000000\""));
+    diesel.partial=true;
+    const auto diesel_partial=history::inspect_native_plan(cd::json::parse_report(fixture(diesel)),pair,vin);
+    assert(!diesel_partial.completed&&!diesel_partial.dpf.activation_authorized());
     Fake classic{};classic.classic_info=true;
     const auto classic_report=fixture(classic);
     const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);

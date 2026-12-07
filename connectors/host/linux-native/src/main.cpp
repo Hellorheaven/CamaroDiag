@@ -4939,6 +4939,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-socketcan-journal --journal CAPTURE.scj --report REPORT.json --tx 7E0 --rx 7E8 (--vin VIN | --discover-vin) --output PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-live TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
+        "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
+        "      Read-only replay; no regeneration request, no manufacturer authorization.\n"
         "  camarodiag-native --inspect-j1979-native-can-discovery TX RX REPORT.json PROOF.json\n"
         "  camarodiag-native verify-legacy-discovery --report REPORT.json --output PROOF.json\n"
         "  camarodiag-native compare-legacy-discovery-scan --discovery DISCOVERY.json --scan SCAN.json --output PROOF.json\n"
@@ -5147,7 +5149,7 @@ static int historical_can_network_cli(const char* vin,const char* path,const cha
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
-static int native_can_plan_cli(const char* tx_text,const char* rx_text,const char* vin,const char* path,const char* output,bool live=false,bool discovery=false){
+static int native_can_plan_cli(const char* tx_text,const char* rx_text,const char* vin,const char* path,const char* output,bool live=false,bool discovery=false,bool dpf=false){
     try{
         auto parse_id=[](std::string_view s){
             std::uint32_t n{};
@@ -5162,11 +5164,15 @@ static int native_can_plan_cli(const char* tx_text,const char* rx_text,const cha
         const std::string_view raw(reinterpret_cast<const char*>(original.bytes.get()),original.length);
         const cd::network::Pair pair{parse_id(tx_text),parse_id(rx_text)};
         const auto root=cd::json::parse_report(raw,maximum);
-        const auto inspection=live?cd::network::history::native_live_report(
-            cd::network::history::inspect_native_live(root,pair,vin)):
-            cd::network::history::native_plan_report(discovery?
-                cd::network::history::inspect_native_discovery(root,pair):
-                cd::network::history::inspect_native_plan(root,pair,vin));
+        std::string inspection;
+        if(live)inspection=cd::network::history::native_live_report(
+            cd::network::history::inspect_native_live(root,pair,vin));
+        else{
+            const auto checked=discovery?cd::network::history::inspect_native_discovery(root,pair):
+                cd::network::history::inspect_native_plan(root,pair,vin);
+            inspection=dpf?cd::network::history::native_dpf_report(checked):
+                cd::network::history::native_plan_report(checked);
+        }
         const auto proof="{\"source_sha256\":"+cd::json::quote(original.digest)+",\"inspection\":"+inspection+"}\n";
         if(!load_regular(path,maximum,&again)||!same_input(&original,&again))return error("Native physical report changed");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Native physical proof destination unavailable");
@@ -6405,6 +6411,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"compare-legacy-discovery-scan"))return historical_discovery_compat_cli(argc,argv,true);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-native-live"))return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6],true);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-native-can-plan"))return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6]);
+    if(argc==7&&!strcmp(argv[1],"--inspect-j1979-dpf-report"))
+        return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6],false,false,true);
     if(argc==6&&!strcmp(argv[1],"--inspect-j1979-native-can-discovery"))
         return native_can_plan_cli(argv[2],argv[3],nullptr,argv[4],argv[5],false,true);
     if(argc>=2&&!strcmp(argv[1],"verify-native-live-projection"))return project_native_live_cli(argc,argv,false,true);

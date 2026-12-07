@@ -194,6 +194,7 @@ int main(){
     Values can_plan{{"tx","7E0"},{"rx","7E8"},{"vin",values["vin"]},{"report",report},{"output",proof}};
     for(const auto& [id,command]:std::vector<std::pair<std::string,std::string>>{
         {"inspect-can-plan","--inspect-j1979-native-can-plan"},
+        {"inspect-dpf-report","--inspect-j1979-dpf-report"},
         {"inspect-can-live-report","--inspect-j1979-native-live"}}){
         const auto inv=prepare(find(id),can_plan);
         assert(!inv.physical&&inv.confirmation.empty());

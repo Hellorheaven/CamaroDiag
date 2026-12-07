@@ -1,6 +1,7 @@
 #pragma once
 #include "j1979_can_network.hpp"
 #include "native_json.hpp"
+#include "j1979_mode08_definition.hpp"
 
 namespace cd::network::history {
 // Strict replay of the native C++ scan format, which deliberately differs
@@ -12,6 +13,8 @@ struct NativeInspection {
     bool completed{};
     unsigned steps{};
     std::string canonical;
+    // Derived separately; legacy proof schema and canonical scan unchanged.
+    cd::j1979::mode08::DpfAssessment dpf{};
 };
 NativeInspection inspect_native_plan(const json::Value&,Pair,std::string_view expected_vin);
 // Explicit replay of standalone SocketCAN VIN discovery. No declared VIN
@@ -19,4 +22,6 @@ NativeInspection inspect_native_plan(const json::Value&,Pair,std::string_view ex
 // The result's vin is empty and canonical retains declared_vin:null.
 NativeInspection inspect_native_discovery(const json::Value&,Pair);
 std::string native_plan_report(const NativeInspection&);
+// Read-only engineering view of an independently replayed report.
+std::string native_dpf_report(const NativeInspection&);
 }

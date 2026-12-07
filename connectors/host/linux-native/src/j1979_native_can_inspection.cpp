@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 
@@ -291,7 +292,14 @@ NativeInspection inspect_plan(const Value& root,Pair pair,std::string_view expec
     }
     require(compare(root,comparable),
         "Native report fields or derived projections differ from replay");
-    return {pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),std::move(canonical)};
+    std::vector<cd::j1979::mode08::DpfObservation> dpf;
+    for(const auto& row:recorded){
+        const std::string_view status=row.status;
+        dpf.push_back({row.request,row.response?std::span<const std::uint8_t>(*row.response):
+            std::span<const std::uint8_t>{},status=="PASSED"||status=="RAW"});
+    }
+    return {pair,vin,transport,stop,result.completed,static_cast<unsigned>(result.step_count),
+        std::move(canonical),cd::j1979::mode08::assess_dpf(dpf)};
 }
 }
 NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_view expected_vin){
@@ -299,6 +307,32 @@ NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_vie
 }
 NativeInspection inspect_native_discovery(const Value& root,Pair pair){
     return inspect_plan(root,pair,{},true);
+}
+std::string native_dpf_report(const NativeInspection& r){
+    const auto& d=r.dpf;
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out<<"{\"schema\":\"camarodiag-j1979-dpf-assessment-v1\","
+        "\"verification_scope\":\"HISTORICAL_OBSERVATIONS_ONLY\","
+        "\"declared_vin\":"<<(r.vin.empty()?"null":json::quote(r.vin))
+        <<",\"request_can_id\":"<<r.pair.tx<<",\"response_can_id\":"<<r.pair.rx
+        <<",\"source_completed\":"<<(r.completed?"true":"false")
+        <<",\"source_stop_reason\":"<<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))
+        <<",\"source_steps\":"<<r.steps
+        <<",\"independent_plan_replay\":"<<(r.steps?"true":"false")
+        <<",\"physical_vehicle_verified\":false,\"transport_provenance_verified\":false,"
+          "\"activation_authorized\":false,\"regeneration_completion_verified\":false,"
+          "\"support\":"<<json::quote(d.support)
+        <<",\"fuel_type_encoded\":";
+    if(d.fuel_type)out<<*d.fuel_type;else out<<"null";
+    out<<",\"regeneration\":"<<json::quote(d.regeneration)
+        <<",\"regeneration_type\":"<<json::quote(d.regeneration_type)
+        <<",\"speed_kmh\":";
+    if(d.speed_kmh)out<<*d.speed_kmh;else out<<"null";
+    out<<",\"rpm\":";
+    if(d.rpm)out<<*d.rpm;else out<<"null";
+    out<<",\"reason\":"<<json::quote(d.reason())<<"}";
+    return out.str();
 }
 std::string native_plan_report(const NativeInspection& r){
     std::ostringstream out;
