@@ -59,10 +59,11 @@ internal object ElmJ1979EvapTest {
                 return result("NOT_TESTED", "STATIONARY_EVIDENCE_REQUIRED")
             active()
             attempted = true
-            exchanges += ObdEvapExchange("0801", null)
-            val reply = exchange(byteArrayOf(8, 1))
-            exchanges[exchanges.lastIndex] = ObdEvapExchange("0801", hex(reply))
-            val classified = ObdMode08Definition.classify(1,false,reply)
+            val request = requireNotNull(ObdMode08Definition.requestPayload(1,false))
+            exchanges += ObdEvapExchange(hex(request), null)
+            val reply = exchange(request)
+            exchanges[exchanges.lastIndex] = ObdEvapExchange(hex(request), hex(reply))
+            val classified = ObdMode08Definition.classifyExchange(request,false,reply)
             return result(classified.outcome,classified.reason)
         } catch (cancelled: CancellationException) {
             if (!attempted) throw cancelled
