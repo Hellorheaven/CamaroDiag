@@ -21,7 +21,7 @@ typedef struct {
     bool trim_fixture{},trim_layout_advertised{};
     unsigned trim_reads{},sample_duration{};
     bool boundary_sample{},stalled_wait{},continuation{},higher_page_timeout{};
-    bool raw_high_pid{};unsigned raw_variant{};
+    bool raw_high_pid{},invalid_terminal_page{};unsigned raw_variant{};
     uint8_t emitted[64][2];
 } fake;
 static uint64_t clock_fake(void *ctx) {
@@ -62,7 +62,7 @@ static int exchange_fake(void *ctx,const uint8_t *request,size_t n,
         const auto pid=request[1];
         if(pid%32==0){
             const uint8_t page[]{0x41,pid,0,0,static_cast<uint8_t>(pid==0xe0?0x80:0),
-                static_cast<uint8_t>(pid==0xe0?0:1)};
+                static_cast<uint8_t>(pid==0xe0&&!f->invalid_terminal_page?0:1)};
             memcpy(reply,page,sizeof(page));*length=sizeof(page);return 0;
         }
         assert(pid==0xf1);
@@ -257,6 +257,23 @@ int main(void) {
         const auto archived=cd::json::parse_report(json_report(scope,result));
         assert(archived.at("steps").array()[9].at("measurement").null());
         j1979_live_free(&result);
+    }
+    // The final bitmap cannot advertise a PID beyond FF. Reject the
+    // entire page before counting any advertised ID, including raw-only.
+    for(bool selected:{false,true}){
+        fake fixture{};fixture.clock=1000;fixture.raw_high_pid=true;
+        fixture.invalid_terminal_page=true;
+        auto scope=plan(&fixture);scope.raw_recording_only=true;
+        scope.selected_inventory_only=selected;scope.pid_count=1;
+        scope.pids[0]=0xf1;scope.cycles=1;
+        j1979_live_result result{};assert(j1979_live_record(&scope,&result)==0);
+        assert(!result.completed&&!result.inventory_complete&&!result.advertised[0xf1]);
+        assert(result.raw_samples==0&&fixture.requests==9&&result.step_count==9);
+        const auto& terminal=result.steps[8];
+        assert(terminal.request[1]==0xe0&&terminal.response_size==6&&terminal.response[5]==1);
+        assert(!strcmp(terminal.status,"FAILED")&&!strcmp(terminal.detail,"INVALID_SUPPORT_BITMAP"));
+        assert(!strcmp(result.stop_reason,"INVALID_SUPPORT_BITMAP"));
+        check_replay(scope,result);j1979_live_free(&result);
     }
     fake f{}; f.clock=1000;
     j1979_live_plan p=plan(&f);
