@@ -190,6 +190,13 @@ int main(void) {
     // The application classifier never opens a transport or upgrades a
     // malformed Mode 06/41/50 record to a successful raw observation.
     j1979_can_step check{};
+    const uint8_t friction_request[]{1,0x8e};
+    for(unsigned raw=0;raw<256;++raw){
+        const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};
+        assert(j1979_can_classify_read(friction_request,2,friction_reply,3,&check)==(raw>=125));
+    }
+    const uint8_t oversized_friction[]{0x41,0x8e,125,0};
+    assert(!j1979_can_classify_read(friction_request,2,oversized_friction,4,&check));
     const uint8_t q6[]{6,1}, r6[]{0x46,1,1,7,0,1,0,0,0,2};
     assert(j1979_can_classify_read(q6,2,r6,sizeof(r6),&check));
     assert(!strcmp(check.status,"RAW"));
