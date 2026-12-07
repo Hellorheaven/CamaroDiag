@@ -49,7 +49,7 @@ class CamaroUdsProtocolTest {
         val invalid = "41 E0 80 00 00 01"
         val valid = "41 E0 80 00 00 00"
         assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"E0"))
-        assertArrayEquals(intArrayOf(128,0,0,1),
+        assertEquals(listOf(128,0,0,1),
             CamaroUdsProtocol.parsePidObservations(invalid,"E0").single().bytes)
         assertArrayEquals(intArrayOf(128,0,0,0),CamaroUdsProtocol.parsePidBytes(valid,"E0"))
         assertArrayEquals(intArrayOf(128,0,0,1),
