@@ -402,6 +402,27 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun mode01ReadinessAdmissionPreservesMilAndDtcCount() {
+        val request = requireNotNull(SafeObdRequestPolicy.parse("0101"))
+        fun check(data: List<Int>, expected: Boolean) {
+            assertEquals(expected,ObdJ1979OperatingContext.validReadiness(data))
+            assertEquals(expected,SafeObdRequestPolicy.acceptsMode01Data(0x01,data))
+            val pdu = "4101" + data.joinToString(""){ "%02X".format(it) }
+            assertEquals(pdu,expected,SafeObdRequestPolicy.hasPositiveResponse(request,pdu))
+        }
+        for (value in 0..255) {
+            check(listOf(value,0,0,0),true)
+            check(listOf(0,value,0,0),value and 0x80 == 0)
+            for (b in listOf(0,8)) {
+                val reserved = if(b==8) 0x14 else 0x10
+                check(listOf(0,b,value,0),value and reserved == 0)
+                check(listOf(0,b,0,value),value and reserved == 0)
+            }
+        }
+        assertFalse(ObdJ1979OperatingContext.validReadiness(listOf(0,0,0)))
+        assertFalse(ObdJ1979OperatingContext.validReadiness(listOf(256,0,0,0)))
+    }
+
     @Test fun mode01CurrentCycleAdmissionRespectsReservedBits() {
         val request = requireNotNull(SafeObdRequestPolicy.parse("0141"))
         fun check(data: List<Int>, expected: Boolean) {

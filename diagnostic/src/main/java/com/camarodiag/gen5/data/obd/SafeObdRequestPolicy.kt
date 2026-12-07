@@ -111,6 +111,7 @@ object SafeObdRequestPolicy {
             // PID 41 has its own drive-cycle layout. A missing PID 01
             // baseline leaves support unknown; it is not a malformed PID 41.
             (pid!=0x41 || ObdJ1979OperatingContext.decodeCycle(data,null)!=null) &&
+            (pid!=0x01 || ObdJ1979OperatingContext.validReadiness(data)) &&
             (ObdJ1979MultiSignal.width(pid)==null || ObdJ1979MultiSignal.decodeData(pid,data)!=null) &&
             (ObdJ1979Status.width(pid)==null || ObdJ1979Status.decodeData(pid,data)!=null)
 

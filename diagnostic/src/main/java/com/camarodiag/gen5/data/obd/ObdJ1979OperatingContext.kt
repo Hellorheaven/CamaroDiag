@@ -69,6 +69,14 @@ object ObdJ1979OperatingContext {
         return Trim(hex(request),request.getOrNull(2),layout,signals,if(data.size==2)upper else null)
     }
 
+    /** Current PID 01 baseline admission. The MIL/DTC count byte is data,
+     * not reserved; the ignition type determines the C/D reserved mask. */
+    fun validReadiness(data:List<Int>):Boolean {
+        if(data.size!=4||data.any { it !in 0..255 }||data[1] and 0x80!=0)return false
+        val reserved=if(data[1] and 8!=0)0x14 else 0x10
+        return (data[2] or data[3]) and reserved==0
+    }
+
     fun decodeCycle(data:List<Int>,baseline:List<Int>?):Cycle? {
         if(data.size!=4||data.any { it !in 0..255 }||data[0]!=0||data[1] and 0x80!=0)return null
         val b=data[1]
@@ -77,9 +85,8 @@ object ObdJ1979OperatingContext {
         val compression=b and 8!=0
         val reserved=if(compression)0x14 else 0x10
         if((c or d) and reserved!=0)return null
-        val valid=baseline!=null&&baseline.size==4&&baseline.all { it in 0..255 }&&
-            (baseline[1] and 8!=0)==compression&&baseline[1] and 0x80==0&&
-            (baseline[2] or baseline[3]) and reserved==0
+        val valid=baseline!=null&&validReadiness(baseline)&&
+            (baseline[1] and 8!=0)==compression
         val monitors=mutableListOf<Monitor>()
         fun add(names:List<String?>,support:Int?,enabled:Int,incomplete:Int){
             names.forEachIndexed { bit,name ->
