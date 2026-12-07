@@ -54,6 +54,23 @@ object ObdMode08Definition {
         }
     }
 
+    /** Compare two ordered observations already correlated by the caller.
+     * A change is not proof of cause, completion, success, or chronology. */
+    fun compareDpfState(first: DpfAssessment, second: DpfAssessment): String {
+        if (first.support != "ADVERTISED" || second.support != "ADVERTISED" ||
+            first.fuelType == null || second.fuelType == null)
+            return "INSUFFICIENT_EVIDENCE"
+        if (first.fuelType != second.fuelType) return "FUEL_TYPE_CHANGED"
+        val known = setOf("IN_PROGRESS","NOT_IN_PROGRESS")
+        if (first.regeneration !in known || second.regeneration !in known)
+            return "INSUFFICIENT_EVIDENCE"
+        return when {
+            first.regeneration == second.regeneration -> "NO_OBSERVED_STATE_CHANGE"
+            second.regeneration == "IN_PROGRESS" -> "OBSERVED_INACTIVE_TO_ACTIVE"
+            else -> "OBSERVED_ACTIVE_TO_INACTIVE"
+        }
+    }
+
     // Exhaust temperatures retain their standardized sensor identities.
     // In particular an EGT sensor must not be relabeled as DPF inlet/outlet.
     private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
