@@ -92,6 +92,48 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {FinalVinChecked=false})=="INSUFFICIENT_EVIDENCE","Final identity absent");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {DeclaredVin=null})=="INSUFFICIENT_EVIDENCE","Reference VIN absent");
         Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {FinalVin="2G1FA1RXXR0123456"})=="INSUFFICIENT_EVIDENCE","Identity changed");
+        byte[] Archive(ObdJ1979FunctionalScan.Result scan,int profile=33,string tx="7E0",string rx="7E8")=>
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{
+                schema="camarodiag-functional-j1979-can-v1",protocol="SAE-J1979",
+                version="test",adapter="fixture",protocolNumber=profile,requestCanId=tx,responseCanId=rx,
+                startedAtUtc=DateTimeOffset.UnixEpoch,finishedAtUtc=DateTimeOffset.UnixEpoch.AddSeconds(1),
+                result=scan
+            },new System.Text.Json.JsonSerializerOptions{PropertyNamingPolicy=System.Text.Json.JsonNamingPolicy.CamelCase});
+        var firstArchive=Archive(dpfInactive);
+        var secondArchive=Archive(dpfActive);
+        var comparison=ObdJ1979DpfReportComparison.Compare(firstArchive,secondArchive,dpfVin);
+        Assert(comparison.StateChange=="OBSERVED_INACTIVE_TO_ACTIVE","Offline replay of complete desktop archives");
+        Assert(comparison.FirstSha256!=comparison.SecondSha256&&comparison.FirstSha256.Length==64,
+            "Both archived inputs are hash-bound");
+        Assert(!comparison.ActivationAuthorized&&!comparison.PhysicalVehicleVerified&&!comparison.ChronologyVerified&&
+            !comparison.RegenerationCompletionVerified&&!comparison.CommandCausalityVerified,"No physical or causal proof");
+        Assert(ObdJ1979DpfReportComparison.Compare(secondArchive,firstArchive,dpfVin).StateChange==
+            "OBSERVED_ACTIVE_TO_INACTIVE","Caller order is not verified chronology");
+        void RejectArchive(Action attempt,string name)
+        {
+            bool rejected=false;
+            try{attempt();}catch(Exception error) when(error is InvalidDataException or FormatException or
+                System.Text.Json.JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException){
+                rejected=true;
+            }
+            Assert(rejected,name);
+        }
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,firstArchive,dpfVin),"Duplicate archive rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,Archive(dpfActive,35),dpfVin),"Different CAN rate rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,Archive(dpfActive,33,"7E1","7E9"),dpfVin),"Different ECU rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,Archive(dpfActive,33,"7DF","7E8"),dpfVin),"Functional channel rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,secondArchive,"2G1FA1RXXR0123456"),"Independent VIN mismatch");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Completed=false}),dpfVin),"Partial report rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.Reverse().ToArray()}),dpfVin),"Wrong sequence rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.SkipLast(1).ToArray()}),dpfVin),"Missing final VIN rejected");
+        var modified=System.Text.Encoding.UTF8.GetString(secondArchive);
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(System.Text.Encoding.UTF8.GetBytes(
+            modified.Insert(1,"\"schema\":\"duplicate\",")),dpfVin),"Duplicate JSON key rejected");
+        var rawState=dpfActive.Steps.Single(s=>s.RequestHex=="018B");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
+            s==rawState?s with {RequestHex="0802"}:s).ToArray()}),dpfVin),"Mutating archived request rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
+            s==rawState?s with {Status="PASSED"}:s).ToArray()}),dpfVin),"Forged status rejected");
         Assert(sent.Take(4).SequenceEqual(new[] { "0902", "03", "07", "0A" }), "identity and DTC priority");
         Assert(report.ObservedVin == "1G1FA1RXXR0123456", "actual VIN only");
         Assert(sent.Contains("010C") && !sent.Contains("010D"), "only advertised PID read");
