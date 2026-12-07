@@ -399,6 +399,34 @@ internal static class ObdJ1979MultiSignal
             new Field("oxygen-lambda-bank-2-sensor-3", "ratio", 13, 2, 122, 1000000, 0, 6, false, null),
             new Field("oxygen-lambda-bank-2-sensor-4", "ratio", 15, 2, 122, 1000000, 0, 7, false, null),
         ]),
+        [0x9D] = new(4,0x00,[
+            new Field("engine-fuel-mass-rate", "g/s", 0, 2, 1, 50, 0, -1, false, null),
+            new Field("vehicle-fuel-mass-rate", "g/s", 2, 2, 1, 50, 0, -1, false, null),
+        ]),
+        [0x9E] = new(2,0x00,[
+            new Field("engine-exhaust-flow-rate", "kg/h", 0, 2, 1, 5, 0, -1, false, null),
+        ]),
+        [0x9F] = new(9,0xFF,[
+            new Field("fuel-system-a-use-bank-1", "%", 1, 1, 100, 255, 0, 0, false, null),
+            new Field("fuel-system-b-use-bank-1", "%", 2, 1, 100, 255, 0, 1, false, null),
+            new Field("fuel-system-a-use-bank-2", "%", 3, 1, 100, 255, 0, 2, false, null),
+            new Field("fuel-system-b-use-bank-2", "%", 4, 1, 100, 255, 0, 3, false, null),
+            new Field("fuel-system-a-use-bank-3", "%", 5, 1, 100, 255, 0, 4, false, null),
+            new Field("fuel-system-b-use-bank-3", "%", 6, 1, 100, 255, 0, 5, false, null),
+            new Field("fuel-system-a-use-bank-4", "%", 7, 1, 100, 255, 0, 6, false, null),
+            new Field("fuel-system-b-use-bank-4", "%", 8, 1, 100, 255, 0, 7, false, null),
+        ]),
+        [0xA2] = new(2,0x00,[
+            new Field("cylinder-fuel-rate", "mg/stroke", 0, 2, 1, 32, 0, -1, false, null),
+        ]),
+        [0xA4] = new(4,0x03,[
+            new Field("transmission-actual-gear-encoded", "count", 1, 1, 1, 1, 0, 0, false, null),
+            new Field("transmission-actual-gear-ratio", "ratio", 2, 2, 1, 1000, 0, 1, false, null),
+        ]),
+        [0xA5] = new(4,0x03,[
+            new Field("commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
+            new Field("def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, null),
+        ]),
     };
     internal static int? Width(int pid)=>Definitions.TryGetValue(pid,out var definition)?definition.Width:null;
     internal static IReadOnlyList<Signal>? DecodeData(int pid,ReadOnlySpan<byte> data)
@@ -425,6 +453,8 @@ internal static class ObdJ1979MultiSignal
             }else if(field.Bit>=0&&(data[0]&(1<<field.Bit))==0)continue;
             long raw=0;
             for(int i=field.Offset;i<field.Offset+field.Width;i++)raw=(raw<<8)|data[i];
+            // A4 gear code is the upper nibble of B, not a directional indication.
+            if(pid==0xA4&&field.Offset==1)raw>>=4;
             if(raw==field.Unavailable)continue;
             long encoded=field.Signed&&raw>=(1L<<(field.Width*8-1))?
                 raw-(1L<<(field.Width*8)):raw;
