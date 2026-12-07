@@ -101,8 +101,10 @@ object ObdDpfArchiveReplay {
         val pages=log.filter { it.command.startsWith("08") }
         require(pages.size==mode08.pages.size)
         pages.zip(mode08.pages).forEach { (entry,page) ->
+            val replayed=requireNotNull(groups(entry.raw,entry.command,physical))
             require(entry.command==page.command&&entry.raw==page.rawResponse&&
-                page.command==command(8,page.base)&&groups(entry.raw,entry.command,physical)==page.recordsByResponder)
+                page.command==command(8,page.base)&&replayed==page.recordsByResponder&&
+                replayed.values.groupingBy { it }.eachCount()==page.positiveRecords.groupingBy { it }.eachCount())
         }
         require(mode08.supportedTests==tests.values.flatten().toSet())
         val physicalVin=requireNotNull(identity.physicalResponse)
@@ -123,9 +125,27 @@ object ObdDpfArchiveReplay {
             }else require(identity.headerlessValues.isEmpty())
         }
         require(identity.headerlessValues.all { it==expectedVin })
+        // Check every retained VIN request, not just the projection selected
+        // by the archive. Failed acquisition attempts cannot corroborate VIN.
+        val expectedBare=expected.take(2)+expected.drop(3)
+        for(entry in log.filter { it.command=="0902" }) {
+            if(SafeObdRequestPolicy.hasDiagnosticAdapterFailure(entry.raw))continue
+            val clean=entry.raw.lineSequence().filterNot {
+                it.trim().removeSuffix(">").filterNot(Char::isWhitespace).equals("0902",true)
+            }.joinToString("\n")
+            if(ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)){
+                val observed=requireNotNull(groups(entry.raw,"0902",physical))
+                require(observed.values.all { it==expected })
+            }else{
+                val observed=requireNotNull(ObdNumberedIdentityFrames.parseAll(clean))
+                require(observed.all { it==expected||it==expectedBare })
+            }
+        }
         // A decoded observation cannot supply bytes absent from the log.
+        require(reads.all { it.pid in 1..255 && it.pid%32!=0 })
         val relevant=reads.filter { it.pid in evidencePids }
         require(relevant.map { it.pid }.distinct().size==relevant.size)
+        require(relevant.map { it.pid }.toSet()==pids.values.flatten().toSet().intersect(evidencePids))
         for(read in relevant){
             val matching=log.filter { it.command==command(1,read.pid) }
             require(matching.singleOrNull()?.raw==read.rawResponse)
