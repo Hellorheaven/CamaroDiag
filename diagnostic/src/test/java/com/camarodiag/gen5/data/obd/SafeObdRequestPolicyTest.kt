@@ -21,6 +21,15 @@ class SafeObdRequestPolicyTest {
         // intentionally not removed by this historical regression.
     }
 
+    @Test fun consoleRejectsPhysicallyImpossibleFrictionTorque() {
+        val request=SafeObdRequestPolicy.parse("018E")!!
+        for(raw in 0..255){
+            val pdu="418E%02X".format(java.util.Locale.ROOT,raw)
+            assertEquals(pdu,raw>=125,SafeObdRequestPolicy.hasPositiveResponse(request,pdu))
+        }
+        assertEquals(false,SafeObdRequestPolicy.hasPositiveResponse(request,"418E7D00"))
+    }
+
     @Test
     fun acceptsWhitelistedMode01RequestsAndNormalizesSpacing() {
         val request = SafeObdRequestPolicy.parse("01 0C")
