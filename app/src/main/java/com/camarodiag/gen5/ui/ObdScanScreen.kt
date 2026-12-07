@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.camarodiag.gen5.data.obd.ObdDtc
 import com.camarodiag.gen5.data.obd.ObdScanReport
+import com.camarodiag.gen5.data.obd.ObdMode08Definition
 import com.camarodiag.gen5.data.obd.ObdValue
 import com.camarodiag.gen5.domain.model.CamaroDtcCatalog
 import com.camarodiag.gen5.domain.model.DtcCatalogRegistry
@@ -73,6 +74,17 @@ fun ObdScanScreen(
     val nativeSnapshot=report?.nativeUsbEvidence!=null
     val nativeValues=remember(report?.nativeUsbEvidence) {
         report?.nativeUsbEvidence?.let { runCatching { NativeUsbFunctionalEvidence.scanValues(org.json.JSONObject(it)) }.getOrNull() }
+    }
+    // A reference lives only in this screen/account/garage scope; no disk
+    // persistence or OBD connection required to compare retained readings.
+    var dpfReferenceReport by remember(accountUid,savedVehicleId) { mutableStateOf<ObdScanReport?>(null) }
+    val dpfSnapshot = remember(report) { report?.let(ObdMode08Definition::comparisonSnapshot) }
+    val dpfReference = remember(dpfReferenceReport) {
+        dpfReferenceReport?.let(ObdMode08Definition::comparisonSnapshot)
+    }
+    val dpfChanges = remember(dpfReference,dpfSnapshot) {
+        if (dpfReference == null || dpfSnapshot == null) emptyMap()
+        else ObdMode08Definition.compareSnapshots(dpfReference,dpfSnapshot)
     }
     val sensorSelectionAvailable=isConnected||nativeSnapshot
 
@@ -606,6 +618,34 @@ fun ObdScanScreen(
                                 InfoLine(signal.name, "%.3f %s".format(signal.number,signal.unit))
                             }
                             Text(dpf.reason,color = CamaroAmber,fontSize = 11.sp)
+                        }
+                        if (dpfSnapshot != null || dpfReferenceReport != null) {
+                            HorizontalDivider()
+                            Text(stringResource(R.string.obd_dpf_compare_title),fontWeight=FontWeight.Bold,color=TextPrimary)
+                            Text(stringResource(R.string.obd_dpf_compare_scope),color=TextMuted,fontSize=11.sp)
+                            if (dpfReferenceReport != null) {
+                                if (report === dpfReferenceReport)
+                                    Text(stringResource(R.string.obd_dpf_compare_wait),color=TextMuted)
+                                else if (dpfChanges.isEmpty())
+                                    Text(stringResource(R.string.obd_dpf_compare_unavailable),color=CamaroAmber)
+                                else dpfChanges.forEach { (source,change) ->
+                                    Text("$source — " + stringResource(when(change) {
+                                        "OBSERVED_INACTIVE_TO_ACTIVE" -> R.string.obd_dpf_compare_started
+                                        "OBSERVED_ACTIVE_TO_INACTIVE" -> R.string.obd_dpf_compare_stopped
+                                        "NO_OBSERVED_STATE_CHANGE" -> R.string.obd_dpf_compare_same
+                                        "FUEL_TYPE_CHANGED" -> R.string.obd_dpf_compare_fuel_changed
+                                        else -> R.string.obd_dpf_compare_insufficient
+                                    }),color=TextPrimary)
+                                }
+                            }
+                            Button(onClick={ dpfReferenceReport=report }, enabled=!isScanning && dpfSnapshot!=null &&
+                                report !== dpfReferenceReport,modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.obd_dpf_compare_reference))
+                            }
+                            if (dpfReferenceReport!=null) TextButton(onClick={dpfReferenceReport=null},
+                                modifier=Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.obd_dpf_compare_clear))
+                            }
                         }
                         Text(stringResource(R.string.obd_mode08_no_execution), color = TextMuted, fontSize = 11.sp)
                     }
