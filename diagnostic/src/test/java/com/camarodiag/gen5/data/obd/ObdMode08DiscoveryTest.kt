@@ -28,6 +28,43 @@ class ObdMode08DiscoveryTest {
         assertEquals("UNCERTAIN",reply(3,false,0x48,3).outcome)
     }
 
+    @Test fun dpfAssessmentDoesNotPromoteTelemetryToAuthorization() {
+        val d = ObdMode08Definition
+        fun row(mode: Int, id: Int, vararg data: Int) = ObdMode08Definition.DpfObservation(
+            listOf(mode,id),listOf(mode+0x40,id)+data.toList(),true)
+        val bitmap=row(8,0,0x40,0,0,0)
+        val fuel=row(1,0x51,4)
+        val state=row(1,0x8B,3,2,0,0,0,0,0)
+        val speed=row(1,0x0D,0)
+        val rpm=row(1,0x0C,0x0C,0x80)
+        val rows=listOf(bitmap,fuel,state,speed,rpm)
+        val result=d.assessDpf(rows)
+        assertEquals("ADVERTISED",result.support)
+        assertEquals(4,result.fuelType)
+        assertEquals("NOT_IN_PROGRESS",result.regeneration)
+        assertEquals("ACTIVE",result.regenerationType)
+        assertEquals(0,result.speedKmh)
+        assertEquals(800.0,result.rpm!!,0.0)
+        assertEquals("OEM_CONDITIONS_REQUIRED",result.reason)
+        assertFalse(result.activationAuthorized)
+        assertEquals("TID_02_NOT_ADVERTISED",d.assessDpf(listOf(row(8,0,0x80,0,0,0))).reason)
+        assertEquals("TID_02_UNVERIFIED",d.assessDpf(rows+bitmap).reason)
+        assertEquals("OPERATING_EVIDENCE_INCOMPLETE",d.assessDpf(rows+state).reason)
+        assertEquals("OPERATING_EVIDENCE_INCOMPLETE",d.assessDpf(rows-rpm+rpm.copy(accepted=false)).reason)
+        for (a in 0..255) for (b in 0..255) {
+            val r=d.assessDpf(listOf(row(1,0x8B,a,b,0,0,0,0,0)))
+            val valid=a and 0x80==0 && b and 0xF0==0
+            assertEquals(if(!valid||a and 1==0)"UNVERIFIED" else if(b and 1!=0)"IN_PROGRESS" else "NOT_IN_PROGRESS",r.regeneration)
+            assertEquals(if(!valid||a and 2==0)"UNVERIFIED" else if(b and 2!=0)"ACTIVE" else "PASSIVE",r.regenerationType)
+            assertFalse(r.activationAuthorized)
+        }
+        assertEquals("REGENERATION_ALREADY_IN_PROGRESS",d.assessDpf(rows-state+row(1,0x8B,1,1,0,0,0,0,0)).reason)
+        val legacy=ObdMode08Definition.DpfObservation(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0,0x40,0,0,0),true)
+        assertEquals("ADVERTISED",d.assessDpf(listOf(legacy),true).support)
+        assertEquals("UNVERIFIED",d.assessDpf(listOf(legacy)).support)
+        assertEquals("UNVERIFIED",d.assessDpf(listOf(legacy.copy(response=listOf(0x48,0,1,0x40,0,0,0))),true).support)
+    }
+
     @Test fun regenerationAdvertisementStaysReadOnly() = runBlocking {
         val commands = mutableListOf<String>()
         val inventory = ObdMode08Discovery.discover(false,"7E8") { command,_ ->

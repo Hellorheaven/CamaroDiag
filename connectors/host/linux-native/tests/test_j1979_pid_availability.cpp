@@ -28,6 +28,40 @@ int main(){
         assert(!allows_bitmap(std::vector<std::uint8_t>{8,tid},8,0));
     }
     assert(control::classify(3,false,std::vector<std::uint8_t>{0x48,3}).outcome=="UNCERTAIN");
+    const std::vector<std::uint8_t> q08{8,0},q51{1,0x51},q8b{1,0x8b},q0d{1,0x0d},q0c{1,0x0c};
+    const std::vector<std::uint8_t> r08{0x48,0,0x40,0,0,0},r51{0x41,0x51,4},r8b{0x41,0x8b,3,2,0,0,0,0,0},
+        r0d{0x41,0x0d,0},r0c{0x41,0x0c,0x0c,0x80};
+    const std::vector<control::DpfObservation> baseline{{q08,r08,true},{q51,r51,true},{q8b,r8b,true},{q0d,r0d,true},{q0c,r0c,true}};
+    const auto assessment=control::assess_dpf(baseline);
+    assert(assessment.support=="ADVERTISED"&&assessment.fuel_type==4&&assessment.regeneration=="NOT_IN_PROGRESS"&&
+        assessment.regeneration_type=="ACTIVE"&&assessment.speed_kmh==0&&assessment.rpm==800&&
+        assessment.reason()=="OEM_CONDITIONS_REQUIRED"&&!assessment.activation_authorized());
+    auto altered=baseline;altered.push_back(baseline[0]);
+    assert(control::assess_dpf(altered).reason()=="TID_02_UNVERIFIED");
+    altered=baseline;altered.push_back(baseline[2]);
+    assert(control::assess_dpf(altered).reason()=="OPERATING_EVIDENCE_INCOMPLETE");
+    altered=baseline;altered.back().accepted=false;
+    assert(control::assess_dpf(altered).reason()=="OPERATING_EVIDENCE_INCOMPLETE");
+    auto data=r8b;
+    for(unsigned a=0;a<256;++a)for(unsigned b=0;b<256;++b){
+        data[2]=static_cast<std::uint8_t>(a);data[3]=static_cast<std::uint8_t>(b);
+        altered=baseline;altered[2].response=data;
+        const auto r=control::assess_dpf(altered);
+        const bool valid=!(a&0x80)&&!(b&0xf0);
+        assert(r.regeneration==(!valid||!(a&1)?"UNVERIFIED":b&1?"IN_PROGRESS":"NOT_IN_PROGRESS"));
+        assert(r.regeneration_type==(!valid||!(a&2)?"UNVERIFIED":b&2?"ACTIVE":"PASSIVE"));
+        assert(!r.activation_authorized());
+    }
+    data=r8b;data[3]=1;altered=baseline;altered[2].response=data;
+    assert(control::assess_dpf(altered).reason()=="REGENERATION_ALREADY_IN_PROGRESS");
+    auto other=r08;other[2]=0x80;altered=baseline;altered[0].response=other;
+    assert(control::assess_dpf(altered).reason()=="TID_02_NOT_ADVERTISED");
+    const std::vector<std::uint8_t> qlegacy{8,0,0,0,0,0,0};
+    std::vector<std::uint8_t> rlegacy{0x48,0,0,0x40,0,0,0};
+    const std::vector<control::DpfObservation> legacy{{qlegacy,rlegacy,true}};
+    assert(control::assess_dpf(legacy,true).support=="ADVERTISED"&&control::assess_dpf(legacy).support=="UNVERIFIED");
+    rlegacy[2]=1;
+    assert(control::assess_dpf(legacy,true).support=="UNVERIFIED");
     unsigned calls=0;
     std::uint64_t clock=100;
     bool current=true;

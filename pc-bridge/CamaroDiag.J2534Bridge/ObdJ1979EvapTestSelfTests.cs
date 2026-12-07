@@ -32,6 +32,36 @@ internal static class ObdJ1979EvapTestSelfTests
             Assert(Reply(true,0x48,tid).Outcome=="UNCERTAIN","truncated legacy");
         }
         Assert(ObdJ1979Mode08Definition.Classify(3,false,[0x48,3]).Outcome=="UNCERTAIN","unknown TID");
+        ObdJ1979Mode08Definition.DpfObservation Row(byte mode,byte id,params byte[] bytes)=>
+            new([mode,id],[(byte)(mode+0x40),id,..bytes],true);
+        var bitmap=Row(8,0,0x40,0,0,0);
+        var fuel=Row(1,0x51,4);
+        var state=Row(1,0x8B,3,2,0,0,0,0,0);
+        var speed=Row(1,0x0D,0);
+        var rpm=Row(1,0x0C,0x0C,0x80);
+        ObdJ1979Mode08Definition.DpfObservation[] baseline=[bitmap,fuel,state,speed,rpm];
+        var assessment=ObdJ1979Mode08Definition.AssessDpf(baseline);
+        Assert(assessment.Support=="ADVERTISED"&&assessment.FuelType==4&&assessment.Regeneration=="NOT_IN_PROGRESS"&&
+            assessment.RegenerationType=="ACTIVE"&&assessment.SpeedKmh==0&&assessment.Rpm==800&&
+            assessment.Reason=="OEM_CONDITIONS_REQUIRED"&&!assessment.ActivationAuthorized,"DPF baseline not authorization");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([Row(8,0,0x80,0,0,0)]).Reason=="TID_02_NOT_ADVERTISED","TID 01 does not advertise TID 02");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([..baseline,bitmap]).Reason=="TID_02_UNVERIFIED","duplicate bitmap");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([..baseline,state]).Reason=="OPERATING_EVIDENCE_INCOMPLETE","duplicate status");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([bitmap,fuel,state,speed,rpm with {Accepted=false}]).Reason=="OPERATING_EVIDENCE_INCOMPLETE","unaccepted rpm");
+        for(int a=0;a<256;a++)for(int b=0;b<256;b++){
+            var r=ObdJ1979Mode08Definition.AssessDpf([Row(1,0x8B,(byte)a,(byte)b,0,0,0,0,0)]);
+            bool valid=(a&0x80)==0&&(b&0xF0)==0;
+            Assert(r.Regeneration==(!valid||(a&1)==0?"UNVERIFIED":(b&1)!=0?"IN_PROGRESS":"NOT_IN_PROGRESS")&&
+                r.RegenerationType==(!valid||(a&2)==0?"UNVERIFIED":(b&2)!=0?"ACTIVE":"PASSIVE")&&
+                !r.ActivationAuthorized,"8B support and reserved bits");
+        }
+        Assert(ObdJ1979Mode08Definition.AssessDpf([bitmap,fuel,Row(1,0x8B,1,1,0,0,0,0,0),speed,rpm]).Reason==
+            "REGENERATION_ALREADY_IN_PROGRESS","observed running regeneration");
+        ObdJ1979Mode08Definition.DpfObservation legacyBitmap=new([8,0,0,0,0,0,0],[0x48,0,0,0x40,0,0,0],true);
+        Assert(ObdJ1979Mode08Definition.AssessDpf([legacyBitmap],true).Support=="ADVERTISED"&&
+            ObdJ1979Mode08Definition.AssessDpf([legacyBitmap]).Support=="UNVERIFIED"&&
+            ObdJ1979Mode08Definition.AssessDpf([legacyBitmap with {Response=[0x48,0,1,0x40,0,0,0]}],true).Support=="UNVERIFIED",
+            "legacy support layout");
         const string vin = "1G1FA1RXXR0123456";
         var sent = new List<string>();
         var replies = new Dictionary<string, byte[]>

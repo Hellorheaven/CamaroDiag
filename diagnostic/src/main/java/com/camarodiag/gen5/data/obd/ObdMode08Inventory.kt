@@ -21,6 +21,57 @@ object ObdMode08Definition {
     }
     data class Reply(val outcome: String, val reason: String? = null)
 
+    /** Read-only evidence from ONE already correlated ECU and capture.
+     * Each field is independent. Neither support nor telemetry authorizes
+     * a regeneration; the manufacturer defines its enable/start/stop rules.
+     */
+    data class DpfObservation(val request: List<Int>, val response: List<Int>?, val accepted: Boolean)
+    data class DpfAssessment(val support: String, val fuelType: Int?, val regeneration: String,
+        val regenerationType: String, val speedKmh: Int?, val rpm: Double?) {
+        val activationAuthorized: Boolean get() = false
+        val reason: String get() = when {
+            support == "NOT_ADVERTISED" -> "TID_02_NOT_ADVERTISED"
+            support != "ADVERTISED" -> "TID_02_UNVERIFIED"
+            regeneration == "IN_PROGRESS" -> "REGENERATION_ALREADY_IN_PROGRESS"
+            fuelType == null || regeneration == "UNVERIFIED" || speedKmh == null || rpm == null ->
+                "OPERATING_EVIDENCE_INCOMPLETE"
+            else -> "OEM_CONDITIONS_REQUIRED"
+        }
+    }
+
+    /** Do not combine source maps or accept duplicate/failed admissions.
+     * The caller supplies raw PDUs, not cached values or a union bitmap.
+     * Legacy layout applies only to the Mode 08 inventory reply.
+     */
+    fun assessDpf(observations: List<DpfObservation>, legacy: Boolean = false): DpfAssessment {
+        fun read(request: List<Int>, prefix: List<Int>, length: Int): List<Int>? {
+            val row = observations.filter { it.request == request }.singleOrNull() ?: return null
+            val bytes = row.response ?: return null
+            return bytes.takeIf { row.accepted && it.size == length &&
+                it.all { value -> value in 0..255 } && it.take(prefix.size) == prefix }
+        }
+        val bitmap = if (legacy)
+            read(listOf(8,0,0,0,0,0,0),listOf(0x48,0,0),7)?.get(3)
+            else read(listOf(8,0),listOf(0x48,0),6)?.get(2)
+        val support = when {
+            bitmap == null -> "UNVERIFIED"
+            bitmap and 0x40 != 0 -> "ADVERTISED"
+            else -> "NOT_ADVERTISED"
+        }
+        val fuel = read(listOf(1,0x51),listOf(0x41,0x51),3)?.get(2)
+        val aftertreatment = read(listOf(1,0x8B),listOf(0x41,0x8B),9)
+        val states = aftertreatment?.let { ObdJ1979Status.decodeResponse(listOf(1,0x8B),it) }
+        val regeneration = when(states?.singleOrNull { it.name=="dpf-regeneration" }?.code) {
+            "ACTIVE" -> "IN_PROGRESS"
+            "INACTIVE" -> "NOT_IN_PROGRESS"
+            else -> "UNVERIFIED"
+        }
+        val type = states?.singleOrNull { it.name=="dpf-regeneration-type" }?.code ?: "UNVERIFIED"
+        val speed = read(listOf(1,0x0D),listOf(0x41,0x0D),3)?.get(2)
+        val rpm = read(listOf(1,0x0C),listOf(0x41,0x0C),4)?.let { (it[2]*256+it[3])/4.0 }
+        return DpfAssessment(support,fuel,regeneration,type,speed,rpm)
+    }
+
     /** Payload from an already correlated, single ECU exchange only.
      * ACK does not prove execution, completion or a safe vehicle state.
      * Never initiates a request, authorizes a TID, or schedules a retry.

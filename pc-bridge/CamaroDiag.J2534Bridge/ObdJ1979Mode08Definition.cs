@@ -11,6 +11,49 @@ internal static class ObdJ1979Mode08Definition
         _ => null
     };
     internal sealed record Reply(string Outcome, string? Reason = null);
+
+    // Raw, correlated observations from one ECU in one capture only.
+    internal sealed record DpfObservation(byte[] Request,byte[]? Response,bool Accepted);
+    internal sealed record DpfAssessment(string Support,int? FuelType,string Regeneration,
+        string RegenerationType,int? SpeedKmh,double? Rpm)
+    {
+        public bool ActivationAuthorized => false;
+        public string Reason => Support=="NOT_ADVERTISED"?"TID_02_NOT_ADVERTISED":
+            Support!="ADVERTISED"?"TID_02_UNVERIFIED":
+            Regeneration=="IN_PROGRESS"?"REGENERATION_ALREADY_IN_PROGRESS":
+            FuelType is null||Regeneration=="UNVERIFIED"||SpeedKmh is null||Rpm is null?
+                "OPERATING_EVIDENCE_INCOMPLETE":"OEM_CONDITIONS_REQUIRED";
+    }
+
+    // Documentary assessment only. A matching bitmap and live PID values
+    // are not the manufacturer's regeneration admission/stop criteria.
+    internal static DpfAssessment AssessDpf(IReadOnlyList<DpfObservation> observations,bool legacy=false)
+    {
+        byte[]? Read(byte[] request,byte[] prefix,int length)
+        {
+            var rows=observations.Where(row=>row.Request.AsSpan().SequenceEqual(request)).ToArray();
+            if(rows.Length!=1||!rows[0].Accepted||rows[0].Response is not { } data||
+                data.Length!=length||!data.AsSpan(0,prefix.Length).SequenceEqual(prefix))return null;
+            return data;
+        }
+        byte? bitmap=legacy?Read([8,0,0,0,0,0,0],[0x48,0,0],7)?[3]:
+            Read([8,0],[0x48,0],6)?[2];
+        string support=bitmap is null?"UNVERIFIED":(bitmap.Value&0x40)!=0?"ADVERTISED":"NOT_ADVERTISED";
+        int? fuel=Read([1,0x51],[0x41,0x51],3)?[2];
+        var aftertreatment=Read([1,0x8B],[0x41,0x8B],9);
+        // B118: support and reserved bits are independent of data values.
+        var states=aftertreatment is null?null:ObdJ1979Status.DecodeResponse([1,0x8B],aftertreatment);
+        string regeneration=states?.SingleOrDefault(s=>s.Name=="dpf-regeneration")?.State switch
+        {
+            "ACTIVE"=>"IN_PROGRESS",
+            "INACTIVE"=>"NOT_IN_PROGRESS",
+            _=>"UNVERIFIED"
+        };
+        string type=states?.SingleOrDefault(s=>s.Name=="dpf-regeneration-type")?.State??"UNVERIFIED";
+        int? speed=Read([1,0x0D],[0x41,0x0D],3)?[2];
+        var rpm=Read([1,0x0C],[0x41,0x0C],4);
+        return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0);
+    }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
     internal static Reply Classify(byte tid,bool legacy,ReadOnlySpan<byte> payload)
     {

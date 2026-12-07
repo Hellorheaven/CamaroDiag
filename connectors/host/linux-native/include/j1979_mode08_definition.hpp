@@ -4,6 +4,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <algorithm>
+#include <vector>
 
 namespace cd::j1979::mode08 {
 // J1979-DA OCT2011 Annex F table F1. Documentary definitions only.
@@ -16,6 +18,58 @@ inline std::optional<std::string_view> key(unsigned tid){
     }
 }
 struct Reply{std::string outcome;std::string reason;};
+
+// One already correlated ECU/capture. These are not transport permissions.
+struct DpfObservation{
+    std::span<const std::uint8_t> request,response;
+    bool accepted{};
+};
+struct DpfAssessment{
+    std::string_view support="UNVERIFIED";
+    std::optional<unsigned> fuel_type;
+    std::string_view regeneration="UNVERIFIED",regeneration_type="UNVERIFIED";
+    std::optional<unsigned> speed_kmh;
+    std::optional<double> rpm;
+    constexpr bool activation_authorized()const{return false;}
+    std::string_view reason()const{
+        if(support=="NOT_ADVERTISED")return "TID_02_NOT_ADVERTISED";
+        if(support!="ADVERTISED")return "TID_02_UNVERIFIED";
+        if(regeneration=="IN_PROGRESS")return "REGENERATION_ALREADY_IN_PROGRESS";
+        if(!fuel_type||regeneration=="UNVERIFIED"||!speed_kmh||!rpm)return "OPERATING_EVIDENCE_INCOMPLETE";
+        return "OEM_CONDITIONS_REQUIRED";
+    }
+};
+inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,bool legacy=false){
+    using Bytes=std::span<const std::uint8_t>;
+    const auto read=[&](std::initializer_list<std::uint8_t> request,
+                         std::initializer_list<std::uint8_t> prefix,std::size_t length)->Bytes{
+        const DpfObservation* selected=nullptr;
+        for(const auto& row:observations){
+            if(!std::equal(row.request.begin(),row.request.end(),request.begin(),request.end()))continue;
+            if(selected)return {};
+            selected=&row;
+        }
+        if(!selected||!selected->accepted||selected->response.size()!=length||
+            !std::equal(prefix.begin(),prefix.end(),selected->response.begin()))return {};
+        return selected->response;
+    };
+    DpfAssessment result;
+    const auto bitmap=legacy?read({8,0,0,0,0,0,0},{0x48,0,0},7):read({8,0},{0x48,0},6);
+    if(!bitmap.empty())result.support=(bitmap[legacy?3:2]&0x40)?"ADVERTISED":"NOT_ADVERTISED";
+    const auto fuel=read({1,0x51},{0x41,0x51},3);
+    if(!fuel.empty())result.fuel_type=fuel[2];
+    const auto aftertreatment=read({1,0x8b},{0x41,0x8b},9);
+    // SAE J1979DA_201110 B118; no support bit, no interpreted field.
+    if(!aftertreatment.empty()&&!(aftertreatment[2]&0x80)&&!(aftertreatment[3]&0xf0)){
+        if(aftertreatment[2]&1)result.regeneration=(aftertreatment[3]&1)?"IN_PROGRESS":"NOT_IN_PROGRESS";
+        if(aftertreatment[2]&2)result.regeneration_type=(aftertreatment[3]&2)?"ACTIVE":"PASSIVE";
+    }
+    const auto speed=read({1,0x0d},{0x41,0x0d},3);
+    if(!speed.empty())result.speed_kmh=speed[2];
+    const auto rpm=read({1,0x0c},{0x41,0x0c},4);
+    if(!rpm.empty())result.rpm=(rpm[2]*256u+rpm[3])/4.0;
+    return result;
+}
 inline std::string hex_byte(std::uint8_t b){
     constexpr char digits[]="0123456789ABCDEF";
     return {digits[b>>4],digits[b&15]};
