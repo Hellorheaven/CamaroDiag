@@ -72,6 +72,60 @@ object ObdMode08Definition {
         return DpfAssessment(support,fuel,regeneration,type,speed,rpm)
     }
 
+    /** Project only addressed inventory sources from the same scan. Raw
+     * replies are re-parsed; a cached decoded value or another ECU's PID
+     * cannot fill a missing field. Anonymous legacy evidence stays separate.
+     */
+    fun projectDpfByResponder(inventory: ObdMode08Inventory?, reads: List<ObdMode01Read>,
+        supportedByResponder: Map<String,Set<Int>>, physicalResponder: String?,
+        physicallyAdvertised: Set<Int> = emptySet()): Map<String,DpfAssessment> {
+        val mode = inventory ?: return emptyMap()
+        if (mode.physicalResponder != null && mode.physicalResponder != physicalResponder)
+            return emptyMap()
+        val firstPages = mode.pages.filter { it.base == 0 && it.command == "0800" }
+        val sources = firstPages.flatMap { it.recordsByResponder.keys }.toSortedSet()
+        return sources.filter { physicalResponder == null || it == physicalResponder }.associateWith { source ->
+            val evidence = mutableListOf<DpfObservation>()
+            for (page in firstPages) {
+                val clean = page.rawResponse.lineSequence().filterNot {
+                    it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
+                        .equals(page.command,ignoreCase=true)
+                }.joinToString("\n")
+                val headers = ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
+                val parsed = if(headers) {
+                    val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)
+                    if (physicalResponder != null && groups?.keys != setOf(physicalResponder)) null
+                    else groups?.get(source)?.map { it.bytes }
+                } else if (physicalResponder == source && mode.physicalResponder == source)
+                    ObdNumberedIdentityFrames.parseAll(clean)
+                else null
+                val raw = parsed?.singleOrNull()
+                val accepted = !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
+                    raw != null && raw == page.recordsByResponder[source]
+                evidence += DpfObservation(listOf(8,0),raw,accepted)
+            }
+            for (read in reads) {
+                val pid = read.pid
+                if(pid !in setOf(0x51,0x8B,0x0D,0x0C))continue
+                if(pid !in supportedByResponder[source].orEmpty() &&
+                    !(source == physicalResponder && pid in physicallyAdvertised))continue
+                val parsed = CamaroUdsProtocol.parsePidObservations(
+                    read.rawResponse,"%02X".format(Locale.ROOT,pid))
+                val addressed = parsed.any { it.responder != null }
+                val wrongPhysical = physicalResponder != null &&
+                    parsed.any { it.responder != null && it.responder != physicalResponder }
+                val raw = parsed.filter { it.responder == source ||
+                    (it.responder == null && !addressed && physicalResponder == source) }
+                    .singleOrNull()?.bytes
+                val scan = read.observations.filter { it.responder == source }.singleOrNull()
+                val accepted = !wrongPhysical && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(read.rawResponse) &&
+                    raw != null && scan != null && scan.bytes == raw && scan.eligibleForDecode && scan.wireRecordCount == 1
+                evidence += DpfObservation(listOf(1,pid),raw?.let { listOf(0x41,pid)+it },accepted)
+            }
+            assessDpf(evidence)
+        }
+    }
+
     /** Payload from an already correlated, single ECU exchange only.
      * ACK does not prove execution, completion or a safe vehicle state.
      * Never initiates a request, authorizes a TID, or schedules a retry.

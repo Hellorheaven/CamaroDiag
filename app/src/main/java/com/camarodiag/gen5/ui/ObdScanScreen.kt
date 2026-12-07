@@ -595,6 +595,15 @@ fun ObdScanScreen(
                             Text("$source: " + tests.sorted().joinToString(", ") { "TID %02X".format(it) }
                                 .ifBlank { "—" }, color = TextMuted, fontSize = 11.sp)
                         }
+                        report.dpfAssessmentByResponder.forEach { (source, dpf) ->
+                            Text("DPF — $source",color = TextPrimary,fontSize = 11.sp)
+                            InfoLine("TID 02",dpf.support)
+                            InfoLine("PID 51",dpf.fuelType?.let { "%02X".format(it) } ?: "—")
+                            InfoLine("PID 8B",dpf.regeneration + " / " + dpf.regenerationType)
+                            InfoLine("PID 0D",dpf.speedKmh?.let { "$it km/h" } ?: "—")
+                            InfoLine("PID 0C",dpf.rpm?.let { "$it rpm" } ?: "—")
+                            Text(dpf.reason,color = CamaroAmber,fontSize = 11.sp)
+                        }
                         Text(stringResource(R.string.obd_mode08_no_execution), color = TextMuted, fontSize = 11.sp)
                     }
                 }

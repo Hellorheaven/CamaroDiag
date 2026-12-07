@@ -220,6 +220,19 @@ internal object ObdScanJsonExport {
                     .put("physicalResponder", mode.physicalResponder ?: JSONObject.NULL)
                     .put("supportedTestsByResponder", intSets(mode.supportedTestsByResponder))
                     .put("actuationPerformed", false)
+                    .put("dpfAssessmentByResponder", JSONObject().apply {
+                        report.dpfAssessmentByResponder.forEach { (source,dpf) ->
+                            put(source, JSONObject().put("support",dpf.support)
+                                .put("fuelTypeEncoded",dpf.fuelType ?: JSONObject.NULL)
+                                .put("regeneration",dpf.regeneration)
+                                .put("regenerationType",dpf.regenerationType)
+                                .put("speedKmh",dpf.speedKmh ?: JSONObject.NULL)
+                                .put("rpm",dpf.rpm ?: JSONObject.NULL)
+                                .put("activationAuthorized",false)
+                                .put("physicalVehicleVerified",false)
+                                .put("reason",dpf.reason))
+                        }
+                    })
                     .put("pages", JSONArray(mode.pages.map { page ->
                         JSONObject().put("base", page.base).put("command", page.command)
                             .put("rawResponse", page.rawResponse)

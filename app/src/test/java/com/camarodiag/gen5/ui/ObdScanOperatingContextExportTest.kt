@@ -98,6 +98,42 @@ class ObdScanOperatingContextExportTest {
         assertFalse(field.getBoolean("oemIdentityVerified"))
     }
 
+    @Test fun dpfAssessmentKeepsRawInventoryAndOperatingEvidenceOnSameResponder() {
+        val bitmap = listOf(0x48,0,0x40,0,0,0)
+        val other = listOf(0x48,0,0x80,0,0,0)
+        val scan = report(listOf(
+            read(0x51,"7E8 03 41 51 04","7E8",listOf(4)),
+            read(0x0D,"7E9 03 41 0D 00","7E9",listOf(0)),
+            read(0x0C,"7E8 04 41 0C 0C 80","7E8",listOf(0x0C,0x80))
+        ),mapOf("7E8" to setOf(0x51,0x0C),"7E9" to setOf(0x0D))).copy(
+            mode08=ObdMode08Inventory(setOf(1,2),true,listOf(
+                ObdMode08Page(0,"0800","7E8 06 48 00 40 00 00 00\n7E9 06 48 00 80 00 00 00",
+                    listOf(bitmap,other),mapOf("7E8" to bitmap,"7E9" to other))),
+                supportedTestsByResponder=mapOf("7E8" to setOf(2),"7E9" to setOf(1))))
+        val dpf=scan.dpfAssessmentByResponder
+        assertEquals("ADVERTISED",dpf.getValue("7E8").support)
+        assertEquals(4,dpf.getValue("7E8").fuelType)
+        assertEquals(800.0,dpf.getValue("7E8").rpm!!,0.0)
+        assertNull(dpf.getValue("7E8").speedKmh)
+        assertEquals("NOT_ADVERTISED",dpf.getValue("7E9").support)
+        assertNull(dpf.getValue("7E9").fuelType)
+        val json=JSONObject(ObdScanJsonExport.encode(scan,42)).getJSONObject("mode08")
+            .getJSONObject("dpfAssessmentByResponder").getJSONObject("7E8")
+        assertFalse(json.getBoolean("activationAuthorized"))
+        assertTrue(json.isNull("speedKmh"))
+        assertEquals("OPERATING_EVIDENCE_INCOMPLETE",json.getString("reason"))
+        val bad=scan.copy(mode08=scan.mode08!!.copy(pages=scan.mode08!!.pages.map {
+            it.copy(rawResponse="480040000000")
+        }))
+        assertEquals("UNVERIFIED",bad.dpfAssessmentByResponder.getValue("7E8").support)
+        val duplicate=scan.copy(mode01Reads=scan.mode01Reads+scan.mode01Reads.first())
+        assertNull(duplicate.dpfAssessmentByResponder.getValue("7E8").fuelType)
+        val forged=scan.copy(mode01Reads=scan.mode01Reads.map {
+            if(it.pid!=0x51)it else it.copy(observations=it.observations.map { row -> row.copy(bytes=listOf(1)) })
+        })
+        assertNull(forged.dpfAssessmentByResponder.getValue("7E8").fuelType)
+    }
+
     @Test fun exportPreservesLegacyTestsAndAddressedMode08And09Inventories() {
         val pdu = listOf(0x49,8,16) + List(32) { 0 }
         val mode08Pdu = listOf(0x48,0,0x80,0,0,0)

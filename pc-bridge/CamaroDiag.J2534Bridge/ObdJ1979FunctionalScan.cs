@@ -55,6 +55,25 @@ internal static class ObdJ1979FunctionalScan
         public long DurationMs {get;init;}
         public bool PhysicalVehicleVerified => false;
         public IReadOnlyList<int> AdvertisedControlTests => Inventory.Single(i=>i.Mode==8).AdvertisedIds;
+        // Derived presentation only: do not modify CJ/1 or historical JSON
+        // contracts. Admission must be independently re-established for TX.
+        internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
+            ObdJ1979Mode08Definition.AssessDpf(Steps.SelectMany(step=>{
+                if(step.RequestHex.Length!=4)return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
+                byte[] request;
+                try{request=Convert.FromHexString(step.RequestHex);}
+                catch(FormatException){return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();}
+                if(!(request[0]==8&&request[1]==0)&&
+                   !(request[0]==1&&(request[1] is 0x51 or 0x8B or 0x0D or 0x0C)))
+                    return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
+                byte[]? response=null;
+                if(step.ResponseHex is {Length:<=18} text){
+                    try{response=Convert.FromHexString(text);}catch(FormatException){}
+                }
+                bool accepted=response is not null&&(step.Status is "PASSED" or "RAW")&&
+                    CorrelatedApplication(step) is not null;
+                return new[]{new ObdJ1979Mode08Definition.DpfObservation(request,response,accepted)};
+            }).ToArray());
         public IReadOnlyList<InventorySummary> Inventory => SummarizeInventory(Steps);
         // Report only advertised data members, not support-page selectors.
         // Mode 09 VIN is sampled separately before (and optionally after) discovery.

@@ -43,6 +43,19 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(!report.PhysicalVehicleVerified && report.AdvertisedControlTests.SequenceEqual(new[]{1}),
             "Python control availability is not control execution or physical verification");
         Assert(report.DurationMs>=0,"campaign duration retained");
+        Assert(report.DpfAssessment.Support=="NOT_ADVERTISED"&&!report.DpfAssessment.ActivationAuthorized,
+            "TID 01 does not establish DPF support");
+        var mode08Row=report.Steps.Single(x=>x.RequestHex=="0800");
+        var dpfReport=report with {Steps=report.Steps.Select(x=>x==mode08Row?
+            x with{ResponseHex="480040000000"}:x).ToArray()};
+        Assert(dpfReport.DpfAssessment.Support=="ADVERTISED"&&
+            dpfReport.DpfAssessment.Reason=="OPERATING_EVIDENCE_INCOMPLETE",
+            "Control evidence reconstructed from retained bytes");
+        var duplicateControl=dpfReport with {Steps=dpfReport.Steps.Append(mode08Row).ToArray()};
+        Assert(duplicateControl.DpfAssessment.Support=="UNVERIFIED","Repeated inventory cannot authorize DPF");
+        var invalidControl=dpfReport with {Steps=dpfReport.Steps.Select(x=>x.RequestHex=="0800"?
+            x with{Status="FAILED"}:x).ToArray()};
+        Assert(invalidControl.DpfAssessment.Support=="UNVERIFIED","Failed inventory cannot authorize DPF");
         Assert(sent.Take(4).SequenceEqual(new[] { "0902", "03", "07", "0A" }), "identity and DTC priority");
         Assert(report.ObservedVin == "1G1FA1RXXR0123456", "actual VIN only");
         Assert(sent.Contains("010C") && !sent.Contains("010D"), "only advertised PID read");
