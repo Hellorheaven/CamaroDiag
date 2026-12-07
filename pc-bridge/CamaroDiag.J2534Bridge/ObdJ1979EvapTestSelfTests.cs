@@ -60,6 +60,17 @@ internal static class ObdJ1979EvapTestSelfTests
         var rpm=Row(1,0x0C,0x0C,0x80);
         ObdJ1979Mode08Definition.DpfObservation[] baseline=[bitmap,fuel,state,speed,rpm];
         var assessment=ObdJ1979Mode08Definition.AssessDpf(baseline);
+        var active=assessment with {Regeneration="IN_PROGRESS"};
+        Assert(ObdJ1979Mode08Definition.CompareDpfState(assessment,active)=="OBSERVED_INACTIVE_TO_ACTIVE","Observed activation only");
+        Assert(ObdJ1979Mode08Definition.CompareDpfState(active,assessment)=="OBSERVED_ACTIVE_TO_INACTIVE","Observed cessation only");
+        Assert(ObdJ1979Mode08Definition.CompareDpfState(active,active)=="NO_OBSERVED_STATE_CHANGE","No observed state change");
+        Assert(ObdJ1979Mode08Definition.CompareDpfState(assessment,active with {FuelType=1})=="FUEL_TYPE_CHANGED","Fuel mismatch");
+        foreach(var invalid in new[]{active with {FuelType=null},active with {Regeneration="UNVERIFIED"},
+            active with {Regeneration="UNKNOWN"},active with {Support="NOT_ADVERTISED"}}){
+            Assert(ObdJ1979Mode08Definition.CompareDpfState(assessment,invalid)=="INSUFFICIENT_EVIDENCE","Incomplete second observation");
+            Assert(ObdJ1979Mode08Definition.CompareDpfState(invalid,active)=="INSUFFICIENT_EVIDENCE","Incomplete first observation");
+        }
+        Assert(!active.ActivationAuthorized&&!assessment.ActivationAuthorized,"Comparison never authorizes TX");
         Assert(assessment.Support=="ADVERTISED"&&assessment.FuelType==4&&assessment.Regeneration=="NOT_IN_PROGRESS"&&
             assessment.RegenerationType=="ACTIVE"&&assessment.SpeedKmh==0&&assessment.Rpm==800&&
             assessment.Reason=="OEM_CONDITIONS_REQUIRED"&&!assessment.ActivationAuthorized,"DPF baseline not authorization");
