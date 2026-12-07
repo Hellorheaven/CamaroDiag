@@ -1667,7 +1667,7 @@
     <string name="obd_dpf_compare_reference">Utiliser ce scan comme référence</string>
     <string name="obd_dpf_compare_clear">Effacer la référence</string>
     <string name="obd_dpf_archive_title">Comparer les scans FAP sauvegardés</string>
-    <string name="obd_dpf_archive_scope">Choisir deux exports Android CAN complets dans l’ordre souhaité. Saisir le VIN indépendamment. Aucune connexion au véhicule ni commande de régénération.</string>
+    <string name="obd_dpf_archive_scope">Choisir deux exports CAN Android, Windows ou Linux complets dans l’ordre souhaité. Saisir le VIN indépendamment. Seules les observations comparables par calculateur sont affichées ; le débit CAN et la provenance ne sont pas attestés physiquement. Aucune connexion au véhicule ni commande de régénération.</string>
     <string name="obd_dpf_archive_vin">VIN de référence</string>
     <string name="obd_dpf_archive_first">Choisir le premier rapport</string>
     <string name="obd_dpf_archive_first_selected">Premier rapport sélectionné — modifier</string>
