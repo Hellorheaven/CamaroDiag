@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <algorithm>
+#include <initializer_list>
 #include <vector>
 
 namespace cd::j1979::mode08 {

@@ -132,6 +132,28 @@ class ObdScanOperatingContextExportTest {
             if(it.pid!=0x51)it else it.copy(observations=it.observations.map { row -> row.copy(bytes=listOf(1)) })
         })
         assertNull(forged.dpfAssessmentByResponder.getValue("7E8").fuelType)
+        // The display parser may ignore unrelated rows; DPF evidence must not.
+        for (badRaw in listOf(
+            "7E8 03 41 51 04\n7E8 03 7F 01 22",
+            "7E8 03 41 51 04\n7E8 03 41 05 64",
+            "7E8 03 41 51 04\n7E8 10 09 41 8B 03 00 00 00",
+            "7E8 03 41 51 04\n415104"
+        )) {
+            val mixed=scan.copy(mode01Reads=scan.mode01Reads.map {
+                if(it.pid!=0x51)it else it.copy(rawResponse=badRaw)
+            })
+            assertNull(mixed.dpfAssessmentByResponder.getValue("7E8").fuelType)
+        }
+        // A selected physical link cannot borrow a headerless record from
+        // a response envelope containing any foreign source.
+        val selected=scan.copy(physicalCanResponder="7E8",
+            mode08=scan.mode08!!.copy(physicalResponder="7E8",pages=scan.mode08!!.pages.map {
+                it.copy(rawResponse="480040000000",recordsByResponder=mapOf("7E8" to bitmap))
+            }),mode01Reads=listOf(read(0x51,"415104","7E8",listOf(4))))
+        assertEquals(4,selected.dpfAssessmentByResponder.getValue("7E8").fuelType)
+        val mixedPhysical=selected.copy(mode01Reads=listOf(
+            read(0x51,"7E8 03 41 51 04\n7E9 03 7F 01 22","7E8",listOf(4))))
+        assertNull(mixedPhysical.dpfAssessmentByResponder.getValue("7E8").fuelType)
     }
 
     @Test fun exportPreservesLegacyTestsAndAddressedMode08And09Inventories() {

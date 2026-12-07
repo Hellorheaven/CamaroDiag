@@ -72,6 +72,24 @@ object ObdMode08Definition {
         return DpfAssessment(support,fuel,regeneration,type,speed,rpm)
     }
 
+    private fun withoutEcho(raw: String, command: String): String =
+        raw.lineSequence().filterNot {
+            it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
+                .equals(command,ignoreCase=true)
+        }.joinToString("\n")
+
+    private fun singleSourcePdu(clean: String, source: String, physicalResponder: String?): List<Int>? {
+        if (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)) {
+            val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean) ?: return null
+            if (physicalResponder != null && groups.keys != setOf(physicalResponder)) return null
+            return groups[source]?.singleOrNull()?.bytes
+        }
+        // Only a previously selected physical channel can attribute a
+        // headerless PDU. A functional scan must never do so.
+        if (source != physicalResponder) return null
+        return ObdNumberedIdentityFrames.parseAll(clean)?.singleOrNull()
+    }
+
     /** Project only addressed inventory sources from the same scan. Raw
      * replies are re-parsed; a cached decoded value or another ECU's PID
      * cannot fill a missing field. Anonymous legacy evidence stays separate.
@@ -87,20 +105,11 @@ object ObdMode08Definition {
         return sources.filter { physicalResponder == null || it == physicalResponder }.associateWith { source ->
             val evidence = mutableListOf<DpfObservation>()
             for (page in firstPages) {
-                val clean = page.rawResponse.lineSequence().filterNot {
-                    it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
-                        .equals(page.command,ignoreCase=true)
-                }.joinToString("\n")
-                val headers = ObdNumberedIdentityFrames.hasPhysicalHeaders(clean)
-                val parsed = if(headers) {
-                    val groups = ObdNumberedIdentityFrames.parsePhysicalByResponder(clean)
-                    if (physicalResponder != null && groups?.keys != setOf(physicalResponder)) null
-                    else groups?.get(source)?.map { it.bytes }
-                } else if (physicalResponder == source && mode.physicalResponder == source)
-                    ObdNumberedIdentityFrames.parseAll(clean)
-                else null
-                val raw = parsed?.singleOrNull()
+                val clean = withoutEcho(page.rawResponse,page.command)
+                val raw = singleSourcePdu(clean,source,
+                    physicalResponder)
                 val accepted = !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(page.rawResponse) &&
+                    (ObdNumberedIdentityFrames.hasPhysicalHeaders(clean) || mode.physicalResponder == source) &&
                     raw != null && raw == page.recordsByResponder[source]
                 evidence += DpfObservation(listOf(8,0),raw,accepted)
             }
@@ -109,18 +118,17 @@ object ObdMode08Definition {
                 if(pid !in setOf(0x51,0x8B,0x0D,0x0C))continue
                 if(pid !in supportedByResponder[source].orEmpty() &&
                     !(source == physicalResponder && pid in physicallyAdvertised))continue
-                val parsed = CamaroUdsProtocol.parsePidObservations(
-                    read.rawResponse,"%02X".format(Locale.ROOT,pid))
-                val addressed = parsed.any { it.responder != null }
-                val wrongPhysical = physicalResponder != null &&
-                    parsed.any { it.responder != null && it.responder != physicalResponder }
-                val raw = parsed.filter { it.responder == source ||
-                    (it.responder == null && !addressed && physicalResponder == source) }
-                    .singleOrNull()?.bytes
+                // Unlike the display-oriented PID parser, require a complete
+                // application envelope. A positive row plus NRC, wrong PID,
+                // or incomplete ISO-TP on the same source is not one reply.
+                val command = "01%02X".format(Locale.ROOT,pid)
+                val clean = withoutEcho(read.rawResponse,command)
+                val raw = singleSourcePdu(clean,source,physicalResponder)
                 val scan = read.observations.filter { it.responder == source }.singleOrNull()
-                val accepted = !wrongPhysical && !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(read.rawResponse) &&
-                    raw != null && scan != null && scan.bytes == raw && scan.eligibleForDecode && scan.wireRecordCount == 1
-                evidence += DpfObservation(listOf(1,pid),raw?.let { listOf(0x41,pid)+it },accepted)
+                val accepted = !SafeObdRequestPolicy.hasDiagnosticAdapterFailure(read.rawResponse) &&
+                    raw != null && raw.take(2) == listOf(0x41,pid) &&
+                    scan != null && scan.bytes == raw.drop(2) && scan.eligibleForDecode && scan.wireRecordCount == 1
+                evidence += DpfObservation(listOf(1,pid),raw,accepted)
             }
             assessDpf(evidence)
         }
@@ -161,13 +169,27 @@ internal object ObdMode08Discovery {
         var complete = false
         var addressedInventory: Boolean? = null
         var expectedResponders: Set<String>? = null
+        var lastClock = start
         for (base in 0..0xE0 step 32) {
             currentCoroutineContext().ensureActive()
             val command = "08%02X".format(Locale.ROOT, base) + if (legacy) "0000000000" else ""
-            val remaining = budgetMs - (clockMs() - start)
-            if (remaining <= 0) break
-            val raw = request(command, minOf(2500L, remaining))
+            val before = clockMs()
+            if (before < lastClock || before < start) break
+            val elapsed = before - start
+            if (elapsed < 0 || elapsed >= budgetMs) break
+            val remaining = budgetMs - elapsed
+            val timeout = minOf(2500L, remaining)
+            val raw = request(command, timeout)
             currentCoroutineContext().ensureActive()
+            val after = clockMs()
+            // Keep late replies in the raw log, but never use them to
+            // advertise a test or declare the inventory complete.
+            if (after < before || after - start < 0 ||
+                after - start >= budgetMs || after - before > timeout) {
+                pages += ObdMode08Page(base, command, raw, emptyList())
+                break
+            }
+            lastClock = after
             val clean = raw.lineSequence().filterNot {
                 it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
                     .equals(command, ignoreCase = true)

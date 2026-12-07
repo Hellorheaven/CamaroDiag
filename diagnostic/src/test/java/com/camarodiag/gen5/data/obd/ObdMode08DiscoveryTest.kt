@@ -183,7 +183,44 @@ class ObdMode08DiscoveryTest {
         }
         assertEquals(listOf("0800"), commands)
         assertFalse(result.complete)
-        assertEquals(setOf(1), result.supportedTests)
+        assertTrue(result.supportedTests.isEmpty())
+        assertEquals("480080000001",result.pages.single().rawResponse)
+        assertTrue(result.pages.single().positiveRecords.isEmpty())
+    }
+
+    @Test fun lateTerminalBitmapAndClockReversalAreNotAdmitted() = runBlocking {
+        for (advance in listOf(100L,101L,-1L)) {
+            var now = 0L
+            val result = ObdMode08Discovery.discover(false, "7E8", budgetMs=100,clockMs={now}) { _,_ ->
+                now += advance
+                "480040000000"
+            }
+            assertFalse(result.complete)
+            assertTrue(result.supportedTests.isEmpty())
+            assertTrue(result.pages.single().recordsByResponder.isEmpty())
+            assertEquals("480040000000",result.pages.single().rawResponse)
+        }
+        var now = 0L
+        val partial = ObdMode08Discovery.discover(false,"7E8",budgetMs=100,clockMs={now}) { cmd,_ ->
+            if(cmd=="0800") {
+                now += 10
+                "480080000001"
+            } else {
+                now += 90
+                "482040000000"
+            }
+        }
+        assertFalse(partial.complete)
+        assertEquals(setOf(1),partial.supportedTests)
+        assertEquals(2,partial.pages.size)
+        assertTrue(partial.pages.last().positiveRecords.isEmpty())
+        now=0L
+        val overExchange = ObdMode08Discovery.discover(false,"7E8",budgetMs=10000,clockMs={now}) { _,_ ->
+            now+=2501
+            "480040000000"
+        }
+        assertFalse(overExchange.complete)
+        assertTrue(overExchange.supportedTests.isEmpty())
     }
 
     @Test fun mixedOrMissingResponsesDoNotProveCompleteInventory() = runBlocking {
