@@ -40,6 +40,12 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
             return true;
         }catch(...){return false;}
     };
+    // An unavailable context is not admission. Handle exceptions separately
+    // from a physical callback failure: an already returned, validated
+    // ECU report remains evidence even when the final context check fails.
+    const auto sample_context=[&]() noexcept {
+        try{return current();}catch(...){return false;}
+    };
     if(!valid_targets(result.discovery,ids)){
         result.stop="SELECTED_RESPONDER_UNVERIFIED";
         if(campaign_start)(void)sample_time();
@@ -48,7 +54,7 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
         if(!result.stop.empty()){row.error=result.stop;continue;}
         if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}
         try{
-            const bool admitted=current();
+            const bool admitted=sample_context();
             // The context callback may itself take time. Charge that
             // latency to the selected network budget before opening an ECU.
             if(!sample_time()){result.stop=row.error="CLOCK_INVALID";continue;}
@@ -62,12 +68,12 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
                 (scanned.status!="PASSED"&&scanned.error.empty()))
                 throw std::runtime_error("INVALID_PHYSICAL_OUTCOME");
             row=std::move(scanned);
-            const bool still_admitted=current();
+            const bool still_admitted=sample_context();
             if(!sample_time()){row.status="NOT_TESTED";result.stop=row.error="CLOCK_INVALID";}
             else if(!still_admitted){row.status="NOT_TESTED";result.stop=row.error="CANCELLED";}
             else if(result.duration_ms>=budget){row.status="NOT_TESTED";result.stop=row.error="BUDGET_EXHAUSTED";}
             else if(row.status!="PASSED")result.stop=row.error;
-        }catch(const std::exception&){
+        }catch(...){
             // Do not publish a malformed or foreign callback result.
             row.status="FAILED";row.json.clear();result.stop=row.error="PHYSICAL_SCAN_FAILED";
             (void)sample_time();
