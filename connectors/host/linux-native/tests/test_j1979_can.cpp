@@ -190,6 +190,19 @@ int main(void) {
     // The application classifier never opens a transport or upgrades a
     // malformed Mode 06/41/50 record to a successful raw observation.
     j1979_can_step check{};
+    // Later Mode 01 definitions use the same raw-shape admission as 2011 PIDs.
+    for(const auto& item:std::initializer_list<std::pair<unsigned,unsigned>>{
+            {0x9d,4},{0x9e,2},{0x9f,9},{0xa2,2},{0xa4,4},{0xa5,4}}){
+        const uint8_t q[]{1,static_cast<uint8_t>(item.first)};
+        std::vector<uint8_t> p(item.second+3,0);p[0]=0x41;p[1]=q[1];
+        assert(j1979_can_classify_read(q,2,p.data(),item.second+2,&check));
+        assert(!j1979_can_classify_read(q,2,p.data(),item.second+1,&check));
+        assert(!j1979_can_classify_read(q,2,p.data(),item.second+3,&check));
+        if(item.first==0xa4||item.first==0xa5){
+            p[2]=4;
+            assert(!j1979_can_classify_read(q,2,p.data(),item.second+2,&check));
+        }
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};
