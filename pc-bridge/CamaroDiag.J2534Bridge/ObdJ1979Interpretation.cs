@@ -214,7 +214,14 @@ internal static class ObdJ1979Interpretation
             if(test.Scaled is null)encoded+=$" definition={value.Definition}";
         }
         var gm=ObdJ1979Mode06.FindGmCandidate(test.MonitorId,test.TestId,test.UnitScalingId);
-        if(gm is null)return encoded;
+        if(gm is null){
+            if(ObdJ1979Mode06.FindGmPairWarning(test.MonitorId,test.TestId) is { } warning &&
+                ObdJ1979Mode06.FindGmNote(warning.Footnote) is { } pairNote)
+                encoded+=$" GM_PAIR_WARNING={warning.Issue} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}"+
+                    $" GM_FOOTNOTE={warning.Footnote} GM_NOTE_SCOPE={pairNote.Scope}"+
+                    $" GM_NOTE_EFFECT={pairNote.Effect} GM_APPLICABILITY=UNVERIFIED";
+            return encoded;
+        }
         encoded+=$" GM_CANDIDATE={gm.Key} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}";
         if(gm.Footnote is int footnote){
             encoded+=$" GM_FOOTNOTE={footnote}";
