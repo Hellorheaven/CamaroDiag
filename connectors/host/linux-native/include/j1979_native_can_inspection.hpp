@@ -24,4 +24,6 @@ NativeInspection inspect_native_discovery(const json::Value&,Pair);
 std::string native_plan_report(const NativeInspection&);
 // Read-only engineering view of an independently replayed report.
 std::string native_dpf_report(const NativeInspection&);
+// Two independently replayed reports; ordered by caller, not timestamp evidence.
+std::string native_dpf_comparison(const NativeInspection&,const NativeInspection&);
 }
