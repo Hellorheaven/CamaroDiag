@@ -39,12 +39,19 @@ struct File{
 struct Fake{
     std::uint64_t time{1000};
     unsigned calls{},vin_calls{},clock_calls{},stall_at{},stall_ms{};
+    unsigned context_calls{},context_stall_at{},context_stall_ms{},context_throw_at{};
     bool revoked{},timeout_speed{},bad_final{},oversize{},fail_persistence{},continuation{};
     int fd{-1};
     unsigned channel_fixture{},sample_count{};
 };
 std::uint64_t clock(void* p){auto& f=*static_cast<Fake*>(p);if(++f.clock_calls==f.stall_at)f.time+=f.stall_ms;return f.time;}
-bool current(void* p){return !static_cast<Fake*>(p)->revoked;}
+bool current(void* p){
+    auto& f=*static_cast<Fake*>(p);
+    ++f.context_calls;
+    if(f.context_calls==f.context_stall_at)f.time+=f.context_stall_ms;
+    if(f.context_calls==f.context_throw_at)throw std::runtime_error("context unavailable");
+    return !f.revoked;
+}
 bool wait(void* p,unsigned n){static_cast<Fake*>(p)->time+=n;return true;}
 int exchange(void* context,const uint8_t* q,std::size_t n,uint8_t* r,std::size_t* size,unsigned timeout){
     auto& f=*static_cast<Fake*>(context);
@@ -528,6 +535,24 @@ int main(int argc,char** argv){
         const auto j=decode(file.read(),false);
         const auto checked=replay(j);
         assert(checked.report==r.report&&!checked.completed&&checked.dispatch_calls==0);
+    }
+    // The second context check is immediately before the first physical
+    // dispatch, after durable intent. Its latency must not renew the timeout.
+    for(bool failure:{false,true}){
+        File file;Writer w(file.fd,plan(true));Fake transport{};
+        if(failure)transport.context_throw_at=2;
+        else {transport.context_stall_at=2;transport.context_stall_ms=3000;}
+        const auto r=record(plan(true),link(transport),w);
+        assert(transport.calls==0&&!r.completed&&r.exchanges==1&&
+            r.dispatch_calls==0&&r.response_records==1);
+        finish(w,r);
+        const auto j=decode(file.read(),false);
+        const auto checked=replay(j);
+        assert(checked.report==r.report&&!checked.completed&&checked.dispatch_calls==0);
+        const auto response=std::find_if(j.events.begin(),j.events.end(),[](const Event& e){
+            return e.kind==Kind::response;
+        });
+        assert(response!=j.events.end()&&response->value==2&&response->aux==0);
     }
     // A writer for a different plan is rejected before any ECU exchange.
     {

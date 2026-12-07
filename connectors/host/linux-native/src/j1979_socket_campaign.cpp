@@ -72,6 +72,11 @@ class Recording final:public Channel {
     std::size_t event_count_{};
     bool revoked_{};
     unsigned dispatch_calls_{},response_records_{};
+    bool sample_context() noexcept {
+        if(revoked_)return false;
+        try{if(link_.current(link_.context))return true;}catch(...){}
+        revoked_=true;return false;
+    }
     void buffer(Event e){
         if(event_count_>=max_events-1)throw std::runtime_error("SCJ callback limit");
         ++event_count_;pending_.push_back(std::move(e));
@@ -95,8 +100,7 @@ public:
         return relative;
     }
     bool current()override{
-        const bool active=!revoked_&&link_.current(link_.context);
-        if(!active)revoked_=true;
+        const bool active=sample_context();
         buffer({Kind::current,active?1u:0u,0,{}});
         return active;
     }
@@ -112,12 +116,13 @@ public:
         // withdrawn, record the failed attempt without dispatching a read.
         int rc=-1;
         unsigned effective=0;
+        const bool active=sample_context();
         const auto now=link_.clock(link_.context);
-        // The engine's last recorded clock precedes intent persistence. Do
-        // not give the transport a new full timeout after fsync/readback.
+        // Charge both synchronous persistence and context revalidation to
+        // the engine's existing exchange deadline before dispatch.
         if(!now||now<last_)throw std::runtime_error("SCJ dispatch clock regressed");
         const auto elapsed=now-last_;
-        if(link_.current(link_.context)){
+        if(active){
             if(elapsed<timeout){
                 effective=timeout-static_cast<unsigned>(elapsed);
                 ++dispatch_calls_;

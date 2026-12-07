@@ -36,8 +36,11 @@ Discovery discover_socket(const char* interface,bool ext,unsigned window,std::fu
     bool sent=false;std::string stop;
     // Context failures withdraw admission just like explicit cancellation.
     // Never let a callback throw while preserving already received frames.
+    bool revoked=false;
     const auto admitted=[&]() noexcept {
-        try{return current();}catch(...){return false;}
+        if(revoked)return false;
+        try{if(current())return true;}catch(...){}
+        revoked=true;return false;
     };
     try{
         if(!admitted())return replay_discovery(ext,false,{},"CANCELLED",0);
@@ -70,6 +73,7 @@ Discovery discover_socket(const char* interface,bool ext,unsigned window,std::fu
         std::copy(request.data.begin(),request.data.end(),wire.data);
         // Recheck after preparation: context checks also consume the window.
         if(!admitted())return replay_discovery(ext,false,{},"CANCELLED",static_cast<unsigned>(now()-start));
+        if(if_nametoindex(interface)!=index)throw std::runtime_error("CAN_INTERFACE_CHANGED");
         if(now()>=deadline)throw std::runtime_error("CAN_DISCOVERY_DEADLINE");
         // No retry: the one functional discovery request is the only write.
         if(send(socket.fd,&wire,sizeof(wire),MSG_DONTWAIT)!=static_cast<ssize_t>(sizeof(wire)))throw std::runtime_error("CAN_DISCOVERY_SEND");
