@@ -221,7 +221,9 @@ internal object ObdMode08Discovery {
                         val admitted = groups.mapNotNull { (source, rows) ->
                             if (expectedResponders != null && source !in expectedResponders.orEmpty())
                                 return@mapNotNull null
-                            val record = rows?.distinct()?.singleOrNull() ?: return@mapNotNull null
+                            // Do not collapse repeated PDUs into a single correlated
+                            // record: duplicates also invalidate FAP evidence.
+                            val record = rows?.singleOrNull() ?: return@mapNotNull null
                             if (!valid(record)) return@mapNotNull null
                             source to record
                         }.toMap()
@@ -235,8 +237,15 @@ internal object ObdMode08Discovery {
                 else -> {
                     val messages = ObdNumberedIdentityFrames.parseAll(clean).orEmpty()
                     val admitted = messages.filter(::valid)
-                    pageComplete = admitted.isNotEmpty() && admitted.size == messages.size
-                    admitted
+                    // Without source headers, multiple responders cannot be
+                    // correlated across continuation pages. Retain the first
+                    // page as partial observations, but do not follow a mixed
+                    // continuation chain or admit an ambiguous later page.
+                    val ambiguousContinuation = messages.size > 1 &&
+                        (base != 0 || admitted.any { it.last() and 1 != 0 })
+                    pageComplete = admitted.isNotEmpty() &&
+                        admitted.size == messages.size && !ambiguousContinuation
+                    if (base != 0 && ambiguousContinuation) emptyList() else admitted
                 }
             }
             pages += ObdMode08Page(base, command, raw, records, admittedBySource)
