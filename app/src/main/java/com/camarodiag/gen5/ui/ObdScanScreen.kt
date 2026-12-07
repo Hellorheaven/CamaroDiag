@@ -20,6 +20,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Button
@@ -77,7 +78,7 @@ fun ObdScanScreen(
     }
     // A reference lives only in this screen/account/garage scope; no disk
     // persistence or OBD connection required to compare retained readings.
-    var dpfReferenceReport by remember(accountUid,savedVehicleId) { mutableStateOf<ObdScanReport?>(null) }
+    var dpfReferenceReport by remember(accountUid,savedVehicleId) { mutableStateOf<ObdScanReport?>(null,referentialEqualityPolicy()) }
     val dpfSnapshot = remember(report) { report?.let(ObdMode08Definition::comparisonSnapshot) }
     val dpfReference = remember(dpfReferenceReport) {
         dpfReferenceReport?.let(ObdMode08Definition::comparisonSnapshot)
