@@ -214,6 +214,71 @@ class ObdLegacyOxygenTestsTest {
         }
     }
 
+    @Test fun legacyMode05MixedContinuationDoesNotInventSupportedTests() = runBlocking {
+        suspend fun scan(first: String, continuation: String?): Pair<ObdMode05Report,List<String>> {
+            val commands = mutableListOf<String>()
+            val report = ObdLegacyOxygenTests.scan(3,{ command,_ ->
+                commands += command
+                when(command) {
+                    "0100" -> "410000002000"
+                    "0113" -> "411301"
+                    "050001" -> first
+                    "052001" -> requireNotNull(continuation)
+                    "050101","050201" -> "45"+command.drop(2)+"5A"
+                    else -> error("Unexpected $command")
+                }
+            },clockMs={0L})
+            return report to commands
+        }
+        val (mixed,commands) = scan("45000180000001\n45000140000000",null)
+        assertEquals(listOf("0100","0113","050001","050101","050201"),commands)
+        assertEquals(setOf(1,2),mixed.sensorInventories.single().advertisedTids)
+        assertFalse(mixed.sensorInventories.single().supportComplete)
+        assertFalse(mixed.complete)
+
+        val (later,laterCommands) = scan("45000180000001","45200180000000\n45200140000000")
+        assertEquals(listOf("0100","0113","050001","052001","050101"),laterCommands)
+        assertEquals(setOf(1),later.sensorInventories.single().advertisedTids)
+        val rejected = later.reads.single { it.command == "052001" }
+        assertEquals("45200180000000\n45200140000000",rejected.rawResponse)
+        assertTrue(rejected.positiveRecords.isEmpty())
+        assertFalse(later.complete)
+
+        val (terminal,_) = scan("45000180000000\n45000140000000",null)
+        assertTrue(terminal.complete)
+    }
+
+    @Test fun legacyMode06MixedContinuationRetainsOnlyAdmittedObservations() = runBlocking {
+        suspend fun scan(first: String, continuation: String?): Pair<ObdLegacyMode06Report,List<String>> {
+            val commands = mutableListOf<String>()
+            val report = ObdLegacyOxygenTests.scanMode06Evidence({ command,_ ->
+                commands += command
+                when(command) {
+                    "0600" -> first
+                    "0620" -> requireNotNull(continuation)
+                    "0601","0602" -> "46"+command.drop(2)+"0100010002"
+                    else -> error("Unexpected $command")
+                }
+            },clockMs={0L})
+            return report to commands
+        }
+        val (mixed,commands) = scan("4600FF80000001\n4600FF40000000",null)
+        assertEquals(listOf("0600","0601","0602"),commands)
+        assertEquals(setOf(1,2),mixed.supportedTids)
+        assertFalse(mixed.pages.single().complete)
+        assertFalse(mixed.supportComplete)
+
+        val (later,laterCommands) = scan("4600FF80000001","4620FF80000000\n4620FF40000000")
+        assertEquals(listOf("0600","0620","0601"),laterCommands)
+        assertEquals(setOf(1),later.supportedTids)
+        assertEquals("4620FF80000000\n4620FF40000000",later.pages.last().rawResponse)
+        assertTrue(later.pages.last().positiveRecords.isEmpty())
+        assertFalse(later.complete)
+
+        val (terminal,_) = scan("4600FF80000000\n4600FF40000000",null)
+        assertTrue(terminal.complete)
+    }
+
     @Test fun legacyMode06RejectsCanBitmapAndMarksTruncatedResultPartial() = runBlocking {
         assertNull(ObdLegacyOxygenTests.scanMode06({ _, _ -> "460080000000" }, clockMs = { 0L }))
         val result = ObdLegacyOxygenTests.scanMode06({ command, _ ->
