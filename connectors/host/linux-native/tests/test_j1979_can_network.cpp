@@ -78,6 +78,9 @@ void classification(){
         bool rejected=false;
         try{(void)checked_discovery(candidate);}catch(const std::invalid_argument&){rejected=true;}
         assert(rejected);
+        rejected=false;
+        try{(void)report(candidate);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
     };
     rejects_discovery(forged);
     auto wrong_count=d;++wrong_count.ignored;rejects_discovery(wrong_count);
@@ -124,6 +127,25 @@ void multi_ecu(){
     assert(result.budget_ms==10000&&!result.budget_includes_discovery);
     assert(report(result).find("\"budget_scope\":\"PHYSICAL_ONLY\"")!=std::string::npos);
     assert(report(result).find("EXPLICIT_PHYSICAL_RESPONDER_SET")!=std::string::npos);
+    const auto rejects_report=[](const Scan& candidate){
+        bool rejected=false;
+        try{(void)report(candidate);}catch(const std::invalid_argument&){rejected=true;}
+        assert(rejected);
+    };
+    auto changed=result;changed.discovery.eligible.push_back(0x7ea);rejects_report(changed);
+    changed=result;changed.ecus.pop_back();rejects_report(changed);
+    changed=result;std::swap(changed.ecus[0],changed.ecus[1]);rejects_report(changed);
+    changed=result;changed.selected[1]=changed.selected[0];rejects_report(changed);
+    changed=result;changed.selected[1]=0x7ea;changed.ecus[1].pair={0x7e2,0x7ea};rejects_report(changed);
+    changed=result;changed.ecus[0].status="UNKNOWN";rejects_report(changed);
+    changed=result;changed.ecus[0].json.clear();rejects_report(changed);
+    changed=result;changed.ecus[0].error="CANCELLED";rejects_report(changed);
+    changed=result;changed.duration_ms=*changed.budget_ms;rejects_report(changed);
+    changed=result;changed.budget_ms=0;rejects_report(changed);
+    changed=result;changed.budget_ms.reset();changed.budget_includes_discovery=true;rejects_report(changed);
+    changed=result;changed.vin="INVALID";rejects_report(changed);
+    changed=result;changed.completed=false;rejects_report(changed);
+    changed=result;changed.stop="CANCELLED";rejects_report(changed);
     const std::array<std::uint32_t,2> bad{0x7e8,0x7ea};
     opened=0;
     const std::array<std::uint32_t,2> duplicate{0x7e8,0x7e8};
@@ -138,10 +160,16 @@ void multi_ecu(){
     assert(forged_denied&&opened==0);
     auto refused=scan_selected(d,bad,vin,10000,clock,current,scan);
     assert(!refused.completed&&opened==0&&refused.stop=="SELECTED_RESPONDER_UNVERIFIED");
+    assert(report(refused).find("SELECTED_RESPONDER_UNVERIFIED")!=std::string::npos);
+    changed=refused;changed.ecus[0].json="{}";rejects_report(changed);
     auto fault=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){
         ++opened;return EcuReport{pair,"NOT_TESTED","VIN_MISMATCH",""};
     });
     assert(!fault.completed&&opened==1&&fault.ecus[1].error=="VIN_MISMATCH");
+    assert(report(fault).find("VIN_MISMATCH")!=std::string::npos);
+    changed=fault;changed.ecus[1].status="PASSED";changed.ecus[1].json="{}";changed.ecus[1].error.clear();rejects_report(changed);
+    changed=fault;changed.ecus[1].error="CANCELLED";rejects_report(changed);
+    changed=fault;changed.stop="CANCELLED";rejects_report(changed);
     assert(summary(fault)=="7E8 [PASSED] \n7E9 [PASSED] \n"
         "7E8 [NOT_TESTED] VIN_MISMATCH\n7E9 [NOT_TESTED] VIN_MISMATCH\n");
     opened=0;
@@ -169,6 +197,7 @@ void multi_ecu(){
     assert(!clock_regression.completed&&opened==1&&clock_regression.stop=="CLOCK_INVALID");
     assert(clock_regression.ecus[0].status=="NOT_TESTED"&&!clock_regression.ecus[0].json.empty());
     assert(clock_regression.ecus[1].error=="CLOCK_INVALID"&&clock_regression.ecus[1].json.empty());
+    assert(report(clock_regression).find("CLOCK_INVALID")!=std::string::npos);
 
     // The native network API preserves the historical optional-VIN
     // read-only path, with a null declaration rather than a fabricated VIN.
@@ -192,6 +221,7 @@ void multi_ecu(){
     },1000);
     assert(whole.completed&&opened==2&&whole.duration_ms==700);
     assert(whole.budget_ms==10000&&whole.budget_includes_discovery);
+    changed=whole;changed.duration_ms=99;rejects_report(changed);
     const auto whole_report=report(whole);
     assert(whole_report.find("\"budget_ms\":10000")!=std::string::npos);
     assert(whole_report.find("\"budget_scope\":\"TOTAL_DISCOVERY_AND_PHYSICAL\"")!=std::string::npos);
