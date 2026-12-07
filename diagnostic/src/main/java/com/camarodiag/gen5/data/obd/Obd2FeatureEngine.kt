@@ -1594,7 +1594,7 @@ class Obd2FeatureEngine(
         val admitted = groups.mapNotNull { (source, rows) ->
             if ((physicalResponder != null && source != physicalResponder) ||
                 (expected != null && source !in expected)) return@mapNotNull null
-            val record = rows?.distinct()?.singleOrNull() ?: return@mapNotNull null
+            val record = rows?.singleOrNull() ?: return@mapNotNull null
             if (record.size != 6 || record[0] != 0x49 || record[1] != base ||
                 (base == 0xE0 && record.last() and 1 != 0)) return@mapNotNull null
             source to record
@@ -1623,7 +1623,7 @@ class Obd2FeatureEngine(
             val addressed = if (legacy) null else addressedInfoPage(response, base,
                 expectedResponders, physicalResponder)
             val scopeChanged = addressedInventory?.let { it != (addressed != null) } == true
-            val records = when {
+            val candidateRecords = when {
                 scopeChanged || SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response) ||
                     (!legacy && physicalElmHeaders && addressed == null) -> emptyList()
                 legacy -> ObdLegacyRecords.infoPage(base, response).orEmpty()
@@ -1631,6 +1631,12 @@ class Obd2FeatureEngine(
                 else -> messages.filter { it.size == 6 && it[0] == 0x49 && it[1] == base &&
                     (base != 0xE0 || it.last() and 1 == 0) }
             }
+            // Anonymous pages cannot correlate multiple responders across a
+            // continuation. Preserve the first page as partial observations;
+            // later ambiguous pages retain raw evidence only.
+            val anonymousAmbiguous = addressed == null && messages.size > 1 &&
+                (base != 0 || candidateRecords.any { it.last() and 1 != 0 })
+            val records = if (base != 0 && anonymousAmbiguous) emptyList() else candidateRecords
             val admittedBySource = if (records.isEmpty()) emptyMap()
                 else addressed?.records.orEmpty()
             val requiredSources = expectedResponders ?: physicalResponder?.let { setOf(it) }
@@ -1644,7 +1650,7 @@ class Obd2FeatureEngine(
                 responseComplete = if (scopeChanged || records.isEmpty()) false
                     else if (addressed != null) addressed.complete
                     else if (!legacy && physicalElmHeaders) false
-                    else messages.size == records.size)
+                    else messages.size == records.size && !anonymousAmbiguous)
             if (records.isEmpty()) break
             for ((source, record) in admittedBySource) {
                 val types = supportedBySource.getOrPut(source) { linkedSetOf() }
@@ -1656,7 +1662,7 @@ class Obd2FeatureEngine(
             addressedInventory = addressed != null
             // Keep independently verified observations, but do not certify a
             // complete inventory when a responder is missing or malformed.
-            val pageComplete = addressed?.complete ?: (messages.size == records.size)
+            val pageComplete = addressed?.complete ?: (messages.size == records.size && !anonymousAmbiguous)
             expectedResponders = addressed?.records?.filterValues { it.last() and 1 != 0 }?.keys
             for (record in records) {
                 for (bit in 0 until 31) {
