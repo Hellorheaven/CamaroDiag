@@ -5,10 +5,9 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-class ObdDpfDesktopArchiveTest {
-    private val vin="1G1FA1RXXR0123456"
-    private val codec=ObdDpfArchiveJson
-    private fun archive(linux:Boolean,active:Boolean,protocol:Int=33,tx:String="7E0",rx:String="7E8"):JSONObject {
+internal object DpfDesktopArchiveFixture {
+    const val vin="1G1FA1RXXR0123456"
+    fun archive(linux:Boolean,active:Boolean,protocol:Int=33,tx:String="7E0",rx:String="7E8"):JSONObject {
         val identity="490201"+vin.map { "%02X".format(it.code) }.joinToString("")
         val steps=JSONArray()
         fun add(q:String,p:String,status:String="PASSED"){
@@ -47,6 +46,13 @@ class ObdDpfDesktopArchiveTest {
         else result.put("nativeFinalIdentityRequired",true)
         return root
     }
+}
+
+class ObdDpfDesktopArchiveTest {
+    private val vin=DpfDesktopArchiveFixture.vin
+    private val codec=ObdDpfArchiveJson
+    private fun archive(linux:Boolean,active:Boolean,protocol:Int=33,tx:String="7E0",rx:String="7E8")=
+        DpfDesktopArchiveFixture.archive(linux,active,protocol,tx,rx)
     private fun replay(root:JSONObject)=codec.replay(root.toString().toByteArray(),vin)
     private fun rejects(block:()->Unit){
         var rejected=false
