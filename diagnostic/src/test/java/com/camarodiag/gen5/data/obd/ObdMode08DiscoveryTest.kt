@@ -82,6 +82,27 @@ class ObdMode08DiscoveryTest {
         assertEquals("UNVERIFIED",d.assessDpf(listOf(legacy.copy(response=listOf(0x48,0,1,0x40,0,0,0))),true).support)
     }
 
+    @Test fun compareDpfObservationsDoesNotInferCompletion() {
+        val d = ObdMode08Definition
+        val inactive = d.assessDpf(listOf(
+            ObdMode08Definition.DpfObservation(listOf(8,0),listOf(0x48,0,0x40,0,0,0),true),
+            ObdMode08Definition.DpfObservation(listOf(1,0x51),listOf(0x41,0x51,4),true),
+            ObdMode08Definition.DpfObservation(listOf(1,0x8B),listOf(0x41,0x8B,3,2,0,0,0,0,0),true)))
+        val active = inactive.copy(regeneration="IN_PROGRESS")
+        assertEquals("OBSERVED_INACTIVE_TO_ACTIVE",d.compareDpfState(inactive,active))
+        assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",d.compareDpfState(active,inactive))
+        assertEquals("NO_OBSERVED_STATE_CHANGE",d.compareDpfState(active,active))
+        assertEquals("NO_OBSERVED_STATE_CHANGE",d.compareDpfState(inactive,inactive))
+        assertEquals("FUEL_TYPE_CHANGED",d.compareDpfState(inactive,active.copy(fuelType=1)))
+        for (invalid in listOf(active.copy(fuelType=null),active.copy(regeneration="UNVERIFIED"),
+            active.copy(regeneration="UNKNOWN"),active.copy(support="NOT_ADVERTISED"))) {
+            assertEquals("INSUFFICIENT_EVIDENCE",d.compareDpfState(inactive,invalid))
+            assertEquals("INSUFFICIENT_EVIDENCE",d.compareDpfState(invalid,active))
+        }
+        assertFalse(active.activationAuthorized)
+        assertFalse(inactive.activationAuthorized)
+    }
+
     @Test fun dpfMeasurementsReuseSupportedSignalsWithoutInferringSensorPlacement() {
         val d=ObdMode08Definition
         fun row(pid:Int,vararg data:Int)=ObdMode08Definition.DpfObservation(
