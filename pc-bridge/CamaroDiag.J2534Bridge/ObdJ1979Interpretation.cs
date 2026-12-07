@@ -175,6 +175,14 @@ internal static class ObdJ1979Interpretation
                     (signal.Number is double number?number.ToString("0.###",CultureInfo.InvariantCulture)+" %":
                         "RAW="+signal.RawEncoded.ToString("X2",CultureInfo.InvariantCulture)))),true,reply.Service);
             }
+            if(request[0]==1&&ObdJ1979ScalingContext.IsConfiguration(request[1])){
+                var data=response[2..];
+                if(!ObdJ1979ScalingContext.ValidConfiguration(request[1],data))
+                    throw new InvalidDataException("Invalid equipment scaling configuration.");
+                // Configurations are not live sensor measurements; retain the
+                // exact bytes for the ECU-local contextual range decoder.
+                return new Result($"PID {request[1]:X2} CONFIGURATION RAW={Convert.ToHexString(data)}",true,reply.Service);
+            }
             if(request[0]==1&&request[1]==0x41){
                 var cycle=ObdJ1979OperatingContext.DecodeCycle(response[2..].ToArray(),null)
                     ?? throw new InvalidDataException("Invalid monitoring-cycle record.");
@@ -262,7 +270,7 @@ internal static class ObdJ1979Interpretation
             var frame = freeze ? field[1] : (byte)0;
             if (!pending.Remove((pid, frame)))
                 throw new InvalidDataException("Unexpected PID, frame number or excess duplicate.");
-            int? length = pid % 32 == 0 || (!freeze && pid == 0x01) ? 4 :
+            int? length = pid % 32 == 0 || (!freeze && (pid is 0x01 or 0x41 or 0x4F or 0x50)) ? 4 :
                 freeze && pid == 0x02 ? 2 : freeze && frame!=0 ? null : ObdJ1979OperatingContext.IsTrim(pid)?null:ObdJ1979PidValues.DataLength(pid) ??
                     (freeze?null:ObdJ1979MultiSignal.Width(pid) ?? ObdJ1979Status.Width(pid));
             if (length is null)
