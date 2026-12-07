@@ -16,7 +16,8 @@ struct Fake {
     unsigned count{};
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
-    bool close_fault{},classic_info{},dpf{};
+    bool close_fault{},classic_info{},dpf{},dpf_active{};
+    std::uint8_t fuel_type{4};
     unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
@@ -46,10 +47,10 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
             case 0x80:out={0x41,0x80,0,0x20,0,0};break;
             case 0x0c:out={0x41,0x0c,0x0c,0x80};break;
             case 0x0d:out={0x41,0x0d,0};break;
-            case 0x51:out={0x41,0x51,4};break;
+            case 0x51:out={0x41,0x51,f.fuel_type};break;
             case 0x7a:out={0x41,0x7a,1,0xff,0x9c,0,0,0,0};break;
             case 0x7c:out={0x41,0x7c,1,1,0xf4,0,0,0,0,0,0};break;
-            case 0x8b:out={0x41,0x8b,0x73,2,255,1,44,0,100};break;
+            case 0x8b:out={0x41,0x8b,0x73,static_cast<std::uint8_t>(f.dpf_active?3:2),255,1,44,0,100};break;
             default:assert(false);
         }
     }else if(f.dpf&&q[0]==8&&q[1]==0)out={0x48,0,0x40,0,0,0};
@@ -122,6 +123,41 @@ int main(){
     diesel.partial=true;
     const auto diesel_partial=history::inspect_native_plan(cd::json::parse_report(fixture(diesel)),pair,vin);
     assert(!diesel_partial.completed&&!diesel_partial.dpf.activation_authorized());
+    Fake running{};running.dpf=true;running.dpf_active=true;
+    const auto running_raw=fixture(running);
+    const auto running_result=history::inspect_native_plan(cd::json::parse_report(running_raw),pair,vin);
+    const auto compare=[](const auto& a,const auto& b){
+        return cd::json::parse_report(history::native_dpf_comparison(a,b));
+    };
+    const auto start=compare(diesel_result,running_result);
+    assert(start.at("schema").string()=="camarodiag-j1979-dpf-comparison-v1");
+    assert(start.at("state_change").string()=="OBSERVED_INACTIVE_TO_ACTIVE");
+    assert(!start.at("chronology_verified").boolean()&&!start.at("command_causality_verified").boolean());
+    assert(!start.at("activation_authorized").boolean()&&!start.at("regeneration_completion_verified").boolean());
+    assert(start.at("first").at("regeneration").string()=="NOT_IN_PROGRESS");
+    assert(start.at("second").at("regeneration").string()=="IN_PROGRESS");
+    assert(compare(running_result,diesel_result).at("state_change").string()=="OBSERVED_ACTIVE_TO_INACTIVE");
+    assert(compare(diesel_partial,running_result).at("state_change").string()=="INSUFFICIENT_EVIDENCE");
+    assert(compare(ok,running_result).at("state_change").string()=="INSUFFICIENT_EVIDENCE");
+    Fake changed_fuel=running;changed_fuel.fuel_type=1;
+    const auto fuel_result=history::inspect_native_plan(cd::json::parse_report(fixture(changed_fuel)),pair,vin);
+    assert(compare(diesel_result,fuel_result).at("state_change").string()=="FUEL_TYPE_CHANGED");
+    Fake unchanged=running;unchanged.dtc=0x0301;
+    const auto unchanged_result=history::inspect_native_plan(cd::json::parse_report(fixture(unchanged)),pair,vin);
+    assert(compare(running_result,unchanged_result).at("state_change").string()=="NO_OBSERVED_STATE_CHANGE");
+    const auto rejects_compare=[&](const auto& a,const auto& b){
+        bool failed=false;
+        try{(void)history::native_dpf_comparison(a,b);}
+        catch(const std::invalid_argument&){failed=true;}
+        assert(failed);
+    };
+    rejects_compare(diesel_result,diesel_result);
+    auto wrong_context=running_result;wrong_context.vin.clear();
+    rejects_compare(diesel_result,wrong_context);
+    wrong_context=running_result;wrong_context.vin="2G1FA1RXXR0123456";
+    rejects_compare(diesel_result,wrong_context);
+    wrong_context=running_result;wrong_context.pair={0x7e1,0x7e9};
+    rejects_compare(diesel_result,wrong_context);
     Fake classic{};classic.classic_info=true;
     const auto classic_report=fixture(classic);
     const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);
