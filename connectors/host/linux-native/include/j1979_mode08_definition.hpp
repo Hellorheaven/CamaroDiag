@@ -19,6 +19,13 @@ inline std::optional<std::string_view> key(unsigned tid){
         default:return std::nullopt;
     }
 }
+// F1 application PDU only; not a transport authorization.
+inline std::optional<std::vector<std::uint8_t>> request_payload(unsigned tid,bool legacy){
+    if(!key(tid))return std::nullopt;
+    std::vector<std::uint8_t> result(legacy?7u:2u,0);
+    result[0]=8;result[1]=static_cast<std::uint8_t>(tid);
+    return result;
+}
 struct Reply{std::string outcome;std::string reason;};
 
 // One already correlated ECU/capture. These are not transport permissions.
