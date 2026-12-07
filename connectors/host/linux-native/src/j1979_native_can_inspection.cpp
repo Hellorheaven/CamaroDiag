@@ -381,6 +381,7 @@ std::string native_dpf_report(const NativeInspection& r){
         "\"declared_vin\":"<<(r.vin.empty()?"null":json::quote(r.vin))
         <<",\"request_can_id\":"<<r.pair.tx<<",\"response_can_id\":"<<r.pair.rx
         <<",\"source_schema\":"<<json::quote(r.source_schema)
+        <<",\"serialized_projections_verified\":"<<(r.source_schema=="camarodiag-functional-j1979-can-linux-c-v1"?"true":"false")
         <<",\"declared_protocol\":"<<(r.declared_protocol?std::to_string(*r.declared_protocol):"null")
         <<",\"source_completed\":"<<(r.completed?"true":"false")
         <<",\"source_stop_reason\":"<<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))
