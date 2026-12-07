@@ -71,6 +71,41 @@ object ObdMode08Definition {
         }
     }
 
+    /** UI-only snapshot, derived from the retained scan. Never use a garage
+     * VIN or an anonymous response to correlate different captures. */
+    data class DpfComparisonSnapshot(val vin: String, val transportScope: String,
+        val byResponder: Map<String,DpfAssessment>)
+
+    fun comparisonSnapshot(report: ObdScanReport): DpfComparisonSnapshot? {
+        if (report.nativeUsbEvidence != null || report.adapterInfo["IDENTIFICATION"]
+                .orEmpty().contains("SIMULATED",ignoreCase=true) ||
+            report.pidInventoryComplete != true || report.mode08?.complete != true) return null
+        val vin = report.vin?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) } ?: return null
+        val identity = report.mode09IdentityEvidence[2] ?: return null
+        if (identity.physicalAttributionIncomplete || identity.unattributedValues.isNotEmpty()) return null
+        val physical = report.physicalCanResponder
+        val transport = if (physical != null) "PHYSICAL:$physical"
+            else report.negotiatedElmProtocol?.takeIf { it in 6..9 }?.let { "ELM:$it" } ?: return null
+        val candidates = report.dpfAssessmentByResponder.filter { (source,dpf) ->
+            source.matches(Regex("7E[8-F]|18DAF1[0-9A-F]{2}")) &&
+                (physical == null || source == physical) &&
+                source !in identity.unresolvedResponders &&
+                identity.recordsByResponder[source]?.singleOrNull() == vin &&
+                dpf.support == "ADVERTISED"
+        }
+        if (candidates.isEmpty()) return null
+        return DpfComparisonSnapshot(vin,transport,candidates.toSortedMap())
+    }
+
+    /** Caller supplies the order. The result does not authenticate either capture. */
+    fun compareSnapshots(first: DpfComparisonSnapshot, second: DpfComparisonSnapshot):
+        Map<String,String> {
+        if (first.vin != second.vin || first.transportScope != second.transportScope) return emptyMap()
+        return first.byResponder.keys.intersect(second.byResponder.keys).sorted().associateWith { source ->
+            compareDpfState(first.byResponder.getValue(source),second.byResponder.getValue(source))
+        }
+    }
+
     // Exhaust temperatures retain their standardized sensor identities.
     // In particular an EGT sensor must not be relabeled as DPF inlet/outlet.
     private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
