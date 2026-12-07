@@ -71,4 +71,13 @@ int main(){
     rejects(replace(windows,"\"profile\":33","\"profile\":34"));
     auto proof=cd::json::parse(history::report(a,"digest"));
     assert(proof.at("verification_scope").string()=="DISCOVERY_ONLY"&&!proof.at("authenticated").boolean());
+    const auto& projected=proof.at("discovery");
+    assert(projected.at("raw_frames").array().front().at("data_hex").string()=="06410008000000");
+    assert(projected.at("responders").array().front().at("status").string()=="PASSED");
+    assert(!projected.at("physical_vehicle_verified").boolean());
+    // A validated Android transcript is not a native SocketCAN transcript.
+    bool native_rejected=false;
+    try{(void)cd::network::report(a.discovery);}catch(const std::invalid_argument&){native_rejected=true;}
+    assert(native_rejected);
+
 }
