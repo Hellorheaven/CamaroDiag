@@ -34,8 +34,13 @@ Discovery discover_socket(const char* interface,bool ext,unsigned window,std::fu
     const auto start=now(),deadline=start+window;
     std::vector<Frame> frames;frames.reserve(max_frames);
     bool sent=false;std::string stop;
+    // Context failures withdraw admission just like explicit cancellation.
+    // Never let a callback throw while preserving already received frames.
+    const auto admitted=[&]() noexcept {
+        try{return current();}catch(...){return false;}
+    };
     try{
-        if(!current())return replay_discovery(ext,false,{},"CANCELLED",0);
+        if(!admitted())return replay_discovery(ext,false,{},"CANCELLED",0);
         Socket socket{::socket(AF_CAN,SOCK_RAW|SOCK_NONBLOCK|SOCK_CLOEXEC,CAN_RAW)};
         if(socket.fd<0)throw std::runtime_error("CAN_RAW_OPEN");
         const can_filter filter{
@@ -50,24 +55,27 @@ Discovery discover_socket(const char* interface,bool ext,unsigned window,std::fu
         if(bind(socket.fd,reinterpret_cast<sockaddr*>(&addr),sizeof(addr)))throw std::runtime_error("CAN_BIND");
         bool drained=false;
         for(unsigned i=0;i<64;++i){
-            if(!current()||now()>=deadline)break;
+            if(!admitted()||now()>=deadline)break;
             can_frame stale{};
             const auto n=recv(socket.fd,&stale,sizeof(stale),MSG_DONTWAIT);
             if(n<0&&(errno==EAGAIN||errno==EWOULDBLOCK)){drained=true;break;}
             if(n<0&&errno==EINTR)continue;
             if(n!=static_cast<ssize_t>(sizeof(stale)))throw std::runtime_error("CAN_STALE_FRAME");
         }
-        if(!current())return replay_discovery(ext,false,{},"CANCELLED",static_cast<unsigned>(now()-start));
+        if(!admitted())return replay_discovery(ext,false,{},"CANCELLED",static_cast<unsigned>(now()-start));
         if(if_nametoindex(interface)!=index)throw std::runtime_error("CAN_INTERFACE_CHANGED");
         if(!drained||now()>=deadline)throw std::runtime_error("CAN_STALE_QUEUE");
         const auto request=functional_request(ext);
         can_frame wire{};wire.can_id=request.id|(ext?CAN_EFF_FLAG:0);wire.len=8;
         std::copy(request.data.begin(),request.data.end(),wire.data);
+        // Recheck after preparation: context checks also consume the window.
+        if(!admitted())return replay_discovery(ext,false,{},"CANCELLED",static_cast<unsigned>(now()-start));
+        if(now()>=deadline)throw std::runtime_error("CAN_DISCOVERY_DEADLINE");
         // No retry: the one functional discovery request is the only write.
         if(send(socket.fd,&wire,sizeof(wire),MSG_DONTWAIT)!=static_cast<ssize_t>(sizeof(wire)))throw std::runtime_error("CAN_DISCOVERY_SEND");
         sent=true;
         while(frames.size()<max_frames){
-            if(!current()){stop="CANCELLED";break;}
+            if(!admitted()){stop="CANCELLED";break;}
             if(if_nametoindex(interface)!=index)throw std::runtime_error("CAN_INTERFACE_CHANGED");
             const auto t=now();if(t>=deadline)break;
             pollfd p{socket.fd,POLLIN,0};
@@ -84,8 +92,8 @@ Discovery discover_socket(const char* interface,bool ext,unsigned window,std::fu
         }
         if(if_nametoindex(interface)!=index)throw std::runtime_error("CAN_INTERFACE_CHANGED");
         if(frames.size()==max_frames&&stop.empty())stop="FRAME_LIMIT";
-    }catch(const std::exception&){stop=current()?"TRANSPORT_ERROR":"CANCELLED";}
-    if(!current())stop="CANCELLED";
+    }catch(...){stop=admitted()?"TRANSPORT_ERROR":"CANCELLED";}
+    if(!admitted())stop="CANCELLED";
     return replay_discovery(ext,sent,frames,stop,static_cast<unsigned>(now()-start));
 }
 }

@@ -110,6 +110,24 @@ void classification(){
     auto negative_mixture=replay_discovery(false,true,std::array{a,negative(0x7e8,0x22)},"",10);
     assert(!negative_mixture.completed&&negative_mixture.responders[0].classification.state==State::conflicting);
 }
+void socket_context_refusal(){
+    // Neither case may open a CAN socket or transmit a functional request.
+    // These checks need no interface, CAN hardware or privileged process.
+    unsigned checks=0;
+    const auto cancelled=discover_socket("can0",false,100,[&]{
+        ++checks;return false;
+    });
+    assert(checks==1&&!cancelled.sent&&!cancelled.completed&&
+        cancelled.stop=="CANCELLED"&&cancelled.frames.empty()&&cancelled.eligible.empty());
+    checks=0;
+    const auto unavailable=discover_socket("can0",true,100,[&]()->bool{
+        ++checks;throw std::runtime_error("context unavailable");
+    });
+    assert(checks==1&&!unavailable.sent&&!unavailable.completed&&
+        unavailable.stop=="CANCELLED"&&unavailable.frames.empty()&&unavailable.eligible.empty());
+    assert(checked_discovery(unavailable)==unavailable);
+    assert(report(unavailable).find("\"stop_reason\":\"CANCELLED\"")!=std::string::npos);
+}
 void multi_ecu(){
     const auto d=replay_discovery(false,true,std::array{positive(0x7e8),positive(0x7e9)},"",100);
     const std::array<std::uint32_t,2> ids{0x7e8,0x7e9};
@@ -320,4 +338,4 @@ void multi_ecu(){
     }
 }
 }
-int main(){address_families();classification();multi_ecu();}
+int main(){address_families();classification();socket_context_refusal();multi_ecu();}
