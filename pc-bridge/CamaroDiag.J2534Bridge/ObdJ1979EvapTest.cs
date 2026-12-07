@@ -58,10 +58,12 @@ internal static class ObdJ1979EvapTest
             // response or cancellation. The ECU's actual state may be unknown.
             requireCurrent();
             attempted = true;
-            exchanges.Add(new("0801", null));
+            var request = ObdJ1979Mode08Definition.RequestPayload(1,false)!;
+            var requestHex = Convert.ToHexString(request);
+            exchanges.Add(new(requestHex, null));
             var response = transmitApprovedTest();
-            exchanges[^1] = new("0801", Convert.ToHexString(response));
-            var classified = ObdJ1979Mode08Definition.Classify(1,false,response);
+            exchanges[^1] = new(requestHex, Convert.ToHexString(response));
+            var classified = ObdJ1979Mode08Definition.ClassifyExchange(request,false,response);
             return new(classified.Outcome,true,vin,classified.Reason,exchanges.ToArray());
         }
         catch (OperationCanceledException) when (!attempted) { throw; }
