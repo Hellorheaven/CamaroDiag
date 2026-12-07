@@ -328,4 +328,11 @@
   <data name="ScanFinalVin" xml:space="preserve"><value>Final VIN: {0}</value></data>
   <data name="ScanIdentityRechecked" xml:space="preserve"><value>Reference VIN checked before and after the scan.</value></data>
   <data name="ScanIdentityNotRechecked" xml:space="preserve"><value>Reference VIN not rechecked. Historical arithmetic only.</value></data>
+  <data name="DpfCompareTitle" xml:space="preserve"><value>DPF — Comparison with the preceding scan</value></data>
+  <data name="DpfCompareScope" xml:space="preserve"><value>Observed change only; neither cause nor regeneration completion is verified.</value></data>
+  <data name="DpfCompareStarted" xml:space="preserve"><value>Inactive to active observed.</value></data>
+  <data name="DpfCompareStopped" xml:space="preserve"><value>Active to inactive observed.</value></data>
+  <data name="DpfCompareSame" xml:space="preserve"><value>No observed state change.</value></data>
+  <data name="DpfCompareFuelChanged" xml:space="preserve"><value>Recorded fuel type changed.</value></data>
+  <data name="DpfCompareInsufficient" xml:space="preserve"><value>Insufficient comparable VIN, CAN channel or DPF evidence.</value></data>
 </root>
