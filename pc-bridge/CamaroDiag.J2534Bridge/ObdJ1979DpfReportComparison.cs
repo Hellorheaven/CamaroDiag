@@ -42,8 +42,22 @@ internal static class ObdJ1979DpfReportComparison
             "Archived report changed.");
         var json=JsonSerializer.SerializeToUtf8Bytes(new{schema="camarodiag-j1979-dpf-comparison-v1",comparison},
             new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
-        using var stream=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-        stream.Write(json);stream.Flush(true);
+        var target=Path.GetFullPath(output);
+        var directory=Path.GetDirectoryName(target)??throw new InvalidDataException("Output directory required.");
+        var temporary=Path.Combine(directory,".camarodiag-dpf-"+Guid.NewGuid().ToString("N")+".tmp");
+        bool created=false;
+        try{
+            using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                created=true;stream.Write(json);stream.Flush(true);
+            }
+            Require(Convert.ToHexString(SHA256.HashData(ReadFile(first)))==comparison.FirstSha256&&
+                Convert.ToHexString(SHA256.HashData(ReadFile(second)))==comparison.SecondSha256,
+                "Archived report changed before publication.");
+            File.Move(temporary,target,overwrite:false);
+            created=false;
+        }finally{
+            if(created)File.Delete(temporary);
+        }
     }
     internal sealed record Snapshot(string Sha256,int Protocol,int Tx,int Rx,
         ObdJ1979FunctionalScan.Result Scan);
