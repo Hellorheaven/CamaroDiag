@@ -480,6 +480,46 @@ constexpr Field fields_AC[]{
 constexpr Field fields_AF[]{
     {"commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, -1}
 };
+constexpr Field fields_B0[]{
+    {"egr-mass-flow-a", "kg/h", 1, 2, 1, 20, 0, 0, false, -1},
+    {"egr-mass-flow-b", "kg/h", 3, 2, 1, 20, 0, 1, false, -1}
+};
+constexpr Field fields_B2[]{
+    {"traction-battery-state-of-health", "%", 0, 1, 100, 255, 0, -1, false, -1}
+};
+constexpr Field fields_B4[]{
+    {"hv-battery-temperature", "°C", 1, 1, 1, 1, -40, -1, false, -1},
+    {"hv-battery-pack-a-temperature", "°C", 2, 1, 1, 1, -40, 0, false, -1},
+    {"hv-battery-pack-b-temperature", "°C", 3, 1, 1, 1, -40, 1, false, -1},
+    {"hv-battery-pack-c-temperature", "°C", 4, 1, 1, 1, -40, 2, false, -1},
+    {"hv-battery-pack-d-temperature", "°C", 5, 1, 1, 1, -40, 3, false, -1},
+    {"hv-battery-pack-e-temperature", "°C", 6, 1, 1, 1, -40, 4, false, -1},
+    {"hv-battery-pack-f-temperature", "°C", 7, 1, 1, 1, -40, 5, false, -1},
+    {"hv-battery-pack-g-temperature", "°C", 8, 1, 1, 1, -40, 6, false, -1},
+    {"hv-battery-pack-h-temperature", "°C", 9, 1, 1, 1, -40, 7, false, -1}
+};
+constexpr Field fields_B5[]{
+    {"hv-battery-current", "A", 1, 2, 1, 20, -1600, -1, false, -1},
+    {"hv-battery-pack-a-current", "A", 3, 2, 1, 20, -1600, 0, false, -1},
+    {"hv-battery-pack-b-current", "A", 5, 2, 1, 20, -1600, 1, false, -1},
+    {"hv-battery-pack-c-current", "A", 7, 2, 1, 20, -1600, 2, false, -1},
+    {"hv-battery-pack-d-current", "A", 9, 2, 1, 20, -1600, 3, false, -1},
+    {"hv-battery-pack-e-current", "A", 11, 2, 1, 20, -1600, 4, false, -1},
+    {"hv-battery-pack-f-current", "A", 13, 2, 1, 20, -1600, 5, false, -1},
+    {"hv-battery-pack-g-current", "A", 15, 2, 1, 20, -1600, 6, false, -1},
+    {"hv-battery-pack-h-current", "A", 17, 2, 1, 20, -1600, 7, false, -1}
+};
+constexpr Field fields_B6[]{
+    {"hv-battery-voltage", "V", 1, 2, 1, 20, 0, -1, false, -1},
+    {"hv-battery-pack-a-voltage", "V", 3, 2, 1, 20, 0, 0, false, -1},
+    {"hv-battery-pack-b-voltage", "V", 5, 2, 1, 20, 0, 1, false, -1},
+    {"hv-battery-pack-c-voltage", "V", 7, 2, 1, 20, 0, 2, false, -1},
+    {"hv-battery-pack-d-voltage", "V", 9, 2, 1, 20, 0, 3, false, -1},
+    {"hv-battery-pack-e-voltage", "V", 11, 2, 1, 20, 0, 4, false, -1},
+    {"hv-battery-pack-f-voltage", "V", 13, 2, 1, 20, 0, 5, false, -1},
+    {"hv-battery-pack-g-voltage", "V", 15, 2, 1, 20, 0, 6, false, -1},
+    {"hv-battery-pack-h-voltage", "V", 17, 2, 1, 20, 0, 7, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -562,6 +602,11 @@ constexpr Definition definitions[]{
     {0xA3, 9, 0x3F, fields_A3},
     {0xAB, 9, 0x1F, fields_AB},
     {0xAC, 4, 0x03, fields_AC},
+    {0xB0, 5, 0x03, fields_B0},
+    {0xB2, 1, 0x00, fields_B2},
+    {0xB4, 10, 0xFF, fields_B4},
+    {0xB5, 19, 0xFF, fields_B5},
+    {0xB6, 19, 0xFF, fields_B6},
     {0xAF, 2, 0x00, fields_AF},
     {0xAA, 1, 0x00, fields_AA},
     {0x9A, 6, 0x0F, fields_9A},

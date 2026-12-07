@@ -313,6 +313,48 @@ int main(void) {
         assert(j1979_can_classify_read(af_q,2,af_r,sizeof af_r,&check));
         assert(!j1979_can_classify_read(af_q,2,af_r,sizeof af_r-1,&check));
     }
+    {
+        const uint8_t q[]{1,0xb0};
+        uint8_t r[]{0x41,0xb0,3,0,20,255,255};
+        const auto both=cd::j1979::multi_signal({q,r,true});
+        assert(both&&both->signals.size()==2&&both->signals[0].number==1&&both->signals[1].number==3276.75);
+        r[2]=2;
+        const auto one=cd::j1979::multi_signal({q,r,true});
+        assert(one&&one->signals.size()==1&&one->signals[0].number==3276.75);
+        r[2]=0;
+        const auto none=cd::j1979::multi_signal({q,r,true});
+        assert(none&&none->signals.empty());
+        r[2]=4;
+        assert(!cd::j1979::multi_signal({q,r,true}));
+        const uint8_t soh_q[]{1,0xb2};
+        for(unsigned raw=0;raw<256;++raw){
+            const uint8_t soh_r[]{0x41,0xb2,static_cast<uint8_t>(raw)};
+            const auto v=cd::j1979::multi_signal({soh_q,soh_r,true});
+            assert(v&&v->signals.size()==1&&v->signals[0].number==raw*100.0/255);
+        }
+        for(uint8_t pid:{0xb4,0xb5,0xb6}){
+            const uint8_t hv_q[]{1,pid};
+            const unsigned width=pid==0xb4?10:19,step=pid==0xb4?1:2;
+            std::vector<uint8_t> baseline(width+2);
+            baseline[0]=0x41;baseline[1]=pid;
+            if(pid==0xb4)baseline[3]=40;
+            if(pid==0xb5)baseline[3]=125;
+            for(unsigned bit=0;bit<8;++bit){
+                auto row=baseline;row[2]=static_cast<uint8_t>(1u<<bit);
+                const unsigned offset=3+step*(bit+1);
+                row[offset]=pid==0xb4?65:pid==0xb5?125:0;
+                if(step==2)row[offset+1]=20;
+                const auto v=cd::j1979::multi_signal({hv_q,row,true});
+                assert(v&&v->signals.size()==2&&v->signals[0].number==0&&v->signals[1].number==(pid==0xb4?25:1));
+                assert(v->signals[1].name.find(std::string("-pack-")+"abcdefgh"[bit]+"-")!=std::string::npos);
+                assert(j1979_can_classify_read(hv_q,2,row.data(),row.size(),&check));
+            }
+            const auto aggregate=cd::j1979::multi_signal({hv_q,baseline,true});
+            assert(aggregate&&aggregate->signals.size()==1);
+            baseline.pop_back();
+            assert(!cd::j1979::multi_signal({hv_q,baseline,true}));
+        }
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

@@ -75,6 +75,40 @@ class ObdJ1979MultiSignalTest {
         }
     }
 
+    @Test fun egrFlowAndBatteryHealthAndPackMeasurements() {
+        val egr=listOf(3,0,20,255,255)
+        assertEquals(listOf(1.0,3276.75),ObdJ1979MultiSignal.decodeData(0xB0,egr)!!.map { it.number })
+        assertEquals(listOf(3276.75),ObdJ1979MultiSignal.decodeData(0xB0,listOf(2)+egr.drop(1))!!.map { it.number })
+        assertTrue(ObdJ1979MultiSignal.decodeData(0xB0,listOf(0)+egr.drop(1))!!.isEmpty())
+        assertNull(ObdJ1979MultiSignal.decodeData(0xB0,listOf(4)+egr.drop(1)))
+        for(raw in 0..255)assertEquals(raw*100.0/255,ObdJ1979MultiSignal.decodeData(0xB2,listOf(raw))!!.single().number,1e-10)
+        for(pid in listOf(0xB4,0xB5,0xB6)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            val step=if(pid==0xB4)1 else 2
+            val zero=MutableList(width){0}
+            if(pid==0xB4)zero[1]=40
+            if(pid==0xB5){zero[1]=125;zero[2]=0}
+            for(bit in 0..7){
+                val row=zero.toMutableList()
+                row[0]=1 shl bit
+                val offset=1+step*(bit+1)
+                row[offset]=if(pid==0xB4)65 else if(pid==0xB5)125 else 0
+                if(step==2)row[offset+1]=20
+                val signals=ObdJ1979MultiSignal.decodeData(pid,row)!!
+                assertEquals(2,signals.size)
+                assertEquals(0.0,signals[0].number,1e-10)
+                assertTrue(signals[1].name.contains("-pack-${"abcdefgh"[bit]}-"))
+                assertEquals(if(pid==0xB4)25.0 else 1.0,signals[1].number,1e-10)
+            }
+            assertEquals(1,ObdJ1979MultiSignal.decodeData(pid,zero)!!.size)
+        }
+        for(pid in listOf(0xB0,0xB2,0xB4,0xB5,0xB6)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun defEvapAndSpeedLimitRespectWidthsAndSupport() {
         val def=ObdJ1979MultiSignal.decodeData(0x9B,data("3F8228FF"))!!
         assertEquals(listOf(32.5,0.0,100.0),def.map { it.number })

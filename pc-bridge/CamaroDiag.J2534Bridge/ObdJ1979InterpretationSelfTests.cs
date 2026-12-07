@@ -391,6 +391,32 @@ internal static class ObdJ1979InterpretationSelfTests
         foreach(var pair in new[]{(Pid:0xAB,Width:9),(Pid:0xAC,Width:4),(Pid:0xAF,Width:2)})
             Check(ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width-1]) is null&&
                 ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width+1]) is null,"Exact alternative fuel, dosing and air flow widths");
+        var egrFlow=ObdJ1979MultiSignal.DecodeData(0xB0,[3,0,20,255,255]);
+        Check(egrFlow!=null&&egrFlow.Select(x=>x.Number).SequenceEqual(new[]{1.0,3276.75}),"PID B0 EGR flows");
+        Check(ObdJ1979MultiSignal.DecodeData(0xB0,[2,0,20,255,255])?.Single().Number==3276.75&&
+            ObdJ1979MultiSignal.DecodeData(0xB0,[0,0,20,255,255]) is {Count:0}&&
+            ObdJ1979MultiSignal.DecodeData(0xB0,[4,0,20,255,255]) is null,"PID B0 independent support");
+        for(int raw=0;raw<256;raw++)
+            Check(Math.Abs((ObdJ1979MultiSignal.DecodeData(0xB2,[(byte)raw])?.Single().Number??-1)-raw*100.0/255)<1e-10,"PID B2 SOH");
+        foreach(int pid in new[]{0xB4,0xB5,0xB6}){
+            int width=ObdJ1979MultiSignal.Width(pid)!.Value,step=pid==0xB4?1:2;
+            var baseline=new byte[width];
+            if(pid==0xB4)baseline[1]=40;
+            if(pid==0xB5)baseline[1]=125;
+            for(int bit=0;bit<8;bit++){
+                var row=(byte[])baseline.Clone();row[0]=(byte)(1<<bit);
+                int offset=1+step*(bit+1);
+                row[offset]=(byte)(pid==0xB4?65:pid==0xB5?125:0);
+                if(step==2)row[offset+1]=20;
+                var values=ObdJ1979MultiSignal.DecodeData(pid,row);
+                Check(values is {Count:2}&&values[0].Number==0&&values[1].Name.Contains("-pack-"+"abcdefgh"[bit]+"-")&&
+                    values[1].Number==(pid==0xB4?25:1),"HV aggregate and independent pack");
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(pid,baseline) is {Count:1},"HV aggregate alone");
+        }
+        foreach(var pair in new[]{(Pid:0xB0,Width:5),(Pid:0xB2,Width:1),(Pid:0xB4,Width:10),(Pid:0xB5,Width:19),(Pid:0xB6,Width:19)})
+            Check(ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width+1]) is null,"Exact EGR and HV widths");
         var defSensors=ObdJ1979MultiSignal.DecodeData(0x9B,[0x3f,130,40,255]);
         Check(defSensors is {Count:3}&&defSensors.Select(x=>x.Number).SequenceEqual(new[]{32.5,0.0,100.0}),
             "PID 9B DEF concentration, temperature, level");
