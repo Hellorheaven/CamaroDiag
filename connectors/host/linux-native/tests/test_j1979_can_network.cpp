@@ -181,6 +181,35 @@ void multi_ecu(){
     auto cancelled=scan_selected(d,ids,vin,10000,clock,[]{return false;},scan);
     assert(!cancelled.completed&&opened==0&&cancelled.stop=="CANCELLED");
 
+    // A context provider can fail before or after a completed physical read.
+    // The failure stops the sequence, but must not erase already returned bytes.
+    opened=0;tick=1000;
+    const auto context_unavailable=scan_selected(d,ids,vin,10000,clock,[]()->bool{
+        throw std::runtime_error("context unavailable");
+    },scan);
+    assert(!context_unavailable.completed&&opened==0&&context_unavailable.stop=="CANCELLED");
+    for(const auto& ecu:context_unavailable.ecus)
+        assert(ecu.status=="NOT_TESTED"&&ecu.json.empty()&&ecu.error=="CANCELLED");
+    unsigned context_reads=0;
+    const auto context_lost=scan_selected(d,ids,vin,10000,clock,[&]()->bool{
+        if(++context_reads==2)throw std::runtime_error("context lost");
+        return true;
+    },scan);
+    assert(!context_lost.completed&&opened==1&&context_lost.stop=="CANCELLED");
+    assert(context_lost.ecus[0].status=="NOT_TESTED"&&
+        context_lost.ecus[0].json=="{\"completed\":true}");
+    assert(context_lost.ecus[1].error=="CANCELLED"&&context_lost.ecus[1].json.empty());
+    assert(report(context_lost).find("\"report\":{\"completed\":true}")!=std::string::npos);
+
+    opened=0;
+    const auto physical_failure=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){
+        if(++opened==2)throw std::runtime_error("second physical read failed");
+        return EcuReport{pair,"PASSED","","{}"};
+    });
+    assert(!physical_failure.completed&&opened==2&&physical_failure.stop=="PHYSICAL_SCAN_FAILED");
+    assert(physical_failure.ecus[0].status=="PASSED"&&physical_failure.ecus[0].json=="{}");
+    assert(physical_failure.ecus[1].status=="FAILED"&&physical_failure.ecus[1].json.empty());
+
     // A clock exception before any request and a regression after a
     // completed ECU both produce a bounded incomplete report.
     opened=0;
