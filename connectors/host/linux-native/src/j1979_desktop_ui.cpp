@@ -1,3 +1,4 @@
+#include "j1979_mode08_definition.hpp"
 #include "firmware_usb_serial.hpp"
 #include "j1979_desktop_commands.hpp"
 #include "j1979_desktop_process.hpp"
@@ -67,6 +68,7 @@ class ReportView final:public QWidget{
     QLabel* scope_{};
     unsigned nodes_{};
     bool mode06_{};
+    bool mode08_{};
     void add(QTreeWidgetItem* parent,const QString& name,const QJsonValue& value,unsigned depth){
         if(depth>12||nodes_>=5000)return;
         ++nodes_;
@@ -126,6 +128,12 @@ class ReportView final:public QWidget{
         else if(value.isString())item->setText(1,value.toString().left(4096));
         else {
             auto display=QString::number(value.toDouble(),'g',16);
+            if(mode08_&&parent&&parent->text(0)=="supported_tests"){
+                const auto tid=value.toInt(-1);
+                if(tid>=0&&tid<=255&&value.toDouble()==tid)
+                    if(const auto key=cd::j1979::mode08::key(static_cast<unsigned>(tid)))
+                        display+=" — "+q(std::string(*key));
+            }
             if(mode06_&&name=="monitor_id"){
                 const auto mid=value.toInt(-1);
                 if(mid>=0&&mid<=255&&value.toDouble()==mid){
@@ -151,7 +159,7 @@ public:
         tabs->addTab(tree_,"Données structurées");tabs->addTab(raw_,"Aperçu du fichier");layout->addWidget(tabs);
     }
     void load(const QString& name){
-        tree_->clear();raw_->clear();nodes_=0;mode06_=false;
+        tree_->clear();raw_->clear();nodes_=0;mode06_=false;mode08_=false;
         QFileInfo info(name);
         if(!info.isFile()||info.isSymLink()){
             scope_->setText("Fichier régulier local non disponible.");return;
@@ -175,6 +183,7 @@ public:
             const auto o=doc.object();
             const auto schema=o.value("schema").toString();
             mode06_=schema.startsWith("camarodiag-j1979-mode06-");
+            mode08_=schema.startsWith("camarodiag-j1979-mode08-");
             scope_->setText("Schéma : "+schema+" — aperçu local non authentifié, sans preuve de véhicule réel.");
             // Put key outcome fields at the top without interpreting their meaning.
             for(const auto& key:{"completed","verified","consistent","stop_reason","declared_vin","observed_vin",

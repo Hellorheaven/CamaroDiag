@@ -10,6 +10,28 @@ internal static class ObdJ1979EvapTestSelfTests
             checks++;
             if (!condition) throw new InvalidOperationException("EVAP recipe test: " + name);
         }
+        for (var tid = 0; tid <= 255; tid++)
+            Assert((ObdJ1979Mode08Definition.Key((byte)tid) is not null) == (tid is 1 or 2), "historical catalogue");
+        foreach (byte tid in new byte[]{1,2})
+        {
+            ObdJ1979Mode08Definition.Reply Reply(bool legacy,params byte[] bytes) =>
+                ObdJ1979Mode08Definition.Classify(tid,legacy,bytes);
+            Assert(Reply(false,0x48,tid).Outcome=="ACKNOWLEDGED","CAN acknowledgement");
+            Assert(Reply(true,0x48,tid,0,0,0,0,0).Outcome=="ACKNOWLEDGED","legacy acknowledgement");
+            Assert(Reply(false,0x7F,8,0x22).Reason=="NRC_22","CAN refusal");
+            Assert(Reply(true,0x48,tid,0x9A,0,0,0,0).Reason=="LEGACY_DATA_A_9A","legacy refusal reason retained");
+            foreach (var legacy in new[]{false,true})
+            {
+                Assert(Reply(legacy,0x7F,8,0x78).Outcome=="UNCERTAIN","pending is not acknowledgement");
+                Assert(Reply(legacy,0x7F,9,0x22).Outcome=="UNCERTAIN","unrelated service");
+                Assert(Reply(legacy).Outcome=="UNCERTAIN","missing response");
+            }
+            Assert(Reply(false,0x48,(byte)(3-tid)).Outcome=="UNCERTAIN","wrong TID");
+            Assert(Reply(false,0x48,tid,0).Outcome=="UNCERTAIN","extra CAN byte");
+            Assert(Reply(true,0x48,tid,0,0,1,0,0).Outcome=="UNCERTAIN","legacy filler");
+            Assert(Reply(true,0x48,tid).Outcome=="UNCERTAIN","truncated legacy");
+        }
+        Assert(ObdJ1979Mode08Definition.Classify(3,false,[0x48,3]).Outcome=="UNCERTAIN","unknown TID");
         const string vin = "1G1FA1RXXR0123456";
         var sent = new List<string>();
         var replies = new Dictionary<string, byte[]>

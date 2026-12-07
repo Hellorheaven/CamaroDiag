@@ -5,6 +5,40 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdMode08DiscoveryTest {
+    @Test fun historicalControlDefinitionsAndRepliesDoNotAuthorizeExecution() {
+        val d = ObdMode08Definition
+        fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =
+            d.classify(tid,legacy,bytes.map { it.toByte() }.toByteArray())
+        for (tid in 0..255) assertEquals(tid in 1..2,d.key(tid)!=null)
+        for (tid in 1..2) {
+            assertEquals("ACKNOWLEDGED",reply(tid,false,0x48,tid).outcome)
+            assertEquals("ACKNOWLEDGED",reply(tid,true,0x48,tid,0,0,0,0,0).outcome)
+            assertEquals("NRC_22",reply(tid,false,0x7F,8,0x22).reason)
+            assertEquals("LEGACY_DATA_A_9A",reply(tid,true,0x48,tid,0x9A,0,0,0,0).reason)
+            for (legacy in listOf(false,true)) {
+                assertEquals("UNCERTAIN",reply(tid,legacy,0x7F,8,0x78).outcome)
+                assertEquals("UNCERTAIN",reply(tid,legacy,0x7F,9,0x22).outcome)
+                assertEquals("UNCERTAIN",reply(tid,legacy).outcome)
+            }
+            assertEquals("UNCERTAIN",reply(tid,false,0x48,3-tid).outcome)
+            assertEquals("UNCERTAIN",reply(tid,false,0x48,tid,0).outcome)
+            assertEquals("UNCERTAIN",reply(tid,true,0x48,tid,0,0,1,0,0).outcome)
+            assertEquals("UNCERTAIN",reply(tid,true,0x48,tid).outcome)
+        }
+        assertEquals("UNCERTAIN",reply(3,false,0x48,3).outcome)
+    }
+
+    @Test fun regenerationAdvertisementStaysReadOnly() = runBlocking {
+        val commands = mutableListOf<String>()
+        val inventory = ObdMode08Discovery.discover(false,"7E8") { command,_ ->
+            commands += command
+            "4800C0000000"
+        }
+        assertEquals(setOf(1,2),inventory.supportedTests)
+        assertEquals(listOf("0800"),commands)
+        assertTrue(inventory.complete)
+    }
+
     @Test fun canInventoryReadsContinuationWithoutSendingAnyActuation() = runBlocking {
         val commands = mutableListOf<String>()
         val result = ObdMode08Discovery.discover(false, "7E8") { command, _ ->

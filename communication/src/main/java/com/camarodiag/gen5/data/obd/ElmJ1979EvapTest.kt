@@ -62,13 +62,8 @@ internal object ElmJ1979EvapTest {
             exchanges += ObdEvapExchange("0801", null)
             val reply = exchange(byteArrayOf(8, 1))
             exchanges[exchanges.lastIndex] = ObdEvapExchange("0801", hex(reply))
-            return when {
-                reply.contentEquals(byteArrayOf(0x48, 1)) -> result("ACKNOWLEDGED")
-                reply.size == 3 && reply[0] == 0x7F.toByte() && reply[1] == 8.toByte() &&
-                    (reply[2].toInt() and 255) !in setOf(0, 0x78) ->
-                    result("REFUSED", "NRC_" + hex(reply[2].toInt() and 255, 2))
-                else -> result("UNCERTAIN", "INVALID_OR_INCOMPLETE_RESPONSE")
-            }
+            val classified = ObdMode08Definition.classify(1,false,reply)
+            return result(classified.outcome,classified.reason)
         } catch (cancelled: CancellationException) {
             if (!attempted) throw cancelled
             return result("UNCERTAIN", "CANCELLED_AFTER_POSSIBLE_TX")

@@ -173,8 +173,8 @@ internal sealed partial class BridgeDesktopForm
             message.AppendLine(output);
             message.AppendLine(campaign?string.Format(CultureInfo.CurrentCulture,J1979RecipeText("Mode06CampaignCounts"),captured.mids.Count(x=>x%32!=0),captured.testCount):inventory?string.Join(", ",captured.mids.Select(x=>x.ToString("X2",CultureInfo.InvariantCulture))):$"06 {mid:X2}: {captured.testCount}");
             foreach(var id in (campaign||inventory?captured.mids.Where(x=>x%32!=0):new[]{mid}))
-                if(ObdJ1979Mode06.MonitorKey(id) is { } key)
-                    message.AppendLine($"MID {id:X2}: {key}");
+                if(ObdJ1979Mode06.MonitorKey2011(id) is { } key)
+                    message.AppendLine($"MID {id:X2}: {key} (J1979-DA 2011)");
             message.AppendLine(J1979RecipeText("Mode06Limits"));
             functionalResults.Text=message.ToString();
         }

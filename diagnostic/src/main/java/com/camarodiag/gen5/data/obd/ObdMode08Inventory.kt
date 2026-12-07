@@ -11,6 +11,35 @@ data class ObdMode08Inventory(val supportedTests: Set<Int>, val complete: Boolea
     val pages: List<ObdMode08Page>, val physicalResponder: String? = null,
     val supportedTestsByResponder: Map<String, Set<Int>> = emptyMap())
 
+/** SAE J1979-DA OCT2011 Annex F, table F1. Documentary names, not TX permissions. */
+object ObdMode08Definition {
+    const val REFERENCE = "SAE-J1979DA-2011-F1"
+    fun key(tid: Int): String? = when(tid) {
+        1 -> "evap-leak-test-preparation"
+        2 -> "diesel-particulate-filter-regeneration-request"
+        else -> null
+    }
+    data class Reply(val outcome: String, val reason: String? = null)
+
+    /** Payload from an already correlated, single ECU exchange only.
+     * ACK does not prove execution, completion or a safe vehicle state.
+     * Never initiates a request, authorizes a TID, or schedules a retry.
+     */
+    fun classify(tid: Int, legacy: Boolean, payload: ByteArray): Reply {
+        val uncertain = Reply("UNCERTAIN", "INVALID_OR_INCOMPLETE_RESPONSE")
+        if (key(tid) == null) return uncertain
+        val b = payload.map { it.toInt() and 255 }
+        if (b.size == 3 && b[0] == 0x7F && b[1] == 8 && b[2] !in setOf(0,0x78))
+            return Reply("REFUSED", "NRC_%02X".format(Locale.ROOT,b[2]))
+        if (b.size != (if (legacy) 7 else 2) || b[0] != 0x48 || b[1] != tid)
+            return uncertain
+        if (!legacy) return Reply("ACKNOWLEDGED")
+        if (b.drop(3).any { it != 0 }) return uncertain
+        return if (b[2] == 0) Reply("ACKNOWLEDGED")
+            else Reply("REFUSED", "LEGACY_DATA_A_%02X".format(Locale.ROOT,b[2]))
+    }
+}
+
 /** ISO 15031-5:2006 sections 6.8.2.1/2 and 7.8.2.1/2.
  * Only bitmap queries are generated, never a control test request. */
 internal object ObdMode08Discovery {

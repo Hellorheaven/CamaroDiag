@@ -61,12 +61,8 @@ internal static class ObdJ1979EvapTest
             exchanges.Add(new("0801", null));
             var response = transmitApprovedTest();
             exchanges[^1] = new("0801", Convert.ToHexString(response));
-            if (response.AsSpan().SequenceEqual(new byte[] { 0x48, 0x01 }))
-                return new("ACKNOWLEDGED", true, vin, null, exchanges.ToArray());
-            if (response.Length == 3 && response[0] == 0x7F && response[1] == 8 &&
-                response[2] != 0 && response[2] != 0x78)
-                return new("REFUSED", true, vin, $"NRC_{response[2]:X2}", exchanges.ToArray());
-            return new("UNCERTAIN", true, vin, "INVALID_OR_INCOMPLETE_RESPONSE", exchanges.ToArray());
+            var classified = ObdJ1979Mode08Definition.Classify(1,false,response);
+            return new(classified.Outcome,true,vin,classified.Reason,exchanges.ToArray());
         }
         catch (OperationCanceledException) when (!attempted) { throw; }
         catch (Exception error) when (error is IOException or TimeoutException or

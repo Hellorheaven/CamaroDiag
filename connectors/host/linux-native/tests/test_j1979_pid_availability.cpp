@@ -1,4 +1,5 @@
 #include "j1979_pid_availability.hpp"
+#include "j1979_mode08_definition.hpp"
 #include "native_json.hpp"
 #include <cassert>
 #include <stdexcept>
@@ -6,6 +7,27 @@
 #include <vector>
 using namespace cd::j1979::pid;
 int main(){
+    namespace control=cd::j1979::mode08;
+    for(unsigned tid=0;tid<=255;++tid)
+        assert(control::key(tid).has_value()==(tid==1||tid==2));
+    for(std::uint8_t tid:{1,2}){
+        auto reply=[&](bool legacy,std::vector<std::uint8_t> bytes){return control::classify(tid,legacy,bytes);};
+        assert(reply(false,{0x48,tid}).outcome=="ACKNOWLEDGED");
+        assert(reply(true,{0x48,tid,0,0,0,0,0}).outcome=="ACKNOWLEDGED");
+        assert(reply(false,{0x7F,8,0x22}).reason=="NRC_22");
+        assert(reply(true,{0x48,tid,0x9A,0,0,0,0}).reason=="LEGACY_DATA_A_9A");
+        for(bool legacy:{false,true}){
+            assert(reply(legacy,{0x7F,8,0x78}).outcome=="UNCERTAIN");
+            assert(reply(legacy,{0x7F,9,0x22}).outcome=="UNCERTAIN");
+            assert(reply(legacy,{}).outcome=="UNCERTAIN");
+        }
+        assert(reply(false,{0x48,static_cast<std::uint8_t>(3-tid)}).outcome=="UNCERTAIN");
+        assert(reply(false,{0x48,tid,0}).outcome=="UNCERTAIN");
+        assert(reply(true,{0x48,tid,0,0,1,0,0}).outcome=="UNCERTAIN");
+        assert(reply(true,{0x48,tid}).outcome=="UNCERTAIN");
+        assert(!allows_bitmap(std::vector<std::uint8_t>{8,tid},8,0));
+    }
+    assert(control::classify(3,false,std::vector<std::uint8_t>{0x48,3}).outcome=="UNCERTAIN");
     unsigned calls=0;
     std::uint64_t clock=100;
     bool current=true;
