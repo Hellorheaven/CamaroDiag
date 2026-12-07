@@ -107,6 +107,25 @@ internal static class ObdJ1979Mode06SelfTests
             Check(note is not null&&note.Scope==scope&&note.Effect==effect,"Documented GM note");
         }
         Check(new[]{-1,0,22,255}.All(n=>ObdJ1979Mode06.FindGmNote(n)==null),"Unknown GM note");
+        foreach(var (mid,tid,note,issue) in new (byte,byte,int,string)[]{
+            (0x39,0x3B,2,"UASID_NOT_PUBLISHED"),(0x3D,0x6C,5,"NOTE_TID_MISMATCH")
+        }){
+            var warning=ObdJ1979Mode06.FindGmPairWarning(mid,tid);
+            Check(warning is not null&&warning.Footnote==note&&warning.Issue==issue,"Pair-only GM note");
+            for(var uasid=0;uasid<256;uasid++){
+                Check(ObdJ1979Mode06.FindGmCandidate(mid,tid,(byte)uasid)==null,"No invented GM triple");
+                Check(ObdJ1979Mode06.DecodeGmReferenceScale(mid,tid,(byte)uasid,1,0,2)==null,"No invented GM conversion");
+            }
+            var output=ObdJ1979Interpretation.Interpret([6,mid],
+                [0x46,mid,tid,0x11,0,1,0,0,0,2]).Description;
+            Check(output.Contains($"GM_PAIR_WARNING={issue}")&&output.Contains($"GM_FOOTNOTE={note}")&&
+                output.Contains("GM_APPLICABILITY=UNVERIFIED")&&!output.Contains("GM_CANDIDATE=")&&
+                !output.Contains("GM_VALUE="),"Warning without GM applicability or scale");
+        }
+        Check(ObdJ1979Mode06.FindGmPairWarning(0x39,0x3A)==null&&
+            ObdJ1979Mode06.FindGmPairWarning(0x3D,0xC6)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x3D,0xC6,0x11)?.Footnote==5,
+            "Do not replace exact C6 triple or remap 6C");
         var equalityConsole=ObdJ1979Interpretation.Interpret([6,0x3A],
             Convert.FromHexString("463AC031006400000064")).Description;
         Check(equalityConsole.Contains("GM_NOTE_EFFECT=EQUALITY_MAY_BE_FAILURE")&&
