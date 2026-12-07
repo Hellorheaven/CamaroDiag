@@ -335,4 +335,10 @@
   <data name="DpfCompareSame" xml:space="preserve"><value>Aucun changement d’état observé.</value></data>
   <data name="DpfCompareFuelChanged" xml:space="preserve"><value>Type de carburant déclaré différent.</value></data>
   <data name="DpfCompareInsufficient" xml:space="preserve"><value>Preuves VIN, canal CAN ou FAP insuffisantes pour la comparaison.</value></data>
+  <data name="DpfCompareFiles" xml:space="preserve"><value>Comparer les scans FAP sauvegardés</value></data>
+  <data name="DpfCompareVinRequired" xml:space="preserve"><value>Saisir le VIN de référence indépendant dans le champ VIN.</value></data>
+  <data name="DpfCompareFirst" xml:space="preserve"><value>Choisir le premier rapport de scan CAN Windows</value></data>
+  <data name="DpfCompareSecond" xml:space="preserve"><value>Choisir le deuxième rapport de scan CAN Windows</value></data>
+  <data name="DpfCompareSave" xml:space="preserve"><value>Enregistrer la comparaison avec les deux empreintes SHA-256 sources ?</value></data>
+  <data name="DpfCompareFileFailed" xml:space="preserve"><value>Échec de la comparaison des scans FAP sauvegardés. Deux rapports CAN complets, compatibles et du même VIN sont requis.</value></data>
 </root>
