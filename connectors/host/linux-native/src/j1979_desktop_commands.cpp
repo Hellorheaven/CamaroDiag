@@ -73,7 +73,8 @@ Field scan_journal(){
     field.label="Journal SCJ (obligatoire avec VIN déclaré)";
     return field;
 }
-Field discover_vin(){return f("discover-vin","Découvrir le VIN (lecture seule, sans journal)","--discover-vin",K::check,"",false);}
+Field discover_vin(){return f("discover-vin","Découvrir le VIN (lecture seule)","--discover-vin",K::check,"",false);}
+Field verify_raw_vin(){return f("discover-vin","Journal sans VIN de référence (lecture seule)","--discover-vin",K::check,"",false);}
 Field directory(bool physical){return f("directory",physical?"Nouveau répertoire de journaux":"Répertoire des journaux","--journal-directory",physical?K::new_directory:K::existing_directory,"");}
 Field network_directory(){
     auto field=directory(true);field.required=false;
@@ -209,13 +210,13 @@ void reserve_path(std::set<fs::path>& paths,std::vector<fs::path>& inputs,
 const std::vector<Operation>& operations(){
     static const std::vector<Operation> ops{
         op("can-discover","CAN — Découverte","Une requête fonctionnelle PID 00 ; ne sélectionne aucun ECU automatiquement.","--j1979-can-discover",{interface(),extended(),window(),output()},functional),
-        op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Fournir un VIN et un journal SCJ, ou choisir explicitement la découverte sans journal.","--j1979-can",{interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),scan_journal(),output()},physical),
+        op("can-scan","CAN — Lecture ECU","VIN, DTC, inventaires et services annoncés. Fournir un VIN et un journal SCJ, ou choisir explicitement la découverte VIN avec journal facultatif.","--j1979-can",{interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),scan_journal(),output()},physical),
         op("can-physical-scan","CAN — Scan physique et projections","Un ECU, lecture seule. Export natif et projections historiques facultatives issues de la même acquisition.","scan-can",
             {interface(),tx(),rx(),discover_vin(),optional_vin(),budget(),output(),
              f("historical-output","Nouvelles projections historiques JSON","--historical-output",K::output_file,"",false)},physical),
         op("gm-identity","GM / Chevrolet — Identification GMLAN","Lecture VIN et OSID sur une paire physique documentée, deux lectures indépendantes, sans programmation.","probe-gmlan-identity",{interface(),tx(),rx(),vin(),output()},physical),
         op("can-live","CAN — Mesures live","Acquisition brute bornée avec relecture d’identité ; projection numérique séparée.","--j1979-live",{interface(),tx(),rx(),vin(),pids(),cycles(),interval(),budget(),journal(true),raw(),numeric_output(),csv_output(),quiet(),output()},physical),
-        op("can-network","CAN — Plusieurs ECU","Découverte puis lecture ordonnée des ECU choisis, dans un budget global. VIN déclaré et journaux, ou découverte VIN brute sans journaux.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),discover_vin(),optional_vin(),window(),budget(),network_directory(),output()},functional),
+        op("can-network","CAN — Plusieurs ECU","Découverte puis lecture ordonnée des ECU choisis, dans un budget global. VIN déclaré et journaux, ou découverte VIN brute avec journaux facultatifs.","--j1979-can-network",{interface(),extended(),f("targets","RX sélectionnés (hex)","--rx",K::can_ids,"7E8 7E9"),discover_vin(),optional_vin(),window(),budget(),network_directory(),output()},functional),
         op("can-mode08-inventory","CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule, aucun actionnement.","--j1979-mode08-discover",socket_monitor_fields(""),physical),
         op("elm-mode08-inventory","ELM CAN — Tests de contrôle disponibles","Inventaire Mode 08 en lecture seule avec trace brute.","--j1979-mode08-elm-discover",socket_monitor_fields("",true),physical),
         op("verify-mode08-inventory","Hors ligne — Inventaire Mode 08","Rejoue uniquement les pages de disponibilité des tests.","--verify-j1979-mode08-inventory",{positional(report()),positional(output())}),
@@ -259,10 +260,10 @@ const std::vector<Operation>& operations(){
         op("elm-maintenance","Maintenance — ELM CAN","Mode 04 ou 08 sur ECM primaire, profil CAN explicite. Conserver les preuves adaptateur.","--j1979-elm-can-maintenance",{port(),baud(),profile(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_directory(),maintenance_name(),adapter_capture(),adapter_journal(),output()},physical),
         op("usb-maintenance","Maintenance — USB natif","Mode 04 ou 08 avec authentification locale, journal durable et contrôle du contexte.","--j1979-maintenance-usb",{port(),key(),maintenance_operation(),tx(),rx(),extended(),vin(),maintenance_budget(),maintenance_journal(),output()},physical),
         op("legacy-maintenance","Maintenance — Legacy (portée fonctionnelle)","Attention : des calculateurs hors de la liste observée peuvent être affectés. Baseline et intention séparés.","--j1979-legacy-maintenance",{port(),baud(),protocol(),maintenance_operation(),engine_source(),legacy_sources(),vin(),maintenance_budget(),maintenance_baseline(),maintenance_intent(),output()},functional),
-        op("inspect-scj","Hors ligne — Inspection SCJ","Rejoue les callbacks sans connexion au véhicule.","inspect-socketcan-journal",{journal(false),tx(),rx(),vin(),output()}),
-        op("recover-scj","Hors ligne — Récupération SCJ","Reconstruit un rapport seulement si le journal contient un terminal vérifié.","recover-socketcan-report",{journal(false),tx(),rx(),vin(),output()}),
-        op("verify-scj","Hors ligne — Vérification SCJ","Compare le journal à son rapport exact.","verify-socketcan-journal",{journal(false),report(),tx(),rx(),vin(),output()}),
-        op("verify-network","Hors ligne — Vérification réseau","Rattache chaque journal SCJ au rapport réseau et à la découverte.","verify-network-journals",{report(),directory(false),interface(),vin(),output()}),
+        op("inspect-scj","Hors ligne — Inspection SCJ","Rejoue les callbacks sans connexion au véhicule.","inspect-socketcan-journal",{journal(false),tx(),rx(),verify_raw_vin(),optional_vin(),output()}),
+        op("recover-scj","Hors ligne — Récupération SCJ","Reconstruit un rapport seulement si le journal contient un terminal vérifié.","recover-socketcan-report",{journal(false),tx(),rx(),verify_raw_vin(),optional_vin(),output()}),
+        op("verify-scj","Hors ligne — Vérification SCJ","Compare le journal à son rapport exact.","verify-socketcan-journal",{journal(false),report(),tx(),rx(),verify_raw_vin(),optional_vin(),output()}),
+        op("verify-network","Hors ligne — Vérification réseau","Rattache chaque journal SCJ au rapport réseau et à la découverte.","verify-network-journals",{report(),directory(false),interface(),verify_raw_vin(),optional_vin(),output()}),
         op("project-live","Hors ligne — Projection live","Reconstitue les valeurs et statistiques après vérification d’identité.","project-native-live",{report(),tx(),rx(),vin(),output()}),
         op("project-live-evidence","Hors ligne — Projection depuis la preuve originale","Rejoue SCJ, ECP ou CL/1 et lie le rapport à la source.","project-live-evidence",evidence_fields(false)),
         op("csv-raw-live","Hors ligne — Export brut CAN/ELM","Rejoue un journal SCJ ou ECP en mode brut, sans interprétation.","export-raw-live-csv",{optional_evidence("scj","Journal SocketCAN SCJ","--scj"),optional_evidence("ecp","Capture ELM ECP","--ecp"),optional_profile(),tx(),rx(),vin(),output()}),
@@ -538,8 +539,14 @@ Invocation prepare(const Operation& supplied,const Values& values){
         };
         const auto discovery=values.find("discover-vin");
         const bool discovering=discovery!=values.end()&&discovery->second=="true";
-        require(discovering?(!given("vin")&&!given(journal_field)):(given("vin")&&given(journal_field)),
-            "Fournir VIN et destination de journal SCJ, ou activer la découverte VIN sans ces deux champs");
+        require(discovering?!given("vin"):(given("vin")&&given(journal_field)),
+            "Fournir VIN et destination de journal SCJ, ou activer la découverte VIN avec journal facultatif");
+    }
+    if(op.id=="inspect-scj"||op.id=="recover-scj"||op.id=="verify-scj"||op.id=="verify-network"){
+        const auto v=values.find("vin");
+        const bool given=v!=values.end()&&!v->second.empty();
+        const bool raw=values.contains("discover-vin")&&values.at("discover-vin")=="true";
+        require(raw!=given,"Indiquer le VIN indépendant ou sélectionner explicitement le journal sans VIN de référence");
     }
     if(op.id=="can-physical-scan"){
         const auto given=[&](std::string_view key){

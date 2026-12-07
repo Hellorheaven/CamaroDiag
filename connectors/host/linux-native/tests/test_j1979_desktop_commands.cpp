@@ -101,7 +101,9 @@ int main(){
     discovering["discover-vin"]="true";
     rejects([&]{(void)prepare(find("can-scan"),discovering);});
     discovering.erase("vin");
-    rejects([&]{(void)prepare(find("can-scan"),discovering);});
+    const auto journaled_discovery=prepare(find("can-scan"),discovering);
+    assert(std::count(journaled_discovery.args.begin(),journaled_discovery.args.end(),"--journal")==1);
+    assert(std::count(journaled_discovery.args.begin(),journaled_discovery.args.end(),"--discover-vin")==1);
     discovering.erase("journal");
     auto discovery_ready=prepare(find("can-scan"),discovering);
     assert(discovery_ready.physical&&discovery_ready.args.back()=="--confirm-physical-channel");
@@ -138,7 +140,9 @@ int main(){
     auto network_discovery=network;network_discovery["discover-vin"]="true";
     rejects([&]{(void)prepare(find("can-network"),network_discovery);});
     network_discovery.erase("vin");
-    rejects([&]{(void)prepare(find("can-network"),network_discovery);});
+    const auto journaled_network=prepare(find("can-network"),network_discovery);
+    assert(std::count(journaled_network.args.begin(),journaled_network.args.end(),"--journal-directory")==1);
+    assert(std::count(journaled_network.args.begin(),journaled_network.args.end(),"--discover-vin")==1);
     network_discovery.erase("directory");
     const auto raw_network=prepare(find("can-network"),network_discovery);
     assert(raw_network.physical&&raw_network.args.back()=="--confirm-functional-scope");
@@ -209,6 +213,30 @@ int main(){
     rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
     invalid_discovery=raw_can_discovery;invalid_discovery["output"]=report;
     rejects([&]{(void)prepare(find("inspect-can-vin-discovery"),invalid_discovery);});
+    for(const std::string id:{"inspect-scj","recover-scj","verify-scj","verify-network"}){
+        Values scope{{"output",proof},{"discover-vin","true"}};
+        if(id=="verify-network"){
+            scope["report"]=report;scope["directory"]=directory;scope["interface"]="can0";
+        }else{
+            scope["journal"]=report;scope["tx"]="7E0";scope["rx"]="7E8";
+            if(id=="verify-scj")scope["report"]=directory+"/distinct-report.json";
+        }
+        // Verify-scj needs distinct existing inputs; use a separate fixture.
+        if(id=="verify-scj"){
+            std::ofstream distinct(scope["report"]);distinct<<"{}";distinct.close();
+        }
+        const auto prepared=prepare(find(id),scope);
+        assert(!prepared.physical&&std::count(prepared.args.begin(),prepared.args.end(),"--discover-vin")==1);
+        assert(std::find(prepared.args.begin(),prepared.args.end(),"--vin")==prepared.args.end());
+        scope["vin"]=values["vin"];
+        rejects([&]{(void)prepare(find(id),scope);});
+        scope["discover-vin"]="false";
+        const auto declared=prepare(find(id),scope);
+        assert(std::count(declared.args.begin(),declared.args.end(),"--vin")==1);
+        scope.erase("vin");
+        rejects([&]{(void)prepare(find(id),scope);});
+        if(id=="verify-scj")std::filesystem::remove(scope["report"]);
+    }
     Values network_report{{"report",report},{"output",proof}};
     auto inspect_network=prepare(find("verify-network-report"),network_report);
     assert(!inspect_network.physical);

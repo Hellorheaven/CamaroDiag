@@ -91,8 +91,8 @@ static bool parse(int argc, char **argv, options *o) {
             o->confirmed=true;
             continue;
         }
-        /* Only the standalone read-only scan may discover an identity. Live
-         * sampling and signed journal replay retain their declared VIN. */
+        /* Read-only scans may discover identities, with or without a
+         * journal. Live sampling still requires a declared reference VIN. */
         if (!strcmp(flag,"--discover-vin") && !o->live) {
             if (o->discover_vin || o->vin) return false;
             o->discover_vin=true;
@@ -166,7 +166,7 @@ static bool parse(int argc, char **argv, options *o) {
     for(std::size_t i=0;i<outputs.size();++i)for(std::size_t j=i+1;j<outputs.size();++j)
         if(outputs[i]&&outputs[j]&&!strcmp(outputs[i],outputs[j]))return false;
     return (!o->journal || o->budget_ms>=1000) && o->confirmed && o->tx_set && o->rx_set && o->output &&
-        (o->vin || (o->discover_vin && !o->live && !o->journal)) &&
+        (o->vin || (o->discover_vin && !o->live)) &&
         (!o->live || (o->pid_count &&
         o->pid_count * o->cycles <= J1979_LIVE_MAX_SAMPLES)) &&
         j1979_isotp_valid_interface(o->interface_name) &&
@@ -275,7 +275,7 @@ bool write_compat_scan(FILE* destination,const j1979_can_plan& plan,const j1979_
 cd::socketcampaign::Plan journal_plan(const options& o){
     cd::socketcampaign::Plan p{};
     p.operation=o.live?cd::socketcampaign::Operation::live:cd::socketcampaign::Operation::scan;
-    p.tx=o.tx;p.rx=o.rx;p.vin=o.vin;p.interface=o.interface_name;p.budget_ms=o.budget_ms;
+    p.tx=o.tx;p.rx=o.rx;p.vin=o.vin?o.vin:"";p.interface=o.interface_name;p.budget_ms=o.budget_ms;
     if(o.live){p.cycles=o.cycles;p.interval_ms=o.interval_ms;p.pids.assign(o.pids,o.pids+o.pid_count);p.raw_recording_only=o.raw_only;p.selected_inventory_only=o.selected_inventory;}
     return p;
 }
@@ -294,8 +294,8 @@ int j1979_can_cli(int argc, char **argv) {
     if (!parse(argc,argv,&o)) {
         fprintf(stderr,"Native J1979: --interface, --tx, --rx, --output "
             "and --confirm-physical-channel required; use --vin VIN "
-            "or --discover-vin for read-only scan without journal. "
-            "Live and journal require --vin; live additionally requires --pid\n");
+            "or --discover-vin for a read-only scan (optional journal). "
+            "Live requires --vin and --pid\n");
         return 2;
     }
     // The historical CLI accepted an optional CSV without a journal path.

@@ -4849,7 +4849,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native probe-gmlan-identity --help\n"
         "  camarodiag-native scan-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --confirm-physical-channel [--vin VIN] [--budget 180]\n"
         "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output evidence.json --vin VIN --budget-ms 180000 --confirm-physical-channel [--journal capture.scj]\n"
-        "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel (read-only; no journal/live)\n"
+        "  camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --output raw-discovery.json --discover-vin --confirm-physical-channel [--journal capture.scj] (read-only; no live)\n"
         "  camarodiag-native live-native inspect|inspect-prefix|verify|verify-prefix|export-csv|capture [options]\n"
         "  camarodiag-native --j1979-live-usb-native --port /dev/ttyACM0 --key-file key.bin --capture session.cl --output report.json --tx 7E0 --rx 7E8 --vin VIN --pid 0C --cycles 30 --interval-ms 1000 --budget-ms 180000 --confirm-physical-channel [--projection-output NUMERIC.json] [--csv SAMPLES.csv]\n"
         "  camarodiag-native export-live-csv --report ARCHIVED.json [--vin VIN] --output SAMPLES.csv\n"

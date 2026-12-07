@@ -59,7 +59,9 @@ rejected "$@"                                     # neither VIN nor discovery
 rejected "$@" --discover-vin --discover-vin       # duplicate discovery
 rejected "$@" --discover-vin --vin 1G1FA1RXXR0123456
 rejected "$@" --vin 1G1FA1RXXR0123456 --discover-vin
-rejected "$@" --discover-vin --journal capture.scj
+accepted "$@" --discover-vin --journal capture.scj
+rejected "$@" --discover-vin --journal capture.scj --budget-ms 999
+rejected "$@" --discover-vin --journal capture.scj --vin 1G1FA1RXXR0123456
 rejected "$@" --vin INVALID
 rejected "$@" --discover-vin --tx 7DF              # duplicate TX identity
 
