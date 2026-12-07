@@ -136,6 +136,65 @@ int main(){
     assert(E::classifySelectedCan(req,2,nrc,sizeof(nrc))==R::Negative);
     assert(E::classifySelectedCan(req,2,pendingReply,sizeof(pendingReply))==R::Pending);
   }
+  // Exact Mode 01 widths and presence masks for new acquisitions.
+  // The status remains RAW; no firmware-side engineering values are invented.
+  struct ExtendedFixture { uint8_t pid; size_t width; uint8_t mask; };
+  const ExtendedFixture extendedFixtures[]={
+    {0x9a,6,0xf},
+    {0x9b,4,0xff},
+    {0x9d,4,0x0},
+    {0x9e,2,0x0},
+    {0x9f,9,0xff},
+    {0xa1,9,0xff},
+    {0xa2,2,0x0},
+    {0xa3,9,0x3f},
+    {0xa4,4,0x3},
+    {0xa5,4,0x3},
+    {0xa7,9,0xff},
+    {0xa8,9,0xff},
+    {0xaa,1,0x0},
+    {0xab,9,0x1f},
+    {0xac,4,0x3},
+    {0xaf,2,0x0},
+    {0xb0,5,0x3},
+    {0xb2,1,0x0},
+    {0xb4,10,0xff},
+    {0xb5,19,0xff},
+    {0xb6,19,0xff},
+  };
+  for(const auto& item:extendedFixtures){
+    const uint8_t req[]={1,item.pid};
+    uint8_t response[24]={0x41,item.pid};
+    for(unsigned mask=0;mask<256;++mask){
+      response[2]=static_cast<uint8_t>(mask);
+      const bool valid=!item.mask||!(mask&static_cast<unsigned>(uint8_t(~item.mask)));
+      assert(E::classifySelectedCan(req,2,response,item.width+2)==(valid?R::Raw:R::Invalid));
+    }
+    response[2]=0;
+    assert(E::classifySelectedCan(req,2,response,item.width+1)==R::Invalid);
+    assert(E::classifySelectedCan(req,2,response,item.width+3)==R::Invalid);
+    // Historical records remain raw even if an old capture used a different width.
+    assert(E::classify(V::ClassicCan,req,2,response,item.width+3)==R::Raw);
+    const uint8_t nrc[]={0x7f,1,0x12},pending[]={0x7f,1,0x78};
+    assert(E::classifySelectedCan(req,2,nrc,sizeof nrc)==R::Negative);
+    assert(E::classifySelectedCan(req,2,pending,sizeof pending)==R::Pending);
+  }
+  const uint8_t noxReq[]={1,0x83};
+  uint8_t noxReply[12]={0x41,0x83};
+  for(unsigned mask=0;mask<256;++mask){
+    noxReply[2]=static_cast<uint8_t>(mask);
+    assert(E::classifySelectedCan(noxReq,2,noxReply,11)==R::Raw);
+    assert(E::classify(V::ClassicCan,noxReq,2,noxReply,11)==R::Raw);
+  }
+  assert(E::classifySelectedCan(noxReq,2,noxReply,10)==R::Invalid);
+  assert(E::classifySelectedCan(noxReq,2,noxReply,12)==R::Invalid);
+  const uint8_t frictionReq[]={1,0x8e};
+  uint8_t frictionReply[]={0x41,0x8e,0};
+  for(unsigned raw=0;raw<256;++raw){
+    frictionReply[2]=static_cast<uint8_t>(raw);
+    assert(E::classifySelectedCan(frictionReq,2,frictionReply,3)==(raw>=125?R::Raw:R::Invalid));
+    assert(E::classify(V::ClassicCan,frictionReq,2,frictionReply,3)==R::Raw);
+  }
   const uint8_t calReq[]={9,4},cvnReq[]={9,6},nameReq[]={9,10};
   uint8_t calReply[35]={0x49,4,2};
   std::memcpy(calReply+3,"CAL_A",5);

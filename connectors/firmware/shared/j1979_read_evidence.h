@@ -63,7 +63,10 @@ class J1979ReadEvidence {
       case 0x6a:case 0x6c:case 0x72:case 0x77:return {5,15,0};
       case 0x6b:return {5,0xff,4};
       case 0x6d:return {11,0x3f,0};
-      case 0x6e:case 0x78:case 0x79:case 0x7c:case 0x83:case 0x98:case 0x99:return {9,15,0};
+      case 0x6e:case 0x78:case 0x79:case 0x7c:case 0x98:case 0x99:return {9,15,0};
+      // Later J1979 revisions use the high nibble for NOx no-result flags.
+      // The record is still RAW; historically valid low masks remain valid.
+      case 0x83:return {9,255,0};
       case 0x6f:return {3,15,2};
       case 0x70:return {10,0x3f,0};
       case 0x71:return {6,0x3f,0};
@@ -202,6 +205,36 @@ class J1979ReadEvidence {
     return len>=3&&reply[0]==0x41&&reply[1]==req[1]?Result::Raw:Result::Invalid;
   }
 
+  // Width/support admission for newly implemented Mode 01 records. Kept
+  // separate from historical CJ/1 classification: earlier RAW captures
+  // remain replayable and host decoders independently validate measurements.
+  static MultiLayout selectedExtendedLayout(uint8_t pid){
+    switch(pid){
+      case 0x9a:return {6,0xf,0};
+      case 0x9b:return {4,0xff,0};
+      case 0x9d:return {4,0x0,0};
+      case 0x9e:return {2,0x0,0};
+      case 0x9f:return {9,0xff,0};
+      case 0xa1:return {9,0xff,0};
+      case 0xa2:return {2,0x0,0};
+      case 0xa3:return {9,0x3f,0};
+      case 0xa4:return {4,0x3,0};
+      case 0xa5:return {4,0x3,0};
+      case 0xa7:return {9,0xff,0};
+      case 0xa8:return {9,0xff,0};
+      case 0xaa:return {1,0x0,0};
+      case 0xab:return {9,0x1f,0};
+      case 0xac:return {4,0x3,0};
+      case 0xaf:return {2,0x0,0};
+      case 0xb0:return {5,0x3,0};
+      case 0xb2:return {1,0x0,0};
+      case 0xb4:return {10,0xff,0};
+      case 0xb5:return {19,0xff,0};
+      case 0xb6:return {19,0xff,0};
+      default:return {0,0,0};
+    }
+  }
+
   // New selected CAN acquisition applies the host's additional documented
   // Mode 01 layouts and rejects contradictory monitor records.
   // Keep the generic historical classifier unchanged for raw replay.
@@ -210,6 +243,9 @@ class J1979ReadEvidence {
     if(len>4095)return Result::Invalid;
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
     if(shape==Result::Raw&&n==2&&req[0]==1){
+      const auto extended=selectedExtendedLayout(req[1]);
+      if(extended.width&&!validMulti(extended,reply+2,len-2))return Result::Invalid;
+      if(req[1]==0x8e&&reply[2]<125)return Result::Invalid;
       // These definitions are already implemented on all three hosts.
       // Keep RAW status so that CJ/1 historical classification stays stable.
       switch(req[1]){
