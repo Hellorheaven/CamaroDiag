@@ -174,7 +174,7 @@ internal static class ObdJ1979LegacyMutation
                 return Finish("NOT_TESTED","CONTEXT_CHANGED_AFTER_BASELINE");
             requireActive();
             attempted = true;
-            byte[] request = operation == Operation.Clear ? [4] : [8,1,0,0,0,0,0];
+            byte[] request = operation == Operation.Clear ? [4] : ObdJ1979Mode08Definition.RequestPayload(1,true)!;
             observations.Add(new("MUTATION",Convert.ToHexString(request),null,[]));
             var reply = transmit(operation);
             observations.RemoveAt(observations.Count-1);
