@@ -29,6 +29,46 @@ internal static class ObdJ1979Mode06
         _ => null
     };
 
+    // SAE J1979-DA OCT2011 Table D1, separate from the historical report identity.
+    internal const string Monitor2011Definition="SAE-J1979DA:2011-ANNEX-D";
+    internal static string? MonitorKey2011(byte mid) => mid switch
+    {
+        >= 1 and <= 0x10 => $"exhaust-gas-b{(mid-1)/4+1}-s{(mid-1)%4+1}",
+        >= 0x41 and <= 0x50 => $"exhaust-gas-heater-b{(mid-0x41)/4+1}-s{(mid-0x41)%4+1}",
+        0x39 => "evap-cap-off-150in",
+        0x35 => "vvt-b1",
+        0x36 => "vvt-b2",
+        0x37 => "vvt-b3",
+        0x38 => "vvt-b4",
+        0x85 => "boost-pressure-control-b1",
+        0x86 => "boost-pressure-control-b2",
+        0x90 => "nox-adsorber-b1",
+        0x91 => "nox-adsorber-b2",
+        0x98 => "nox-scr-catalyst-b1",
+        0x99 => "nox-scr-catalyst-b2",
+        0xAE => "misfire-cylinder-13",
+        0xAF => "misfire-cylinder-14",
+        0xB0 => "misfire-cylinder-15",
+        0xB1 => "misfire-cylinder-16",
+        0xB2 => "pm-filter-b1",
+        0xB3 => "pm-filter-b2",
+        _ => MonitorKey(mid)
+    };
+    // Table C2 explicitly limits standard counter tests to A2–AD, even
+    // though D1 includes MIDs for cylinders 13–16.
+    internal static string? TestKey2011(byte mid,byte tid,byte uasid)
+    {
+        if(mid is >= 1 and <= 0x10){
+            int expected=tid switch {
+                >= 1 and <= 4 or 7 or 8 => 0x0A,
+                5 or 6 or 9 or 10 => 0x10,
+                _ => -1
+            };
+            if(uasid!=expected)return null;
+        }
+        return TestKey(mid,tid,uasid);
+    }
+
     // Historical ISO 15031-5:2006 tables 161–162. Never infer OEM TIDs.
     internal static string? TestKey(byte mid,byte tid,byte uasid) =>
         mid is >= 1 and <= 0x10 ? tid switch

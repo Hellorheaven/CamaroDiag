@@ -19,6 +19,41 @@ internal static class ObdJ1979Mode06SelfTests
             Check(rejected, name);
         }
 
+        Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.MonitorKey2011((byte)i)!=null)==86,
+            "2011 D1 MID identities");
+        foreach(var (id,key) in new (byte,string)[]{
+            (0x35,"vvt-b1"),
+            (0x36,"vvt-b2"),
+            (0x37,"vvt-b3"),
+            (0x38,"vvt-b4"),
+            (0x85,"boost-pressure-control-b1"),
+            (0x86,"boost-pressure-control-b2"),
+            (0x90,"nox-adsorber-b1"),
+            (0x91,"nox-adsorber-b2"),
+            (0x98,"nox-scr-catalyst-b1"),
+            (0x99,"nox-scr-catalyst-b2"),
+            (0xAE,"misfire-cylinder-13"),
+            (0xAF,"misfire-cylinder-14"),
+            (0xB0,"misfire-cylinder-15"),
+            (0xB1,"misfire-cylinder-16"),
+            (0xB2,"pm-filter-b1"),
+            (0xB3,"pm-filter-b2"),
+        })Check(ObdJ1979Mode06.MonitorKey(id)==null&&ObdJ1979Mode06.MonitorKey2011(id)==key,
+            "2011 additions do not alter historical labels");
+        Check(ObdJ1979Mode06.MonitorKey2011(0x10)=="exhaust-gas-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey2011(0x50)=="exhaust-gas-heater-b4-s4"&&
+            ObdJ1979Mode06.MonitorKey2011(0xE1)==null,"2011 generic exhaust sensor families");
+        for(byte mid=0xAE;mid<=0xB1;mid++)
+            Check(ObdJ1979Mode06.TestKey2011(mid,0x0B,0x24)==null&&
+                ObdJ1979Mode06.TestKey2011(mid,0x0C,0x24)==null,"No counter extrapolation to cylinders 13–16");
+        Check(ObdJ1979Mode06.TestKey2011(1,1,0x0A)=="rich-lean-threshold"&&
+            ObdJ1979Mode06.TestKey2011(1,5,0x10)=="rich-lean-time"&&
+            ObdJ1979Mode06.TestKey2011(1,1,0x10)==null&&ObdJ1979Mode06.TestKey2011(1,5,0x0A)==null,
+            "2011 C2 voltage/time scaling ID");
+        var cylinder16=ObdJ1979Interpretation.Interpret([6,0xB1],
+            Convert.FromHexString("46B10B2400020000000A")).Description;
+        Check(cylinder16.Contains("monitor_2011=misfire-cylinder-16")&&!cylinder16.Contains("test=misfire-ewma"),
+            "2011 identity alone does not establish standard test");
         Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.MonitorKey((byte)i)!=null)==70,
             "Historical MID catalogue count");
         Check(ObdJ1979Mode06.MonitorKey(0x10)=="o2-b4-s4"&&
@@ -69,7 +104,7 @@ internal static class ObdJ1979Mode06SelfTests
             ("2022_AND_LATER","VARIANT_SCOPE"),
         }){
             var note=ObdJ1979Mode06.FindGmNote(++noteIndex);
-            Check(note?.Scope==scope&&note.Effect==effect,"Documented GM note");
+            Check(note is not null&&note.Scope==scope&&note.Effect==effect,"Documented GM note");
         }
         Check(new[]{-1,0,22,255}.All(n=>ObdJ1979Mode06.FindGmNote(n)==null),"Unknown GM note");
         var equalityConsole=ObdJ1979Interpretation.Interpret([6,0x3A],

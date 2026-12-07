@@ -199,9 +199,13 @@ internal static class ObdJ1979Interpretation
         string encoded = $"TID=0x{test.TestId:X2} UASID=0x{test.UnitScalingId:X2} " +
             $"raw={test.Value} min={test.Minimum} max={test.Maximum}";
         var monitor=ObdJ1979Mode06.MonitorKey(test.MonitorId);
-        var key=ObdJ1979Mode06.TestKey(test.MonitorId,test.TestId,test.UnitScalingId);
+        var key=ObdJ1979Mode06.TestKey2011(test.MonitorId,test.TestId,test.UnitScalingId);
         if(monitor is not null)encoded+=$" monitor={monitor}";
+        if(ObdJ1979Mode06.MonitorKey2011(test.MonitorId) is { } modernMonitor)
+            encoded+=$" monitor_2011={modernMonitor} monitor_definition={ObdJ1979Mode06.Monitor2011Definition}";
         if(key is not null)encoded+=$" test={key}";
+        else if(ObdJ1979Mode06.TestKey(test.MonitorId,test.TestId,test.UnitScalingId)!=null)
+            encoded+=" test_2011=UNMATCHED";
         var value=test.Scaled??ObdJ1979Mode06.DecodeAdditional2011(test.UnitScalingId,
             test.Value,test.Minimum,test.Maximum);
         if(value is not null){

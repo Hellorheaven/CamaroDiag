@@ -211,6 +211,47 @@ std::optional<std::string> monitor_key(unsigned mid){
     if(mid>=0xa2&&mid<=0xad)return indexed("misfire-cylinder-",mid-0xa1);
     return std::nullopt;
 }
+// SAE J1979-DA OCT2011 Table D1 and C2. Separate presentation vocabulary
+// preserves old serialized identities and does not infer a supported ECU.
+std::optional<std::string> monitor_key_2011(unsigned mid){
+    const auto sensor=[](std::string prefix,unsigned n){
+        return prefix+std::to_string(n/4+1)+"-s"+std::to_string(n%4+1);
+    };
+    if(mid>=1&&mid<=0x10)return sensor("exhaust-gas-b",mid-1);
+    if(mid>=0x41&&mid<=0x50)return sensor("exhaust-gas-heater-b",mid-0x41);
+    switch(mid){
+        case 0x39:return "evap-cap-off-150in";
+        case 0x35:return "vvt-b1";
+        case 0x36:return "vvt-b2";
+        case 0x37:return "vvt-b3";
+        case 0x38:return "vvt-b4";
+        case 0x85:return "boost-pressure-control-b1";
+        case 0x86:return "boost-pressure-control-b2";
+        case 0x90:return "nox-adsorber-b1";
+        case 0x91:return "nox-adsorber-b2";
+        case 0x98:return "nox-scr-catalyst-b1";
+        case 0x99:return "nox-scr-catalyst-b2";
+        case 0xAE:return "misfire-cylinder-13";
+        case 0xAF:return "misfire-cylinder-14";
+        case 0xB0:return "misfire-cylinder-15";
+        case 0xB1:return "misfire-cylinder-16";
+        case 0xB2:return "pm-filter-b1";
+        case 0xB3:return "pm-filter-b2";
+        default:return monitor_key(mid);
+    }
+}
+std::optional<std::string> test_key_2011(unsigned mid,unsigned tid,unsigned uasid){
+    if(mid>=1&&mid<=0x10){
+        unsigned expected=0;
+        switch(tid){
+            case 1:case 2:case 3:case 4:case 7:case 8:expected=0x0a;break;
+            case 5:case 6:case 9:case 10:expected=0x10;break;
+            default:return std::nullopt;
+        }
+        if(uasid!=expected)return std::nullopt;
+    }
+    return test_key(mid,tid,uasid);
+}
 // Historical ISO 15031-5:2006 tables 161–162, not OEM definitions.
 std::optional<std::string> test_key(unsigned mid,unsigned tid,unsigned uasid){
     if(mid>=1&&mid<=0x10){

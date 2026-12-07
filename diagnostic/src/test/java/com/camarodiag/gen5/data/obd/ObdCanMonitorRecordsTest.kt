@@ -795,6 +795,44 @@ class ObdCanMonitorRecordsTest {
             .rawText().contains("TEST=misfire-cycle-count"))
     }
 
+    @Test fun monitor2011CatalogueAndTestScalingStayVersioned() {
+        assertEquals(86,(0..255).count { ObdCanMonitorRecords.monitorKey2011(it)!=null })
+        val additions=mapOf(
+            0x35 to "vvt-b1",
+            0x36 to "vvt-b2",
+            0x37 to "vvt-b3",
+            0x38 to "vvt-b4",
+            0x85 to "boost-pressure-control-b1",
+            0x86 to "boost-pressure-control-b2",
+            0x90 to "nox-adsorber-b1",
+            0x91 to "nox-adsorber-b2",
+            0x98 to "nox-scr-catalyst-b1",
+            0x99 to "nox-scr-catalyst-b2",
+            0xAE to "misfire-cylinder-13",
+            0xAF to "misfire-cylinder-14",
+            0xB0 to "misfire-cylinder-15",
+            0xB1 to "misfire-cylinder-16",
+            0xB2 to "pm-filter-b1",
+            0xB3 to "pm-filter-b2",
+        )
+        for((mid,key) in additions){
+            assertNull(ObdCanMonitorRecords.monitorKey(mid))
+            assertEquals(key,ObdCanMonitorRecords.monitorKey2011(mid))
+        }
+        assertEquals("exhaust-gas-b4-s4",ObdCanMonitorRecords.monitorKey2011(0x10))
+        assertEquals("exhaust-gas-heater-b4-s4",ObdCanMonitorRecords.monitorKey2011(0x50))
+        assertNull(ObdCanMonitorRecords.monitorKey2011(0xE1))
+        for(mid in 0xAE..0xB1)for(tid in listOf(0x0B,0x0C))
+            assertNull(ObdCanMonitorRecords.testKey2011(mid,tid,0x24))
+        assertEquals("rich-lean-threshold",ObdCanMonitorRecords.testKey2011(1,1,0x0A))
+        assertNull(ObdCanMonitorRecords.testKey2011(1,1,0x10))
+        assertNull(ObdCanMonitorRecords.testKey2011(1,5,0x0A))
+        assertEquals("rich-lean-time",ObdCanMonitorRecords.testKey2011(1,5,0x10))
+        val raw=ObdCanMonitorRecords.Result(0xB1,0x0B,0x24,2,0,10).rawText()
+        assertTrue(raw.contains("MONITOR_2011=misfire-cylinder-16"))
+        assertFalse(raw.contains("TEST=misfire-ewma"))
+    }
+
     @Test fun historicalMonitorIdentityCoversDefinedGroupsWithoutGuessing() {
         val lookup=ObdCanMonitorRecords::monitorKey
         assertEquals(70,(0..255).count { lookup(it)!=null })

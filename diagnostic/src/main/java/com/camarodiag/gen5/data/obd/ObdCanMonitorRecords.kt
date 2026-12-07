@@ -127,6 +127,46 @@ object ObdCanMonitorRecords {
         else -> null
     }
 
+    // SAE J1979-DA OCT2011 Table D1, pages 105–107. Keep the 2006
+    // identity function unchanged for persisted historical reports.
+    const val MONITOR_2011_DEFINITION="SAE-J1979DA:2011-ANNEX-D"
+    fun monitorKey2011(mid:Int):String? = when(mid){
+        in 1..0x10 -> "exhaust-gas-b${(mid-1)/4+1}-s${(mid-1)%4+1}"
+        in 0x41..0x50 -> "exhaust-gas-heater-b${(mid-0x41)/4+1}-s${(mid-0x41)%4+1}"
+        0x39 -> "evap-cap-off-150in"
+        0x35 -> "vvt-b1"
+        0x36 -> "vvt-b2"
+        0x37 -> "vvt-b3"
+        0x38 -> "vvt-b4"
+        0x85 -> "boost-pressure-control-b1"
+        0x86 -> "boost-pressure-control-b2"
+        0x90 -> "nox-adsorber-b1"
+        0x91 -> "nox-adsorber-b2"
+        0x98 -> "nox-scr-catalyst-b1"
+        0x99 -> "nox-scr-catalyst-b2"
+        0xAE -> "misfire-cylinder-13"
+        0xAF -> "misfire-cylinder-14"
+        0xB0 -> "misfire-cylinder-15"
+        0xB1 -> "misfire-cylinder-16"
+        0xB2 -> "pm-filter-b1"
+        0xB3 -> "pm-filter-b2"
+        else -> monitorKey(mid)
+    }
+
+    /** Strict Table C2 test identity. D1 defines cylinders 13–16, but C2
+     * explicitly assigns the standard 0B/0C counter tests to A2–AD only. */
+    fun testKey2011(mid:Int,tid:Int,uasid:Int):String? {
+        if(mid in 1..0x10){
+            val expected=when(tid){
+                in 1..4,7,8 -> 0x0A
+                5,6,9,10 -> 0x10
+                else -> return null
+            }
+            if(uasid!=expected)return null
+        }
+        return testKey(mid,tid,uasid)
+    }
+
     /** ISO 15031-5:2006 tables 161–162. Apply labels only to the
      * historical monitor family; preserve unknown and OEM TIDs as raw. */
     fun testKey(mid:Int,tid:Int,uasid:Int):String? = when {
@@ -951,8 +991,12 @@ object ObdCanMonitorRecords {
         fun rawText(): String {
             val encoded = "MID=%02X TID=%02X UASID=%02X RAW=%04X MIN_RAW=%04X MAX_RAW=%04X"
                 .format(Locale.ROOT, mid, tid, uasid, value, minimum, maximum)
-            val monitor = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
-            val identified = testKey(mid,tid,uasid)?.let { "$monitor TEST=$it" } ?: monitor
+            val historic = monitorKey(mid)?.let { "$encoded MONITOR=$it" } ?: encoded
+            val monitor = monitorKey2011(mid)?.let {
+                "$historic MONITOR_2011=$it MONITOR_DEFINITION=$MONITOR_2011_DEFINITION"
+            } ?: historic
+            val identified = testKey2011(mid,tid,uasid)?.let { "$monitor TEST=$it" }
+                ?: if(testKey(mid,tid,uasid)!=null) "$monitor TEST_2011=UNMATCHED" else monitor
             val original = scaled()
             val decoded = original ?: additionalScaled2011()
             val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""

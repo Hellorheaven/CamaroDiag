@@ -80,9 +80,12 @@ class ReportView final:public QWidget{
                 const auto tid=o.value("test_id").toInt(-1);
                 const auto scale=o.value("unit_scaling_id").toInt(-1);
                 if(mid>=0&&mid<=255&&tid>=0&&tid<=255&&scale>=0&&scale<=255){
-                    if(const auto key=cd::j1979::test_key(static_cast<unsigned>(mid),
+                    if(const auto key=cd::j1979::test_key_2011(static_cast<unsigned>(mid),
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
                         summary+=" — "+q(*key);
+                    else if(cd::j1979::test_key(static_cast<unsigned>(mid),
+                        static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
+                        summary+=" [2011 TID/UASID unmatched]";
                     summary+=" ["+QString::fromLatin1(cd::j1979::test_namespace(static_cast<unsigned>(tid)))+"]";
                     if(const auto gm=cd::j1979::gm_monitor_candidate(static_cast<unsigned>(mid),
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale))){
@@ -125,9 +128,12 @@ class ReportView final:public QWidget{
             auto display=QString::number(value.toDouble(),'g',16);
             if(mode06_&&name=="monitor_id"){
                 const auto mid=value.toInt(-1);
-                if(mid>=0&&mid<=255&&value.toDouble()==mid)
+                if(mid>=0&&mid<=255&&value.toDouble()==mid){
                     if(const auto key=cd::j1979::monitor_key(static_cast<unsigned>(mid)))
                         display+=" — "+q(*key);
+                    if(const auto key=cd::j1979::monitor_key_2011(static_cast<unsigned>(mid)))
+                        display+=" — "+q(*key)+" (2011)";
+                }
             }
             item->setText(1,display);
         }

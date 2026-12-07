@@ -746,6 +746,41 @@ int main(void) {
     unsigned known_mids=0;
     for(unsigned mid=0;mid<256;++mid)if(cd::j1979::monitor_key(mid))++known_mids;
     assert(known_mids==70);
+    unsigned mids_2011=0;
+    for(unsigned mid=0;mid<256;++mid)if(cd::j1979::monitor_key_2011(mid))++mids_2011;
+    assert(mids_2011==86);
+    struct Mid2011 {unsigned id;std::string_view key;};
+    for(const auto& item:std::array{
+        Mid2011{0x35,"vvt-b1"},
+        Mid2011{0x36,"vvt-b2"},
+        Mid2011{0x37,"vvt-b3"},
+        Mid2011{0x38,"vvt-b4"},
+        Mid2011{0x85,"boost-pressure-control-b1"},
+        Mid2011{0x86,"boost-pressure-control-b2"},
+        Mid2011{0x90,"nox-adsorber-b1"},
+        Mid2011{0x91,"nox-adsorber-b2"},
+        Mid2011{0x98,"nox-scr-catalyst-b1"},
+        Mid2011{0x99,"nox-scr-catalyst-b2"},
+        Mid2011{0xAE,"misfire-cylinder-13"},
+        Mid2011{0xAF,"misfire-cylinder-14"},
+        Mid2011{0xB0,"misfire-cylinder-15"},
+        Mid2011{0xB1,"misfire-cylinder-16"},
+        Mid2011{0xB2,"pm-filter-b1"},
+        Mid2011{0xB3,"pm-filter-b2"},
+    }){
+        assert(!cd::j1979::monitor_key(item.id));
+        assert(cd::j1979::monitor_key_2011(item.id)==item.key);
+    }
+    assert(cd::j1979::monitor_key_2011(0x10)=="exhaust-gas-b4-s4");
+    assert(cd::j1979::monitor_key_2011(0x50)=="exhaust-gas-heater-b4-s4");
+    assert(!cd::j1979::monitor_key_2011(0xe1)&&!cd::j1979::monitor_key_2011(256));
+    for(unsigned mid=0xae;mid<=0xb1;++mid){
+        assert(!cd::j1979::test_key_2011(mid,0x0b,0x24));
+        assert(!cd::j1979::test_key_2011(mid,0x0c,0x24));
+    }
+    assert(cd::j1979::test_key_2011(1,1,0x0a)=="rich-lean-threshold");
+    assert(cd::j1979::test_key_2011(1,5,0x10)=="rich-lean-time");
+    assert(!cd::j1979::test_key_2011(1,1,0x10)&&!cd::j1979::test_key_2011(1,5,0x0a));
     assert(cd::j1979::monitor_key(0x10)=="o2-b4-s4");
     assert(cd::j1979::monitor_key(0x50)=="o2-heater-b4-s4");
     assert(cd::j1979::monitor_key(0x3c)=="evap-leak-020in");
