@@ -10,6 +10,23 @@ class ObdMode08DiscoveryTest {
         fun reply(tid: Int, legacy: Boolean, vararg bytes: Int) =
             d.classify(tid,legacy,bytes.map { it.toByte() }.toByteArray())
         for (tid in 0..255) assertEquals(tid in 1..2,d.key(tid)!=null)
+        for (tid in -1..256) for (legacy in listOf(false,true)) {
+            val request=d.requestPayload(tid,legacy)
+            if(tid !in 1..2) {
+                assertNull(request)
+                continue
+            }
+            val expected=if(legacy) byteArrayOf(8,tid.toByte(),0,0,0,0,0)
+                else byteArrayOf(8,tid.toByte())
+            assertArrayEquals(expected,request)
+            val response=expected.copyOf().also { it[0]=0x48 }
+            assertEquals("ACKNOWLEDGED",d.classifyExchange(expected,legacy,response).outcome)
+            assertEquals("INVALID_OR_INCOMPLETE_REQUEST",d.classifyExchange(expected,!legacy,response).reason)
+            assertEquals("INVALID_OR_INCOMPLETE_REQUEST",d.classifyExchange(expected+byteArrayOf(0),legacy,response).reason)
+            assertEquals("INVALID_OR_INCOMPLETE_REQUEST",d.classifyExchange(expected.copyOf().also { it[0]=9 },legacy,response).reason)
+            if(legacy)assertEquals("INVALID_OR_INCOMPLETE_REQUEST",d.classifyExchange(
+                expected.copyOf().also { it[6]=1 },true,response).reason)
+        }
         for (tid in 1..2) {
             assertEquals("ACKNOWLEDGED",reply(tid,false,0x48,tid).outcome)
             assertEquals("ACKNOWLEDGED",reply(tid,true,0x48,tid,0,0,0,0,0).outcome)
