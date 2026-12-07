@@ -9,6 +9,7 @@ class Fake final:public Link {
  public:
   uint32_t now=0;
   bool enabled=true,failSend=false,advertiseOdometer=false;
+  bool advertiseReadiness=false,invalidReadiness=false;
   std::vector<std::vector<uint8_t>> requests;
   Frame response{};
   bool ready=false;
@@ -29,6 +30,9 @@ class Fake final:public Link {
       if(pid==0xa0)reply={0x41,pid,4,0,0,0};
       if(pid==0xa6)reply={0x41,pid,0,0x12,0xd6,0x87};
     }
+    if(advertiseReadiness&&req==std::vector<uint8_t>{1,0})reply={0x41,0,0x80,0,0,0};
+    if(advertiseReadiness&&req==std::vector<uint8_t>{1,1})
+      reply={0x41,1,0xff,8,static_cast<uint8_t>(invalidReadiness?4:0),0};
     if(req==std::vector<uint8_t>{1,5})reply={0x41,5,90};
     if(req==std::vector<uint8_t>{1,12})reply={0x41,12,0,0};
     if(req==std::vector<uint8_t>{3})reply={0x43,0};
@@ -49,7 +53,9 @@ class Fake final:public Link {
 class Sink final:public C::Sink{
  public:
   unsigned count=0,stopAfter=0;
-  bool odometerObserved=false;
+  bool odometerObserved=false,readinessObserved=false;
+  C::State readinessState=C::State::Idle;
+  size_t readinessSize=0;
   bool observation(const uint8_t* req,size_t n,const C::Exchange::Result& r)override{
     assert(n>0&&req[0]!=4);
     assert(req[0]!=8||req[1]%32==0);
@@ -57,6 +63,9 @@ class Sink final:public C::Sink{
     if(n==2&&req[0]==1&&req[1]==0xa6){
       assert(r.state==C::State::Positive&&r.responseSize==6);
       odometerObserved=true;
+    }
+    if(n==2&&req[0]==1&&req[1]==1){
+      readinessObserved=true;readinessState=r.state;readinessSize=r.responseSize;
     }
     ++count;return !stopAfter||count<stopAfter;
   }
@@ -143,6 +152,20 @@ int main(){
   Fake modern;modern.advertiseOdometer=true;Sink modernSink;
   auto modernDone=C::run(modern,0x7e0,0x7e8,false,60000,modernSink,scratch);
   assert(modernDone.end==C::End::Complete&&modernDone.pidInventoryComplete&&modernSink.odometerObserved);
+  for(bool invalidReadiness:{false,true}){
+    Fake baseline;baseline.advertiseReadiness=true;baseline.invalidReadiness=invalidReadiness;
+    Sink observed;
+    const auto result=C::run(baseline,0x7e0,0x7e8,false,10000,observed,scratch);
+    assert(observed.readinessObserved&&result.steps==observed.count);
+    if(invalidReadiness){
+      assert(result.end==C::End::LinkFault&&!result.pidInventoryComplete);
+      assert(observed.readinessState==C::State::Fault&&observed.readinessSize==0);
+      assert(baseline.requests.back()==std::vector<uint8_t>({1,1}));
+    }else{
+      assert(result.end==C::End::Complete&&result.pidInventoryComplete);
+      assert(observed.readinessState==C::State::Positive&&observed.readinessSize==6);
+    }
+  }
   Fake budget;Sink b;
   auto shortRun=C::run(budget,0x7e0,0x7e8,false,30,b,scratch);
   assert(shortRun.end==C::End::Budget||shortRun.end==C::End::InitialUnverified);
