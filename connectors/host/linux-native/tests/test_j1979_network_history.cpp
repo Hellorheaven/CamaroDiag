@@ -22,6 +22,11 @@ int main(){
     assert(inspected.discovery.completed&&inspected.discovery.eligible==std::vector<std::uint32_t>{0x7e8});
     assert(inspected.discovery.responders[0].frames.size()==2);
     assert(!inspected.acquisition);
+    assert(inspected.platform=="LINUX_NATIVE");
+    const auto native_projection=cd::json::parse(history::report(inspected));
+    assert(native_projection.at("discovery").at("schema").string()=="camarodiag-j1979-can-discovery-linux-v1");
+    assert(history::inspect_discovery(native_projection.at("discovery")).platform=="LINUX_NATIVE");
+    assert(!native_projection.at("discovery").find("request_is_canonical_projection"));
     const CaptureMetadata context{"can0","2026-11-30T14:00:00Z","2026-11-30T14:00:01Z",1500,180000};
     const auto contextual=report(d,&context);
     const auto checked_context=history::inspect_discovery(cd::json::parse(contextual));
@@ -62,6 +67,8 @@ int main(){
     const std::string android=R"({"schema":"camarodiag-j1979-network-v1","protocol":6,"completed":true,"selectedResponseIds":[],"ecus":[],"discovery":{"completed":true,"requestSent":true,"stopReason":null,"observedProtocol":6,"rawProtocol":"ATDPN\r6>","frames":[{"responseId":2024,"dataHex":"06410008000000"}],"responders":[{"requestId":2016,"responseId":2024,"status":"PASSED","detail":null,"supportedPids":[5],"nextPage":false,"negativeResponseCode":null,"frames":["06410008000000"]}]}})";
     auto a=history::inspect_discovery(cd::json::parse(android));
     assert(a.probe_verified&&a.discovery.completed&&a.discovery.frames[0].data.size()==7);
+    rejects(replace(android,"\"protocol\":6","\"protocol\":6,\"currentAuthorizationVerified\":true"));
+    rejects(replace(android,"\"protocol\":6","\"protocol\":6,\"physical_context_verified\":true"));
     rejects(replace(android,"ATDPN\\r6>","A6"));
     rejects(replace(android,"\"requestSent\":true","\"requestSent\":true,\"request_sent\":true"));
     rejects(replace(android,"\"selectedResponseIds\":[]","\"selectedResponseIds\":[2024]"));
@@ -72,6 +79,11 @@ int main(){
     auto proof=cd::json::parse(history::report(a,"digest"));
     assert(proof.at("verification_scope").string()=="DISCOVERY_ONLY"&&!proof.at("authenticated").boolean());
     const auto& projected=proof.at("discovery");
+    assert(projected.at("schema").string()=="camarodiag-j1979-historical-can-discovery-projection-v1");
+    assert(projected.at("request_is_canonical_projection").boolean());
+    bool projected_rejected=false;
+    try{(void)history::inspect_discovery(projected);}catch(const std::invalid_argument&){projected_rejected=true;}
+    assert(projected_rejected);
     assert(projected.at("raw_frames").array().front().at("data_hex").string()=="06410008000000");
     assert(projected.at("responders").array().front().at("status").string()=="PASSED");
     assert(!projected.at("physical_vehicle_verified").boolean());
