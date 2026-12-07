@@ -520,6 +520,8 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     if(!d||!data||data->size()!=d->width)return {};
     const unsigned support=(*data)[0];
     if(d->support_mask&&(support&~d->support_mask))return {};
+    // SAE J1979DA_201110 B121: friction torque cannot be negative.
+    if(pid==0x8e&&support<125)return {};
     if(pid==0x88&&((support&0x70)||(!(support&0x80)&&(support&0x0f))))return {};
     if((pid==0x90&&(support&0x80))||(pid==0x91&&(support&0xf0)))return {};
     if(pid==0x8f&&(((*data)[1]&0xfc)||((*data)[4]&0xfc)))return {};
