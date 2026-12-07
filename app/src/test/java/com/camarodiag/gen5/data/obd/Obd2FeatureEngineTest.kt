@@ -512,6 +512,7 @@ class Obd2FeatureEngineTest {
                 "0100" -> "7E806410080000000\n7EB06410080000000"
                 "ATDPN" -> "6"
                 "0101" -> if (++reads == 1) "7EB06410100040000\n7E80641010027E524" else "NO DATA"
+                "ATH0", "ATH1", "ATS0", "ATS1" -> "OK"
                 else -> "NO DATA"
             }
         }, physicalElmHeaders = true)
