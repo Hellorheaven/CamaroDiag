@@ -106,6 +106,41 @@ class ObdJ1979MultiSignalTest {
         assertEquals(listOf(3.2,4.2),ObdJ1979MultiSignal.decodeData(0xB9,listOf(12,128,16,104))!!.map{it.number})
     }
 
+    @Test fun purgePressuresAndCompressionIgnitionTrimRespectSupport() {
+        val ae=listOf(3,128,0,127,255)
+        val pressure=ObdJ1979MultiSignal.decodeData(0xAE,ae)!!
+        assertEquals(-8.192,pressure[0].number,1e-10)
+        assertEquals(65.534,pressure[1].number,1e-10)
+        for(mask in 0..255){
+            val values=ObdJ1979MultiSignal.decodeData(0xAE,listOf(mask)+ae.drop(1))
+            if(mask>3)assertNull(values)
+            else assertEquals(pressure.filterIndexed { i,_ -> mask and (1 shl i)!=0 },values)
+        }
+        val b1=listOf(63,0x52,0,128,255,64)
+        val trim=ObdJ1979MultiSignal.decodeData(0xB1,b1)!!
+        assertEquals(listOf(-100.0,0.0,99.21875,-50.0),trim.map { it.number })
+        for(mask in 0..255){
+            val data=listOf(mask)+b1.drop(1)
+            val nums=ObdJ1979MultiSignal.decodeData(0xB1,data)
+            val states=ObdJ1979Status.decodeData(0xB1,data)
+            if(mask>63){assertNull(nums);assertNull(states)}
+            else{
+                assertEquals(trim.filterIndexed { i,_ -> mask and (1 shl (i+2))!=0 },nums)
+                assertEquals(3*Integer.bitCount(mask and 3),states!!.size)
+            }
+        }
+        for(raw in 0..255){
+            val data=listOf(3,raw,0,0,0,0)
+            val states=ObdJ1979Status.decodeData(0xB1,data)!!
+            assertEquals(listOf(0,1,2,4,5,6).map { if(raw and (1 shl it)!=0)"ACTIVE" else "INACTIVE" },states.map { it.code })
+        }
+        for(pid in listOf(0xAE,0xB1)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun continuousCurrentLimitsAreSignedAndFuelPressuresIndependent() {
         val ba=ObdJ1979MultiSignal.decodeData(0xBA,listOf(255,128,0,127,255))!!
         assertEquals(listOf(100.0,-3276.8,3276.7),ba.map{it.number})

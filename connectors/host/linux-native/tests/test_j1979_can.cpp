@@ -439,6 +439,37 @@ int main(void) {
         assert(!cd::j1979::multi_signal({c5q,{c5r,6},true})&&!cd::j1979::multi_signal({c5q,c5r,true}));
         assert(!cd::j1979::multi_signal({baq,{bar,6},true}));
     }
+    {
+        const uint8_t aq[]{1,0xae},bq[]{1,0xb1};
+        uint8_t ar[]{0x41,0xae,3,128,0,127,255},br[]{0x41,0xb1,63,0x52,0,128,255,64};
+        const auto pressures=cd::j1979::multi_signal({aq,ar,true});
+        assert(pressures&&pressures->signals.size()==2&&pressures->signals[0].number==-8.192&&pressures->signals[1].number==65.534);
+        const auto trims=cd::j1979::multi_signal({bq,br,true});
+        const double expected[]{-100,0,99.21875,-50};
+        assert(trims&&trims->signals.size()==4);
+        for(unsigned i=0;i<4;++i)assert(trims->signals[i].number==expected[i]);
+        for(unsigned mask=0;mask<256;++mask){
+            ar[2]=br[2]=static_cast<uint8_t>(mask);
+            const auto a=cd::j1979::multi_signal({aq,ar,true}),b=cd::j1979::multi_signal({bq,br,true});
+            const auto states=cd::j1979::status_record({bq,br,true});
+            if(mask>3)assert(!a);
+            else assert(a&&a->signals.size()==((mask&1)+(mask>>1)));
+            if(mask>63)assert(!b&&!states);
+            else{
+                unsigned n=0;for(unsigned bit=2;bit<6;++bit)n+=(mask>>bit)&1;
+                assert(b&&b->signals.size()==n&&states&&states->states.size()==3*((mask&1)+((mask>>1)&1)));
+            }
+        }
+        br[2]=3;
+        const unsigned shifts[]{0,1,2,4,5,6};
+        for(unsigned raw=0;raw<256;++raw){
+            br[3]=static_cast<uint8_t>(raw);
+            const auto states=cd::j1979::status_record({bq,br,true});
+            assert(states&&states->states.size()==6);
+            for(unsigned i=0;i<6;++i)assert(states->states[i].state==((raw&(1u<<shifts[i]))?"ACTIVE":"INACTIVE"));
+        }
+        assert(!cd::j1979::multi_signal({aq,{ar,6},true})&&!cd::j1979::multi_signal({bq,{br,7},true}));
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

@@ -599,6 +599,16 @@ internal static class ObdJ1979MultiSignal
             new Field("hv-battery-pack-g-voltage", "V", 15, 2, 1, 20, 0, 6, false, null),
             new Field("hv-battery-pack-h-voltage", "V", 17, 2, 1, 20, 0, 7, false, null),
         ]),
+        [0xAE] = new(5,0x3,[
+            new Field("evap-purge-pressure", "kPa", 1, 2, 1, 4000, 0, 0, true, null),
+            new Field("evap-purge-pressure-wide", "kPa", 3, 2, 1, 500, 0, 1, true, null),
+        ]),
+        [0xB1] = new(6,0x3F,[
+            new Field("compression-ignition-bank-1-short-term-fuel-trim", "%", 2, 1, 100, 128, -100, 2, false, null),
+            new Field("compression-ignition-bank-1-long-term-fuel-trim", "%", 3, 1, 100, 128, -100, 3, false, null),
+            new Field("compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, null),
+            new Field("compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, null),
+        ]),
         [0xAF] = new(2,0x00,[
             new Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         ]),

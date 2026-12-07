@@ -596,6 +596,16 @@ object ObdJ1979MultiSignal {
             Field("hv-battery-pack-g-voltage", "V", 15, 2, 1, 20, 0, 6, false, null),
             Field("hv-battery-pack-h-voltage", "V", 17, 2, 1, 20, 0, 7, false, null),
         )),
+        0xAE to Definition(5,0x3,listOf(
+            Field("evap-purge-pressure", "kPa", 1, 2, 1, 4000, 0, 0, true, null),
+            Field("evap-purge-pressure-wide", "kPa", 3, 2, 1, 500, 0, 1, true, null),
+        )),
+        0xB1 to Definition(6,0x3F,listOf(
+            Field("compression-ignition-bank-1-short-term-fuel-trim", "%", 2, 1, 100, 128, -100, 2, false, null),
+            Field("compression-ignition-bank-1-long-term-fuel-trim", "%", 3, 1, 100, 128, -100, 3, false, null),
+            Field("compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, null),
+            Field("compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, null),
+        )),
         0xAF to Definition(2,0x00,listOf(
             Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         )),

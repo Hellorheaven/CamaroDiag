@@ -107,6 +107,15 @@ object ObdJ1979Status {
             Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
                 mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)
         )),
+        // Each documented fuel-loop flag is independent; do not infer a one-hot state.
+        0xB1 to Definition(6,listOf(0 to 0xC0),listOf(
+            Field("compression-ignition-bank-1-open-loop",1,0,1,on,0),
+            Field("compression-ignition-bank-1-closed-loop",1,1,1,on,0),
+            Field("compression-ignition-bank-1-open-loop-fault",1,2,1,on,0),
+            Field("compression-ignition-bank-2-open-loop",1,4,1,on,1),
+            Field("compression-ignition-bank-2-closed-loop",1,5,1,on,1),
+            Field("compression-ignition-bank-2-open-loop-fault",1,6,1,on,1)
+        )),
         0xB7 to Definition(7,listOf(0 to 0xC0),listOf(
             Field("hv-battery-thermal-mode",6,0,255,codes("OFF","ACTIVE_COOLING","PASSIVE_COOLING","ACTIVE_HEATING","PASSIVE_HEATING"),5)
         )),

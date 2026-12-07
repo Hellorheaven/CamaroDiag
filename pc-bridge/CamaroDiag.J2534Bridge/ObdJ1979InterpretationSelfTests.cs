@@ -416,6 +416,32 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979MultiSignal.DecodeData(0xB8,[255,255])?.Single().Number==65535&&
             ObdJ1979MultiSignal.DecodeData(0xB9,[12,128,16,104])?.Select(x=>x.Number).SequenceEqual(new[]{3.2,4.2})==true,
             "PID B8 balancing minutes and B9 cell voltages");
+        byte[] purge=[3,128,0,127,255];
+        var purgeValues=ObdJ1979MultiSignal.DecodeData(0xAE,purge);
+        Check(purgeValues is {Count:2}&&purgeValues[0].Number==-8.192&&purgeValues[1].Number==65.534,"AE signed pressures");
+        for(int mask=0;mask<=255;mask++){
+            purge[0]=(byte)mask;
+            var values=ObdJ1979MultiSignal.DecodeData(0xAE,purge);
+            Check(mask>3?values is null:values is not null&&values.Count==((mask&1)+(mask>>1)),"AE support");
+        }
+        byte[] compression=[63,0x52,0,128,255,64];
+        var trims=ObdJ1979MultiSignal.DecodeData(0xB1,compression);
+        Check(trims is {Count:4}&&trims.Select(x=>x.Number).SequenceEqual(new[]{-100.0,0.0,99.21875,-50.0}),"B1 trim scaling");
+        for(int mask=0;mask<=255;mask++){
+            compression[0]=(byte)mask;
+            var values=ObdJ1979MultiSignal.DecodeData(0xB1,compression);
+            var states=ObdJ1979Status.DecodeData(0xB1,compression);
+            Check(mask>63?values is null&&states is null:values is not null&&states is not null&&
+                values.Count==Enumerable.Range(2,4).Count(i=>(mask&(1<<i))!=0)&&states.Count==3*((mask&1)+((mask>>1)&1)),"B1 support");
+        }
+        for(int raw=0;raw<=255;raw++){
+            var states=ObdJ1979Status.DecodeData(0xB1,[3,(byte)raw,0,0,0,0]);
+            Check(states is {Count:6}&&states.Select(x=>x.State).SequenceEqual(
+                new[]{0,1,2,4,5,6}.Select(bit=>(raw&(1<<bit))!=0?"ACTIVE":"INACTIVE")),"B1 independent states");
+        }
+        foreach(var fixture in new[]{(Pid:0xAE,Width:5),(Pid:0xB1,Width:6)})
+            Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[fixture.Width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[fixture.Width+1]) is null,"AE/B1 widths");
         var currentLimits=ObdJ1979MultiSignal.DecodeData(0xBA,[255,128,0,127,255]);
         Check(currentLimits is {Count:3}&&currentLimits.Select(x=>x.Number).SequenceEqual(new[]{100.0,-3276.8,3276.7})&&
             currentLimits.Select(x=>x.RawEncoded).SequenceEqual(new long[]{255,32768,32767}),"PID BA signed current limits and raw values");

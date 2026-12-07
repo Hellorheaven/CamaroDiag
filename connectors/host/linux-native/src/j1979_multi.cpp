@@ -631,6 +631,16 @@ constexpr Field fields_C5[]{
     {"low-pressure-fuel-pressure-a", "kPa", 1, 2, 79, 1000, 0, 0, false, -1},
     {"low-pressure-fuel-pressure-b", "kPa", 3, 2, 79, 1000, 0, 1, false, -1}
 };
+constexpr Field fields_AE[]{
+    {"evap-purge-pressure", "kPa", 1, 2, 1, 4000, 0, 0, true, -1},
+    {"evap-purge-pressure-wide", "kPa", 3, 2, 1, 500, 0, 1, true, -1}
+};
+constexpr Field fields_B1[]{
+    {"compression-ignition-bank-1-short-term-fuel-trim", "%", 2, 1, 100, 128, -100, 2, false, -1},
+    {"compression-ignition-bank-1-long-term-fuel-trim", "%", 3, 1, 100, 128, -100, 3, false, -1},
+    {"compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, -1},
+    {"compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -727,6 +737,8 @@ constexpr Definition definitions[]{
     {0xC1, 19, 0xFF, fields_C1},
     {0xC2, 28, 0xFF, fields_C2},
     {0xBA, 5, 0x0, fields_BA},
+    {0xAE, 5, 0x3, fields_AE},
+    {0xB1, 6, 0x3F, fields_B1},
     {0xC5, 5, 0x3, fields_C5},
     {0xB4, 10, 0xFF, fields_B4},
     {0xB5, 19, 0xFF, fields_B5},

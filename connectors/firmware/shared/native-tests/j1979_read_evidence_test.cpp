@@ -174,6 +174,8 @@ int main(){
     {0xc2,28,0xff},
     {0xba,5,0},
     {0xc5,5,3},
+    {0xae,5,3},
+    {0xb1,6,0x3f},
   };
   for(const auto& item:extendedFixtures){
     const uint8_t req[]={1,item.pid};

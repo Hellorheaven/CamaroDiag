@@ -108,6 +108,15 @@ internal static class ObdJ1979Status
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)
         ]),
+        // Report the documented flags separately, not an inferred one-hot state.
+        [0xB1]=new(6,[(0,0xC0)],[
+            new("compression-ignition-bank-1-open-loop",1,0,1,On,0),
+            new("compression-ignition-bank-1-closed-loop",1,1,1,On,0),
+            new("compression-ignition-bank-1-open-loop-fault",1,2,1,On,0),
+            new("compression-ignition-bank-2-open-loop",1,4,1,On,1),
+            new("compression-ignition-bank-2-closed-loop",1,5,1,On,1),
+            new("compression-ignition-bank-2-open-loop-fault",1,6,1,On,1)
+        ]),
         [0xB7]=new(7,[(0,0xC0)],[
             new("hv-battery-thermal-mode",6,0,255,Enumerate("OFF","ACTIVE_COOLING","PASSIVE_COOLING","ACTIVE_HEATING","PASSIVE_HEATING"),5)
         ]),
