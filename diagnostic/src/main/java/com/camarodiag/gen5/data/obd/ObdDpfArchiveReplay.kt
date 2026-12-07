@@ -7,6 +7,8 @@ import java.util.Locale
  * exchange log instead of trusting the exported derived DPF assessment. */
 object ObdDpfArchiveReplay {
     private val sourcePattern = Regex("7E[8-F]|18DAF1[0-9A-F]{2}")
+    private fun validSource(source:String):Boolean =
+        sourcePattern.matches(source) && (source.length==3 || source.takeLast(2) !in setOf("F1","FE","FF"))
     private val evidencePids = setOf(0x51,0x0C,0x0D,0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
     private data class Exchange(val command:String,val raw:String)
     private fun command(mode:Int,pid:Int) = "%02X%02X".format(Locale.ROOT,mode,pid)
@@ -42,7 +44,7 @@ object ObdDpfArchiveReplay {
             require(expected==null||rows.keys==expected)
             val next=linkedSetOf<String>()
             for((source,pdu) in rows){
-                require(sourcePattern.matches(source)&&pdu.size==6&&pdu.take(2)==listOf(mode+0x40,base))
+                require(validSource(source)&&pdu.size==6&&pdu.take(2)==listOf(mode+0x40,base))
                 val values=supported.getOrPut(source){linkedSetOf()}
                 for(bit in 0 until 31)if(pdu[2+bit/8] and (0x80 shr (bit%8))!=0)values+=base+bit+1
                 if(pdu.last() and 1!=0)next+=source
@@ -63,7 +65,7 @@ object ObdDpfArchiveReplay {
         identity:ObdMode09IdentityEvidence,pidSupport:Map<String,Set<Int>>,
         mode08:ObdMode08Inventory,reads:List<ObdMode01Read>):ObdMode08Definition.DpfComparisonSnapshot {
         require(expectedVin.matches(Regex("[A-HJ-NPR-Z0-9]{17}")))
-        require(physical==null||sourcePattern.matches(physical))
+        require(physical==null||validSource(physical))
         require(rawLog.size in 1..4096&&reads.size<=255)
         require(mode08.complete&&mode08.physicalResponder==physical)
         require(!identity.physicalAttributionIncomplete&&identity.unattributedValues.isEmpty())
@@ -98,6 +100,11 @@ object ObdDpfArchiveReplay {
         val pids=inventory(log,1,physical)
         val tests=inventory(log,8,physical)
         require(pids==pidSupport&&tests==mode08.supportedTestsByResponder)
+        val allSources=pids.keys+tests.keys
+        if(physical==null){
+            val width=if(protocol in setOf(6,8))3 else 8
+            require(allSources.all { it.length==width })
+        }
         val pages=log.filter { it.command.startsWith("08") }
         require(pages.size==mode08.pages.size)
         pages.zip(mode08.pages).forEach { (entry,page) ->
@@ -111,7 +118,8 @@ object ObdDpfArchiveReplay {
         require(log.any { it.command=="0902"&&it.raw==physicalVin })
         val vinRows=requireNotNull(groups(physicalVin,"0902",physical))
         val expected=listOf(0x49,2,1)+expectedVin.map { it.code }
-        require(vinRows.values.all { it==expected })
+        require(vinRows.values.all { it==expected }&&vinRows.keys.all(::validSource))
+        if(physical==null)require(vinRows.keys.all { it.length==(if(protocol in setOf(6,8))3 else 8) })
         require(identity.recordsByResponder==vinRows.mapValues { listOf(expectedVin) })
         require(identity.unresolvedResponders.isEmpty())
         // An earlier anonymous VIN may corroborate the value but cannot
