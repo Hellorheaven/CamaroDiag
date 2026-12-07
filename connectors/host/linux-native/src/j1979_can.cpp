@@ -505,7 +505,10 @@ static bool valid_report_step(const j1979_can_step& step){
 static bool valid_report_aggregates(const j1979_can_result& r){
     unsigned failed=0,negative=0,timeout=0,vin_reads=0;
     bool initial_valid=false,final_valid=false,freeze_verified=false,freeze_present=false;
-    std::array<unsigned,10> next_base{};
+    bool trigger_attempted=false;
+    std::array<bool,11> dtc_attempted{};
+    std::array<unsigned,10> next_base{},last_member{};
+    std::array<std::array<bool,256>,10> members{};
     std::array<bool,10> attempted{},complete{},blocked{};
     std::array<std::array<uint8_t,256>,10> advertised{};
     std::array<unsigned,10> counts{};
@@ -518,6 +521,11 @@ static bool valid_report_aggregates(const j1979_can_result& r){
             else ++timeout;
         }
         const unsigned mode=step.request[0],pid=step.request_size>=2?step.request[1]:0;
+        if((i==0&&!(mode==9&&pid==2))||(i>0&&!initial_valid))return false;
+        if(step.request_size==1){
+            if(dtc_attempted[mode])return false;
+            dtc_attempted[mode]=true;
+        }
         if(mode==9&&pid==2){
             ++vin_reads;
             if(vin_reads>2||(vin_reads==1&&i!=0)||
@@ -529,15 +537,28 @@ static bool valid_report_aggregates(const j1979_can_result& r){
                 else final_valid=true;
             }
         }
-        if(mode==2&&pid==2&&passed){
-            if(freeze_verified)return false;
-            const auto trigger=cd::j1979::freeze_trigger(
-                {step.request,step.request_size},{step.response,step.response_size});
-            if(!trigger)return false;
-            freeze_verified=true;freeze_present=trigger->present;
+        if(mode==2&&pid==2&&!trigger_attempted){
+            trigger_attempted=true;
+            if(passed){
+                const auto trigger=cd::j1979::freeze_trigger(
+                    {step.request,step.request_size},{step.response,step.response_size});
+                if(!trigger)return false;
+                freeze_verified=true;freeze_present=trigger->present;
+            }
+            continue;
         }
-        if(step.request_size<2||pid%32||
-           !(mode==1||mode==2||mode==6||mode==8||mode==9))continue;
+        if(step.request_size<2||!(mode==1||mode==2||mode==6||mode==8||mode==9))continue;
+        if(mode==9&&pid==2)continue;
+        if(mode==2&&!freeze_present)return false;
+        if(pid%32){
+            // The Linux recipe finishes the service inventory before
+            // requesting its advertised members, once each, in ID order.
+            if(mode==8||!complete[mode]||!advertised[mode][pid]||
+               members[mode][pid]||pid<=last_member[mode]||passed)return false;
+            members[mode][pid]=true;
+            last_member[mode]=pid;
+            continue;
+        }
         if(complete[mode]||blocked[mode]||pid!=next_base[mode])return false;
         attempted[mode]=true;
         if(!passed){blocked[mode]=true;continue;}
@@ -566,9 +587,19 @@ static bool valid_report_aggregates(const j1979_can_result& r){
         else if(attempted[mode]){if(state!=2)return false;}
         else if(state!=0&&!(inventory_mode&&state==2&&r.stop_reason[0]))return false;
     }
-    if(r.completed&&(!initial_valid||!final_valid||!freeze_verified||
-       failed||negative||timeout||!complete[1]||!complete[6]||
-       !complete[8]||!complete[9]||(freeze_present&&!complete[2])))return false;
+    if(r.completed){
+        if(!initial_valid||!final_valid||!freeze_verified||
+           failed||negative||timeout||!complete[1]||!complete[6]||
+           !complete[8]||!complete[9]||(freeze_present&&!complete[2])||
+           !dtc_attempted[3]||!dtc_attempted[7]||!dtc_attempted[10])return false;
+        for(unsigned mode:{1u,2u,6u,9u}){
+            if(mode==2&&!freeze_present)continue;
+            for(unsigned id=1;id<256;++id){
+                if(id%32==0||(mode==9&&id==2))continue;
+                if(advertised[mode][id]&&!members[mode][id])return false;
+            }
+        }
+    }
     return true;
 }
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,

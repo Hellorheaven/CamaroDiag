@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <initializer_list>
+#include <vector>
+#include <algorithm>
 
 static const char *vin = "1G1FA1RXXR0123456";
 typedef struct {
@@ -351,6 +353,37 @@ int main(void) {
     FILE* false_identity=tmpfile();assert(false_identity);
     assert(!j1979_can_write_json(false_identity,&false_identity_plan,&invalid,"vcan0"));
     assert(ftell(false_identity)==0);fclose(false_identity);
+    // A complete bitmap alone cannot prove that every advertised data
+    // member was actually requested. Keep the original result ownership.
+    std::vector<j1979_can_step> copied(r.steps,r.steps+r.step_count);
+    const auto member=std::find_if(copied.begin(),copied.end(),[](const auto& step){
+        return step.request_size==2&&step.request[0]==1&&step.request[1]==1;
+    });
+    assert(member!=copied.end());
+    const auto member_index=static_cast<size_t>(member-copied.begin());
+    copied.erase(member);
+    invalid=r;invalid.steps=copied.data();invalid.step_count=copied.size();
+    rejects_report(invalid);
+    copied.assign(r.steps,r.steps+r.step_count);
+    const auto repeated_member=copied[member_index];
+    copied.insert(copied.begin()+member_index,repeated_member);
+    invalid.steps=copied.data();invalid.step_count=copied.size();
+    rejects_report(invalid);
+    copied.assign(r.steps,r.steps+r.step_count);
+    uint8_t unadvertised_reply[]={0x41,0x0d,42};
+    copied[member_index].request[1]=0x0d;
+    copied[member_index].response=unadvertised_reply;
+    copied[member_index].response_size=sizeof(unadvertised_reply);
+    invalid.steps=copied.data();invalid.step_count=copied.size();
+    rejects_report(invalid);
+    copied.assign(r.steps,r.steps+r.step_count);
+    std::swap(copied[member_index-1],copied[member_index]);
+    invalid.steps=copied.data();invalid.step_count=copied.size();
+    rejects_report(invalid);
+    copied.assign(r.steps,r.steps+r.step_count);
+    copied.erase(copied.begin()+1); // Mode 03 omitted.
+    invalid.steps=copied.data();invalid.step_count=copied.size();
+    rejects_report(invalid);
     auto wrong_plan=p;
     wrong_plan.expected_vin=nullptr;
     FILE* refused_output=tmpfile();assert(refused_output);
