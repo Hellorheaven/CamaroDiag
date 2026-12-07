@@ -1,10 +1,12 @@
 #include "j1979_can_network.hpp"
+#include "j1979_can.h"
 #include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <stdexcept>
 #include <locale>
 #include <sstream>
+#include <set>
 namespace cd::network {
 namespace {
 const char* tf(bool b){return b?"true":"false";}
@@ -78,6 +80,9 @@ std::string capture_metadata_json(const CaptureMetadata& m){
     o<<",\"physical_context_verified\":false}";return o.str();
 }
 std::string report(const Discovery& d,const CaptureMetadata* metadata){
+    // The exported classification is a projection of the retained frames.
+    // Reject stale or altered caller metadata before emitting any JSON.
+    (void)checked_discovery(d);
     std::ostringstream o;o.imbue(std::locale::classic());
     o<<"{\"schema\":\"camarodiag-j1979-can-discovery-linux-v1\",\"protocol\":\"SAE-J1979\","
       "\"scope\":\"FUNCTIONAL_PID00_DISCOVERY\",\"addressing\":\""<<(d.extended?"29BIT":"11BIT")
@@ -114,7 +119,45 @@ std::string report(const Discovery& d,const CaptureMetadata* metadata){
     if(metadata)o<<",\"acquisition\":"<<capture_metadata_json(*metadata);
     o<<"}\n";return o.str();
 }
+namespace {
+void validate_scan_envelope(const Scan& s){
+    (void)checked_discovery(s.discovery);
+    const auto require=[](bool ok){
+        if(!ok)throw std::invalid_argument("Inconsistent selected CAN network report");
+    };
+    require(s.vin.empty()||(s.vin.size()==17&&j1979_can_valid_vin(s.vin.c_str())));
+    require(!s.selected.empty()&&s.selected.size()<=max_targets&&s.ecus.size()==s.selected.size());
+    require(s.duration_ms<=3600000);
+    require(!s.budget_includes_discovery||s.budget_ms.has_value());
+    if(s.budget_ms){
+        require(*s.budget_ms>0&&*s.budget_ms<=600000);
+        if(s.completed)require(s.duration_ms<*s.budget_ms);
+        if(s.budget_includes_discovery&&s.stop!="CLOCK_INVALID"&&
+            s.stop!="SELECTED_RESPONDER_UNVERIFIED")
+            require(s.duration_ms>=s.discovery.duration_ms);
+    }
+    std::set<std::uint32_t> seen;
+    std::string terminal=valid_targets(s.discovery,s.selected)?"":"SELECTED_RESPONDER_UNVERIFIED";
+    for(std::size_t i=0;i<s.selected.size();++i){
+        const auto id=s.selected[i];
+        const auto pair=response_pair(id,s.discovery.extended);
+        const auto& row=s.ecus[i];
+        require(pair.has_value()&&seen.insert(id).second&&row.pair==*pair);
+        require(row.status=="PASSED"||row.status=="FAILED"||row.status=="NOT_TESTED");
+        if(!terminal.empty()){
+            require(row.status=="NOT_TESTED"&&row.json.empty()&&row.error==terminal);
+        }else if(row.status=="PASSED"){
+            require(row.error.empty()&&!row.json.empty());
+        }else{
+            require(!row.error.empty());
+            terminal=row.error;
+        }
+    }
+    require(s.stop==terminal&&s.completed==terminal.empty());
+}
+}
 std::string report(const Scan& s,const CaptureMetadata* metadata){
+    validate_scan_envelope(s);
     std::ostringstream o;o.imbue(std::locale::classic());
     auto quoted=[&](std::string_view value){
         o<<'"';for(unsigned char c:value){
