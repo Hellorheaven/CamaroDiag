@@ -53,6 +53,16 @@ struct DpfAssessment{
         return "OEM_CONDITIONS_REQUIRED";
     }
 };
+// Compare caller-correlated observations; the order is supplied, not verified.
+inline std::string_view compare_dpf_state(const DpfAssessment& first,const DpfAssessment& second){
+    if(first.support!="ADVERTISED"||second.support!="ADVERTISED"||!first.fuel_type||!second.fuel_type)
+        return "INSUFFICIENT_EVIDENCE";
+    if(first.fuel_type!=second.fuel_type)return "FUEL_TYPE_CHANGED";
+    const auto known=[](std::string_view state){return state=="IN_PROGRESS"||state=="NOT_IN_PROGRESS";};
+    if(!known(first.regeneration)||!known(second.regeneration))return "INSUFFICIENT_EVIDENCE";
+    if(first.regeneration==second.regeneration)return "NO_OBSERVED_STATE_CHANGE";
+    return second.regeneration=="IN_PROGRESS"?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE";
+}
 inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,bool legacy=false){
     using Bytes=std::span<const std::uint8_t>;
     const auto read=[&](std::initializer_list<std::uint8_t> request,
