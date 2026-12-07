@@ -151,6 +151,12 @@ internal object ElmJ1979LegacyMutation {
             for ((source,records) in frames.groupBy { it.source }) {
                 val payload = records.singleOrNull()?.payload
                 acks[ElmLegacyResponseFrames.hex(source)] = when {
+                    !target.clear && payload != null -> {
+                        val reply=ObdMode08Definition.classify(1,true,payload.map(Int::toByte).toByteArray())
+                        if (reply.outcome == "REFUSED")
+                            "REFUSED_" + reply.reason.orEmpty().removePrefix("NRC_")
+                        else reply.outcome
+                    }
                     payload == ack -> "ACKNOWLEDGED"
                     payload?.size == 3 && payload.take(2) == listOf(0x7F,mode) &&
                         payload[2] !in setOf(0,0x78) -> "REFUSED_" + ElmLegacyResponseFrames.hex(payload[2])

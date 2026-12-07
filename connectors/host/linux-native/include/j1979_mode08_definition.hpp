@@ -85,4 +85,15 @@ inline Reply classify(unsigned tid,bool legacy,std::span<const std::uint8_t> pay
     for(unsigned i=3;i<7;++i)if(payload[i]!=0)return uncertain;
     return payload[2]==0?Reply{"ACKNOWLEDGED",{}}:Reply{"REFUSED","LEGACY_DATA_A_"+hex_byte(payload[2])};
 }
+// Preserve existing per-source NRC labels and distinguish manufacturer Data A.
+inline std::string legacy_ack(std::span<const std::uint8_t> payload){
+    const auto reply=classify(1,true,payload);
+    if(reply.outcome!="REFUSED")return reply.outcome;
+    return "REFUSED_"+(reply.reason.starts_with("NRC_")?reply.reason.substr(4):reply.reason);
+}
+// Earlier reports conservatively called an exact Data A refusal uncertain.
+// Accept that historical underclaim, never a fabricated ACK or refusal byte.
+inline bool compatible_legacy_ack(std::string_view recorded,std::string_view expected){
+    return recorded==expected||(recorded=="UNCERTAIN"&&expected.starts_with("REFUSED_LEGACY_DATA_A_"));
+}
 }

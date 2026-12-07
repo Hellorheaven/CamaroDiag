@@ -1,3 +1,4 @@
+#include "j1979_mode08_definition.hpp"
 #include "j1979_legacy_mutation.hpp"
 #include "j1979_legacy_identity.hpp"
 #include "j1979_policy.h"
@@ -193,7 +194,10 @@ class Recipe {
             const auto selected=for_source(rows,s);
             if(selected.empty()){if(expected.contains(s))complete=false;continue;}
             if(!expected.contains(s))complete=false;
-            if(selected==std::vector<Data>{positive})r_.acknowledgments[s]="ACKNOWLEDGED";
+            if(!clear&&selected.size()==1){
+                r_.acknowledgments[s]=cd::j1979::mode08::legacy_ack(selected[0]);
+                if(r_.acknowledgments[s]!="ACKNOWLEDGED")complete=false;
+            }else if(selected==std::vector<Data>{positive})r_.acknowledgments[s]="ACKNOWLEDGED";
             else if(selected.size()==1&&selected[0].size()==3&&selected[0][0]==0x7f&&
                 selected[0][1]==(clear?4:8)&&selected[0][2]&&selected[0][2]!=0x78){
                 r_.acknowledgments[s]="REFUSED_"+hex(Bytes(selected[0]).subspan(2));complete=false;

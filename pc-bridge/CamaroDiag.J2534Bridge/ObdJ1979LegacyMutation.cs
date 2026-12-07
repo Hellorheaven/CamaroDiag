@@ -183,6 +183,15 @@ internal static class ObdJ1979LegacyMutation
             foreach (var group in reply.Replies.GroupBy(p => p.Source))
             {
                 var rows = group.Select(p => p.Payload).ToArray();
+                if(operation==Operation.EvapPreparation&&rows.Length==1)
+                {
+                    var classification=ObdJ1979Mode08Definition.Classify(1,true,rows[0]);
+                    var reason=classification.Reason??"";
+                    acknowledgments[Key(group.Key)]=classification.Outcome=="REFUSED"?
+                        "REFUSED_"+(reason.StartsWith("NRC_",StringComparison.Ordinal)?reason[4..]:reason):
+                        classification.Outcome;
+                    continue;
+                }
                 acknowledgments[Key(group.Key)] = rows.Length == 1 && rows[0].SequenceEqual(ack) ? "ACKNOWLEDGED" :
                     rows.Length == 1 && rows[0].Length == 3 && rows[0][0] == 0x7F &&
                     rows[0][1] == request[0] && rows[0][2] is not (0 or 0x78) ? $"REFUSED_{rows[0][2]:X2}" : "UNCERTAIN";

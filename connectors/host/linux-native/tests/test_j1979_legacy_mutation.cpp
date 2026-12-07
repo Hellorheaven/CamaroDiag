@@ -166,6 +166,21 @@ void variants(){
         auto e=run(evap,MutationOperation::evap);
         assert(e.outcome=="ACKNOWLEDGED"&&e.reason=="LEAK_TEST_NOT_PERFORMED"&&evap.mutation_count==1);
         assert(mutation_report(e).find("\"leak_test_performed\":false")!=std::string::npos);
+        Fake refusal(p);refusal.admission(MutationOperation::evap);refusal.recheck(MutationOperation::evap);
+        refusal.add("08010000000000",wire(p,0x10,{0x48,1,0x9a,0,0,0,0}));
+        auto refused=run(refusal,MutationOperation::evap);
+        assert(refused.outcome=="UNCERTAIN"&&refusal.mutation_count==1&&!refused.complete_ack);
+        assert(refused.acknowledgments.at(0x10)=="REFUSED_LEGACY_DATA_A_9A");
+        inspect_mutation(mutation_report(refused),refusal.baseline_json,refusal.intent_json,vin);
+        auto old=refused;old.acknowledgments[0x10]="UNCERTAIN";
+        inspect_mutation(mutation_report(old),refusal.baseline_json,refusal.intent_json,vin);
+        auto forged_refusal=refused;forged_refusal.acknowledgments[0x10]="REFUSED_LEGACY_DATA_A_9B";
+        rejects([&]{inspect_mutation(mutation_report(forged_refusal),refusal.baseline_json,refusal.intent_json,vin);});
+        Fake malformed(p);malformed.admission(MutationOperation::evap);malformed.recheck(MutationOperation::evap);
+        malformed.add("08010000000000",wire(p,0x10,{0x48,1,0x9a,1,0,0,0}));
+        auto invalid=run(malformed,MutationOperation::evap);
+        assert(invalid.outcome=="UNCERTAIN"&&malformed.mutation_count==1);
+        assert(invalid.acknowledgments.at(0x10)=="UNCERTAIN");
     }
 }
 void failures(){

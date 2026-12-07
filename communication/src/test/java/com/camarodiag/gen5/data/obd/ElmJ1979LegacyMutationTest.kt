@@ -62,7 +62,7 @@ class ElmJ1979LegacyMutationTest {
         moving: Boolean=false,extra: Boolean=false,failSave: Boolean=false,
         missingAck: Boolean=false,failAfter: Boolean=false,missingPending: Boolean=false,
         secondEvap: Boolean=false, changedVin: Boolean=false, finalVinLost: Boolean=false,
-        changedEvap: Boolean=false): Pair<LegacyMutationResult,List<String>> {
+        changedEvap: Boolean=false,evapReply: List<Int> = listOf(0x48,1,0,0,0,0,0)): Pair<LegacyMutationResult,List<String>> {
         val sent = mutableListOf<String>()
         var saved = false
         var attempted = false
@@ -102,7 +102,7 @@ class ElmJ1979LegacyMutationTest {
                 assertFalse(attempted)
                 attempted=true
                 sent += if (clear) "04" else "08010000000000"
-                if (!clear) encode(0x10 to listOf(0x48,1,0,0,0,0,0))
+                if (!clear) encode(0x10 to evapReply)
                 else if (missingAck) encode(0x10 to listOf(0x44))
                 else encode(0x10 to listOf(0x44),0x11 to listOf(0x44))
             },saveBaseline={
@@ -167,5 +167,17 @@ class ElmJ1979LegacyMutationTest {
         assertEquals("ACKNOWLEDGED",result.outcome)
         assertEquals("LEAK_TEST_NOT_PERFORMED",result.reason)
         assertEquals(1,sent.count { it=="08010000000000" })
+    }
+
+    @Test fun legacyEvapRefusalRetainsManufacturerByteWithoutRetry() = runBlocking {
+        for (p in 1..5) {
+            val (refused,sent)=recipe(protocol=p,clear=false,evapReply=listOf(0x48,1,0x9A,0,0,0,0))
+            assertEquals("UNCERTAIN",refused.outcome)
+            assertEquals("REFUSED_LEGACY_DATA_A_9A",refused.acknowledgments["10"])
+            assertEquals(1,sent.count { it=="08010000000000" })
+            val (malformed,requests)=recipe(protocol=p,clear=false,evapReply=listOf(0x48,1,0x9A,1,0,0,0))
+            assertEquals("UNCERTAIN",malformed.acknowledgments["10"])
+            assertEquals(1,requests.count { it=="08010000000000" })
+        }
     }
 }

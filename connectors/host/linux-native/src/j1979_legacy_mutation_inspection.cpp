@@ -1,3 +1,4 @@
+#include "j1979_mode08_definition.hpp"
 #include "j1979_legacy_mutation_inspection.hpp"
 #include "j1979_legacy_identity.hpp"
 #include "j1979_policy.h"
@@ -177,7 +178,10 @@ ReplayState replay(const MutationResult& r,const Recipe& p){
                     const auto& rows=at(groups,s);
                     if(rows.empty()){if(wanted.contains(s))v.ack=false;continue;}
                     if(!wanted.contains(s))v.ack=false;
-                    if(rows==std::vector<Data>{positive})v.acks[s]="ACKNOWLEDGED";
+                    if(!clear&&rows.size()==1){
+                        v.acks[s]=cd::j1979::mode08::legacy_ack(rows[0]);
+                        if(v.acks[s]!="ACKNOWLEDGED")v.ack=false;
+                    }else if(rows==std::vector<Data>{positive})v.acks[s]="ACKNOWLEDGED";
                     else if(rows.size()==1&&rows[0].size()==3&&rows[0][0]==0x7f&&
                         rows[0][1]==(clear?4:8)&&rows[0][2]&&rows[0][2]!=0x78){
                         v.acks[s]="REFUSED_"+hex(Bytes(rows[0]).subspan(2));v.ack=false;
@@ -193,7 +197,13 @@ ReplayState replay(const MutationResult& r,const Recipe& p){
 void compare(const MutationResult& r,const ReplayState& s){
     require(r.before==s.before&&r.after==s.after&&r.vin==s.vin&&r.unexpected_sources==s.unexpected&&
         r.attempted==s.attempted&&r.complete_ack==s.ack,"Mutation claims differ from replay");
-    require(r.acknowledgments==s.acks||(r.observations.empty()&&r.acknowledgments.empty()&&!r.attempted),
+    bool ack_matches=r.acknowledgments.size()==s.acks.size();
+    for(const auto& [source,expected]:s.acks){
+        const auto it=r.acknowledgments.find(source);
+        if(it==r.acknowledgments.end()||
+            !cd::j1979::mode08::compatible_legacy_ack(it->second,expected))ack_matches=false;
+    }
+    require(ack_matches||(r.observations.empty()&&r.acknowledgments.empty()&&!r.attempted),
         "Acknowledgments differ from replay");
 }
 void prefix(const MutationResult& prior,const MutationResult& final,size_t length){

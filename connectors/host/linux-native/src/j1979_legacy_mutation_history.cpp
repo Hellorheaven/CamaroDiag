@@ -1,3 +1,4 @@
+#include "j1979_mode08_definition.hpp"
 #include "j1979_legacy_mutation_history.hpp"
 #include "j1979_legacy_scan_history.hpp"
 #include "j1979_legacy_identity.hpp"
@@ -344,7 +345,8 @@ Replay replay(const Scope& s,bool baseline){
             r.acknowledged=o.error.empty();
             for(const auto& [source,rows]:o.groups){
                 if(!ack_sources.contains(source))r.acknowledged=false;
-                if(positive(rows,wanted))r.acks[source]="ACKNOWLEDGED";
+                if(!clear&&rows.size()==1)r.acks[source]=cd::j1979::mode08::legacy_ack(rows[0]);
+                else if(positive(rows,wanted))r.acks[source]="ACKNOWLEDGED";
                 else if(rows.size()==1&&rows[0].size()==3&&rows[0][0]==0x7f&&rows[0][1]==mode&&rows[0][2]&&rows[0][2]!=0x78)
                     r.acks[source]="REFUSED_"+addr(rows[0][2]);
                 else r.acks[source]="UNCERTAIN";
@@ -357,7 +359,15 @@ Replay replay(const Scope& s,bool baseline){
     require((attempted?*attempted:field(body,"attempted")).boolean()==r.attempted,"Historical legacy attempted flag differs");
     require(compare(optional(body,"observed_vin"),nullable(r.observed)),"Historical legacy VIN claim differs");
     const auto proof=r.json();
-    require(compare(field(body,"acknowledgments"),proof.at("acknowledgments"))&&
+    const auto& reported_acks=field(body,"acknowledgments").object();
+    const auto& replay_acks=proof.at("acknowledgments").object();
+    bool ack_matches=reported_acks.size()==replay_acks.size();
+    for(const auto& [source,expected]:replay_acks){
+        const auto it=reported_acks.find(source);
+        if(it==reported_acks.end()||
+            !cd::j1979::mode08::compatible_legacy_ack(it->second.string(),expected.string()))ack_matches=false;
+    }
+    require(ack_matches&&
         compare(field(body,"before_dtcs"),proof.at("before_dtcs"))&&compare(field(body,"after_dtcs"),proof.at("after_dtcs")),
         "Historical legacy acknowledgment or DTC claim differs");
     if(baseline)require(r.outcome=="BASELINE_SAVED"&&r.reason.empty()&&!r.attempted&&r.rows.size()==plan.boundary&&!blocked&&r.observed==p.vin,

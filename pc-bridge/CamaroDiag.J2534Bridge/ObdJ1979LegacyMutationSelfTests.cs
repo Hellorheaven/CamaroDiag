@@ -17,6 +17,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
         bool saved=false,reset=false,failSave=false,moving=false,extra=false,missingAck=false,failAfter=false,wrongVin=false;
         bool secondEvapSource=false, missingPending=false, residualPending=false;
         bool changedVin=false, finalVinLost=false, changedEvap=false;
+        byte[] evapReply=[0x48,1,0,0,0,0,0];
         var seen=new List<string>();
         ObdLegacyJ2534Transport.Exchange Response(string request,params (byte Source,byte[] Data)[] rows) =>
             new(request,rows.Select((x,i)=>new ObdLegacyJ2534Transport.Packet(x.Source,
@@ -54,7 +55,7 @@ internal static class ObdJ1979LegacyMutationSelfTests
             sends++; reset=true;
             return operation==ObdJ1979LegacyMutation.Operation.Clear ?
                 missingAck ? Response("04",(0x10,[0x44])) : Response("04",(0x10,[0x44]),(0x11,[0x44])) :
-                Response("08010000000000",(0x10,[0x48,1,0,0,0,0,0]));
+                Response("08010000000000",(0x10,evapReply));
         }
         ObdJ1979LegacyMutation.Result Run(ObdJ1979LegacyMutation.Operation operation=ObdJ1979LegacyMutation.Operation.Clear)
         {
@@ -113,6 +114,15 @@ internal static class ObdJ1979LegacyMutationSelfTests
         Check(ObdJ1979LegacyMutationCli.ExitCode(ObdJ1979LegacyMutation.Operation.EvapPreparation,evap)==0 &&
             ObdJ1979LegacyMutationCli.ExitCode(ObdJ1979LegacyMutation.Operation.Clear,evap)==7,
             "EVAP ACK only succeeds for preparation, never for clear");
+        evapReply=[0x48,1,0x9A,0,0,0,0];
+        var refusedEvap=Run(ObdJ1979LegacyMutation.Operation.EvapPreparation);
+        Check(refusedEvap.Outcome=="UNCERTAIN"&&refusedEvap.Acknowledgments["10"]=="REFUSED_LEGACY_DATA_A_9A"&&sends==1,
+            "manufacturer refusal retained without retry");
+        evapReply=[0x48,1,0x9A,1,0,0,0];
+        var malformedEvap=Run(ObdJ1979LegacyMutation.Operation.EvapPreparation);
+        Check(malformedEvap.Outcome=="UNCERTAIN"&&malformedEvap.Acknowledgments["10"]=="UNCERTAIN"&&sends==1,
+            "invalid reserved data not a refusal");
+        evapReply=[0x48,1,0,0,0,0,0];
         foreach(var approval in new[]{(true,false),(false,true)})
         {
             try
