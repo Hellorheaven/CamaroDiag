@@ -1663,4 +1663,16 @@
     <string name="obd_dpf_compare_insufficient">Insufficient evidence</string>
     <string name="obd_dpf_compare_reference">Use this scan as reference</string>
     <string name="obd_dpf_compare_clear">Clear reference</string>
+    <string name="obd_dpf_archive_title">Compare saved DPF scans</string>
+    <string name="obd_dpf_archive_scope">Select two complete Android CAN scan exports in the intended order. Enter the VIN independently. No vehicle connection or regeneration command is used.</string>
+    <string name="obd_dpf_archive_vin">Reference VIN</string>
+    <string name="obd_dpf_archive_first">Select first report</string>
+    <string name="obd_dpf_archive_first_selected">First report selected — change</string>
+    <string name="obd_dpf_archive_second">Select second report</string>
+    <string name="obd_dpf_archive_second_selected">Second report selected — change</string>
+    <string name="obd_dpf_archive_compare">Compare reports</string>
+    <string name="obd_dpf_archive_busy">Reading and checking archived evidence…</string>
+    <string name="obd_dpf_archive_failed">Comparison or export failed. Check the VIN, compatible CAN scope, complete raw evidence and source files.</string>
+    <string name="obd_dpf_archive_export">Export comparison JSON</string>
+    <string name="obd_dpf_archive_saved">Comparison exported.</string>
 </resources>
