@@ -103,6 +103,10 @@ object ObdJ1979Status {
         0x94 to Definition(12, listOf(0 to 0xC0,1 to 0x80), listOf(Field("nox-warning",1,0,1,on,0),
             Field("inducement-level-1",1,1,3,induce),Field("inducement-level-2",1,3,3,induce),
             Field("inducement-level-3",1,5,3,induce))),
+        0xAC to Definition(4,listOf(0 to 0xFC),listOf(
+            Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
+                mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)
+        )),
         0x9B to Definition(4,emptyList(),listOf(
             Field("def-fluid-type",0,4,15,mapOf(0 to "UREA_TOO_HIGH",1 to "UREA_TOO_LOW",2 to "DIESEL_OR_OTHER",3 to "PROPER_MIXTURE",13 to "UNKNOWN",14 to "SENSOR_FAULT"),0)
         )),

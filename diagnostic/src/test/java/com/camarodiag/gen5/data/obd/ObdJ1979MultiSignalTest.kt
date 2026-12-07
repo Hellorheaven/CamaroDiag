@@ -46,6 +46,35 @@ class ObdJ1979MultiSignalTest {
         assertNull(ObdJ1979Status.decodeData(0x83,List(10){0}))
     }
 
+    @Test fun alternativeFuelDoserAndAirFlowUseIndependentSupportBits() {
+        val alt=data("1F0028280040FFFF80")
+        val expected=listOf(1.25,0.0,8.0,65535.0,0.0)
+        assertEquals(expected,ObdJ1979MultiSignal.decodeData(0xAB,alt)!!.map { it.number })
+        for(bit in 0..4){
+            val only=ObdJ1979MultiSignal.decodeData(0xAB,listOf(1 shl bit)+alt.drop(1))!!.single()
+            assertEquals(expected[bit],only.number,0.0)
+        }
+        assertTrue(ObdJ1979MultiSignal.decodeData(0xAB,listOf(0)+alt.drop(1))!!.isEmpty())
+        assertNull(ObdJ1979MultiSignal.decodeData(0xAB,listOf(32)+alt.drop(1)))
+        for(mode in 0..255){
+            val record=listOf(3,mode,0,100)
+            val state=ObdJ1979Status.decodeData(0xAC,record)!!.single()
+            assertEquals(mode,state.rawEncoded)
+            assertEquals(when(mode){0->"OFF";254->"ERROR_NOT_DOSING";255->"UNAVAILABLE";else->"MANUFACTURER_SPECIFIC"},state.code)
+            assertEquals(0.03,ObdJ1979MultiSignal.decodeData(0xAC,record)!!.single().number,1e-10)
+            assertTrue(ObdJ1979MultiSignal.decodeData(0xAC,listOf(1,mode,0,100))!!.isEmpty())
+            assertTrue(ObdJ1979Status.decodeData(0xAC,listOf(2,mode,0,100))!!.isEmpty())
+        }
+        assertNull(ObdJ1979Status.decodeData(0xAC,listOf(4,0,0,0)))
+        assertNull(ObdJ1979MultiSignal.decodeData(0xAC,listOf(4,0,0,0)))
+        assertEquals(3276.75,ObdJ1979MultiSignal.decodeData(0xAF,data("FFFF"))!!.single().number,0.0)
+        for(pid in listOf(0xAB,0xAC,0xAF)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun defEvapAndSpeedLimitRespectWidthsAndSupport() {
         val def=ObdJ1979MultiSignal.decodeData(0x9B,data("3F8228FF"))!!
         assertEquals(listOf(32.5,0.0,100.0),def.map { it.number })

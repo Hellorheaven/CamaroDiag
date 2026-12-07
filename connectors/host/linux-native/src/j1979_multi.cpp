@@ -467,6 +467,19 @@ constexpr Field fields_A3[]{
 constexpr Field fields_AA[]{
     {"vehicle-current-speed-limit", "km/h", 0, 1, 1, 1, 0, -1, false, -1}
 };
+constexpr Field fields_AB[]{
+    {"alternative-fuel-rail-pressure", "kPa", 1, 2, 1, 32, 0, 0, false, -1},
+    {"alternative-fuel-rail-temperature", "°C", 3, 1, 1, 1, -40, 1, false, -1},
+    {"alternative-fuel-tank-pressure", "kPa", 4, 2, 1, 8, 0, 2, false, -1},
+    {"alternative-fuel-tank-pressure-wide", "kPa", 6, 2, 1, 1, 0, 3, false, -1},
+    {"alternative-fuel-tank-temperature", "°C", 8, 1, 2, 1, -256, 4, false, -1}
+};
+constexpr Field fields_AC[]{
+    {"def-doser-a-maximum-rate", "kg/h", 2, 2, 3, 10000, 0, 1, false, -1}
+};
+constexpr Field fields_AF[]{
+    {"commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -547,6 +560,9 @@ constexpr Definition definitions[]{
     {0xA5, 4, 0x03, fields_A5},
     {0x9B, 4, 0xFF, fields_9B},
     {0xA3, 9, 0x3F, fields_A3},
+    {0xAB, 9, 0x1F, fields_AB},
+    {0xAC, 4, 0x03, fields_AC},
+    {0xAF, 2, 0x00, fields_AF},
     {0xAA, 1, 0x00, fields_AA},
     {0x9A, 6, 0x0F, fields_9A},
     {0xA1, 9, 0xFF, fields_A1},

@@ -273,6 +273,46 @@ int main(void) {
             assert(j1979_can_classify_read(speed_q,2,speed_r,3,&check));
         }
     }
+    {
+        const uint8_t alt_q[]{1,0xab};
+        uint8_t alt_r[]{0x41,0xab,31,0,40,40,0,64,255,255,128};
+        const double expected[]{1.25,0,8,65535,0};
+        const auto all=cd::j1979::multi_signal({alt_q,alt_r,true});
+        assert(all&&all->signals.size()==5);
+        for(unsigned bit=0;bit<5;++bit){
+            assert(all->signals[bit].number==expected[bit]);
+            alt_r[2]=static_cast<uint8_t>(1u<<bit);
+            const auto one=cd::j1979::multi_signal({alt_q,alt_r,true});
+            assert(one&&one->signals.size()==1&&one->signals[0].number==expected[bit]);
+        }
+        alt_r[2]=0;
+        const auto absent=cd::j1979::multi_signal({alt_q,alt_r,true});
+        assert(absent&&absent->signals.empty());
+        alt_r[2]=32;
+        assert(!cd::j1979::multi_signal({alt_q,alt_r,true}));
+        const uint8_t ac_q[]{1,0xac};
+        for(unsigned mode=0;mode<256;++mode){
+            uint8_t ac_r[]{0x41,0xac,3,static_cast<uint8_t>(mode),0,100};
+            const auto status=cd::j1979::status_record({ac_q,ac_r,true});
+            const auto values=cd::j1979::multi_signal({ac_q,ac_r,true});
+            assert(status&&status->states.size()==1&&status->states[0].raw==mode&&
+                status->states[0].state==(mode==0?"OFF":mode==254?"ERROR_NOT_DOSING":mode==255?"UNAVAILABLE":"MANUFACTURER_SPECIFIC"));
+            assert(values&&values->signals.size()==1&&values->signals[0].number==0.03);
+            ac_r[2]=1;
+            const auto no_rate=cd::j1979::multi_signal({ac_q,ac_r,true});
+            assert(no_rate&&no_rate->signals.empty());
+            ac_r[2]=2;
+            const auto no_mode=cd::j1979::status_record({ac_q,ac_r,true});
+            assert(no_mode&&no_mode->states.empty());
+        }
+        const uint8_t reserved[]{0x41,0xac,4,0,0,0};
+        assert(!cd::j1979::multi_signal({ac_q,reserved,true})&&!cd::j1979::status_record({ac_q,reserved,true}));
+        const uint8_t af_q[]{1,0xaf},af_r[]{0x41,0xaf,255,255};
+        const auto af=cd::j1979::multi_signal({af_q,af_r,true});
+        assert(af&&af->signals.size()==1&&af->signals[0].number==3276.75);
+        assert(j1979_can_classify_read(af_q,2,af_r,sizeof af_r,&check));
+        assert(!j1979_can_classify_read(af_q,2,af_r,sizeof af_r-1,&check));
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

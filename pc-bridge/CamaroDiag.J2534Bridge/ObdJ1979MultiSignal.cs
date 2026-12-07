@@ -438,6 +438,19 @@ internal static class ObdJ1979MultiSignal
             new Field("evap-vapor-pressure-b", "kPa", 5, 2, 1, 4000, 0, 2, true, null),
             new Field("evap-vapor-pressure-b-wide", "kPa", 7, 2, 1, 500, 0, 3, true, null),
         ]),
+        [0xAB] = new(9,0x1F,[
+            new Field("alternative-fuel-rail-pressure", "kPa", 1, 2, 1, 32, 0, 0, false, null),
+            new Field("alternative-fuel-rail-temperature", "°C", 3, 1, 1, 1, -40, 1, false, null),
+            new Field("alternative-fuel-tank-pressure", "kPa", 4, 2, 1, 8, 0, 2, false, null),
+            new Field("alternative-fuel-tank-pressure-wide", "kPa", 6, 2, 1, 1, 0, 3, false, null),
+            new Field("alternative-fuel-tank-temperature", "°C", 8, 1, 2, 1, -256, 4, false, null),
+        ]),
+        [0xAC] = new(4,0x03,[
+            new Field("def-doser-a-maximum-rate", "kg/h", 2, 2, 3, 10000, 0, 1, false, null),
+        ]),
+        [0xAF] = new(2,0x00,[
+            new Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
+        ]),
         [0xAA] = new(1,0x00,[
             new Field("vehicle-current-speed-limit", "km/h", 0, 1, 1, 1, 0, -1, false, null),
         ]),

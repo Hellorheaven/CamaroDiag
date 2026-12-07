@@ -362,6 +362,35 @@ internal static class ObdJ1979InterpretationSelfTests
         }
         Check(ObdJ1979Status.DecodeData(0x83,new byte[8]) is null&&
             ObdJ1979Status.DecodeData(0x83,new byte[10]) is null,"PID 83 exact status width");
+        byte[] alternative=[31,0,40,40,0,64,255,255,128];
+        double[] alternativeExpected=[1.25,0,8,65535,0];
+        var altValues=ObdJ1979MultiSignal.DecodeData(0xAB,alternative);
+        Check(altValues!=null&&altValues.Select(x=>x.Number).SequenceEqual(alternativeExpected),"PID AB five alternative fuel signals");
+        for(int bit=0;bit<5;bit++){
+            alternative[0]=(byte)(1<<bit);
+            Check(ObdJ1979MultiSignal.DecodeData(0xAB,alternative)?.Single().Number==alternativeExpected[bit],"PID AB independent support");
+        }
+        alternative[0]=0;
+        Check(ObdJ1979MultiSignal.DecodeData(0xAB,alternative) is {Count:0},"PID AB unsupported");
+        alternative[0]=32;
+        Check(ObdJ1979MultiSignal.DecodeData(0xAB,alternative) is null,"PID AB reserved bits");
+        for(int mode=0;mode<256;mode++){
+            byte[] record=[3,(byte)mode,0,100];
+            var state=ObdJ1979Status.DecodeData(0xAC,record)?.Single();
+            var expectedMode=mode switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"};
+            Check(state!=null&&state.RawEncoded==mode&&state.State==expectedMode,"PID AC dosing mode and sentinels");
+            Check(ObdJ1979MultiSignal.DecodeData(0xAC,record)?.Single().Number==0.03,"PID AC dosing rate");
+            record[0]=1;
+            Check(ObdJ1979MultiSignal.DecodeData(0xAC,record) is {Count:0},"PID AC unsupported rate");
+            record[0]=2;
+            Check(ObdJ1979Status.DecodeData(0xAC,record) is {Count:0},"PID AC unsupported mode");
+        }
+        Check(ObdJ1979Status.DecodeData(0xAC,[4,0,0,0]) is null&&
+            ObdJ1979MultiSignal.DecodeData(0xAC,[4,0,0,0]) is null,"PID AC reserved bits");
+        Check(ObdJ1979MultiSignal.DecodeData(0xAF,[255,255])?.Single().Number==3276.75,"PID AF mass flow");
+        foreach(var pair in new[]{(Pid:0xAB,Width:9),(Pid:0xAC,Width:4),(Pid:0xAF,Width:2)})
+            Check(ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width+1]) is null,"Exact alternative fuel, dosing and air flow widths");
         var defSensors=ObdJ1979MultiSignal.DecodeData(0x9B,[0x3f,130,40,255]);
         Check(defSensors is {Count:3}&&defSensors.Select(x=>x.Number).SequenceEqual(new[]{32.5,0.0,100.0}),
             "PID 9B DEF concentration, temperature, level");

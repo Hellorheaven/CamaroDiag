@@ -435,6 +435,19 @@ object ObdJ1979MultiSignal {
             Field("evap-vapor-pressure-b", "kPa", 5, 2, 1, 4000, 0, 2, true, null),
             Field("evap-vapor-pressure-b-wide", "kPa", 7, 2, 1, 500, 0, 3, true, null),
         )),
+        0xAB to Definition(9,0x1F,listOf(
+            Field("alternative-fuel-rail-pressure", "kPa", 1, 2, 1, 32, 0, 0, false, null),
+            Field("alternative-fuel-rail-temperature", "°C", 3, 1, 1, 1, -40, 1, false, null),
+            Field("alternative-fuel-tank-pressure", "kPa", 4, 2, 1, 8, 0, 2, false, null),
+            Field("alternative-fuel-tank-pressure-wide", "kPa", 6, 2, 1, 1, 0, 3, false, null),
+            Field("alternative-fuel-tank-temperature", "°C", 8, 1, 2, 1, -256, 4, false, null),
+        )),
+        0xAC to Definition(4,0x03,listOf(
+            Field("def-doser-a-maximum-rate", "kg/h", 2, 2, 3, 10000, 0, 1, false, null),
+        )),
+        0xAF to Definition(2,0x00,listOf(
+            Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
+        )),
         0xAA to Definition(1,0x00,listOf(
             Field("vehicle-current-speed-limit", "km/h", 0, 1, 1, 1, 0, -1, false, null),
         )),
