@@ -113,6 +113,42 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.FindGmCandidate(0xA2,0x0B,0x23)==null,
             "Unknown exact GM triplets remain unnamed");
 
+        foreach(var (id,key) in new (int,string)[]{
+            (0x01010A,"lambda-rich-to-lean-threshold"),
+            (0x01020A,"lambda-lean-to-rich-threshold"),
+            (0x01030A,"lambda-switch-low-voltage"),
+            (0x01040A,"lambda-switch-high-voltage"),
+            (0x010510,"lambda-rich-to-lean-switch-time"),
+            (0x010610,"lambda-lean-to-rich-switch-time"),
+            (0x01070A,"lambda-cycle-min-voltage"),
+            (0x01080A,"lambda-cycle-max-voltage"),
+            (0x010A10,"lambda-sensor-period"),
+            (0x05010A,"lambda-rich-to-lean-threshold"),
+            (0x05020A,"lambda-lean-to-rich-threshold"),
+            (0x05030A,"lambda-switch-low-voltage"),
+            (0x05040A,"lambda-switch-high-voltage"),
+            (0x050510,"lambda-rich-to-lean-switch-time"),
+            (0x050610,"lambda-lean-to-rich-switch-time"),
+            (0x05070A,"lambda-cycle-min-voltage"),
+            (0x05080A,"lambda-cycle-max-voltage"),
+            (0x050A10,"lambda-sensor-period"),
+            (0x020510,"post-catalyst-rich-to-lean-gradient-time"),
+            (0x02070A,"lambda-cycle-min-voltage"),
+            (0x02080A,"lambda-cycle-max-voltage"),
+            (0x060510,"post-catalyst-rich-to-lean-gradient-time"),
+            (0x06070A,"lambda-cycle-min-voltage"),
+            (0x06080A,"lambda-cycle-max-voltage"),
+        })
+        {
+            byte mid=(byte)(id>>16),tid=(byte)((id>>8)&255),uasid=(byte)(id&255);
+            Check(ObdJ1979Mode06.FindGmCandidate(mid,tid,uasid)?.Key==key&&
+                ObdJ1979Mode06.FindGmCandidate(mid,tid,0xFF)==null&&
+                ObdJ1979Mode06.TestKey(mid,tid,uasid)!=null,"Exact documented standard lambda reference");
+        }
+        Check(ObdJ1979Mode06.FindGmCandidate(3,1,0x0A)==null&&
+            ObdJ1979Mode06.FindGmCandidate(2,6,0x10)==null&&
+            ObdJ1979Mode06.TestKey(2,5,0x10)=="rich-lean-time","SAE keys unchanged and no inferred sensor coverage");
+
         foreach(var (gmId,gmKey,gmNote) in new (int,string,int?)[]{
             (0x31AE24,"airflow-positive-egr-excessive-variant-unresolved",null),
             (0x31AF24,"airflow-negative-egr-insufficient-variant-unresolved",null),

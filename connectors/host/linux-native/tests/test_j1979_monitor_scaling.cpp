@@ -29,6 +29,41 @@ int main(void) {
     assert(!j1979_monitor_scale_additional_2011(0xff,1,0,2,&extra));
     assert(!extra.scaled);
     using cd::j1979::gm_monitor_candidate;
+    struct StandardLambdaReference {unsigned id;std::string_view key;};
+    for(const auto& item:std::array{
+        StandardLambdaReference{0x01010A,"lambda-rich-to-lean-threshold"},
+        StandardLambdaReference{0x01020A,"lambda-lean-to-rich-threshold"},
+        StandardLambdaReference{0x01030A,"lambda-switch-low-voltage"},
+        StandardLambdaReference{0x01040A,"lambda-switch-high-voltage"},
+        StandardLambdaReference{0x010510,"lambda-rich-to-lean-switch-time"},
+        StandardLambdaReference{0x010610,"lambda-lean-to-rich-switch-time"},
+        StandardLambdaReference{0x01070A,"lambda-cycle-min-voltage"},
+        StandardLambdaReference{0x01080A,"lambda-cycle-max-voltage"},
+        StandardLambdaReference{0x010A10,"lambda-sensor-period"},
+        StandardLambdaReference{0x05010A,"lambda-rich-to-lean-threshold"},
+        StandardLambdaReference{0x05020A,"lambda-lean-to-rich-threshold"},
+        StandardLambdaReference{0x05030A,"lambda-switch-low-voltage"},
+        StandardLambdaReference{0x05040A,"lambda-switch-high-voltage"},
+        StandardLambdaReference{0x050510,"lambda-rich-to-lean-switch-time"},
+        StandardLambdaReference{0x050610,"lambda-lean-to-rich-switch-time"},
+        StandardLambdaReference{0x05070A,"lambda-cycle-min-voltage"},
+        StandardLambdaReference{0x05080A,"lambda-cycle-max-voltage"},
+        StandardLambdaReference{0x050A10,"lambda-sensor-period"},
+        StandardLambdaReference{0x020510,"post-catalyst-rich-to-lean-gradient-time"},
+        StandardLambdaReference{0x02070A,"lambda-cycle-min-voltage"},
+        StandardLambdaReference{0x02080A,"lambda-cycle-max-voltage"},
+        StandardLambdaReference{0x060510,"post-catalyst-rich-to-lean-gradient-time"},
+        StandardLambdaReference{0x06070A,"lambda-cycle-min-voltage"},
+        StandardLambdaReference{0x06080A,"lambda-cycle-max-voltage"},
+    }){
+        const auto mid=item.id>>16,tid=(item.id>>8)&255,uasid=item.id&255;
+        const auto candidate=gm_monitor_candidate(mid,tid,uasid);
+        assert(candidate&&candidate->key==item.key&&!candidate->footnote);
+        assert(!gm_monitor_candidate(mid,tid,0xff));
+        assert(cd::j1979::test_key(mid,tid,uasid));
+    }
+    assert(!gm_monitor_candidate(3,1,0x0a)&&!gm_monitor_candidate(2,6,0x10));
+    assert(cd::j1979::test_key(2,5,0x10)=="rich-lean-time");
     const auto vvt=gm_monitor_candidate(0x35,0x9e,0x9c);
     assert(vvt&&vvt->key=="vvt-intake-angle-error"&&vvt->footnote==8);
     const auto bank2=gm_monitor_candidate(0x36,0x9e,0x9c);

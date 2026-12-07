@@ -134,6 +134,44 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0xA2,0x0B,0x23))
     }
 
+    @Test fun gmStandardLambdaReferenceUsesExactTripletsWithoutChangingSaeKeys() {
+        val expected=listOf(
+            0x01010A to "lambda-rich-to-lean-threshold",
+            0x01020A to "lambda-lean-to-rich-threshold",
+            0x01030A to "lambda-switch-low-voltage",
+            0x01040A to "lambda-switch-high-voltage",
+            0x010510 to "lambda-rich-to-lean-switch-time",
+            0x010610 to "lambda-lean-to-rich-switch-time",
+            0x01070A to "lambda-cycle-min-voltage",
+            0x01080A to "lambda-cycle-max-voltage",
+            0x010A10 to "lambda-sensor-period",
+            0x05010A to "lambda-rich-to-lean-threshold",
+            0x05020A to "lambda-lean-to-rich-threshold",
+            0x05030A to "lambda-switch-low-voltage",
+            0x05040A to "lambda-switch-high-voltage",
+            0x050510 to "lambda-rich-to-lean-switch-time",
+            0x050610 to "lambda-lean-to-rich-switch-time",
+            0x05070A to "lambda-cycle-min-voltage",
+            0x05080A to "lambda-cycle-max-voltage",
+            0x050A10 to "lambda-sensor-period",
+            0x020510 to "post-catalyst-rich-to-lean-gradient-time",
+            0x02070A to "lambda-cycle-min-voltage",
+            0x02080A to "lambda-cycle-max-voltage",
+            0x060510 to "post-catalyst-rich-to-lean-gradient-time",
+            0x06070A to "lambda-cycle-min-voltage",
+            0x06080A to "lambda-cycle-max-voltage",
+        )
+        for ((id,key) in expected) {
+            val mid=id shr 16; val tid=(id shr 8) and 255; val uasid=id and 255
+            assertEquals(key,ObdCanMonitorRecords.gmCandidate(mid,tid,uasid)?.key)
+            assertNull(ObdCanMonitorRecords.gmCandidate(mid,tid,0xFF))
+            assertNotNull(ObdCanMonitorRecords.testKey(mid,tid,uasid))
+        }
+        assertNull(ObdCanMonitorRecords.gmCandidate(0x03,0x01,0x0A))
+        assertNull(ObdCanMonitorRecords.gmCandidate(0x02,0x06,0x10))
+        assertEquals("rich-lean-time",ObdCanMonitorRecords.testKey(0x02,0x05,0x10))
+    }
+
     @Test fun gmMisfireAndDpfCandidatesAreExact() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         val expected=listOf(

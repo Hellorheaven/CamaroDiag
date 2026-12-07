@@ -243,6 +243,31 @@ const char* test_namespace(unsigned tid)noexcept{
 std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid,unsigned uasid){
     if(mid>255||tid>255||uasid>255)return std::nullopt;
     switch((mid<<16)|(tid<<8)|uasid){
+        // Exact standard tests explicitly listed in the GM reference; no SAE override.
+        case 0x01010A:return GmMonitorCandidate{"lambda-rich-to-lean-threshold",0};
+        case 0x01020A:return GmMonitorCandidate{"lambda-lean-to-rich-threshold",0};
+        case 0x01030A:return GmMonitorCandidate{"lambda-switch-low-voltage",0};
+        case 0x01040A:return GmMonitorCandidate{"lambda-switch-high-voltage",0};
+        case 0x010510:return GmMonitorCandidate{"lambda-rich-to-lean-switch-time",0};
+        case 0x010610:return GmMonitorCandidate{"lambda-lean-to-rich-switch-time",0};
+        case 0x01070A:return GmMonitorCandidate{"lambda-cycle-min-voltage",0};
+        case 0x01080A:return GmMonitorCandidate{"lambda-cycle-max-voltage",0};
+        case 0x010A10:return GmMonitorCandidate{"lambda-sensor-period",0};
+        case 0x05010A:return GmMonitorCandidate{"lambda-rich-to-lean-threshold",0};
+        case 0x05020A:return GmMonitorCandidate{"lambda-lean-to-rich-threshold",0};
+        case 0x05030A:return GmMonitorCandidate{"lambda-switch-low-voltage",0};
+        case 0x05040A:return GmMonitorCandidate{"lambda-switch-high-voltage",0};
+        case 0x050510:return GmMonitorCandidate{"lambda-rich-to-lean-switch-time",0};
+        case 0x050610:return GmMonitorCandidate{"lambda-lean-to-rich-switch-time",0};
+        case 0x05070A:return GmMonitorCandidate{"lambda-cycle-min-voltage",0};
+        case 0x05080A:return GmMonitorCandidate{"lambda-cycle-max-voltage",0};
+        case 0x050A10:return GmMonitorCandidate{"lambda-sensor-period",0};
+        case 0x020510:return GmMonitorCandidate{"post-catalyst-rich-to-lean-gradient-time",0};
+        case 0x02070A:return GmMonitorCandidate{"lambda-cycle-min-voltage",0};
+        case 0x02080A:return GmMonitorCandidate{"lambda-cycle-max-voltage",0};
+        case 0x060510:return GmMonitorCandidate{"post-catalyst-rich-to-lean-gradient-time",0};
+        case 0x06070A:return GmMonitorCandidate{"lambda-cycle-min-voltage",0};
+        case 0x06080A:return GmMonitorCandidate{"lambda-cycle-max-voltage",0};
         case 0x018220:return GmMonitorCandidate{"lambda-transition-ratio",0};
         case 0x018305:return GmMonitorCandidate{"lambda-dynamic-response",0};
         case 0x01830A:return GmMonitorCandidate{"lambda-half-period-low-threshold",0};
