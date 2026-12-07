@@ -14,6 +14,9 @@ internal sealed partial class BridgeDesktopForm
         string RequestCanId, string ResponseCanId, DateTimeOffset StartedAtUtc,
         DateTimeOffset FinishedAtUtc, ObdJ1979FunctionalScan.Result Result);
 
+    // Scope the previous scan to the authorization under which it was acquired.
+    private DateTimeOffset? completedJ1979Authorization;
+
     private static readonly ResourceManager J1979RecipeResources =
         new("CamaroDiag.J2534Bridge.BridgeJ1979Recipe",
             typeof(BridgeDesktopForm).Assembly);
@@ -62,6 +65,8 @@ internal sealed partial class BridgeDesktopForm
         }
         string? expectedVin=enteredVin.Length==0?null:enteredVin;
         var expires = functionalAuthorizedUntil;
+        var previousDpf = completedJ1979Authorization==expires ? completedJ1979 : null;
+        completedJ1979Authorization=null;
         using var cancellation = new CancellationTokenSource();
         functionalCancellation = cancellation;
         busy = true;
@@ -148,11 +153,30 @@ internal sealed partial class BridgeDesktopForm
             foreach(var signal in dpf.Measurements)
                 output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.InvariantCulture)} {signal.Unit}");
             output.AppendLine($"DPF: {dpf.Reason}; activation authorized: false");
+            if(previousDpf is not null){
+                output.AppendLine(J1979RecipeText("DpfCompareTitle"));
+                var compatible=previousDpf.ProtocolNumber==report.ProtocolNumber&&
+                    previousDpf.RequestCanId==report.RequestCanId&&
+                    previousDpf.ResponseCanId==report.ResponseCanId&&
+                    previousDpf.Adapter==report.Adapter&&previousDpf.FinishedAtUtc<=report.StartedAtUtc;
+                var change=compatible?
+                    ObdJ1979FunctionalScan.CompareDpfCampaigns(previousDpf.Result,result):
+                    "INSUFFICIENT_EVIDENCE";
+                output.AppendLine(J1979RecipeText(change switch {
+                    "OBSERVED_INACTIVE_TO_ACTIVE"=>"DpfCompareStarted",
+                    "OBSERVED_ACTIVE_TO_INACTIVE"=>"DpfCompareStopped",
+                    "NO_OBSERVED_STATE_CHANGE"=>"DpfCompareSame",
+                    "FUEL_TYPE_CHANGED"=>"DpfCompareFuelChanged",
+                    _=>"DpfCompareInsufficient"
+                }));
+                output.AppendLine(J1979RecipeText("DpfCompareScope"));
+            }
             foreach (var step in result.Steps)
                 output.AppendLine($"{step.RequestHex} [{step.Status}] {step.ResponseHex} {step.Detail}");
             output.AppendLine(J1979RecipeText("MutationsNotTested"));
             functionalResults.Text = output.ToString();
             completedJ1979 = report;
+            completedJ1979Authorization=expires;
             functionalExport.Enabled = true;
         }
         catch (OperationCanceledException)
