@@ -36,7 +36,8 @@ bool flag(const Value& v,std::string_view key,bool fallback=false){
 }
 void no_claims(const Value& v){
     for(auto k:{"authenticated","physical_vehicle_verified","whole_vehicle_coverage_verified",
-        "permits_programming","permits_automatic_recovery","automatic_selection_permitted"})
+        "permits_programming","permits_automatic_recovery","automatic_selection_permitted",
+        "current_authorization_verified","physical_context_verified"})
         require(!flag(v,k),"Unsupported historical CAN assertion");
 }
 unsigned bounded_int(const Value& v,unsigned limit){
@@ -251,7 +252,8 @@ static Inspection inspect_admission(const Value& root,bool campaign){
         require(contains_schema(root,campaign?"camarodiag-functional-j1979-can-network-v1":
             "camarodiag-functional-j1979-can-discovery-v1")||
             (!campaign&&contains_schema(root,"camarodiag-j1979-can-discovery-linux-v1")),"Unsupported CAN schema");
-        result.platform="SOCKETCAN";extended=addressing(required(root,"addressing"));
+        result.platform=contains_schema(root,"camarodiag-j1979-can-discovery-linux-v1")?
+            "LINUX_NATIVE":"SOCKETCAN";extended=addressing(required(root,"addressing"));
         if(campaign)d=&required(root,"discovery");
     }
     no_claims(*d);
