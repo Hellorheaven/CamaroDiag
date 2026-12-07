@@ -424,6 +424,28 @@ object ObdJ1979MultiSignal {
             Field("commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
             Field("def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, null),
         )),
+        0x9A to Definition(6,0x0F,listOf(
+            Field("hybrid-ev-battery-system-voltage", "V", 2, 2, 1, 64, 0, 1, false, null),
+            Field("hybrid-ev-battery-system-current", "A", 4, 2, 1, 10, 0, 2, true, null),
+        )),
+        0xA1 to Definition(9,0xFF,listOf(
+            Field("corrected-nox-concentration-bank-1-sensor-1", "ppm", 1, 2, 1, 1, 0, 0, false, null),
+            Field("corrected-nox-concentration-bank-1-sensor-2", "ppm", 3, 2, 1, 1, 0, 1, false, null),
+            Field("corrected-nox-concentration-bank-2-sensor-1", "ppm", 5, 2, 1, 1, 0, 2, false, null),
+            Field("corrected-nox-concentration-bank-2-sensor-2", "ppm", 7, 2, 1, 1, 0, 3, false, null),
+        )),
+        0xA7 to Definition(9,0xFF,listOf(
+            Field("nox-concentration-bank-1-sensor-3", "ppm", 1, 2, 1, 1, 0, 0, false, null),
+            Field("nox-concentration-bank-1-sensor-4", "ppm", 3, 2, 1, 1, 0, 1, false, null),
+            Field("nox-concentration-bank-2-sensor-3", "ppm", 5, 2, 1, 1, 0, 2, false, null),
+            Field("nox-concentration-bank-2-sensor-4", "ppm", 7, 2, 1, 1, 0, 3, false, null),
+        )),
+        0xA8 to Definition(9,0xFF,listOf(
+            Field("corrected-nox-concentration-bank-1-sensor-3", "ppm", 1, 2, 1, 1, 0, 0, false, null),
+            Field("corrected-nox-concentration-bank-1-sensor-4", "ppm", 3, 2, 1, 1, 0, 1, false, null),
+            Field("corrected-nox-concentration-bank-2-sensor-3", "ppm", 5, 2, 1, 1, 0, 2, false, null),
+            Field("corrected-nox-concentration-bank-2-sensor-4", "ppm", 7, 2, 1, 1, 0, 3, false, null),
+        )),
     )
     fun width(pid:Int):Int?=definitions[pid]?.width
     fun decodeData(pid:Int,data:List<Int>):List<Signal>? {
@@ -449,6 +471,8 @@ object ObdJ1979MultiSignal {
                     if(data[0] and (1 shl (field.bit+alternate))!=0)multiplier=if(pid==0x6B)4 else 8
                     else if(data[0] and (1 shl field.bit)==0)continue
                 }else if(field.bit>=0&&data[0] and (1 shl field.bit)==0)continue
+                // New NOx records distinguish installed sensors from a current result.
+                if(pid in setOf(0xA1,0xA7,0xA8)&&data[0] and (1 shl (field.bit+4))!=0)continue
                 var raw=0L
                 for(i in field.offset until field.offset+field.width)raw=(raw shl 8) or data[i].toLong()
                 // A4 gear code is the upper nibble of byte B. Code 1 is ambiguous (first/reverse).
