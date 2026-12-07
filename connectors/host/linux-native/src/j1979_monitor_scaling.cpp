@@ -282,6 +282,11 @@ const char* test_namespace(unsigned tid)noexcept{
 }
 // GM GMLAN rev4 footnotes (physical pages 34–40). Do not apply these
 // corrections or decide vehicle applicability in the numerical decoder.
+std::optional<GmPairWarning> gm_pair_warning(unsigned mid,unsigned tid){
+    if(mid==0x39&&tid==0x3b)return GmPairWarning{2,"UASID_NOT_PUBLISHED"};
+    if(mid==0x3d&&tid==0x6c)return GmPairWarning{5,"NOTE_TID_MISMATCH"};
+    return std::nullopt;
+}
 std::optional<GmMonitorNote> gm_monitor_note(unsigned number){
     switch(number){
         case 1:return GmMonitorNote{"2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID"};
