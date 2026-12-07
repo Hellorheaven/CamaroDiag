@@ -138,7 +138,8 @@ internal object ElmJ1979LegacyMutation {
                 !zero("010D",listOf(0x41,0x0D,0)) || !zero("010C",listOf(0x41,0x0C,0,0)))
                 return finish("NOT_TESTED","CONTEXT_CHANGED_AFTER_BASELINE")
             active()
-            val command = if (target.clear) "04" else "08010000000000"
+            val request = if (target.clear) byteArrayOf(4) else requireNotNull(ObdMode08Definition.requestPayload(1,true))
+            val command = ElmJ1979EvapTest.hex(request)
             attempted = true
             val index = log.size
             log += LegacyMutationObservation("MUTATION",command,null,emptyList())
