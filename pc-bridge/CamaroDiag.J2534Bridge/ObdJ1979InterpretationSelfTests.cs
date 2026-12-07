@@ -331,6 +331,33 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
         var noxCounterReply=Convert.FromHexString("41943F73FFFF0000FFFE0001FFFF");
+        var fuelMass=ObdJ1979MultiSignal.DecodeResponse([1,0x9D],[0x41,0x9D,0,50,255,255]);
+        Check(fuelMass is {Count:2}&&fuelMass[0].Name=="engine-fuel-mass-rate"&&fuelMass[0].Number==1&&
+            fuelMass[1].Name=="vehicle-fuel-mass-rate"&&fuelMass[1].Number==1310.7,"PID 9D independent mass rates");
+        Check(ObdJ1979MultiSignal.DecodeData(0x9E,[255,255])?.Single().Number==13107,"PID 9E kg/h");
+        Check(ObdJ1979MultiSignal.DecodeData(0xA2,[255,255])?.Single().Number==2047.96875,"PID A2 mg/stroke");
+        for(int bit=0;bit<8;bit++){
+            byte[] data=[(byte)(1<<bit),255,255,255,255,255,255,255,255];
+            var usage=ObdJ1979MultiSignal.DecodeData(0x9F,data);
+            Check(usage is {Count:1}&&usage[0].Name=="fuel-system-"+(bit%2==0?"a":"b")+"-use-bank-"+(bit/2+1)&&
+                usage[0].Number==100,"PID 9F individual bank/system support bit");
+        }
+        var actualGear=ObdJ1979MultiSignal.DecodeData(0xA4,[3,0xA0,3,232]);
+        Check(actualGear is {Count:2}&&actualGear[0].Number==10&&actualGear[0].RawEncoded==10&&
+            actualGear[1].Number==1,"PID A4 encoded gear and ratio");
+        var def=ObdJ1979MultiSignal.DecodeData(0xA5,[3,255,255,255]);
+        Check(def is {Count:2}&&def[0].Number==127.5&&def[1].Number==32.7675,"PID A5 dosing and cycle consumption");
+        foreach(byte pid in new byte[]{0xA4,0xA5}){
+            Check(ObdJ1979MultiSignal.DecodeData(pid,[0,255,255,255]) is {Count:0},"Unsupported slots are not readings");
+            Check(ObdJ1979MultiSignal.DecodeData(pid,[4,255,255,255]) is null,"Unverified support bits rejected");
+        }
+        foreach(byte pid in new byte[]{0x9D,0x9E,0x9F,0xA2,0xA4,0xA5}){
+            int width=ObdJ1979MultiSignal.Width(pid)!.Value;
+            Check(ObdJ1979MultiSignal.DecodeData(pid,new byte[width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pid,new byte[width+1]) is null,"Later PID exact length");
+            Check(ObdJ1979Interpretation.Interpret([1,pid],new byte[]{0x41,pid}.Concat(new byte[width]).ToArray()).Positive,
+                "Later PID routed into diagnostic interpreter");
+        }
         for(int raw=0;raw<256;raw++){
             var torque=ObdJ1979MultiSignal.DecodeResponse([1,0x8E],[0x41,0x8E,(byte)raw]);
             Check(raw<125?torque is null:torque?.Single().Number==raw-125&&
