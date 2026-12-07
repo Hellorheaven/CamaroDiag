@@ -228,6 +228,13 @@ object ObdCanMonitorRecords {
         21 -> GmNote("2022_AND_LATER","VARIANT_SCOPE")
         else -> null
     }
+    /** Pair-only documentary evidence, never a fallback for an exact triple. */
+    data class GmPairWarning(val footnote:Int,val issue:String)
+    fun gmPairWarning(mid:Int,tid:Int):GmPairWarning? = when {
+        mid == 0x39 && tid == 0x3B -> GmPairWarning(2,"UASID_NOT_PUBLISHED")
+        mid == 0x3D && tid == 0x6C -> GmPairWarning(5,"NOTE_TID_MISMATCH")
+        else -> null
+    }
     private val gmCandidates=mapOf(
         // Exact standard tests explicitly listed in the GM reference; no SAE override.
         0x01010A to GmCandidate("lambda-rich-to-lean-threshold",null),
@@ -1004,7 +1011,13 @@ object ObdCanMonitorRecords {
                 .format(Locale.ROOT, decoded.value, decoded.minimum, decoded.maximum, decoded.unit) + suffix
             // The console must not lose documented manufacturer candidates
             // or treat their arithmetic as standard or vehicle-qualified.
-            val candidate = gmCandidate(mid,tid,uasid) ?: return standard
+            val candidate = gmCandidate(mid,tid,uasid) ?: run {
+                val warning = gmPairWarning(mid,tid) ?: return standard
+                val note = gmNote(warning.footnote) ?: return standard
+                return standard + " GM_PAIR_WARNING=${warning.issue} GM_REFERENCE=$GM_MODE06_REFERENCE" +
+                    " GM_FOOTNOTE=${warning.footnote} GM_NOTE_SCOPE=${note.scope}" +
+                    " GM_NOTE_EFFECT=${note.effect} GM_APPLICABILITY=UNVERIFIED"
+            }
             val reference = " GM_CANDIDATE=${candidate.key} GM_REFERENCE=$GM_MODE06_REFERENCE" +
                 (candidate.footnote?.let { number ->
                     " GM_FOOTNOTE=$number" + (gmNote(number)?.let {
