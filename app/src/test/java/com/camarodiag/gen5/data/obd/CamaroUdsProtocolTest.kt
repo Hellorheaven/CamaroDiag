@@ -25,6 +25,26 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun interpretedLivePidRejectsReservedFieldsButPreservesRawObservations() {
+        val valid = "41 C3 03 00 FF"
+        val invalid = "41 C3 04 00 FF"
+        assertArrayEquals(intArrayOf(3,0,255),
+            CamaroUdsProtocol.parsePidBytes(valid,"c3"))
+        assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"C3"))
+        assertNull(CamaroUdsProtocol.parsePidBytes("$invalid\n$valid","C3"))
+        assertEquals(listOf(4,0,255),
+            CamaroUdsProtocol.parsePidObservations(invalid,"C3").single().bytes)
+        assertEquals("7E8", CamaroUdsProtocol.parsePidObservations(
+            "7E8 05 $invalid","C3").single().responder)
+        assertNull(CamaroUdsProtocol.parsePidBytes("7E8 05 $invalid","C3"))
+        assertArrayEquals(intArrayOf(0,0),
+            CamaroUdsProtocol.parsePidBytes("41 65 00 00","65"))
+        assertNull(CamaroUdsProtocol.parsePidBytes("41 65 00 10","65"))
+        assertArrayEquals(intArrayOf(0,255),
+            CamaroUdsProtocol.parsePidBytes("41 FF 00 FF","FF"))
+    }
+
+    @Test
     fun lfxFuelSurveyRequiresRealSingleBytePidRepliesFromPrimaryEcu() {
         for ((pid, raw) in listOf("52" to 0x00, "06" to 0x80, "07" to 0x40,
             "08" to 0x00, "09" to 0xFF)) {
