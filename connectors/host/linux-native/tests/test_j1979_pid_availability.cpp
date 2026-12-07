@@ -10,6 +10,25 @@ int main(){
     namespace control=cd::j1979::mode08;
     for(unsigned tid=0;tid<=255;++tid)
         assert(control::key(tid).has_value()==(tid==1||tid==2));
+    for(unsigned tid=0;tid<=256;++tid)for(bool legacy:{false,true}){
+        const auto request=control::request_payload(tid,legacy);
+        if(tid!=1&&tid!=2){assert(!request);continue;}
+        const std::vector<std::uint8_t> expected=legacy?
+            std::vector<std::uint8_t>{8,static_cast<std::uint8_t>(tid),0,0,0,0,0}:
+            std::vector<std::uint8_t>{8,static_cast<std::uint8_t>(tid)};
+        assert(request&&*request==expected);
+        auto response=expected;response[0]=0x48;
+        assert(control::classify_exchange(expected,legacy,response).outcome=="ACKNOWLEDGED");
+        assert(control::classify_exchange(expected,!legacy,response).reason=="INVALID_OR_INCOMPLETE_REQUEST");
+        auto extra=expected;extra.push_back(0);
+        assert(control::classify_exchange(extra,legacy,response).reason=="INVALID_OR_INCOMPLETE_REQUEST");
+        auto wrong=expected;wrong[0]=9;
+        assert(control::classify_exchange(wrong,legacy,response).reason=="INVALID_OR_INCOMPLETE_REQUEST");
+        if(legacy){
+            auto filler=expected;filler[6]=1;
+            assert(control::classify_exchange(filler,true,response).reason=="INVALID_OR_INCOMPLETE_REQUEST");
+        }
+    }
     for(std::uint8_t tid:{1,2}){
         auto reply=[&](bool legacy,std::vector<std::uint8_t> bytes){return control::classify(tid,legacy,bytes);};
         assert(reply(false,{0x48,tid}).outcome=="ACKNOWLEDGED");
