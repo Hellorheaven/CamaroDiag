@@ -183,10 +183,10 @@ class Campaign {
         Data q{static_cast<std::uint8_t>(mode),static_cast<std::uint8_t>(pid)};
         if(mode==2)q.push_back(0);
         auto rows=read(q,[&](const Data& r){
-            const auto shape=pid_shape(q,r);
+            const auto shape=current_pid_shape(q,r);
             return shape==ApplicationShape::positive||shape==ApplicationShape::raw;
         },true);
-        if(!anonymous()&&rows.size()==1&&pid_shape(q,rows.front())==ApplicationShape::raw){
+        if(!anonymous()&&rows.size()==1&&current_pid_shape(q,rows.front())==ApplicationShape::raw){
             result_.steps.back().status="RAW";result_.steps.back().detail="UNINTERPRETED_PID";
         }
         return rows;

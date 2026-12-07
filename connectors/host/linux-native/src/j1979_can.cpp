@@ -130,6 +130,11 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
         snprintf(step->detail,sizeof(step->detail),"INVALID_PID50_CONFIGURATION");
         return false;
     }
+    if (request[0]==1 && request[1]==1 &&
+        !cd::j1979::readiness({response+2,n-2})) {
+        snprintf(step->detail,sizeof(step->detail),"INVALID_READINESS_RECORD");
+        return false;
+    }
     if (request[0]==1 && request[1]==0x41 &&
         !cd::j1979::drive_cycle({response+2,n-2},std::nullopt)) {
         snprintf(step->detail,sizeof(step->detail),"INVALID_DRIVE_CYCLE_RECORD");

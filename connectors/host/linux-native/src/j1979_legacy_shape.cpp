@@ -32,4 +32,10 @@ ApplicationShape pid_shape(Bytes q,Bytes r){
     if(!cd::j1979::known_shape(row))return S::invalid;
     return width||cd::j1979::multi_width(pid)||cd::j1979::status_width(pid)?S::positive:S::raw;
 }
+ApplicationShape current_pid_shape(Bytes q,Bytes r){
+    const auto shape=pid_shape(q,r);
+    if(shape==ApplicationShape::positive&&q.size()==2&&q[0]==1&&q[1]==1&&
+        !cd::j1979::readiness(r.subspan(2)))return ApplicationShape::invalid;
+    return shape;
+}
 }

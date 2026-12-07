@@ -565,6 +565,21 @@ int main(void) {
     assert(!j1979_can_classify_read(q50,2,r50,sizeof(r50),&check));
     assert(!strcmp(check.detail,"INVALID_PID50_CONFIGURATION"));
     assert(!j1979_can_classify_read(q50,2,r50,3,&check));
+    const uint8_t q01[]{1,1};
+    for(unsigned value=0;value<256;++value){
+        const auto v=static_cast<uint8_t>(value);
+        const uint8_t a[]{0x41,1,v,0,0,0},b[]{0x41,1,0,v,0,0};
+        assert(j1979_can_classify_read(q01,2,a,sizeof(a),&check));
+        assert(j1979_can_classify_read(q01,2,b,sizeof(b),&check)==((v&0x80)==0));
+        for(uint8_t ignition:{uint8_t(0),uint8_t(8)}){
+            const unsigned mask=ignition?0x14:0x10;
+            const uint8_t c[]{0x41,1,0,ignition,v,0},d[]{0x41,1,0,ignition,0,v};
+            const bool valid=(v&mask)==0;
+            assert(j1979_can_classify_read(q01,2,c,sizeof(c),&check)==valid);
+            assert(j1979_can_classify_read(q01,2,d,sizeof(d),&check)==valid);
+            if(!valid)assert(!strcmp(check.detail,"INVALID_READINESS_RECORD"));
+        }
+    }
     const uint8_t q41[]{1,0x41},r41[]{0x41,0x41,1,0,0,0};
     assert(!j1979_can_classify_read(q41,2,r41,sizeof(r41),&check));
     assert(!strcmp(check.detail,"INVALID_DRIVE_CYCLE_RECORD"));

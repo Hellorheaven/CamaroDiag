@@ -1,4 +1,5 @@
 #include "j1979_legacy_scan_wire.hpp"
+#include "j1979_legacy_shape.hpp"
 #include "j1979_legacy_discovery_binding.hpp"
 #include <algorithm>
 #include <cassert>
@@ -82,6 +83,26 @@ Scan anonymous(Fake& f,unsigned budget=180000,Protocol protocol=Protocol::vpw){
     elm.configure();
     std::uint64_t tick=100;
     return scan_anonymous(elm,budget,[&]{return tick++;},[]{return true;});
+}
+void current_readiness_admission(){
+    const Data q{1,1};
+    using S=ApplicationShape;
+    auto verify=[&](Data row,bool valid){
+        assert(pid_shape(q,row)==S::positive); // old structural archive contract
+        assert(current_pid_shape(q,row)==(valid?S::positive:S::invalid));
+    };
+    for(unsigned value=0;value<256;++value){
+        const auto v=static_cast<std::uint8_t>(value);
+        verify({0x41,1,v,0,0,0},true);
+        verify({0x41,1,0,v,0,0},(v&0x80)==0);
+        for(std::uint8_t ignition:{std::uint8_t(0),std::uint8_t(8)}){
+            const unsigned mask=ignition?0x14:0x10;
+            verify({0x41,1,0,ignition,v,0},(v&mask)==0);
+            verify({0x41,1,0,ignition,0,v},(v&mask)==0);
+        }
+    }
+    assert(current_pid_shape(q,Data{0x7f,1,0x11})==S::negative);
+    assert(current_pid_shape(q,Data{0x41,1,0,0,0})==S::invalid);
 }
 void selected_protocol_parity(){
     // Python legacy-source regression: only an explicitly selected response
@@ -556,6 +577,7 @@ int main(int argc,char** argv){
         anonymous_campaign(false,static_cast<Protocol>(id),true);
     }
     legacy_boundary_parity();
+    current_readiness_admission();
     selected_protocol_parity();
     Fake ok;beginning(ok);end(ok);
     const auto s=run(ok);
