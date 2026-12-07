@@ -444,22 +444,24 @@ class Obd2FeatureEngine(
                 ask("ATH1")
             }
             val response = ask("0100", 2500L)
-            val ids = response.lineSequence().flatMap { line ->
-                // Some adapters put several header-tagged CAN replies on one line.
-                line.split(Regex("(?i)\\s+(?=(?:7E[0-9A-F]|7DF|18DAF1[0-9A-F]{2})\\s+)" )).asSequence()
+            if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(response)) return emptyList()
+            // The functional discovery must not promote a source from one
+            // good line when another line from that source contradicts it.
+            // Ignore request IDs and anonymous lines, never infer addresses.
+            val header = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})(?=\\s|[0-9A-F]{4,}|$)")
+            val groups = response.lineSequence().flatMap { line ->
+                line.split(Regex("(?i)\\s+(?=(?:7E[0-9A-F]|7DF|18DAF1[0-9A-F]{2})(?:\\s|[0-9A-F]{4,}|$))")).asSequence()
             }.mapNotNull { raw ->
                 val line = raw.trim().removeSuffix(">").trim().uppercase(Locale.ROOT)
-                val spaced = Regex("^(7E[8-F]|18DAF1[0-9A-F]{2})\\s+").find(line)
-                val id = spaced?.groupValues?.get(1) ?: when {
-                    line.length % 2 == 1 && line.startsWith("7E") -> line.take(3)
-                    line.startsWith("18DAF1") -> line.take(8)
-                    else -> return@mapNotNull null
-                }
-                if (!id.matches(Regex("7E[8-F]|18DAF1[0-9A-F]{2}"))) return@mapNotNull null
-                val payload = CamaroUdsProtocol.parsePidBytes(line, "00") ?: return@mapNotNull null
-                id.takeIf { payload.size == 4 }
-            }.distinct().sorted().toList()
-            ids
+                val id = header.find(line)?.groupValues?.get(1) ?: return@mapNotNull null
+                id to line
+            }.groupBy({ it.first }, { it.second })
+            groups.mapNotNull { (id, lines) ->
+                val envelope = mode01Envelope(lines.joinToString("\n"), 0, id)
+                val observation = envelope.observations.singleOrNull()
+                id.takeIf { !envelope.incomplete && observation?.responder == id &&
+                    observation.bytes.size == 4 }
+            }.sorted()
         } finally {
             // Restore normal ELM output framing regardless of the scan result.
             if (physicalElmHeaders) restorePhysicalHeaders()
