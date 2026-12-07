@@ -162,11 +162,9 @@ void validate_scan_envelope(const Scan& s){
         require(row.status=="PASSED"||row.status=="FAILED"||row.status=="NOT_TESTED");
         if(!terminal.empty()){
             require(row.status=="NOT_TESTED"&&row.json.empty()&&row.error==terminal);
-        }else if(row.status=="PASSED"){
-            require(row.error.empty()&&!row.json.empty());
         }else{
-            require(!row.error.empty());
-            terminal=row.error;
+            require(valid_ecu_outcome(row.status,row.error,!row.json.empty()));
+            if(row.status!="PASSED")terminal=row.error;
         }
     }
     require(s.stop==terminal&&s.completed==terminal.empty());

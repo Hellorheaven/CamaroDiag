@@ -65,6 +65,17 @@ struct EcuReport{
     Pair pair;
     std::string status{"NOT_TESTED"},error,json;
 };
+// One first-row outcome contract shared by acquisition, serialization and
+// independent inspection. Later unattempted rows inherit the terminal reason
+// separately. Embedded report content is validated by the native replay.
+inline bool valid_ecu_outcome(std::string_view status,std::string_view error,bool has_report)noexcept{
+    if(status=="PASSED")return error.empty()&&has_report;
+    if(status=="FAILED")return error=="PHYSICAL_SCAN_FAILED"&&!has_report;
+    if(status!="NOT_TESTED"||error.empty()||error=="PHYSICAL_SCAN_FAILED")return false;
+    if(has_report)return true;
+    return error=="CANCELLED"||error=="BUDGET_EXHAUSTED"||error=="CLOCK_INVALID"||
+        error=="TRANSPORT_UNAVAILABLE"||error=="CAMPAIGN_FAILED";
+}
 struct Scan{
     Discovery discovery;
     std::string vin,stop;

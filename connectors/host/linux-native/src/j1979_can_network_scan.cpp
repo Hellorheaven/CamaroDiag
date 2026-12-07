@@ -62,10 +62,7 @@ Scan scan_selected(const Discovery& discovery,std::span<const std::uint32_t> ids
             if(result.duration_ms>=budget){result.stop=row.error="BUDGET_EXHAUSTED";continue;}
             const auto pair=row.pair;
             auto scanned=physical(pair,budget-result.duration_ms);
-            if(scanned.pair!=pair ||
-                (scanned.status!="PASSED"&&scanned.status!="NOT_TESTED"&&scanned.status!="FAILED") ||
-                (scanned.status=="PASSED"&&(!scanned.error.empty()||scanned.json.empty())) ||
-                (scanned.status!="PASSED"&&scanned.error.empty()))
+            if(scanned.pair!=pair||!valid_ecu_outcome(scanned.status,scanned.error,!scanned.json.empty()))
                 throw std::runtime_error("INVALID_PHYSICAL_OUTCOME");
             row=std::move(scanned);
             const bool still_admitted=sample_context();

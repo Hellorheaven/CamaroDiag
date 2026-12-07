@@ -538,15 +538,8 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                 require(row.status=="NOT_TESTED"&&!row.native_plan&&row.error==native_stop,
                     "Native report did not preserve terminal untested row");
             }else if(row.status!="PASSED"){
-                require(!row.error.empty(),"Incomplete native ECU lacks reason");
-                if(!row.native_plan){
-                    const bool callback_failed=row.error=="PHYSICAL_SCAN_FAILED";
-                    require(callback_failed||row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||
-                        row.error=="CLOCK_INVALID"||row.error=="TRANSPORT_UNAVAILABLE"||row.error=="CAMPAIGN_FAILED",
-                        "Unknown native untested outcome");
-                    require(row.status==(callback_failed?"FAILED":"NOT_TESTED"),
-                        "Native ECU outcome status differs from acquisition path");
-                }
+                require(valid_ecu_outcome(row.status,row.error,row.native_plan.has_value()),
+                    "Native ECU outcome status differs from acquisition path");
                 native_stop=row.error;terminal=true;
             }
         }

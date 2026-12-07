@@ -342,8 +342,17 @@ int main(){
         unattempted.ecus[0].status=reason=="PHYSICAL_SCAN_FAILED"?"FAILED":"NOT_TESTED";
         const auto valid_outcome=history::inspect_network(cd::json::parse_report(report(unattempted)),std::string(vin));
         assert(!valid_outcome.completed&&!valid_outcome.rows[0].native_plan);
-        unattempted.ecus[0].status=reason=="PHYSICAL_SCAN_FAILED"?"NOT_TESTED":"FAILED";
-        rejects_network(report(unattempted),std::string(vin));
+        const auto valid_json=report(unattempted);
+        const auto invalid=reason=="PHYSICAL_SCAN_FAILED"?"NOT_TESTED":"FAILED";
+        auto altered=cd::json::parse_report(valid_json);
+        auto& rows=std::get<cd::json::Value::Array>(
+            std::get<cd::json::Value::Object>(altered.data).at("ecu_reports").data);
+        std::get<cd::json::Value::Object>(rows[0].data)["status"]=cd::json::Value{std::string(invalid)};
+        rejects_network(cd::json::serialize(altered),std::string(vin));
+        unattempted.ecus[0].status=invalid;
+        bool refused=false;
+        try{(void)report(unattempted);}catch(const std::invalid_argument&){refused=true;}
+        assert(refused);
     }
     auto close_network=network;
     close_network.stop="TRANSPORT_CLOSE_ERROR";
@@ -352,7 +361,9 @@ int main(){
     assert(!retained_close.completed&&retained_close.rows[0].native_plan->steps==ok.steps);
     auto close_wrong=close_network;
     close_wrong.ecus[0].status="FAILED";
-    rejects_network(report(close_wrong),std::string(vin));
+    bool refused_close=false;
+    try{(void)report(close_wrong);}catch(const std::invalid_argument&){refused_close=true;}
+    assert(refused_close);
     Fake f{};f.partial=true;
     const auto partial=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
     assert(!partial.completed&&partial.stop_reason=="INVENTORY_INCOMPLETE");

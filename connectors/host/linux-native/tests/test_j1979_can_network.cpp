@@ -181,13 +181,15 @@ void multi_ecu(){
     assert(report(refused).find("SELECTED_RESPONDER_UNVERIFIED")!=std::string::npos);
     changed=refused;changed.ecus[0].json="{}";rejects_report(changed);
     auto fault=scan_selected(d,ids,vin,10000,clock,current,[&](Pair pair,unsigned){
-        ++opened;return EcuReport{pair,"NOT_TESTED","VIN_MISMATCH",""};
+        ++opened;return EcuReport{pair,"NOT_TESTED","VIN_MISMATCH","{}"};
     });
     assert(!fault.completed&&opened==1&&fault.ecus[1].error=="VIN_MISMATCH");
     assert(report(fault).find("VIN_MISMATCH")!=std::string::npos);
     changed=fault;changed.ecus[1].status="PASSED";changed.ecus[1].json="{}";changed.ecus[1].error.clear();rejects_report(changed);
     changed=fault;changed.ecus[1].error="CANCELLED";rejects_report(changed);
     changed=fault;changed.stop="CANCELLED";rejects_report(changed);
+    changed=fault;changed.ecus[0].json.clear();rejects_report(changed);
+    changed=fault;changed.ecus[0].status="FAILED";rejects_report(changed);
     assert(summary(fault)=="7E8 [PASSED] \n7E9 [PASSED] \n"
         "7E8 [NOT_TESTED] VIN_MISMATCH\n7E9 [NOT_TESTED] VIN_MISMATCH\n");
     opened=0;
@@ -327,6 +329,10 @@ void multi_ecu(){
         EcuReport{{0x7e0,0x7e8},"PASSED","TRANSPORT_ERROR","{}"},
         EcuReport{{0x7e0,0x7e8},"UNKNOWN","","{}"},
         EcuReport{{0x7e0,0x7e8},"NOT_TESTED","","{}"},
+        EcuReport{{0x7e0,0x7e8},"NOT_TESTED","VIN_MISMATCH",""},
+        EcuReport{{0x7e0,0x7e8},"FAILED","TRANSPORT_UNAVAILABLE",""},
+        EcuReport{{0x7e0,0x7e8},"FAILED","PHYSICAL_SCAN_FAILED","{}"},
+        EcuReport{{0x7e0,0x7e8},"NOT_TESTED","PHYSICAL_SCAN_FAILED",""},
         EcuReport{{0x7e1,0x7e9},"PASSED","","{}"}}){
         opened=0;tick=1000;
         const auto invalid=scan_selected(d,ids,vin,10000,clock,current,[&](Pair,unsigned){
