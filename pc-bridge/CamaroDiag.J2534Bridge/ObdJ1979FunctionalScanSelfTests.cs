@@ -134,6 +134,36 @@ internal static class ObdJ1979FunctionalScanSelfTests
             s==rawState?s with {RequestHex="0802"}:s).ToArray()}),dpfVin),"Mutating archived request rejected");
         RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
             s==rawState?s with {Status="PASSED"}:s).ToArray()}),dpfVin),"Forged status rejected");
+        var archiveDirectory=Path.Combine(Path.GetTempPath(),"camarodiag-dpf-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(archiveDirectory);
+        try{
+            var firstFile=Path.Combine(archiveDirectory,"first.json");
+            var secondFile=Path.Combine(archiveDirectory,"second.json");
+            var outputFile=Path.Combine(archiveDirectory,"comparison.json");
+            File.WriteAllBytes(firstFile,firstArchive);File.WriteAllBytes(secondFile,secondArchive);
+            string[] arguments=[ObdJ1979DpfReportComparison.Command,"7E0","7E8",dpfVin,firstFile,secondFile,outputFile];
+            Assert(ObdJ1979DpfReportComparison.Run([..arguments,"--adapter-index","0"])==2&&!File.Exists(outputFile),
+                "Mixed CLI flags rejected before output");
+            var wrongPair=arguments.ToArray();wrongPair[1]="7E1";wrongPair[2]="7E9";
+            Assert(ObdJ1979DpfReportComparison.Run(wrongPair)==2&&!File.Exists(outputFile),"Independent CAN pair required");
+            Assert(ObdJ1979DpfReportComparison.Run(arguments)==0,"Offline CLI produces comparison");
+            using(var proof=System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(outputFile))){
+                var row=proof.RootElement.GetProperty("comparison");
+                Assert(row.GetProperty("stateChange").GetString()=="OBSERVED_INACTIVE_TO_ACTIVE"&&
+                    row.GetProperty("firstSha256").GetString()==comparison.FirstSha256&&
+                    row.GetProperty("secondSha256").GetString()==comparison.SecondSha256,"Comparison JSON bound to both sources");
+                Assert(!row.GetProperty("activationAuthorized").GetBoolean()&&
+                    !row.GetProperty("regenerationCompletionVerified").GetBoolean(),"No completion or TX in exported proof");
+            }
+            var saved=File.ReadAllBytes(outputFile);
+            Assert(ObdJ1979DpfReportComparison.Run(arguments)==2&&saved.SequenceEqual(File.ReadAllBytes(outputFile)),
+                "Existing output unchanged");
+            File.WriteAllBytes(secondFile,firstArchive);
+            bool changed=false;
+            try{ObdJ1979DpfReportComparison.WriteComparison(Path.Combine(archiveDirectory,"changed.json"),
+                firstFile,secondFile,comparison);}catch(InvalidDataException){changed=true;}
+            Assert(changed&&!File.Exists(Path.Combine(archiveDirectory,"changed.json")),"Changed archive prevents publication");
+        }finally{Directory.Delete(archiveDirectory,true);}
         Assert(sent.Take(4).SequenceEqual(new[] { "0902", "03", "07", "0A" }), "identity and DTC priority");
         Assert(report.ObservedVin == "1G1FA1RXXR0123456", "actual VIN only");
         Assert(sent.Contains("010C") && !sent.Contains("010D"), "only advertised PID read");
