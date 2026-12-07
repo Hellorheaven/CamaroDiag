@@ -402,6 +402,8 @@ object ObdJ1979MultiSignal {
         val definition=definitions[pid]?:return null
         if(data.size!=definition.width||data.any { it !in 0..255 })return null
         if(definition.supportMask!=0&&data[0] and definition.supportMask.inv()!=0)return null
+        // SAE J1979DA_201110 B121: friction torque cannot be negative.
+        if(pid==0x8E&&data[0]<125)return null
         if(pid==0x88 && (data[0] and 0x70 != 0 || data[0] and 0x80 == 0 && data[0] and 0x0F != 0))return null
         if(pid==0x90 && data[0] and 0x80 != 0 || pid==0x91 && data[0] and 0xF0 != 0)return null
         if(pid==0x8F && (data[1] and 0xFC != 0 || data[4] and 0xFC != 0))return null
