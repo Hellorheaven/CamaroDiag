@@ -57,6 +57,31 @@ class ObdCanMonitorRecordsTest {
         assertFalse(record.copy(uasid=0xFF).rawText().contains("GM_NOTE_EFFECT"))
     }
 
+    @Test fun gmPairWarningsNeverInventMissingTriplesOrChangeSaeValues() {
+        for ((mid,tid,note) in listOf(Triple(0x39,0x3B,2),Triple(0x3D,0x6C,5))) {
+            val issue = if(note==2) "UASID_NOT_PUBLISHED" else "NOTE_TID_MISMATCH"
+            val warning = ObdCanMonitorRecords.gmPairWarning(mid,tid)
+            assertEquals(note,warning?.footnote)
+            assertEquals(issue,warning?.issue)
+            for(uasid in 0..255) {
+                assertNull(ObdCanMonitorRecords.gmCandidate(mid,tid,uasid))
+                assertNull(ObdCanMonitorRecords.Result(mid,tid,uasid,1,0,2).gmReferenceScaled())
+            }
+            val record=ObdCanMonitorRecords.Result(mid,tid,0x11,1,0,2)
+            assertEquals("WITHIN",record.scaled()?.numericRelation)
+            val text=record.rawText()
+            assertTrue(text.contains("GM_PAIR_WARNING=$issue"))
+            assertTrue(text.contains("GM_FOOTNOTE=$note"))
+            assertTrue(text.contains("GM_APPLICABILITY=UNVERIFIED"))
+            assertFalse(text.contains("GM_CANDIDATE="))
+            assertFalse(text.contains("GM_VALUE="))
+        }
+        assertNull(ObdCanMonitorRecords.gmPairWarning(0x39,0x3A))
+        assertNull(ObdCanMonitorRecords.gmPairWarning(0x3D,0xC6))
+        assertNull(ObdCanMonitorRecords.gmPairWarning(0x139,0x3B))
+        assertEquals(5,ObdCanMonitorRecords.gmCandidate(0x3D,0xC6,0x11)?.footnote)
+    }
+
     @Test fun gmHeaterPurgeAndAirCandidatesRetainExactScalingAndRestrictions() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         assertEquals("vent-restriction-pressure",lookup(0x3D,0xC7,0xFD)?.key)
