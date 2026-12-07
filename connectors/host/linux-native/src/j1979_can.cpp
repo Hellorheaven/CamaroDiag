@@ -495,9 +495,81 @@ static bool valid_report_step(const j1979_can_step& step){
         return passed&&cd_j1979_native_classify(step.request,step.request_size,
             step.response,step.response_size)!=CD_J1979_NATIVE_INVALID;
     if(mode==2&&pid==2)
-        return passed&&cd::j1979::freeze_trigger(
+        return cd::j1979::freeze_trigger(
             {step.request,step.request_size},{step.response,step.response_size}).has_value();
     return raw;
+}
+// Independently bind aggregate fields to the retained read campaign. An
+// interrupted inventory may be marked PARTIAL even if admission stopped
+// immediately before the first page was dispatched. It cannot claim IDs.
+static bool valid_report_aggregates(const j1979_can_result& r){
+    unsigned failed=0,negative=0,timeout=0,vin_reads=0;
+    bool initial_valid=false,final_valid=false,freeze_verified=false,freeze_present=false;
+    std::array<unsigned,10> next_base{};
+    std::array<bool,10> attempted{},complete{},blocked{};
+    std::array<std::array<uint8_t,256>,10> advertised{};
+    std::array<unsigned,10> counts{};
+    for(size_t i=0;i<r.step_count;++i){
+        const auto& step=r.steps[i];
+        const bool passed=!strcmp(step.status,"PASSED");
+        if(!strcmp(step.status,"FAILED"))++failed;
+        else if(!strcmp(step.status,"NOT_TESTED")){
+            if(!strncmp(step.detail,"NRC_",4))++negative;
+            else ++timeout;
+        }
+        const unsigned mode=step.request[0],pid=step.request_size>=2?step.request[1]:0;
+        if(mode==9&&pid==2){
+            ++vin_reads;
+            if(vin_reads>2||(vin_reads==1&&i!=0)||
+               (vin_reads==2&&i+1!=r.step_count))return false;
+            if(passed){
+                const char* claimed=vin_reads==1?r.observed_vin:r.final_vin;
+                if(step.response_size!=20||memcmp(step.response+3,claimed,17))return false;
+                if(vin_reads==1)initial_valid=true;
+                else final_valid=true;
+            }
+        }
+        if(mode==2&&pid==2&&passed){
+            if(freeze_verified)return false;
+            const auto trigger=cd::j1979::freeze_trigger(
+                {step.request,step.request_size},{step.response,step.response_size});
+            if(!trigger)return false;
+            freeze_verified=true;freeze_present=trigger->present;
+        }
+        if(step.request_size<2||pid%32||
+           !(mode==1||mode==2||mode==6||mode==8||mode==9))continue;
+        if(complete[mode]||blocked[mode]||pid!=next_base[mode])return false;
+        attempted[mode]=true;
+        if(!passed){blocked[mode]=true;continue;}
+        const auto page=cd::j1979::support_page(
+            {step.request,step.request_size},{step.response,step.response_size});
+        if(!page)return false;
+        for(unsigned j=0;j<page->count;++j){
+            advertised[mode][page->ids[j]]=1;
+            ++counts[mode];
+        }
+        complete[mode]=!page->next;
+        next_base[mode]+=32;
+    }
+    if(failed!=r.failed_responses||negative!=r.negative_responses||
+       timeout!=r.timeout_responses||initial_valid!=r.vin_valid||
+       final_valid!=r.final_vin_valid||(vin_reads==2)!=r.final_vin_checked||
+       freeze_verified!=r.freeze_trigger_verified||freeze_present!=r.freeze_present)
+        return false;
+    for(unsigned mode=0;mode<10;++mode){
+        const auto state=r.inventory_state[mode];
+        const bool inventory_mode=mode==1||mode==2||mode==6||mode==8||mode==9;
+        if(state>2||(!inventory_mode&&state!=0)||
+           counts[mode]!=r.advertised_count[mode]||
+           memcmp(advertised[mode].data(),r.advertised[mode],256))return false;
+        if(complete[mode]){if(state!=1)return false;}
+        else if(attempted[mode]){if(state!=2)return false;}
+        else if(state!=0&&!(inventory_mode&&state==2&&r.stop_reason[0]))return false;
+    }
+    if(r.completed&&(!initial_valid||!final_valid||!freeze_verified||
+       failed||negative||timeout||!complete[1]||!complete[6]||
+       !complete[8]||!complete[9]||(freeze_present&&!complete[2])))return false;
+    return true;
 }
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     const j1979_can_result *r,const char *interface_name,const char *transport) {
@@ -520,6 +592,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
             !memchr(step.detail,0,sizeof(step.detail))) return false;
         if(!valid_report_step(step))return false;
     }
+    if(!valid_report_aggregates(*r))return false;
     // Do not turn externally supplied result flags into verified values.
     // The independently selected reference and both observed identities
     // must agree, even when a caller invokes the serializer directly.

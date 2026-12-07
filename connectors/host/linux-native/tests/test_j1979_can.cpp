@@ -320,6 +320,37 @@ int main(void) {
     rejects_report(invalid);
     invalid=r;invalid.cancelled=true;
     rejects_report(invalid);
+    // Aggregate metadata must match independently replayed observations.
+    invalid=r;invalid.advertised[1][0x0d]=1;++invalid.advertised_count[1];
+    rejects_report(invalid);
+    invalid=r;invalid.inventory_state[8]=2;
+    rejects_report(invalid);
+    invalid=r;invalid.advertised_count[1]=0;
+    rejects_report(invalid);
+    invalid=r;invalid.advertised[0][1]=1;
+    rejects_report(invalid);
+    invalid=r;invalid.freeze_present=true;
+    rejects_report(invalid);
+    invalid=r;invalid.freeze_trigger_verified=false;
+    rejects_report(invalid);
+    invalid=r;++invalid.failed_responses;
+    rejects_report(invalid);
+    invalid=r;++invalid.negative_responses;
+    rejects_report(invalid);
+    invalid=r;++invalid.timeout_responses;
+    rejects_report(invalid);
+    invalid=r;--invalid.step_count;
+    rejects_report(invalid);
+    // Even mutually consistent claimed VIN strings cannot replace the
+    // observed 49 02 application bytes.
+    auto false_identity_plan=p;
+    false_identity_plan.expected_vin="2G1FA1RXXR0123456";
+    invalid=r;
+    memcpy(invalid.observed_vin,false_identity_plan.expected_vin,18);
+    memcpy(invalid.final_vin,false_identity_plan.expected_vin,18);
+    FILE* false_identity=tmpfile();assert(false_identity);
+    assert(!j1979_can_write_json(false_identity,&false_identity_plan,&invalid,"vcan0"));
+    assert(ftell(false_identity)==0);fclose(false_identity);
     auto wrong_plan=p;
     wrong_plan.expected_vin=nullptr;
     FILE* refused_output=tmpfile();assert(refused_output);
