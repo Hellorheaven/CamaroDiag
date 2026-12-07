@@ -1666,4 +1666,16 @@
     <string name="obd_dpf_compare_insufficient">Preuves insuffisantes</string>
     <string name="obd_dpf_compare_reference">Utiliser ce scan comme référence</string>
     <string name="obd_dpf_compare_clear">Effacer la référence</string>
+    <string name="obd_dpf_archive_title">Comparer les scans FAP sauvegardés</string>
+    <string name="obd_dpf_archive_scope">Choisir deux exports Android CAN complets dans l’ordre souhaité. Saisir le VIN indépendamment. Aucune connexion au véhicule ni commande de régénération.</string>
+    <string name="obd_dpf_archive_vin">VIN de référence</string>
+    <string name="obd_dpf_archive_first">Choisir le premier rapport</string>
+    <string name="obd_dpf_archive_first_selected">Premier rapport sélectionné — modifier</string>
+    <string name="obd_dpf_archive_second">Choisir le deuxième rapport</string>
+    <string name="obd_dpf_archive_second_selected">Deuxième rapport sélectionné — modifier</string>
+    <string name="obd_dpf_archive_compare">Comparer les rapports</string>
+    <string name="obd_dpf_archive_busy">Lecture et vérification des preuves archivées…</string>
+    <string name="obd_dpf_archive_failed">Échec de la comparaison ou de l’export. Vérifier le VIN, le contexte CAN, les preuves brutes complètes et les fichiers sources.</string>
+    <string name="obd_dpf_archive_export">Exporter la comparaison JSON</string>
+    <string name="obd_dpf_archive_saved">Comparaison exportée.</string>
 </resources>
