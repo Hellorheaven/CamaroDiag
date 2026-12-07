@@ -100,8 +100,12 @@ EcuReport scan_socket(Pair pair,unsigned budget,const char* interface,const char
         ~Result(){j1979_can_result_free(&value);}
     } result;
     const auto status=j1979_can_scan(&plan,&result.value);
-    const auto& r=result.value;
+    // Match standalone native scans: close before export, retain all
+    // acquired observations, and never promote a failed close to success.
+    const bool closed_link=j1979_isotp_close_checked(&link.value);
+    auto& r=result.value;
     if(status!=0||!r.steps){row.error="CAMPAIGN_FAILED";return row;}
+    if(!closed_link)j1979_can_note_transport_close_failure(&r);
     char* buffer=nullptr;std::size_t size=0;
     FILE* stream=open_memstream(&buffer,&size);
     if(!stream)throw std::runtime_error("REPORT_ALLOCATION_FAILED");

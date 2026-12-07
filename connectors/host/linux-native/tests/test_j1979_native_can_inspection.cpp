@@ -326,6 +326,33 @@ int main(){
     network.ecus[0].status="NOT_TESTED";network.ecus[0].error="CANCELLED";
     inspected=history::inspect_network(cd::json::parse_report(report(network)),std::string(vin));
     assert(!inspected.completed&&inspected.rows[0].native_plan->completed);
+    // The outer native result cannot fabricate a callback failure while
+    // retaining a physical campaign, or label an unattempted row FAILED.
+    auto invalid_status=cd::json::parse_report(report(network));
+    auto& invalid_rows=std::get<cd::json::Value::Array>(
+        std::get<cd::json::Value::Object>(invalid_status.data).at("ecu_reports").data);
+    auto& invalid_row=std::get<cd::json::Value::Object>(invalid_rows[0].data);
+    invalid_row["status"]=cd::json::Value{std::string("FAILED")};
+    rejects_network(cd::json::serialize(invalid_status),std::string(vin));
+    auto unattempted=network;
+    unattempted.ecus[0].json.clear();
+    for(const std::string reason:{"CANCELLED","BUDGET_EXHAUSTED","CLOCK_INVALID",
+                                  "TRANSPORT_UNAVAILABLE","CAMPAIGN_FAILED","PHYSICAL_SCAN_FAILED"}){
+        unattempted.stop=reason;unattempted.ecus[0].error=reason;
+        unattempted.ecus[0].status=reason=="PHYSICAL_SCAN_FAILED"?"FAILED":"NOT_TESTED";
+        const auto valid_outcome=history::inspect_network(cd::json::parse_report(report(unattempted)),std::string(vin));
+        assert(!valid_outcome.completed&&!valid_outcome.rows[0].native_plan);
+        unattempted.ecus[0].status=reason=="PHYSICAL_SCAN_FAILED"?"NOT_TESTED":"FAILED";
+        rejects_network(report(unattempted),std::string(vin));
+    }
+    auto close_network=network;
+    close_network.stop="TRANSPORT_CLOSE_ERROR";
+    close_network.ecus[0]={pair,"NOT_TESTED",close_network.stop,close_report};
+    const auto retained_close=history::inspect_network(cd::json::parse_report(report(close_network)),std::string(vin));
+    assert(!retained_close.completed&&retained_close.rows[0].native_plan->steps==ok.steps);
+    auto close_wrong=close_network;
+    close_wrong.ecus[0].status="FAILED";
+    rejects_network(report(close_wrong),std::string(vin));
     Fake f{};f.partial=true;
     const auto partial=history::inspect_native_plan(cd::json::parse_report(fixture(f)),pair,vin);
     assert(!partial.completed&&partial.stop_reason=="INVENTORY_INCOMPLETE");

@@ -511,9 +511,16 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                 native_elapsed+=bounded_int(required(evidence,"duration_ms"),3600000);
                 require(row.status!="PASSED"||row.native_plan->completed,"Successful native ECU has incomplete campaign");
                 if(row.status=="PASSED")require(row.error.empty(),"Successful native ECU has error");
-                else require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
-                    (!row.native_plan->completed&&row.error==row.native_plan->stop_reason),
-                    "Native ECU row error differs from replay");
+                else{
+                    // The native producer keeps a returned campaign as
+                    // NOT_TESTED when an inner or enclosing operation stops.
+                    // FAILED is reserved for an invalid/throwing callback,
+                    // which has no accepted embedded report.
+                    require(row.status=="NOT_TESTED","Retained native ECU evidence has invalid status");
+                    require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
+                        (!row.native_plan->completed&&row.error==row.native_plan->stop_reason),
+                        "Native ECU row error differs from replay");
+                }
             }else{
             row.plan=inspect_plan(evidence,android?PlanOrder::android:PlanOrder::historical,out.vin,windows,complete_native_evidence);
             if(!row.plan->steps.empty())require(all_eligible&&!terminal,"Read attempted after unverified or terminal target");
@@ -532,9 +539,14 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     "Native report did not preserve terminal untested row");
             }else if(row.status!="PASSED"){
                 require(!row.error.empty(),"Incomplete native ECU lacks reason");
-                if(!row.native_plan)require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
-                    row.error=="TRANSPORT_UNAVAILABLE"||row.error=="CAMPAIGN_FAILED"||row.error=="PHYSICAL_SCAN_FAILED",
-                    "Unknown native untested outcome");
+                if(!row.native_plan){
+                    const bool callback_failed=row.error=="PHYSICAL_SCAN_FAILED";
+                    require(callback_failed||row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||
+                        row.error=="CLOCK_INVALID"||row.error=="TRANSPORT_UNAVAILABLE"||row.error=="CAMPAIGN_FAILED",
+                        "Unknown native untested outcome");
+                    require(row.status==(callback_failed?"FAILED":"NOT_TESTED"),
+                        "Native ECU outcome status differs from acquisition path");
+                }
                 native_stop=row.error;terminal=true;
             }
         }
