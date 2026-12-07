@@ -170,8 +170,19 @@ Les octets CAN, les compteurs et les valeurs encodées restent disponibles en
 preuve brute ; les ratios interprétés Mode 09 restent également `null`
 sans VIN de référence confirmé. La présence d'une réponse Mode 09 ne prouve
 ni l'identité physique ni la conformité réglementaire.
-`--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live` et
-les campagnes avec `--journal` continuent d'exiger `--vin`.
+`--discover-vin` et `--vin` s'excluent mutuellement ; `--j1979-live`
+continue d'exiger `--vin`. Le scan `--j1979-can` peut désormais enregistrer
+un journal SCJ/1 sans VIN de référence, puis le vérifier hors ligne :
+
+```sh
+camarodiag-native --j1979-can --interface can0 --tx 7E0 --rx 7E8 --discover-vin --journal raw.scj --output discovery.json --confirm-physical-channel
+camarodiag-native verify-socketcan-journal --journal raw.scj --report discovery.json --tx 7E0 --rx 7E8 --discover-vin --output raw-proof.json
+```
+
+Le journal encode un VIN de référence vide dans son en-tête et le rapport
+et la preuve JSON exposent `null`. Les anciens journaux avec VIN déclaré
+restent inchangés ; aucune projection live ou autorisation d'écriture n'est
+accordée. Un ancien lecteur peut refuser cette extension du périmètre SCJ/1.
 Le paramètre historique Python `--budget` en secondes est également
 accepté pour le scan physique, par exemple `--budget 180.5` (180 500 ms).
 Il ne peut pas être combiné avec `--budget-ms` ; la conversion est exacte
@@ -602,9 +613,23 @@ observed initial VIN and an unchanged final VIN. The report can contain
 different observed VINs on different ECUs; without a declared reference
 it does not assert that all ECUs belong to the same vehicle or promote
 engineering projections. Its outer and nested declarations are JSON null.
-`--discover-vin` excludes both `--vin` and `--journal-directory`.
-Journaled network campaigns and their journal verifier still require a
-declared VIN.
+`--discover-vin` excludes `--vin`, but is compatible with an optional
+new private `--journal-directory`. For raw network journal verification,
+select `--discover-vin` explicitly instead of `--vin`; every SCJ header
+and the network report must have the same undeclared reference scope.
+
+```sh
+camarodiag-native --j1979-can-network --interface can0 --rx 7E8 --rx 7E9 --discover-vin --output raw-network.json --journal-directory NEW_DIR --confirm-functional-scope
+camarodiag-native verify-network-journals --report raw-network.json --journal-directory NEW_DIR --interface can0 --discover-vin --output raw-network-proof.json
+```
+
+The observed VINs stay separate. An exact callback replay establishes
+software consistency, not a common physical identity. A native network
+report without journals must also retain a single interface and an outer
+duration sufficient for all enclosed ECU campaigns (plus discovery if
+included in the declared budget). An invalid outer clock retains raw
+evidence without establishing completion. The Linux desktop exposes the
+same explicit scopes for acquisition and offline journal inspection.
 
 Les alias historiques du CLI Python sont acceptés par le même parseur
 natif : `--addressing 11bit|29bit`, `--source RX` (répétable),
