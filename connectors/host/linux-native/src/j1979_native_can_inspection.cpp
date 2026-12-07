@@ -346,6 +346,21 @@ std::string native_dpf_report(const NativeInspection& r){
     out<<"],\"reason\":"<<json::quote(d.reason())<<"}";
     return out.str();
 }
+std::string native_dpf_comparison(const NativeInspection& first,const NativeInspection& second){
+    if(first.vin.empty()||first.vin!=second.vin||first.pair.tx!=second.pair.tx||
+        first.pair.rx!=second.pair.rx)
+        throw std::invalid_argument("Two reports with the same independent VIN and CAN pair required");
+    if(first.canonical==second.canonical)
+        throw std::invalid_argument("Two distinct replayed reports required");
+    const auto state=first.completed&&second.completed&&first.steps&&second.steps?
+        cd::j1979::mode08::compare_dpf_state(first.dpf,second.dpf):"INSUFFICIENT_EVIDENCE";
+    return "{\"schema\":\"camarodiag-j1979-dpf-comparison-v1\","
+        "\"verification_scope\":\"ORDERED_HISTORICAL_OBSERVATIONS_ONLY\","
+        "\"chronology_verified\":false,\"physical_vehicle_verified\":false,"
+        "\"activation_authorized\":false,\"regeneration_completion_verified\":false,"
+        "\"command_causality_verified\":false,\"state_change\":"+json::quote(state)+
+        ",\"first\":"+native_dpf_report(first)+",\"second\":"+native_dpf_report(second)+"}";
+}
 std::string native_plan_report(const NativeInspection& r){
     std::ostringstream out;
     out<<"{\"schema\":\"camarodiag-j1979-native-can-plan-inspection-v1\","
