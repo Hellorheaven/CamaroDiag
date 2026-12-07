@@ -217,6 +217,29 @@ class J2534StandardObdTest {
         }
     }
 
+    @Test fun j2534ConsoleValidatesImplementedMode01SemanticsWithoutLosingRawData() {
+        val cases = listOf(
+            Triple(0x65, bytes(0,0), bytes(0,16)),
+            Triple(0xB1, bytes(0,0,0,0,0,0), bytes(64,0,0,0,0,0)),
+            Triple(0xC3, bytes(3,0,255), bytes(4,0,255))
+        )
+        for ((pid, valid, invalid) in cases) {
+            val command = requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(pid)))
+            val positive = bytes(0x41,pid) + valid
+            val malformed = bytes(0x41,pid) + invalid
+            J2534BridgeTransport.validateReadOnlyConsoleReply(command, positive)
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(command,
+                positive.joinToString("") { "%02X".format(it.toInt() and 0xFF) }))
+            assertFalse(SafeObdRequestPolicy.hasPositiveResponse(command,
+                malformed.joinToString("") { "%02X".format(it.toInt() and 0xFF) }))
+            assertThrows(IllegalArgumentException::class.java) {
+                J2534BridgeTransport.validateReadOnlyConsoleReply(command, malformed)
+            }
+            // Raw evidence remains available even when decoding is inadmissible.
+            assertArrayEquals(invalid, J2534StandardObd.pidData(pid, malformed))
+        }
+    }
+
     @Test fun j2534ConsoleReadOnlyResponsesMustMatchRequestedServiceAndPid() {
         val ethanol = requireNotNull(SafeObdRequestPolicy.parse("0152"))
         J2534BridgeTransport.validateReadOnlyConsoleReply(ethanol,
