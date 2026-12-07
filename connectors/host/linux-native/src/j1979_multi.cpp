@@ -431,6 +431,28 @@ constexpr Field fields_A5[]{
     {"commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, -1},
     {"def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, -1}
 };
+constexpr Field fields_9A[]{
+    {"hybrid-ev-battery-system-voltage", "V", 2, 2, 1, 64, 0, 1, false, -1},
+    {"hybrid-ev-battery-system-current", "A", 4, 2, 1, 10, 0, 2, true, -1}
+};
+constexpr Field fields_A1[]{
+    {"corrected-nox-concentration-bank-1-sensor-1", "ppm", 1, 2, 1, 1, 0, 0, false, -1},
+    {"corrected-nox-concentration-bank-1-sensor-2", "ppm", 3, 2, 1, 1, 0, 1, false, -1},
+    {"corrected-nox-concentration-bank-2-sensor-1", "ppm", 5, 2, 1, 1, 0, 2, false, -1},
+    {"corrected-nox-concentration-bank-2-sensor-2", "ppm", 7, 2, 1, 1, 0, 3, false, -1}
+};
+constexpr Field fields_A7[]{
+    {"nox-concentration-bank-1-sensor-3", "ppm", 1, 2, 1, 1, 0, 0, false, -1},
+    {"nox-concentration-bank-1-sensor-4", "ppm", 3, 2, 1, 1, 0, 1, false, -1},
+    {"nox-concentration-bank-2-sensor-3", "ppm", 5, 2, 1, 1, 0, 2, false, -1},
+    {"nox-concentration-bank-2-sensor-4", "ppm", 7, 2, 1, 1, 0, 3, false, -1}
+};
+constexpr Field fields_A8[]{
+    {"corrected-nox-concentration-bank-1-sensor-3", "ppm", 1, 2, 1, 1, 0, 0, false, -1},
+    {"corrected-nox-concentration-bank-1-sensor-4", "ppm", 3, 2, 1, 1, 0, 1, false, -1},
+    {"corrected-nox-concentration-bank-2-sensor-3", "ppm", 5, 2, 1, 1, 0, 2, false, -1},
+    {"corrected-nox-concentration-bank-2-sensor-4", "ppm", 7, 2, 1, 1, 0, 3, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -508,7 +530,11 @@ constexpr Definition definitions[]{
     {0x9F, 9, 0xFF, fields_9F},
     {0xA2, 2, 0x00, fields_A2},
     {0xA4, 4, 0x03, fields_A4},
-    {0xA5, 4, 0x03, fields_A5}
+    {0xA5, 4, 0x03, fields_A5},
+    {0x9A, 6, 0x0F, fields_9A},
+    {0xA1, 9, 0xFF, fields_A1},
+    {0xA7, 9, 0xFF, fields_A7},
+    {0xA8, 9, 0xFF, fields_A8}
 };
 consteval bool valid_definitions() {
     std::array<bool,256> seen{};
@@ -574,6 +600,8 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
             if(support&(1u<<(field.bit+alternate)))multiplier=pid==0x6b?4:8;
             else if(!(support&(1u<<field.bit)))continue;
         }else if(field.bit>=0&&!(support&(1u<<field.bit)))continue;
+        // Suppress unavailable results even if the sensor is supported.
+        if((pid==0xa1||pid==0xa7||pid==0xa8)&&(support&(1u<<(field.bit+4))))continue;
         auto raw=raw_value(*data,field.offset,field.width);
         // A4 gear code is the upper nibble of B; do not infer direction.
         if(pid==0xa4&&field.offset==1)raw>>=4;
