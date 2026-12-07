@@ -60,7 +60,14 @@ internal static class ObdJ1979DpfReportComparison
         }
     }
     internal sealed record Snapshot(string Sha256,int? Protocol,int Tx,int Rx,
-        ObdJ1979FunctionalScan.Result Scan,string SourceSchema);
+        ObdJ1979FunctionalScan.Result? Scan,string SourceSchema)
+    {
+        public ObdJ1979AndroidDpfArchive.Projection? Android {get;init;}
+        public ObdJ1979Mode08Definition.DpfAssessment Assessment =>
+            Android?.Assessment??Scan!.DpfAssessment;
+        public IEnumerable<(string Request,string? Response)> Transcript =>
+            Android is not null?Android.Transcript:Scan!.Steps.Select(s=>(s.RequestHex,s.ResponseHex));
+    }
     internal sealed record Comparison(string StateChange,string FirstSha256,string SecondSha256,
         string Vin,int? Protocol,int Tx,int Rx,
         ObdJ1979Mode08Definition.DpfAssessment First,ObdJ1979Mode08Definition.DpfAssessment Second,
@@ -68,6 +75,9 @@ internal static class ObdJ1979DpfReportComparison
         int? FirstDeclaredProtocol,int? SecondDeclaredProtocol)
     {
         public bool SerializedProjectionsVerified => false;
+        public bool FirstRequestAddressRecorded => FirstSourceSchema!="camarodiag-obd-scan-v1";
+        public bool SecondRequestAddressRecorded => SecondSourceSchema!="camarodiag-obd-scan-v1";
+        public bool DistinctPhysicalCapturesVerified => false;
         public bool BothCanRatesDeclared => Protocol.HasValue;
         public bool CanRateVerified => false;
         public bool TransportProvenanceVerified => false;
@@ -114,6 +124,12 @@ internal static class ObdJ1979DpfReportComparison
         var root=json.RootElement;
         RejectDuplicateProperties(root);
         var schema=root.GetProperty("schema").GetString();
+        if(schema=="camarodiag-obd-scan-v1"){
+            Require(bytes.Length<=16*1024*1024,"Android report exceeds size limit.");
+            var android=ObdJ1979AndroidDpfArchive.Replay(root,expectedVin);
+            return new Snapshot(Convert.ToHexString(SHA256.HashData(bytes)),null,android.Tx,android.Rx,null,schema)
+                {Android=android};
+        }
         bool linux=schema=="camarodiag-functional-j1979-can-linux-c-v1";
         Require((linux||schema=="camarodiag-functional-j1979-can-v1")&&
             root.GetProperty("protocol").GetString()=="SAE-J1979","Unsupported desktop CAN report.");
@@ -208,11 +224,11 @@ internal static class ObdJ1979DpfReportComparison
         Require((a.Protocol is null||b.Protocol is null||a.Protocol==b.Protocol)&&a.Tx==b.Tx&&a.Rx==b.Rx,
             "CAN scopes differ.");
         // Do not mistake a re-export of identical raw exchanges for a new observation.
-        Require(!a.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex))
-            .SequenceEqual(b.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex))),
+        Require(!a.Transcript.SequenceEqual(b.Transcript),
             "Two distinct sets of archived exchanges required.");
-        return new(ObdJ1979FunctionalScan.CompareDpfCampaigns(a.Scan,b.Scan),
+        var state=ObdJ1979Mode08Definition.CompareDpfState(a.Assessment,b.Assessment);
+        return new(state,
             a.Sha256,b.Sha256,expectedVin,a.Protocol==b.Protocol?a.Protocol:null,a.Tx,a.Rx,
-            a.Scan.DpfAssessment,b.Scan.DpfAssessment,a.SourceSchema,b.SourceSchema,a.Protocol,b.Protocol);
+            a.Assessment,b.Assessment,a.SourceSchema,b.SourceSchema,a.Protocol,b.Protocol);
     }
 }
