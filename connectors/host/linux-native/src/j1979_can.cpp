@@ -115,6 +115,13 @@ bool j1979_can_classify_read(const uint8_t *request, size_t count,
             return false;
         }
     }
+    // Inventory selectors are not ordinary raw PID records. Validate the
+    // exact bitmap and terminal-page rule before publishing a RAW response.
+    if (request[1]%32u==0 &&
+        !cd::j1979::support_page({request,count},{response,n})) {
+        snprintf(step->detail,sizeof(step->detail),"INVALID_SUPPORT_BITMAP");
+        return false;
+    }
     if (request[0]==6 && request[1]%32u!=0) {
         if(!j1979_monitor_count(request,response,n)){
             snprintf(step->detail,sizeof(step->detail),"INVALID_MODE06_RECORDS");

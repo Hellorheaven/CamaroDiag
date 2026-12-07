@@ -565,6 +565,23 @@ int main(void) {
     assert(!j1979_can_classify_read(q50,2,r50,sizeof(r50),&check));
     assert(!strcmp(check.detail,"INVALID_PID50_CONFIGURATION"));
     assert(!j1979_can_classify_read(q50,2,r50,3,&check));
+    // All five inventory services share the same exact bitmap contract.
+    for(uint8_t service:{uint8_t(1),uint8_t(2),uint8_t(6),uint8_t(8),uint8_t(9)}){
+        const size_t count=service==2?3u:2u;
+        for(unsigned base=0;base<=0xe0;base+=32){
+            const uint8_t q[]{service,static_cast<uint8_t>(base),0};
+            uint8_t reply[8]{static_cast<uint8_t>(service+0x40),q[1]};
+            for(unsigned tail=0;tail<256;++tail){
+                reply[count+3]=static_cast<uint8_t>(tail);
+                const bool valid=base!=0xe0||(tail&1)==0;
+                assert(j1979_can_classify_read(q,count,reply,count+4,&check)==valid);
+                if(!valid)assert(!strcmp(check.detail,"INVALID_SUPPORT_BITMAP"));
+                else assert(!strcmp(check.status,"RAW"));
+            }
+            assert(!j1979_can_classify_read(q,count,reply,count+3,&check));
+            assert(!j1979_can_classify_read(q,count,reply,count+5,&check));
+        }
+    }
     const uint8_t q01[]{1,1};
     for(unsigned value=0;value<256;++value){
         const auto v=static_cast<uint8_t>(value);
