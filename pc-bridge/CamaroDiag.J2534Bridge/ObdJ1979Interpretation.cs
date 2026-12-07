@@ -211,9 +211,11 @@ internal static class ObdJ1979Interpretation
         if(monitor is not null)encoded+=$" monitor={monitor}";
         if(ObdJ1979Mode06.MonitorKey2011(test.MonitorId) is { } modernMonitor)
             encoded+=$" monitor_2011={modernMonitor} monitor_definition={ObdJ1979Mode06.Monitor2011Definition}";
+        var identity=ObdJ1979Mode06.TestIdentity2011(test.MonitorId,test.TestId,test.UnitScalingId);
         if(key is not null)encoded+=$" test={key}";
-        else if(ObdJ1979Mode06.TestKey(test.MonitorId,test.TestId,test.UnitScalingId)!=null)
+        else if(identity=="STANDARD_UNMATCHED")
             encoded+=" test_2011=UNMATCHED";
+        encoded+=$" TEST_IDENTITY_2011={identity}";
         var value=test.Scaled??ObdJ1979Mode06.DecodeAdditional2011(test.UnitScalingId,
             test.Value,test.Minimum,test.Maximum);
         if(value is not null){

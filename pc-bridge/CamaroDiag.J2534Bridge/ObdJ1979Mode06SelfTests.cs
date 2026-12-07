@@ -19,6 +19,27 @@ internal static class ObdJ1979Mode06SelfTests
             Check(rejected, name);
         }
 
+        for(int mid=1;mid<=255;mid++){
+            if(mid%32==0)continue;
+            for(int tid=0;tid<=255;tid++)foreach(byte uasid in new byte[]{0x0A,0x10,0x24,0xFF}){
+                bool match=(mid>=1&&mid<=16&&((tid is 1 or 2 or 3 or 4 or 7 or 8)&&uasid==0x0A||
+                    (tid is 5 or 6 or 9 or 10)&&uasid==0x10))||
+                    (mid>=0xA2&&mid<=0xAD&&(tid is 11 or 12)&&uasid==0x24);
+                string expected=tid is >=1 and <=12?(match?"STANDARD_MATCHED":"STANDARD_UNMATCHED"):
+                    tid is >=0x80 and <=0xFE?"MANUFACTURER_DEFINED":"RESERVED";
+                Check(ObdJ1979Mode06.TestIdentity2011((byte)mid,(byte)tid,uasid)==expected,"C2 identity classification");
+            }
+        }
+        Check(ObdJ1979Mode06.TestIdentity2011(0,1,0x0A)=="INVALID"&&
+            ObdJ1979Mode06.TestIdentity2011(0x20,1,0x0A)=="INVALID","Availability is not a test");
+        var identityMismatch=ObdJ1979Interpretation.Interpret([6,0xAE],
+            Convert.FromHexString("46AE0B2400020000000A")).Description;
+        Check(identityMismatch.Contains("TEST_IDENTITY_2011=STANDARD_UNMATCHED")&&
+            identityMismatch.Contains("test_2011=UNMATCHED"),"Out-of-scope standard TID remains raw evidence");
+        Check(ObdJ1979Interpretation.Interpret([6,1],Convert.FromHexString("4601802400020000000A")).Description
+            .Contains("TEST_IDENTITY_2011=MANUFACTURER_DEFINED"),"OEM identity explicit");
+        Check(ObdJ1979Interpretation.Interpret([6,1],Convert.FromHexString("4601FFFF00020000000A")).Description
+            .Contains("TEST_IDENTITY_2011=RESERVED"),"Reserved identity explicit");
         Check(Enumerable.Range(0,256).Count(i=>ObdJ1979Mode06.MonitorKey2011((byte)i)!=null)==86,
             "2011 D1 MID identities");
         foreach(var (id,key) in new (byte,string)[]{

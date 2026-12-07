@@ -5,6 +5,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ObdCanMonitorRecordsTest {
+    @Test fun standardTestIdentityIsExplicitEvenWhenMonitorOrScaleDoesNotMatch() {
+        for(mid in 1..255 step 1) {
+            if(mid%32==0)continue
+            for(tid in 0..255)for(uasid in listOf(0x0A,0x10,0x24,0xFF)){
+                val expected=when{
+                    tid in 1..12->if((mid in 1..16&&
+                        ((tid in listOf(1,2,3,4,7,8)&&uasid==0x0A)||
+                            (tid in listOf(5,6,9,10)&&uasid==0x10)))||
+                        (mid in 0xA2..0xAD&&tid in 11..12&&uasid==0x24))
+                        "STANDARD_MATCHED" else "STANDARD_UNMATCHED"
+                    tid in 0x80..0xFE->"MANUFACTURER_DEFINED"
+                    else->"RESERVED"
+                }
+                assertEquals(expected,ObdCanMonitorRecords.testIdentity2011(mid,tid,uasid))
+            }
+        }
+        for(mid in listOf(-1,0,32,256))
+            assertEquals("INVALID",ObdCanMonitorRecords.testIdentity2011(mid,1,0x0A))
+        assertEquals("INVALID",ObdCanMonitorRecords.testIdentity2011(1,256,0x0A))
+        assertEquals("INVALID",ObdCanMonitorRecords.testIdentity2011(1,1,-1))
+        val mismatch=ObdCanMonitorRecords.Result(0xAE,0x0B,0x24,2,0,10)
+        assertTrue(mismatch.rawText().contains("TEST_IDENTITY_2011=STANDARD_UNMATCHED"))
+        assertTrue(mismatch.rawText().contains("TEST_2011=UNMATCHED"))
+        assertEquals(2.0,mismatch.scaled()!!.value,0.0)
+        assertTrue(ObdCanMonitorRecords.Result(1,0x80,0x24,2,0,10).rawText()
+            .contains("TEST_IDENTITY_2011=MANUFACTURER_DEFINED"))
+        assertTrue(ObdCanMonitorRecords.Result(1,0xFF,0xFF,2,0,10).rawText()
+            .contains("TEST_IDENTITY_2011=RESERVED"))
+    }
+
     @Test fun additional2011ScalesAreVersionedAndPreserveHistoricalReplay() {
         val known=(0..255).filter { ObdCanMonitorRecords.Result(1,1,it,1,0,2).additionalScaled2011()!=null }
         assertEquals(listOf(0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC),known)

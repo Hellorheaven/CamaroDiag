@@ -275,6 +275,12 @@ std::optional<std::string> test_key(unsigned mid,unsigned tid,unsigned uasid){
     }
     return std::nullopt;
 }
+const char* test_identity_2011(unsigned mid,unsigned tid,unsigned uasid){
+    if(mid==0||mid>255||mid%32==0||tid>255||uasid>255)return "INVALID";
+    if(tid>=1&&tid<=12)return test_key_2011(mid,tid,uasid)?"STANDARD_MATCHED":"STANDARD_UNMATCHED";
+    if(tid>=0x80&&tid<=0xfe)return "MANUFACTURER_DEFINED";
+    return "RESERVED";
+}
 const char* test_namespace(unsigned tid)noexcept{
     if(tid>=1&&tid<=12)return "STANDARD_2006";
     if(tid>=0x80&&tid<=0xfe)return "MANUFACTURER_DEFINED_2006";

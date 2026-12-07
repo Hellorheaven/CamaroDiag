@@ -22,6 +22,8 @@ std::optional<std::string> monitor_key(unsigned mid);
 inline constexpr auto monitor_2011_definition="SAE-J1979DA:2011-ANNEX-D";
 std::optional<std::string> monitor_key_2011(unsigned mid);
 std::optional<std::string> test_key_2011(unsigned mid,unsigned tid,unsigned uasid);
+// Documentary C2 match, independent of raw data and numeric relation.
+const char* test_identity_2011(unsigned mid,unsigned tid,unsigned uasid);
 /** Read-only classic CAN Mode 06 MID inventory for one independently selected ECU.
  * Missing advertising bytes never certify that another ECU lacks a monitor.
  */

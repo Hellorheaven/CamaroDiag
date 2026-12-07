@@ -167,6 +167,15 @@ object ObdCanMonitorRecords {
         return testKey(mid,tid,uasid)
     }
 
+    // Table C2 identification is a documentary match, never a monitor
+    // verdict or proof of applicability to the selected vehicle.
+    fun testIdentity2011(mid:Int,tid:Int,uasid:Int):String = when {
+        mid !in 1..255 || mid%32==0 || tid !in 0..255 || uasid !in 0..255 -> "INVALID"
+        tid in 1..12 -> if(testKey2011(mid,tid,uasid)!=null) "STANDARD_MATCHED" else "STANDARD_UNMATCHED"
+        tid in 0x80..0xFE -> "MANUFACTURER_DEFINED"
+        else -> "RESERVED"
+    }
+
     /** ISO 15031-5:2006 tables 161–162. Apply labels only to the
      * historical monitor family; preserve unknown and OEM TIDs as raw. */
     fun testKey(mid:Int,tid:Int,uasid:Int):String? = when {
@@ -1002,8 +1011,10 @@ object ObdCanMonitorRecords {
             val monitor = monitorKey2011(mid)?.let {
                 "$historic MONITOR_2011=$it MONITOR_DEFINITION=$MONITOR_2011_DEFINITION"
             } ?: historic
-            val identified = testKey2011(mid,tid,uasid)?.let { "$monitor TEST=$it" }
-                ?: if(testKey(mid,tid,uasid)!=null) "$monitor TEST_2011=UNMATCHED" else monitor
+            val identity=testIdentity2011(mid,tid,uasid)
+            val identified = (testKey2011(mid,tid,uasid)?.let { "$monitor TEST=$it" }
+                ?: if(identity=="STANDARD_UNMATCHED") "$monitor TEST_2011=UNMATCHED" else monitor) +
+                " TEST_IDENTITY_2011=$identity"
             val original = scaled()
             val decoded = original ?: additionalScaled2011()
             val suffix = if(original==null) " DEFINITION=$SCALE_2011_DEFINITION" else ""

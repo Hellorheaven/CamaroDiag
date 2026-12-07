@@ -69,6 +69,13 @@ internal static class ObdJ1979Mode06
         return TestKey(mid,tid,uasid);
     }
 
+    // Identification against C2 only. Never infer a monitor verdict or
+    // manufacturer applicability from a standard TID range.
+    internal static string TestIdentity2011(byte mid,byte tid,byte uasid) =>
+        mid%32==0?"INVALID":
+        tid is >=1 and <=12?(TestKey2011(mid,tid,uasid)!=null?"STANDARD_MATCHED":"STANDARD_UNMATCHED"):
+        tid is >=0x80 and <=0xFE?"MANUFACTURER_DEFINED":"RESERVED";
+
     // Historical ISO 15031-5:2006 tables 161–162. Never infer OEM TIDs.
     internal static string? TestKey(byte mid,byte tid,byte uasid) =>
         mid is >= 1 and <= 0x10 ? tid switch
