@@ -4940,7 +4940,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-native-live TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
-        "      Ordered observations only; no verified chronology, activation or completion.\n"
+        "      Linux or Windows CAN scan archives; ordered observations only, no verified chronology or activation.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
         "      Read-only replay; no regeneration request, no manufacturer authorization.\n"
         "  camarodiag-native --inspect-j1979-native-can-discovery TX RX REPORT.json PROOF.json\n"
@@ -5195,12 +5195,12 @@ static int native_dpf_comparison_cli(const char* tx,const char* rx,const char* v
         input first{},second{},again_first{},again_second{};
         if(!load_regular(first_path,maximum,&first)||!load_regular(second_path,maximum,&second)||
             !separate(&first,&second))
-            return error("Two distinct bounded native physical reports required");
+            return error("Two distinct bounded CAN scan reports required");
         const cd::network::Pair pair{parse_id(tx),parse_id(rx)};
         const auto inspect=[&](const input& snapshot){
             const auto root=cd::json::parse_report(
                 {reinterpret_cast<const char*>(snapshot.bytes.get()),snapshot.length},maximum);
-            return cd::network::history::inspect_native_plan(root,pair,vin);
+            return cd::network::history::inspect_dpf_archive(root,pair,vin);
         };
         const auto first_checked=inspect(first);
         const auto second_checked=inspect(second);
