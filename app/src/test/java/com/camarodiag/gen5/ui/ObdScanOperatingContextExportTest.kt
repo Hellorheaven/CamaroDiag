@@ -231,6 +231,15 @@ class ObdScanOperatingContextExportTest {
             rejects { replay(after.copy(supportedPidsByResponder=mapOf(source to setOf(0x51)))) }
             rejects { codec.compare(a,replay(fixture(true,elm,"7E9"))) }
         }
+        val elm=fixture(true,true)
+        rejects { replay(elm.copy(negotiatedElmProtocol=7)) }
+        rejects { replay(elm.copy(negotiatedElmProtocol=7,
+            rawLog=elm.rawLog.map { if(it=="> ATDPN -> A6")"> ATDPN -> A7" else it })) }
+        rejects { replay(fixture(true,false,"18DAF1FF")) }
+        rejects { replay(fixture(true,false,"18DAF1FE")) }
+        rejects { replay(fixture(true,false,"18DAF1F1")) }
+        val wide=fixture(true,false,"18DAF110")
+        assertEquals("IN_PROGRESS",replay(wide).snapshot.byResponder.getValue("18DAF110").regeneration)
         rejects { codec.compare(replay(fixture(false)),replay(fixture(true,true))) }
         rejects { codec.readBounded(java.io.ByteArrayInputStream(ByteArray(codec.MAX_BYTES+1))) }
     }
