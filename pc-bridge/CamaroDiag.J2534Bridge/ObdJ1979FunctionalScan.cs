@@ -117,6 +117,14 @@ internal static class ObdJ1979FunctionalScan
             .Where(s=>s.Status=="PASSED").Select(s=>CorrelatedApplication(s)?.Measurement)
             .OfType<J1979CampaignSemantics.Measurement>().ToArray();
     }
+    // Caller checks the physical channel and scope. No inference of cause or success.
+    internal static string CompareDpfCampaigns(Result first,Result second)
+    {
+        if(!first.IdentityRechecked||!second.IdentityRechecked||first.DeclaredVin!=second.DeclaredVin)
+            return "INSUFFICIENT_EVIDENCE";
+        return ObdJ1979Mode08Definition.CompareDpfState(first.DpfAssessment,second.DpfAssessment);
+    }
+
     internal sealed record InventorySummary(int Mode,string State,IReadOnlyList<int> AdvertisedIds,int VerifiedPages);
     internal sealed record DtcModeSummary(int Mode,IReadOnlyList<string>? Codes,string? Status);
     internal sealed record MemberRead(int Mode,int Identifier,string InitialStatus,IReadOnlyList<Step> Observations);
