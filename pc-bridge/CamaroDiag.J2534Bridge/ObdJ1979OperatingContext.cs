@@ -68,6 +68,13 @@ internal static class ObdJ1979OperatingContext
             signals.AsReadOnly(),data.Length==2?upper:null);
     }
 
+    internal static bool ValidReadiness(ReadOnlySpan<byte> data)
+    {
+        if(data.Length!=4||(data[1]&0x80)!=0)return false;
+        int reserved=(data[1]&8)!=0?0x14:0x10;
+        return ((data[2]|data[3])&reserved)==0;
+    }
+
     internal static Cycle? DecodeCycle(byte[] data,byte[]? baseline)
     {
         if(data.Length!=4||data[0]!=0||(data[1]&0x80)!=0)return null;
@@ -75,8 +82,7 @@ internal static class ObdJ1979OperatingContext
         bool compression=(b&8)!=0;
         int reserved=compression?0x14:0x10;
         if(((c|d)&reserved)!=0)return null;
-        bool valid=baseline is {Length:4}&&((baseline[1]&8)!=0)==compression&&
-            (baseline[1]&0x80)==0&&((baseline[2]|baseline[3])&reserved)==0;
+        bool valid=baseline is not null&&ValidReadiness(baseline)&&((baseline[1]&8)!=0)==compression;
         var monitors=new List<Monitor>();
         void Add(string?[] names,int? support,int enabled,int incomplete){
             for(int bit=0;bit<names.Length;bit++){

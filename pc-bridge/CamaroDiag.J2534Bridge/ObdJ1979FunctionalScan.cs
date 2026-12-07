@@ -224,6 +224,9 @@ internal static class ObdJ1979FunctionalScan
                 if(request[0]==1 && request.Length==2 && ObdJ1979ScalingContext.IsConfiguration(request[1]) &&
                     !ObdJ1979ScalingContext.ValidConfiguration(request[1],response.AsSpan(2)))
                     throw new InvalidDataException("Invalid ECU measurement configuration.");
+                if(request.AsSpan().SequenceEqual(new byte[]{1,1}) &&
+                    !ObdJ1979OperatingContext.ValidReadiness(response.AsSpan(2)))
+                    throw new InvalidDataException("Invalid readiness monitor response.");
                 if(request.AsSpan().SequenceEqual(new byte[]{1,0x41}) &&
                     ObdJ1979OperatingContext.DecodeCycle(response[2..],null) is null)
                     throw new InvalidDataException("Invalid current-cycle monitor response.");

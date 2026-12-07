@@ -377,6 +377,7 @@ internal static class ObdJ1979LegacyScan
                 _ => ObdJ1979PidValues.DataLength(pid)
             };
             if(ObdJ1979OperatingContext.IsTrim(pid))return ObdJ1979OperatingContext.ValidTrim(pid,r.Length-offset);
+            if(mode==1&&pid==1)return ObdJ1979OperatingContext.ValidReadiness(r.AsSpan(offset));
             if(mode==1&&pid==0x41)return ObdJ1979OperatingContext.DecodeCycle(r.AsSpan(offset).ToArray(),null) is not null;
             if(mode==1 && ObdJ1979ScalingContext.IsConfiguration(pid) &&
                 !ObdJ1979ScalingContext.ValidConfiguration(pid,r.AsSpan(offset)))return false;
@@ -633,6 +634,7 @@ internal static class ObdJ1979LegacyScan
                     (mode!=1||ObdJ1979MultiSignal.Width(pid) is null||ObdJ1979MultiSignal.DecodeResponse(request,row) is not null)&&
                     (mode!=1||pid==0x65||ObdJ1979Status.Width(pid) is null||ObdJ1979Status.DecodeResponse(request,row) is not null)&&
                     (mode!=1||!ObdJ1979ScalingContext.IsConfiguration(pid)||ObdJ1979ScalingContext.ValidConfiguration(pid,row.AsSpan(2)))&&
+                    (mode!=1||pid!=1||ObdJ1979OperatingContext.ValidReadiness(row.AsSpan(2)))&&
                     (mode!=1||pid!=0x41||ObdJ1979OperatingContext.DecodeCycle(row[2..],null) is not null);
             });
             for(int i=0;i<rows.Length;i++){

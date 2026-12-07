@@ -393,6 +393,13 @@ internal static class ObdJ1979LegacyScanSelfTests
                 "Independent structured service inventories");
             Check(complete.Readiness is {MilOn:false}&&complete.FreezeFrameTrigger is {Present:false},
                 "Structured readiness and absent freeze trigger");
+            replies["0101"]=[[0x41,1,0xff,8,4,0]];
+            sent.Clear();
+            var invalidReadiness=Run();
+            Check(invalidReadiness.Readiness is null&&invalidReadiness.Steps.Single(x=>x.RequestHex=="0101").Status=="FAILED",
+                "Malformed readiness rejected in selected legacy acquisition");
+            replies["0101"]=[[0x41,1,0,0,0,0]];
+            sent.Clear();
             Check(complete.IdentificationRecords.Single(x=>x.InfoType==2).Values.Single()==vin,
                 "Structured selected-source identity");
             Check(complete.MonitorRecords.Single(x=>x.Mode==5).EncodedDataHex=="2A"&&

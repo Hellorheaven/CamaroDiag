@@ -502,6 +502,22 @@ internal static class ObdJ1979FunctionalScanSelfTests
         Assert(invalid.ExtendedVehicleInfo.Count==0 &&
             invalid.Steps.Single(x=>x.RequestHex=="0908").Status=="FAILED",
             "Malformed extended counter vector rejected");
+        foreach(int value in Enumerable.Range(0,256)){
+            byte v=(byte)value;
+            Assert(ObdJ1979OperatingContext.ValidReadiness([v,0,0,0]),"MIL/DTC octet fully defined");
+            Assert(ObdJ1979OperatingContext.ValidReadiness([0,v,0,0])==((v&0x80)==0),"Readiness B reserved bit");
+            foreach(byte b in new byte[]{0,8}){
+                int reserved=b==8?0x14:0x10;
+                Assert(ObdJ1979OperatingContext.ValidReadiness([0,b,v,0])==((v&reserved)==0),"Readiness C layout");
+                Assert(ObdJ1979OperatingContext.ValidReadiness([0,b,0,v])==((v&reserved)==0),"Readiness D layout");
+            }
+        }
+        var invalidReadiness=ObdJ1979FunctionalScan.Run((request,timeout)=>
+            Convert.ToHexString(request)=="0101"?[0x41,1,0xff,8,4,0]:Exchange(request,timeout),
+            ()=>{},TimeSpan.FromMinutes(1));
+        Assert(invalidReadiness.Steps.Single(x=>x.RequestHex=="0101") is
+            {Status:"FAILED",ResponseHex:"4101FF080400",ApplicationEvidence:null},
+            "Malformed live readiness cannot become verified but raw evidence remains");
         var malformed = ObdJ1979FunctionalScan.Run((request, _) =>
             request[0] == 1 ? [0x41, 0x20, 0, 0, 0, 0] : [0x7F, request[0], 0x11],
             () => {}, TimeSpan.FromMinutes(1));
