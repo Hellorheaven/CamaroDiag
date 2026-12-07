@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -316,10 +317,163 @@ NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_vie
 NativeInspection inspect_native_discovery(const Value& root,Pair pair){
     return inspect_plan(root,pair,{},true);
 }
+namespace {
+NativeInspection inspect_android_dpf(const Value& root,Pair pair,std::string_view expected_vin){
+    using namespace detail;
+    no_claims(root);
+    const std::string vin(expected_vin);
+    require(vin.size()==17&&j1979_can_valid_vin(vin.c_str())&&root.at("vin").string()==vin,
+        "Independent Android VIN required");
+    require(!root.at("simulated").boolean()&&root.at("nativeUsbEvidence").null()&&
+        root.at("negotiatedElmProtocol").null()&&root.at("pidInventoryComplete").boolean()&&
+        !root.at("pidAttributionIncomplete").boolean()&&root.at("firstUnresolvedPid").null(),
+        "Complete pinned Android CAN archive required");
+    if(const auto* id=root.at("adapterInfo").find("IDENTIFICATION")){
+        auto upper=id->string();
+        std::transform(upper.begin(),upper.end(),upper.begin(),[](unsigned char ch){return static_cast<char>(std::toupper(ch));});
+        require(upper.find("SIMULATED")==std::string::npos,"Simulation is not physical evidence");
+    }
+    const auto& source=root.at("physicalCanResponder").string();
+    require(j1979_can_physical_pair(pair.tx,pair.rx)&&address(root.at("physicalCanResponder"))==pair.rx&&
+        source.size()==(pair.rx<=0x7ffu?3u:8u),"Android responder differs from independent pair");
+    std::ostringstream canonical_id;canonical_id<<std::uppercase<<std::hex<<std::setw(pair.rx<=0x7ffu?3:8)
+        <<std::setfill('0')<<pair.rx;
+    require(source==canonical_id.str(),"Noncanonical Android responder");
+    const auto single_source=[&](const Value& v)->const Value&{
+        require(v.object().size()==1&&v.find(source),"Unexpected Android archive responder");
+        return v.at(source);
+    };
+    const auto array_bytes=[](const Value& v,std::size_t max=4095){
+        Bytes result;require(v.array().size()<=max,"Android array exceeds bound");
+        for(const auto& item:v.array()){
+            auto n=item.unsigned_integer();require(n<=255,"Invalid Android byte");
+            result.push_back(static_cast<std::uint8_t>(n));
+        }
+        return result;
+    };
+    const auto pdu=[](std::string_view raw){
+        require(!raw.empty()&&raw.size()<=8190&&raw.size()%2==0&&
+            raw.find_first_not_of("0123456789ABCDEF")==std::string_view::npos,"Invalid assembled Android PDU");
+        return bytes(Value{std::string(raw)},4095);
+    };
+    struct Exchange {std::string request,response;Bytes q;};
+    std::vector<Exchange> log;
+    const auto& raw_log=root.at("rawLog").array();
+    require(!raw_log.empty()&&raw_log.size()<=4096,"Invalid Android log size");
+    for(const auto& item:raw_log){
+        const auto& line=item.string();
+        if(!line.starts_with("> "))continue;
+        const auto separator=line.find(" -> ",2);
+        require(separator!=std::string::npos&&separator>2,"Invalid Android exchange");
+        auto q=line.substr(2,separator-2);
+        auto request=pdu(q);
+        require(request.size()<=3&&j1979_can_allowed_read(request.data(),request.size()),"Non-read Android request");
+        log.push_back({std::move(q),line.substr(separator+4),std::move(request)});
+    }
+    const auto unique=[&](std::string_view q)->const Exchange&{
+        const Exchange* found=nullptr;
+        for(const auto& row:log)if(row.request==q){
+            require(!found,"Repeated Android evidence");found=&row;
+        }
+        require(found,"Missing Android evidence");return *found;
+    };
+    const auto& identity=root.at("mode09IdentityEvidence").at("02");
+    const auto& vin_values=single_source(identity.at("recordsByResponder")).array();
+    require(vin_values.size()==1&&vin_values.front().string()==vin&&
+        identity.at("unresolvedResponders").array().empty()&&identity.at("headerlessValues").array().empty()&&
+        identity.at("headerlessResponse").null()&&!identity.at("physicalAttributionIncomplete").boolean(),
+        "Uncorrelated Android VIN");
+    Bytes vin_record{0x49,2,1};vin_record.insert(vin_record.end(),vin.begin(),vin.end());
+    bool vin_seen=false;
+    for(const auto& row:log)if(row.request=="0902"){
+        require(pdu(row.response)==vin_record,"Contradictory Android VIN");
+        vin_seen|=row.response==identity.at("physicalResponse").string();
+    }
+    require(vin_seen,"Missing Android raw VIN");
+    struct Inventory {Bytes ids;std::vector<const Exchange*> pages;};
+    const auto inventory=[&](unsigned mode){
+        Inventory result;
+        for(const auto& row:log)if(row.q.size()==2&&row.q[0]==mode&&row.q[1]%32==0)
+            result.pages.push_back(&row);
+        require(!result.pages.empty()&&result.pages.size()<=8,"Missing Android inventory");
+        for(std::size_t i=0;i<result.pages.size();++i){
+            const auto& row=*result.pages[i];
+            const auto p=pdu(row.response);const unsigned base=static_cast<unsigned>(i)*32;
+            require(row.q[1]==base&&p.size()==6&&p[0]==mode+0x40&&p[1]==base,"Invalid Android support page");
+            for(unsigned bit=0;bit<31;++bit)if(p[2+bit/8]&(0x80u>>(bit%8)))
+                result.ids.push_back(static_cast<std::uint8_t>(base+bit+1));
+            require(bool(p[5]&1)==(i+1<result.pages.size()),"Incomplete or extra Android support page");
+        }
+        return result;
+    };
+    const auto pids=inventory(1),tests=inventory(8);
+    require(pids.ids==array_bytes(root.at("supportedPids"),255)&&
+        pids.ids==array_bytes(single_source(root.at("supportedPidsByResponder")),255),"Android PID inventory differs");
+    const auto& mode=root.at("mode08");
+    require(mode.at("complete").boolean()&&!mode.at("actuationPerformed").boolean()&&
+        mode.at("physicalResponder").string()==source&&tests.ids==array_bytes(mode.at("supportedTests"),255)&&
+        tests.ids==array_bytes(single_source(mode.at("supportedTestsByResponder")),255),"Android control inventory differs");
+    const auto& pages=mode.at("pages").array();
+    require(pages.size()==tests.pages.size(),"Missing Android control projection");
+    for(std::size_t i=0;i<pages.size();++i){
+        const auto& page=pages[i];const auto& row=*tests.pages[i];const auto p=pdu(row.response);
+        const auto& positives=page.at("positiveRecords").array();
+        require(page.at("base").unsigned_integer()==i*32&&page.at("command").string()==row.request&&
+            page.at("rawResponse").string()==row.response&&
+            array_bytes(single_source(page.at("recordsByResponder")))==p&&
+            positives.size()==1&&array_bytes(positives.front())==p,"Android control projection differs");
+    }
+    const auto relevant=[](unsigned pid){
+        return pid==0x51||pid==0x0c||pid==0x0d||(pid>=0x78&&pid<=0x7c)||pid==0x8b||pid==0x98||pid==0x99;
+    };
+    std::vector<std::pair<Bytes,Bytes>> selected;
+    selected.emplace_back(Bytes{8,0},pdu(unique("0800").response));
+    Bytes seen;
+    const auto& reads=root.at("mode01Reads").array();
+    require(reads.size()<=255,"Too many Android PID reads");
+    for(const auto& row:reads){
+        const auto pid=row.at("pid").unsigned_integer();
+        require(pid>=1&&pid<=255&&pid%32!=0,"Invalid Android PID");
+        if(!relevant(static_cast<unsigned>(pid)))continue;
+        const auto id=static_cast<std::uint8_t>(pid);
+        require(std::find(pids.ids.begin(),pids.ids.end(),id)!=pids.ids.end()&&
+            std::find(seen.begin(),seen.end(),id)==seen.end(),"Unadvertised or repeated Android DPF PID");
+        seen.push_back(id);
+        const auto q="01"+cd::j1979::mode08::hex_byte(id);
+        const auto& exchange=unique(q);
+        const auto p=pdu(exchange.response);
+        const auto& observations=row.at("observations").array();
+        require(row.at("rawResponse").string()==exchange.response&&p.size()>=3&&p[0]==0x41&&p[1]==id&&
+            observations.size()==1,"Uncorrelated Android DPF reply");
+        const auto& observation=observations.front();
+        require(observation.at("responder").string()==source&&observation.at("eligibleForDecode").boolean()&&
+            observation.at("wireRecordCount").unsigned_integer()==1&&
+            array_bytes(observation.at("raw"))==Bytes(p.begin()+2,p.end()),"Android DPF observation differs");
+        selected.emplace_back(Bytes{1,id},p);
+    }
+    for(auto id:pids.ids)if(relevant(id))
+        require(std::find(seen.begin(),seen.end(),id)!=seen.end(),"Missing advertised Android DPF read");
+    std::vector<cd::j1979::mode08::DpfObservation> evidence;
+    for(const auto& [q,p]:selected)evidence.push_back({q,p,true});
+    auto assessment=cd::j1979::mode08::assess_dpf(evidence);
+    require(assessment.support=="ADVERTISED","Android FAP support not verified");
+    // Internal comparison transcript, not a Linux acquisition report.
+    Value::Array rows;
+    for(const auto& row:log)rows.push_back(Value{Value::Object{
+        {"request_hex",Value{row.request}},{"response_hex",Value{row.response}}}});
+    auto canonical=json::serialize(Value{Value::Object{{"steps",Value{std::move(rows)}}}});
+    NativeInspection result{pair,vin,"ANDROID_PINNED_CAN_ARCHIVE",{},true,
+        static_cast<unsigned>(log.size()),std::move(canonical),std::move(assessment)};
+    result.source_schema="camarodiag-obd-scan-v1";
+    return result;
+}
+}
 NativeInspection inspect_dpf_archive(const Value& root,Pair pair,std::string_view expected_vin){
     using namespace detail;
     if(root.at("schema").string()=="camarodiag-functional-j1979-can-linux-c-v1")
         return inspect_native_plan(root,pair,expected_vin);
+    if(root.at("schema").string()=="camarodiag-obd-scan-v1")
+        return inspect_android_dpf(root,pair,expected_vin);
     no_claims(root);
     require(root.at("schema").string()=="camarodiag-functional-j1979-can-v1"&&
         root.at("protocol").string()=="SAE-J1979","Unsupported DPF archive schema");
@@ -383,10 +537,11 @@ std::string native_dpf_report(const NativeInspection& r){
         <<",\"source_schema\":"<<json::quote(r.source_schema)
         <<",\"serialized_projections_verified\":"<<(r.source_schema=="camarodiag-functional-j1979-can-linux-c-v1"?"true":"false")
         <<",\"declared_protocol\":"<<(r.declared_protocol?std::to_string(*r.declared_protocol):"null")
-        <<",\"source_completed\":"<<(r.completed?"true":"false")
+        <<",\"request_address_recorded\":"<<(r.source_schema=="camarodiag-obd-scan-v1"?"false":"true")
+        <<",\"source_completed\":"<<(r.source_schema=="camarodiag-obd-scan-v1"?"null":r.completed?"true":"false")
         <<",\"source_stop_reason\":"<<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))
         <<",\"source_steps\":"<<r.steps
-        <<",\"independent_plan_replay\":"<<(r.steps?"true":"false")
+        <<",\"independent_plan_replay\":"<<(r.steps&&r.source_schema!="camarodiag-obd-scan-v1"?"true":"false")
         <<",\"physical_vehicle_verified\":false,\"transport_provenance_verified\":false,"
           "\"activation_authorized\":false,\"regeneration_completion_verified\":false,"
           "\"support\":"<<json::quote(d.support)
@@ -439,7 +594,7 @@ std::string native_dpf_comparison(const NativeInspection& first,const NativeInsp
         "\"chronology_verified\":false,\"physical_vehicle_verified\":false,"
         "\"activation_authorized\":false,\"regeneration_completion_verified\":false,"
         "\"command_causality_verified\":false,\"can_rate_verified\":false,"
-        "\"transport_provenance_verified\":false,\"both_can_rates_declared\":"+
+        "\"transport_provenance_verified\":false,\"distinct_physical_captures_verified\":false,\"both_can_rates_declared\":"+
         std::string(first.declared_protocol&&second.declared_protocol?"true":"false")+
         ",\"state_change\":"+json::quote(state)+
         ",\"first\":"+native_dpf_report(first)+",\"second\":"+native_dpf_report(second)+"}";
