@@ -1264,19 +1264,18 @@ class Obd2FeatureEngine(
         monotonicMs: () -> Long
     ): ObdCanMode06Report? = run {
         require(budgetMs > 0)
-        val started = monotonicMs()
-        suspend fun request(mid: Int): String? {
+        val deadline = J1979ScanDeadline(budgetMs,monotonicMs)
+        suspend fun request(mid: Int): TimedMonitorReply? {
             currentCoroutineContext().ensureActive()
-            val remaining = budgetMs - (monotonicMs() - started)
-            if (remaining <= 0) return null
-            val response = ask("06%02X".format(Locale.ROOT, mid), minOf(2500L, remaining))
+            val ticket = deadline.begin(2500L) ?: return null
+            val response = ask("06%02X".format(Locale.ROOT, mid),ticket.timeoutMs)
             currentCoroutineContext().ensureActive()
-            return response
+            return TimedMonitorReply(response,deadline.finish(ticket))
         }
 
         val first = request(0) ?: return@run null
         if (physicalResponder == null &&
-            (physicalElmHeaders || ObdNumberedIdentityFrames.hasPhysicalHeaders(first))) {
+            (physicalElmHeaders || ObdNumberedIdentityFrames.hasPhysicalHeaders(first.raw))) {
             return@run readAddressedMonitorEvidence(first, ::request)
         }
         val supported = linkedSetOf<Int>()
@@ -1286,8 +1285,9 @@ class Obd2FeatureEngine(
         var discovered = false
         var supportComplete = false
         for (pageIndex in 0 until 8) {
-            val response = if (pageIndex == 0) first else request(baseMid)
-            val page = response?.takeUnless {
+            val reply = if (pageIndex == 0) first else request(baseMid)
+            val response = reply?.raw
+            val page = reply?.takeIf { it.admitted }?.raw?.takeUnless {
                 physicalResponder == null && ObdNumberedIdentityFrames.hasPhysicalHeaders(it)
             }?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
             pages += ObdCanMode06Page(baseMid,response,
@@ -1311,7 +1311,8 @@ class Obd2FeatureEngine(
         val mids = supported.toList()
         var budgetExhausted = false
         for ((index, mid) in mids.withIndex()) {
-            val response = if (budgetExhausted) null else request(mid)
+            val reply = if (budgetExhausted) null else request(mid)
+            val response = reply?.raw
             if (response == null) {
                 if (!budgetExhausted) result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
                     "%02X".format(Locale.ROOT, it)
@@ -1320,7 +1321,7 @@ class Obd2FeatureEngine(
                 reads += ObdCanMode06Read(mid,null,scope,emptyMap(),emptyList(),emptySet(),false)
                 continue
             }
-            val records = if (physicalResponder == null &&
+            val records = if (reply?.admitted != true || physicalResponder == null &&
                 ObdNumberedIdentityFrames.hasPhysicalHeaders(response)) null
                 else ObdCanMonitorRecords.results(response, mid, physicalResponder)
             val admitted = records.orEmpty()
@@ -1338,10 +1339,12 @@ class Obd2FeatureEngine(
             reads.toList(),result.joinToString("\n"))
     }
 
+    private data class TimedMonitorReply(val raw: String,val admitted: Boolean)
+
     /** Follow each admitted ECU's continuation bits independently. */
     private suspend fun readAddressedMonitorEvidence(
-        first: String,
-        request: suspend (Int) -> String?
+        first: TimedMonitorReply,
+        request: suspend (Int) -> TimedMonitorReply?
     ): ObdCanMode06Report {
         val supported = linkedMapOf<Int, MutableSet<String>>()
         val supportedBySource = linkedMapOf<String, MutableSet<Int>>()
@@ -1351,8 +1354,9 @@ class Obd2FeatureEngine(
         var discovered = false
         var supportComplete = true
         for (base in 0..0xE0 step 32) {
-            val response = if (base == 0) first else request(base)
-            val decoded = response?.let { ObdCanMonitorRecords.addressedSupport(it, base) }
+            val reply = if (base == 0) first else request(base)
+            val response = reply?.raw
+            val decoded = reply?.takeIf { it.admitted }?.raw?.let { ObdCanMonitorRecords.addressedSupport(it, base) }
             val admitted = decoded.orEmpty().mapNotNull { (source, page) ->
                 if (page == null || (expected != null && source !in expected.orEmpty())) null
                 else source to page
@@ -1376,7 +1380,8 @@ class Obd2FeatureEngine(
         var budgetExhausted = false
         for ((index, mid) in mids.withIndex()) {
             val expectedSources = supported.getValue(mid).toSet()
-            val response = if (budgetExhausted) null else request(mid)
+            val reply = if (budgetExhausted) null else request(mid)
+            val response = reply?.raw
             if (response == null) {
                 if (!budgetExhausted) result += "UNQUERIED_MIDS=" + mids.drop(index).joinToString(",") {
                     "%02X".format(Locale.ROOT, it)
@@ -1385,7 +1390,9 @@ class Obd2FeatureEngine(
                 reads += ObdCanMode06Read(mid,null,expectedSources,emptyMap(),emptyList(),emptySet(),false)
                 continue
             }
-            val records = ObdCanMonitorRecords.addressedResults(response, mid).orEmpty()
+            val records = reply?.takeIf { it.admitted }?.raw?.let {
+                ObdCanMonitorRecords.addressedResults(it,mid)
+            }.orEmpty()
             val admitted = records.mapNotNull { (source, rows) ->
                 if (source in expectedSources && !rows.isNullOrEmpty()) source to rows else null
             }.toMap()

@@ -95,7 +95,7 @@ internal object ObdLegacyOxygenTests {
         clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
     ): ObdMode05Report {
         require(protocol in 1..5 && budgetMs > 0)
-        val start = clockMs()
+        val deadline = J1979ScanDeadline(budgetMs,clockMs)
         val reads = mutableListOf<ObdMode05Read>()
         val sensors = linkedSetOf<Int>()
         val presenceByPid = linkedMapOf<Int, Set<Int>>()
@@ -103,13 +103,18 @@ internal object ObdLegacyOxygenTests {
         var complete = true
         suspend fun read(command: String, valid: (List<Int>) -> Boolean): List<List<Int>> {
             currentCoroutineContext().ensureActive()
-            val remaining = budgetMs - (clockMs() - start)
-            if (remaining <= 0) {
+            val ticket = deadline.begin(1800L)
+            if (ticket == null) {
                 complete = false
                 return emptyList()
             }
-            val raw = request(command, minOf(1800L, remaining))
+            val raw = request(command,ticket.timeoutMs)
             currentCoroutineContext().ensureActive()
+            if (!deadline.finish(ticket)) {
+                complete = false
+                reads += ObdMode05Read(command,raw,emptyList())
+                return emptyList()
+            }
             val parsed = records(command, raw).orEmpty()
             val positive = parsed.filter(valid)
             if (positive.isEmpty() || positive.size != parsed.size) complete = false
@@ -165,10 +170,6 @@ internal object ObdLegacyOxygenTests {
                 if (base == 0xE0) complete = false
             }
             for (tid in tids.sorted()) {
-                if (budgetMs - (clockMs() - start) <= 0) {
-                    complete = false
-                    break
-                }
                 val before = reads.size
                 val rows = read("05%02X%02X".format(Locale.ROOT, tid, sensor)) {
                     it.size == (if (tid in 1..4) 4 else 6) &&
@@ -179,6 +180,10 @@ internal object ObdLegacyOxygenTests {
                     val read = reads.last()
                     if (rows.isEmpty() || records(read.command, read.rawResponse)?.size != rows.size)
                         incompleteResponses += tid
+                } else {
+                    // The deadline prevented dispatch. Remaining TIDs stay unqueried.
+                    complete = false
+                    break
                 }
                 results += rows.map { ObdMode05Result(tid, sensor, it.drop(3)) }
             }
@@ -205,7 +210,7 @@ internal object ObdLegacyOxygenTests {
         clockMs: () -> Long = { System.nanoTime() / 1_000_000L }
     ): ObdLegacyMode06Report {
         require(budgetMs > 0)
-        val start = clockMs()
+        val deadline = J1979ScanDeadline(budgetMs,clockMs)
         var partial = false
         var discovered = false
         var supportComplete = false
@@ -214,11 +219,11 @@ internal object ObdLegacyOxygenTests {
         val reads = mutableListOf<ObdLegacyMode06Read>()
         suspend fun read(tid: Int, page: Boolean): ObdLegacyMode06Read {
             currentCoroutineContext().ensureActive()
-            val remaining = budgetMs - (clockMs() - start)
-            if (remaining <= 0) return ObdLegacyMode06Read(tid,null,emptyList(),false)
+            val ticket = deadline.begin(1800L) ?: return ObdLegacyMode06Read(tid,null,emptyList(),false)
             val command = "06%02X".format(Locale.ROOT, tid)
-            val raw = request(command, minOf(1800L, remaining))
+            val raw = request(command,ticket.timeoutMs)
             currentCoroutineContext().ensureActive()
+            if (!deadline.finish(ticket)) return ObdLegacyMode06Read(tid,raw,emptyList(),false)
             val messages = records(command, raw).orEmpty()
             val matched = messages.filter {
                 it.size == 7 && it[0] == 0x46 && it[1] == tid &&

@@ -1036,7 +1036,9 @@ class ObdCanMonitorRecordsTest {
         assertEquals(setOf(1,2),anonymous.supportedMids)
         assertTrue(anonymous.supportedMidsByResponder.isEmpty())
         assertEquals(setOf(2),anonymous.unqueriedMids)
-        assertEquals(100,anonymous.reads.first().anonymousRecords.single().value)
+        assertTrue(anonymous.reads.first().anonymousRecords.isEmpty())
+        assertEquals("460101240064000000C8",anonymous.reads.first().rawResponse)
+        assertFalse(anonymous.reads.first().complete)
         assertTrue(anonymous.reads.first().recordsByResponder.isEmpty())
         assertFalse(anonymous.reads.last().queried)
         val addressed = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
@@ -1072,7 +1074,8 @@ class ObdCanMonitorRecordsTest {
         })
         val report = requireNotNull(engine.readMonitorTests(100L) { clock })
         assertEquals(listOf("0600" to 100L, "0601" to 40L), commands)
-        assertTrue(report.contains("MID=01 TID=01 UASID=24 RAW=0064"))
+        assertTrue(report.contains("MID=01: N/A"))
+        assertFalse(report.contains("RAW=0064"))
         assertTrue(report.contains("UNQUERIED_MIDS=02"))
         assertTrue(report.endsWith("PARTIAL"))
     }
@@ -1088,6 +1091,26 @@ class ObdCanMonitorRecordsTest {
         assertNotNull(ObdCanMonitorRecords.support("46E000000000", 0xE0))
     }
 
+    @Test fun addressedLateMonitorResponseRetainsRawButNoDecodedRecord() = runBlocking {
+        var clock=0L
+        val calls=mutableListOf<String>()
+        val reply="7E8 10 0A 46 01 01 24 00 64\n7E8 21 00 00 00 C8"
+        val engine=Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+            calls+=cmd
+            if(cmd=="0600") "7E8 06 46 00 C0 00 00 00" else {
+                clock=100L
+                reply
+            }
+        },physicalElmHeaders=true)
+        val report=requireNotNull(engine.readCanMonitorEvidence(100L,null){clock})
+        assertEquals(listOf("0600","0601"),calls)
+        assertEquals(setOf(2),report.unqueriedMids)
+        assertEquals(reply,report.reads.first().rawResponse)
+        assertTrue(report.reads.first().recordsByResponder.isEmpty())
+        assertEquals(setOf("7E8"),report.reads.first().unresolvedResponders)
+        assertFalse(report.complete)
+    }
+
     @Test fun budgetExhaustedDuringDiscoveryDoesNotStartAnotherPage() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<String>()
@@ -1096,9 +1119,12 @@ class ObdCanMonitorRecordsTest {
             clock += timeout
             "460080000001"
         })
-        val report = requireNotNull(engine.readMonitorTests(25L) { clock })
+        val report = requireNotNull(engine.readCanMonitorEvidence(25L,null) { clock })
         assertEquals(listOf("0600"), commands)
-        assertEquals("UNQUERIED_MIDS=01\nPARTIAL", report)
+        assertFalse(report.supportComplete)
+        assertTrue(report.supportedMids.isEmpty())
+        assertEquals("460080000001",report.pages.single().rawResponse)
+        assertFalse(report.pages.single().complete)
     }
 
 }

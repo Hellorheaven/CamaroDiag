@@ -162,34 +162,24 @@ internal object ObdMode08Discovery {
         requireAddressed: Boolean = false,
         request: suspend (String, Long) -> String): ObdMode08Inventory {
         require(budgetMs > 0)
-        val start = clockMs()
+        val deadline = J1979ScanDeadline(budgetMs,clockMs)
         val supported = linkedSetOf<Int>()
         val supportedBySource = linkedMapOf<String, MutableSet<Int>>()
         val pages = mutableListOf<ObdMode08Page>()
         var complete = false
         var addressedInventory: Boolean? = null
         var expectedResponders: Set<String>? = null
-        var lastClock = start
         for (base in 0..0xE0 step 32) {
             currentCoroutineContext().ensureActive()
             val command = "08%02X".format(Locale.ROOT, base) + if (legacy) "0000000000" else ""
-            val before = clockMs()
-            if (before < lastClock || before < start) break
-            val elapsed = before - start
-            if (elapsed < 0 || elapsed >= budgetMs) break
-            val remaining = budgetMs - elapsed
-            val timeout = minOf(2500L, remaining)
-            val raw = request(command, timeout)
+            val ticket = deadline.begin(2500L) ?: break
+            val raw = request(command,ticket.timeoutMs)
             currentCoroutineContext().ensureActive()
-            val after = clockMs()
-            // Keep late replies in the raw log, but never use them to
-            // advertise a test or declare the inventory complete.
-            if (after < before || after - start < 0 ||
-                after - start >= budgetMs || after - before > timeout) {
+            // Keep late replies in the raw log without admitting their bitmap.
+            if (!deadline.finish(ticket)) {
                 pages += ObdMode08Page(base, command, raw, emptyList())
                 break
             }
-            lastClock = after
             val clean = raw.lineSequence().filterNot {
                 it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
                     .equals(command, ignoreCase = true)

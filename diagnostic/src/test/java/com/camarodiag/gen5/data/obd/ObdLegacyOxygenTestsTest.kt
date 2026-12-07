@@ -127,7 +127,10 @@ class ObdLegacyOxygenTestsTest {
         assertEquals(setOf(1,5), first.advertisedTids)
         assertEquals(setOf(1), first.queriedTids)
         assertEquals(setOf(5), first.unqueriedTids)
-        assertEquals(setOf(5), first.unresolvedTids)
+        assertEquals(setOf(1,5), first.unresolvedTids)
+        assertEquals(setOf(1),first.incompleteResponseTids)
+        assertTrue(first.results.isEmpty())
+        assertEquals("4501015A",report.reads.last().rawResponse)
         assertFalse(report.sensorInventories.last().supportComplete)
         assertFalse(report.complete)
     }
@@ -182,16 +185,33 @@ class ObdLegacyOxygenTestsTest {
         assertFalse(report.complete)
         assertEquals(setOf(2),report.unqueriedTids)
         assertEquals("4600FFC0000000",report.pages.single().rawResponse)
-        val record = report.reads.first().decoded.single()
-        assertEquals(4,record.componentId)
-        assertEquals("MINIMUM",record.limitType)
-        assertEquals(16,record.valueEncoded)
-        assertEquals(32,record.limitEncoded)
-        assertEquals("BELOW",record.encodedRelation)
-        assertNull(record.scaled)
-        assertTrue(report.reads.first().complete)
+        assertEquals("46018400100020",report.reads.first().rawResponse)
+        assertTrue(report.reads.first().decoded.isEmpty())
+        assertFalse(report.reads.first().complete)
         assertFalse(report.reads.last().queried)
         assertTrue(report.summary.orEmpty().contains("UNQUERIED_TIDS=02"))
+    }
+
+    @Test fun lateAndReversedLegacyDiscoveryCannotAdvertiseTests() = runBlocking {
+        for (elapsed in listOf(10L,11L,-1L)) {
+            var clock=0L
+            val mode05=ObdLegacyOxygenTests.scan(3,{ _,_ ->
+                clock+=elapsed
+                "410000002000"
+            },10L,{clock})
+            assertFalse(mode05.complete)
+            assertTrue(mode05.sensorMasks.isEmpty())
+            assertTrue(mode05.reads.single().positiveRecords.isEmpty())
+            clock=0
+            val mode06=ObdLegacyOxygenTests.scanMode06Evidence({ _,_ ->
+                clock+=elapsed
+                "4600FF80000000"
+            },10L,{clock})
+            assertFalse(mode06.complete)
+            assertTrue(mode06.supportedTids.isEmpty())
+            assertEquals("4600FF80000000",mode06.pages.single().rawResponse)
+            assertTrue(mode06.pages.single().positiveRecords.isEmpty())
+        }
     }
 
     @Test fun legacyMode06RejectsCanBitmapAndMarksTruncatedResultPartial() = runBlocking {
