@@ -59,12 +59,16 @@ internal static class ObdJ1979DpfReportComparison
             if(created)File.Delete(temporary);
         }
     }
-    internal sealed record Snapshot(string Sha256,int Protocol,int Tx,int Rx,
-        ObdJ1979FunctionalScan.Result Scan);
+    internal sealed record Snapshot(string Sha256,int? Protocol,int Tx,int Rx,
+        ObdJ1979FunctionalScan.Result Scan,string SourceSchema);
     internal sealed record Comparison(string StateChange,string FirstSha256,string SecondSha256,
-        string Vin,int Protocol,int Tx,int Rx,
-        ObdJ1979Mode08Definition.DpfAssessment First,ObdJ1979Mode08Definition.DpfAssessment Second)
+        string Vin,int? Protocol,int Tx,int Rx,
+        ObdJ1979Mode08Definition.DpfAssessment First,ObdJ1979Mode08Definition.DpfAssessment Second,
+        string FirstSourceSchema,string SecondSourceSchema)
     {
+        public bool BothCanRatesDeclared => Protocol.HasValue;
+        public bool CanRateVerified => false;
+        public bool TransportProvenanceVerified => false;
         public string VerificationScope => "ORDERED_HISTORICAL_OBSERVATIONS_ONLY";
         public bool ChronologyVerified => false;
         public bool PhysicalVehicleVerified => false;
@@ -107,7 +111,9 @@ internal static class ObdJ1979DpfReportComparison
         using var json=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=48});
         var root=json.RootElement;
         RejectDuplicateProperties(root);
-        Require(root.GetProperty("schema").GetString()=="camarodiag-functional-j1979-can-v1"&&
+        var schema=root.GetProperty("schema").GetString();
+        bool linux=schema=="camarodiag-functional-j1979-can-linux-c-v1";
+        Require((linux||schema=="camarodiag-functional-j1979-can-v1")&&
             root.GetProperty("protocol").GetString()=="SAE-J1979","Unsupported desktop CAN report.");
         int Id(string name){
             var value=root.GetProperty(name).GetString();
@@ -116,23 +122,31 @@ internal static class ObdJ1979DpfReportComparison
                 id<0||id>0x1FFFFFFF)throw new InvalidDataException("Invalid CAN identifier.");
             return id;
         }
-        int profile=root.GetProperty("protocolNumber").GetInt32(),tx=Id("requestCanId"),rx=Id("responseCanId");
-        Require(StandardObdPhysicalPolicy.SupportsChannel(tx,rx,profile),"Unsupported physical CAN scope.");
-        var result=root.GetProperty("result");
+        int? profile=linux?null:root.GetProperty("protocolNumber").GetInt32();
+        int tx=Id(linux?"tx_can_id":"requestCanId"),rx=Id(linux?"rx_can_id":"responseCanId");
+        Require(linux?ObdJ1979FunctionalScan.PythonPhysicalPair((uint)tx,(uint)rx):
+            StandardObdPhysicalPolicy.SupportsChannel(tx,rx,profile!.Value),"Unsupported physical CAN scope.");
+        var result=linux?root:root.GetProperty("result");
         Require(result.GetProperty("completed").GetBoolean()&&
             !result.GetProperty("cancelled").GetBoolean()&&
-            result.GetProperty("stopReason").ValueKind==JsonValueKind.Null&&
-            result.GetProperty("nativeFinalIdentityRequired").GetBoolean()&&
-            result.GetProperty("finalVinChecked").GetBoolean()&&
-            result.GetProperty("declaredVin").GetString()==expectedVin&&
-            result.GetProperty("observedVin").GetString()==expectedVin&&
-            result.GetProperty("finalVin").GetString()==expectedVin,
+            result.GetProperty(linux?"stop_reason":"stopReason").ValueKind==JsonValueKind.Null&&
+            result.GetProperty(linux?"final_vin_checked":"finalVinChecked").GetBoolean()&&
+            result.GetProperty(linux?"declared_vin":"declaredVin").GetString()==expectedVin&&
+            result.GetProperty(linux?"observed_vin":"observedVin").GetString()==expectedVin&&
+            result.GetProperty(linux?"final_vin":"finalVin").GetString()==expectedVin,
             "Complete reference-VIN campaign required.");
+        if(linux){
+            Require(root.GetProperty("transport").GetString() is "LINUX_SOCKETCAN_ISOTP" or "ELM_SERIAL_CLASSIC_ISOTP",
+                "Unsupported Linux CAN transport.");
+            Require(root.GetProperty("vin_match").GetString()=="MATCH"&&
+                root.GetProperty("final_vin_match").GetString()=="MATCH"&&
+                !root.GetProperty("physical_vehicle_verified").GetBoolean(),"Contradictory Linux VIN or provenance claim.");
+        }else Require(result.GetProperty("nativeFinalIdentityRequired").GetBoolean(),"Final identity check required.");
         var steps=result.GetProperty("steps");
         Require(steps.GetArrayLength() is >=2 and <=2048,"Invalid step count.");
         var rows=steps.EnumerateArray().Select(row=>{
-            var request=row.GetProperty("requestHex").GetString()??"";
-            var response=row.GetProperty("responseHex").GetString();
+            var request=row.GetProperty(linux?"request_hex":"requestHex").GetString()??"";
+            var response=row.GetProperty(linux?"response_hex":"responseHex").GetString();
             var status=row.GetProperty("status").GetString()??"";
             var detail=row.GetProperty("detail").GetString();
             Require(request.Length is >=2 and <=6&&request.Length%2==0&&
@@ -144,6 +158,7 @@ internal static class ObdJ1979DpfReportComparison
                 "Non-read or noncanonical archived request.");
             byte[]? p=response is null?null:Convert.FromHexString(response);
             Require(p is null||Convert.ToHexString(p)==response,"Noncanonical archived response.");
+            if(linux)Require(p is not null&&(status is "PASSED" or "RAW"),"Cross-host import requires positive observations.");
             if(p is null)Require(status=="NOT_TESTED"&&detail=="TIMEOUT","Unsupported missing response.");
             return (Request:request,Response:response,Status:status,Detail:detail,Payload:p);
         }).ToArray();
@@ -161,25 +176,29 @@ internal static class ObdJ1979DpfReportComparison
         for(int i=0;i<rows.Length;i++){
             var actual=replay.Steps[i];var recorded=rows[i];
             Require(actual.RequestHex==recorded.Request&&actual.ResponseHex==recorded.Response&&
-                actual.Status==recorded.Status&&
+                (linux?(actual.Status is "PASSED" or "RAW"):actual.Status==recorded.Status)&&
                 (actual.Status is "PASSED" or "RAW"||actual.Detail==recorded.Detail),
                 "Archived status or exchange differs from replay.");
         }
         Require(replay.Inventory.Where(x=>x.Mode is 1 or 8).All(x=>x.State=="COMPLETE"),
             "Complete PID and control inventory required.");
-        return new(Convert.ToHexString(SHA256.HashData(bytes)),profile,tx,rx,replay);
+        if(linux)Require(replay.Inventory.All(x=>x.State is "COMPLETE" or "NOT_APPLICABLE"),
+            "Complete cross-host inventory required.");
+        return new(Convert.ToHexString(SHA256.HashData(bytes)),profile,tx,rx,replay,schema!);
     }
 
     internal static Comparison Compare(byte[] first,byte[] second,string expectedVin)
     {
         var a=Replay(first,expectedVin);var b=Replay(second,expectedVin);
         Require(a.Sha256!=b.Sha256,"Two distinct files required.");
-        Require(a.Protocol==b.Protocol&&a.Tx==b.Tx&&a.Rx==b.Rx,"CAN scopes differ.");
+        Require((a.Protocol is null||b.Protocol is null||a.Protocol==b.Protocol)&&a.Tx==b.Tx&&a.Rx==b.Rx,
+            "CAN scopes differ.");
         // Do not mistake a re-export of identical raw exchanges for a new observation.
-        Require(!a.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex,s.Status))
-            .SequenceEqual(b.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex,s.Status))),
+        Require(!a.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex))
+            .SequenceEqual(b.Scan.Steps.Select(s=>(s.RequestHex,s.ResponseHex))),
             "Two distinct sets of archived exchanges required.");
         return new(ObdJ1979FunctionalScan.CompareDpfCampaigns(a.Scan,b.Scan),
-            a.Sha256,b.Sha256,expectedVin,a.Protocol,a.Tx,a.Rx,a.Scan.DpfAssessment,b.Scan.DpfAssessment);
+            a.Sha256,b.Sha256,expectedVin,a.Protocol==b.Protocol?a.Protocol:null,a.Tx,a.Rx,
+            a.Scan.DpfAssessment,b.Scan.DpfAssessment,a.SourceSchema,b.SourceSchema);
     }
 }
