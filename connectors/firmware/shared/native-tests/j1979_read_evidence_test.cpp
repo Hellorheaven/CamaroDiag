@@ -161,10 +161,21 @@ int main(){
     {0xb4,10,0xff},
     {0xb5,19,0xff},
     {0xb6,19,0xff},
+    {0xb3,19,0xff},
+    {0xb7,7,0x3f},
+    {0xb8,2,0x0},
+    {0xb9,4,0x0},
+    {0xbb,37,0xff},
+    {0xbc,37,0xff},
+    {0xbd,37,0xff},
+    {0xbe,10,0xff},
+    {0xbf,19,0xff},
+    {0xc1,19,0xff},
+    {0xc2,28,0xff},
   };
   for(const auto& item:extendedFixtures){
     const uint8_t req[]={1,item.pid};
-    uint8_t response[24]={0x41,item.pid};
+    uint8_t response[40]={0x41,item.pid};
     for(unsigned mask=0;mask<256;++mask){
       response[2]=static_cast<uint8_t>(mask);
       const bool valid=!item.mask||!(mask&static_cast<unsigned>(uint8_t(~item.mask)));

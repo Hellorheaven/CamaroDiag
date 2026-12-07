@@ -75,6 +75,37 @@ class ObdJ1979MultiSignalTest {
         }
     }
 
+    @Test fun extendedBatteryRecordsPreservePackIdentityAndUnsignedCounters() {
+        val fixtures=listOf(Triple(0xB3,2,1.0/20),Triple(0xBB,4,1.0/1),Triple(0xBC,4,1.0/1),Triple(0xBD,4,1.0/10),Triple(0xBE,1,2.0/5),Triple(0xBF,2,1.0/640),Triple(0xC1,2,1.0/640),Triple(0xC2,3,1.0/1000))
+        for((pid,step,scale) in fixtures){
+            val width=1+9*step
+            assertEquals(width,ObdJ1979MultiSignal.width(pid))
+            val maximum=(1L shl (8*step))-1
+            for(bit in 0..7){
+                val data=MutableList(width){255}
+                data[0]=1 shl bit
+                val values=ObdJ1979MultiSignal.decodeData(pid,data)!!
+                assertEquals(2,values.size)
+                assertEquals(maximum,values[0].rawEncoded)
+                assertEquals(maximum,values[1].rawEncoded)
+                assertEquals(maximum*scale,values[1].number,1e-6)
+                assertTrue(values[1].name.contains("-pack-${"abcdefgh"[bit]}-"))
+            }
+            assertEquals(1,ObdJ1979MultiSignal.decodeData(pid,List(width){0})!!.size)
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+        val thermal=listOf(63,30,50,40,60,45,1)
+        assertEquals(listOf(-10.0,10.0,0.0,20.0,5.0),ObdJ1979MultiSignal.decodeData(0xB7,thermal)!!.map{it.number})
+        assertEquals("ACTIVE_COOLING",ObdJ1979Status.decodeData(0xB7,thermal)!!.single().code)
+        assertEquals("UNKNOWN",ObdJ1979Status.decodeData(0xB7,listOf(32,0,0,0,0,0,255))!!.single().code)
+        assertTrue(ObdJ1979Status.decodeData(0xB7,listOf(31)+thermal.drop(1))!!.isEmpty())
+        assertNull(ObdJ1979MultiSignal.decodeData(0xB7,listOf(64)+thermal.drop(1)))
+        assertNull(ObdJ1979Status.decodeData(0xB7,listOf(64)+thermal.drop(1)))
+        assertEquals(65535.0,ObdJ1979MultiSignal.decodeData(0xB8,listOf(255,255))!!.single().number,0.0)
+        assertEquals(listOf(3.2,4.2),ObdJ1979MultiSignal.decodeData(0xB9,listOf(12,128,16,104))!!.map{it.number})
+    }
+
     @Test fun egrFlowAndBatteryHealthAndPackMeasurements() {
         val egr=listOf(3,0,20,255,255)
         assertEquals(listOf(1.0,3276.75),ObdJ1979MultiSignal.decodeData(0xB0,egr)!!.map { it.number })

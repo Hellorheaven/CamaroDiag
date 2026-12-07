@@ -107,6 +107,9 @@ object ObdJ1979Status {
             Field("def-doser-a-mode",1,0,255,(1..253).associateWith { "MANUFACTURER_SPECIFIC" } +
                 mapOf(0 to "OFF",254 to "ERROR_NOT_DOSING",255 to "UNAVAILABLE"),0)
         )),
+        0xB7 to Definition(7,listOf(0 to 0xC0),listOf(
+            Field("hv-battery-thermal-mode",6,0,255,codes("OFF","ACTIVE_COOLING","PASSIVE_COOLING","ACTIVE_HEATING","PASSIVE_HEATING"),5)
+        )),
         0x9B to Definition(4,emptyList(),listOf(
             Field("def-fluid-type",0,4,15,mapOf(0 to "UREA_TOO_HIGH",1 to "UREA_TOO_LOW",2 to "DIESEL_OR_OTHER",3 to "PROPER_MIXTURE",13 to "UNKNOWN",14 to "SENSOR_FAULT"),0)
         )),

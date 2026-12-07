@@ -1,3 +1,4 @@
+#include <cmath>
 #include "j1979_can.h"
 #include "j1979_multi.hpp"
 #include "j1979_status.hpp"
@@ -354,6 +355,39 @@ int main(void) {
             baseline.pop_back();
             assert(!cd::j1979::multi_signal({hv_q,baseline,true}));
         }
+    }
+    {
+        struct HvFixture {uint8_t pid;unsigned step;double scale;};
+        const HvFixture fixtures[]={{0xB3,2,1.0/20},{0xBB,4,1.0/1},{0xBC,4,1.0/1},{0xBD,4,1.0/10},{0xBE,1,2.0/5},{0xBF,2,1.0/640},{0xC1,2,1.0/640},{0xC2,3,1.0/1000}};
+        for(const auto& item:fixtures){
+            const uint8_t q[]{1,item.pid};
+            const unsigned width=1+9*item.step;
+            const uint64_t maximum=(uint64_t{1}<<(8*item.step))-1;
+            for(unsigned bit=0;bit<8;++bit){
+                std::vector<uint8_t> row(width+2,255);row[0]=0x41;row[1]=item.pid;row[2]=static_cast<uint8_t>(1u<<bit);
+                const auto v=cd::j1979::multi_signal({q,row,true});
+                assert(v&&v->signals.size()==2&&v->signals[0].raw==maximum&&v->signals[1].raw==maximum);
+                assert(std::abs(v->signals[1].number-maximum*item.scale)<1e-6);
+                assert(v->signals[1].name.find(std::string("-pack-")+"abcdefgh"[bit]+"-")!=std::string::npos);
+                assert(j1979_can_classify_read(q,2,row.data(),row.size(),&check));
+                row.pop_back();
+                assert(!cd::j1979::multi_signal({q,row,true}));
+            }
+        }
+        const uint8_t b7q[]{1,0xb7};
+        uint8_t b7r[]{0x41,0xb7,63,30,50,40,60,45,1};
+        const auto v=cd::j1979::multi_signal({b7q,b7r,true});
+        const auto st=cd::j1979::status_record({b7q,b7r,true});
+        const double expected[]{-10,10,0,20,5};
+        assert(v&&v->signals.size()==5&&st&&st->states.size()==1&&st->states[0].state=="ACTIVE_COOLING");
+        for(unsigned i=0;i<5;++i)assert(v->signals[i].number==expected[i]);
+        b7r[2]=64;
+        assert(!cd::j1979::multi_signal({b7q,b7r,true})&&!cd::j1979::status_record({b7q,b7r,true}));
+        const uint8_t b8q[]{1,0xb8},b8r[]{0x41,0xb8,255,255};
+        const uint8_t b9q[]{1,0xb9},b9r[]{0x41,0xb9,12,128,16,104};
+        const auto b8=cd::j1979::multi_signal({b8q,b8r,true}),b9=cd::j1979::multi_signal({b9q,b9r,true});
+        assert(b8&&b8->signals.size()==1&&b8->signals[0].number==65535);
+        assert(b9&&b9->signals.size()==2&&b9->signals[0].number==3.2&&b9->signals[1].number==4.2);
     }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){

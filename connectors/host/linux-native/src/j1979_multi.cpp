@@ -520,6 +520,108 @@ constexpr Field fields_B6[]{
     {"hv-battery-pack-g-voltage", "V", 15, 2, 1, 20, 0, 6, false, -1},
     {"hv-battery-pack-h-voltage", "V", 17, 2, 1, 20, 0, 7, false, -1}
 };
+constexpr Field fields_B3[]{
+    {"hv-battery-actual-charge-rate", "kW", 1, 2, 1, 20, 0, -1, false, -1},
+    {"hv-battery-pack-a-actual-charge-rate", "kW", 3, 2, 1, 20, 0, 0, false, -1},
+    {"hv-battery-pack-b-actual-charge-rate", "kW", 5, 2, 1, 20, 0, 1, false, -1},
+    {"hv-battery-pack-c-actual-charge-rate", "kW", 7, 2, 1, 20, 0, 2, false, -1},
+    {"hv-battery-pack-d-actual-charge-rate", "kW", 9, 2, 1, 20, 0, 3, false, -1},
+    {"hv-battery-pack-e-actual-charge-rate", "kW", 11, 2, 1, 20, 0, 4, false, -1},
+    {"hv-battery-pack-f-actual-charge-rate", "kW", 13, 2, 1, 20, 0, 5, false, -1},
+    {"hv-battery-pack-g-actual-charge-rate", "kW", 15, 2, 1, 20, 0, 6, false, -1},
+    {"hv-battery-pack-h-actual-charge-rate", "kW", 17, 2, 1, 20, 0, 7, false, -1}
+};
+constexpr Field fields_B7[]{
+    {"hv-battery-minimum-cell-temperature", "°C", 1, 1, 1, 1, -40, 0, false, -1},
+    {"hv-battery-maximum-cell-temperature", "°C", 2, 1, 1, 1, -40, 1, false, -1},
+    {"hv-battery-average-cell-temperature", "°C", 3, 1, 1, 1, -40, 2, false, -1},
+    {"hv-battery-bus-bar-temperature", "°C", 4, 1, 1, 1, -40, 3, false, -1},
+    {"hv-battery-coolant-temperature", "°C", 5, 1, 1, 1, -40, 4, false, -1}
+};
+constexpr Field fields_B8[]{
+    {"hv-battery-active-time-since-balancing", "min", 0, 2, 1, 1, 0, -1, false, -1}
+};
+constexpr Field fields_B9[]{
+    {"hv-battery-minimum-cell-voltage", "V", 0, 2, 1, 1000, 0, -1, false, -1},
+    {"hv-battery-maximum-cell-voltage", "V", 2, 2, 1, 1000, 0, -1, false, -1}
+};
+constexpr Field fields_BB[]{
+    {"hv-battery-cumulative-energy-in", "kWh", 1, 4, 1, 1, 0, -1, false, -1},
+    {"hv-battery-pack-a-cumulative-energy-in", "kWh", 5, 4, 1, 1, 0, 0, false, -1},
+    {"hv-battery-pack-b-cumulative-energy-in", "kWh", 9, 4, 1, 1, 0, 1, false, -1},
+    {"hv-battery-pack-c-cumulative-energy-in", "kWh", 13, 4, 1, 1, 0, 2, false, -1},
+    {"hv-battery-pack-d-cumulative-energy-in", "kWh", 17, 4, 1, 1, 0, 3, false, -1},
+    {"hv-battery-pack-e-cumulative-energy-in", "kWh", 21, 4, 1, 1, 0, 4, false, -1},
+    {"hv-battery-pack-f-cumulative-energy-in", "kWh", 25, 4, 1, 1, 0, 5, false, -1},
+    {"hv-battery-pack-g-cumulative-energy-in", "kWh", 29, 4, 1, 1, 0, 6, false, -1},
+    {"hv-battery-pack-h-cumulative-energy-in", "kWh", 33, 4, 1, 1, 0, 7, false, -1}
+};
+constexpr Field fields_BC[]{
+    {"hv-battery-cumulative-energy-out", "kWh", 1, 4, 1, 1, 0, -1, false, -1},
+    {"hv-battery-pack-a-cumulative-energy-out", "kWh", 5, 4, 1, 1, 0, 0, false, -1},
+    {"hv-battery-pack-b-cumulative-energy-out", "kWh", 9, 4, 1, 1, 0, 1, false, -1},
+    {"hv-battery-pack-c-cumulative-energy-out", "kWh", 13, 4, 1, 1, 0, 2, false, -1},
+    {"hv-battery-pack-d-cumulative-energy-out", "kWh", 17, 4, 1, 1, 0, 3, false, -1},
+    {"hv-battery-pack-e-cumulative-energy-out", "kWh", 21, 4, 1, 1, 0, 4, false, -1},
+    {"hv-battery-pack-f-cumulative-energy-out", "kWh", 25, 4, 1, 1, 0, 5, false, -1},
+    {"hv-battery-pack-g-cumulative-energy-out", "kWh", 29, 4, 1, 1, 0, 6, false, -1},
+    {"hv-battery-pack-h-cumulative-energy-out", "kWh", 33, 4, 1, 1, 0, 7, false, -1}
+};
+constexpr Field fields_BD[]{
+    {"hv-battery-total-energy-throughput", "kWh", 1, 4, 1, 10, 0, -1, false, -1},
+    {"hv-battery-pack-a-total-energy-throughput", "kWh", 5, 4, 1, 10, 0, 0, false, -1},
+    {"hv-battery-pack-b-total-energy-throughput", "kWh", 9, 4, 1, 10, 0, 1, false, -1},
+    {"hv-battery-pack-c-total-energy-throughput", "kWh", 13, 4, 1, 10, 0, 2, false, -1},
+    {"hv-battery-pack-d-total-energy-throughput", "kWh", 17, 4, 1, 10, 0, 3, false, -1},
+    {"hv-battery-pack-e-total-energy-throughput", "kWh", 21, 4, 1, 10, 0, 4, false, -1},
+    {"hv-battery-pack-f-total-energy-throughput", "kWh", 25, 4, 1, 10, 0, 5, false, -1},
+    {"hv-battery-pack-g-total-energy-throughput", "kWh", 29, 4, 1, 10, 0, 6, false, -1},
+    {"hv-battery-pack-h-total-energy-throughput", "kWh", 33, 4, 1, 10, 0, 7, false, -1}
+};
+constexpr Field fields_BE[]{
+    {"hv-battery-state-of-health", "%", 1, 1, 2, 5, 0, -1, false, -1},
+    {"hv-battery-pack-a-state-of-health", "%", 2, 1, 2, 5, 0, 0, false, -1},
+    {"hv-battery-pack-b-state-of-health", "%", 3, 1, 2, 5, 0, 1, false, -1},
+    {"hv-battery-pack-c-state-of-health", "%", 4, 1, 2, 5, 0, 2, false, -1},
+    {"hv-battery-pack-d-state-of-health", "%", 5, 1, 2, 5, 0, 3, false, -1},
+    {"hv-battery-pack-e-state-of-health", "%", 6, 1, 2, 5, 0, 4, false, -1},
+    {"hv-battery-pack-f-state-of-health", "%", 7, 1, 2, 5, 0, 5, false, -1},
+    {"hv-battery-pack-g-state-of-health", "%", 8, 1, 2, 5, 0, 6, false, -1},
+    {"hv-battery-pack-h-state-of-health", "%", 9, 1, 2, 5, 0, 7, false, -1}
+};
+constexpr Field fields_BF[]{
+    {"hv-battery-recommended-minimum-state-of-charge", "%", 1, 2, 1, 640, 0, -1, false, -1},
+    {"hv-battery-pack-a-recommended-minimum-state-of-charge", "%", 3, 2, 1, 640, 0, 0, false, -1},
+    {"hv-battery-pack-b-recommended-minimum-state-of-charge", "%", 5, 2, 1, 640, 0, 1, false, -1},
+    {"hv-battery-pack-c-recommended-minimum-state-of-charge", "%", 7, 2, 1, 640, 0, 2, false, -1},
+    {"hv-battery-pack-d-recommended-minimum-state-of-charge", "%", 9, 2, 1, 640, 0, 3, false, -1},
+    {"hv-battery-pack-e-recommended-minimum-state-of-charge", "%", 11, 2, 1, 640, 0, 4, false, -1},
+    {"hv-battery-pack-f-recommended-minimum-state-of-charge", "%", 13, 2, 1, 640, 0, 5, false, -1},
+    {"hv-battery-pack-g-recommended-minimum-state-of-charge", "%", 15, 2, 1, 640, 0, 6, false, -1},
+    {"hv-battery-pack-h-recommended-minimum-state-of-charge", "%", 17, 2, 1, 640, 0, 7, false, -1}
+};
+constexpr Field fields_C1[]{
+    {"hv-battery-recommended-maximum-state-of-charge", "%", 1, 2, 1, 640, 0, -1, false, -1},
+    {"hv-battery-pack-a-recommended-maximum-state-of-charge", "%", 3, 2, 1, 640, 0, 0, false, -1},
+    {"hv-battery-pack-b-recommended-maximum-state-of-charge", "%", 5, 2, 1, 640, 0, 1, false, -1},
+    {"hv-battery-pack-c-recommended-maximum-state-of-charge", "%", 7, 2, 1, 640, 0, 2, false, -1},
+    {"hv-battery-pack-d-recommended-maximum-state-of-charge", "%", 9, 2, 1, 640, 0, 3, false, -1},
+    {"hv-battery-pack-e-recommended-maximum-state-of-charge", "%", 11, 2, 1, 640, 0, 4, false, -1},
+    {"hv-battery-pack-f-recommended-maximum-state-of-charge", "%", 13, 2, 1, 640, 0, 5, false, -1},
+    {"hv-battery-pack-g-recommended-maximum-state-of-charge", "%", 15, 2, 1, 640, 0, 6, false, -1},
+    {"hv-battery-pack-h-recommended-maximum-state-of-charge", "%", 17, 2, 1, 640, 0, 7, false, -1}
+};
+constexpr Field fields_C2[]{
+    {"hv-battery-discharge-energy-capacity", "kWh", 1, 3, 1, 1000, 0, -1, false, -1},
+    {"hv-battery-pack-a-discharge-energy-capacity", "kWh", 4, 3, 1, 1000, 0, 0, false, -1},
+    {"hv-battery-pack-b-discharge-energy-capacity", "kWh", 7, 3, 1, 1000, 0, 1, false, -1},
+    {"hv-battery-pack-c-discharge-energy-capacity", "kWh", 10, 3, 1, 1000, 0, 2, false, -1},
+    {"hv-battery-pack-d-discharge-energy-capacity", "kWh", 13, 3, 1, 1000, 0, 3, false, -1},
+    {"hv-battery-pack-e-discharge-energy-capacity", "kWh", 16, 3, 1, 1000, 0, 4, false, -1},
+    {"hv-battery-pack-f-discharge-energy-capacity", "kWh", 19, 3, 1, 1000, 0, 5, false, -1},
+    {"hv-battery-pack-g-discharge-energy-capacity", "kWh", 22, 3, 1, 1000, 0, 6, false, -1},
+    {"hv-battery-pack-h-discharge-energy-capacity", "kWh", 25, 3, 1, 1000, 0, 7, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -604,6 +706,17 @@ constexpr Definition definitions[]{
     {0xAC, 4, 0x03, fields_AC},
     {0xB0, 5, 0x03, fields_B0},
     {0xB2, 1, 0x00, fields_B2},
+    {0xB3, 19, 0xFF, fields_B3},
+    {0xB7, 7, 0x3F, fields_B7},
+    {0xB8, 2, 0x0, fields_B8},
+    {0xB9, 4, 0x0, fields_B9},
+    {0xBB, 37, 0xFF, fields_BB},
+    {0xBC, 37, 0xFF, fields_BC},
+    {0xBD, 37, 0xFF, fields_BD},
+    {0xBE, 10, 0xFF, fields_BE},
+    {0xBF, 19, 0xFF, fields_BF},
+    {0xC1, 19, 0xFF, fields_C1},
+    {0xC2, 28, 0xFF, fields_C2},
     {0xB4, 10, 0xFF, fields_B4},
     {0xB5, 19, 0xFF, fields_B5},
     {0xB6, 19, 0xFF, fields_B6},

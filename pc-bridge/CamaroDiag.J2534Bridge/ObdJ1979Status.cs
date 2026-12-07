@@ -108,6 +108,9 @@ internal static class ObdJ1979Status
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)
         ]),
+        [0xB7]=new(7,[(0,0xC0)],[
+            new("hv-battery-thermal-mode",6,0,255,Enumerate("OFF","ACTIVE_COOLING","PASSIVE_COOLING","ACTIVE_HEATING","PASSIVE_HEATING"),5)
+        ]),
         [0x9B]=new(4,[],[
             new("def-fluid-type",0,4,15,new Dictionary<int,string>{[0]="UREA_TOO_HIGH",[1]="UREA_TOO_LOW",[2]="DIESEL_OR_OTHER",[3]="PROPER_MIXTURE",[13]="UNKNOWN",[14]="SENSOR_FAULT"},0)
         ]),

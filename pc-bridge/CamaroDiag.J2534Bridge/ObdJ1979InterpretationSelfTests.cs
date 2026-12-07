@@ -391,6 +391,31 @@ internal static class ObdJ1979InterpretationSelfTests
         foreach(var pair in new[]{(Pid:0xAB,Width:9),(Pid:0xAC,Width:4),(Pid:0xAF,Width:2)})
             Check(ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width-1]) is null&&
                 ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width+1]) is null,"Exact alternative fuel, dosing and air flow widths");
+        foreach(var fixture in new[]{(Pid:0xB3,Step:2,Scale:1.0/20),(Pid:0xBB,Step:4,Scale:1.0/1),(Pid:0xBC,Step:4,Scale:1.0/1),(Pid:0xBD,Step:4,Scale:1.0/10),(Pid:0xBE,Step:1,Scale:2.0/5),(Pid:0xBF,Step:2,Scale:1.0/640),(Pid:0xC1,Step:2,Scale:1.0/640),(Pid:0xC2,Step:3,Scale:1.0/1000)}){
+            int width=1+9*fixture.Step;
+            Check(ObdJ1979MultiSignal.Width(fixture.Pid)==width,"Extended HV width");
+            long maximum=(1L<<(8*fixture.Step))-1;
+            for(int bit=0;bit<8;bit++){
+                byte[] row=Enumerable.Repeat((byte)255,width).ToArray();row[0]=(byte)(1<<bit);
+                var values=ObdJ1979MultiSignal.DecodeData(fixture.Pid,row);
+                Check(values is {Count:2}&&values[0].RawEncoded==maximum&&values[1].RawEncoded==maximum&&
+                    Math.Abs(values[1].Number-maximum*fixture.Scale)<1e-6&&values[1].Name.Contains("-pack-"+"abcdefgh"[bit]+"-"),
+                    "Extended HV independent pack and unsigned count");
+            }
+            Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[width]) is {Count:1}&&
+                ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[width+1]) is null,"Extended HV widths and absent packs");
+        }
+        byte[] thermal=[63,30,50,40,60,45,1];
+        Check(ObdJ1979MultiSignal.DecodeData(0xB7,thermal)?.Select(x=>x.Number).SequenceEqual(new[]{-10.0,10.0,0.0,20.0,5.0})==true&&
+            ObdJ1979Status.DecodeData(0xB7,thermal)?.Single().State=="ACTIVE_COOLING","PID B7 thermal fields");
+        Check(ObdJ1979Status.DecodeData(0xB7,[32,0,0,0,0,0,255])?.Single().State=="UNKNOWN"&&
+            ObdJ1979Status.DecodeData(0xB7,[31,0,0,0,0,0,1]) is {Count:0}&&
+            ObdJ1979Status.DecodeData(0xB7,[64,0,0,0,0,0,0]) is null&&
+            ObdJ1979MultiSignal.DecodeData(0xB7,[64,0,0,0,0,0,0]) is null,"PID B7 unknown, absent and reserved");
+        Check(ObdJ1979MultiSignal.DecodeData(0xB8,[255,255])?.Single().Number==65535&&
+            ObdJ1979MultiSignal.DecodeData(0xB9,[12,128,16,104])?.Select(x=>x.Number).SequenceEqual(new[]{3.2,4.2})==true,
+            "PID B8 balancing minutes and B9 cell voltages");
         var egrFlow=ObdJ1979MultiSignal.DecodeData(0xB0,[3,0,20,255,255]);
         Check(egrFlow!=null&&egrFlow.Select(x=>x.Number).SequenceEqual(new[]{1.0,3276.75}),"PID B0 EGR flows");
         Check(ObdJ1979MultiSignal.DecodeData(0xB0,[2,0,20,255,255])?.Single().Number==3276.75&&
