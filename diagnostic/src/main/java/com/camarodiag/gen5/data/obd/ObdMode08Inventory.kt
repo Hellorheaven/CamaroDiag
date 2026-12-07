@@ -19,6 +19,20 @@ object ObdMode08Definition {
         2 -> "diesel-particulate-filter-regeneration-request"
         else -> null
     }
+    /** F1 application PDU only. Building bytes never grants TX permission. */
+    fun requestPayload(tid: Int, legacy: Boolean): ByteArray? {
+        if (key(tid) == null) return null
+        return if (legacy) byteArrayOf(8,tid.toByte(),0,0,0,0,0)
+            else byteArrayOf(8,tid.toByte())
+    }
+    /** Decode an offline exchange only if the original request matches F1. */
+    fun classifyExchange(request: ByteArray, legacy: Boolean, response: ByteArray): Reply {
+        val tid = request.getOrNull(1)?.toInt()?.and(255)
+        val expected = tid?.let { requestPayload(it,legacy) }
+        return if (expected == null || !expected.contentEquals(request))
+            Reply("UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST")
+        else classify(requireNotNull(tid),legacy,response)
+    }
     data class Reply(val outcome: String, val reason: String? = null)
 
     /** Read-only evidence from ONE already correlated ECU and capture.
