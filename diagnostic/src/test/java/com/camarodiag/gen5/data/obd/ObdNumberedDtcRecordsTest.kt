@@ -28,6 +28,30 @@ class ObdNumberedDtcRecordsTest {
         }
     }
 
+    @Test fun interleavedCompleteShortReplyDoesNotCorruptPermanentDtcBlock() = runBlocking {
+        // Anonymized physical-test wire shape: one ECU returns zero DTCs
+        // while another returns four via an independently numbered block.
+        val first = "00A\n0:4A0400970113\n4A00\n1:11C22228"
+        val expected = setOf("P0097", "P0113", "P11C2", "P2228")
+        val request = requireNotNull(SafeObdRequestPolicy.parse("0A"))
+        for (raw in listOf(first, "4A00\n00A\n0:4A0400970113\n1:11C22228",
+            "00A\n0:4A0400970113\n1:11C22228\n4A00")) {
+            assertTrue(raw, SafeObdRequestPolicy.hasPositiveResponse(request, raw))
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+                if(command == "0A") raw else "NO DATA"
+            })
+            assertEquals(expected, engine.readDtcModeEvidence()[10]?.map { it.code }?.toSet())
+        }
+        for (bad in listOf(first.substringBeforeLast("\n"), first.replace("1:", "2:"),
+            first.replace("4A00", "4A01"), first.replace("4A00", "4A010000"))) {
+            assertNull(bad, ObdNumberedDtcRecords.parse(bad))
+            assertFalse(bad, SafeObdRequestPolicy.hasPositiveResponse(request, bad))
+        }
+        val mixed = first.replace("4A00", "7F0A11")
+        assertTrue(SafeObdRequestPolicy.hasNegativeResponse(request, mixed))
+        assertFalse(SafeObdRequestPolicy.hasUnambiguousPositiveResponse(request, mixed))
+    }
+
     @Test fun finalNegativeResponseInAnotherNumberedRecordIsNotIgnored() {
         val mixed = response + "\r003\r0: 7F0311"
         assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request, mixed))

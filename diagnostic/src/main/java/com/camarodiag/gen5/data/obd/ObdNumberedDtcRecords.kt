@@ -14,16 +14,36 @@ internal object ObdNumberedDtcRecords {
             .filter { it.isNotEmpty() && it != "SEARCHING..." && it !in setOf("03", "07", "0A") }
             .toList()
         val records = mutableListOf<List<Int>>()
+        // A short, complete CAN response may arrive between numbered rows
+        // of a different anonymous ECU (e.g. 4A00 between 0: and 1:).
+        // It must never contribute bytes to the segmented message.
+        fun single(line: String): List<Int>? {
+            val hex = line.filterNot(Char::isWhitespace)
+            if (!hex.matches(Regex("(?:[0-9A-F]{2}){2,7}"))) return null
+            val bytes = hex.chunked(2).map { it.toInt(16) }
+            return bytes.takeIf {
+                it[0] in setOf(0x43, 0x47, 0x4A) && validPositive(it, it[0]) ||
+                    it.size == 3 && it[0] == 0x7F && it[1] in setOf(3, 7, 10) && it[2] != 0
+            }
+        }
         var index = 0
         while (index < lines.size) {
             val header = lines[index++]
-            if (!length.matches(header)) return null
+            if (!length.matches(header)) {
+                records += single(header) ?: return null
+                continue
+            }
             val expected = header.toInt(16)
             if (expected !in 2..512) return null
             val bytes = mutableListOf<Int>()
             var sequence = 0
             while (bytes.size < expected) {
-                val match = lines.getOrNull(index++)?.let(row::matchEntire) ?: return null
+                val line = lines.getOrNull(index++) ?: return null
+                val match = row.matchEntire(line)
+                if (match == null) {
+                    records += single(line) ?: return null
+                    continue
+                }
                 if (match.groupValues[1].toInt(16) != sequence % 16) return null
                 val hex = match.groupValues[2].filterNot(Char::isWhitespace)
                 val count = minOf(if (sequence == 0) 6 else 7, expected - bytes.size)
