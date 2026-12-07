@@ -156,15 +156,27 @@ internal object ObdLegacyOxygenTests {
                 }
                 if (pages.isEmpty()) break
                 val rawPage = reads.lastOrNull()?.takeIf { it.command == pageCommand }
-                if (rawPage == null || records(pageCommand, rawPage.rawResponse)?.size != pages.size)
+                val count = rawPage?.let { records(pageCommand,it.rawResponse)?.size } ?: 0
+                val more = pages.any { it[6] and 1 != 0 }
+                // Anonymous legacy responses cannot correlate multiple
+                // responders across pages. Keep the first page as partial
+                // observations; a mixed continuation is raw evidence only.
+                val ambiguous = count > 1 && (base != 0 || more)
+                if (count != pages.size || ambiguous) {
                     supportMalformed = true
+                    complete = false
+                }
+                if (base != 0 && ambiguous) {
+                    if (rawPage != null) reads[reads.lastIndex] = rawPage.copy(positiveRecords=emptyList())
+                    break
+                }
                 for (page in pages) for (bit in 0 until 31) {
                     if (page[3 + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                         tids += base + bit + 1
                 }
-                val more = pages.any { it[6] and 1 != 0 }
+                if (supportMalformed) break
                 if (!more) {
-                    supportComplete = !supportMalformed
+                    supportComplete = true
                     break
                 }
                 if (base == 0xE0) complete = false
@@ -229,8 +241,11 @@ internal object ObdLegacyOxygenTests {
                 it.size == 7 && it[0] == 0x46 && it[1] == tid &&
                     (!page || it[2] == 0xFF && (tid != 0xE0 || it.last() and 1 == 0))
             }
-            return ObdLegacyMode06Read(tid,raw,matched,
-                matched.isNotEmpty() && matched.size == messages.size)
+            val ambiguous = page && messages.size > 1 &&
+                (tid != 0 || matched.any { it.last() and 1 != 0 })
+            val admitted = if (tid != 0 && ambiguous) emptyList() else matched
+            return ObdLegacyMode06Read(tid,raw,admitted,
+                admitted.isNotEmpty() && admitted.size == messages.size && !ambiguous)
         }
         for (base in 0..0xE0 step 32) {
             val page = read(base,true)
@@ -245,6 +260,7 @@ internal object ObdLegacyOxygenTests {
                 if (pdu[3 + bit / 8] and (1 shl (7 - bit % 8)) != 0)
                     tids += base + bit + 1
             }
+            if (!page.complete) break
             if (page.positiveRecords.none { it[6] and 1 != 0 }) {
                 supportComplete = !partial
                 break
