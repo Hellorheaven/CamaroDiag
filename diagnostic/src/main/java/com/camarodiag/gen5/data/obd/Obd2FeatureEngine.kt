@@ -1287,15 +1287,21 @@ class Obd2FeatureEngine(
         for (pageIndex in 0 until 8) {
             val reply = if (pageIndex == 0) first else request(baseMid)
             val response = reply?.raw
-            val page = reply?.takeIf { it.admitted }?.raw?.takeUnless {
+            val evidence = reply?.takeIf { it.admitted }?.raw?.takeUnless {
                 physicalResponder == null && ObdNumberedIdentityFrames.hasPhysicalHeaders(it)
-            }?.let { ObdCanMonitorRecords.support(it, baseMid, physicalResponder) }
+            }?.let {
+                if (physicalResponder == null) ObdCanMonitorRecords.anonymousSupport(it,baseMid)
+                else ObdCanMonitorRecords.support(it,baseMid,physicalResponder)?.let { page -> page to true }
+            }
+            val page = evidence?.first
+            val pageComplete = evidence?.second == true
             pages += ObdCanMode06Page(baseMid,response,
                 if (physicalResponder != null && page != null) mapOf(physicalResponder to page) else emptyMap(),
-                page.takeIf { physicalResponder == null },page != null)
+                page.takeIf { physicalResponder == null },pageComplete)
             if (page == null) break
             discovered = true
             supported += page.mids
+            if (!pageComplete) break
             if (!page.more) {
                 supportComplete = true
                 break
