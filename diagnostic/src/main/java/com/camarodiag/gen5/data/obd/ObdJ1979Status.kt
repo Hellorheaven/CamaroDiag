@@ -102,7 +102,29 @@ object ObdJ1979Status {
         0x92 to Definition(2, emptyList(), fuelControl()),
         0x94 to Definition(12, listOf(0 to 0xC0,1 to 0x80), listOf(Field("nox-warning",1,0,1,on,0),
             Field("inducement-level-1",1,1,3,induce),Field("inducement-level-2",1,3,3,induce),
-            Field("inducement-level-3",1,5,3,induce)))
+            Field("inducement-level-3",1,5,3,induce))),
+        0x9A to Definition(6,listOf(0 to 0xF0),listOf(
+            Field("hybrid-ev-charging-mode",1,0,1,codes("CHARGE_SUSTAINING","CHARGE_DEPLETING"),0),
+            Field("hybrid-ev-enhanced-charging-mode",1,1,3,mapOf(0 to "CHARGE_SUSTAINING",1 to "CHARGE_DEPLETING",2 to "CHARGE_INCREASING"),3)
+        )),
+        0xA1 to Definition(9,emptyList(),listOf(
+            Field("corrected-nox-bank-1-sensor-1-result",0,4,1,codes("AVAILABLE","NO_RESULT"),0),
+            Field("corrected-nox-bank-1-sensor-2-result",0,5,1,codes("AVAILABLE","NO_RESULT"),1),
+            Field("corrected-nox-bank-2-sensor-1-result",0,6,1,codes("AVAILABLE","NO_RESULT"),2),
+            Field("corrected-nox-bank-2-sensor-2-result",0,7,1,codes("AVAILABLE","NO_RESULT"),3)
+        )),
+        0xA7 to Definition(9,emptyList(),listOf(
+            Field("nox-bank-1-sensor-3-result",0,4,1,codes("AVAILABLE","NO_RESULT"),0),
+            Field("nox-bank-1-sensor-4-result",0,5,1,codes("AVAILABLE","NO_RESULT"),1),
+            Field("nox-bank-2-sensor-3-result",0,6,1,codes("AVAILABLE","NO_RESULT"),2),
+            Field("nox-bank-2-sensor-4-result",0,7,1,codes("AVAILABLE","NO_RESULT"),3)
+        )),
+        0xA8 to Definition(9,emptyList(),listOf(
+            Field("corrected-nox-bank-1-sensor-3-result",0,4,1,codes("AVAILABLE","NO_RESULT"),0),
+            Field("corrected-nox-bank-1-sensor-4-result",0,5,1,codes("AVAILABLE","NO_RESULT"),1),
+            Field("corrected-nox-bank-2-sensor-3-result",0,6,1,codes("AVAILABLE","NO_RESULT"),2),
+            Field("corrected-nox-bank-2-sensor-4-result",0,7,1,codes("AVAILABLE","NO_RESULT"),3)
+        ))
     )
 
     fun width(pid: Int): Int? = definitions[pid]?.width
