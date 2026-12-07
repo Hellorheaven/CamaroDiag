@@ -5,6 +5,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class SafeObdRequestPolicyTest {
+    @Test fun october2011Mode01DataIdentifiersHaveDeclaredWidths() {
+        // J1979DA_201110 Appendix B, excluding the Mode 02 trigger and
+        // availability pages (Appendix A). B131 reserves 95..97, 9A/9B, 9D..FF.
+        val historical=(1..0x94).filter { it!=2&&it%32!=0 }+listOf(0x98,0x99,0x9C)
+        assertEquals(146,historical.size)
+        historical.forEach { pid ->
+            val command="01%02X".format(java.util.Locale.ROOT,pid)
+            val width=SafeObdRequestPolicy.expectedMode01DataBytes(pid)
+            assertEquals(command,true,width!=null&&width>0)
+            assertEquals(command,command,SafeObdRequestPolicy.parse(command)?.elmCommand)
+        }
+        assertNull(SafeObdRequestPolicy.parse("0102"))
+        // Later, explicitly implemented editions (e.g. odometer A6) are
+        // intentionally not removed by this historical regression.
+    }
+
     @Test
     fun acceptsWhitelistedMode01RequestsAndNormalizesSpacing() {
         val request = SafeObdRequestPolicy.parse("01 0C")
