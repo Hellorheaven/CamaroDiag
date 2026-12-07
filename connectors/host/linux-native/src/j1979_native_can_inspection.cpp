@@ -45,6 +45,7 @@ class Replay {
     std::string declared_stop_,expected_vin_;
     j1979_can_result result_{};
     bool declared_cancelled_{};
+    bool cross_host_positive_only_{};
     enum class Role {member,inventory,initial_vin,final_vin,freeze_trigger};
     void stop(std::string_view reason){if(!result_.stop_reason[0])set(result_.stop_reason,reason);}
     bool stopped()const{return result_.stop_reason[0]!=0;}
@@ -109,7 +110,11 @@ class Replay {
                 stop(s.detail);
             apply_role(s,role);
         }
-        require(source.status==s.status&&source.detail==s.detail,"Native status or detail differs from raw reply");
+        if(cross_host_positive_only_){
+            require((source.status=="PASSED"||source.status=="RAW")&&
+                (std::string_view(s.status)=="PASSED"||std::string_view(s.status)=="RAW"),
+                "Cross-host exchange must independently decode as positive");
+        }else require(source.status==s.status&&source.detail==s.detail,"Native status or detail differs from raw reply");
     }
     j1979_can_step* read(Bytes q,Role role=Role::member){
         if(stopped())return nullptr;
@@ -158,9 +163,11 @@ class Replay {
             if(result_.advertised[mode][id]&&id%32!=0&&!(mode==9&&id==2))read(req(id));
     }
 public:
-    Replay(std::vector<Recorded>& rows,std::string stop_reason,std::string expected,bool cancelled):
+    Replay(std::vector<Recorded>& rows,std::string stop_reason,std::string expected,bool cancelled,
+           bool cross_host_positive_only=false):
         recorded_(rows),rows_(std::max<std::size_t>(1,rows.size())),
-        declared_stop_(std::move(stop_reason)),expected_vin_(std::move(expected)),declared_cancelled_(cancelled){
+        declared_stop_(std::move(stop_reason)),expected_vin_(std::move(expected)),declared_cancelled_(cancelled),
+        cross_host_positive_only_(cross_host_positive_only){
         result_.steps=rows_.data();
         set(result_.vin_match,expected_vin_.empty()?"NOT_REQUESTED":"UNVERIFIED");
         set(result_.final_vin_match,"NOT_TESTED");
@@ -309,6 +316,62 @@ NativeInspection inspect_native_plan(const Value& root,Pair pair,std::string_vie
 NativeInspection inspect_native_discovery(const Value& root,Pair pair){
     return inspect_plan(root,pair,{},true);
 }
+NativeInspection inspect_dpf_archive(const Value& root,Pair pair,std::string_view expected_vin){
+    using namespace detail;
+    if(root.at("schema").string()=="camarodiag-functional-j1979-can-linux-c-v1")
+        return inspect_native_plan(root,pair,expected_vin);
+    no_claims(root);
+    require(root.at("schema").string()=="camarodiag-functional-j1979-can-v1"&&
+        root.at("protocol").string()=="SAE-J1979","Unsupported DPF archive schema");
+    require(j1979_can_physical_pair(pair.tx,pair.rx)&&address(root.at("requestCanId"))==pair.tx&&
+        address(root.at("responseCanId"))==pair.rx,"Windows CAN pair differs from selection");
+    const auto profile=root.at("protocolNumber").unsigned_integer();
+    require((pair.tx<=0x7ffu&&(profile==33||profile==35))||
+        (pair.tx>0x7ffu&&(profile==34||profile==36)),"Invalid Windows CAN protocol");
+    const std::string vin(expected_vin);
+    require(vin.size()==17&&j1979_can_valid_vin(vin.c_str()),"Independent VIN required");
+    const auto& saved=root.at("result");
+    require(saved.at("completed").boolean()&&!saved.at("cancelled").boolean()&&
+        saved.at("stopReason").null()&&saved.at("nativeFinalIdentityRequired").boolean()&&
+        saved.at("finalVinChecked").boolean()&&saved.at("declaredVin").string()==vin&&
+        saved.at("observedVin").string()==vin&&saved.at("finalVin").string()==vin&&
+        !saved.at("physicalVehicleVerified").boolean(),"Complete Windows reference-VIN campaign required");
+    const auto& steps=saved.at("steps").array();
+    require(!steps.empty()&&steps.size()<=J1979_CAN_MAX_STEPS,"Invalid Windows archive size");
+    const auto duration=saved.at("durationMs").unsigned_integer();
+    require(duration<=3600000,"Windows campaign duration exceeds bound");
+    std::vector<Recorded> rows;rows.reserve(steps.size());
+    std::uint64_t total=0;
+    for(const auto& item:steps){
+        Recorded row;
+        row.request=bytes(item.at("requestHex"),3);
+        require(j1979_can_allowed_read(row.request.data(),row.request.size()),"Non-read Windows archive request");
+        row.status=item.at("status").string();
+        require((row.status=="PASSED"||row.status=="RAW")&&!item.at("responseHex").null(),
+            "Cross-host import requires positive observations");
+        row.response=bytes(item.at("responseHex"),J1979_CAN_MAX_PAYLOAD);
+        const auto ms=item.at("durationMs").unsigned_integer();
+        require(ms<=3600000,"Windows exchange duration exceeds bound");
+        row.duration=static_cast<std::uint32_t>(ms);
+        total+=ms;rows.push_back(std::move(row));
+    }
+    require(total<=duration,"Windows exchange durations exceed campaign duration");
+    Replay replay(rows,{},vin,false,true);
+    const auto& result=replay.run(duration);
+    require(result.completed&&result.final_vin_valid&&result.vin_valid,"Incomplete Windows archive replay");
+    j1979_can_plan plan{};plan.tx=pair.tx;plan.rx=pair.rx;plan.expected_vin=vin.c_str();
+    // Internal canonical reconstruction for comparison only. Never return
+    // this as an independently verified Linux acquisition report.
+    auto canonical=serialize(plan,result,"cross-host-replay","LINUX_SOCKETCAN_ISOTP");
+    std::vector<cd::j1979::mode08::DpfObservation> dpf;
+    for(const auto& row:rows)
+        dpf.push_back({row.request,std::span<const std::uint8_t>(*row.response),true});
+    NativeInspection inspection{pair,vin,"WINDOWS_J2534_ARCHIVE",{},true,
+        static_cast<unsigned>(result.step_count),std::move(canonical),cd::j1979::mode08::assess_dpf(dpf)};
+    inspection.source_schema="camarodiag-functional-j1979-can-v1";
+    inspection.declared_protocol=static_cast<unsigned>(profile);
+    return inspection;
+}
 std::string native_dpf_report(const NativeInspection& r){
     const auto& d=r.dpf;
     std::ostringstream out;
@@ -317,6 +380,8 @@ std::string native_dpf_report(const NativeInspection& r){
         "\"verification_scope\":\"HISTORICAL_OBSERVATIONS_ONLY\","
         "\"declared_vin\":"<<(r.vin.empty()?"null":json::quote(r.vin))
         <<",\"request_can_id\":"<<r.pair.tx<<",\"response_can_id\":"<<r.pair.rx
+        <<",\"source_schema\":"<<json::quote(r.source_schema)
+        <<",\"declared_protocol\":"<<(r.declared_protocol?std::to_string(*r.declared_protocol):"null")
         <<",\"source_completed\":"<<(r.completed?"true":"false")
         <<",\"source_stop_reason\":"<<(r.stop_reason.empty()?"null":json::quote(r.stop_reason))
         <<",\"source_steps\":"<<r.steps
@@ -350,15 +415,32 @@ std::string native_dpf_comparison(const NativeInspection& first,const NativeInsp
     if(first.vin.empty()||first.vin!=second.vin||first.pair.tx!=second.pair.tx||
         first.pair.rx!=second.pair.rx)
         throw std::invalid_argument("Two reports with the same independent VIN and CAN pair required");
-    if(first.canonical==second.canonical)
-        throw std::invalid_argument("Two distinct replayed reports required");
+    if(first.declared_protocol&&second.declared_protocol&&first.declared_protocol!=second.declared_protocol)
+        throw std::invalid_argument("Declared CAN protocols differ");
+    // Disregard file formatting, timing and interface metadata when detecting
+    // a duplicate capture, including re-exports from a different host.
+    const auto exchanges=[](const NativeInspection& source){
+        const auto parsed=json::parse_report(source.canonical,32u*1024u*1024u);
+        std::vector<std::pair<std::string,std::optional<std::string>>> result;
+        for(const auto& row:parsed.at("steps").array()){
+            const auto& response=row.at("response_hex");
+            result.emplace_back(row.at("request_hex").string(),
+                response.null()?std::nullopt:std::optional<std::string>{response.string()});
+        }
+        return result;
+    };
+    if(exchanges(first)==exchanges(second))
+        throw std::invalid_argument("Two distinct sets of replayed exchanges required");
     const auto state=first.completed&&second.completed&&first.steps&&second.steps?
         cd::j1979::mode08::compare_dpf_state(first.dpf,second.dpf):"INSUFFICIENT_EVIDENCE";
     return "{\"schema\":\"camarodiag-j1979-dpf-comparison-v1\","
         "\"verification_scope\":\"ORDERED_HISTORICAL_OBSERVATIONS_ONLY\","
         "\"chronology_verified\":false,\"physical_vehicle_verified\":false,"
         "\"activation_authorized\":false,\"regeneration_completion_verified\":false,"
-        "\"command_causality_verified\":false,\"state_change\":"+json::quote(state)+
+        "\"command_causality_verified\":false,\"can_rate_verified\":false,"
+        "\"transport_provenance_verified\":false,\"both_can_rates_declared\":"+
+        std::string(first.declared_protocol&&second.declared_protocol?"true":"false")+
+        ",\"state_change\":"+json::quote(state)+
         ",\"first\":"+native_dpf_report(first)+",\"second\":"+native_dpf_report(second)+"}";
 }
 std::string native_plan_report(const NativeInspection& r){
