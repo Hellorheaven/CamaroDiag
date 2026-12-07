@@ -405,6 +405,8 @@ internal static class ObdJ1979MultiSignal
     {
         if(!Definitions.TryGetValue(pid,out var definition)||data.Length!=definition.Width)return null;
         if(definition.SupportMask!=0&&(data[0]&~definition.SupportMask)!=0)return null;
+        // SAE J1979DA_201110 B121: friction torque cannot be negative.
+        if(pid==0x8E&&data[0]<125)return null;
         if(pid==0x88&&((data[0]&0x70)!=0||((data[0]&0x80)==0&&(data[0]&0x0F)!=0)))return null;
         if((pid==0x90&&(data[0]&0x80)!=0)||(pid==0x91&&(data[0]&0xF0)!=0))return null;
         if(pid==0x8F&&((data[1]&0xFC)!=0||(data[4]&0xFC)!=0))return null;
