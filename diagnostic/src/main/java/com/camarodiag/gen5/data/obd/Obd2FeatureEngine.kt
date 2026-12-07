@@ -1243,8 +1243,12 @@ class Obd2FeatureEngine(
         val raw = ask("0101")
         if (SafeObdRequestPolicy.hasDiagnosticAdapterFailure(raw)) return null
         val envelope = mode01Envelope(raw, 1, physicalResponder)
-        val observations = envelope.observations
         if (envelope.incomplete) log += "Mode 01 01: incomplete readiness response envelope"
+        return formatReadiness(envelope.observations, physicalResponder)
+    }
+
+    private fun formatReadiness(observations: List<CamaroUdsProtocol.PidObservation>,
+        physicalResponder: String?): String? {
         val grouped = observations.groupBy { it.responder ?: physicalResponder }
         val sources = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
         return sources.flatMap { (responder, rows) ->
@@ -1252,7 +1256,7 @@ class Obd2FeatureEngine(
             // An addressed ECU must not be presented as simultaneously MIL
             // ON and OFF. Keep the contradictory records in rawExchangeLog.
             // Anonymous functional records can belong to distinct ECUs.
-            if (distinct.any { it.size != 4 } ||
+            if (distinct.any { !ObdJ1979OperatingContext.validReadiness(it) } ||
                 (responder != null && distinct.size != 1)) return@flatMap emptyList()
             distinct.map { data ->
                 val mil = (data[0] and 0x80) != 0
@@ -1789,7 +1793,14 @@ class Obd2FeatureEngine(
         val calIds = if (legacy) emptyList() else readCalibrationIdsScoped(physicalCanResponder)
         val cvns = if (legacy) emptyList() else readCalibrationVerificationNumbersScoped(physicalCanResponder)
         val ecuNames = if (legacy) emptyList() else readEcuNameScoped(physicalCanResponder)
-        val readiness = readReadinessScoped(physicalCanResponder)
+        // Reuse the eligible PID 01 observations in this scan rather than
+        // losing a valid baseline when a redundant later request times out.
+        // Never borrow observations from another scan or an ineligible ECU.
+        val baseline = mode01Reads.singleOrNull { it.pid == 1 }
+        val readiness = formatReadiness(baseline?.observations.orEmpty()
+            .filter { it.eligibleForDecode }
+            .map { CamaroUdsProtocol.PidObservation(it.responder,it.bytes) }, physicalCanResponder)
+            ?: readReadinessScoped(physicalCanResponder)
         val mode05 = if (protocolNumber != null && legacy) withHeaderlessRecords {
             ObdLegacyOxygenTests.scan(protocolNumber, { command, timeout -> ask(command, timeout) })
         } else null

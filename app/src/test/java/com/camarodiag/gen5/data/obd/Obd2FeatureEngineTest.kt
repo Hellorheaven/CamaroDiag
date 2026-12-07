@@ -505,6 +505,24 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun scanReusesValidatedReadinessFromTheSameAcquisition() = runBlocking {
+        var reads = 0
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
+            when(command) {
+                "0100" -> "7E806410080000000\n7EB06410080000000"
+                "ATDPN" -> "6"
+                "0101" -> if (++reads == 1) "7EB06410100040000\n7E80641010027E524" else "NO DATA"
+                else -> "NO DATA"
+            }
+        }, physicalElmHeaders = true)
+        val report = engine.fullReadOnlyScan()
+        assertEquals(1, reads)
+        assertTrue(report.readiness.orEmpty().contains("CAN 7E8: MIL=OFF; DTC_COUNT=0"))
+        assertTrue(report.readiness.orEmpty().contains("CAN 7EB: MIL=OFF; DTC_COUNT=0"))
+        assertEquals(2, report.mode01Reads.single { it.pid == 1 }.observations.count { it.eligibleForDecode })
+    }
+
+    @Test
     fun physicalReadinessUsesPinnedEcuForAssembledPayloadAndRejectsForeignHeaders() = runBlocking {
         suspend fun scan(raw: String): ObdScanReport =
             Obd2FeatureEngine(ObdCommandChannel { command, _ ->
