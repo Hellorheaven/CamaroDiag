@@ -9,6 +9,7 @@
 #include <cstring>
 #include <memory>
 #include <locale>
+#include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
@@ -331,7 +332,18 @@ std::string native_dpf_report(const NativeInspection& r){
     if(d.speed_kmh)out<<*d.speed_kmh;else out<<"null";
     out<<",\"rpm\":";
     if(d.rpm)out<<*d.rpm;else out<<"null";
-    out<<",\"reason\":"<<json::quote(d.reason())<<"}";
+    out<<",\"measurements\":[";
+    bool first=true;
+    for(const auto& row:d.measurements){
+        if(!first)out<<',';
+        first=false;
+        out<<"{\"pid\":"<<row.pid<<",\"name\":"<<json::quote(row.signal.name)
+            <<",\"unit\":"<<json::quote(row.signal.unit)<<",\"raw_encoded\":"<<row.signal.raw
+            <<",\"number\":";
+        if(row.signal.number)out<<std::setprecision(15)<<*row.signal.number;else out<<"null";
+        out<<'}';
+    }
+    out<<"],\"reason\":"<<json::quote(d.reason())<<"}";
     return out.str();
 }
 std::string native_plan_report(const NativeInspection& r){

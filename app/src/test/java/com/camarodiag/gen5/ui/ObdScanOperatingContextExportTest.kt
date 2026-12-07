@@ -154,6 +154,21 @@ class ObdScanOperatingContextExportTest {
         val mixedPhysical=selected.copy(mode01Reads=listOf(
             read(0x51,"7E8 03 41 51 04\n7E9 03 7F 01 22","7E8",listOf(4))))
         assertNull(mixedPhysical.dpfAssessmentByResponder.getValue("7E8").fuelType)
+        val withPressure=selected.copy(
+            supportedPidsByResponder=mapOf("7E8" to setOf(0x51,0x7A)),
+            mode01Reads=selected.mode01Reads+read(0x7A,"417A01FF9C00000000",
+                "7E8",listOf(1,0xFF,0x9C,0,0,0,0)))
+        val exported=JSONObject(ObdScanJsonExport.encode(withPressure,42)).getJSONObject("mode08")
+            .getJSONObject("dpfAssessmentByResponder").getJSONObject("7E8")
+        val signal=exported.getJSONArray("measurements").getJSONObject(0)
+        assertEquals(0x7A,signal.getInt("pid"))
+        assertEquals("dpf-bank-1-delta",signal.getString("name"))
+        assertEquals(-1.0,signal.getDouble("number"),0.0)
+        assertFalse(exported.getBoolean("regenerationCompletionVerified"))
+        val foreignPressure=withPressure.copy(mode01Reads=withPressure.mode01Reads.map {
+            if(it.pid!=0x7A)it else it.copy(rawResponse="7E9 10 09 41 7A 01 FF 9C 00\n7E9 21 00 00 00")
+        })
+        assertTrue(foreignPressure.dpfAssessmentByResponder.getValue("7E8").measurements.isEmpty())
     }
 
     @Test fun exportPreservesLegacyTestsAndAddressedMode08And09Inventories() {

@@ -355,7 +355,7 @@ test-j1979-mode09-availability: build/test_j1979_mode09_availability.o build/j19
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 # Independent C++20 Mode 09 CAN report replay.
-test-j1979-pid-availability: build/test_j1979_pid_availability.o build/j1979_pid_availability.o build/j1979_policy.o build/native_json.o build/native_evidence_io.o
+test-j1979-pid-availability: build/test_j1979_pid_availability.o build/j1979_pid_availability.o build/j1979_policy.o build/native_json.o build/native_evidence_io.o $(DECODER_OBJECTS)
 	$(CXX) $(CXXFLAGS) $(CXXSTRICT) $^ $(LDFLAGS) $(LDLIBS) -o $@
 
 test-j1979-mode09-review: build/test_j1979_mode09_review.o build/j1979_mode09_review.o build/j1979_mode09_physical.o build/j1979_mode09_availability.o build/native_evidence_io.o build/native_json.o

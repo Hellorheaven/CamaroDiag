@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <initializer_list>
 #include <vector>
+#include "j1979_multi.hpp"
 
 namespace cd::j1979::mode08 {
 // J1979-DA OCT2011 Annex F table F1. Documentary definitions only.
@@ -25,12 +26,17 @@ struct DpfObservation{
     std::span<const std::uint8_t> request,response;
     bool accepted{};
 };
+struct DpfMeasurement{
+    unsigned pid{};
+    MultiSignal signal;
+};
 struct DpfAssessment{
     std::string_view support="UNVERIFIED";
     std::optional<unsigned> fuel_type;
     std::string_view regeneration="UNVERIFIED",regeneration_type="UNVERIFIED";
     std::optional<unsigned> speed_kmh;
     std::optional<double> rpm;
+    std::vector<DpfMeasurement> measurements;
     constexpr bool activation_authorized()const{return false;}
     std::string_view reason()const{
         if(support=="NOT_ADVERTISED")return "TID_02_NOT_ADVERTISED";
@@ -69,6 +75,17 @@ inline DpfAssessment assess_dpf(std::span<const DpfObservation> observations,boo
     if(!speed.empty())result.speed_kmh=speed[2];
     const auto rpm=read({1,0x0c},{0x41,0x0c},4);
     if(!rpm.empty())result.rpm=(rpm[2]*256u+rpm[3])/4.0;
+    // Reuse the standard decoder, retaining EGT sensor numbering rather
+    // than guessing an inlet/outlet mapping or a safe regeneration limit.
+    for(const std::uint8_t pid:{0x78,0x79,0x7a,0x7b,0x7c,0x8b,0x98,0x99}){
+        const auto width=multi_width(pid);
+        if(!width)continue;
+        const auto raw=read({1,pid},{0x41,pid},*width+2u);
+        if(raw.empty())continue;
+        const std::uint8_t request[]={1,pid};
+        if(const auto decoded=multi_signal({request,raw,true}))
+            for(const auto& signal:decoded->signals)result.measurements.push_back({pid,signal});
+    }
     return result;
 }
 inline std::string hex_byte(std::uint8_t b){

@@ -45,6 +45,21 @@ internal static class ObdJ1979EvapTestSelfTests
             assessment.RegenerationType=="ACTIVE"&&assessment.SpeedKmh==0&&assessment.Rpm==800&&
             assessment.Reason=="OEM_CONDITIONS_REQUIRED"&&!assessment.ActivationAuthorized,"DPF baseline not authorization");
         Assert(ObdJ1979Mode08Definition.AssessDpf([Row(8,0,0x80,0,0,0)]).Reason=="TID_02_NOT_ADVERTISED","TID 01 does not advertise TID 02");
+        var pressure=Row(1,0x7A,1,0xFF,0x9C,0,0,0,0);
+        var thermal=Row(1,0x7C,1,0x01,0xF4,0,0,0,0,0,0);
+        var egt=Row(1,0x98,1,0x01,0xF4,0,0,0,0,0,0);
+        var stats=Row(1,0x8B,0x70,0,255,1,44,0,100);
+        var thermalReport=ObdJ1979Mode08Definition.AssessDpf([pressure,thermal,egt,stats]);
+        var values=thermalReport.Measurements.ToDictionary(s=>s.Name);
+        Assert(values.Count==6&&values["dpf-bank-1-delta"].Number==-1&&
+            values["dpf-bank-1-inlet-temperature"].Number==10&&values["egt-bank-1-sensor-5"].Number==10&&
+            values["dpf-regeneration-trigger"].Number==100&&values["dpf-regeneration-interval"].Number==300&&
+            values["dpf-regeneration-distance"].Number==100&&!thermalReport.ActivationAuthorized&&
+            thermalReport.Regeneration=="UNVERIFIED","Independent DPF and EGT signals, no fabricated state");
+        Assert(ObdJ1979Mode08Definition.AssessDpf([pressure,pressure]).Measurements.Count==0&&
+            ObdJ1979Mode08Definition.AssessDpf([pressure with {Accepted=false}]).Measurements.Count==0&&
+            ObdJ1979Mode08Definition.AssessDpf([Row(1,0x7A,0x80,0,0,0,0,0,0)]).Measurements.Count==0,
+            "No duplicated or invalid DPF measurements");
         Assert(ObdJ1979Mode08Definition.AssessDpf([..baseline,bitmap]).Reason=="TID_02_UNVERIFIED","duplicate bitmap");
         Assert(ObdJ1979Mode08Definition.AssessDpf([..baseline,state]).Reason=="OPERATING_EVIDENCE_INCOMPLETE","duplicate status");
         Assert(ObdJ1979Mode08Definition.AssessDpf([bitmap,fuel,state,speed,rpm with {Accepted=false}]).Reason=="OPERATING_EVIDENCE_INCOMPLETE","unaccepted rpm");

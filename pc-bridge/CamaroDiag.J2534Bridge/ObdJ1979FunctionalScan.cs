@@ -64,10 +64,10 @@ internal static class ObdJ1979FunctionalScan
                 try{request=Convert.FromHexString(step.RequestHex);}
                 catch(FormatException){return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();}
                 if(!(request[0]==8&&request[1]==0)&&
-                   !(request[0]==1&&(request[1] is 0x51 or 0x8B or 0x0D or 0x0C)))
+                   !(request[0]==1&&ObdJ1979Mode08Definition.IsDpfEvidencePid(request[1])))
                     return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
                 byte[]? response=null;
-                if(step.ResponseHex is {Length:<=18} text){
+                if(step.ResponseHex is {Length:<=22} text){
                     try{response=Convert.FromHexString(text);}catch(FormatException){}
                 }
                 bool accepted=response is not null&&(step.Status is "PASSED" or "RAW")&&

@@ -65,6 +65,30 @@ class ObdMode08DiscoveryTest {
         assertEquals("UNVERIFIED",d.assessDpf(listOf(legacy.copy(response=listOf(0x48,0,1,0x40,0,0,0))),true).support)
     }
 
+    @Test fun dpfMeasurementsReuseSupportedSignalsWithoutInferringSensorPlacement() {
+        val d=ObdMode08Definition
+        fun row(pid:Int,vararg data:Int)=ObdMode08Definition.DpfObservation(
+            listOf(1,pid),listOf(0x41,pid)+data.toList(),true)
+        val pressure=row(0x7A,1,0xFF,0x9C,0,0,0,0)
+        val thermal=row(0x7C,1,0x01,0xF4,0,0,0,0,0,0)
+        val egt=row(0x98,1,0x01,0xF4,0,0,0,0,0,0)
+        val stats=row(0x8B,0x70,0,255,1,44,0,100)
+        val assessment=d.assessDpf(listOf(pressure,thermal,egt,stats))
+        val values=assessment.measurements.associateBy { it.name }
+        assertEquals(6,values.size)
+        assertEquals(-1.0,values.getValue("dpf-bank-1-delta").number,0.0)
+        assertEquals(10.0,values.getValue("dpf-bank-1-inlet-temperature").number,0.0)
+        assertEquals(10.0,values.getValue("egt-bank-1-sensor-5").number,0.0)
+        assertEquals(100.0,values.getValue("dpf-regeneration-trigger").number,0.0)
+        assertEquals(300.0,values.getValue("dpf-regeneration-interval").number,0.0)
+        assertEquals(100.0,values.getValue("dpf-regeneration-distance").number,0.0)
+        assertFalse(assessment.activationAuthorized)
+        assertEquals("UNVERIFIED",assessment.regeneration)
+        assertTrue(d.assessDpf(listOf(pressure,pressure)).measurements.isEmpty())
+        assertTrue(d.assessDpf(listOf(pressure.copy(accepted=false))).measurements.isEmpty())
+        assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
+    }
+
     @Test fun regenerationAdvertisementStaysReadOnly() = runBlocking {
         val commands = mutableListOf<String>()
         val inventory = ObdMode08Discovery.discover(false,"7E8") { command,_ ->

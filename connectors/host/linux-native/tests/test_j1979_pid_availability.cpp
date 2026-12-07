@@ -36,6 +36,24 @@ int main(){
     assert(assessment.support=="ADVERTISED"&&assessment.fuel_type==4&&assessment.regeneration=="NOT_IN_PROGRESS"&&
         assessment.regeneration_type=="ACTIVE"&&assessment.speed_kmh==0&&assessment.rpm==800&&
         assessment.reason()=="OEM_CONDITIONS_REQUIRED"&&!assessment.activation_authorized());
+    const std::vector<std::uint8_t> q7a{1,0x7a},q7c{1,0x7c},q98{1,0x98};
+    const std::vector<std::uint8_t> r7a{0x41,0x7a,1,0xff,0x9c,0,0,0,0},
+        r7c{0x41,0x7c,1,1,0xf4,0,0,0,0,0,0},r98{0x41,0x98,1,1,0xf4,0,0,0,0,0,0},
+        stats{0x41,0x8b,0x70,0,255,1,44,0,100};
+    const std::vector<control::DpfObservation> thermal{{q7a,r7a,true},{q7c,r7c,true},{q98,r98,true},{q8b,stats,true}};
+    const auto thermal_report=control::assess_dpf(thermal);
+    assert(thermal_report.measurements.size()==6&&!thermal_report.activation_authorized());
+    const auto& signals=thermal_report.measurements;
+    assert(signals[0].pid==0x7a&&signals[0].signal.name=="dpf-bank-1-delta"&&signals[0].signal.number==-1);
+    assert(signals[1].pid==0x7c&&signals[1].signal.number==10);
+    assert(signals[2].signal.name=="dpf-regeneration-trigger"&&signals[2].signal.number==100);
+    assert(signals[3].signal.number==300&&signals[4].signal.number==100);
+    assert(signals[5].signal.name=="egt-bank-1-sensor-5"&&signals[5].signal.number==10);
+    assert(thermal_report.regeneration=="UNVERIFIED");
+    const std::vector<control::DpfObservation> duplicate_pressure{{q7a,r7a,true},{q7a,r7a,true}};
+    assert(control::assess_dpf(duplicate_pressure).measurements.empty());
+    const std::vector<control::DpfObservation> failed_pressure{{q7a,r7a,false}};
+    assert(control::assess_dpf(failed_pressure).measurements.empty());
     auto altered=baseline;altered.push_back(baseline[0]);
     assert(control::assess_dpf(altered).reason()=="TID_02_UNVERIFIED");
     altered=baseline;altered.push_back(baseline[2]);

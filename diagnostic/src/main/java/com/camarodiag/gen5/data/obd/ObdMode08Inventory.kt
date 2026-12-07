@@ -27,7 +27,8 @@ object ObdMode08Definition {
      */
     data class DpfObservation(val request: List<Int>, val response: List<Int>?, val accepted: Boolean)
     data class DpfAssessment(val support: String, val fuelType: Int?, val regeneration: String,
-        val regenerationType: String, val speedKmh: Int?, val rpm: Double?) {
+        val regenerationType: String, val speedKmh: Int?, val rpm: Double?,
+        val measurements: List<ObdJ1979MultiSignal.Signal> = emptyList()) {
         val activationAuthorized: Boolean get() = false
         val reason: String get() = when {
             support == "NOT_ADVERTISED" -> "TID_02_NOT_ADVERTISED"
@@ -38,6 +39,11 @@ object ObdMode08Definition {
             else -> "OEM_CONDITIONS_REQUIRED"
         }
     }
+
+    // Exhaust temperatures retain their standardized sensor identities.
+    // In particular an EGT sensor must not be relabeled as DPF inlet/outlet.
+    private val dpfMeasurementPids = listOf(0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99)
+    private val dpfEvidencePids = dpfMeasurementPids.toSet()+setOf(0x51,0x0D,0x0C)
 
     /** Do not combine source maps or accept duplicate/failed admissions.
      * The caller supplies raw PDUs, not cached values or a union bitmap.
@@ -69,7 +75,12 @@ object ObdMode08Definition {
         val type = states?.singleOrNull { it.name=="dpf-regeneration-type" }?.code ?: "UNVERIFIED"
         val speed = read(listOf(1,0x0D),listOf(0x41,0x0D),3)?.get(2)
         val rpm = read(listOf(1,0x0C),listOf(0x41,0x0C),4)?.let { (it[2]*256+it[3])/4.0 }
-        return DpfAssessment(support,fuel,regeneration,type,speed,rpm)
+        val measurements = dpfMeasurementPids.flatMap { pid ->
+            val width = ObdJ1979MultiSignal.width(pid) ?: return@flatMap emptyList()
+            val raw = read(listOf(1,pid),listOf(0x41,pid),width+2) ?: return@flatMap emptyList()
+            ObdJ1979MultiSignal.decodeData(pid,raw.drop(2)).orEmpty()
+        }
+        return DpfAssessment(support,fuel,regeneration,type,speed,rpm,measurements)
     }
 
     private fun withoutEcho(raw: String, command: String): String =
@@ -115,7 +126,7 @@ object ObdMode08Definition {
             }
             for (read in reads) {
                 val pid = read.pid
-                if(pid !in setOf(0x51,0x8B,0x0D,0x0C))continue
+                if(pid !in dpfEvidencePids)continue
                 if(pid !in supportedByResponder[source].orEmpty() &&
                     !(source == physicalResponder && pid in physicallyAdvertised))continue
                 // Unlike the display-oriented PID parser, require a complete

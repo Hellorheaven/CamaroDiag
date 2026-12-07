@@ -145,6 +145,8 @@ internal sealed partial class BridgeDesktopForm
             output.AppendLine($"DPF / TID 02: {dpf.Support}; PID 8B: {dpf.Regeneration} / {dpf.RegenerationType}");
             output.AppendLine($"PID 51: {dpf.FuelType?.ToString("X2")??"—"}; "+
                 $"PID 0D: {dpf.SpeedKmh?.ToString()??"—"} km/h; PID 0C: {dpf.Rpm?.ToString()??"—"} rpm");
+            foreach(var signal in dpf.Measurements)
+                output.AppendLine($"PID {signal.Pid:X2}: {signal.Name}={signal.Number.ToString("0.######",CultureInfo.InvariantCulture)} {signal.Unit}");
             output.AppendLine($"DPF: {dpf.Reason}; activation authorized: false");
             foreach (var step in result.Steps)
                 output.AppendLine($"{step.RequestHex} [{step.Status}] {step.ResponseHex} {step.Detail}");

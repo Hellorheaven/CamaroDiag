@@ -602,6 +602,9 @@ fun ObdScanScreen(
                             InfoLine("PID 8B",dpf.regeneration + " / " + dpf.regenerationType)
                             InfoLine("PID 0D",dpf.speedKmh?.let { "$it km/h" } ?: "—")
                             InfoLine("PID 0C",dpf.rpm?.let { "$it rpm" } ?: "—")
+                            dpf.measurements.forEach { signal ->
+                                InfoLine(signal.name, "%.3f %s".format(signal.number,signal.unit))
+                            }
                             Text(dpf.reason,color = CamaroAmber,fontSize = 11.sp)
                         }
                         Text(stringResource(R.string.obd_mode08_no_execution), color = TextMuted, fontSize = 11.sp)

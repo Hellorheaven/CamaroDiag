@@ -15,7 +15,7 @@ internal static class ObdJ1979Mode08Definition
     // Raw, correlated observations from one ECU in one capture only.
     internal sealed record DpfObservation(byte[] Request,byte[]? Response,bool Accepted);
     internal sealed record DpfAssessment(string Support,int? FuelType,string Regeneration,
-        string RegenerationType,int? SpeedKmh,double? Rpm)
+        string RegenerationType,int? SpeedKmh,double? Rpm,IReadOnlyList<ObdJ1979MultiSignal.Signal> Measurements)
     {
         public bool ActivationAuthorized => false;
         public string Reason => Support=="NOT_ADVERTISED"?"TID_02_NOT_ADVERTISED":
@@ -24,6 +24,9 @@ internal static class ObdJ1979Mode08Definition
             FuelType is null||Regeneration=="UNVERIFIED"||SpeedKmh is null||Rpm is null?
                 "OPERATING_EVIDENCE_INCOMPLETE":"OEM_CONDITIONS_REQUIRED";
     }
+
+    private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99];
+    internal static bool IsDpfEvidencePid(byte pid)=>pid is 0x51 or 0x0D or 0x0C||DpfMeasurementPids.Contains(pid);
 
     // Documentary assessment only. A matching bitmap and live PID values
     // are not the manufacturer's regeneration admission/stop criteria.
@@ -52,7 +55,16 @@ internal static class ObdJ1979Mode08Definition
         string type=states?.SingleOrDefault(s=>s.Name=="dpf-regeneration-type")?.State??"UNVERIFIED";
         int? speed=Read([1,0x0D],[0x41,0x0D],3)?[2];
         var rpm=Read([1,0x0C],[0x41,0x0C],4);
-        return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0);
+        var measurements=new List<ObdJ1979MultiSignal.Signal>();
+        foreach(var pid in DpfMeasurementPids){
+            if(ObdJ1979MultiSignal.Width(pid) is not int width)continue;
+            var raw=Read([1,pid],[0x41,pid],width+2);
+            if(raw is null)continue;
+            var signals=ObdJ1979MultiSignal.DecodeResponse([1,pid],raw);
+            if(signals is not null)measurements.AddRange(signals);
+        }
+        return new(support,fuel,regeneration,type,speed,rpm is null?null:(rpm[2]*256+rpm[3])/4.0,
+            measurements.AsReadOnly());
     }
     // Input must be a correlated single-ECU payload. ACK never proves completion.
     internal static Reply Classify(byte tid,bool legacy,ReadOnlySpan<byte> payload)

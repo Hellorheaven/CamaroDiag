@@ -42,12 +42,14 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
             case 0x00:out={0x41,0,0,0x18,0,1};break;
             case 0x20:out={0x41,0x20,0,0,0,1};break;
             case 0x40:out={0x41,0x40,0,0,0x80,1};break;
-            case 0x60:out={0x41,0x60,0,0,0,1};break;
+            case 0x60:out={0x41,0x60,0,0,0x00,0x51};break;
             case 0x80:out={0x41,0x80,0,0x20,0,0};break;
             case 0x0c:out={0x41,0x0c,0x0c,0x80};break;
             case 0x0d:out={0x41,0x0d,0};break;
             case 0x51:out={0x41,0x51,4};break;
-            case 0x8b:out={0x41,0x8b,3,2,0,0,0,0,0};break;
+            case 0x7a:out={0x41,0x7a,1,0xff,0x9c,0,0,0,0};break;
+            case 0x7c:out={0x41,0x7c,1,1,0xf4,0,0,0,0,0,0};break;
+            case 0x8b:out={0x41,0x8b,0x73,2,255,1,44,0,100};break;
             default:assert(false);
         }
     }else if(f.dpf&&q[0]==8&&q[1]==0)out={0x48,0,0x40,0,0,0};
@@ -109,6 +111,12 @@ int main(){
     assert(dpf.at("regeneration_type").string()=="ACTIVE"&&dpf.at("fuel_type_encoded").unsigned_integer()==4);
     assert(dpf.at("speed_kmh").unsigned_integer()==0&&dpf.at("rpm").unsigned_integer()==800);
     assert(dpf.at("reason").string()=="OEM_CONDITIONS_REQUIRED"&&!dpf.at("activation_authorized").boolean());
+    const auto& measurements=dpf.at("measurements").array();
+    assert(measurements.size()==5&&measurements[0].at("pid").unsigned_integer()==0x7a);
+    assert(measurements[0].at("name").string()=="dpf-bank-1-delta");
+    assert(measurements[0].at("raw_encoded").unsigned_integer()==0xff9c);
+    assert(measurements[2].at("name").string()=="dpf-regeneration-trigger"&&
+        measurements[2].at("number").unsigned_integer()==100);
     assert(!dpf.at("physical_vehicle_verified").boolean()&&!dpf.at("regeneration_completion_verified").boolean());
     rejects(replace(diesel_raw,"\"response_hex\":\"480040000000\"","\"response_hex\":\"480080000000\""));
     diesel.partial=true;

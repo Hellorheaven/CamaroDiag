@@ -228,6 +228,12 @@ internal object ObdScanJsonExport {
                                 .put("regenerationType",dpf.regenerationType)
                                 .put("speedKmh",dpf.speedKmh ?: JSONObject.NULL)
                                 .put("rpm",dpf.rpm ?: JSONObject.NULL)
+                                .put("measurements",JSONArray(dpf.measurements.map { signal ->
+                                    JSONObject().put("pid",signal.pid).put("name",signal.name)
+                                        .put("unit",signal.unit).put("number",signal.number)
+                                        .put("rawEncoded",signal.rawEncoded)
+                                }))
+                                .put("regenerationCompletionVerified",false)
                                 .put("activationAuthorized",false)
                                 .put("physicalVehicleVerified",false)
                                 .put("reason",dpf.reason))
