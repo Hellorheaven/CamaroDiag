@@ -185,7 +185,7 @@ internal static class ObdJ1979LegacyMutation
                 var rows = group.Select(p => p.Payload).ToArray();
                 if(operation==Operation.EvapPreparation&&rows.Length==1)
                 {
-                    var classification=ObdJ1979Mode08Definition.Classify(1,true,rows[0]);
+                    var classification=ObdJ1979Mode08Definition.ClassifyExchange(request,true,rows[0]);
                     var reason=classification.Reason??"";
                     acknowledgments[Key(group.Key)]=classification.Outcome=="REFUSED"?
                         "REFUSED_"+(reason.StartsWith("NRC_",StringComparison.Ordinal)?reason[4..]:reason):
