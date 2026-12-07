@@ -19,6 +19,36 @@ class J1979LiveRecorderTest {
         }
         return J1979LiveRecorder.Reply(payload,ElmJ1979EvapTest.hex(payload))
     }
+    @Test fun malformedExtendedRecordNeverProducesNumericSamples()=runBlocking {
+        suspend fun record(rawOnly:Boolean,data:String):J1979LiveReport {
+            val p=plan.copy(pids=listOf(0xAC),cycles=1,rawOnly=rawOnly)
+            return J1979LiveRecorder.run(p,{req,_->
+                when(ElmJ1979EvapTest.hex(req)){
+                    "0100"->J1979LiveRecorder.Reply(bytes("410000000001"),null)
+                    "0120"->J1979LiveRecorder.Reply(bytes("412000000001"),null)
+                    "0140"->J1979LiveRecorder.Reply(bytes("414000000001"),null)
+                    "0160"->J1979LiveRecorder.Reply(bytes("416000000001"),null)
+                    "0180"->J1979LiveRecorder.Reply(bytes("418000000001"),null)
+                    "01A0"->J1979LiveRecorder.Reply(bytes("41A000100000"),null)
+                    "01AC"->J1979LiveRecorder.Reply(bytes("41AC"+data),null)
+                    else->normal(req)
+                }
+            },{"6"},{})
+        }
+        val invalid=record(false,"07000000")
+        assertFalse(invalid.completed)
+        assertTrue(invalid.observations.single().multiSignals.isNullOrEmpty())
+        assertTrue(invalid.multiSignalSummary.isEmpty())
+        val valid=record(false,"03000000")
+        assertTrue(valid.completed)
+        assertEquals(0.0,valid.observations.single().multiSignals!!.single().number,0.0)
+        val raw=record(true,"07000000")
+        assertTrue(raw.completed)
+        assertEquals("RAW",raw.observations.single().status)
+        assertEquals("41AC07000000",raw.observations.single().responseHex)
+        assertTrue(raw.observations.single().multiSignals.isNullOrEmpty())
+    }
+
     @Test fun recordsSelectedPidsAndChecksIdentityBeforeAndAfter()=runBlocking {
         var now=0L
         val sent=mutableListOf<String>()

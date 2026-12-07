@@ -662,12 +662,15 @@ class Obd2FeatureEngine(
                 val contextual = pid in setOf(0x01,0x1D,0x41) ||
                     ObdJ1979OperatingContext.isTrim(pid) ||
                     ObdJ1979ScalingContext.isConfiguration(pid)
-                val eligible = !adapterFailed && (!contextual || rows.size == 1) && dataRows.size == 1 &&
+                val eligibleSource = !adapterFailed && (!contextual || rows.size == 1) && dataRows.size == 1 &&
                     !(hasAddress && responder == null) &&
                     !(responder == null && byResponder.isNotEmpty() && physicalCanResponder == null) &&
                     !(responder != null && byResponder.isNotEmpty() && pid !in byResponder[responder].orEmpty()) &&
                     !(physicalCanResponder != null && responder != null && responder != physicalCanResponder)
                 for (data in dataRows) {
+                    // Preserve the original bytes and source, but never mark
+                    // a malformed known record eligible for decoding.
+                    val eligible=eligibleSource && SafeObdRequestPolicy.acceptsMode01Data(pid,data)
                     if (ObdJ1979ScalingContext.isConfiguration(pid) && address != null) {
                         val cfg = configByAddress.getOrPut(address){mutableMapOf()}
                         cfg.getOrPut(pid){mutableListOf()}.add(

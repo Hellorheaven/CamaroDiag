@@ -96,6 +96,15 @@ object SafeObdRequestPolicy {
             (expectedMode01DataBytes(pid)==null && !ObdJ1979OperatingContext.isTrim(pid) ||
                 validMode01DataWidth(pid,count))
 
+    /** Validate every implemented part of a Mode 01 data record.
+     * Unknown definitions may remain raw; an empty decoded list is valid
+     * when no sensors are supported. Neither case proves ECU support.
+     */
+    fun acceptsMode01Data(pid: Int, data: List<Int>): Boolean =
+        acceptsMode01DataWidth(pid,data.size) && data.all { it in 0..255 } &&
+            (ObdJ1979MultiSignal.width(pid)==null || ObdJ1979MultiSignal.decodeData(pid,data)!=null) &&
+            (ObdJ1979Status.width(pid)==null || ObdJ1979Status.decodeData(pid,data)!=null)
+
     internal fun expectedMode01DataBytes(pid: Int): Int? = when (pid) {
         0x00, 0x20, 0x40, 0x60, 0x80, 0xA0, 0xC0, 0xE0, 0x01, 0x41, 0x4F, 0x50, 0xA6 -> 4
         0x0C, 0x10, 0x14, 0x15, 0x16, 0x17, 0x1F, 0x42, 0x43, 0x44,
@@ -211,13 +220,8 @@ object SafeObdRequestPolicy {
                     // Derive validation from the actual decoders, not a second
                     // manually maintained PID list. An empty decoded list is
                     // valid (no supported sensors), unlike a rejected record.
-                    val multi = ObdJ1979MultiSignal.width(pid) != null
-                    val status = ObdJ1979Status.width(pid) != null
-                    if (multi || status) {
-                        val data = bytes.substring(expected.length).chunked(2).map { it.toInt(16) }
-                        if (multi && ObdJ1979MultiSignal.decodeData(pid, data) == null) continue
-                        if (status && ObdJ1979Status.decodeData(pid, data) == null) continue
-                    }
+                    val data = bytes.substring(expected.length).chunked(2).map { it.toInt(16) }
+                    if (!acceptsMode01Data(pid,data)) continue
                     if (pid == 0xE0 && bytes.takeLast(2).toInt(16) and 1 != 0) continue
                 }
                 if (request.service == 0x09) {

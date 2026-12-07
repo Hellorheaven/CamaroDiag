@@ -2779,6 +2779,31 @@ class Obd2FeatureEngineTest {
 
 
     @Test
+    fun malformedStatusIsRetainedButNotEligibleForDecoding() = runBlocking {
+        suspend fun scan(data:String):ObdScanReport =
+            Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command){
+                    "0100" -> "7E8 06 41 00 00 00 00 01"
+                    "0120" -> "7E8 06 41 20 00 00 00 01"
+                    "0140" -> "7E8 06 41 40 00 00 00 01"
+                    "0160" -> "7E8 06 41 60 08 00 00 00"
+                    "0165" -> "7E8 04 41 65 $data"
+                    else -> "NO DATA"
+                }
+            }).fullReadOnlyScan()
+        val invalid=scan("01 10")
+        val evidence=invalid.mode01Reads.single { it.pid==0x65 }.observations.single()
+        assertEquals(listOf(1,16),evidence.bytes)
+        assertFalse(evidence.eligibleForDecode)
+        assertEquals(0,evidence.decodedValueCount)
+        assertTrue(invalid.liveData.none { it.pid==0x65 })
+        val absent=scan("00 00")
+        assertTrue(absent.mode01Reads.single { it.pid==0x65 }.observations.single().eligibleForDecode)
+        assertTrue(absent.liveData.none { it.pid==0x65 })
+        Unit
+    }
+
+    @Test
     fun fullScanReadsAdvertisedUnknownPidsAndPreservesEvidence() = runBlocking {
         val commands = mutableListOf<String>()
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

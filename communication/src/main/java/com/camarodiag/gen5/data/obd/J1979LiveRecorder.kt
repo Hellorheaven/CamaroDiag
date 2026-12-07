@@ -274,7 +274,11 @@ internal object J1979LiveRecorder {
                             else if(multi.size<raw.length/2-2)detail="UPPER_BANK_UNVERIFIED"
                         }else if(phase=="SAMPLE"&&status in setOf("RAW","PASSED")&&
                             pid!=null&&ObdJ1979MultiSignal.width(pid)!=null){
-                            multi=ObdJ1979MultiSignal.decodeResponse(command,raw)
+                            // Numeric signals must not hide a malformed categorical
+                            // part of the same PDU. Raw-only recording is separate.
+                            val data=raw.drop(4).chunked(2).map { it.toInt(16) }
+                            multi=if(SafeObdRequestPolicy.acceptsMode01Data(pid,data))
+                                ObdJ1979MultiSignal.decodeResponse(command,raw) else null
                             if(multi==null){
                                 status="FAILED";stop="INVALID_MEASUREMENT";detail=stop;evidence=null
                             }else if(scaling!=null&&ObdJ1979ScalingContext.dependency(pid)!=null){

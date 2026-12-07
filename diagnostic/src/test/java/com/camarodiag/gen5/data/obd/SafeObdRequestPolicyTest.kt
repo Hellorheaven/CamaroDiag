@@ -21,6 +21,18 @@ class SafeObdRequestPolicyTest {
         // intentionally not removed by this historical regression.
     }
 
+    @Test fun applicationDataValidationPreservesUnknownAndAbsentSignals() {
+        assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0x65,listOf(0,0)))
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0x65,listOf(0,16)))
+        assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xB1,List(6){0}))
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0xB1,listOf(64,0,0,0,0,0)))
+        assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xFF,listOf(0,255)))
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0xFF,listOf(256)))
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0xFF,emptyList()))
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0xAE,List(4){0}))
+        assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0xAE,List(5){0}))
+    }
+
     @Test fun consoleAdmissionFollowsAllKnownMultiSignalAndStatusDecoders() {
         for(pid in 1..255){
             val multiWidth = ObdJ1979MultiSignal.width(pid)
