@@ -210,6 +210,52 @@ int main(){
     rejects_archive(replace(windows_active_json,R"("responseHex":"480040000000")",R"("responseHex":"7F0811")"));
     // The original strict native inspector still refuses foreign archives.
     rejects(windows_active_json);
+    const auto android_archive=[](bool active){
+        std::string vin_pdu="490201";
+        for(const unsigned char c:std::string_view(vin))vin_pdu+=cd::j1979::mode08::hex_byte(c);
+        const std::string state=active?"418B03030000000000":"418B03020000000000";
+        const std::string status=active?"3":"2";
+        return std::string(R"({"schema":"camarodiag-obd-scan-v1","simulated":false,"nativeUsbEvidence":null,
+            "negotiatedElmProtocol":null,"pidInventoryComplete":true,"pidAttributionIncomplete":false,
+            "firstUnresolvedPid":null,"physicalCanResponder":"7E8","adapterInfo":{"IDENTIFICATION":"J2534"},
+            "vin":)")+cd::json::quote(vin)+R"(,"supportedPids":[81,139],"supportedPidsByResponder":{"7E8":[81,139]},
+            "mode09IdentityEvidence":{"02":{"recordsByResponder":{"7E8":[)"+cd::json::quote(vin)+R"(]},
+            "unresolvedResponders":[],"headerlessValues":[],"headerlessResponse":null,
+            "physicalAttributionIncomplete":false,"physicalResponse":)"+cd::json::quote(vin_pdu)+R"(}},
+            "mode08":{"complete":true,"actuationPerformed":false,"physicalResponder":"7E8",
+            "supportedTests":[2],"supportedTestsByResponder":{"7E8":[2]},"pages":[
+            {"base":0,"command":"0800","rawResponse":"480040000000","positiveRecords":[[72,0,64,0,0,0]],
+            "recordsByResponder":{"7E8":[72,0,64,0,0,0]}}]},
+            "mode01Reads":[{"pid":81,"rawResponse":"415104","observations":[{"responder":"7E8","raw":[4],
+            "eligibleForDecode":true,"wireRecordCount":1,"decodedValueCount":1}]},
+            {"pid":139,"rawResponse":)"+cd::json::quote(state)+R"(,"observations":[{"responder":"7E8","raw":[3,)"+status+R"(,0,0,0,0,0],
+            "eligibleForDecode":true,"wireRecordCount":1,"decodedValueCount":1}]}],
+            "rawLog":["> 0100 -> 410000000001","> 0120 -> 412000000001","> 0140 -> 414000008001",
+            "> 0160 -> 416000000001","> 0180 -> 418000200000","> 0151 -> 415104",)"+
+            cd::json::quote("> 018B -> "+state)+","+cd::json::quote("> 0902 -> "+vin_pdu)+R"(,"> 0800 -> 480040000000"]})";
+    };
+    const auto android_running_json=android_archive(true);
+    const auto android_running=inspect_cross(android_running_json);
+    const auto android_idle=inspect_cross(android_archive(false));
+    assert(android_running.source_schema=="camarodiag-obd-scan-v1"&&!android_running.declared_protocol);
+    const auto android_mixed=compare(diesel_result,android_running);
+    assert(android_mixed.at("state_change").string()=="OBSERVED_INACTIVE_TO_ACTIVE");
+    assert(compare(android_running,windows_inactive).at("state_change").string()=="OBSERVED_ACTIVE_TO_INACTIVE");
+    assert(compare(android_idle,android_running).at("state_change").string()=="OBSERVED_INACTIVE_TO_ACTIVE");
+    assert(!android_mixed.at("second").at("request_address_recorded").boolean());
+    assert(android_mixed.at("second").at("source_completed").null());
+    assert(!android_mixed.at("second").at("independent_plan_replay").boolean());
+    assert(!android_mixed.at("distinct_physical_captures_verified").boolean());
+    rejects_compare(android_running,android_running);
+    rejects_archive(replace(android_running_json,R"("simulated":false)",R"("simulated":true)"));
+    rejects_archive(replace(android_running_json,R"("physicalCanResponder":"7E8")",R"("physicalCanResponder":null)"));
+    rejects_archive(replace(android_running_json,R"("pidInventoryComplete":true)",R"("pidInventoryComplete":false)"));
+    rejects_archive(replace(android_running_json,"> 0140 ->","> 0141 ->"));
+    rejects_archive(replace(android_running_json,"> 0800 ->","> 0802 ->"));
+    rejects_archive(replace(android_running_json,R"("wireRecordCount":1)",R"("wireRecordCount":2)"));
+    rejects_archive(replace(android_running_json,R"("eligibleForDecode":true)",R"("eligibleForDecode":false)"));
+    rejects_archive(replace(android_running_json,"49020131","49020132"));
+    rejects(android_running_json);
     Fake classic{};classic.classic_info=true;
     const auto classic_report=fixture(classic);
     const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);
