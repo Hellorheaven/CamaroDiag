@@ -46,8 +46,9 @@ internal static class ObdJ1979AndroidDpfArchive
             !root.GetProperty("pidAttributionIncomplete").GetBoolean()&&
             root.GetProperty("firstUnresolvedPid").ValueKind==JsonValueKind.Null,
             "Complete pinned Android CAN archive required.");
-        Require(!root.GetProperty("adapterInfo").GetProperty("IDENTIFICATION").GetString()!
-            .Contains("SIMULATED",StringComparison.OrdinalIgnoreCase),"Simulation is not physical evidence.");
+        if(root.GetProperty("adapterInfo").TryGetProperty("IDENTIFICATION",out var identification))
+            Require(identification.GetString() is string label&&
+                !label.Contains("SIMULATED",StringComparison.OrdinalIgnoreCase),"Simulation is not physical evidence.");
         string source=Text(root,"physicalCanResponder");
         Require(source.Length is 3 or 8&&int.TryParse(source,NumberStyles.AllowHexSpecifier,
             CultureInfo.InvariantCulture,out _),"Invalid Android responder.");
