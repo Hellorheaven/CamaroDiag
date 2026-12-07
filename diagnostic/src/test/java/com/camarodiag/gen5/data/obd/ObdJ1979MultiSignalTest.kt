@@ -6,6 +6,30 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun laterHybridAndNoxDefinitionsDistinguishUnavailableFromZero() {
+        val hybrid=ObdJ1979MultiSignal.decodeData(0x9A,data("0F056400FFF6"))!!
+        assertEquals(listOf(400.0,-1.0),hybrid.map { it.number })
+        assertEquals(listOf("CHARGE_DEPLETING","CHARGE_INCREASING"),
+            ObdJ1979Status.decodeData(0x9A,data("0F056400FFF6"))!!.map { it.code })
+        assertEquals("UNKNOWN",ObdJ1979Status.decodeData(0x9A,data("080600000000"))!!.single().code)
+        assertTrue(ObdJ1979MultiSignal.decodeData(0x9A,data("080600000000"))!!.isEmpty())
+        assertNull(ObdJ1979MultiSignal.decodeData(0x9A,data("100000000000")))
+        for(pid in listOf(0xA1,0xA7,0xA8)){
+            for(bit in 0..3){
+                val record=listOf(1 shl bit)+List(8){0}
+                val signal=ObdJ1979MultiSignal.decodeData(pid,record)!!.single()
+                assertEquals(0.0,signal.number,0.0)
+                val noResult=listOf((1 shl bit) or (1 shl (bit+4)))+List(8){255}
+                assertTrue(ObdJ1979MultiSignal.decodeData(pid,noResult)!!.isEmpty())
+                assertEquals("NO_RESULT",ObdJ1979Status.decodeData(pid,noResult)!!.single().code)
+                assertEquals("AVAILABLE",ObdJ1979Status.decodeData(pid,record)!!.single().code)
+            }
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(8){0}))
+        }
+        assertEquals("nox-concentration-bank-2-sensor-4",
+            ObdJ1979MultiSignal.decodeData(0xA7,data("08000000000000FFFF"))!!.single().name)
+    }
+
     @Test fun laterFuelExhaustGearAndDefDefinitions() {
         val mass=ObdJ1979MultiSignal.decodeData(0x9D,data("0032FFFF"))!!
         assertEquals(listOf("engine-fuel-mass-rate","vehicle-fuel-mass-rate"),mass.map { it.name })
