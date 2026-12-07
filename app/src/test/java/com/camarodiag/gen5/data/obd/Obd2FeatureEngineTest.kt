@@ -1298,6 +1298,96 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode09AnonymousBitmapContinuationCannotCombineMultipleResponders() = runBlocking {
+        suspend fun scan(first: String, continuation: String?, legacy: Boolean): Pair<ObdScanReport,List<String>> {
+            val commands = mutableListOf<String>()
+            val report = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                commands += command
+                when (command) {
+                    "ATDPN" -> if (legacy) "A3" else "A6"
+                    "0100" -> "410000000000"
+                    "0900" -> first
+                    "0920" -> requireNotNull(continuation)
+                    else -> "NO DATA"
+                }
+            }).fullReadOnlyScan()
+            return report to commands
+        }
+        for (legacy in listOf(false,true)) {
+            fun page(base: String, bits: String) = "49" + base + (if (legacy) "01" else "") + bits
+            val first = page("00","01000001")
+            val other = page("00","00200000")
+            val (mixed,commands) = scan(first+"\n"+other,null,legacy)
+            assertEquals(setOf(8,11),mixed.vehicleInfoSupportedTypes)
+            assertFalse(mixed.vehicleInfoSupportComplete == true)
+            assertFalse("0920" in commands)
+            assertFalse(mixed.vehicleInfoReads.first().responseComplete == true)
+            assertTrue(mixed.vehicleInfoSupportedTypesByResponder.isEmpty())
+
+            val (duplicate,duplicateCommands) = scan(first+"\n"+first,null,legacy)
+            assertFalse(duplicate.vehicleInfoSupportComplete == true)
+            assertFalse("0920" in duplicateCommands)
+
+            val continuation = page("20","80000000")+"\n"+page("20","40000000")
+            val (later,laterCommands) = scan(first,continuation,legacy)
+            assertEquals(setOf(8),later.vehicleInfoSupportedTypes)
+            assertFalse(later.vehicleInfoSupportComplete == true)
+            val rejected = later.vehicleInfoReads.single { it.infoType == 0x20 }
+            assertEquals(continuation,rejected.rawResponse)
+            assertTrue(rejected.positiveRecords.isEmpty())
+            assertFalse("0921" in laterCommands || "0922" in laterCommands)
+
+            val (terminal,_) = scan(page("00","01000000")+"\n"+other,null,legacy)
+            assertEquals(setOf(8,11),terminal.vehicleInfoSupportedTypes)
+            assertEquals(true,terminal.vehicleInfoSupportComplete)
+            assertTrue(terminal.vehicleInfoSupportedTypesByResponder.isEmpty())
+
+            val (valid,_) = scan(first,page("20","80000000"),legacy)
+            assertEquals(setOf(8,0x21),valid.vehicleInfoSupportedTypes)
+            assertEquals(true,valid.vehicleInfoSupportComplete)
+        }
+    }
+
+    @Test
+    fun mode09RepeatedAddressedBitmapDoesNotCertifyAnEcu() = runBlocking {
+        val commands = mutableListOf<String>()
+        val report = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            commands += command
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> "7E8 06 49 00 01 00 00 01\n7E8 06 49 00 01 00 00 01\n7E9 06 49 00 00 20 00 01"
+                "0920" -> "7E9 06 49 20 80 00 00 00"
+                else -> "NO DATA"
+            }
+        }).fullReadOnlyScan()
+        assertEquals(setOf(11,0x21),report.vehicleInfoSupportedTypes)
+        assertEquals(mapOf("7E9" to setOf(11,0x21)),report.vehicleInfoSupportedTypesByResponder)
+        assertEquals(setOf("7E8"),report.vehicleInfoReads.first().unresolvedResponders)
+        assertFalse(report.vehicleInfoSupportComplete == true)
+        assertTrue("0920" in commands)
+        assertFalse("0908" in commands)
+    }
+
+    @Test
+    fun mode09RepeatedSelectedBitmapRemainsRawEvidence() = runBlocking {
+        val commands = mutableListOf<String>()
+        val raw = "490001000001\n490001000001"
+        val report = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            commands += command
+            when (command) {
+                "0100" -> "410000000000"
+                "0900" -> raw
+                else -> "NO DATA"
+            }
+        }).fullPhysicalCanScan("7E9",emptyMap()) { _,_ -> null }
+        assertTrue(report.vehicleInfoSupportedTypes.isEmpty())
+        assertFalse(report.vehicleInfoSupportComplete == true)
+        assertEquals(raw,report.vehicleInfoReads.first().rawResponse)
+        assertTrue(report.vehicleInfoReads.first().positiveRecords.isEmpty())
+        assertFalse("0920" in commands || "0908" in commands)
+    }
+
+    @Test
     fun mode09MissingContinuationIsNotACompleteInventory() = runBlocking {
         val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->
             when (command) {
