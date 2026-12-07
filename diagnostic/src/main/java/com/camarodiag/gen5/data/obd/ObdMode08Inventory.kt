@@ -79,7 +79,7 @@ object ObdMode08Definition {
     fun comparisonSnapshot(report: ObdScanReport): DpfComparisonSnapshot? {
         if (report.nativeUsbEvidence != null || report.adapterInfo["IDENTIFICATION"]
                 .orEmpty().contains("SIMULATED",ignoreCase=true) ||
-            report.pidInventoryComplete != true || report.mode08?.complete != true) return null
+            report.pidInventoryComplete != true || report.pidAttributionIncomplete || report.mode08?.complete != true) return null
         val vin = report.vin?.takeIf { it.matches(Regex("[A-HJ-NPR-Z0-9]{17}")) } ?: return null
         val identity = report.mode09IdentityEvidence[2] ?: return null
         if (identity.physicalAttributionIncomplete || identity.unattributedValues.isNotEmpty()) return null
