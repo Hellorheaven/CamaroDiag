@@ -1582,6 +1582,29 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun functionalDiscoveryRejectsDuplicatedMalformedAndNegativeResponders() = runBlocking {
+        suspend fun discover(raw: String): Pair<List<String>,List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                commands += command
+                if (command == "0100") raw else "OK"
+            })
+            return engine.discoverFunctionalObdResponders() to commands
+        }
+        val good = "7E8 06 41 00 08 00 00 00"
+        val peer = "7E9 06 41 00 00 00 00 00"
+        for (bad in listOf(good,"7E8 06 41 00 08","7E8 03 7F 01 11","7E8 03 41 05 7F")) {
+            val (ids,commands) = discover("$good\n$bad\n$peer")
+            assertEquals(listOf("7E9"),ids)
+            assertEquals(listOf("ATS1","ATH1","0100","ATH0","ATS0"),commands)
+        }
+        assertEquals(emptyList<String>(),discover("$good\nCAN ERROR").first)
+        assertEquals(listOf("7E8","18DAF110"),
+            discover("7E806410008000000 18DAF11006410000000000").first.sortedDescending())
+        assertEquals(listOf("7E9"),discover("410008000000\n$peer").first)
+    }
+
+    @Test
     fun physicalElmRecordsRestoreHeadersAndRetainIndependentReplies() = runBlocking {
         val commands = mutableListOf<String>()
         val vin = "3FMTK3SU0PMA00001"
