@@ -461,6 +461,21 @@ For a deliberately anonymous scan use **Lecture sans en-têtes ni source
 sélectionnée** instead, leaving source, VIN and capture blank. This preserves the
 CLI's anonymous report rather than guessing a responding ECU.
 
+Native Linux discovery reports keep their original SocketCAN schema and are
+identified as `LINUX_NATIVE` by offline verification. Cross-platform
+historical discovery summaries instead contain
+`camarodiag-j1979-historical-can-discovery-projection-v1`, with
+`request_is_canonical_projection: true`. The functional PID00 request is a
+canonical reconstruction, not additional captured wire evidence. Original
+response bytes (including short ELM single frames) are preserved; the
+projection is not accepted as a fresh acquisition report.
+
+Les captures SocketCAN natives conservent leur schéma original. Les
+projections historiques utilisent un schéma distinct et signalent que la
+requête PID00 est reconstruite. Les octets de réponse d'origine sont
+conservés, mais la projection ne peut pas être réimportée comme acquisition
+native ni autoriser une nouvelle communication ECU.
+
 ### Historical physical CAN read sequence inspection
 
 `camarodiag-native --inspect-j1979-historical-can-plan historical VIN report.json proof.json`
