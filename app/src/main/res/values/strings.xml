@@ -1652,4 +1652,15 @@
     <string name="obd_mode06_anonymous">Anonymous response — ECU not identified</string>
     <string name="obd_mode06_scaled">Value %1$s · min %2$s · max %3$s %4$s</string>
     <string name="obd_mode06_gm_candidate">GM reference candidate (applicability unverified): %1$s</string>
+    <string name="obd_dpf_compare_title">DPF — Compare scans</string>
+    <string name="obd_dpf_compare_scope">Same recorded VIN and ECU only. Observed change, not proof of regeneration completion or cause.</string>
+    <string name="obd_dpf_compare_wait">Reference saved for this screen. Run another scan to compare.</string>
+    <string name="obd_dpf_compare_unavailable">No comparable VIN, transport or ECU evidence in this scan.</string>
+    <string name="obd_dpf_compare_started">Inactive → active observed</string>
+    <string name="obd_dpf_compare_stopped">Active → inactive observed</string>
+    <string name="obd_dpf_compare_same">No observed state change</string>
+    <string name="obd_dpf_compare_fuel_changed">Recorded fuel type changed</string>
+    <string name="obd_dpf_compare_insufficient">Insufficient evidence</string>
+    <string name="obd_dpf_compare_reference">Use this scan as reference</string>
+    <string name="obd_dpf_compare_clear">Clear reference</string>
 </resources>
