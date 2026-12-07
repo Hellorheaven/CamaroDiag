@@ -352,7 +352,15 @@ class J2534BridgeTransport(
                 0x01 -> {
                     val pid = requireNotNull(command.parameter)
                     if (pid % 0x20 == 0) J2534StandardObd.supportPage(pid, reply)
-                    else J2534StandardObd.pidData(pid, reply)
+                    else {
+                        val data = J2534StandardObd.pidData(pid, reply)
+                        // Match the native ELM/STN console's semantic admission,
+                        // not just its payload length. Raw acquisition retains
+                        // its separate evidence contract.
+                        require(SafeObdRequestPolicy.acceptsMode01Data(
+                            pid, data.map { it.toInt() and 0xFF }
+                        )) { "Physical Mode 01 data is invalid for the implemented PID definition." }
+                    }
                 }
                 0x03, 0x07, 0x0A -> {
                     requireNotNull(J2534StandardObd.optionalDtcs(command.service, reply)) {
