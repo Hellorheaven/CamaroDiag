@@ -338,6 +338,17 @@ internal static class ObdJ1979InterpretationSelfTests
         }
         Check(ObdJ1979MultiSignal.DecodeResponse([1,0x8E],[0x41,0x8E,125,0]) is null,
             "PID 8E requires exactly one byte");
+        var configReply=ObdJ1979Interpretation.Interpret([1,0x4F,0x50,0x41,0x0C],
+            [0x41,0x4F,4,16,0,77,0x50,100,0,0,0,0x41,0,0,0,0,0x0C,0x0C,0x80]);
+        Check(configReply.Positive&&configReply.Description.Contains("PID 4F CONFIGURATION RAW=0410004D")&&
+            configReply.Description.Contains("PID 50 CONFIGURATION RAW=64000000")&&
+            configReply.Description.Contains("PID 41 RAW=00000000")&&
+            configReply.Description.Contains("engine-rpm")&&!configReply.Description.Contains("unparsed"),
+            "Historical configuration and monitoring records do not hide following RPM");
+        Reject<InvalidDataException>(()=>ObdJ1979Interpretation.Interpret([1,0x50],[0x41,0x50,100,0,0,1]),
+            "PID 50 reserved byte cannot be interpreted as configuration");
+        Reject<InvalidDataException>(()=>ObdJ1979Interpretation.Interpret([1,0x4F],[0x41,0x4F,4,16,0]),
+            "PID 4F truncated configuration rejected");
         var noxCounters=ObdJ1979MultiSignal.DecodeResponse([1,0x94],noxCounterReply);
         Check(noxCounters is not null&&noxCounters.Select(x=>x.Number).SequenceEqual(new double[]{0,65534,1}),
             "Unavailable NOx counters are not measured hours.");
