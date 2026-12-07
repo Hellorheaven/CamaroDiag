@@ -56,6 +56,42 @@ internal static class ObdJ1979FunctionalScanSelfTests
         var invalidControl=dpfReport with {Steps=dpfReport.Steps.Select(x=>x.RequestHex=="0800"?
             x with{Status="FAILED"}:x).ToArray()};
         Assert(invalidControl.DpfAssessment.Support=="UNVERIFIED","Failed inventory cannot authorize DPF");
+        const string dpfVin="1G1FA1RXXR0123456";
+        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin)
+        {
+            byte[] DpfExchange(byte[] q,int timeout)
+            {
+                return Convert.ToHexString(q) switch {
+                    "0902"=>[0x49,2,1,..System.Text.Encoding.ASCII.GetBytes(dpfVin)],
+                    "0100"=>[0x41,0,0,0,0,1],
+                    "0120"=>[0x41,0x20,0,0,0,1],
+                    "0140"=>[0x41,0x40,0,0,0x80,1],
+                    "0160"=>[0x41,0x60,0,0,0,1],
+                    "0180"=>[0x41,0x80,0,0x20,0,0],
+                    "0151"=>[0x41,0x51,fuel],
+                    "018B"=>[0x41,0x8B,3,(byte)(active?3:2),0,0,0,0,0],
+                    "03"=>[0x43,0],"07"=>[0x47,0],"0A"=>[0x4A,0],
+                    "020200"=>[0x42,2,0,0,0],
+                    "0600"=>[0x46,0,0,0,0,0],
+                    "0800"=>[0x48,0,0x40,0,0,0],
+                    "0900"=>[0x49,0,0x40,0,0,0],
+                    _=>throw new InvalidOperationException("Unexpected DPF scan request "+Convert.ToHexString(q))
+                };
+            }
+            return ObdJ1979FunctionalScan.Run(DpfExchange,()=>{},TimeSpan.FromMinutes(1),
+                expectedVin:expected,requireFinalIdentity:true);
+        }
+        var dpfInactive=DpfScan(false);
+        var dpfActive=DpfScan(true);
+        Assert(dpfInactive.IdentityRechecked&&dpfActive.IdentityRechecked,"DPF comparison final VIN checked");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive)=="OBSERVED_INACTIVE_TO_ACTIVE","Observed start only");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfActive,dpfInactive)=="OBSERVED_ACTIVE_TO_INACTIVE","Observed stop only");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfActive,DpfScan(true))=="NO_OBSERVED_STATE_CHANGE","Unchanged state");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,DpfScan(true,1))=="FUEL_TYPE_CHANGED","Fuel mismatch");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {Completed=false})=="INSUFFICIENT_EVIDENCE","Partial scan");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {FinalVinChecked=false})=="INSUFFICIENT_EVIDENCE","Final identity absent");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {DeclaredVin=null})=="INSUFFICIENT_EVIDENCE","Reference VIN absent");
+        Assert(ObdJ1979FunctionalScan.CompareDpfCampaigns(dpfInactive,dpfActive with {FinalVin="2G1FA1RXXR0123456"})=="INSUFFICIENT_EVIDENCE","Identity changed");
         Assert(sent.Take(4).SequenceEqual(new[] { "0902", "03", "07", "0A" }), "identity and DTC priority");
         Assert(report.ObservedVin == "1G1FA1RXXR0123456", "actual VIN only");
         Assert(sent.Contains("010C") && !sent.Contains("010D"), "only advertised PID read");
