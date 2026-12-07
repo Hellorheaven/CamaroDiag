@@ -403,6 +403,34 @@ constexpr Field fields_9C[]{
     {"oxygen-lambda-bank-2-sensor-3", "ratio", 13, 2, 122, 1000000, 0, 6, false, -1},
     {"oxygen-lambda-bank-2-sensor-4", "ratio", 15, 2, 122, 1000000, 0, 7, false, -1}
 };
+constexpr Field fields_9D[]{
+    {"engine-fuel-mass-rate", "g/s", 0, 2, 1, 50, 0, -1, false, -1},
+    {"vehicle-fuel-mass-rate", "g/s", 2, 2, 1, 50, 0, -1, false, -1}
+};
+constexpr Field fields_9E[]{
+    {"engine-exhaust-flow-rate", "kg/h", 0, 2, 1, 5, 0, -1, false, -1}
+};
+constexpr Field fields_9F[]{
+    {"fuel-system-a-use-bank-1", "%", 1, 1, 100, 255, 0, 0, false, -1},
+    {"fuel-system-b-use-bank-1", "%", 2, 1, 100, 255, 0, 1, false, -1},
+    {"fuel-system-a-use-bank-2", "%", 3, 1, 100, 255, 0, 2, false, -1},
+    {"fuel-system-b-use-bank-2", "%", 4, 1, 100, 255, 0, 3, false, -1},
+    {"fuel-system-a-use-bank-3", "%", 5, 1, 100, 255, 0, 4, false, -1},
+    {"fuel-system-b-use-bank-3", "%", 6, 1, 100, 255, 0, 5, false, -1},
+    {"fuel-system-a-use-bank-4", "%", 7, 1, 100, 255, 0, 6, false, -1},
+    {"fuel-system-b-use-bank-4", "%", 8, 1, 100, 255, 0, 7, false, -1}
+};
+constexpr Field fields_A2[]{
+    {"cylinder-fuel-rate", "mg/stroke", 0, 2, 1, 32, 0, -1, false, -1}
+};
+constexpr Field fields_A4[]{
+    {"transmission-actual-gear-encoded", "count", 1, 1, 1, 1, 0, 0, false, -1},
+    {"transmission-actual-gear-ratio", "ratio", 2, 2, 1, 1000, 0, 1, false, -1}
+};
+constexpr Field fields_A5[]{
+    {"commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, -1},
+    {"def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -474,7 +502,13 @@ constexpr Definition definitions[]{
     {0x91, 5, 0x00, fields_91},
     {0x93, 3, 0x01, fields_93},
     {0x94, 12, 0x3F, fields_94},
-    {0x9C, 17, 0xFF, fields_9C}
+    {0x9C, 17, 0xFF, fields_9C},
+    {0x9D, 4, 0x00, fields_9D},
+    {0x9E, 2, 0x00, fields_9E},
+    {0x9F, 9, 0xFF, fields_9F},
+    {0xA2, 2, 0x00, fields_A2},
+    {0xA4, 4, 0x03, fields_A4},
+    {0xA5, 4, 0x03, fields_A5}
 };
 consteval bool valid_definitions() {
     std::array<bool,256> seen{};
@@ -540,7 +574,9 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
             if(support&(1u<<(field.bit+alternate)))multiplier=pid==0x6b?4:8;
             else if(!(support&(1u<<field.bit)))continue;
         }else if(field.bit>=0&&!(support&(1u<<field.bit)))continue;
-        const auto raw=raw_value(*data,field.offset,field.width);
+        auto raw=raw_value(*data,field.offset,field.width);
+        // A4 gear code is the upper nibble of B; do not infer direction.
+        if(pid==0xa4&&field.offset==1)raw>>=4;
         if(field.unavailable>=0&&raw==static_cast<std::uint64_t>(field.unavailable))continue;
         std::int64_t encoded=static_cast<std::int64_t>(raw);
         if(field.signed_value&&raw>=(std::uint64_t{1}<<(8*field.width-1)))
