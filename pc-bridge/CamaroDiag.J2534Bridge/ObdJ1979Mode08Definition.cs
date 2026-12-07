@@ -38,6 +38,18 @@ internal static class ObdJ1979Mode08Definition
                 "OPERATING_EVIDENCE_INCOMPLETE":"OEM_CONDITIONS_REQUIRED";
     }
 
+    // The caller must correlate the two observations. No inference of cause or completion.
+    internal static string CompareDpfState(DpfAssessment first,DpfAssessment second)
+    {
+        if(first.Support!="ADVERTISED"||second.Support!="ADVERTISED"||
+            first.FuelType is null||second.FuelType is null)return "INSUFFICIENT_EVIDENCE";
+        if(first.FuelType!=second.FuelType)return "FUEL_TYPE_CHANGED";
+        if(first.Regeneration is not ("IN_PROGRESS" or "NOT_IN_PROGRESS")||
+            second.Regeneration is not ("IN_PROGRESS" or "NOT_IN_PROGRESS"))return "INSUFFICIENT_EVIDENCE";
+        if(first.Regeneration==second.Regeneration)return "NO_OBSERVED_STATE_CHANGE";
+        return second.Regeneration=="IN_PROGRESS"?"OBSERVED_INACTIVE_TO_ACTIVE":"OBSERVED_ACTIVE_TO_INACTIVE";
+    }
+
     private static readonly byte[] DpfMeasurementPids=[0x78,0x79,0x7A,0x7B,0x7C,0x8B,0x98,0x99];
     internal static bool IsDpfEvidencePid(byte pid)=>pid is 0x51 or 0x0D or 0x0C||DpfMeasurementPids.Contains(pid);
 
