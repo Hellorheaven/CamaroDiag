@@ -133,8 +133,10 @@ internal object NativeUsbObdScanProjection {
         val controls=modeRows(8).mapNotNull { row ->
             val id=pid(row) ?: return@mapNotNull null
             val data=bytes(row)
+            val admitted=pageVerified(8,id)&&positive(row)
             ObdMode08Page(id,row.optString("request_hex"),raw(row).ifEmpty { row.optString("status") },
-                if(pageVerified(8,id)&&positive(row)) listOf(data) else emptyList())
+                if(admitted) listOf(data) else emptyList(),
+                if(admitted) mapOf(responder to data) else emptyMap())
         }
         val support=inventory(1)
         return ObdScanReport(
@@ -158,7 +160,9 @@ internal object NativeUsbObdScanProjection {
             freezeFrameResponder=responder.takeIf { values.freeze!=null },
             vehicleInfoSupportedTypes=inventory(9),vehicleInfoSupportComplete=complete(9,"identity_inventory_complete"),
             vehicleInfoReads=identityReads,mode08=ObdMode08Inventory(inventory(8),
-                complete(8,"control_inventory_complete"),controls,responder).takeIf { controls.isNotEmpty() },
+                complete(8,"control_inventory_complete"),controls,responder,
+                if(controls.any { responder in it.recordsByResponder })
+                    mapOf(responder to inventory(8)) else emptyMap()).takeIf { controls.isNotEmpty() },
             pidInventoryComplete=complete(1,"pid_inventory_complete"),verifiedDtcModes=verified,
             nativeUsbEvidence=report.toString())
     }

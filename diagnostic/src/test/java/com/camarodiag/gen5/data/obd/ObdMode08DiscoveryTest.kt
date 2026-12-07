@@ -89,6 +89,21 @@ class ObdMode08DiscoveryTest {
         assertTrue(d.assessDpf(listOf(row(0x7A,0x80,0,0,0,0,0,0))).measurements.isEmpty())
     }
 
+    @Test fun physicalFallbackCannotOverrideExplicitSourceInventory() {
+        val bytes=listOf(0x48,0,0x40,0,0,0)
+        val inventory=ObdMode08Inventory(setOf(2),true,
+            listOf(ObdMode08Page(0,"0800","480040000000",listOf(bytes),mapOf("7E8" to bytes))),"7E8")
+        val reads=listOf(ObdMode01Read(0x0D,"410D00",
+            listOf(ObdMode01Observation("7E8",listOf(0),true,1))))
+        fun project(scoped:Map<String,Set<Int>>) =
+            ObdMode08Definition.projectDpfByResponder(inventory,reads,scoped,"7E8",setOf(0x0D))
+                .getValue("7E8")
+        assertNull(project(mapOf("7E8" to emptySet(),"7E9" to setOf(0x0D))).speedKmh)
+        assertNull(project(mapOf("7E9" to setOf(0x0D))).speedKmh)
+        assertEquals(0,project(mapOf("7E8" to setOf(0x0D))).speedKmh)
+        assertEquals(0,project(emptyMap()).speedKmh)
+    }
+
     @Test fun regenerationAdvertisementStaysReadOnly() = runBlocking {
         val commands = mutableListOf<String>()
         val inventory = ObdMode08Discovery.discover(false,"7E8") { command,_ ->

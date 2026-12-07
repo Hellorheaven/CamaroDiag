@@ -127,8 +127,10 @@ object ObdMode08Definition {
             for (read in reads) {
                 val pid = read.pid
                 if(pid !in dpfEvidencePids)continue
-                if(pid !in supportedByResponder[source].orEmpty() &&
-                    !(source == physicalResponder && pid in physicallyAdvertised))continue
+                val advertised = if(supportedByResponder.isNotEmpty())
+                    pid in supportedByResponder[source].orEmpty()
+                else source == physicalResponder && pid in physicallyAdvertised
+                if(!advertised)continue
                 // Unlike the display-oriented PID parser, require a complete
                 // application envelope. A positive row plus NRC, wrong PID,
                 // or incomplete ISO-TP on the same source is not one reply.

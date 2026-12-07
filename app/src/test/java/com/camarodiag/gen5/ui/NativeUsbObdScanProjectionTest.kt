@@ -78,6 +78,27 @@ class NativeUsbObdScanProjectionTest {
         assertTrue(scan.calibrationVerificationNumbers.isEmpty())
         assertTrue(scan.rawLog.any { it.contains("49060101020304") })
     }
+    @Test fun controlInventoryRetainsSelectedUsbResponderForDpfAssessment() {
+        val input=fixture()
+        val rows=input.getJSONArray("steps")
+        val page=JSONObject().put("mode",8).put("base",0)
+            .put("supported_ids",JSONArray().put(2)).put("has_next_page",false)
+        rows.put(JSONObject().put("request_hex","0800").put("response_hex","480040000000")
+            .put("status","PASSED").put("supported_page",page))
+        input.getJSONObject("summary").put("steps",rows.length()).put("control_inventory_complete",true)
+        val scan=NativeUsbObdScanProjection.project(input,vin,0x7E0,0x7E8,false)!!
+        assertEquals(mapOf("7E8" to setOf(2)),scan.mode08!!.supportedTestsByResponder)
+        val dpf=scan.dpfAssessmentByResponder.getValue("7E8")
+        assertEquals("ADVERTISED",dpf.support)
+        assertFalse(dpf.activationAuthorized)
+        // Contradictory derived metadata cannot admit an otherwise positive raw bitmap.
+        page.put("supported_ids",JSONArray().put(1))
+        val rejected=NativeUsbObdScanProjection.project(input,vin,0x7E0,0x7E8,false)!!
+        assertTrue(rejected.mode08!!.supportedTestsByResponder.isEmpty())
+        assertFalse(rejected.mode08!!.complete)
+        assertTrue(rejected.dpfAssessmentByResponder.isEmpty())
+        assertTrue(rejected.rawLog.any { it.contains("480040000000") })
+    }
     @Test fun duplicatedRequestsCannotPublishScan() {
         val input=fixture()
         val rows=input.getJSONArray("steps")
