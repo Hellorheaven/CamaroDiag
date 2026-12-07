@@ -15,6 +15,8 @@ struct NativeInspection {
     std::string canonical;
     // Derived separately; legacy proof schema and canonical scan unchanged.
     cd::j1979::mode08::DpfAssessment dpf{};
+    std::string source_schema{"camarodiag-functional-j1979-can-linux-c-v1"};
+    std::optional<unsigned> declared_protocol{};
 };
 NativeInspection inspect_native_plan(const json::Value&,Pair,std::string_view expected_vin);
 // Explicit replay of standalone SocketCAN VIN discovery. No declared VIN
@@ -24,6 +26,8 @@ NativeInspection inspect_native_discovery(const json::Value&,Pair);
 std::string native_plan_report(const NativeInspection&);
 // Read-only engineering view of an independently replayed report.
 std::string native_dpf_report(const NativeInspection&);
+// DPF-only cross-host replay; never substitutes for strict native plan verification.
+NativeInspection inspect_dpf_archive(const json::Value&,Pair,std::string_view expected_vin);
 // Two independently replayed reports; ordered by caller, not timestamp evidence.
 std::string native_dpf_comparison(const NativeInspection&,const NativeInspection&);
 }
