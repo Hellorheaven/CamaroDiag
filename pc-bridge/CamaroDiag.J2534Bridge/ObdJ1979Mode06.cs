@@ -129,6 +129,14 @@ internal static class ObdJ1979Mode06
         21 => new("2022_AND_LATER","VARIANT_SCOPE"),
         _ => null
     };
+    // Pair-only warnings are not candidates and never define a scale.
+    internal sealed record GmPairWarning(int Footnote,string Issue);
+    internal static GmPairWarning? FindGmPairWarning(byte mid,byte tid) => (mid,tid) switch
+    {
+        (0x39,0x3B) => new(2,"UASID_NOT_PUBLISHED"),
+        (0x3D,0x6C) => new(5,"NOTE_TID_MISMATCH"),
+        _ => null
+    };
     internal static GmCandidate? FindGmCandidate(byte mid,byte tid,byte uasid) =>
         ((mid<<16)|(tid<<8)|uasid) switch
     {
