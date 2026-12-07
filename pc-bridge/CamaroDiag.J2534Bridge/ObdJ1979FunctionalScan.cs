@@ -358,13 +358,11 @@ internal static class ObdJ1979FunctionalScan
                 bool more = false;
                 if (Read(req, data =>
                 {
-                    if (data.Length != 6 || data[1] != page ||
-                        (page == 0xE0 && (data[5] & 1) != 0))
-                        throw new InvalidDataException("Invalid support bitmap.");
-                    for (int bit = 0; bit < 31; bit++)
-                        if ((data[2 + bit / 8] & (0x80 >> (bit % 8))) != 0)
-                            ids.Add((byte)(page + bit + 1));
-                    more = (data[5] & 1) != 0;
+                    var decoded=ObdJ1979PidSupport.Decode(req,data);
+                    // The shared decoder retains the continuation selector
+                    // for compatibility; it is not an advertised data ID.
+                    ids.UnionWith(decoded.SupportedPids.Where(id=>id%32!=0));
+                    more=decoded.HasNextPage;
                     return Convert.ToHexString(data.AsSpan(2));
                 }) is null || !more) break;
             }

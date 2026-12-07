@@ -2,7 +2,8 @@ namespace CamaroDiag.J2534Bridge;
 
 /// <summary>
 /// Decodes the standardized four-octet support bitmap exchanged by SAE J1979
-/// Mode 01 and Mode 02 (PID 00,20,...,E0). This is NOT a PID value decoder:
+/// CAN Modes 01, 02, 06, 08 and 09 (selectors 00,20,...,E0).
+/// This is NOT a PID value decoder:
 /// support bits do not imply ECU permissions, scaling, or successful reads.
 /// </summary>
 internal static class ObdJ1979PidSupport
@@ -18,7 +19,7 @@ internal static class ObdJ1979PidSupport
         ValidatePage(mode, pageBase);
         if (mode != 0x02 && freezeFrameNumber != 0)
             throw new ArgumentException(
-                "Mode 01 PID availability does not accept a freeze-frame selector.",
+                "Only Mode 02 availability accepts a freeze-frame selector.",
                 nameof(freezeFrameNumber));
         return mode == 0x02 ?
             ObdJ1979Transaction.Request(mode, [pageBase, freezeFrameNumber]) :
@@ -61,9 +62,9 @@ internal static class ObdJ1979PidSupport
 
     private static void ValidatePage(byte mode, byte pageBase)
     {
-        if (mode is not (0x01 or 0x02 or 0x08) ||
+        if (mode is not (0x01 or 0x02 or 0x06 or 0x08 or 0x09) ||
             pageBase > 0xE0 || pageBase % 0x20 != 0)
             throw new ArgumentException(
-                "Supported PID bitmap pages require Mode 01/02/08 and base 00..E0 by 20.");
+                "CAN support bitmap pages require Mode 01/02/06/08/09 and base 00..E0 by 20.");
     }
 }
