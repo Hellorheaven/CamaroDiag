@@ -202,6 +202,19 @@ class ObdScanOperatingContextExportTest {
             val before=fixture(false,elm)
             val after=fixture(true,elm)
             val a=replay(before);val b=replay(after)
+            for(linux in listOf(false,true)){
+                val desktop=codec.replay(DpfDesktopArchiveFixture.archive(linux,true).toString().toByteArray(),vin)
+                assertEquals("OBSERVED_INACTIVE_TO_ACTIVE",codec.compare(a,desktop).changes[source])
+                assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",codec.compare(desktop,a).changes[source])
+                val mixed=JSONObject(codec.encode(codec.compare(a,desktop)))
+                assertEquals("camarodiag-obd-scan-v1",mixed.getString("firstSourceSchema"))
+                assertFalse(mixed.getBoolean("canRateVerified"))
+                assertTrue(mixed.isNull("firstRequestCanId"))
+            }
+            if(elm){
+                val incompatible=codec.replay(DpfDesktopArchiveFixture.archive(false,true,35).toString().toByteArray(),vin)
+                rejects { codec.compare(a,incompatible) }
+            }
             val result=codec.compare(a,b)
             assertEquals("OBSERVED_INACTIVE_TO_ACTIVE",result.changes[source])
             assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",codec.compare(b,a).changes[source])
