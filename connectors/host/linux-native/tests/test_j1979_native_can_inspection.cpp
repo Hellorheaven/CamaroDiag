@@ -17,6 +17,7 @@ struct Fake {
     bool mismatch{},partial{},transport_fault{},inactive{},oversized{},bad_error_length{},alternate_vin{};
     unsigned dtc{};
     bool close_fault{},classic_info{};
+    unsigned mode06_case{}; // 1: repeated identical, 2: contradictory, 3: truncated
 };
 bool current(void* p){return !static_cast<Fake*>(p)->inactive;}
 std::uint64_t clock(void*){return 0;}
@@ -38,8 +39,12 @@ int exchange(void* p,const std::uint8_t* q,std::size_t n,std::uint8_t* r,std::si
     else if(q[0]==2)out={0x42,2,0,0,0};
     else if(q[1]==0){
         if(q[0]==6&&f.partial)return 1;
-        out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:0),
+        out={static_cast<std::uint8_t>(q[0]+0x40),0,static_cast<std::uint8_t>(q[0]==1?8:q[0]==9&&f.classic_info?0x14:q[0]==6&&f.mode06_case?0x80:0),
             static_cast<std::uint8_t>(q[0]==9&&f.classic_info?0x40:0),0,0};
+    }else if(q[0]==6&&q[1]==1&&f.mode06_case){
+        out={0x46,1,1,7,0,1,0,0,0,2,1,1,7,0,
+             static_cast<std::uint8_t>(f.mode06_case==2?2:1),0,0,0,2};
+        if(f.mode06_case==3)out.pop_back();
     }else if(q[0]==9&&f.classic_info&&q[1]==4){
         out={0x49,4,1};const std::string_view id="CAL-A";
         out.insert(out.end(),id.begin(),id.end());out.resize(19,0);
@@ -102,6 +107,43 @@ int main(){
     assert(old_verified.canonical==classic_verified.canonical);
     rejects(replace(classic_report,"CAL-A","CAL-Z"));
     rejects(replace(classic_report,"12345678","12345679"));
+    for(unsigned variant=1;variant<=3;++variant){
+        Fake monitor{};monitor.mode06_case=variant;
+        const auto evidence=fixture(monitor);
+        const auto verified=history::inspect_native_plan(cd::json::parse_report(evidence),pair,vin);
+        const auto data=cd::json::parse_report(verified.canonical);
+        const auto& observations=data.at("steps").array();
+        const auto row=std::find_if(observations.begin(),observations.end(),[](const auto& step){
+            return step.at("request_hex").string()=="0601";
+        });
+        assert(row!=observations.end()&&!row->at("response_hex").null());
+        if(variant==1){
+            assert(verified.completed&&row->at("status").string()=="RAW");
+        }else if(variant==2){
+            assert(!verified.completed&&verified.stop_reason=="INVALID_MODE06_SELECTED_DATA");
+            assert(row->at("detail").string()=="INVALID_MODE06_SELECTED_DATA");
+            assert(row+1==observations.end());
+            rejects(replace(evidence,R"("stop_reason":"INVALID_MODE06_SELECTED_DATA")",
+                R"("stop_reason":"OBSERVATION_INCOMPLETE")"));
+            // Appending a valid but never executed exchange is not evidence.
+            auto fabricated=cd::json::parse_report(evidence);
+            auto& inserted=std::get<cd::json::Value::Array>(
+                std::get<cd::json::Value::Object>(fabricated.data).at("steps").data);
+            const auto full=cd::json::parse_report(raw);
+            const auto& complete_rows=full.at("steps").array();
+            const auto next=std::find_if(complete_rows.begin(),complete_rows.end(),[](const auto& step){
+                return step.at("request_hex").string()=="0800";
+            });
+            assert(next!=complete_rows.end());inserted.push_back(*next);
+            bool refused=false;
+            try{(void)history::inspect_native_plan(fabricated,pair,vin);}
+            catch(const std::exception&){refused=true;}
+            assert(refused);
+        }else{
+            assert(!verified.completed&&verified.stop_reason=="OBSERVATION_INCOMPLETE");
+            assert(row->at("detail").string()=="INVALID_MODE06_RECORDS"&&row+1!=observations.end());
+        }
+    }
     Fake closing{};closing.close_fault=true;
     const auto close_report=fixture(closing);
     const auto closed=history::inspect_native_plan(cd::json::parse_report(close_report),pair,vin);

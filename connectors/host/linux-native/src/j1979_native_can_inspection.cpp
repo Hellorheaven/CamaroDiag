@@ -99,7 +99,12 @@ class Replay {
             stop("MEMORY_EXHAUSTED");
         }else{
             require(source.response.has_value(),"Missing native response or transport outcome");
-            (void)j1979_can_classify_read(s.request,s.request_size,s.response,s.response_size,&s);
+            const bool classified=j1979_can_classify_read(s.request,s.request_size,s.response,s.response_size,&s);
+            // The acquisition engine terminates on contradictory selected
+            // Mode 06 records, but retains the complete offending payload.
+            // Other malformed records keep their historical nonterminal path.
+            if(!classified&&std::string_view(s.detail)=="INVALID_MODE06_SELECTED_DATA")
+                stop(s.detail);
             apply_role(s,role);
         }
         require(source.status==s.status&&source.detail==s.detail,"Native status or detail differs from raw reply");
