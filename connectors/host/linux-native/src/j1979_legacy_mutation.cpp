@@ -232,7 +232,7 @@ public:
             journal_("INTENT",r_);r_.intent_saved=true;
             // After the durable intent a revocation is not silently ignored.
             (void)remaining();
-            const auto rows=exchange("MUTATION",clear?Data{4}:Data{8,1,0,0,0,0,0},true);
+            const auto rows=exchange("MUTATION",clear?Data{4}:mode08::request_payload(1,true).value(),true);
             ack(rows);
             if(clear){
                 snapshot("AFTER",r_.after);
