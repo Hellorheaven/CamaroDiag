@@ -464,6 +464,41 @@ static bool hex(FILE *f, const uint8_t *data, size_t n) {
     }
     return fputc('"', f) != EOF;
 }
+// The public result ABI is not an authoritative decoded observation.
+// Recheck positive claims before writing any part of the JSON document.
+// Preserve failure/timeout rows verbatim, including malformed payloads.
+static bool valid_report_step(const j1979_can_step& step){
+    if(!j1979_can_allowed_read(step.request,step.request_size))return false;
+    const bool raw=!strcmp(step.status,"RAW"),passed=!strcmp(step.status,"PASSED");
+    if(!raw&&!passed){
+        if(!strcmp(step.status,"FAILED"))return true;
+        if(strcmp(step.status,"NOT_TESTED"))return false;
+        if(strncmp(step.detail,"NRC_",4))return true;
+        j1979_can_step decoded{};
+        return j1979_can_classify_read(step.request,step.request_size,
+            step.response,step.response_size,&decoded)&&
+            !strcmp(decoded.status,"NOT_TESTED")&&!strcmp(decoded.detail,step.detail);
+    }
+    j1979_can_step decoded{};
+    if(!j1979_can_classify_read(step.request,step.request_size,
+        step.response,step.response_size,&decoded))return false;
+    if(!strcmp(decoded.status,"PASSED"))return passed;
+    if(strcmp(decoded.status,"RAW"))return false;
+    const unsigned mode=step.request[0];
+    const unsigned pid=step.request[1];
+    // The scan promotes only these structurally verified RAW observations
+    // to PASSED. No promotion of an unknown measurement is permitted.
+    if(pid%32==0)
+        return passed&&cd::j1979::support_page(
+            {step.request,step.request_size},{step.response,step.response_size}).has_value();
+    if(mode==9&&pid==2)
+        return passed&&cd_j1979_native_classify(step.request,step.request_size,
+            step.response,step.response_size)!=CD_J1979_NATIVE_INVALID;
+    if(mode==2&&pid==2)
+        return passed&&cd::j1979::freeze_trigger(
+            {step.request,step.request_size},{step.response,step.response_size}).has_value();
+    return raw;
+}
 bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
     const j1979_can_result *r,const char *interface_name,const char *transport) {
     if (!f || !p || !r || !interface_name || !transport || (r->step_count&&!r->steps) ||
@@ -483,10 +518,7 @@ bool j1979_can_write_json_transport(FILE *f,const j1979_can_plan *p,
             (step.response_size && !step.response) ||
             !memchr(step.status,0,sizeof(step.status)) ||
             !memchr(step.detail,0,sizeof(step.detail))) return false;
-        if(step.request_size==2&&step.request[0]==6&&step.request[1]%32u!=0&&
-            (!strcmp(step.status,"RAW")||!strcmp(step.status,"PASSED"))&&
-            !j1979_monitor_selected_count(step.request,step.response,step.response_size))
-            return false;
+        if(!valid_report_step(step))return false;
     }
     // Do not turn externally supplied result flags into verified values.
     // The independently selected reference and both observed identities

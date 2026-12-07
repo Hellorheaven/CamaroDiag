@@ -335,6 +335,34 @@ int main(void) {
     rejects_report(invalid);
     bad_step=r.steps[0];bad_step.response_size=J1979_CAN_MAX_PAYLOAD+1u;
     rejects_report(invalid);
+    // Reject contradictory positive claims before emitting even a header.
+    auto reject_claim=[&](std::initializer_list<uint8_t> request,
+                          std::initializer_list<uint8_t> response,
+                          const char* status,const char* detail=""){
+        uint8_t bytes[32]{};
+        bad_step={};
+        bad_step.request_size=static_cast<uint8_t>(request.size());
+        memcpy(bad_step.request,request.begin(),request.size());
+        memcpy(bytes,response.begin(),response.size());
+        bad_step.response=bytes;bad_step.response_size=response.size();
+        snprintf(bad_step.status,sizeof(bad_step.status),"%s",status);
+        snprintf(bad_step.detail,sizeof(bad_step.detail),"%s",detail);
+        auto claim=r;claim.steps=&bad_step;claim.step_count=1;
+        rejects_report(claim);
+    };
+    reject_claim({1,0x0c},{0x41,0x0c,0x12},"RAW");
+    reject_claim({1,0x0c},{0x41,0x0d,0x12,0x34},"RAW");
+    reject_claim({1,0x65},{0x41,0x65,0x10,0},"RAW");
+    reject_claim({1,0xa1},{0x41,0xa1,1},"PASSED");
+    reject_claim({6,0},{0x46,0,0x80},"PASSED");
+    reject_claim({8,0xe0},{0x48,0xe0,0,0,0,1},"PASSED");
+    reject_claim({9,2},{0x49,2,1,'X'},"PASSED");
+    reject_claim({2,2,0},{0x42,2,1,0,0},"PASSED");
+    reject_claim({3},{0x43,1,0,0},"PASSED");
+    reject_claim({7},{0x7f,7,0x11},"NOT_TESTED","NRC_12");
+    reject_claim({7},{0x7f,7,0x78},"NOT_TESTED","NRC_78");
+    reject_claim({4},{0x44},"FAILED");
+    reject_claim({1,5},{0x41,5,0},"UNKNOWN");
     bad_step=r.steps[0];bad_step.response=nullptr;bad_step.response_size=1;
     rejects_report(invalid);
     bad_step=r.steps[0];memset(bad_step.status,'X',sizeof(bad_step.status));
