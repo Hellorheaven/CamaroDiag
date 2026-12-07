@@ -153,7 +153,7 @@ internal object ElmJ1979LegacyMutation {
                 val payload = records.singleOrNull()?.payload
                 acks[ElmLegacyResponseFrames.hex(source)] = when {
                     !target.clear && payload != null -> {
-                        val reply=ObdMode08Definition.classify(1,true,payload.map(Int::toByte).toByteArray())
+                        val reply=ObdMode08Definition.classifyExchange(request,true,payload.map(Int::toByte).toByteArray())
                         if (reply.outcome == "REFUSED")
                             "REFUSED_" + reply.reason.orEmpty().removePrefix("NRC_")
                         else reply.outcome
