@@ -108,9 +108,10 @@ internal static class ObdJ1979Mode06SelfTests
             "GM fuel pressure, boost and SCR definitions");
         Check(ObdJ1979Mode06.FindGmCandidate(0x81,0xA9,0x3C)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x85,0xB3,0xFB)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x98,0x90,0x84)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x98,0x97,0x84)==null,
-            "Unknown and ambiguous GM tests remain unnamed");
+            ObdJ1979Mode06.FindGmCandidate(0x98,0x90,0x83)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x98,0x97,0x83)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0xA2,0x0B,0x23)==null,
+            "Unknown exact GM triplets remain unnamed");
 
         foreach(var (gmId,gmKey,gmNote) in new (int,string,int?)[]{
             (0xA5A524,"cylinder4-misfire-ewma-oem",null),
@@ -126,6 +127,24 @@ internal static class ObdJ1979Mode06SelfTests
             (0xAC0C24,"cylinder11-misfire-cycle-count-calculated",16),
             (0xAD0B24,"cylinder12-misfire-ewma-calculated",16),
             (0xAD0C24,"cylinder12-misfire-cycle-count-calculated",16),
+            (0x989084,"scr-nox-efficiency-variant-unresolved",null),
+            (0x989784,"scr-nox-bank1-variant-unresolved",19),
+            (0xA20B24,"cylinder1-misfire-ewma-variant-unresolved",null),
+            (0xA20C24,"cylinder1-misfire-cycle-count-variant-unresolved",null),
+            (0xA30B24,"cylinder2-misfire-ewma-variant-unresolved",null),
+            (0xA30C24,"cylinder2-misfire-cycle-count-variant-unresolved",null),
+            (0xA40B24,"cylinder3-misfire-ewma-variant-unresolved",null),
+            (0xA40C24,"cylinder3-misfire-cycle-count-variant-unresolved",null),
+            (0xA50B24,"cylinder4-misfire-ewma-variant-unresolved",null),
+            (0xA50C24,"cylinder4-misfire-cycle-count-variant-unresolved",null),
+            (0xA60B24,"cylinder5-misfire-ewma-variant-unresolved",null),
+            (0xA60C24,"cylinder5-misfire-cycle-count-variant-unresolved",null),
+            (0xA70B24,"cylinder6-misfire-ewma-variant-unresolved",null),
+            (0xA70C24,"cylinder6-misfire-cycle-count-variant-unresolved",null),
+            (0xA80B24,"cylinder7-misfire-ewma-variant-unresolved",null),
+            (0xA80C24,"cylinder7-misfire-cycle-count-variant-unresolved",null),
+            (0xA90B24,"cylinder8-misfire-ewma-variant-unresolved",null),
+            (0xA90C24,"cylinder8-misfire-cycle-count-variant-unresolved",null),
             (0xB2E024,"dpf-post-injection-temperature-low-count",null),
             (0xB2E124,"dpf-post-injection-temperature-high-count",null),
             (0xB2E224,"dpf-hci-injection-temperature-low-count",null),

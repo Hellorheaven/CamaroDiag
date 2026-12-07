@@ -129,8 +129,9 @@ class ObdCanMonitorRecordsTest {
         assertEquals(17,lookup(0x98,0x95,0x84)?.footnote)
         assertNull(lookup(0x81,0xA9,0x3C))
         assertNull(lookup(0x85,0xB3,0xFB))
-        assertNull(lookup(0x98,0x90,0x84)) // multiple source descriptions
-        assertNull(lookup(0x98,0x97,0x84))
+        assertNull(lookup(0x98,0x90,0x83))
+        assertNull(lookup(0x98,0x97,0x83))
+        assertNull(lookup(0xA2,0x0B,0x23))
     }
 
     @Test fun gmMisfireAndDpfCandidatesAreExact() {
@@ -149,6 +150,24 @@ class ObdCanMonitorRecordsTest {
             Triple(0xAC0C24,"cylinder11-misfire-cycle-count-calculated",16),
             Triple(0xAD0B24,"cylinder12-misfire-ewma-calculated",16),
             Triple(0xAD0C24,"cylinder12-misfire-cycle-count-calculated",16),
+            Triple(0x989084,"scr-nox-efficiency-variant-unresolved",null),
+            Triple(0x989784,"scr-nox-bank1-variant-unresolved",19),
+            Triple(0xA20B24,"cylinder1-misfire-ewma-variant-unresolved",null),
+            Triple(0xA20C24,"cylinder1-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA30B24,"cylinder2-misfire-ewma-variant-unresolved",null),
+            Triple(0xA30C24,"cylinder2-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA40B24,"cylinder3-misfire-ewma-variant-unresolved",null),
+            Triple(0xA40C24,"cylinder3-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA50B24,"cylinder4-misfire-ewma-variant-unresolved",null),
+            Triple(0xA50C24,"cylinder4-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA60B24,"cylinder5-misfire-ewma-variant-unresolved",null),
+            Triple(0xA60C24,"cylinder5-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA70B24,"cylinder6-misfire-ewma-variant-unresolved",null),
+            Triple(0xA70C24,"cylinder6-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA80B24,"cylinder7-misfire-ewma-variant-unresolved",null),
+            Triple(0xA80C24,"cylinder7-misfire-cycle-count-variant-unresolved",null),
+            Triple(0xA90B24,"cylinder8-misfire-ewma-variant-unresolved",null),
+            Triple(0xA90C24,"cylinder8-misfire-cycle-count-variant-unresolved",null),
             Triple(0xB2E024,"dpf-post-injection-temperature-low-count",null),
             Triple(0xB2E124,"dpf-post-injection-temperature-high-count",null),
             Triple(0xB2E224,"dpf-hci-injection-temperature-low-count",null),
