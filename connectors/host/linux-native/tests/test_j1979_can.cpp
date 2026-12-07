@@ -367,7 +367,7 @@ int main(void) {
                 std::vector<uint8_t> row(width+2,255);row[0]=0x41;row[1]=item.pid;row[2]=static_cast<uint8_t>(1u<<bit);
                 const auto v=cd::j1979::multi_signal({q,row,true});
                 assert(v&&v->signals.size()==2&&v->signals[0].raw==maximum&&v->signals[1].raw==maximum);
-                assert(std::abs(v->signals[1].number-maximum*item.scale)<1e-6);
+                assert(v->signals[1].number&&std::abs(*v->signals[1].number-maximum*item.scale)<1e-6);
                 assert(v->signals[1].name.find(std::string("-pack-")+"abcdefgh"[bit]+"-")!=std::string::npos);
                 assert(j1979_can_classify_read(q,2,row.data(),row.size(),&check));
                 row.pop_back();
