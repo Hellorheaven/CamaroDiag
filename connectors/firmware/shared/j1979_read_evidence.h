@@ -246,6 +246,9 @@ class J1979ReadEvidence {
       case 0xc5:return {5,3,0};
       case 0xae:return {5,3,0};
       case 0xb1:return {6,0x3f,0};
+      case 0xc3:return {3,3,0};
+      case 0xc4:return {8,0,0};
+      case 0xc6:return {8,15,0};
       default:return {0,0,0};
     }
   }
@@ -264,6 +267,9 @@ class J1979ReadEvidence {
       // These definitions are already implemented on all three hosts.
       // Keep RAW status so that CJ/1 historical classification stays stable.
       switch(req[1]){
+        case 0xc6: // particulate monitoring states, separate from counters
+          if(len!=10||(reply[3]&0x80u))return Result::Invalid;
+          break;
         case 0x5f: // declared heavy-duty emissions requirement
           if(len!=3)return Result::Invalid;
           break;

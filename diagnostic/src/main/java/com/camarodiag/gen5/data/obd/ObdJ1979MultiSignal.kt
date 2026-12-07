@@ -606,6 +606,19 @@ object ObdJ1979MultiSignal {
             Field("compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, null),
             Field("compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, null),
         )),
+        0xC3 to Definition(3,0x3,listOf(
+            Field("fuel-level-input-a", "%", 1, 1, 100, 255, 0, 0, false, null),
+            Field("fuel-level-input-b", "%", 2, 1, 100, 255, 0, 1, false, null),
+        )),
+        0xC4 to Definition(8,0x0,listOf(
+            Field("exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, null),
+            Field("exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, null),
+        )),
+        0xC6 to Definition(8,0xF,listOf(
+            Field("dpf-removal-blocked-engine-hours", "h", 2, 2, 1, 1, 0, 1, false, null),
+            Field("liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, null),
+            Field("particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, null),
+        )),
         0xAF to Definition(2,0x00,listOf(
             Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         )),
@@ -645,7 +658,7 @@ object ObdJ1979MultiSignal {
         if(pid==0x88 && (data[0] and 0x70 != 0 || data[0] and 0x80 == 0 && data[0] and 0x0F != 0))return null
         if(pid==0x90 && data[0] and 0x80 != 0 || pid==0x91 && data[0] and 0xF0 != 0)return null
         if(pid==0x8F && (data[1] and 0xFC != 0 || data[4] and 0xFC != 0))return null
-        if(pid==0x94 && data[1] and 0x80 != 0)return null
+        if(pid in setOf(0x94,0xC6) && data[1] and 0x80 != 0)return null
         // Mixed numerical/categorical replies must satisfy the same reserved-bit contract.
         if(pid==0x70 && data[9] and 0xF0 != 0 ||
             pid==0x71 && data[5] and 0xF0 != 0 ||

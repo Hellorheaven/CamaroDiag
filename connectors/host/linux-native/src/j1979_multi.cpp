@@ -641,6 +641,19 @@ constexpr Field fields_B1[]{
     {"compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, -1},
     {"compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, -1}
 };
+constexpr Field fields_C3[]{
+    {"fuel-level-input-a", "%", 1, 1, 100, 255, 0, 0, false, -1},
+    {"fuel-level-input-b", "%", 2, 1, 100, 255, 0, 1, false, -1}
+};
+constexpr Field fields_C4[]{
+    {"exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, -1},
+    {"exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, -1}
+};
+constexpr Field fields_C6[]{
+    {"dpf-removal-blocked-engine-hours", "h", 2, 2, 1, 1, 0, 1, false, -1},
+    {"liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, -1},
+    {"particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -739,6 +752,9 @@ constexpr Definition definitions[]{
     {0xBA, 5, 0x0, fields_BA},
     {0xAE, 5, 0x3, fields_AE},
     {0xB1, 6, 0x3F, fields_B1},
+    {0xC3, 3, 0x3, fields_C3},
+    {0xC4, 8, 0x0, fields_C4},
+    {0xC6, 8, 0xF, fields_C6},
     {0xC5, 5, 0x3, fields_C5},
     {0xB4, 10, 0xFF, fields_B4},
     {0xB5, 19, 0xFF, fields_B5},
@@ -799,7 +815,7 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
     if(pid==0x88&&((support&0x70)||(!(support&0x80)&&(support&0x0f))))return {};
     if((pid==0x90&&(support&0x80))||(pid==0x91&&(support&0xf0)))return {};
     if(pid==0x8f&&(((*data)[1]&0xfc)||((*data)[4]&0xfc)))return {};
-    if(pid==0x94&&((*data)[1]&0x80))return {};
+    if((pid==0x94||pid==0xc6)&&((*data)[1]&0x80))return {};
     // Match categorical admission for mixed measurements and states.
     if((pid==0x70&&((*data)[9]&0xf0))||(pid==0x71&&((*data)[5]&0xf0))||
         (pid==0x8b&&((*data)[1]&0xf0)))return {};

@@ -176,6 +176,9 @@ int main(){
     {0xc5,5,3},
     {0xae,5,3},
     {0xb1,6,0x3f},
+    {0xc3,3,3},
+    {0xc4,8,0},
+    {0xc6,8,15},
   };
   for(const auto& item:extendedFixtures){
     const uint8_t req[]={1,item.pid};
@@ -193,6 +196,13 @@ int main(){
     const uint8_t nrc[]={0x7f,1,0x12},pending[]={0x7f,1,0x78};
     assert(E::classifySelectedCan(req,2,nrc,sizeof nrc)==R::Negative);
     assert(E::classifySelectedCan(req,2,pending,sizeof pending)==R::Pending);
+  }
+  const uint8_t particulateReq[]={1,0xc6};
+  uint8_t particulateReply[]={0x41,0xc6,15,0,0,0,0,0,0,0};
+  for(unsigned state=0;state<256;++state){
+    particulateReply[3]=static_cast<uint8_t>(state);
+    assert(E::classifySelectedCan(particulateReq,2,particulateReply,sizeof particulateReply)==(state<128?R::Raw:R::Invalid));
+    assert(E::classify(V::ClassicCan,particulateReq,2,particulateReply,sizeof particulateReply)==R::Raw);
   }
   const uint8_t noxReq[]={1,0x83};
   uint8_t noxReply[12]={0x41,0x83};

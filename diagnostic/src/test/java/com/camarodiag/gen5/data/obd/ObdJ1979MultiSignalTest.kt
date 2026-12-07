@@ -106,6 +106,52 @@ class ObdJ1979MultiSignalTest {
         assertEquals(listOf(3.2,4.2),ObdJ1979MultiSignal.decodeData(0xB9,listOf(12,128,16,104))!!.map{it.number})
     }
 
+    @Test fun fuelLevelsAndParticulateCountersPreserveIndependentEvidence() {
+        val levels=listOf(3,0,255)
+        val both=ObdJ1979MultiSignal.decodeData(0xC3,levels)!!
+        assertEquals(listOf(0.0,100.0),both.map{it.number})
+        for(mask in 0..255){
+            val values=ObdJ1979MultiSignal.decodeData(0xC3,listOf(mask)+levels.drop(1))
+            if(mask>3)assertNull(values)
+            else assertEquals(both.filterIndexed { i,_ -> mask and (1 shl i)!=0 },values)
+        }
+        val counts=ObdJ1979MultiSignal.decodeData(0xC4,listOf(128,0,0,0,255,255,255,255))!!
+        assertEquals(listOf(2147483648L,4294967295L),counts.map{it.rawEncoded})
+        assertEquals(listOf(2147483648.0,4294967295.0),counts.map{it.number})
+        val c6=listOf(15,0x79,0,1,0,2,255,255)
+        val hours=ObdJ1979MultiSignal.decodeData(0xC6,c6)!!
+        assertEquals(listOf(1.0,2.0,65535.0),hours.map{it.number})
+        assertEquals(listOf("ACTIVE","INACTIVE","UNSUPPORTED","UNSUPPORTED"),
+            ObdJ1979Status.decodeData(0xC6,c6)!!.map{it.code})
+        for(mask in 0..255){
+            val data=listOf(mask)+c6.drop(1)
+            val nums=ObdJ1979MultiSignal.decodeData(0xC6,data)
+            val states=ObdJ1979Status.decodeData(0xC6,data)
+            if(mask>15){assertNull(nums);assertNull(states)}
+            else{
+                assertEquals(hours.filterIndexed { i,_ -> mask and (1 shl (i+1))!=0 },nums)
+                assertEquals(3+(mask and 1),states!!.size)
+            }
+        }
+        for(state in 0..255){
+            val data=listOf(15,state)+c6.drop(2)
+            val nums=ObdJ1979MultiSignal.decodeData(0xC6,data)
+            val states=ObdJ1979Status.decodeData(0xC6,data)
+            if(state>=128){assertNull(nums);assertNull(states)}
+            else {
+                assertEquals(hours,nums)
+                val codes=listOf("INACTIVE","ENABLED","ACTIVE","UNSUPPORTED")
+                assertEquals(listOf(if(state and 1==1)"ACTIVE" else "INACTIVE")+
+                    (1..3).map{codes[(state shr (2*it-1)) and 3]},states!!.map{it.code})
+            }
+        }
+        for(pid in listOf(0xC3,0xC4,0xC6)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun purgePressuresAndCompressionIgnitionTrimRespectSupport() {
         val ae=listOf(3,128,0,127,255)
         val pressure=ObdJ1979MultiSignal.decodeData(0xAE,ae)!!

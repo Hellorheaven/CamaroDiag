@@ -609,6 +609,19 @@ internal static class ObdJ1979MultiSignal
             new Field("compression-ignition-bank-2-short-term-fuel-trim", "%", 4, 1, 100, 128, -100, 4, false, null),
             new Field("compression-ignition-bank-2-long-term-fuel-trim", "%", 5, 1, 100, 128, -100, 5, false, null),
         ]),
+        [0xC3] = new(3,0x3,[
+            new Field("fuel-level-input-a", "%", 1, 1, 100, 255, 0, 0, false, null),
+            new Field("fuel-level-input-b", "%", 2, 1, 100, 255, 0, 1, false, null),
+        ]),
+        [0xC4] = new(8,0x0,[
+            new Field("exhaust-particulate-control-diagnostic-time", "s", 0, 4, 1, 1, 0, -1, false, null),
+            new Field("exhaust-particulate-control-diagnostic-count", "count", 4, 4, 1, 1, 0, -1, false, null),
+        ]),
+        [0xC6] = new(8,0xF,[
+            new Field("dpf-removal-blocked-engine-hours", "h", 2, 2, 1, 1, 0, 1, false, null),
+            new Field("liquid-reagent-injection-failure-engine-hours", "h", 4, 2, 1, 1, 0, 2, false, null),
+            new Field("particulate-control-monitoring-fault-engine-hours", "h", 6, 2, 1, 1, 0, 3, false, null),
+        ]),
         [0xAF] = new(2,0x00,[
             new Field("commanded-fresh-air-flow", "kg/h", 0, 2, 1, 20, 0, -1, false, null),
         ]),
@@ -648,7 +661,7 @@ internal static class ObdJ1979MultiSignal
         if(pid==0x88&&((data[0]&0x70)!=0||((data[0]&0x80)==0&&(data[0]&0x0F)!=0)))return null;
         if((pid==0x90&&(data[0]&0x80)!=0)||(pid==0x91&&(data[0]&0xF0)!=0))return null;
         if(pid==0x8F&&((data[1]&0xFC)!=0||(data[4]&0xFC)!=0))return null;
-        if(pid==0x94&&(data[1]&0x80)!=0)return null;
+        if((pid is 0x94 or 0xC6)&&(data[1]&0x80)!=0)return null;
         // Match categorical admission for mixed measurements and states.
         if((pid==0x70&&(data[9]&0xF0)!=0)||(pid==0x71&&(data[5]&0xF0)!=0)||
             (pid==0x8B&&(data[1]&0xF0)!=0))return null;

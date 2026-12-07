@@ -470,6 +470,52 @@ int main(void) {
         }
         assert(!cd::j1979::multi_signal({aq,{ar,6},true})&&!cd::j1979::multi_signal({bq,{br,7},true}));
     }
+    {
+        const uint8_t level_q[]{1,0xc3},count_q[]{1,0xc4},particulate_q[]{1,0xc6};
+        uint8_t level_r[]{0x41,0xc3,3,0,255};
+        const auto levels=cd::j1979::multi_signal({level_q,level_r,true});
+        assert(levels&&levels->signals.size()==2&&levels->signals[0].number==0&&levels->signals[1].number==100);
+        for(unsigned mask=0;mask<256;++mask){
+            level_r[2]=static_cast<uint8_t>(mask);
+            const auto v=cd::j1979::multi_signal({level_q,level_r,true});
+            if(mask>3)assert(!v);
+            else assert(v&&v->signals.size()==((mask&1)+(mask>>1)));
+        }
+        const uint8_t count_r[]{0x41,0xc4,128,0,0,0,255,255,255,255};
+        const auto counts=cd::j1979::multi_signal({count_q,count_r,true});
+        assert(counts&&counts->signals.size()==2&&counts->signals[0].raw==2147483648ULL&&counts->signals[1].raw==4294967295ULL);
+        assert(counts->signals[0].number==2147483648.0&&counts->signals[1].number==4294967295.0);
+        uint8_t particulate_r[]{0x41,0xc6,15,0x79,0,1,0,2,255,255};
+        const auto hours=cd::j1979::multi_signal({particulate_q,particulate_r,true});
+        assert(hours&&hours->signals.size()==3&&hours->signals[0].number==1&&hours->signals[1].number==2&&hours->signals[2].number==65535);
+        for(unsigned mask=0;mask<256;++mask){
+            particulate_r[2]=static_cast<uint8_t>(mask);
+            const auto nums=cd::j1979::multi_signal({particulate_q,particulate_r,true});
+            const auto states=cd::j1979::status_record({particulate_q,particulate_r,true});
+            if(mask>15)assert(!nums&&!states);
+            else {
+                unsigned n=0;for(unsigned bit=1;bit<4;++bit)n+=(mask>>bit)&1;
+                assert(nums&&nums->signals.size()==n&&states&&states->states.size()==3+(mask&1));
+            }
+        }
+        particulate_r[2]=15;
+        const char* codes[]{"INACTIVE","ENABLED","ACTIVE","UNSUPPORTED"};
+        for(unsigned state=0;state<256;++state){
+            particulate_r[3]=static_cast<uint8_t>(state);
+            const auto nums=cd::j1979::multi_signal({particulate_q,particulate_r,true});
+            const auto states=cd::j1979::status_record({particulate_q,particulate_r,true});
+            assert(j1979_can_classify_read(particulate_q,2,particulate_r,sizeof particulate_r,&check)==(state<128));
+            if(state>=128)assert(!nums&&!states);
+            else{
+                assert(nums&&nums->signals.size()==3&&states&&states->states.size()==4);
+                assert(states->states[0].state==((state&1)?"ACTIVE":"INACTIVE"));
+                for(unsigned i=1;i<=3;++i)assert(states->states[i].state==codes[(state>>(2*i-1))&3]);
+            }
+        }
+        assert(!cd::j1979::multi_signal({level_q,{level_r,4},true}));
+        assert(!cd::j1979::multi_signal({count_q,{count_r,9},true}));
+        assert(!cd::j1979::multi_signal({particulate_q,{particulate_r,9},true}));
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

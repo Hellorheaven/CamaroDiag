@@ -416,6 +416,38 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979MultiSignal.DecodeData(0xB8,[255,255])?.Single().Number==65535&&
             ObdJ1979MultiSignal.DecodeData(0xB9,[12,128,16,104])?.Select(x=>x.Number).SequenceEqual(new[]{3.2,4.2})==true,
             "PID B8 balancing minutes and B9 cell voltages");
+        var levelsC3=ObdJ1979MultiSignal.DecodeData(0xC3,[3,0,255]);
+        Check(levelsC3 is {Count:2}&&levelsC3.Select(x=>x.Number).SequenceEqual(new[]{0.0,100.0}),"C3 independent levels");
+        for(int mask=0;mask<=255;mask++){
+            var levels=ObdJ1979MultiSignal.DecodeData(0xC3,[(byte)mask,0,255]);
+            Check(mask>3?levels is null:levels is not null&&levels.Count==((mask&1)+(mask>>1)),"C3 support");
+        }
+        var countsC4=ObdJ1979MultiSignal.DecodeData(0xC4,[128,0,0,0,255,255,255,255]);
+        Check(countsC4 is {Count:2}&&countsC4.Select(x=>x.RawEncoded).SequenceEqual(new long[]{2147483648L,4294967295L})&&
+            countsC4.Select(x=>x.Number).SequenceEqual(new[]{2147483648.0,4294967295.0}),"C4 unsigned counters");
+        byte[] particulateC6=[15,0x79,0,1,0,2,255,255];
+        var hoursC6=ObdJ1979MultiSignal.DecodeData(0xC6,particulateC6);
+        Check(hoursC6 is {Count:3}&&hoursC6.Select(x=>x.Number).SequenceEqual(new[]{1.0,2.0,65535.0}),"C6 independent engine hours");
+        for(int mask=0;mask<=255;mask++){
+            particulateC6[0]=(byte)mask;
+            var nums=ObdJ1979MultiSignal.DecodeData(0xC6,particulateC6);
+            var states=ObdJ1979Status.DecodeData(0xC6,particulateC6);
+            Check(mask>15?nums is null&&states is null:nums is not null&&states is not null&&
+                nums.Count==Enumerable.Range(1,3).Count(bit=>(mask&(1<<bit))!=0)&&states.Count==3+(mask&1),"C6 support");
+        }
+        particulateC6[0]=15;
+        string[] induceC6=["INACTIVE","ENABLED","ACTIVE","UNSUPPORTED"];
+        for(int state=0;state<=255;state++){
+            particulateC6[1]=(byte)state;
+            var nums=ObdJ1979MultiSignal.DecodeData(0xC6,particulateC6);
+            var states=ObdJ1979Status.DecodeData(0xC6,particulateC6);
+            Check(state>=128?nums is null&&states is null:nums is {Count:3}&&states is {Count:4}&&
+                states[0].State==((state&1)!=0?"ACTIVE":"INACTIVE")&&
+                Enumerable.Range(1,3).All(i=>states[i].State==induceC6[(state>>(2*i-1))&3]),"C6 states");
+        }
+        foreach(var fixture in new[]{(Pid:0xC3,Width:3),(Pid:0xC4,Width:8),(Pid:0xC6,Width:8)})
+            Check(ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[fixture.Width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(fixture.Pid,new byte[fixture.Width+1]) is null,"C3/C4/C6 width");
         byte[] purge=[3,128,0,127,255];
         var purgeValues=ObdJ1979MultiSignal.DecodeData(0xAE,purge);
         Check(purgeValues is {Count:2}&&purgeValues[0].Number==-8.192&&purgeValues[1].Number==65.534,"AE signed pressures");

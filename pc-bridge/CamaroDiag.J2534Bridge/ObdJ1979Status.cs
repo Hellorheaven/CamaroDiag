@@ -104,6 +104,12 @@ internal static class ObdJ1979Status
         [0x94]=new(12,[(0,0xC0),(1,0x80)],[new("nox-warning",1,0,1,On,0),
             new("inducement-level-1",1,1,3,Induce),new("inducement-level-2",1,3,3,Induce),
             new("inducement-level-3",1,5,3,Induce)]),
+        [0xC6]=new(8,[(0,0xF0),(1,0x80)],[
+            new("particulate-warning",1,0,1,On,0),
+            new("particulate-inducement-level-1",1,1,3,Induce),
+            new("particulate-inducement-level-2",1,3,3,Induce),
+            new("particulate-inducement-level-3",1,5,3,Induce)
+        ]),
         [0xAC]=new(4,[(0,0xFC)],[
             new("def-doser-a-mode",1,0,255,Enumerable.Range(0,256).ToDictionary(
                 value=>value,value=>value switch {0=>"OFF",254=>"ERROR_NOT_DOSING",255=>"UNAVAILABLE",_=>"MANUFACTURER_SPECIFIC"}),0)
