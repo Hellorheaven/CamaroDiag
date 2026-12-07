@@ -362,6 +362,25 @@ internal static class ObdJ1979InterpretationSelfTests
         }
         Check(ObdJ1979Status.DecodeData(0x83,new byte[8]) is null&&
             ObdJ1979Status.DecodeData(0x83,new byte[10]) is null,"PID 83 exact status width");
+        var defSensors=ObdJ1979MultiSignal.DecodeData(0x9B,[0x3f,130,40,255]);
+        Check(defSensors is {Count:3}&&defSensors.Select(x=>x.Number).SequenceEqual(new[]{32.5,0.0,100.0}),
+            "PID 9B DEF concentration, temperature, level");
+        Check(ObdJ1979Status.DecodeData(0x9B,[0x3f,130,40,255])?.Single().State=="PROPER_MIXTURE"&&
+            ObdJ1979Status.DecodeData(0x9B,[0xe1,0,0,0])?.Single().State=="SENSOR_FAULT"&&
+            ObdJ1979Status.DecodeData(0x9B,[0xf0,255,255,255]) is {Count:0}&&
+            ObdJ1979MultiSignal.DecodeData(0x9B,[0xf0,255,255,255]) is {Count:0},"PID 9B support and type");
+        var evapSensors=ObdJ1979MultiSignal.DecodeData(0xA3,[0x3f,0x80,0,0x7f,255,0,0,255,255]);
+        Check(evapSensors is {Count:4}&&evapSensors.Select(x=>x.Number).SequenceEqual(new[]{-8.192,65.534,0.0,-0.002}),
+            "PID A3 signed EVAP pressures");
+        Check(ObdJ1979Status.DecodeData(0xA3,[0x3f,0x80,0,0x7f,255,0,0,255,255])?.Single().State=="SEALED"&&
+            ObdJ1979Status.DecodeData(0xA3,[0x20,0,0,0,0,0,0,0,0]) is {Count:0}&&
+            ObdJ1979Status.DecodeData(0xA3,[0x40,0,0,0,0,0,0,0,0]) is null&&
+            ObdJ1979MultiSignal.DecodeData(0xA3,[0x40,0,0,0,0,0,0,0,0]) is null,"PID A3 seal support and reserved bits");
+        for(int raw=0;raw<256;raw++)Check(ObdJ1979MultiSignal.DecodeData(0xAA,[(byte)raw])?.Single().Number==raw,
+            "PID AA speed limit encoded km/h");
+        foreach(var pair in new[]{(Pid:0x9B,Width:4),(Pid:0xA3,Width:9),(Pid:0xAA,Width:1)})
+            Check(ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width-1]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pair.Pid,new byte[pair.Width+1]) is null,"Exact new PID width");
         var fuelMass=ObdJ1979MultiSignal.DecodeResponse([1,0x9D],[0x41,0x9D,0,50,255,255]);
         Check(fuelMass is {Count:2}&&fuelMass[0].Name=="engine-fuel-mass-rate"&&fuelMass[0].Number==1&&
             fuelMass[1].Name=="vehicle-fuel-mass-rate"&&fuelMass[1].Number==1310.7,"PID 9D independent mass rates");

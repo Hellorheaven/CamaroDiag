@@ -424,6 +424,20 @@ object ObdJ1979MultiSignal {
             Field("commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
             Field("def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, null),
         )),
+        0x9B to Definition(4,0xFF,listOf(
+            Field("def-concentration", "%", 1, 1, 1, 4, 0, 1, false, null),
+            Field("def-tank-temperature", "°C", 2, 1, 1, 1, -40, 2, false, null),
+            Field("def-tank-level", "%", 3, 1, 100, 255, 0, 3, false, null),
+        )),
+        0xA3 to Definition(9,0x3F,listOf(
+            Field("evap-vapor-pressure-a", "kPa", 1, 2, 1, 4000, 0, 0, true, null),
+            Field("evap-vapor-pressure-a-wide", "kPa", 3, 2, 1, 500, 0, 1, true, null),
+            Field("evap-vapor-pressure-b", "kPa", 5, 2, 1, 4000, 0, 2, true, null),
+            Field("evap-vapor-pressure-b-wide", "kPa", 7, 2, 1, 500, 0, 3, true, null),
+        )),
+        0xAA to Definition(1,0x00,listOf(
+            Field("vehicle-current-speed-limit", "km/h", 0, 1, 1, 1, 0, -1, false, null),
+        )),
         0x9A to Definition(6,0x0F,listOf(
             Field("hybrid-ev-battery-system-voltage", "V", 2, 2, 1, 64, 0, 1, false, null),
             Field("hybrid-ev-battery-system-current", "A", 4, 2, 1, 10, 0, 2, true, null),

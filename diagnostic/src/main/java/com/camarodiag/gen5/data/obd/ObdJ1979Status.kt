@@ -103,6 +103,12 @@ object ObdJ1979Status {
         0x94 to Definition(12, listOf(0 to 0xC0,1 to 0x80), listOf(Field("nox-warning",1,0,1,on,0),
             Field("inducement-level-1",1,1,3,induce),Field("inducement-level-2",1,3,3,induce),
             Field("inducement-level-3",1,5,3,induce))),
+        0x9B to Definition(4,emptyList(),listOf(
+            Field("def-fluid-type",0,4,15,mapOf(0 to "UREA_TOO_HIGH",1 to "UREA_TOO_LOW",2 to "DIESEL_OR_OTHER",3 to "PROPER_MIXTURE",13 to "UNKNOWN",14 to "SENSOR_FAULT"),0)
+        )),
+        0xA3 to Definition(9,listOf(0 to 0xC0),listOf(
+            Field("evap-system-sealed",0,5,1,codes("NOT_SEALED","SEALED"),4)
+        )),
         0x9A to Definition(6,listOf(0 to 0xF0),listOf(
             Field("hybrid-ev-charging-mode",1,0,1,codes("CHARGE_SUSTAINING","CHARGE_DEPLETING"),0),
             Field("hybrid-ev-enhanced-charging-mode",1,1,3,mapOf(0 to "CHARGE_SUSTAINING",1 to "CHARGE_DEPLETING",2 to "CHARGE_INCREASING"),3)

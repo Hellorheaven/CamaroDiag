@@ -453,6 +453,20 @@ constexpr Field fields_A8[]{
     {"corrected-nox-concentration-bank-2-sensor-3", "ppm", 5, 2, 1, 1, 0, 2, false, -1},
     {"corrected-nox-concentration-bank-2-sensor-4", "ppm", 7, 2, 1, 1, 0, 3, false, -1}
 };
+constexpr Field fields_9B[]{
+    {"def-concentration", "%", 1, 1, 1, 4, 0, 1, false, -1},
+    {"def-tank-temperature", "°C", 2, 1, 1, 1, -40, 2, false, -1},
+    {"def-tank-level", "%", 3, 1, 100, 255, 0, 3, false, -1}
+};
+constexpr Field fields_A3[]{
+    {"evap-vapor-pressure-a", "kPa", 1, 2, 1, 4000, 0, 0, true, -1},
+    {"evap-vapor-pressure-a-wide", "kPa", 3, 2, 1, 500, 0, 1, true, -1},
+    {"evap-vapor-pressure-b", "kPa", 5, 2, 1, 4000, 0, 2, true, -1},
+    {"evap-vapor-pressure-b-wide", "kPa", 7, 2, 1, 500, 0, 3, true, -1}
+};
+constexpr Field fields_AA[]{
+    {"vehicle-current-speed-limit", "km/h", 0, 1, 1, 1, 0, -1, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -531,6 +545,9 @@ constexpr Definition definitions[]{
     {0xA2, 2, 0x00, fields_A2},
     {0xA4, 4, 0x03, fields_A4},
     {0xA5, 4, 0x03, fields_A5},
+    {0x9B, 4, 0xFF, fields_9B},
+    {0xA3, 9, 0x3F, fields_A3},
+    {0xAA, 1, 0x00, fields_AA},
     {0x9A, 6, 0x0F, fields_9A},
     {0xA1, 9, 0xFF, fields_A1},
     {0xA7, 9, 0xFF, fields_A7},

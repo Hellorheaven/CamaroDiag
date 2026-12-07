@@ -42,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0xa1,9},{0xa7,9},{0xa8,9}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0x9b,4},{0xa3,9},{0xa1,9},{0xa7,9},{0xa8,9}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -168,6 +168,15 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         r.field("nox-warning",1,0,1,on,0);
         for(unsigned i=1;i<=3;++i)r.field("inducement-level-"+std::to_string(i),1,2*i-1,3,induce);
         break;
+    case 0x9b:{
+        constexpr Code types[]={{0,"UREA_TOO_HIGH"},{1,"UREA_TOO_LOW"},{2,"DIESEL_OR_OTHER"},{3,"PROPER_MIXTURE"},{13,"UNKNOWN"},{14,"SENSOR_FAULT"}};
+        r.field("def-fluid-type",0,4,15,types,0);
+        break;}
+    case 0xa3:{
+        if(r.reserved({{0,0xc0}}))return {};
+        constexpr Code seal[]={{0,"NOT_SEALED"},{1,"SEALED"}};
+        r.field("evap-system-sealed",0,5,1,seal,4);
+        break;}
     case 0x9a:{
         if(r.reserved({{0,0xf0}}))return {};
         constexpr Code mode[]={{0,"CHARGE_SUSTAINING"},{1,"CHARGE_DEPLETING"}};

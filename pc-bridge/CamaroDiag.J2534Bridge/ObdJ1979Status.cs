@@ -104,6 +104,12 @@ internal static class ObdJ1979Status
         [0x94]=new(12,[(0,0xC0),(1,0x80)],[new("nox-warning",1,0,1,On,0),
             new("inducement-level-1",1,1,3,Induce),new("inducement-level-2",1,3,3,Induce),
             new("inducement-level-3",1,5,3,Induce)]),
+        [0x9B]=new(4,[],[
+            new("def-fluid-type",0,4,15,new Dictionary<int,string>{[0]="UREA_TOO_HIGH",[1]="UREA_TOO_LOW",[2]="DIESEL_OR_OTHER",[3]="PROPER_MIXTURE",[13]="UNKNOWN",[14]="SENSOR_FAULT"},0)
+        ]),
+        [0xA3]=new(9,[(0,0xC0)],[
+            new("evap-system-sealed",0,5,1,Enumerate("NOT_SEALED","SEALED"),4)
+        ]),
         [0x9A]=new(6,[(0,0xF0)],[
             new("hybrid-ev-charging-mode",1,0,1,Enumerate("CHARGE_SUSTAINING","CHARGE_DEPLETING"),0),
             new("hybrid-ev-enhanced-charging-mode",1,1,3,Enumerate("CHARGE_SUSTAINING","CHARGE_DEPLETING","CHARGE_INCREASING"),3)]),

@@ -46,6 +46,27 @@ class ObdJ1979MultiSignalTest {
         assertNull(ObdJ1979Status.decodeData(0x83,List(10){0}))
     }
 
+    @Test fun defEvapAndSpeedLimitRespectWidthsAndSupport() {
+        val def=ObdJ1979MultiSignal.decodeData(0x9B,data("3F8228FF"))!!
+        assertEquals(listOf(32.5,0.0,100.0),def.map { it.number })
+        assertEquals("PROPER_MIXTURE",ObdJ1979Status.decodeData(0x9B,data("3F8228FF"))!!.single().code)
+        assertEquals("SENSOR_FAULT",ObdJ1979Status.decodeData(0x9B,data("E1000000"))!!.single().code)
+        assertTrue(ObdJ1979MultiSignal.decodeData(0x9B,data("F0FFFFFF"))!!.isEmpty())
+        assertTrue(ObdJ1979Status.decodeData(0x9B,data("F0FFFFFF"))!!.isEmpty())
+        val evap=ObdJ1979MultiSignal.decodeData(0xA3,data("3F80007FFF0000FFFF"))!!
+        assertEquals(listOf(-8.192,65.534,0.0,-0.002),evap.map { it.number })
+        assertEquals("SEALED",ObdJ1979Status.decodeData(0xA3,data("3F80007FFF0000FFFF"))!!.single().code)
+        assertTrue(ObdJ1979Status.decodeData(0xA3,data("200000000000000000"))!!.isEmpty())
+        assertNull(ObdJ1979MultiSignal.decodeData(0xA3,data("400000000000000000")))
+        assertNull(ObdJ1979Status.decodeData(0xA3,data("400000000000000000")))
+        for(raw in 0..255)assertEquals(raw.toDouble(),ObdJ1979MultiSignal.decodeData(0xAA,listOf(raw))!!.single().number,0.0)
+        for(pid in listOf(0x9B,0xA3,0xAA)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun laterFuelExhaustGearAndDefDefinitions() {
         val mass=ObdJ1979MultiSignal.decodeData(0x9D,data("0032FFFF"))!!
         assertEquals(listOf("engine-fuel-mass-rate","vehicle-fuel-mass-rate"),mass.map { it.name })

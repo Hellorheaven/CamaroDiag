@@ -246,6 +246,33 @@ int main(void) {
             assert(supported==states->states.size()&&available==signals->signals.size());
         }
     }
+    {
+        const uint8_t def_q[]{1,0x9b},def_r[]{0x41,0x9b,0x3f,130,40,255};
+        const auto def=cd::j1979::multi_signal({def_q,def_r,true});
+        const auto def_status=cd::j1979::status_record({def_q,def_r,true});
+        assert(def&&def->signals.size()==3&&def->signals[0].number==32.5&&
+            def->signals[1].number==0&&def->signals[2].number==100);
+        assert(def_status&&def_status->states.size()==1&&def_status->states[0].state=="PROPER_MIXTURE");
+        const uint8_t unsupported[]{0x41,0x9b,0xf0,255,255,255};
+        const auto absent=cd::j1979::multi_signal({def_q,unsupported,true});
+        const auto absent_status=cd::j1979::status_record({def_q,unsupported,true});
+        assert(absent&&absent->signals.empty()&&absent_status&&absent_status->states.empty());
+        const uint8_t evap_q[]{1,0xa3},evap_r[]{0x41,0xa3,0x3f,0x80,0,0x7f,255,0,0,255,255};
+        const auto evap=cd::j1979::multi_signal({evap_q,evap_r,true});
+        const auto seal=cd::j1979::status_record({evap_q,evap_r,true});
+        assert(evap&&evap->signals.size()==4&&evap->signals[0].number==-8.192&&evap->signals[1].number==65.534&&
+            evap->signals[2].number==0&&evap->signals[3].number==-0.002);
+        assert(seal&&seal->states.size()==1&&seal->states[0].state=="SEALED");
+        const uint8_t reserved[]{0x41,0xa3,0x40,0,0,0,0,0,0,0,0};
+        assert(!cd::j1979::multi_signal({evap_q,reserved,true})&&!cd::j1979::status_record({evap_q,reserved,true}));
+        const uint8_t speed_q[]{1,0xaa};
+        for(unsigned raw=0;raw<256;++raw){
+            const uint8_t speed_r[]{0x41,0xaa,static_cast<uint8_t>(raw)};
+            const auto speed=cd::j1979::multi_signal({speed_q,speed_r,true});
+            assert(speed&&speed->signals.size()==1&&speed->signals[0].number==raw);
+            assert(j1979_can_classify_read(speed_q,2,speed_r,3,&check));
+        }
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

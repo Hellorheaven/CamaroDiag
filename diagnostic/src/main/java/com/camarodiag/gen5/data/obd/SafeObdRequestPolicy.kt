@@ -208,7 +208,7 @@ object SafeObdRequestPolicy {
                     val pid = requireNotNull(request.parameter)
                     val valueBytes = (bytes.length - expected.length) / 2
                     if (!validMode01DataWidth(pid, valueBytes)) continue
-                    if (pid in setOf(0x83,0x8E,0x9A,0x9D,0x9E,0x9F,0xA1,0xA2,0xA4,0xA5,0xA7,0xA8) &&
+                    if (pid in setOf(0x83,0x8E,0x9A,0x9B,0x9D,0x9E,0x9F,0xA1,0xA2,0xA3,0xA4,0xA5,0xA7,0xA8,0xAA) &&
                         ObdJ1979MultiSignal.decodeData(pid,
                             bytes.substring(expected.length).chunked(2).map { it.toInt(16) }) == null) continue
                     if (pid == 0xE0 && bytes.takeLast(2).toInt(16) and 1 != 0) continue
