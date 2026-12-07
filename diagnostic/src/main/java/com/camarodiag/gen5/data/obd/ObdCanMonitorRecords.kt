@@ -1069,10 +1069,21 @@ object ObdCanMonitorRecords {
         return supportRecords(records, base, physicalResponder != null)
     }
 
+    /** Headerless functional observations may be aggregated on page zero,
+     * but multiple PDUs cannot establish a responder-continuation chain.
+     * The second value is whether this page is complete. */
+    internal fun anonymousSupport(response: String, base: Int): Pair<Support, Boolean>? {
+        if (base !in 0..0xE0 || base % 32 != 0) return null
+        val records = messages(response, base, null) ?: return null
+        val support = supportRecords(records, base, false) ?: return null
+        if (base != 0 && records.size != 1) return null
+        return support to !(records.size > 1 && support.more)
+    }
+
     private fun supportRecords(records: List<List<Int>>, base: Int, singleSource: Boolean): Support? {
         if (records.isEmpty() || records.any { it.size != 6 || it[0] != 0x46 || it[1] != base }) return null
-        // A selected ECU cannot advertise conflicting bitmaps in the same read.
-        if (singleSource && records.distinct().size != 1) return null
+        // A selected ECU must supply exactly one bitmap PDU for this exchange.
+        if (singleSource && records.size != 1) return null
         // E0 is the last representable page: continuation would require MID 0x100.
         if (base == 0xE0 && records.any { it[5] and 1 != 0 }) return null
         val mids = linkedSetOf<Int>()
