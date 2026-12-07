@@ -6,6 +6,9 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+namespace cd::network::history_detail {
+std::string discovery_projection(const Discovery&);
+}
 namespace cd::network::history {
 namespace {
 using json::Value;
@@ -564,7 +567,10 @@ std::string report(const NetworkInspection& r,std::string_view digest){
           "\"permits_programming\":false}\n";return o.str();
 }
 std::string report(const Inspection& r,std::string_view digest){
-    auto discovery=cd::network::report(r.discovery);
+    // Non-native historical frames have already been checked using their
+    // own framing rules, not the native SocketCAN eight-byte contract.
+    auto discovery=r.platform=="LINUX_NATIVE"?cd::network::report(r.discovery):
+        history_detail::discovery_projection(r.discovery);
     std::ostringstream out;
     out<<"{\"schema\":\"camarodiag-j1979-can-discovery-inspection-linux-v1\",\"consistent\":true,"
         "\"verification_scope\":\"DISCOVERY_ONLY\",\"platform\":"<<json::quote(r.platform)<<",\"profile\":";
