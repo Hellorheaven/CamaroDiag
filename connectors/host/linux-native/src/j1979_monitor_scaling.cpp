@@ -547,6 +547,8 @@ std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid
         case 0x31AB24:return GmMonitorCandidate{"oxygen-negative-rationality-count",0};
         case 0x31AC24:return GmMonitorCandidate{"throttle-airflow-positive-deviation",0};
         case 0x31AD24:return GmMonitorCandidate{"throttle-airflow-negative-deviation",0};
+        case 0x31AE24:return GmMonitorCandidate{"airflow-positive-egr-excessive-variant-unresolved",0};
+        case 0x31AF24:return GmMonitorCandidate{"airflow-negative-egr-insufficient-variant-unresolved",0};
         case 0x31B024:return GmMonitorCandidate{"egr-low-pressure-insufficient-flow",17};
         case 0x31B182:return GmMonitorCandidate{"egr-high-pressure-model-insufficient-flow",19};
         case 0x31B282:return GmMonitorCandidate{"egr-low-pressure-model-insufficient-flow",19};
@@ -607,6 +609,11 @@ std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid
         case 0x3CCA24:return GmMonitorCandidate{"evap-fuel-level-plausibility",0};
         case 0x3CCB24:return GmMonitorCandidate{"evap-natural-vacuum-plausibility",0};
         case 0x3CCBFE:return GmMonitorCandidate{"evap-canister-purge-valve-stuck-open",0};
+        case 0x3CE00A:return GmMonitorCandidate{"evap-small-leak-test1-variant-unresolved",0};
+        case 0x3CE10A:return GmMonitorCandidate{"evap-small-leak-test2-variant-unresolved",0};
+        case 0x3CE2FD:return GmMonitorCandidate{"evap-small-leak-pressure-variant-unresolved",0};
+        case 0x3CE3FD:return GmMonitorCandidate{"evap-dcv-ldp-leak-pressure-variant-unresolved",0};
+        case 0x3CE42E:return GmMonitorCandidate{"evap-vent-stuck-open-boolean-variant-unresolved",0};
         case 0x3CE5FE:return GmMonitorCandidate{"evap-vent-valve-stuck-open-pressure",0};
         case 0x3CE62E:return GmMonitorCandidate{"evap-vent-valve-stuck-closed-boolean",0};
         case 0x3CE7FE:return GmMonitorCandidate{"evap-vent-valve-stuck-closed-pressure",0};

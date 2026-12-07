@@ -44,7 +44,7 @@ int main(void) {
     assert(!gm_monitor_candidate(0x35,0x9e,0x24));
     assert(!gm_monitor_candidate(0x37,0x9e,0x9c));
     assert(!gm_monitor_candidate(0x135,0x9e,0x9c));
-    assert(!gm_monitor_candidate(0x31,0xae,0x24));
+    assert(!gm_monitor_candidate(0x31,0xae,0x23));
     assert(!cd::j1979::test_key(0x35,0x9e,0x9c));
     const auto vent_pressure=gm_monitor_candidate(0x3d,0xc7,0xfd);
     const auto vent_volume=gm_monitor_candidate(0x3d,0xc7,0x31);
@@ -328,7 +328,7 @@ int main(void) {
     assert(!gm_monitor_candidate(0x04,0xf9,0x2f));
     assert(!gm_monitor_candidate(0x03,0xfc,0x81));
     assert(!gm_monitor_candidate(0x04,0xe2,0x81));
-    assert(!gm_monitor_candidate(0x31,0xaf,0x24));
+    assert(!gm_monitor_candidate(0x31,0xaf,0x23));
     assert(!gm_monitor_candidate(0x07,0x8b,0x24));
     assert(!gm_monitor_candidate(0x22,0xa7,0x83));
     assert(!gm_monitor_candidate(0x36,0xcc,0x24));
@@ -553,6 +553,13 @@ int main(void) {
     assert(!gm_monitor_candidate(0x06,0x93,0x10));
     struct GmExpected {unsigned id;std::string_view key;unsigned note;};
     const GmExpected gm_expected[]{
+        {0x31AE24,"airflow-positive-egr-excessive-variant-unresolved",0},
+        {0x31AF24,"airflow-negative-egr-insufficient-variant-unresolved",0},
+        {0x3CE00A,"evap-small-leak-test1-variant-unresolved",0},
+        {0x3CE10A,"evap-small-leak-test2-variant-unresolved",0},
+        {0x3CE2FD,"evap-small-leak-pressure-variant-unresolved",0},
+        {0x3CE3FD,"evap-dcv-ldp-leak-pressure-variant-unresolved",0},
+        {0x3CE42E,"evap-vent-stuck-open-boolean-variant-unresolved",0},
         {0xA5A524,"cylinder4-misfire-ewma-oem",0},
         {0xA6A524,"cylinder5-misfire-ewma-oem",0},
         {0xA7A524,"cylinder6-misfire-ewma-oem",0},

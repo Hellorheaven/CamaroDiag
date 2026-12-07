@@ -69,7 +69,7 @@ internal static class ObdJ1979Mode06SelfTests
             "GM tests distinguish scaling variants");
         Check(ObdJ1979Mode06.FindGmCandidate(0x35,0x9E,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x37,0x9E,0x9C)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x31,0xAE,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x31,0xAE,0x23)==null&&
             ObdJ1979Mode06.TestKey(0x35,0x9E,0x9C)==null,
             "Ambiguous and nonstandard identifiers not mislabeled");
 
@@ -114,6 +114,13 @@ internal static class ObdJ1979Mode06SelfTests
             "Unknown exact GM triplets remain unnamed");
 
         foreach(var (gmId,gmKey,gmNote) in new (int,string,int?)[]{
+            (0x31AE24,"airflow-positive-egr-excessive-variant-unresolved",null),
+            (0x31AF24,"airflow-negative-egr-insufficient-variant-unresolved",null),
+            (0x3CE00A,"evap-small-leak-test1-variant-unresolved",null),
+            (0x3CE10A,"evap-small-leak-test2-variant-unresolved",null),
+            (0x3CE2FD,"evap-small-leak-pressure-variant-unresolved",null),
+            (0x3CE3FD,"evap-dcv-ldp-leak-pressure-variant-unresolved",null),
+            (0x3CE42E,"evap-vent-stuck-open-boolean-variant-unresolved",null),
             (0xA5A524,"cylinder4-misfire-ewma-oem",null),
             (0xA6A524,"cylinder5-misfire-ewma-oem",null),
             (0xA7A524,"cylinder6-misfire-ewma-oem",null),
@@ -614,7 +621,7 @@ internal static class ObdJ1979Mode06SelfTests
         Check(ObdJ1979Mode06.FindGmCandidate(0x04,0xF9,0x2F)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x03,0xFC,0x81)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x04,0xE2,0x81)==null&&
-            ObdJ1979Mode06.FindGmCandidate(0x31,0xAF,0x24)==null&&
+            ObdJ1979Mode06.FindGmCandidate(0x31,0xAF,0x23)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x07,0x8B,0x24)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x22,0xA7,0x83)==null&&
             ObdJ1979Mode06.FindGmCandidate(0x36,0xCC,0x24)==null&&

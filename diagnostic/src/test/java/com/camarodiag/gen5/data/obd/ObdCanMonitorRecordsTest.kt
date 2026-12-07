@@ -137,6 +137,13 @@ class ObdCanMonitorRecordsTest {
     @Test fun gmMisfireAndDpfCandidatesAreExact() {
         val lookup=ObdCanMonitorRecords::gmCandidate
         val expected=listOf(
+            Triple(0x31AE24,"airflow-positive-egr-excessive-variant-unresolved",null),
+            Triple(0x31AF24,"airflow-negative-egr-insufficient-variant-unresolved",null),
+            Triple(0x3CE00A,"evap-small-leak-test1-variant-unresolved",null),
+            Triple(0x3CE10A,"evap-small-leak-test2-variant-unresolved",null),
+            Triple(0x3CE2FD,"evap-small-leak-pressure-variant-unresolved",null),
+            Triple(0x3CE3FD,"evap-dcv-ldp-leak-pressure-variant-unresolved",null),
+            Triple(0x3CE42E,"evap-vent-stuck-open-boolean-variant-unresolved",null),
             Triple(0xA5A524,"cylinder4-misfire-ewma-oem",null),
             Triple(0xA6A524,"cylinder5-misfire-ewma-oem",null),
             Triple(0xA7A524,"cylinder6-misfire-ewma-oem",null),
@@ -664,7 +671,7 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x04,0xF9,0x2F))
         assertNull(lookup(0x03,0xFC,0x81))
         assertNull(lookup(0x04,0xE2,0x81))
-        assertNull(lookup(0x31,0xAF,0x24))
+        assertNull(lookup(0x31,0xAF,0x23))
         assertNull(lookup(0x07,0x8B,0x24))
         assertNull(lookup(0x22,0xA7,0x83))
         assertNull(lookup(0x36,0xCC,0x24))
@@ -690,7 +697,7 @@ class ObdCanMonitorRecordsTest {
         assertNull(lookup(0x35,0x9E,0x24))
         assertNull(lookup(0x37,0x9E,0x9C))
         assertNull(lookup(0x135,0x9E,0x9C))
-        assertNull(lookup(0x31,0xAE,0x24)) // ambiguous GM descriptions
+        assertNull(lookup(0x31,0xAE,0x23)) // undocumented exact triplet
         assertNull(ObdCanMonitorRecords.testKey(0x35,0x9E,0x9C))
     }
 
