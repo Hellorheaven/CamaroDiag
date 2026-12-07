@@ -45,6 +45,15 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun liveDriveCycleRejectsReservedFieldsWithoutLosingRawEvidence() {
+        val invalid = "41 41 00 08 04 00"
+        assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"41"))
+        assertEquals(listOf(0,8,4,0),CamaroUdsProtocol.parsePidObservations(invalid,"41").single().bytes)
+        assertArrayEquals(intArrayOf(0,8,0,0),CamaroUdsProtocol.parsePidBytes("41 41 00 08 00 00","41"))
+        assertArrayEquals(intArrayOf(0,0,4,0),CamaroUdsProtocol.parsePidBytes("41 41 00 00 04 00","41"))
+    }
+
+    @Test
     fun liveScalingConfigurationRejectsReservedBytesWithoutLosingRawEvidence() {
         val invalid = "41 50 FF 00 01 00"
         assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"50"))

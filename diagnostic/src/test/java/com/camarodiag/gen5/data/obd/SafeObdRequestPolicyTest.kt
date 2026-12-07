@@ -402,6 +402,26 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun mode01CurrentCycleAdmissionRespectsReservedBits() {
+        val request = requireNotNull(SafeObdRequestPolicy.parse("0141"))
+        fun check(data: List<Int>, expected: Boolean) {
+            assertEquals(expected,SafeObdRequestPolicy.acceptsMode01Data(0x41,data))
+            val pdu = "4141" + data.joinToString(""){ "%02X".format(it) }
+            assertEquals(pdu,expected,SafeObdRequestPolicy.hasPositiveResponse(request,pdu))
+        }
+        for (value in 0..255) {
+            check(listOf(value,0,0,0),value==0)
+            check(listOf(0,value,0,0),value and 0x80 == 0)
+            for (compression in listOf(false,true)) {
+                val b = if(compression) 8 else 0
+                val reserved = if(compression) 0x14 else 0x10
+                check(listOf(0,b,value,0),value and reserved == 0)
+                check(listOf(0,b,0,value),value and reserved == 0)
+            }
+        }
+        assertFalse(requireNotNull(ObdJ1979OperatingContext.decodeCycle(listOf(0,0,0,0),null)).supportVerified)
+    }
+
     @Test fun mode01ScalingConfigurationUsesSharedSemanticAdmission() {
         val request50 = requireNotNull(SafeObdRequestPolicy.parse("0150"))
         val request4f = requireNotNull(SafeObdRequestPolicy.parse("014F"))

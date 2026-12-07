@@ -306,6 +306,21 @@ void readiness_parity(){
     unrelated.request[0]=2;unrelated.request.push_back(0);
     assert(readiness_json(unrelated.view())=="null");
 }
+void drive_cycle_shapes(){
+    for(unsigned value=0;value<256;++value){
+        const auto v=static_cast<std::uint8_t>(value);
+        assert(known_shape(sample(0x41,Data{v,0,0,0}).view())==(value==0));
+        assert(known_shape(sample(0x41,Data{0,v,0,0}).view())==((value&0x80)==0));
+        for(unsigned b:{0u,8u}){
+            const unsigned reserved=b?0x14:0x10;
+            const auto flags=static_cast<std::uint8_t>(b);
+            assert(known_shape(sample(0x41,Data{0,flags,v,0}).view())==((value&reserved)==0));
+            assert(known_shape(sample(0x41,Data{0,flags,0,v}).view())==((value&reserved)==0));
+        }
+    }
+    assert(!known_shape(sample(0x41,"000000").view()));
+    assert(!known_shape(sample(0x41,"0000000000").view()));
+}
 void configuration_shapes(){
     // Python j1979_scaling_context.config_data parity: PID 50 octets B-D
     // are reserved, while all four bytes of PID 4F are configuration data.
@@ -353,4 +368,4 @@ int main(){
         const auto row=sample(0x65,raw);
         assert(!status_record(row.view())&&!known_shape(row.view()));
     }
-multi_catalogue();measurements();statuses();readiness_parity();configuration_shapes();correlation();}
+multi_catalogue();measurements();statuses();readiness_parity();configuration_shapes();drive_cycle_shapes();correlation();}

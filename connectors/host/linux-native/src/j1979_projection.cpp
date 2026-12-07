@@ -14,6 +14,12 @@ bool known_shape(const Observation& observation) {
         if(!data||data->size()!=4)return false;
         if(pid==0x50&&((*data)[1]||(*data)[2]||(*data)[3]))return false;
     }
+    // Current-cycle readiness has a dedicated layout, even without the
+    // PID 01 baseline. Legacy and native consumers share its admission.
+    if(pid==0x41){
+        const auto data=payload(observation);
+        if(!data||!drive_cycle(*data,std::nullopt))return false;
+    }
     if(multi_width(pid)&&!multi_signal(observation))return false;
     if(status_width(pid)&&!status_record(observation))return false;
     return true;
