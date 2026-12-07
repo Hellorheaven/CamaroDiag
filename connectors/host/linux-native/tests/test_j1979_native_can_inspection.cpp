@@ -158,6 +158,58 @@ int main(){
     rejects_compare(diesel_result,wrong_context);
     wrong_context=running_result;wrong_context.pair={0x7e1,0x7e9};
     rejects_compare(diesel_result,wrong_context);
+    // Convert the fake physical campaign's raw transcript into the existing
+    // Windows desktop archive shape. Its derived presentation is irrelevant.
+    const auto windows_archive=[](const std::string& input,unsigned profile=33){
+        const auto native=cd::json::parse_report(input);
+        std::string rows="[";
+        bool first=true;
+        for(const auto& row:native.at("steps").array()){
+            if(!first)rows+=',';
+            first=false;
+            rows+="{\"requestHex\":"+cd::json::serialize(row.at("request_hex"))+
+                ",\"responseHex\":"+cd::json::serialize(row.at("response_hex"))+
+                ",\"status\":"+cd::json::serialize(row.at("status"))+
+                ",\"durationMs\":"+cd::json::serialize(row.at("duration_ms"))+"}";
+        }
+        rows+="]";
+        return "{\"schema\":\"camarodiag-functional-j1979-can-v1\",\"protocol\":\"SAE-J1979\","
+            "\"requestCanId\":\"7E0\",\"responseCanId\":\"7E8\",\"protocolNumber\":"+std::to_string(profile)+
+            ",\"result\":{\"completed\":true,\"cancelled\":false,\"stopReason\":null,"
+            "\"nativeFinalIdentityRequired\":true,\"finalVinChecked\":true,\"physicalVehicleVerified\":false,"
+            "\"declaredVin\":"+cd::json::quote(vin)+",\"observedVin\":"+cd::json::quote(vin)+
+            ",\"finalVin\":"+cd::json::quote(vin)+",\"durationMs\":"+cd::json::serialize(native.at("duration_ms"))+
+            ",\"steps\":"+rows+"}}";
+    };
+    const auto windows_active_json=windows_archive(running_raw);
+    const auto inspect_cross=[](const std::string& archive){
+        return history::inspect_dpf_archive(cd::json::parse_report(archive),pair,vin);
+    };
+    const auto windows_active=inspect_cross(windows_active_json);
+    const auto windows_inactive=inspect_cross(windows_archive(diesel_raw));
+    assert(windows_active.completed&&windows_active.declared_protocol==33);
+    assert(windows_active.source_schema=="camarodiag-functional-j1979-can-v1");
+    assert(compare(diesel_result,windows_active).at("state_change").string()=="OBSERVED_INACTIVE_TO_ACTIVE");
+    assert(compare(windows_active,diesel_result).at("state_change").string()=="OBSERVED_ACTIVE_TO_INACTIVE");
+    assert(!compare(diesel_result,windows_active).at("both_can_rates_declared").boolean());
+    assert(!compare(diesel_result,windows_active).at("can_rate_verified").boolean());
+    assert(compare(windows_inactive,windows_active).at("both_can_rates_declared").boolean());
+    assert(compare(diesel_result,windows_active).at("second").at("source_schema").string()==windows_active.source_schema);
+    rejects_compare(running_result,windows_active); // same bytes, other wrapper
+    rejects_compare(windows_inactive,inspect_cross(windows_archive(running_raw,35)));
+    const auto rejects_archive=[&](const std::string& archive){
+        bool failed=false;try{(void)inspect_cross(archive);}catch(const std::exception&){failed=true;}
+        assert(failed);
+    };
+    rejects_archive(replace(windows_active_json,R"("requestHex":"0800")",R"("requestHex":"0802")"));
+    rejects_archive(replace(windows_active_json,R"("finalVinChecked":true)",R"("finalVinChecked":false)"));
+    rejects_archive(replace(windows_active_json,R"("protocolNumber":33)",R"("protocolNumber":34)"));
+    rejects_archive(replace(windows_active_json,R"("responseCanId":"7E8")",R"("responseCanId":"7E9")"));
+    rejects_archive(replace(windows_active_json,R"("completed":true)",R"("completed":false)"));
+    rejects_archive(replace(windows_active_json,R"("status":"PASSED")",R"("status":"NOT_TESTED")"));
+    rejects_archive(replace(windows_active_json,R"("responseHex":"480040000000")",R"("responseHex":"7F0811")"));
+    // The original strict native inspector still refuses foreign archives.
+    rejects(windows_active_json);
     Fake classic{};classic.classic_info=true;
     const auto classic_report=fixture(classic);
     const auto classic_verified=history::inspect_native_plan(cd::json::parse_report(classic_report),pair,vin);
