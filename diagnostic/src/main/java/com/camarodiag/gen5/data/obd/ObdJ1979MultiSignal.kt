@@ -396,6 +396,34 @@ object ObdJ1979MultiSignal {
             Field("oxygen-lambda-bank-2-sensor-3", "ratio", 13, 2, 122, 1000000, 0, 6, false, null),
             Field("oxygen-lambda-bank-2-sensor-4", "ratio", 15, 2, 122, 1000000, 0, 7, false, null),
         )),
+        0x9D to Definition(4,0x00,listOf(
+            Field("engine-fuel-mass-rate", "g/s", 0, 2, 1, 50, 0, -1, false, null),
+            Field("vehicle-fuel-mass-rate", "g/s", 2, 2, 1, 50, 0, -1, false, null),
+        )),
+        0x9E to Definition(2,0x00,listOf(
+            Field("engine-exhaust-flow-rate", "kg/h", 0, 2, 1, 5, 0, -1, false, null),
+        )),
+        0x9F to Definition(9,0xFF,listOf(
+            Field("fuel-system-a-use-bank-1", "%", 1, 1, 100, 255, 0, 0, false, null),
+            Field("fuel-system-b-use-bank-1", "%", 2, 1, 100, 255, 0, 1, false, null),
+            Field("fuel-system-a-use-bank-2", "%", 3, 1, 100, 255, 0, 2, false, null),
+            Field("fuel-system-b-use-bank-2", "%", 4, 1, 100, 255, 0, 3, false, null),
+            Field("fuel-system-a-use-bank-3", "%", 5, 1, 100, 255, 0, 4, false, null),
+            Field("fuel-system-b-use-bank-3", "%", 6, 1, 100, 255, 0, 5, false, null),
+            Field("fuel-system-a-use-bank-4", "%", 7, 1, 100, 255, 0, 6, false, null),
+            Field("fuel-system-b-use-bank-4", "%", 8, 1, 100, 255, 0, 7, false, null),
+        )),
+        0xA2 to Definition(2,0x00,listOf(
+            Field("cylinder-fuel-rate", "mg/stroke", 0, 2, 1, 32, 0, -1, false, null),
+        )),
+        0xA4 to Definition(4,0x03,listOf(
+            Field("transmission-actual-gear-encoded", "count", 1, 1, 1, 1, 0, 0, false, null),
+            Field("transmission-actual-gear-ratio", "ratio", 2, 2, 1, 1000, 0, 1, false, null),
+        )),
+        0xA5 to Definition(4,0x03,listOf(
+            Field("commanded-def-dosing", "%", 1, 1, 1, 2, 0, 0, false, null),
+            Field("def-used-current-driving-cycle", "L", 2, 2, 1, 2000, 0, 1, false, null),
+        )),
     )
     fun width(pid:Int):Int?=definitions[pid]?.width
     fun decodeData(pid:Int,data:List<Int>):List<Signal>? {
@@ -423,6 +451,8 @@ object ObdJ1979MultiSignal {
                 }else if(field.bit>=0&&data[0] and (1 shl field.bit)==0)continue
                 var raw=0L
                 for(i in field.offset until field.offset+field.width)raw=(raw shl 8) or data[i].toLong()
+                // A4 gear code is the upper nibble of byte B. Code 1 is ambiguous (first/reverse).
+                if(pid==0xA4&&field.offset==1)raw=raw shr 4
                 if(raw==field.unavailable)continue
                 val encoded=if(field.signed&&raw>=(1L shl (field.width*8-1)))
                     raw-(1L shl (field.width*8)) else raw
