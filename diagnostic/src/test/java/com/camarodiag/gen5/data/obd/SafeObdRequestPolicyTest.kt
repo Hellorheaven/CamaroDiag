@@ -21,6 +21,41 @@ class SafeObdRequestPolicyTest {
         // intentionally not removed by this historical regression.
     }
 
+    @Test fun consoleAdmissionFollowsAllKnownMultiSignalAndStatusDecoders() {
+        for(pid in 1..255){
+            val multiWidth = ObdJ1979MultiSignal.width(pid)
+            val statusWidth = ObdJ1979Status.width(pid)
+            val width = multiWidth ?: statusWidth ?: continue
+            if (multiWidth != null && statusWidth != null) assertEquals(multiWidth,statusWidth)
+            val command = "01%02X".format(java.util.Locale.ROOT,pid)
+            val request = requireNotNull(SafeObdRequestPolicy.parse(command))
+            for(first in 0..255){
+                val data = List(width){ if(it==0) first else 0 }
+                val accepted = (multiWidth==null || ObdJ1979MultiSignal.decodeData(pid,data)!=null) &&
+                    (statusWidth==null || ObdJ1979Status.decodeData(pid,data)!=null)
+                val pdu = "41%02X".format(java.util.Locale.ROOT,pid)+data.joinToString("") {
+                    "%02X".format(java.util.Locale.ROOT,it)
+                }
+                assertEquals(pdu,accepted,SafeObdRequestPolicy.hasPositiveResponse(request,pdu))
+            }
+        }
+    }
+
+    @Test fun consoleRejectsMalformedStatusAndMixedRecordsWithoutRejectingAbsentSensors() {
+        val fixtures = listOf(
+            Triple("0165","41650101","41650110"),
+            Triple("0170","417000000000000000000000","4170000000000000000000F0"),
+            Triple("011E","411E00","411E02"),
+            Triple("018F","418F00000000000000","418F00040000000000"),
+            Triple("01C5","41C50000000000","41C50400000000")
+        )
+        for((command,valid,invalid) in fixtures){
+            val request = requireNotNull(SafeObdRequestPolicy.parse(command))
+            assertEquals(valid,true,SafeObdRequestPolicy.hasPositiveResponse(request,valid))
+            assertEquals(invalid,false,SafeObdRequestPolicy.hasPositiveResponse(request,invalid))
+        }
+    }
+
     @Test fun consoleRejectsPhysicallyImpossibleFrictionTorque() {
         val request=SafeObdRequestPolicy.parse("018E")!!
         for(raw in 0..255){

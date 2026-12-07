@@ -208,9 +208,16 @@ object SafeObdRequestPolicy {
                     val pid = requireNotNull(request.parameter)
                     val valueBytes = (bytes.length - expected.length) / 2
                     if (!validMode01DataWidth(pid, valueBytes)) continue
-                    if (pid in setOf(0x83,0x8E,0x9A,0x9B,0x9D,0x9E,0x9F,0xA1,0xA2,0xA3,0xA4,0xA5,0xA7,0xA8,0xAA,0xAB,0xAC,0xAF,0xB0,0xB2,0xB4,0xB5,0xB6,0xB3,0xB7,0xB8,0xB9,0xBB,0xBC,0xBD,0xBE,0xBF,0xC1,0xC2,0xBA,0xC5) &&
-                        ObdJ1979MultiSignal.decodeData(pid,
-                            bytes.substring(expected.length).chunked(2).map { it.toInt(16) }) == null) continue
+                    // Derive validation from the actual decoders, not a second
+                    // manually maintained PID list. An empty decoded list is
+                    // valid (no supported sensors), unlike a rejected record.
+                    val multi = ObdJ1979MultiSignal.width(pid) != null
+                    val status = ObdJ1979Status.width(pid) != null
+                    if (multi || status) {
+                        val data = bytes.substring(expected.length).chunked(2).map { it.toInt(16) }
+                        if (multi && ObdJ1979MultiSignal.decodeData(pid, data) == null) continue
+                        if (status && ObdJ1979Status.decodeData(pid, data) == null) continue
+                    }
                     if (pid == 0xE0 && bytes.takeLast(2).toInt(16) and 1 != 0) continue
                 }
                 if (request.service == 0x09) {
