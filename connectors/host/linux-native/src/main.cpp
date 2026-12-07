@@ -4939,6 +4939,8 @@ static void usage(FILE *stream) {
         "  camarodiag-native verify-socketcan-journal --journal CAPTURE.scj --report REPORT.json --tx 7E0 --rx 7E8 (--vin VIN | --discover-vin) --output PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-live TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
+        "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
+        "      Ordered observations only; no verified chronology, activation or completion.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
         "      Read-only replay; no regeneration request, no manufacturer authorization.\n"
         "  camarodiag-native --inspect-j1979-native-can-discovery TX RX REPORT.json PROOF.json\n"
@@ -5176,6 +5178,39 @@ static int native_can_plan_cli(const char* tx_text,const char* rx_text,const cha
         const auto proof="{\"source_sha256\":"+cd::json::quote(original.digest)+",\"inspection\":"+inspection+"}\n";
         if(!load_regular(path,maximum,&again)||!same_input(&original,&again))return error("Native physical report changed");
         if(!atomic_create(output,proof.data(),proof.size()))return error("Native physical proof destination unavailable");
+        return 0;
+    }catch(const std::exception& e){return error(e.what());}
+}
+static int native_dpf_comparison_cli(const char* tx,const char* rx,const char* vin,
+        const char* first_path,const char* second_path,const char* output){
+    try{
+        const auto parse_id=[](std::string_view s){
+            std::uint32_t n{};
+            const auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),n,16);
+            if(s.empty()||s.size()>8||ec!=std::errc{}||end!=s.data()+s.size()||n>0x1fffffffu)
+                throw std::invalid_argument("Explicit hexadecimal CAN identifier required");
+            return n;
+        };
+        constexpr std::size_t maximum=32u*1024u*1024u;
+        input first{},second{},again_first{},again_second{};
+        if(!load_regular(first_path,maximum,&first)||!load_regular(second_path,maximum,&second)||
+            !separate(&first,&second))
+            return error("Two distinct bounded native physical reports required");
+        const cd::network::Pair pair{parse_id(tx),parse_id(rx)};
+        const auto inspect=[&](const input& snapshot){
+            const auto root=cd::json::parse_report(
+                {reinterpret_cast<const char*>(snapshot.bytes.get()),snapshot.length},maximum);
+            return cd::network::history::inspect_native_plan(root,pair,vin);
+        };
+        const auto first_checked=inspect(first);
+        const auto second_checked=inspect(second);
+        const auto comparison=cd::network::history::native_dpf_comparison(first_checked,second_checked);
+        const auto proof="{\"first_sha256\":"+cd::json::quote(first.digest)+
+            ",\"second_sha256\":"+cd::json::quote(second.digest)+",\"comparison\":"+comparison+"}\n";
+        if(!load_regular(first_path,maximum,&again_first)||!same_input(&first,&again_first)||
+            !load_regular(second_path,maximum,&again_second)||!same_input(&second,&again_second))
+            return error("Native DPF comparison input changed");
+        if(!atomic_create(output,proof.data(),proof.size()))return error("Native DPF comparison destination unavailable");
         return 0;
     }catch(const std::exception& e){return error(e.what());}
 }
@@ -6411,6 +6446,8 @@ int main(int argc, char **argv) {
     if(argc>=2&&!strcmp(argv[1],"compare-legacy-discovery-scan"))return historical_discovery_compat_cli(argc,argv,true);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-native-live"))return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6],true);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-native-can-plan"))return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6]);
+    if(argc==8&&!strcmp(argv[1],"--compare-j1979-dpf-reports"))
+        return native_dpf_comparison_cli(argv[2],argv[3],argv[4],argv[5],argv[6],argv[7]);
     if(argc==7&&!strcmp(argv[1],"--inspect-j1979-dpf-report"))
         return native_can_plan_cli(argv[2],argv[3],argv[4],argv[5],argv[6],false,false,true);
     if(argc==6&&!strcmp(argv[1],"--inspect-j1979-native-can-discovery"))
