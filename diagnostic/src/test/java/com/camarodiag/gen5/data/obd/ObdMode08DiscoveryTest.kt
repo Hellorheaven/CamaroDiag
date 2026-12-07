@@ -183,6 +183,51 @@ class ObdMode08DiscoveryTest {
         assertFalse(mixed.complete)
     }
 
+    @Test fun repeatedAddressedControlPagesAreNotUniqueEvidence() = runBlocking {
+        val repeated = "7E8 06 48 00 40 00 00 00"
+        val result = ObdMode08Discovery.discover(false, "7E8") { _,_ ->
+            repeated + "\n" + repeated
+        }
+        assertFalse(result.complete)
+        assertTrue(result.supportedTests.isEmpty())
+        assertTrue(result.pages.single().recordsByResponder.isEmpty())
+        assertEquals(repeated + "\n" + repeated, result.pages.single().rawResponse)
+        val mixed = ObdMode08Discovery.discover(false) { _,_ ->
+            repeated + "\n" + repeated + "\n7E9 06 48 00 80 00 00 00"
+        }
+        assertFalse(mixed.complete)
+        assertEquals(mapOf("7E9" to setOf(1)), mixed.supportedTestsByResponder)
+    }
+
+    @Test fun anonymousContinuationCannotMergeUnidentifiedResponders() = runBlocking {
+        for (legacy in listOf(false, true)) {
+            fun reply(base: String, bitmap: String) =
+                "48" + base + (if (legacy) "00" else "") + bitmap
+            val commands = mutableListOf<String>()
+            val partial = ObdMode08Discovery.discover(legacy) { cmd,_ ->
+                commands += cmd
+                reply("00","80000001") + "\n" + reply("00","40000000")
+            }
+            assertEquals(1, commands.size)
+            assertFalse(partial.complete)
+            assertEquals(setOf(1,2), partial.supportedTests)
+            assertTrue(partial.supportedTestsByResponder.isEmpty())
+            val lateMixed = ObdMode08Discovery.discover(legacy) { cmd,_ ->
+                if (cmd.startsWith("0800")) reply("00","80000001")
+                else reply("20","80000000") + "\n" + reply("20","40000000")
+            }
+            assertFalse(lateMixed.complete)
+            assertEquals(setOf(1), lateMixed.supportedTests)
+            assertEquals(2, lateMixed.pages.size)
+            assertTrue(lateMixed.pages.last().positiveRecords.isEmpty())
+            val terminal = ObdMode08Discovery.discover(legacy) { _,_ ->
+                reply("00","80000000") + "\n" + reply("00","40000000")
+            }
+            assertTrue(terminal.complete)
+            assertEquals(setOf(1,2), terminal.supportedTests)
+        }
+    }
+
     @Test fun adapterErrorsCannotBecomeSupportedControlTests() = runBlocking {
         val result=ObdMode08Discovery.discover(false,"7E9") { _,_ -> "480080000000\nCAN ERROR" }
         assertFalse(result.complete)
