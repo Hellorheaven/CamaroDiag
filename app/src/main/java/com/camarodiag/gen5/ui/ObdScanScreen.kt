@@ -87,6 +87,10 @@ fun ObdScanScreen(
         if (dpfReference == null || dpfSnapshot == null) emptyMap()
         else ObdMode08Definition.compareSnapshots(dpfReference,dpfSnapshot)
     }
+    var showDpfArchive by remember(accountUid,savedVehicleId) { mutableStateOf(false) }
+    if(showDpfArchive) androidx.compose.runtime.key(accountUid,savedVehicleId) {
+        ObdDpfArchiveComparisonDialog(onClose={showDpfArchive=false})
+    }
     val sensorSelectionAvailable=isConnected||nativeSnapshot
 
     val context = LocalContext.current
@@ -204,6 +208,10 @@ fun ObdScanScreen(
                 ) {
                     if (isScanning) CircularProgressIndicator()
                     else Text(stringResource(R.string.obd_run_full_scan))
+                }
+                Button(onClick={showDpfArchive=true},enabled=!isScanning,
+                    modifier=Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.obd_dpf_archive_title))
                 }
                 if (report != null && onExport != null) {
                     Button(onClick = { onExport(report) }, enabled = !isScanning,
