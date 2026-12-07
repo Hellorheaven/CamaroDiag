@@ -1111,6 +1111,52 @@ class ObdCanMonitorRecordsTest {
         assertFalse(report.complete)
     }
 
+    @Test fun repeatedBitmapFromSelectedResponderIsNotOneCorrelatedPdu() {
+        val pdu = "460080000000"
+        val frame = "7E8 06 46 00 80 00 00 00"
+        assertNull(ObdCanMonitorRecords.support("$pdu\n$pdu",0,"7E8"))
+        assertNull(ObdCanMonitorRecords.support("$frame\n$frame",0,"7E8"))
+        val other = "7E9 06 46 00 40 00 00 00"
+        val addressed = requireNotNull(ObdCanMonitorRecords.addressedSupport("$frame\n$frame\n$other",0))
+        assertTrue(addressed.containsKey("7E8"))
+        assertNull(addressed["7E8"])
+        assertEquals(setOf(2),addressed["7E9"]?.mids)
+    }
+
+    @Test fun anonymousMode06ContinuationRequiresOnePduPerPage() = runBlocking {
+        suspend fun scan(first: String, continuation: String?): Pair<ObdCanMode06Report,List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { cmd,_ ->
+                commands += cmd
+                when(cmd) {
+                    "0600" -> first
+                    "0620" -> requireNotNull(continuation)
+                    "0601","0602" -> "46"+cmd.takeLast(2)+"01240064000000C8"
+                    else -> error("Unexpected $cmd")
+                }
+            })
+            return requireNotNull(engine.readCanMonitorEvidence(20_000L,null) { 0L }) to commands
+        }
+        val (mixed,firstCommands) = scan("460080000001\n460040000000",null)
+        assertEquals(listOf("0600","0601","0602"),firstCommands)
+        assertEquals(setOf(1,2),mixed.supportedMids)
+        assertFalse(mixed.pages.single().complete)
+        assertFalse(mixed.supportComplete)
+        assertTrue(mixed.supportedMidsByResponder.isEmpty())
+
+        val (later,laterCommands) = scan("460080000001","462080000000\n462040000000")
+        assertEquals(listOf("0600","0620","0601"),laterCommands)
+        assertEquals(setOf(1),later.supportedMids)
+        assertFalse(later.pages.last().complete)
+        assertEquals("462080000000\n462040000000",later.pages.last().rawResponse)
+        assertFalse(later.supportComplete)
+
+        val (terminal,terminalCommands) = scan("460080000000\n460040000000",null)
+        assertEquals(listOf("0600","0601","0602"),terminalCommands)
+        assertTrue(terminal.supportComplete)
+        assertTrue(terminal.supportedMidsByResponder.isEmpty())
+    }
+
     @Test fun budgetExhaustedDuringDiscoveryDoesNotStartAnotherPage() = runBlocking {
         var clock = 0L
         val commands = mutableListOf<String>()
