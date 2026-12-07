@@ -256,6 +256,27 @@ int main(){
         catch(const std::exception&){refused=true;}
         assert(refused);
     };
+    // A plain network report (without SCJ journals) must also respect
+    // nested durations and use one interface for all selected ECU scans.
+    auto timed=raw_network;
+    timed.ecus[0].json=replace(discovery,"\"duration_ms\":0","\"duration_ms\":60");
+    timed.ecus[1].json=replace(second_discovery,"\"duration_ms\":0","\"duration_ms\":50");
+    timed.duration_ms=110;
+    assert(history::inspect_network(cd::json::parse_report(report(timed)),{}).completed);
+    timed.duration_ms=109;rejects_network(report(timed));
+    timed.duration_ms=110;
+    auto different_interface=timed;
+    different_interface.ecus[1].json=replace(timed.ecus[1].json,"\"interface\":\"vcan0\"","\"interface\":\"vcan1\"");
+    rejects_network(report(different_interface));
+    // Include discovery elapsed only when the outer budget says so.
+    timed.discovery=replay_discovery(false,true,std::array{frame,second_frame},"",100);
+    timed.budget_ms=1000;timed.budget_includes_discovery=true;timed.duration_ms=210;
+    assert(history::inspect_network(cd::json::parse_report(report(timed)),{}).completed);
+    timed.duration_ms=209;rejects_network(report(timed));
+    timed.completed=false;timed.stop="CLOCK_INVALID";timed.duration_ms=100;
+    timed.ecus[1].status="NOT_TESTED";timed.ecus[1].error=timed.stop;
+    const auto clock_lost=history::inspect_network(cd::json::parse_report(report(timed)),{});
+    assert(!clock_lost.completed&&clock_lost.rows[1].native_plan->completed);
     // New budget metadata is optional for historical native reports, but
     // every present field must agree with the selected campaign chronology.
     assert(!checked_raw.budget_ms&&checked_raw.duration_ms==0);

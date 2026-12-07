@@ -457,6 +457,12 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
     if(native||strict_windows)require(rows.size()==out.selected.size(),"Native report must retain every selected ECU row");
     if(out.completed)require(all_eligible&&rows.size()==out.selected.size(),"Completed network lacks selected ECU");
     bool terminal=false;
+    // Even without durable callback journals, nested native reports must
+    // agree on one declared interface and fit the enclosing chronology.
+    // These are consistency checks, not independent timing or hardware proof.
+    std::optional<std::string> native_interface;
+    if(out.admission.acquisition)native_interface=out.admission.acquisition->interface;
+    std::uint64_t native_elapsed=out.budget_includes_discovery?d.duration_ms:0;
     std::string native_stop=(native||strict_windows)&&!all_eligible?"SELECTED_RESPONDER_UNVERIFIED":"";
     for(std::size_t i=0;i<rows.size();++i){
         const auto& v=rows[i];no_claims(v);
@@ -498,9 +504,11 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
                     inspect_native_discovery(evidence,row.pair):
                     inspect_native_plan(evidence,row.pair,*out.vin);
                 require(row.native_plan->transport=="LINUX_SOCKETCAN_ISOTP","Native network physical transport differs");
-                if(out.admission.acquisition)
-                    require(required(evidence,"interface").string()==out.admission.acquisition->interface,
-                        "Physical campaign interface differs from declared acquisition context");
+                const auto& interface=required(evidence,"interface").string();
+                if(native_interface)
+                    require(interface==*native_interface,"Physical campaigns declare different network interfaces");
+                else native_interface=interface;
+                native_elapsed+=bounded_int(required(evidence,"duration_ms"),3600000);
                 require(row.status!="PASSED"||row.native_plan->completed,"Successful native ECU has incomplete campaign");
                 if(row.status=="PASSED")require(row.error.empty(),"Successful native ECU has error");
                 else require(row.error=="CANCELLED"||row.error=="BUDGET_EXHAUSTED"||row.error=="CLOCK_INVALID"||
@@ -537,6 +545,11 @@ NetworkInspection inspect_network(const Value& source,std::optional<std::string>
         out.rows.push_back(std::move(row));
     }
     if(native||strict_windows)require(out.stop==native_stop&&out.completed==native_stop.empty(),"Native network stop differs from selected ECU outcomes");
+    // A withdrawn outer clock cannot bound retained physical observations.
+    // Unverified selection has no physical rows and may lack elapsed discovery.
+    if(native&&out.stop!="CLOCK_INVALID"&&out.stop!="SELECTED_RESPONDER_UNVERIFIED")
+        require(out.duration_ms&&native_elapsed<=*out.duration_ms,
+            "Native network duration shorter than its physical campaigns");
     return out;
 }
 std::string report(const NetworkInspection& r,std::string_view digest){
