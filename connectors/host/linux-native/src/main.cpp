@@ -4940,7 +4940,7 @@ static void usage(FILE *stream) {
         "  camarodiag-native --inspect-j1979-native-live TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --inspect-j1979-native-can-plan TX RX VIN REPORT.json PROOF.json\n"
         "  camarodiag-native --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json\n"
-        "      Linux or Windows CAN scan archives; ordered observations only, no verified chronology or activation.\n"
+        "      Linux, Windows or pinned Android CAN archives; ordered observations only, no verified chronology or activation.\n"
         "  camarodiag-native --inspect-j1979-dpf-report TX RX VIN REPORT.json ASSESSMENT.json\n"
         "      Read-only replay; no regeneration request, no manufacturer authorization.\n"
         "  camarodiag-native --inspect-j1979-native-can-discovery TX RX REPORT.json PROOF.json\n"
