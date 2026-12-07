@@ -217,11 +217,15 @@ internal sealed partial class BridgeDesktopForm
         if(second is null||DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires||
             busy||functionalCancellation is not null)return;
         functionalCompareDpfFiles.Enabled=false;
+        using var offlineCancellation=new CancellationTokenSource();
+        functionalCancellation=offlineCancellation;
+        busy=true;
         try{
             var comparison=await Task.Run(()=>ObdJ1979DpfReportComparison.Compare(
                 ObdJ1979DpfReportComparison.ReadFile(first),
                 ObdJ1979DpfReportComparison.ReadFile(second),vin));
-            if(DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires)return;
+            if(DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires||
+                offlineCancellation.IsCancellationRequested)return;
             var text=J1979RecipeText(comparison.StateChange switch{
                 "OBSERVED_INACTIVE_TO_ACTIVE"=>"DpfCompareStarted",
                 "OBSERVED_ACTIVE_TO_INACTIVE"=>"DpfCompareStopped",
@@ -238,19 +242,13 @@ internal sealed partial class BridgeDesktopForm
                 functionalAuthorizedUntil!=expires)return;
             // Bind the output to the actual selected source bytes, not a path
             // that may have been replaced while the dialogs were open.
-            var unchanged=await Task.Run(()=>System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                ObdJ1979DpfReportComparison.ReadFile(first)))==comparison.FirstSha256&&
-                System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-                ObdJ1979DpfReportComparison.ReadFile(second)))==comparison.SecondSha256);
-            if(!unchanged)throw new InvalidDataException("Archived report changed.");
-            if(DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires)return;
-            var json=JsonSerializer.Serialize(new{schema="camarodiag-j1979-dpf-comparison-v1",comparison},
-                new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
-            using var output=new FileStream(save.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);
-            output.Write(Encoding.UTF8.GetBytes(json+"\n"));output.Flush(true);
+            if(offlineCancellation.IsCancellationRequested)return;
+            ObdJ1979DpfReportComparison.WriteComparison(save.FileName,first,second,comparison);
         }catch(Exception error){
             ShowError(J1979RecipeText("DpfCompareFileFailed")+" "+error.GetType().Name);
         }finally{
+            functionalCancellation=null;
+            busy=false;
             functionalCompareDpfFiles.Enabled=functionalRunJ1979.Enabled&&DateTimeOffset.UtcNow<functionalAuthorizedUntil;
         }
     }
