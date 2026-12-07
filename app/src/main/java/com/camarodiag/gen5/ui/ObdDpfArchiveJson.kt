@@ -16,7 +16,7 @@ import java.security.MessageDigest
 /** Android desktop-independent archived scan projection, with no transport I/O. */
 internal object ObdDpfArchiveJson {
     const val MAX_BYTES = 16*1024*1024
-    data class Source(val sha256:String,val snapshot:ObdMode08Definition.DpfComparisonSnapshot)
+    data class Source(val sha256:String,val rawLogSha256:String,val snapshot:ObdMode08Definition.DpfComparisonSnapshot)
     data class Comparison(val first:Source,val second:Source,val changes:Map<String,String>)
 
     fun readBounded(stream:InputStream):ByteArray {
@@ -111,19 +111,37 @@ internal object ObdDpfArchiveJson {
                         observation.integer("wireRecordCount"))
                 })
         }
+        val rawLog=root.getJSONArray("rawLog").strings()
         val snapshot=ObdDpfArchiveReplay.replay(expectedVin,physical,protocol,
-            root.getJSONArray("rawLog").strings(),evidence,pids,mode08,reads)
-        val sha=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
-            "%02x".format(java.util.Locale.ROOT,it.toInt() and 255)
-        }
-        return Source(sha,snapshot)
+            rawLog,evidence,pids,mode08,reads)
+        return Source(sha256(bytes),sha256(JSONArray(rawLog).toString().toByteArray(Charsets.UTF_8)),snapshot)
     }
 
+    private fun sha256(bytes:ByteArray):String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+            "%02x".format(java.util.Locale.ROOT,it.toInt() and 255)
+        }
+
     fun compare(first:Source,second:Source):Comparison {
-        require(first.sha256!=second.sha256)
+        require(first.sha256!=second.sha256&&first.rawLogSha256!=second.rawLogSha256)
         val changes=ObdMode08Definition.compareSnapshots(first.snapshot,second.snapshot)
         require(changes.isNotEmpty())
         return Comparison(first,second,changes)
+    }
+
+    private fun assessments(source:Source):JSONObject = JSONObject().apply {
+        source.snapshot.byResponder.forEach { (ecu,dpf) ->
+            put(ecu,JSONObject().put("support",dpf.support)
+                .put("fuelTypeEncoded",dpf.fuelType?:JSONObject.NULL)
+                .put("regeneration",dpf.regeneration).put("regenerationType",dpf.regenerationType)
+                .put("speedKmh",dpf.speedKmh?:JSONObject.NULL).put("rpm",dpf.rpm?:JSONObject.NULL)
+                .put("reason",dpf.reason).put("activationAuthorized",false)
+                .put("measurements",JSONArray(dpf.measurements.map { signal ->
+                    JSONObject().put("pid",signal.pid).put("name",signal.name)
+                        .put("unit",signal.unit).put("number",signal.number)
+                        .put("rawEncoded",signal.rawEncoded)
+                })))
+        }
     }
 
     fun encode(comparison:Comparison):String = JSONObject()
@@ -135,6 +153,9 @@ internal object ObdDpfArchiveJson {
         .put("vin",comparison.first.snapshot.vin)
         .put("transportScope",comparison.first.snapshot.transportScope)
         .put("firstSha256",comparison.first.sha256).put("secondSha256",comparison.second.sha256)
+        .put("firstRawLogSha256",comparison.first.rawLogSha256).put("secondRawLogSha256",comparison.second.rawLogSha256)
+        .put("firstAssessmentsByResponder",assessments(comparison.first))
+        .put("secondAssessmentsByResponder",assessments(comparison.second))
         .put("changesByResponder",JSONObject().apply {
             comparison.changes.forEach { (source,change) -> put(source,change) }
         })
