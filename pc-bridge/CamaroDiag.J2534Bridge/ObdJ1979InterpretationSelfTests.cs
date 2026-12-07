@@ -331,6 +331,24 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
         var noxCounterReply=Convert.FromHexString("41943F73FFFF0000FFFE0001FFFF");
+        var hybrid=ObdJ1979MultiSignal.DecodeData(0x9A,[15,5,100,0,255,246]);
+        Check(hybrid is {Count:2}&&hybrid[0].Number==400&&hybrid[1].Number==-1,
+            "PID 9A voltage and signed current");
+        var hybridModes=ObdJ1979Status.DecodeData(0x9A,[15,5,100,0,255,246]);
+        Check(hybridModes is {Count:2}&&hybridModes[0].State=="CHARGE_DEPLETING"&&
+            hybridModes[1].State=="CHARGE_INCREASING","PID 9A charging mode states");
+        Check(ObdJ1979Status.DecodeData(0x9A,[8,6,0,0,0,0])?.Single().State=="UNKNOWN",
+            "PID 9A unknown enhanced state stays unknown");
+        foreach(byte pid in new byte[]{0xA1,0xA7,0xA8}){
+            for(int bit=0;bit<4;bit++){
+                var record=new byte[9];record[0]=(byte)(1<<bit);
+                Check(ObdJ1979MultiSignal.DecodeData(pid,record)?.Single().Number==0&&
+                    ObdJ1979Status.DecodeData(pid,record)?.Single().State=="AVAILABLE","Valid zero NOx measurement");
+                record[0]|=(byte)(1<<(bit+4));
+                Check(ObdJ1979MultiSignal.DecodeData(pid,record) is {Count:0}&&
+                    ObdJ1979Status.DecodeData(pid,record)?.Single().State=="NO_RESULT","NOx no-result flag suppresses reading");
+            }
+        }
         var fuelMass=ObdJ1979MultiSignal.DecodeResponse([1,0x9D],[0x41,0x9D,0,50,255,255]);
         Check(fuelMass is {Count:2}&&fuelMass[0].Name=="engine-fuel-mass-rate"&&fuelMass[0].Number==1&&
             fuelMass[1].Name=="vehicle-fuel-mass-rate"&&fuelMass[1].Number==1310.7,"PID 9D independent mass rates");
