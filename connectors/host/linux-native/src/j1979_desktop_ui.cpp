@@ -98,6 +98,13 @@ class ReportView final:public QWidget{
                                 summary+=" — "+q(note->scope)+": "+q(note->effect);
                         }
                         summary+=" [applicability unverified]";
+                    }else if(const auto warning=cd::j1979::gm_pair_warning(
+                        static_cast<unsigned>(mid),static_cast<unsigned>(tid))){
+                        summary+=" — GM rev4 pair warning: "+q(warning->issue);
+                        summary+=QString(" (note %1)").arg(warning->footnote);
+                        if(const auto note=cd::j1979::gm_monitor_note(warning->footnote))
+                            summary+=" — "+q(note->scope)+": "+q(note->effect);
+                        summary+=" [applicability unverified]";
                     }
                     const int raw=o.value("value_encoded").toInt(-1);
                     const int low=o.value("minimum_encoded").toInt(-1);
