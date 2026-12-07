@@ -1,4 +1,7 @@
 #include "j1979_can.h"
+#include "j1979_multi.hpp"
+#include "j1979_status.hpp"
+#include <utility>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -192,7 +195,7 @@ int main(void) {
     j1979_can_step check{};
     // Later Mode 01 definitions use the same raw-shape admission as 2011 PIDs.
     for(const auto& item:std::initializer_list<std::pair<unsigned,unsigned>>{
-            {0x9d,4},{0x9e,2},{0x9f,9},{0xa2,2},{0xa4,4},{0xa5,4}}){
+            {0x9a,6},{0x9d,4},{0x9e,2},{0x9f,9},{0xa1,9},{0xa2,2},{0xa4,4},{0xa5,4},{0xa7,9},{0xa8,9}}){
         const uint8_t q[]{1,static_cast<uint8_t>(item.first)};
         std::vector<uint8_t> p(item.second+3,0);p[0]=0x41;p[1]=q[1];
         assert(j1979_can_classify_read(q,2,p.data(),item.second+2,&check));
@@ -201,6 +204,25 @@ int main(void) {
         if(item.first==0xa4||item.first==0xa5){
             p[2]=4;
             assert(!j1979_can_classify_read(q,2,p.data(),item.second+2,&check));
+        }
+    }
+    {
+        const uint8_t q[]{1,0x9a},p[]{0x41,0x9a,15,5,100,0,255,246};
+        const auto numeric=cd::j1979::multi_signal({q,p,true});
+        const auto status=cd::j1979::status_record({q,p,true});
+        assert(numeric&&numeric->signals.size()==2&&numeric->signals[0].number==400&&numeric->signals[1].number==-1);
+        assert(status&&status->states.size()==2&&status->states[0].state=="CHARGE_DEPLETING"&&
+            status->states[1].state=="CHARGE_INCREASING");
+        for(unsigned pid:{0xa1u,0xa7u,0xa8u})for(unsigned bit=0;bit<4;++bit){
+            const uint8_t request[]{1,static_cast<uint8_t>(pid)};
+            uint8_t response[]{0x41,request[1],static_cast<uint8_t>(1u<<bit),0,0,0,0,0,0,0,0};
+            const auto zero=cd::j1979::multi_signal({request,response,true});
+            assert(zero&&zero->signals.size()==1&&zero->signals[0].number==0);
+            response[2]|=static_cast<uint8_t>(1u<<(bit+4));
+            const auto unavailable=cd::j1979::multi_signal({request,response,true});
+            const auto availability=cd::j1979::status_record({request,response,true});
+            assert(unavailable&&unavailable->signals.empty());
+            assert(availability&&availability->states.size()==1&&availability->states[0].state=="NO_RESULT");
         }
     }
     const uint8_t friction_request[]{1,0x8e};
