@@ -80,17 +80,19 @@ std::string capture_metadata_json(const CaptureMetadata& m){
     o<<",\"physical_context_verified\":false}";return o.str();
 }
 namespace {
-std::string discovery_json(const Discovery& d,const CaptureMetadata* metadata){
+std::string discovery_json(const Discovery& d,const CaptureMetadata* metadata,bool historical=false){
     // Historical inspection accepts other platforms' framing and stop labels.
     // Keep the shared projection JSON-safe even for those representations.
     if(d.stop.size()>80||!std::all_of(d.stop.begin(),d.stop.end(),[](unsigned char c){
         return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';
     }))throw std::invalid_argument("Invalid discovery stop label");
     std::ostringstream o;o.imbue(std::locale::classic());
-    o<<"{\"schema\":\"camarodiag-j1979-can-discovery-linux-v1\",\"protocol\":\"SAE-J1979\","
+    o<<"{\"schema\":\""<<(historical?"camarodiag-j1979-historical-can-discovery-projection-v1":
+        "camarodiag-j1979-can-discovery-linux-v1")<<"\",\"protocol\":\"SAE-J1979\","
       "\"scope\":\"FUNCTIONAL_PID00_DISCOVERY\",\"addressing\":\""<<(d.extended?"29BIT":"11BIT")
       <<"\",\"request\":";
     frame(o,functional_request(d.extended));
+    if(historical)o<<",\"request_is_canonical_projection\":true";
     o<<",\"request_sent\":"<<tf(d.sent)<<",\"completed\":"<<tf(d.completed)
       <<",\"duration_ms\":"<<d.duration_ms<<",\"ignored_frame_count\":"<<d.ignored
       <<",\"stop_reason\":";
@@ -131,7 +133,7 @@ std::string report(const Discovery& d,const CaptureMetadata* metadata){
 namespace history_detail {
 // Used only by the already-inspected cross-platform historical projection.
 // An Android ELM response may omit CAN padding; it is not native SocketCAN.
-std::string discovery_projection(const Discovery& d){return discovery_json(d,nullptr);}
+std::string discovery_projection(const Discovery& d){return discovery_json(d,nullptr,true);}
 }
 namespace {
 void validate_scan_envelope(const Scan& s){
