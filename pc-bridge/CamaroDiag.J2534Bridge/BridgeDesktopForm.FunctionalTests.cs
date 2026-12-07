@@ -13,6 +13,7 @@ internal sealed partial class BridgeDesktopForm
     private readonly Button functionalGoogleSignIn = Button("Se connecter avec Google");
     private readonly Button functionalRunAll = Button("Tout lancer");
     private readonly Button functionalRunJ1979 = Button(J1979RecipeText("Run"));
+    private readonly Button functionalCompareDpfFiles = Button(J1979RecipeText("DpfCompareFiles"));
     private WindowsJ1979Report? completedJ1979;
     private readonly Button functionalRunNetwork=Button(J1979RecipeText("NetworkRun"));
     private readonly Button functionalRunLive=Button(J1979RecipeText("LiveRun"));
@@ -132,6 +133,7 @@ internal sealed partial class BridgeDesktopForm
         nativeFreezeActions.Controls.Add(functionalRunNativeMaintenance);
         nativeFreezeActions.Controls.Add(functionalRunNativeArchive);
         WideRow(fields,nativeFreezeActions,42);
+        WideRow(fields, functionalCompareDpfFiles, 42);
         WideRow(fields, functionalProjectCatalogue, 42);
         WideRow(fields, functionalVerifyCatalogue, 42);
         WideRow(fields, functionalRunLegacyMutation, 42);
@@ -155,6 +157,9 @@ internal sealed partial class BridgeDesktopForm
         functionalGoogleSignIn.Click += async (_, _) => await FunctionalGoogleSignInAsync();
         functionalRunAll.Click += async (_, _) => await RunAllWindowsFunctionalTestsAsync();
         functionalRunJ1979.Click += async (_, _) => await RunWindowsJ1979Async();
+        functionalCompareDpfFiles.Click += async (_, _) => await CompareWindowsDpfFilesAsync();
+        functionalRunJ1979.EnabledChanged += (_,_) => functionalCompareDpfFiles.Enabled= functionalRunJ1979.Enabled;
+        functionalCompareDpfFiles.Enabled= functionalRunJ1979.Enabled;
         functionalRunNetwork.Click += async (_, _) => await RunWindowsNetworkAsync();
         functionalRunMode09.Click += async (_, _) => await RunWindowsMode09Async();
         functionalRunMode09Data.Click += async (_, _) =>
