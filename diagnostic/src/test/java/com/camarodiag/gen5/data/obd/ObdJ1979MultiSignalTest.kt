@@ -14,7 +14,7 @@ class ObdJ1979MultiSignalTest {
         assertEquals("UNKNOWN",ObdJ1979Status.decodeData(0x9A,data("080600000000"))!!.single().code)
         assertTrue(ObdJ1979MultiSignal.decodeData(0x9A,data("080600000000"))!!.isEmpty())
         assertNull(ObdJ1979MultiSignal.decodeData(0x9A,data("100000000000")))
-        for(pid in listOf(0xA1,0xA7,0xA8)){
+        for(pid in listOf(0x83,0xA1,0xA7,0xA8)){
             for(bit in 0..3){
                 val record=listOf(1 shl bit)+List(8){0}
                 val signal=ObdJ1979MultiSignal.decodeData(pid,record)!!.single()
@@ -28,6 +28,22 @@ class ObdJ1979MultiSignalTest {
         }
         assertEquals("nox-concentration-bank-2-sensor-4",
             ObdJ1979MultiSignal.decodeData(0xA7,data("08000000000000FFFF"))!!.single().name)
+    }
+
+    @Test fun noxAvailabilityMaskKeepsIndependentSensors() {
+        for (mask in 0..255) {
+            val payload = listOf(mask) + List(8) { 0 }
+            val signals = ObdJ1979MultiSignal.decodeData(0x83, payload)!!
+            val states = ObdJ1979Status.decodeData(0x83, payload)!!
+            val supported = (0..3).filter { mask and (1 shl it) != 0 }
+            val available = supported.filter { mask and (1 shl (it+4)) == 0 }
+            assertEquals(available.size, signals.size)
+            assertEquals(supported.size, states.size)
+            assertEquals(supported.map { if(it in available) "AVAILABLE" else "NO_RESULT" }, states.map { it.code })
+            assertTrue(signals.all { it.number == 0.0 })
+        }
+        assertNull(ObdJ1979Status.decodeData(0x83,List(8){0}))
+        assertNull(ObdJ1979Status.decodeData(0x83,List(10){0}))
     }
 
     @Test fun laterFuelExhaustGearAndDefDefinitions() {

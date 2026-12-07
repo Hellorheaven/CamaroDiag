@@ -291,7 +291,7 @@ internal static class ObdJ1979MultiSignal
             new Field("aecd-10-timer-1", "s", 33, 4, 1, 1, 0, 4, false, null),
             new Field("aecd-10-timer-2", "s", 37, 4, 1, 1, 0, 4, false, null),
         ]),
-        [0x83] = new(9,0x0F,[
+        [0x83] = new(9,0xFF,[
             new Field("nox-bank-1-sensor-1", "ppm", 1, 2, 1, 1, 0, 0, false, null),
             new Field("nox-bank-1-sensor-2", "ppm", 3, 2, 1, 1, 0, 1, false, null),
             new Field("nox-bank-2-sensor-1", "ppm", 5, 2, 1, 1, 0, 2, false, null),
@@ -474,7 +474,7 @@ internal static class ObdJ1979MultiSignal
                 else if((data[0]&(1<<field.Bit))==0)continue;
             }else if(field.Bit>=0&&(data[0]&(1<<field.Bit))==0)continue;
             // No current result is not a measured zero or concentration.
-            if((pid is 0xA1 or 0xA7 or 0xA8)&&(data[0]&(1<<(field.Bit+4)))!=0)continue;
+            if((pid is 0x83 or 0xA1 or 0xA7 or 0xA8)&&(data[0]&(1<<(field.Bit+4)))!=0)continue;
             long raw=0;
             for(int i=field.Offset;i<field.Offset+field.Width;i++)raw=(raw<<8)|data[i];
             // A4 gear code is the upper nibble of B, not a directional indication.

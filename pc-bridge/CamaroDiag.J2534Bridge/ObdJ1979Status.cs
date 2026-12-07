@@ -107,6 +107,12 @@ internal static class ObdJ1979Status
         [0x9A]=new(6,[(0,0xF0)],[
             new("hybrid-ev-charging-mode",1,0,1,Enumerate("CHARGE_SUSTAINING","CHARGE_DEPLETING"),0),
             new("hybrid-ev-enhanced-charging-mode",1,1,3,Enumerate("CHARGE_SUSTAINING","CHARGE_DEPLETING","CHARGE_INCREASING"),3)]),
+        [0x83]=new(9,[],[
+            new("nox-bank-1-sensor-1-result",0,4,1,Enumerate("AVAILABLE","NO_RESULT"),0),
+            new("nox-bank-1-sensor-2-result",0,5,1,Enumerate("AVAILABLE","NO_RESULT"),1),
+            new("nox-bank-2-sensor-1-result",0,6,1,Enumerate("AVAILABLE","NO_RESULT"),2),
+            new("nox-bank-2-sensor-2-result",0,7,1,Enumerate("AVAILABLE","NO_RESULT"),3)
+        ]),
         [0xA1]=new(9,[],[
             new("corrected-nox-bank-1-sensor-1-result",0,4,1,Enumerate("AVAILABLE","NO_RESULT"),0),
             new("corrected-nox-bank-1-sensor-2-result",0,5,1,Enumerate("AVAILABLE","NO_RESULT"),1),

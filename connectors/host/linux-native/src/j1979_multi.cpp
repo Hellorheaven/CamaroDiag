@@ -507,7 +507,7 @@ constexpr Definition definitions[]{
     {0x6F, 3, 0x0F, fields_6F},
     {0x81, 41, 0x1F, fields_81},
     {0x82, 41, 0x1F, fields_82},
-    {0x83, 9, 0x0F, fields_83},
+    {0x83, 9, 0xFF, fields_83},
     {0x84, 1, 0x00, fields_84},
     {0x85, 10, 0x0F, fields_85},
     {0x86, 5, 0x03, fields_86},
@@ -601,7 +601,7 @@ static std::optional<MultiRecord> decode_multi(const Observation& row,const Scal
             else if(!(support&(1u<<field.bit)))continue;
         }else if(field.bit>=0&&!(support&(1u<<field.bit)))continue;
         // Suppress unavailable results even if the sensor is supported.
-        if((pid==0xa1||pid==0xa7||pid==0xa8)&&(support&(1u<<(field.bit+4))))continue;
+        if((pid==0x83||pid==0xa1||pid==0xa7||pid==0xa8)&&(support&(1u<<(field.bit+4))))continue;
         auto raw=raw_value(*data,field.offset,field.width);
         // A4 gear code is the upper nibble of B; do not infer direction.
         if(pid==0xa4&&field.offset==1)raw>>=4;

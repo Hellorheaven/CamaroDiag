@@ -42,7 +42,7 @@ constexpr auto fuel_codes=[]{
 }();
 struct Width {unsigned pid,width;};
 constexpr Width widths[]={{0x03,2},{0x12,1},{0x13,1},{0x1c,1},{0x1d,1},{0x1e,1},{0x51,1},
-    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x9a,6},{0xa1,9},{0xa7,9},{0xa8,9}};
+    {0x5f,1},{0x65,2},{0x70,10},{0x71,6},{0x7d,1},{0x7e,1},{0x88,13},{0x8b,7},{0x8f,7},{0x90,3},{0x91,5},{0x92,2},{0x94,12},{0x83,9},{0x9a,6},{0xa1,9},{0xa7,9},{0xa8,9}};
 std::string_view name_for(std::span<const Code> codes,unsigned raw) {
     for(const auto& [value,label]:codes)if(value==raw)return label;
     return "UNKNOWN";
@@ -175,10 +175,10 @@ std::optional<StatusRecord> status_record(const Observation& row) {
         r.field("hybrid-ev-charging-mode",1,0,1,mode,0);
         r.field("hybrid-ev-enhanced-charging-mode",1,1,3,enhanced,3);
         break;}
-    case 0xa1:case 0xa7:case 0xa8:{
+    case 0x83:case 0xa1:case 0xa7:case 0xa8:{
         constexpr Code available[]={{0,"AVAILABLE"},{1,"NO_RESULT"}};
-        const auto prefix=pid==0xa7?"nox":"corrected-nox";
-        const unsigned first=pid==0xa1?1:3;
+        const auto prefix=(pid==0x83||pid==0xa7)?"nox":"corrected-nox";
+        const unsigned first=(pid==0x83||pid==0xa1)?1:3;
         for(unsigned i=0;i<4;++i)
             r.field(std::string(prefix)+"-bank-"+std::to_string(i/2+1)+"-sensor-"+
                 std::to_string(first+i%2)+"-result",0,i+4,1,available,static_cast<int>(i));

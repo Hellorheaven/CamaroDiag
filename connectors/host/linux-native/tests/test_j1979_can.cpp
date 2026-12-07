@@ -213,7 +213,7 @@ int main(void) {
         assert(numeric&&numeric->signals.size()==2&&numeric->signals[0].number==400&&numeric->signals[1].number==-1);
         assert(status&&status->states.size()==2&&status->states[0].state=="CHARGE_DEPLETING"&&
             status->states[1].state=="CHARGE_INCREASING");
-        for(unsigned pid:{0xa1u,0xa7u,0xa8u})for(unsigned bit=0;bit<4;++bit){
+        for(unsigned pid:{0x83u,0xa1u,0xa7u,0xa8u})for(unsigned bit=0;bit<4;++bit){
             const uint8_t request[]{1,static_cast<uint8_t>(pid)};
             uint8_t response[]{0x41,request[1],static_cast<uint8_t>(1u<<bit),0,0,0,0,0,0,0,0};
             const auto zero=cd::j1979::multi_signal({request,response,true});
@@ -223,6 +223,27 @@ int main(void) {
             const auto availability=cd::j1979::status_record({request,response,true});
             assert(unavailable&&unavailable->signals.empty());
             assert(availability&&availability->states.size()==1&&availability->states[0].state=="NO_RESULT");
+        }
+    }
+    {
+        const uint8_t request[]{1,0x83};
+        for(unsigned mask=0;mask<256;++mask){
+            const uint8_t response[]{0x41,0x83,static_cast<uint8_t>(mask),0,0,0,0,0,0,0,0};
+            const auto signals=cd::j1979::multi_signal({request,response,true});
+            const auto states=cd::j1979::status_record({request,response,true});
+            assert(signals&&states);
+            std::size_t supported=0,available=0;
+            for(unsigned bit=0;bit<4;++bit){
+                if(!(mask&(1u<<bit)))continue;
+                assert(supported<states->states.size());
+                const bool valid=!(mask&(1u<<(bit+4)));
+                assert(states->states[supported++].state==(valid?"AVAILABLE":"NO_RESULT"));
+                if(valid){
+                    assert(available<signals->signals.size());
+                    assert(signals->signals[available++].number==0);
+                }
+            }
+            assert(supported==states->states.size()&&available==signals->signals.size());
         }
     }
     const uint8_t friction_request[]{1,0x8e};

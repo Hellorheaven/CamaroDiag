@@ -288,7 +288,7 @@ object ObdJ1979MultiSignal {
             Field("aecd-10-timer-1", "s", 33, 4, 1, 1, 0, 4, false, null),
             Field("aecd-10-timer-2", "s", 37, 4, 1, 1, 0, 4, false, null),
         )),
-        0x83 to Definition(9,0x0F,listOf(
+        0x83 to Definition(9,0xFF,listOf(
             Field("nox-bank-1-sensor-1", "ppm", 1, 2, 1, 1, 0, 0, false, null),
             Field("nox-bank-1-sensor-2", "ppm", 3, 2, 1, 1, 0, 1, false, null),
             Field("nox-bank-2-sensor-1", "ppm", 5, 2, 1, 1, 0, 2, false, null),
@@ -471,8 +471,8 @@ object ObdJ1979MultiSignal {
                     if(data[0] and (1 shl (field.bit+alternate))!=0)multiplier=if(pid==0x6B)4 else 8
                     else if(data[0] and (1 shl field.bit)==0)continue
                 }else if(field.bit>=0&&data[0] and (1 shl field.bit)==0)continue
-                // New NOx records distinguish installed sensors from a current result.
-                if(pid in setOf(0xA1,0xA7,0xA8)&&data[0] and (1 shl (field.bit+4))!=0)continue
+                // NOx records distinguish installed sensors from a current result.
+                if(pid in setOf(0x83,0xA1,0xA7,0xA8)&&data[0] and (1 shl (field.bit+4))!=0)continue
                 var raw=0L
                 for(i in field.offset until field.offset+field.width)raw=(raw shl 8) or data[i].toLong()
                 // A4 gear code is the upper nibble of byte B. Code 1 is ambiguous (first/reverse).

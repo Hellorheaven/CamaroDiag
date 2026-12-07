@@ -339,7 +339,7 @@ internal static class ObdJ1979InterpretationSelfTests
             hybridModes[1].State=="CHARGE_INCREASING","PID 9A charging mode states");
         Check(ObdJ1979Status.DecodeData(0x9A,[8,6,0,0,0,0])?.Single().State=="UNKNOWN",
             "PID 9A unknown enhanced state stays unknown");
-        foreach(byte pid in new byte[]{0xA1,0xA7,0xA8}){
+        foreach(byte pid in new byte[]{0x83,0xA1,0xA7,0xA8}){
             for(int bit=0;bit<4;bit++){
                 var record=new byte[9];record[0]=(byte)(1<<bit);
                 Check(ObdJ1979MultiSignal.DecodeData(pid,record)?.Single().Number==0&&
@@ -349,6 +349,19 @@ internal static class ObdJ1979InterpretationSelfTests
                     ObdJ1979Status.DecodeData(pid,record)?.Single().State=="NO_RESULT","NOx no-result flag suppresses reading");
             }
         }
+        for(int mask=0;mask<256;mask++){
+            var record=new byte[9];record[0]=(byte)mask;
+            var supported=Enumerable.Range(0,4).Where(bit=>(mask&(1<<bit))!=0).ToArray();
+            var available=supported.Where(bit=>(mask&(1<<(bit+4)))==0).ToArray();
+            var signals=ObdJ1979MultiSignal.DecodeData(0x83,record);
+            var states=ObdJ1979Status.DecodeData(0x83,record);
+            Check(signals!=null&&signals.Count==available.Length&&signals.All(signal=>signal.Number==0)&&
+                states!=null&&states.Select(state=>state.State).SequenceEqual(
+                    supported.Select(bit=>available.Contains(bit)?"AVAILABLE":"NO_RESULT")),
+                "PID 83 independent support and availability masks");
+        }
+        Check(ObdJ1979Status.DecodeData(0x83,new byte[8]) is null&&
+            ObdJ1979Status.DecodeData(0x83,new byte[10]) is null,"PID 83 exact status width");
         var fuelMass=ObdJ1979MultiSignal.DecodeResponse([1,0x9D],[0x41,0x9D,0,50,255,255]);
         Check(fuelMass is {Count:2}&&fuelMass[0].Name=="engine-fuel-mass-rate"&&fuelMass[0].Number==1&&
             fuelMass[1].Name=="vehicle-fuel-mass-rate"&&fuelMass[1].Number==1310.7,"PID 9D independent mass rates");

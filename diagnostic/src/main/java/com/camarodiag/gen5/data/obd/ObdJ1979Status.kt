@@ -107,6 +107,12 @@ object ObdJ1979Status {
             Field("hybrid-ev-charging-mode",1,0,1,codes("CHARGE_SUSTAINING","CHARGE_DEPLETING"),0),
             Field("hybrid-ev-enhanced-charging-mode",1,1,3,mapOf(0 to "CHARGE_SUSTAINING",1 to "CHARGE_DEPLETING",2 to "CHARGE_INCREASING"),3)
         )),
+        0x83 to Definition(9,emptyList(),listOf(
+            Field("nox-bank-1-sensor-1-result",0,4,1,codes("AVAILABLE","NO_RESULT"),0),
+            Field("nox-bank-1-sensor-2-result",0,5,1,codes("AVAILABLE","NO_RESULT"),1),
+            Field("nox-bank-2-sensor-1-result",0,6,1,codes("AVAILABLE","NO_RESULT"),2),
+            Field("nox-bank-2-sensor-2-result",0,7,1,codes("AVAILABLE","NO_RESULT"),3)
+        )),
         0xA1 to Definition(9,emptyList(),listOf(
             Field("corrected-nox-bank-1-sensor-1-result",0,4,1,codes("AVAILABLE","NO_RESULT"),0),
             Field("corrected-nox-bank-1-sensor-2-result",0,5,1,codes("AVAILABLE","NO_RESULT"),1),
