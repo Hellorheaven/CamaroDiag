@@ -87,7 +87,11 @@ class ReportView final:public QWidget{
                     if(const auto gm=cd::j1979::gm_monitor_candidate(static_cast<unsigned>(mid),
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale))){
                         summary+=" — GM rev4 candidate: "+q(gm->key);
-                        if(gm->footnote)summary+=QString(" (note %1)").arg(gm->footnote);
+                        if(gm->footnote){
+                            summary+=QString(" (note %1)").arg(gm->footnote);
+                            if(const auto note=cd::j1979::gm_monitor_note(gm->footnote))
+                                summary+=" — "+q(note->scope)+": "+q(note->effect);
+                        }
                         summary+=" [applicability unverified]";
                     }
                     const int raw=o.value("value_encoded").toInt(-1);

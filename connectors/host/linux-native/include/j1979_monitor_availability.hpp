@@ -12,6 +12,9 @@ const char* test_namespace(unsigned tid)noexcept;
 // GM rev4 documentation candidate; footnote 0 means no numbered note.
 struct GmMonitorCandidate{std::string key;unsigned footnote;};
 std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid,unsigned uasid);
+// Documentary guidance; no automatic correction or applicability claim.
+struct GmMonitorNote{std::string scope,effect;};
+std::optional<GmMonitorNote> gm_monitor_note(unsigned number);
 std::optional<std::string> monitor_key(unsigned mid);
 /** Read-only classic CAN Mode 06 MID inventory for one independently selected ECU.
  * Missing advertising bytes never certify that another ECU lacks a monitor.

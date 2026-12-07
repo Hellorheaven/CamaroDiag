@@ -239,6 +239,34 @@ const char* test_namespace(unsigned tid)noexcept{
     if(tid>=0x80&&tid<=0xfe)return "MANUFACTURER_DEFINED_2006";
     return tid<=255?"RESERVED_2006":"INVALID";
 }
+// GM GMLAN rev4 footnotes (physical pages 34–40). Do not apply these
+// corrections or decide vehicle applicability in the numerical decoder.
+std::optional<GmMonitorNote> gm_monitor_note(unsigned number){
+    switch(number){
+        case 1:return GmMonitorNote{"2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID"};
+        case 2:return GmMonitorNote{"2004_CADILLAC_XLR_SRX_4.6_VIN_A","TEST_UNSUPPORTED_VALUES_INVALID"};
+        case 3:return GmMonitorNote{"2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","LIMITS_AND_VALUE_DIVIDE_1000"};
+        case 4:return GmMonitorNote{"2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","VALUE_MULTIPLY_10"};
+        case 5:return GmMonitorNote{"2007_BUICK_LUCERNE_3.8_VIN_2","TABLE_C6_NOTE_TEXT_6C_MISMATCH_REVIEW_DTC_P0446"};
+        case 6:return GmMonitorNote{"2006_LUCERNE_4.6_Y_DTS_4.6_Y_OR_9","LIMITS_AND_VALUE_MULTIPLY_4_CLAMP_KPA"};
+        case 7:return GmMonitorNote{"2007_SOLSTICE_SKY_2.0_VIN_X","CYLINDER_MAPPING_A3_3_A4_4_A5_2"};
+        case 8:return GmMonitorNote{"2010_LISTED_GM_2.0_OR_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"};
+        case 9:return GmMonitorNote{"2010_LISTED_GM_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"};
+        case 10:return GmMonitorNote{"2011_CRUZE_1.8_VIN_H","VALUES_MAY_BE_UNAVAILABLE"};
+        case 11:return GmMonitorNote{"2011_CRUZE_1.8_VIN_H","TEST_UNSUPPORTED_VALUES_INVALID"};
+        case 12:return GmMonitorNote{"EXACT_3A_C0_31_RESPONSE","EQUALITY_MAY_BE_FAILURE"};
+        case 13:return GmMonitorNote{"HYBRID_ELECTRIC_THROUGH_2013","VARIANT_SCOPE"};
+        case 14:return GmMonitorNote{"THROUGH_2016_EXCEPT_2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"};
+        case 15:return GmMonitorNote{"2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"};
+        case 16:return GmMonitorNote{"2017_AND_LATER","VARIANT_SCOPE"};
+        case 17:return GmMonitorNote{"2018_AND_LATER","VARIANT_SCOPE"};
+        case 18:return GmMonitorNote{"2019_AND_LATER","VARIANT_SCOPE"};
+        case 19:return GmMonitorNote{"2020_AND_LATER","VARIANT_SCOPE"};
+        case 20:return GmMonitorNote{"2021_AND_LATER","VARIANT_SCOPE"};
+        case 21:return GmMonitorNote{"2022_AND_LATER","VARIANT_SCOPE"};
+        default:return std::nullopt;
+    }
+}
 // GM GMLAN rev4: exact candidate triples only; no applicability claim.
 std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid,unsigned uasid){
     if(mid>255||tid>255||uasid>255)return std::nullopt;

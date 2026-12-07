@@ -29,6 +29,38 @@ int main(void) {
     assert(!j1979_monitor_scale_additional_2011(0xff,1,0,2,&extra));
     assert(!extra.scaled);
     using cd::j1979::gm_monitor_candidate;
+    unsigned note_index=0;
+    for(const auto& item:std::array{
+        cd::j1979::GmMonitorNote{"2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID"},
+        cd::j1979::GmMonitorNote{"2004_CADILLAC_XLR_SRX_4.6_VIN_A","TEST_UNSUPPORTED_VALUES_INVALID"},
+        cd::j1979::GmMonitorNote{"2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","LIMITS_AND_VALUE_DIVIDE_1000"},
+        cd::j1979::GmMonitorNote{"2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","VALUE_MULTIPLY_10"},
+        cd::j1979::GmMonitorNote{"2007_BUICK_LUCERNE_3.8_VIN_2","TABLE_C6_NOTE_TEXT_6C_MISMATCH_REVIEW_DTC_P0446"},
+        cd::j1979::GmMonitorNote{"2006_LUCERNE_4.6_Y_DTS_4.6_Y_OR_9","LIMITS_AND_VALUE_MULTIPLY_4_CLAMP_KPA"},
+        cd::j1979::GmMonitorNote{"2007_SOLSTICE_SKY_2.0_VIN_X","CYLINDER_MAPPING_A3_3_A4_4_A5_2"},
+        cd::j1979::GmMonitorNote{"2010_LISTED_GM_2.0_OR_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"},
+        cd::j1979::GmMonitorNote{"2010_LISTED_GM_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"},
+        cd::j1979::GmMonitorNote{"2011_CRUZE_1.8_VIN_H","VALUES_MAY_BE_UNAVAILABLE"},
+        cd::j1979::GmMonitorNote{"2011_CRUZE_1.8_VIN_H","TEST_UNSUPPORTED_VALUES_INVALID"},
+        cd::j1979::GmMonitorNote{"EXACT_3A_C0_31_RESPONSE","EQUALITY_MAY_BE_FAILURE"},
+        cd::j1979::GmMonitorNote{"HYBRID_ELECTRIC_THROUGH_2013","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"THROUGH_2016_EXCEPT_2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2017_AND_LATER","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2018_AND_LATER","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2019_AND_LATER","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2020_AND_LATER","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2021_AND_LATER","VARIANT_SCOPE"},
+        cd::j1979::GmMonitorNote{"2022_AND_LATER","VARIANT_SCOPE"},
+    }){
+        const auto note=cd::j1979::gm_monitor_note(++note_index);
+        assert(note&&note->scope==item.scope&&note->effect==item.effect);
+    }
+    for(unsigned n:{0u,22u,255u})assert(!cd::j1979::gm_monitor_note(n));
+    const auto equality=gm_monitor_candidate(0x3a,0xc0,0x31);
+    assert(equality&&equality->footnote==12);
+    j1979_monitor_record equality_value{};
+    assert(j1979_monitor_scale(0x31,100,0,100,&equality_value)&&equality_value.relation==J1979_MONITOR_WITHIN);
     struct StandardLambdaReference {unsigned id;std::string_view key;};
     for(const auto& item:std::array{
         StandardLambdaReference{0x01010A,"lambda-rich-to-lean-threshold"},

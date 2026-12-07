@@ -161,6 +161,33 @@ object ObdCanMonitorRecords {
     // not proof of OEM applicability; consult the original vehicle footnotes.
     const val GM_MODE06_REFERENCE = "GM-GMLAN-MODE06-REV4"
     data class GmCandidate(val key:String,val footnote:Int?)
+
+    /** Documentary restrictions only; never apply arithmetic or identify a vehicle here. */
+    data class GmNote(val scope:String,val effect:String)
+    fun gmNote(number:Int):GmNote? = when(number){
+        1 -> GmNote("2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID")
+        2 -> GmNote("2004_CADILLAC_XLR_SRX_4.6_VIN_A","TEST_UNSUPPORTED_VALUES_INVALID")
+        3 -> GmNote("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","LIMITS_AND_VALUE_DIVIDE_1000")
+        4 -> GmNote("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","VALUE_MULTIPLY_10")
+        5 -> GmNote("2007_BUICK_LUCERNE_3.8_VIN_2","TABLE_C6_NOTE_TEXT_6C_MISMATCH_REVIEW_DTC_P0446")
+        6 -> GmNote("2006_LUCERNE_4.6_Y_DTS_4.6_Y_OR_9","LIMITS_AND_VALUE_MULTIPLY_4_CLAMP_KPA")
+        7 -> GmNote("2007_SOLSTICE_SKY_2.0_VIN_X","CYLINDER_MAPPING_A3_3_A4_4_A5_2")
+        8 -> GmNote("2010_LISTED_GM_2.0_OR_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE")
+        9 -> GmNote("2010_LISTED_GM_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE")
+        10 -> GmNote("2011_CRUZE_1.8_VIN_H","VALUES_MAY_BE_UNAVAILABLE")
+        11 -> GmNote("2011_CRUZE_1.8_VIN_H","TEST_UNSUPPORTED_VALUES_INVALID")
+        12 -> GmNote("EXACT_3A_C0_31_RESPONSE","EQUALITY_MAY_BE_FAILURE")
+        13 -> GmNote("HYBRID_ELECTRIC_THROUGH_2013","VARIANT_SCOPE")
+        14 -> GmNote("THROUGH_2016_EXCEPT_2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE")
+        15 -> GmNote("2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE")
+        16 -> GmNote("2017_AND_LATER","VARIANT_SCOPE")
+        17 -> GmNote("2018_AND_LATER","VARIANT_SCOPE")
+        18 -> GmNote("2019_AND_LATER","VARIANT_SCOPE")
+        19 -> GmNote("2020_AND_LATER","VARIANT_SCOPE")
+        20 -> GmNote("2021_AND_LATER","VARIANT_SCOPE")
+        21 -> GmNote("2022_AND_LATER","VARIANT_SCOPE")
+        else -> null
+    }
     private val gmCandidates=mapOf(
         // Exact standard tests explicitly listed in the GM reference; no SAE override.
         0x01010A to GmCandidate("lambda-rich-to-lean-threshold",null),
@@ -935,7 +962,11 @@ object ObdCanMonitorRecords {
             // or treat their arithmetic as standard or vehicle-qualified.
             val candidate = gmCandidate(mid,tid,uasid) ?: return standard
             val reference = " GM_CANDIDATE=${candidate.key} GM_REFERENCE=$GM_MODE06_REFERENCE" +
-                (candidate.footnote?.let { " GM_FOOTNOTE=$it" } ?: "") +
+                (candidate.footnote?.let { number ->
+                    " GM_FOOTNOTE=$number" + (gmNote(number)?.let {
+                        " GM_NOTE_SCOPE=${it.scope} GM_NOTE_EFFECT=${it.effect}"
+                    } ?: "")
+                } ?: "") +
                 " GM_APPLICABILITY=UNVERIFIED"
             val gm = gmReferenceScaled() ?: return standard + reference
             return standard + reference + " GM_VALUE=%s GM_MIN=%s GM_MAX=%s GM_UNIT=%s"

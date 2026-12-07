@@ -212,7 +212,11 @@ internal static class ObdJ1979Interpretation
         var gm=ObdJ1979Mode06.FindGmCandidate(test.MonitorId,test.TestId,test.UnitScalingId);
         if(gm is null)return encoded;
         encoded+=$" GM_CANDIDATE={gm.Key} GM_REFERENCE={ObdJ1979Mode06.GmMode06Reference}";
-        if(gm.Footnote is int footnote)encoded+=$" GM_FOOTNOTE={footnote}";
+        if(gm.Footnote is int footnote){
+            encoded+=$" GM_FOOTNOTE={footnote}";
+            if(ObdJ1979Mode06.FindGmNote(footnote) is { } note)
+                encoded+=$" GM_NOTE_SCOPE={note.Scope} GM_NOTE_EFFECT={note.Effect}";
+        }
         encoded+=" GM_APPLICABILITY=UNVERIFIED";
         if(ObdJ1979Mode06.DecodeGmReferenceScale(test.MonitorId,test.TestId,test.UnitScalingId,
             test.Value,test.Minimum,test.Maximum) is { } scale)

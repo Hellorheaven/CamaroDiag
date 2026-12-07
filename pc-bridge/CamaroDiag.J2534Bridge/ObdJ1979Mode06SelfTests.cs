@@ -44,6 +44,40 @@ internal static class ObdJ1979Mode06SelfTests
             ObdJ1979Mode06.TestNamespace(0xFF)=="RESERVED_2006",
             "Versioned historical TID namespaces");
 
+        var noteIndex=0;
+        foreach(var (scope,effect) in new (string,string)[]{
+            ("2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID"),
+            ("2004_CADILLAC_XLR_SRX_4.6_VIN_A","TEST_UNSUPPORTED_VALUES_INVALID"),
+            ("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","LIMITS_AND_VALUE_DIVIDE_1000"),
+            ("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","VALUE_MULTIPLY_10"),
+            ("2007_BUICK_LUCERNE_3.8_VIN_2","TABLE_C6_NOTE_TEXT_6C_MISMATCH_REVIEW_DTC_P0446"),
+            ("2006_LUCERNE_4.6_Y_DTS_4.6_Y_OR_9","LIMITS_AND_VALUE_MULTIPLY_4_CLAMP_KPA"),
+            ("2007_SOLSTICE_SKY_2.0_VIN_X","CYLINDER_MAPPING_A3_3_A4_4_A5_2"),
+            ("2010_LISTED_GM_2.0_OR_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"),
+            ("2010_LISTED_GM_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"),
+            ("2011_CRUZE_1.8_VIN_H","VALUES_MAY_BE_UNAVAILABLE"),
+            ("2011_CRUZE_1.8_VIN_H","TEST_UNSUPPORTED_VALUES_INVALID"),
+            ("EXACT_3A_C0_31_RESPONSE","EQUALITY_MAY_BE_FAILURE"),
+            ("HYBRID_ELECTRIC_THROUGH_2013","VARIANT_SCOPE"),
+            ("THROUGH_2016_EXCEPT_2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"),
+            ("2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"),
+            ("2017_AND_LATER","VARIANT_SCOPE"),
+            ("2018_AND_LATER","VARIANT_SCOPE"),
+            ("2019_AND_LATER","VARIANT_SCOPE"),
+            ("2020_AND_LATER","VARIANT_SCOPE"),
+            ("2021_AND_LATER","VARIANT_SCOPE"),
+            ("2022_AND_LATER","VARIANT_SCOPE"),
+        }){
+            var note=ObdJ1979Mode06.FindGmNote(++noteIndex);
+            Check(note?.Scope==scope&&note.Effect==effect,"Documented GM note");
+        }
+        Check(new[]{-1,0,22,255}.All(n=>ObdJ1979Mode06.FindGmNote(n)==null),"Unknown GM note");
+        var equalityConsole=ObdJ1979Interpretation.Interpret([6,0x3A],
+            Convert.FromHexString("463AC031006400000064")).Description;
+        Check(equalityConsole.Contains("GM_NOTE_EFFECT=EQUALITY_MAY_BE_FAILURE")&&
+            equalityConsole.Contains("GM_APPLICABILITY=UNVERIFIED"),"No equality verdict inferred");
+        Check(ObdJ1979Mode06.DecodeScale(0x31,100,0,100)?.NumericRelation=="WITHIN",
+            "Documentary warning does not change standard arithmetic");
         var additionalIds=Enumerable.Range(0,256).Where(i=>
             ObdJ1979Mode06.DecodeAdditional2011((byte)i,1,0,2)!=null).ToArray();
         Check(additionalIds.SequenceEqual(new[]{0x3A,0x3B,0x3C,0x3D,0x3E,0x3F,0x40,0x41,0x87,0x99,0xAD,0xAE,0xFC}),

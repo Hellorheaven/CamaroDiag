@@ -61,6 +61,34 @@ internal static class ObdJ1979Mode06
     // GM GMLAN rev4 candidate definitions, not an assertion of ECU applicability.
     internal const string GmMode06Reference="GM-GMLAN-MODE06-REV4";
     internal sealed record GmCandidate(string Key,int? Footnote);
+
+    // Documentary restrictions only, not a calibration or vehicle matching engine.
+    internal sealed record GmNote(string Scope,string Effect);
+    internal static GmNote? FindGmNote(int number) => number switch
+    {
+        1 => new("2004_CADILLAC_XLR_SRX_4.6_VIN_A","ALTERNATIVE_TID"),
+        2 => new("2004_CADILLAC_XLR_SRX_4.6_VIN_A","TEST_UNSUPPORTED_VALUES_INVALID"),
+        3 => new("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","LIMITS_AND_VALUE_DIVIDE_1000"),
+        4 => new("2005_EQUINOX_3.4_F_MALIBU_GRAND_AM_3.5_8","VALUE_MULTIPLY_10"),
+        5 => new("2007_BUICK_LUCERNE_3.8_VIN_2","TABLE_C6_NOTE_TEXT_6C_MISMATCH_REVIEW_DTC_P0446"),
+        6 => new("2006_LUCERNE_4.6_Y_DTS_4.6_Y_OR_9","LIMITS_AND_VALUE_MULTIPLY_4_CLAMP_KPA"),
+        7 => new("2007_SOLSTICE_SKY_2.0_VIN_X","CYLINDER_MAPPING_A3_3_A4_4_A5_2"),
+        8 => new("2010_LISTED_GM_2.0_OR_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"),
+        9 => new("2010_LISTED_GM_3.6_VIN_X","EQUALITY_MAY_BE_FAILURE"),
+        10 => new("2011_CRUZE_1.8_VIN_H","VALUES_MAY_BE_UNAVAILABLE"),
+        11 => new("2011_CRUZE_1.8_VIN_H","TEST_UNSUPPORTED_VALUES_INVALID"),
+        12 => new("EXACT_3A_C0_31_RESPONSE","EQUALITY_MAY_BE_FAILURE"),
+        13 => new("HYBRID_ELECTRIC_THROUGH_2013","VARIANT_SCOPE"),
+        14 => new("THROUGH_2016_EXCEPT_2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"),
+        15 => new("2016_COLORADO_CANYON_LKH_LWN","VARIANT_SCOPE"),
+        16 => new("2017_AND_LATER","VARIANT_SCOPE"),
+        17 => new("2018_AND_LATER","VARIANT_SCOPE"),
+        18 => new("2019_AND_LATER","VARIANT_SCOPE"),
+        19 => new("2020_AND_LATER","VARIANT_SCOPE"),
+        20 => new("2021_AND_LATER","VARIANT_SCOPE"),
+        21 => new("2022_AND_LATER","VARIANT_SCOPE"),
+        _ => null
+    };
     internal static GmCandidate? FindGmCandidate(byte mid,byte tid,byte uasid) =>
         ((mid<<16)|(tid<<8)|uasid) switch
     {
