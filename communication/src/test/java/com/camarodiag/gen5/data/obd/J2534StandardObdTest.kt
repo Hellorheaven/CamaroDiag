@@ -221,7 +221,9 @@ class J2534StandardObdTest {
         val cases = listOf(
             Triple(0x65, bytes(0,0), bytes(0,16)),
             Triple(0xB1, bytes(0,0,0,0,0,0), bytes(64,0,0,0,0,0)),
-            Triple(0xC3, bytes(3,0,255), bytes(4,0,255))
+            Triple(0xC3, bytes(3,0,255), bytes(4,0,255)),
+            Triple(0x50, bytes(255,0,0,0), bytes(255,0,1,0)),
+            Triple(0xE0, bytes(128,0,0,0), bytes(128,0,0,1))
         )
         for ((pid, valid, invalid) in cases) {
             val command = requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(pid)))

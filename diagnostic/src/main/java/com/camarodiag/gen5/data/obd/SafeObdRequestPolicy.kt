@@ -104,6 +104,10 @@ object SafeObdRequestPolicy {
         acceptsMode01DataWidth(pid,data.size) && data.all { it in 0..255 } &&
             // Page E0 is terminal: its continuation bit would address PID 0x100.
             (pid!=0xE0 || data.last() and 1 == 0) &&
+            // Configuration records must satisfy the same scaling contract
+            // as contextual measurements, not merely the response width.
+            (!ObdJ1979ScalingContext.isConfiguration(pid) ||
+                ObdJ1979ScalingContext.validConfiguration(pid,data)) &&
             (ObdJ1979MultiSignal.width(pid)==null || ObdJ1979MultiSignal.decodeData(pid,data)!=null) &&
             (ObdJ1979Status.width(pid)==null || ObdJ1979Status.decodeData(pid,data)!=null)
 

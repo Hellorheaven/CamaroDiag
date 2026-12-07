@@ -402,6 +402,23 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun mode01ScalingConfigurationUsesSharedSemanticAdmission() {
+        val request50 = requireNotNull(SafeObdRequestPolicy.parse("0150"))
+        val request4f = requireNotNull(SafeObdRequestPolicy.parse("014F"))
+        for (value in 0..255) {
+            assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0x50,listOf(value,0,0,0)))
+            assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request50,"4150%02X000000".format(value)))
+            for (position in 1..3) {
+                val data = MutableList(4){0}.apply { this[position]=value }
+                val hex = data.joinToString(""){ "%02X".format(it) }
+                assertEquals(value==0,SafeObdRequestPolicy.acceptsMode01Data(0x50,data))
+                assertEquals(value==0,SafeObdRequestPolicy.hasPositiveResponse(request50,"4150"+hex))
+                assertTrue(SafeObdRequestPolicy.acceptsMode01Data(0x4F,data))
+                assertTrue(SafeObdRequestPolicy.hasPositiveResponse(request4f,"414F"+hex))
+            }
+        }
+    }
+
     @Test fun mode01TerminalPageAdmissionIsShared() {
         for (base in 0..0xE0 step 0x20) {
             val request = requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(base)))

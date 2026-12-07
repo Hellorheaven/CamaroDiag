@@ -45,6 +45,15 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun liveScalingConfigurationRejectsReservedBytesWithoutLosingRawEvidence() {
+        val invalid = "41 50 FF 00 01 00"
+        assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"50"))
+        assertEquals(listOf(255,0,1,0),CamaroUdsProtocol.parsePidObservations(invalid,"50").single().bytes)
+        assertArrayEquals(intArrayOf(255,0,0,0),CamaroUdsProtocol.parsePidBytes("41 50 FF 00 00 00","50"))
+        assertArrayEquals(intArrayOf(255,0,1,0),CamaroUdsProtocol.parsePidBytes("41 4F FF 00 01 00","4F"))
+    }
+
+    @Test
     fun terminalSupportPageCannotAdvertiseAnotherPageButRawEvidenceSurvives() {
         val invalid = "41 E0 80 00 00 01"
         val valid = "41 E0 80 00 00 00"
