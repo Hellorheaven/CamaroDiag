@@ -134,6 +134,45 @@ internal static class ObdJ1979FunctionalScanSelfTests
             s==rawState?s with {RequestHex="0802"}:s).ToArray()}),dpfVin),"Mutating archived request rejected");
         RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(Archive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
             s==rawState?s with {Status="PASSED"}:s).ToArray()}),dpfVin),"Forged status rejected");
+        byte[] LinuxArchive(ObdJ1979FunctionalScan.Result scan,string tx="7E0",string rx="7E8")=>
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{
+                schema="camarodiag-functional-j1979-can-linux-c-v1",protocol="SAE-J1979",
+                transport="LINUX_SOCKETCAN_ISOTP",@interface="vcan0",
+                tx_can_id=tx,rx_can_id=rx,completed=scan.Completed,cancelled=scan.Cancelled,
+                stop_reason=scan.StopReason,declared_vin=scan.DeclaredVin,observed_vin=scan.ObservedVin,
+                final_vin=scan.FinalVin,final_vin_checked=scan.FinalVinChecked,
+                vin_match=scan.VinMatch,final_vin_match=scan.IdentityRechecked?"MATCH":"UNVERIFIED",
+                physical_vehicle_verified=false,duration_ms=scan.DurationMs,
+                steps=scan.Steps.Select(s=>new{
+                    request_hex=s.RequestHex,response_hex=s.ResponseHex,status=s.Status,
+                    detail=(string?)null,duration_ms=s.DurationMs
+                }).ToArray()
+            });
+        var linuxInactive=LinuxArchive(dpfInactive);
+        var linuxActive=LinuxArchive(dpfActive);
+        var mixed=ObdJ1979DpfReportComparison.Compare(firstArchive,linuxActive,dpfVin);
+        Assert(mixed.StateChange=="OBSERVED_INACTIVE_TO_ACTIVE"&&mixed.Protocol is null&&
+            !mixed.BothCanRatesDeclared&&!mixed.CanRateVerified&&!mixed.TransportProvenanceVerified,
+            "Mixed archive comparison does not invent Linux CAN bitrate");
+        Assert(mixed.FirstSourceSchema=="camarodiag-functional-j1979-can-v1"&&
+            mixed.SecondSourceSchema=="camarodiag-functional-j1979-can-linux-c-v1","Original schemas retained");
+        Assert(ObdJ1979DpfReportComparison.Compare(linuxActive,firstArchive,dpfVin).StateChange==
+            "OBSERVED_ACTIVE_TO_INACTIVE","Mixed archive reverse order");
+        Assert(ObdJ1979DpfReportComparison.Compare(linuxInactive,linuxActive,dpfVin).StateChange==
+            "OBSERVED_INACTIVE_TO_ACTIVE","Two Linux archives replayed independently on Windows");
+        Assert(comparison.BothCanRatesDeclared&&!comparison.CanRateVerified,"Declared rates are not physically verified");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(secondArchive,linuxActive,dpfVin),
+            "Same raw capture in another format rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,LinuxArchive(dpfActive,"7E1","7E9"),dpfVin),
+            "Foreign CAN pair rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(LinuxArchive(dpfActive with {Completed=false}),dpfVin),
+            "Partial Linux archive rejected");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(LinuxArchive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
+            s==rawState?s with {ResponseHex="7F0111"}:s).ToArray()}),dpfVin),"Foreign positive status requires positive replay");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(LinuxArchive(dpfActive with {Steps=dpfActive.Steps.Select(s=>
+            s==rawState?s with {Status="NOT_TESTED"}:s).ToArray()}),dpfVin),"Foreign failed status not admitted");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(LinuxArchive(dpfActive with {Steps=dpfActive.Steps.SkipLast(1).ToArray()}),dpfVin),
+            "Linux archive missing final VIN rejected");
         var archiveDirectory=Path.Combine(Path.GetTempPath(),"camarodiag-dpf-test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(archiveDirectory);
         try{
