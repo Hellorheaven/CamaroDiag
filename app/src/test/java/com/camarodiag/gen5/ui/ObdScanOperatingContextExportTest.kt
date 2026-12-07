@@ -141,6 +141,100 @@ class ObdScanOperatingContextExportTest {
         ))assertNull(d.comparisonSnapshot(invalid))
     }
 
+    @Test fun archivedDpfReportsReplayInventoriesAndRawVinWithoutTrustingDerivedState() {
+        val vin="1G1FA1RXXR0123456"
+        val source="7E8"
+        val other="2G1FA1RXXR0123456"
+        val codec=ObdDpfArchiveJson
+        fun hex(bytes:List<Int>)=bytes.joinToString("") { "%02X".format(it) }
+        fun framed(bytes:List<Int>,address:String=source):String {
+            val frames=if(bytes.size<=7)listOf(listOf(bytes.size)+bytes) else
+                listOf(listOf(0x10,bytes.size)+bytes.take(6))+
+                    bytes.drop(6).chunked(7).mapIndexed { index,part -> listOf(0x21+index)+part }
+            return frames.joinToString("\n") { frame ->
+                "$address "+frame.size+" "+frame.joinToString(" ") { "%02X".format(it) }
+            }
+        }
+        fun fixture(active:Boolean,elm:Boolean=false,ecu:String=source):ObdScanReport {
+            fun raw(bytes:List<Int>)=if(elm)framed(bytes,ecu)else hex(bytes)
+            val vinPdu=listOf(0x49,2,1)+vin.map { it.code }
+            val vinRaw=raw(vinPdu)
+            val state=listOf(3,if(active)3 else 2,0,0,0,0,0)
+            val fuelRaw=raw(listOf(0x41,0x51,4))
+            val stateRaw=raw(listOf(0x41,0x8B)+state)
+            val bitmap=listOf(0x48,0,0x40,0,0,0)
+            val modeRaw=raw(bitmap)
+            val pages=listOf(
+                listOf(0x41,0,0,0,0,1),listOf(0x41,0x20,0,0,0,1),
+                listOf(0x41,0x40,0,0,0x80,1),listOf(0x41,0x60,0,0,0,1),
+                listOf(0x41,0x80,0,0x20,0,0))
+            val log=mutableListOf<String>()
+            if(elm){
+                log+="> 0100 -> "+raw(pages.first())
+                log+="> ATDPN -> A6"
+            }
+            pages.forEach { log+="> 01%02X -> ".format(it[1])+raw(it) }
+            log+="> 0151 -> $fuelRaw"
+            log+="> 018B -> $stateRaw"
+            if(elm)log+="> 0902 -> "+hex(vinPdu)
+            log+="> 0800 -> $modeRaw"
+            log+="> 0902 -> $vinRaw"
+            return report(listOf(read(0x51,fuelRaw,ecu,listOf(4)),read(0x8B,stateRaw,ecu,state)),
+                mapOf(ecu to setOf(0x51,0x8B))).copy(
+                vin=vin,physicalCanResponder=ecu.takeUnless { elm },
+                negotiatedElmProtocol=6.takeIf { elm },pidInventoryComplete=true,rawLog=log,
+                mode09IdentityEvidence=mapOf(2 to com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(
+                    recordsByResponder=mapOf(ecu to listOf(vin)),physicalResponse=vinRaw,
+                    headerlessValues=if(elm)listOf(vin)else emptyList(),
+                    headerlessResponse=hex(vinPdu).takeIf { elm })),
+                mode08=ObdMode08Inventory(setOf(2),true,listOf(
+                    ObdMode08Page(0,"0800",modeRaw,listOf(bitmap),mapOf(ecu to bitmap))
+                ),ecu.takeUnless { elm },mapOf(ecu to setOf(2))))
+        }
+        fun bytes(scan:ObdScanReport,time:Long=42)=ObdScanJsonExport.encode(scan,time).toByteArray()
+        fun replay(scan:ObdScanReport)=codec.replay(bytes(scan),vin)
+        fun rejects(block:()->Unit){
+            var rejected=false
+            try{block()}catch(_:Exception){rejected=true}
+            assertTrue("Inconsistent historical archive must be rejected",rejected)
+        }
+        for(elm in listOf(false,true)){
+            val before=fixture(false,elm)
+            val after=fixture(true,elm)
+            val a=replay(before);val b=replay(after)
+            val result=codec.compare(a,b)
+            assertEquals("OBSERVED_INACTIVE_TO_ACTIVE",result.changes[source])
+            assertEquals("OBSERVED_ACTIVE_TO_INACTIVE",codec.compare(b,a).changes[source])
+            val exported=JSONObject(codec.encode(result))
+            assertEquals(a.sha256,exported.getString("firstSha256"))
+            assertEquals(b.sha256,exported.getString("secondSha256"))
+            assertFalse(exported.getBoolean("activationAuthorized"))
+            assertFalse(exported.getBoolean("physicalVehicleVerified"))
+            assertFalse(exported.getBoolean("chronologyVerified"))
+            assertFalse(exported.getBoolean("regenerationCompletionVerified"))
+            val forged=JSONObject(String(bytes(after),Charsets.UTF_8))
+            forged.getJSONObject("mode08").getJSONObject("dpfAssessmentByResponder")
+                .getJSONObject(source).put("regeneration","NOT_IN_PROGRESS")
+            val reprojection=codec.replay(forged.toString().toByteArray(),vin)
+            assertEquals("IN_PROGRESS",reprojection.snapshot.byResponder.getValue(source).regeneration)
+            rejects { codec.compare(a,codec.replay(bytes(before,43),vin)) }
+            rejects { codec.replay(bytes(after),other) }
+            rejects { replay(after.copy(pidInventoryComplete=false)) }
+            rejects { replay(after.copy(pidAttributionIncomplete=true)) }
+            rejects { replay(after.copy(rawLog=after.rawLog.filterNot { it.startsWith("> 0140") })) }
+            rejects { replay(after.copy(rawLog=after.rawLog+"> 0802 -> 4802")) }
+            val conflictingVin=if(elm)framed(listOf(0x49,2,1)+other.map { it.code })else hex(listOf(0x49,2,1)+other.map { it.code })
+            rejects { replay(after.copy(rawLog=after.rawLog+("> 0902 -> "+conflictingVin))) }
+            rejects { replay(after.copy(mode01Reads=after.mode01Reads.filterNot { it.pid==0x8B })) }
+            rejects { replay(after.copy(mode08=after.mode08!!.copy(pages=emptyList()))) }
+            rejects { replay(after.copy(mode09IdentityEvidence=emptyMap())) }
+            rejects { replay(after.copy(supportedPidsByResponder=mapOf(source to setOf(0x51)))) }
+            rejects { codec.compare(a,replay(fixture(true,elm,"7E9"))) }
+        }
+        rejects { codec.compare(replay(fixture(false)),replay(fixture(true,true))) }
+        rejects { codec.readBounded(java.io.ByteArrayInputStream(ByteArray(codec.MAX_BYTES+1))) }
+    }
+
     @Test fun dpfAssessmentKeepsRawInventoryAndOperatingEvidenceOnSameResponder() {
         val bitmap = listOf(0x48,0,0x40,0,0,0)
         val other = listOf(0x48,0,0x80,0,0,0)
