@@ -6,6 +6,18 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun frictionTorqueIsNonnegativeDespiteSignedOffsetEncoding() {
+        for(raw in 0..255){
+            val result=ObdJ1979MultiSignal.decodeData(0x8E,listOf(raw))
+            if(raw<125)assertNull("PID 8E raw "+raw,result)
+            else {
+                assertEquals((raw-125).toDouble(),result!!.single().number,0.0)
+                assertEquals(raw.toLong(),result.single().rawEncoded)
+            }
+        }
+        assertNull(ObdJ1979MultiSignal.decodeData(0x8E,listOf(125,0)))
+    }
+
     @Test fun noxCountersDoNotTurnUnavailableIntoHours() {
         val raw=data("3F73FFFF0000FFFE0001FFFF")
         val values=ObdJ1979MultiSignal.decodeData(0x94,raw)!!
