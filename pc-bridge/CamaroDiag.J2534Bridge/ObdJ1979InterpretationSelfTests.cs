@@ -331,6 +331,13 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979Interpretation.Interpret([1,0x86],[0x41,0x86,3,0,80,255,255]).Description.Contains("mg/m3"),
             "Historical particulate data reachable through console.");
         var noxCounterReply=Convert.FromHexString("41943F73FFFF0000FFFE0001FFFF");
+        for(int raw=0;raw<256;raw++){
+            var torque=ObdJ1979MultiSignal.DecodeResponse([1,0x8E],[0x41,0x8E,(byte)raw]);
+            Check(raw<125?torque is null:torque?.Single().Number==raw-125&&
+                torque.Single().RawEncoded==raw,"PID 8E nonnegative physical friction torque");
+        }
+        Check(ObdJ1979MultiSignal.DecodeResponse([1,0x8E],[0x41,0x8E,125,0]) is null,
+            "PID 8E requires exactly one byte");
         var noxCounters=ObdJ1979MultiSignal.DecodeResponse([1,0x94],noxCounterReply);
         Check(noxCounters is not null&&noxCounters.Select(x=>x.Number).SequenceEqual(new double[]{0,65534,1}),
             "Unavailable NOx counters are not measured hours.");
