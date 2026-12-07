@@ -10,6 +10,19 @@ internal static class ObdJ1979Mode08Definition
         2 => "diesel-particulate-filter-regeneration-request",
         _ => null
     };
+    // F1 application PDU only; no permission or transport is implied.
+    internal static byte[]? RequestPayload(byte tid,bool legacy)
+    {
+        if(Key(tid) is null)return null;
+        return legacy ? [8,tid,0,0,0,0,0] : [8,tid];
+    }
+    internal static Reply ClassifyExchange(ReadOnlySpan<byte> request,bool legacy,ReadOnlySpan<byte> response)
+    {
+        if(request.Length<2||RequestPayload(request[1],legacy) is not { } expected||
+            !request.SequenceEqual(expected))
+            return new("UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST");
+        return Classify(request[1],legacy,response);
+    }
     internal sealed record Reply(string Outcome, string? Reason = null);
 
     // Raw, correlated observations from one ECU in one capture only.
