@@ -57,6 +57,19 @@ int main(void) {
         assert(note&&note->scope==item.scope&&note->effect==item.effect);
     }
     for(unsigned n:{0u,22u,255u})assert(!cd::j1979::gm_monitor_note(n));
+    for(unsigned mid:{0x39u,0x3du}){
+        const unsigned tid=mid==0x39?0x3b:0x6c;
+        const auto warning=cd::j1979::gm_pair_warning(mid,tid);
+        assert(warning&&warning->footnote==(mid==0x39?2u:5u));
+        assert(warning->issue==(mid==0x39?"UASID_NOT_PUBLISHED":"NOTE_TID_MISMATCH"));
+        for(unsigned id=0;id<256;++id)
+            assert(!gm_monitor_candidate(mid,tid,id));
+    }
+    assert(!cd::j1979::gm_pair_warning(0x39,0x3a));
+    assert(!cd::j1979::gm_pair_warning(0x3d,0xc6));
+    assert(!cd::j1979::gm_pair_warning(0x139,0x3b));
+    const auto exact_vent=gm_monitor_candidate(0x3d,0xc6,0x11);
+    assert(exact_vent&&exact_vent->footnote==5);
     const auto equality=gm_monitor_candidate(0x3a,0xc0,0x31);
     assert(equality&&equality->footnote==12);
     j1979_monitor_record equality_value{};
