@@ -282,6 +282,27 @@ int main(){
   assert(E::classify(V::ClassicCan,secondaryReq,2,secondary,sizeof(secondary))==R::Raw);
   const uint8_t freezeTrimReq[]={2,6,0},freezeTrim[]={0x42,6,0,128,144};
   assert(E::classify(V::ClassicCan,freezeTrimReq,3,freezeTrim,sizeof(freezeTrim))==R::Raw);
+  const uint8_t readinessReq[]={1,1};
+  auto readiness=[&](uint8_t a,uint8_t b,uint8_t c,uint8_t d,bool valid){
+    const uint8_t row[]={0x41,1,a,b,c,d};
+    assert(E::classify(V::ClassicCan,readinessReq,2,row,sizeof(row))==R::Positive);
+    assert(E::classifySelectedCan(readinessReq,2,row,sizeof(row))==(valid?R::Positive:R::Invalid));
+  };
+  for(unsigned value=0;value<256;++value){
+    const auto v=static_cast<uint8_t>(value);
+    readiness(v,0,0,0,true);
+    readiness(0,v,0,0,(v&0x80u)==0);
+    for(uint8_t b:{uint8_t(0),uint8_t(8)}){
+      const uint8_t reserved=b?0x14u:0x10u;
+      readiness(0,b,v,0,(v&reserved)==0);
+      readiness(0,b,0,v,(v&reserved)==0);
+    }
+  }
+  const uint8_t readinessNrc[]={0x7f,1,0x11},readinessPending[]={0x7f,1,0x78};
+  assert(E::classifySelectedCan(readinessReq,2,readinessNrc,sizeof(readinessNrc))==R::Negative);
+  assert(E::classifySelectedCan(readinessReq,2,readinessPending,sizeof(readinessPending))==R::Pending);
+  const uint8_t readinessShort[]={0x41,1,0,0,0};
+  assert(E::classifySelectedCan(readinessReq,2,readinessShort,sizeof(readinessShort))==R::Invalid);
   const uint8_t cycleReq[]={1,0x41},cycleReply[]={0x41,0x41,0,17,1,1},
     cycleReserved[]={0x41,0x41,0,128,0,0};
   assert(E::classify(V::ClassicCan,cycleReq,2,cycleReply,sizeof(cycleReply))==R::Raw);

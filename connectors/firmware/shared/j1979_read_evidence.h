@@ -260,6 +260,12 @@ class J1979ReadEvidence {
       const uint8_t* reply,size_t len){
     if(len>4095)return Result::Invalid;
     const auto shape=classify(Variant::ClassicCan,req,n,reply,len);
+    // PID 01 is the baseline for current-cycle readiness. Its first
+    // byte (MIL + DTC count) is fully defined, unlike PID 41 byte A.
+    if(shape==Result::Positive&&n==2&&req[0]==1&&req[1]==1){
+      const uint8_t reserved=(reply[3]&8u)?0x14u:0x10u;
+      if((reply[3]&0x80u)||((reply[4]|reply[5])&reserved))return Result::Invalid;
+    }
     if(shape==Result::Raw&&n==2&&req[0]==1){
       const auto extended=selectedExtendedLayout(req[1]);
       if(extended.width&&!validMulti(extended,reply+2,len-2))return Result::Invalid;
