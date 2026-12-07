@@ -337,8 +337,8 @@
   <data name="DpfCompareInsufficient" xml:space="preserve"><value>Insufficient comparable VIN, CAN channel or DPF evidence.</value></data>
   <data name="DpfCompareFiles" xml:space="preserve"><value>Compare saved DPF scans</value></data>
   <data name="DpfCompareVinRequired" xml:space="preserve"><value>Enter the independent reference VIN in the VIN field.</value></data>
-  <data name="DpfCompareFirst" xml:space="preserve"><value>Select first Windows or Linux CAN scan report</value></data>
-  <data name="DpfCompareSecond" xml:space="preserve"><value>Select second Windows or Linux CAN scan report</value></data>
+  <data name="DpfCompareFirst" xml:space="preserve"><value>Select first Windows, Linux or pinned Android CAN scan report</value></data>
+  <data name="DpfCompareSecond" xml:space="preserve"><value>Select second Windows, Linux or pinned Android CAN scan report</value></data>
   <data name="DpfCompareSave" xml:space="preserve"><value>Save the comparison with both source SHA-256 hashes?</value></data>
   <data name="DpfCompareFileFailed" xml:space="preserve"><value>Saved DPF scan comparison failed. Complete compatible CAN reports with matching VIN are required.</value></data>
 </root>
