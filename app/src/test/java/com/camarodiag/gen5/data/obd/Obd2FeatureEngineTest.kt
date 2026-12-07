@@ -982,6 +982,105 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun mode01RepeatedBitmapCannotCertifyAnAddressedResponder() = runBlocking {
+        val commands = mutableListOf<String>()
+        val duplicate = "7E8 06 41 00 08 00 00 01"
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            commands += command
+            when (command) {
+                "0100" -> "$duplicate\n$duplicate\n7E9 06 41 00 00 10 00 01"
+                "0120" -> "7E9 06 41 20 80 00 00 00"
+                else -> "NO DATA"
+            }
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(setOf(12,33),result.supported)
+        assertEquals(mapOf("7E9" to setOf(12,33)),result.byResponder)
+        assertEquals(1,result.firstUnresolvedPid)
+        assertTrue(result.attributionIncomplete)
+        assertEquals(listOf("0100","0120"),commands)
+
+        for (raw in listOf("$duplicate\n$duplicate","410008000001\n410008000001")) {
+            val physicalCommands = mutableListOf<String>()
+            val physical = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                physicalCommands += command
+                if (command == "0100") raw else "NO DATA"
+            }).fullPhysicalCanScan("7E8",emptyMap()) { _,_ -> null }
+            assertTrue(physical.supportedPids.isEmpty())
+            assertEquals(1,physical.firstUnresolvedPid)
+            assertFalse("0120" in physicalCommands || "0105" in physicalCommands)
+        }
+    }
+
+    @Test
+    fun mode01TerminalInvalidPeerCannotDisappearFromInventory() = runBlocking {
+        val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            when (command) {
+                "01E0" -> "7E8 06 41 E0 80 00 00 01\n7E9 06 41 E0 40 00 00 00"
+                in listOf("0100","0120","0140","0160","0180","01A0","01C0") -> {
+                    val payload = "41"+command.drop(2)+"00000001"
+                    "7E8 06 $payload\n7E9 06 $payload"
+                }
+                else -> "NO DATA"
+            }
+        })
+        val result = engine.discoverPidAvailability()
+        assertEquals(setOf(0xE2),result.supported)
+        assertEquals(emptySet<Int>(),result.byResponder["7E8"])
+        assertEquals(setOf(0xE2),result.byResponder["7E9"])
+        assertEquals(0xE1,result.firstUnresolvedPid)
+        assertTrue(result.attributionIncomplete)
+    }
+
+    @Test
+    fun mode02RejectsRepeatedOrMixedSupportPagesAndKeepsRawEvidence() = runBlocking {
+        suspend fun scan(first: String, continuation: String?, physical: Boolean): Pair<ObdScanReport,List<String>> {
+            val commands = mutableListOf<String>()
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                commands += command
+                when (command) {
+                    "0100" -> "410000000000"
+                    "020200" -> "4202000171"
+                    "020000" -> first
+                    "022000" -> requireNotNull(continuation)
+                    "020500" -> "4205007F"
+                    else -> "NO DATA"
+                }
+            })
+            val report = if (physical) engine.fullPhysicalCanScan("7E8",emptyMap()) { _,_ -> null }
+                else engine.fullReadOnlyScan()
+            return report to commands
+        }
+        val first = "42000008000001"
+        val next = "42200080000000"
+        for (physical in listOf(false,true)) {
+            for (bad in listOf("$first\n$first","$first\n4205007F","$first\n7F0211")) {
+                val (report,commands) = scan(bad,null,physical)
+                assertEquals(false,report.freezeFrameSupportComplete)
+                assertTrue(report.freezeFrameSupportedPids.isEmpty())
+                assertEquals(bad,report.freezeFrameSupportReads.single().rawResponse)
+                assertNull(report.freezeFrameSupportReads.single().verifiedBytes)
+                assertFalse("022000" in commands || "020500" in commands)
+            }
+            val (partial,commands) = scan(first,"$next\n$next",physical)
+            assertEquals(setOf(5),partial.freezeFrameSupportedPids)
+            assertEquals(false,partial.freezeFrameSupportComplete)
+            assertNull(partial.freezeFrameSupportReads.last().verifiedBytes)
+            assertEquals("$next\n$next",partial.freezeFrameSupportReads.last().rawResponse)
+            assertFalse("022100" in commands)
+            assertEquals(listOf(0x7F),partial.freezeFrame[5])
+
+            val (valid,_) = scan(first,next,physical)
+            assertEquals(setOf(5,33),valid.freezeFrameSupportedPids)
+            assertEquals(true,valid.freezeFrameSupportComplete)
+        }
+        val addressed = "7E8 07 42 00 00 08 00 00 01"
+        val (duplicate,commands) = scan("$addressed\n$addressed",null,true)
+        assertTrue(duplicate.freezeFrameSupportedPids.isEmpty())
+        assertFalse("022000" in commands)
+    }
+
+    @Test
     fun mode01MixedAdapterErrorCannotAuthorizePidsOrDecodedValues() = runBlocking {
         val commands=mutableListOf<String>()
         val engine=Obd2FeatureEngine(ObdCommandChannel { command,_ ->
