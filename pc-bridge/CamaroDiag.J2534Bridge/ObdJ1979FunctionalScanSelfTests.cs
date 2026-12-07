@@ -173,6 +173,63 @@ internal static class ObdJ1979FunctionalScanSelfTests
             s==rawState?s with {Status="NOT_TESTED"}:s).ToArray()}),dpfVin),"Foreign failed status not admitted");
         RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(LinuxArchive(dpfActive with {Steps=dpfActive.Steps.SkipLast(1).ToArray()}),dpfVin),
             "Linux archive missing final VIN rejected");
+        byte[] AndroidArchive(bool active,string source="7E8"){
+            string vinPdu="490201"+Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(dpfVin));
+            string state=active?"418B03030000000000":"418B03020000000000";
+            string[] log=[
+                "> 0100 -> 410000000001","> 0120 -> 412000000001",
+                "> 0140 -> 414000008001","> 0160 -> 416000000001","> 0180 -> 418000200000",
+                "> 0151 -> 415104","> 018B -> "+state,"> 0902 -> "+vinPdu,"> 0800 -> 480040000000"
+            ];
+            int[] pids=[0x51,0x8B];int[] controls=[2];int[] bitmap=[0x48,0,0x40,0,0,0];
+            object Read(int pid,string raw)=>new{pid,rawResponse=raw,observations=new[]{
+                new{responder=source,raw=Convert.FromHexString(raw)[2..].Select(x=>(int)x).ToArray(),
+                    eligibleForDecode=true,wireRecordCount=1,decodedValueCount=1}}};
+            return System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new{
+                schema="camarodiag-obd-scan-v1",vin=dpfVin,simulated=false,nativeUsbEvidence=(object?)null,
+                negotiatedElmProtocol=(int?)null,pidInventoryComplete=true,pidAttributionIncomplete=false,
+                firstUnresolvedPid=(int?)null,physicalCanResponder=source,adapterInfo=new{IDENTIFICATION="J2534"},
+                supportedPids=pids,supportedPidsByResponder=new Dictionary<string,int[]>{{source,pids}},
+                mode09IdentityEvidence=new Dictionary<string,object>{{"02",new{
+                    recordsByResponder=new Dictionary<string,string[]>{{source,[dpfVin]}},
+                    unresolvedResponders=Array.Empty<string>(),headerlessValues=Array.Empty<string>(),
+                    headerlessResponse=(string?)null,physicalAttributionIncomplete=false,physicalResponse=vinPdu}}},
+                mode08=new{complete=true,actuationPerformed=false,physicalResponder=source,
+                    supportedTests=controls,supportedTestsByResponder=new Dictionary<string,int[]>{{source,controls}},
+                    pages=new[]{new{ @base=0,command="0800",rawResponse="480040000000",
+                        positiveRecords=new[]{bitmap},recordsByResponder=new Dictionary<string,int[]>{{source,bitmap}}}}},
+                mode01Reads=new[]{Read(0x51,"415104"),Read(0x8B,state)},rawLog=log
+            });
+        }
+        var androidInactive=AndroidArchive(false);
+        var androidActive=AndroidArchive(true);
+        var androidMixed=ObdJ1979DpfReportComparison.Compare(firstArchive,androidActive,dpfVin);
+        Assert(androidMixed.StateChange=="OBSERVED_INACTIVE_TO_ACTIVE"&&androidMixed.FirstRequestAddressRecorded&&
+            !androidMixed.SecondRequestAddressRecorded&&!androidMixed.CanRateVerified&&!androidMixed.DistinctPhysicalCapturesVerified,
+            "Android source reports no recorded TX, CAN rate or authenticated capture");
+        Assert(ObdJ1979DpfReportComparison.Compare(androidActive,linuxInactive,dpfVin).StateChange==
+            "OBSERVED_ACTIVE_TO_INACTIVE","Android to Linux mixed archive");
+        Assert(ObdJ1979DpfReportComparison.Compare(androidInactive,androidActive,dpfVin).StateChange==
+            "OBSERVED_INACTIVE_TO_ACTIVE","Two Android pinned archives");
+        Assert(ObdJ1979DpfReportComparison.Replay(AndroidArchive(true,"18DAF110"),dpfVin).Tx==0x18DA10F1,
+            "29-bit Android response has standard inferred counterpart");
+        RejectArchive(()=>ObdJ1979DpfReportComparison.Compare(firstArchive,AndroidArchive(true,"7E9"),dpfVin),
+            "Android wrong ECU rejected");
+        void RejectAndroid(string before,string after,string name){
+            var original=System.Text.Encoding.UTF8.GetString(androidActive);
+            var modified=original.Replace(before,after,StringComparison.Ordinal);
+            Assert(modified!=original,"Android fixture mutation present");
+            RejectArchive(()=>ObdJ1979DpfReportComparison.Replay(System.Text.Encoding.UTF8.GetBytes(modified),dpfVin),name);
+        }
+        RejectAndroid("\"simulated\":false","\"simulated\":true","Simulated Android capture rejected");
+        RejectAndroid("\"physicalCanResponder\":\"7E8\"","\"physicalCanResponder\":null","Unpinned Android capture rejected");
+        RejectAndroid("\"pidInventoryComplete\":true","\"pidInventoryComplete\":false","Partial Android inventory rejected");
+        RejectAndroid("0140","0141","Android inventory continuation rejected");
+        RejectAndroid("0800","0802","Android actuation rejected");
+        RejectAndroid("\"wireRecordCount\":1","\"wireRecordCount\":2","Repeated Android evidence rejected");
+        RejectAndroid("\"eligibleForDecode\":true","\"eligibleForDecode\":false","Ineligible Android observation rejected");
+        RejectAndroid("490201"+Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes(dpfVin)),
+            "490201"+Convert.ToHexString(System.Text.Encoding.ASCII.GetBytes("2G1FA1RXXR0123456")),"Android contradictory raw VIN rejected");
         var archiveDirectory=Path.Combine(Path.GetTempPath(),"camarodiag-dpf-test-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(archiveDirectory);
         try{
