@@ -292,7 +292,8 @@ class Obd2FeatureEngine(
      * A functional ELM channel with headers enabled must prove attribution. */
     private fun freezeFrameEnvelopeValid(response: String, pid: Int,
         physicalResponder: String?): Boolean {
-        if (physicalResponder == null && !physicalElmHeaders) return true
+        val bitmap = pid % 0x20 == 0
+        if (physicalResponder == null && !physicalElmHeaders && !bitmap) return true
         val command = "02%02X00".format(Locale.ROOT, pid)
         val clean = response.lineSequence().filterNot {
             it.trim().removeSuffix(">").filterNot(Char::isWhitespace)
@@ -312,13 +313,13 @@ class Obd2FeatureEngine(
             if (physicalResponder != null) {
                 if (groups.keys != setOf(physicalResponder)) return false
                 val rows = groups[physicalResponder] ?: return false
-                return rows.isNotEmpty() && rows.all { valid(it.bytes) }
+                return rows.isNotEmpty() && (!bitmap || rows.size == 1) && rows.all { valid(it.bytes) }
             }
             // After pinning a freeze frame, every record from that source must
             // match the requested PID/frame. Other ECUs cannot replace it.
             if (freezeFrameSourcePinned) {
                 val rows = groups[freezeFrameSource] ?: return false
-                return rows.isNotEmpty() && rows.all { valid(it.bytes) }
+                return rows.isNotEmpty() && (!bitmap || rows.size == 1) && rows.all { valid(it.bytes) }
             }
             // Initial trigger: allow an independent ECU to answer negatively,
             // but reject malformed or mixed positive/negative groups.
@@ -327,9 +328,9 @@ class Obd2FeatureEngine(
                     rows.all { it.bytes.size == 3 && it.bytes[0] == 0x7F && it.bytes[1] == 0x02 })
             }
         }
-        if (physicalResponder == null) return false
+        if (physicalResponder == null && physicalElmHeaders) return false
         val records = ObdNumberedIdentityFrames.parseAll(clean) ?: return false
-        return records.isNotEmpty() && records.all(::valid)
+        return records.isNotEmpty() && (!bitmap || records.size == 1) && records.all(::valid)
     }
 
     /** An entire freeze-frame record belongs to one responding ECU.
@@ -347,6 +348,7 @@ class Obd2FeatureEngine(
         val grouped = observations.groupBy { it.responder ?: physicalResponder }
         val scoped=if(grouped.keys.any { it!=null })grouped.filterKeys { it!=null }else grouped
         val valid = scoped.mapNotNull { (source, rows) ->
+            if (pid % 0x20 == 0 && rows.size != 1) return@mapNotNull null
             val unique = rows.map { it.bytes }.distinct().singleOrNull() ?: return@mapNotNull null
             if (nonzeroDtc && unique.all { it == 0 }) return@mapNotNull null
             source to unique
@@ -547,12 +549,22 @@ class Obd2FeatureEngine(
                 attributionIncomplete = true
                 if (firstUnresolved == null) firstUnresolved = basePid + 1
             }
-            val grouped = observations.filter {
-                it.bytes.size == 4 && (basePid != 0xE0 || it.bytes.last() and 1 == 0)
-            }.groupBy { it.responder ?: physicalResponder }
+            val grouped = observations.groupBy { it.responder ?: physicalResponder }
             val candidates = if (grouped.keys.any { it != null }) grouped.filterKeys { it != null } else grouped
             val valid = candidates.mapNotNull { (address, rows) ->
-                val distinct = rows.map { it.bytes }.distinct()
+                val validRows = rows.filter {
+                    it.bytes.size == 4 && (basePid != 0xE0 || it.bytes.last() and 1 == 0)
+                }
+                // A selected/addressed ECU must supply exactly one bitmap.
+                // Do not discard invalid rows or deduplicate identical replies
+                // before establishing the source's inventory.
+                if (address != null && (rows.size != 1 || validRows.size != 1))
+                    return@mapNotNull null
+                if (validRows.size != rows.size) {
+                    attributionIncomplete = true
+                    if (firstUnresolved == null) firstUnresolved = basePid + 1
+                }
+                val distinct = validRows.map { it.bytes }.distinct()
                 if (address == null && distinct.size > 1 && !primaryPowertrainResponderOnly) {
                     // Without headers, multiple functional replies cannot be
                     // tied to ECUs. Their OR is only a union of advertised PIDs,
@@ -561,7 +573,8 @@ class Obd2FeatureEngine(
                     address to List(4) { index -> distinct.fold(0) { mask, bytes -> mask or bytes[index] } }
                 } else distinct.singleOrNull()?.let { address to it }
             }.toMap()
-            if (candidates.keys.any { it == null }) attributionIncomplete = true
+            if (candidates.keys.any { it == null } || valid.size != candidates.size)
+                attributionIncomplete = true
             val expected = expectedResponders
             val accepted = if (expected == null) valid else valid.filterKeys { it in expected }
             if (expected != null && valid.keys.any { it !in expected }) attributionIncomplete = true
