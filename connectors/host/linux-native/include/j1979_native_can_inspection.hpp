@@ -2,6 +2,7 @@
 #include "j1979_can_network.hpp"
 #include "native_json.hpp"
 #include "j1979_mode08_definition.hpp"
+#include <optional>
 
 namespace cd::network::history {
 // Strict replay of the native C++ scan format, which deliberately differs
