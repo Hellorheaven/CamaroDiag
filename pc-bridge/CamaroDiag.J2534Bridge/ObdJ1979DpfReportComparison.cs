@@ -11,8 +11,8 @@ internal static class ObdJ1979DpfReportComparison
     internal const int MaximumBytes=32*1024*1024;
     internal const string Command="--compare-j1979-dpf-reports";
 
-    // Match the Linux argument layout, while accepting the Windows desktop
-    // archive schema. An invocation mixed with hardware flags is rejected.
+    // Match the Linux argument layout. Both desktop archive schemas are
+    // recognized; an invocation mixed with hardware flags is rejected.
     internal static int Run(string[] args)
     {
         try{
@@ -64,8 +64,10 @@ internal static class ObdJ1979DpfReportComparison
     internal sealed record Comparison(string StateChange,string FirstSha256,string SecondSha256,
         string Vin,int? Protocol,int Tx,int Rx,
         ObdJ1979Mode08Definition.DpfAssessment First,ObdJ1979Mode08Definition.DpfAssessment Second,
-        string FirstSourceSchema,string SecondSourceSchema)
+        string FirstSourceSchema,string SecondSourceSchema,
+        int? FirstDeclaredProtocol,int? SecondDeclaredProtocol)
     {
+        public bool SerializedProjectionsVerified => false;
         public bool BothCanRatesDeclared => Protocol.HasValue;
         public bool CanRateVerified => false;
         public bool TransportProvenanceVerified => false;
@@ -141,9 +143,21 @@ internal static class ObdJ1979DpfReportComparison
             Require(root.GetProperty("vin_match").GetString()=="MATCH"&&
                 root.GetProperty("final_vin_match").GetString()=="MATCH"&&
                 !root.GetProperty("physical_vehicle_verified").GetBoolean(),"Contradictory Linux VIN or provenance claim.");
-        }else Require(result.GetProperty("nativeFinalIdentityRequired").GetBoolean(),"Final identity check required.");
+        }else Require(result.GetProperty("nativeFinalIdentityRequired").GetBoolean()&&
+            !result.GetProperty("physicalVehicleVerified").GetBoolean(),"Final identity check required.");
         var steps=result.GetProperty("steps");
         Require(steps.GetArrayLength() is >=2 and <=2048,"Invalid step count.");
+        if(linux){
+            long duration=root.GetProperty("duration_ms").GetInt64();
+            Require(duration is >=0 and <=3600000,"Invalid Linux campaign duration.");
+            long sum=0;
+            foreach(var step in steps.EnumerateArray()){
+                long ms=step.GetProperty("duration_ms").GetInt64();
+                Require(ms is >=0 and <=3600000,"Invalid Linux exchange duration.");
+                sum+=ms;
+            }
+            Require(sum<=duration,"Linux exchange durations exceed campaign duration.");
+        }
         var rows=steps.EnumerateArray().Select(row=>{
             var request=row.GetProperty(linux?"request_hex":"requestHex").GetString()??"";
             var response=row.GetProperty(linux?"response_hex":"responseHex").GetString();
@@ -199,6 +213,6 @@ internal static class ObdJ1979DpfReportComparison
             "Two distinct sets of archived exchanges required.");
         return new(ObdJ1979FunctionalScan.CompareDpfCampaigns(a.Scan,b.Scan),
             a.Sha256,b.Sha256,expectedVin,a.Protocol==b.Protocol?a.Protocol:null,a.Tx,a.Rx,
-            a.Scan.DpfAssessment,b.Scan.DpfAssessment,a.SourceSchema,b.SourceSchema);
+            a.Scan.DpfAssessment,b.Scan.DpfAssessment,a.SourceSchema,b.SourceSchema,a.Protocol,b.Protocol);
     }
 }
