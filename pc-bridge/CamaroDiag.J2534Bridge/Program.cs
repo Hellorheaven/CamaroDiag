@@ -36,6 +36,9 @@ internal static class Program
         // A mixed --help + destructive option is rejected without I/O.
         if (BridgeCommandLineHelp.IsHelpRequest(args))
             return BridgeCommandLineHelp.Run(args);
+        // Archive comparison must never fall through to adapter or TX dispatch.
+        if(args.Contains(ObdJ1979DpfReportComparison.Command,StringComparer.OrdinalIgnoreCase))
+            return ObdJ1979DpfReportComparison.Run(args);
         // Parse the dedicated command before token-based dispatch of other operations.
         if (args.Length > 0 && args[0] == ObdJ1979FunctionalScan.Command)
             return ObdJ1979FunctionalScan.RunVendor(args);
