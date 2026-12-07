@@ -10,6 +10,55 @@ import org.junit.Test
 
 class Obd2FeatureEngineTest {
 
+    @Test fun advertisedDpfUsesOneAddressedVinConfirmationWithoutBorrowingOtherEcus() = runBlocking {
+        val vin = "1G1FA1RXXR0123456"
+        val other = "2G1FA1RXXR0123456"
+        suspend fun scan(confirmation:String, advertised:Boolean=true): Pair<ObdScanReport,Int> {
+            var headers = true
+            var vinReads = 0
+            val engine = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+                when(command) {
+                    "ATH0" -> { headers=false; "OK" }
+                    "ATH1" -> { headers=true; "OK" }
+                    "ATS0","ATS1" -> "OK"
+                    "ATDPN" -> "A6"
+                    "0100" -> "7E8 06 41 00 00 00 00 00"
+                    "0902" -> {
+                        vinReads++
+                        if(vinReads==1) {
+                            assertFalse(headers)
+                            "490201"+vin.map { "%02X".format(it.code) }.joinToString("")
+                        } else {
+                            assertTrue(headers)
+                            confirmation
+                        }
+                    }
+                    "0800" -> "7E8 06 48 00 " + (if(advertised) "40" else "80") + " 00 00 00"
+                    else -> "NO DATA"
+                }
+            },physicalElmHeaders=true)
+            return engine.fullReadOnlyScan() to vinReads
+        }
+        val (valid,count)=scan(physicalVinFrames(vin,"7E8").joinToString("\n"))
+        assertEquals(2,count)
+        assertEquals(vin,valid.vin)
+        assertEquals(listOf(vin),valid.mode09IdentityEvidence[2]?.recordsByResponder?.get("7E8"))
+        assertNotNull(ObdMode08Definition.comparisonSnapshot(valid))
+        val (foreign,foreignCount)=scan(physicalVinFrames(vin,"7E9").joinToString("\n"))
+        assertEquals(2,foreignCount)
+        assertNull(ObdMode08Definition.comparisonSnapshot(foreign))
+        val (conflict,conflictCount)=scan(physicalVinFrames(other,"7E8").joinToString("\n"))
+        assertEquals(2,conflictCount)
+        assertNull(conflict.vin)
+        assertNull(ObdMode08Definition.comparisonSnapshot(conflict))
+        val (missing,missingCount)=scan("NO DATA")
+        assertEquals(2,missingCount)
+        assertNull(ObdMode08Definition.comparisonSnapshot(missing))
+        val (unsupported,unsupportedCount)=scan("NO DATA",false)
+        assertEquals(1,unsupportedCount)
+        assertNull(ObdMode08Definition.comparisonSnapshot(unsupported))
+    }
+
     @Test fun canMode08ScanPreservesHeadersAndRejectsUnattributedContinuation() = runBlocking {
         suspend fun scan(continuation: String): ObdMode08Inventory {
             var headers = true
