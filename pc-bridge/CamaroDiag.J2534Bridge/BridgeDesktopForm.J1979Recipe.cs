@@ -198,6 +198,63 @@ internal sealed partial class BridgeDesktopForm
         }
     }
 
+    private async Task CompareWindowsDpfFilesAsync()
+    {
+        if(functionalCancellation is not null||busy||DateTimeOffset.UtcNow>=functionalAuthorizedUntil)return;
+        var vin=functionalEvapVin.Text.Trim();
+        if(!System.Text.RegularExpressions.Regex.IsMatch(vin,@"\A[A-HJ-NPR-Z0-9]{17}\z")){
+            ShowError(J1979RecipeText("DpfCompareVinRequired"));return;
+        }
+        var expires=functionalAuthorizedUntil;
+        string? Select(string title){
+            using var dialog=new OpenFileDialog{Title=J1979RecipeText(title),
+                Filter=J1979RecipeText("JsonFilter"),CheckFileExists=true,Multiselect=false};
+            return dialog.ShowDialog(this)==DialogResult.OK?dialog.FileName:null;
+        }
+        var first=Select("DpfCompareFirst");
+        if(first is null)return;
+        var second=Select("DpfCompareSecond");
+        if(second is null||DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires||
+            busy||functionalCancellation is not null)return;
+        functionalCompareDpfFiles.Enabled=false;
+        try{
+            var comparison=await Task.Run(()=>ObdJ1979DpfReportComparison.Compare(
+                ObdJ1979DpfReportComparison.ReadFile(first),
+                ObdJ1979DpfReportComparison.ReadFile(second),vin));
+            if(DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires)return;
+            var text=J1979RecipeText(comparison.StateChange switch{
+                "OBSERVED_INACTIVE_TO_ACTIVE"=>"DpfCompareStarted",
+                "OBSERVED_ACTIVE_TO_INACTIVE"=>"DpfCompareStopped",
+                "NO_OBSERVED_STATE_CHANGE"=>"DpfCompareSame",
+                "FUEL_TYPE_CHANGED"=>"DpfCompareFuelChanged",
+                _=>"DpfCompareInsufficient"
+            });
+            if(MessageBox.Show(this,text+"\n"+J1979RecipeText("DpfCompareScope")+"\n"+
+                J1979RecipeText("DpfCompareSave"),J1979RecipeText("DpfCompareFiles"),
+                MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+            using var save=new SaveFileDialog{Filter=J1979RecipeText("JsonFilter"),
+                FileName="CamaroDiag_DPF_comparison.json",DefaultExt="json",AddExtension=true,OverwritePrompt=false};
+            if(save.ShowDialog(this)!=DialogResult.OK||DateTimeOffset.UtcNow>=expires||
+                functionalAuthorizedUntil!=expires)return;
+            // Bind the output to the actual selected source bytes, not a path
+            // that may have been replaced while the dialogs were open.
+            var unchanged=await Task.Run(()=>System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                ObdJ1979DpfReportComparison.ReadFile(first)))==comparison.FirstSha256&&
+                System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                ObdJ1979DpfReportComparison.ReadFile(second)))==comparison.SecondSha256);
+            if(!unchanged)throw new InvalidDataException("Archived report changed.");
+            if(DateTimeOffset.UtcNow>=expires||functionalAuthorizedUntil!=expires)return;
+            var json=JsonSerializer.Serialize(new{schema="camarodiag-j1979-dpf-comparison-v1",comparison},
+                new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
+            using var output=new FileStream(save.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            output.Write(Encoding.UTF8.GetBytes(json+"\n"));output.Flush(true);
+        }catch(Exception error){
+            ShowError(J1979RecipeText("DpfCompareFileFailed")+" "+error.GetType().Name);
+        }finally{
+            functionalCompareDpfFiles.Enabled=functionalRunJ1979.Enabled&&DateTimeOffset.UtcNow<functionalAuthorizedUntil;
+        }
+    }
+
     private void ExportWindowsJ1979(WindowsJ1979Report report)
     {
         using var dialog = new SaveFileDialog
