@@ -9,6 +9,42 @@ namespace CamaroDiag.J2534Bridge;
 internal static class ObdJ1979DpfReportComparison
 {
     internal const int MaximumBytes=32*1024*1024;
+    internal const string Command="--compare-j1979-dpf-reports";
+
+    // Match the Linux argument layout, while accepting the Windows desktop
+    // archive schema. An invocation mixed with hardware flags is rejected.
+    internal static int Run(string[] args)
+    {
+        try{
+            Require(args.Length==7&&args[0]==Command&&args.Skip(1).All(s=>!string.IsNullOrWhiteSpace(s)&&!s.StartsWith("--")),
+                "Usage: --compare-j1979-dpf-reports TX RX VIN FIRST.json SECOND.json COMPARISON.json");
+            int ParseId(string text){
+                if(text.Length is <1 or >8||!int.TryParse(text,NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture,out int id)||id<0||id>0x1FFFFFFF)
+                    throw new InvalidDataException("Explicit hexadecimal CAN identifier required.");
+                return id;
+            }
+            int tx=ParseId(args[1]),rx=ParseId(args[2]);
+            var comparison=Compare(ReadFile(args[4]),ReadFile(args[5]),args[3]);
+            Require(comparison.Tx==tx&&comparison.Rx==rx,"Independent CAN pair mismatch.");
+            WriteComparison(args[6],args[4],args[5],comparison);
+            return 0;
+        }catch(Exception error){
+            Console.Error.WriteLine("DPF comparison failed: "+error.GetType().Name);
+            return 2;
+        }
+    }
+
+    internal static void WriteComparison(string output,string first,string second,Comparison comparison)
+    {
+        Require(Convert.ToHexString(SHA256.HashData(ReadFile(first)))==comparison.FirstSha256&&
+            Convert.ToHexString(SHA256.HashData(ReadFile(second)))==comparison.SecondSha256,
+            "Archived report changed.");
+        var json=JsonSerializer.SerializeToUtf8Bytes(new{schema="camarodiag-j1979-dpf-comparison-v1",comparison},
+            new JsonSerializerOptions{WriteIndented=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
+        using var stream=new FileStream(output,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+        stream.Write(json);stream.Flush(true);
+    }
     internal sealed record Snapshot(string Sha256,int Protocol,int Tx,int Rx,
         ObdJ1979FunctionalScan.Result Scan);
     internal sealed record Comparison(string StateChange,string FirstSha256,string SecondSha256,
