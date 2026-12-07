@@ -15,6 +15,9 @@ std::optional<GmMonitorCandidate> gm_monitor_candidate(unsigned mid,unsigned tid
 // Documentary guidance; no automatic correction or applicability claim.
 struct GmMonitorNote{std::string scope,effect;};
 std::optional<GmMonitorNote> gm_monitor_note(unsigned number);
+// Pair-only warning: no UASID definition or applicability claim.
+struct GmPairWarning{unsigned footnote;std::string issue;};
+std::optional<GmPairWarning> gm_pair_warning(unsigned mid,unsigned tid);
 std::optional<std::string> monitor_key(unsigned mid);
 inline constexpr auto monitor_2011_definition="SAE-J1979DA:2011-ANNEX-D";
 std::optional<std::string> monitor_key_2011(unsigned mid);
