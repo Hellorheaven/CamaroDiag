@@ -6,6 +6,36 @@ import org.junit.Test
 class ObdJ1979MultiSignalTest {
     private fun data(hex:String)=hex.chunked(2).map { it.toInt(16) }
 
+    @Test fun laterFuelExhaustGearAndDefDefinitions() {
+        val mass=ObdJ1979MultiSignal.decodeData(0x9D,data("0032FFFF"))!!
+        assertEquals(listOf("engine-fuel-mass-rate","vehicle-fuel-mass-rate"),mass.map { it.name })
+        assertEquals(listOf(1.0,1310.7),mass.map { it.number })
+        assertEquals(13107.0,ObdJ1979MultiSignal.decodeData(0x9E,data("FFFF"))!!.single().number,0.0)
+        assertEquals(2047.96875,ObdJ1979MultiSignal.decodeData(0xA2,data("FFFF"))!!.single().number,0.0)
+        for(bit in 0..7){
+            val payload=listOf(1 shl bit)+List(8){255}
+            val only=ObdJ1979MultiSignal.decodeData(0x9F,payload)!!.single()
+            assertEquals("fuel-system-"+(if(bit%2==0)"a" else "b")+"-use-bank-"+(bit/2+1),only.name)
+            assertEquals(100.0,only.number,0.0)
+        }
+        assertTrue(ObdJ1979MultiSignal.decodeData(0x9F,List(9){0})!!.isEmpty())
+        val gear=ObdJ1979MultiSignal.decodeData(0xA4,data("03A003E8"))!!
+        assertEquals(listOf(10.0,1.0),gear.map { it.number })
+        assertEquals(10L,gear.first().rawEncoded)
+        assertEquals("transmission-actual-gear-ratio",ObdJ1979MultiSignal.decodeData(0xA4,data("02FFFF00"))!!.single().name)
+        val def=ObdJ1979MultiSignal.decodeData(0xA5,data("03FFFFFF"))!!
+        assertEquals(listOf(127.5,32.7675),def.map { it.number })
+        for(pid in listOf(0xA4,0xA5)){
+            assertTrue(ObdJ1979MultiSignal.decodeData(pid,data("00FFFFFF"))!!.isEmpty())
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,data("04FFFFFF")))
+        }
+        for(pid in listOf(0x9D,0x9E,0x9F,0xA2,0xA4,0xA5)){
+            val width=ObdJ1979MultiSignal.width(pid)!!
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width-1){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(width+1){0}))
+        }
+    }
+
     @Test fun frictionTorqueIsNonnegativeDespiteSignedOffsetEncoding() {
         for(raw in 0..255){
             val result=ObdJ1979MultiSignal.decodeData(0x8E,listOf(raw))
