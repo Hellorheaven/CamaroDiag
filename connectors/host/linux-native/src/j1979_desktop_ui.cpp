@@ -82,13 +82,15 @@ class ReportView final:public QWidget{
                 const auto tid=o.value("test_id").toInt(-1);
                 const auto scale=o.value("unit_scaling_id").toInt(-1);
                 if(mid>=0&&mid<=255&&tid>=0&&tid<=255&&scale>=0&&scale<=255){
+                    const auto identity=QString::fromLatin1(cd::j1979::test_identity_2011(
+                        static_cast<unsigned>(mid),static_cast<unsigned>(tid),static_cast<unsigned>(scale)));
                     if(const auto key=cd::j1979::test_key_2011(static_cast<unsigned>(mid),
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
                         summary+=" — "+q(*key);
-                    else if(cd::j1979::test_key(static_cast<unsigned>(mid),
-                        static_cast<unsigned>(tid),static_cast<unsigned>(scale)))
+                    else if(identity=="STANDARD_UNMATCHED")
                         summary+=" [2011 TID/UASID unmatched]";
                     summary+=" ["+QString::fromLatin1(cd::j1979::test_namespace(static_cast<unsigned>(tid)))+"]";
+                    summary+=" [TEST_IDENTITY_2011="+identity+"]";
                     if(const auto gm=cd::j1979::gm_monitor_candidate(static_cast<unsigned>(mid),
                         static_cast<unsigned>(tid),static_cast<unsigned>(scale))){
                         summary+=" — GM rev4 candidate: "+q(gm->key);

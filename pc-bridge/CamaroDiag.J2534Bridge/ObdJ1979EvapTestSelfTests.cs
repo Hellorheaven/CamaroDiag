@@ -41,7 +41,14 @@ internal static class ObdJ1979EvapTestSelfTests
             Assert(Reply(true,0x48,tid,0x9A,0,0,0,0).Reason=="LEGACY_DATA_A_9A","legacy refusal reason retained");
             foreach (var legacy in new[]{false,true})
             {
-                Assert(Reply(legacy,0x7F,8,0x78).Outcome=="UNCERTAIN","pending is not acknowledgement");
+                for(int nrc=0;nrc<=255;nrc++){
+                    var result=Reply(legacy,0x7F,8,(byte)nrc);
+                    Assert(result.Outcome==(nrc is 0 or 0x78?"UNCERTAIN":"REFUSED"),"NRC finality");
+                    Assert(result.Reason==(nrc switch{0=>"INVALID_OR_INCOMPLETE_RESPONSE",
+                        0x78=>"NRC_78_PENDING",_=>$"NRC_{nrc:X2}"}),"NRC reason");
+                }
+                Assert(Reply(legacy,0x7F,8,0x78,0).Reason=="INVALID_OR_INCOMPLETE_RESPONSE","Malformed pending");
+                Assert(Reply(legacy,0x7F,9,0x78).Reason=="INVALID_OR_INCOMPLETE_RESPONSE","Wrong service pending");
                 Assert(Reply(legacy,0x7F,9,0x22).Outcome=="UNCERTAIN","unrelated service");
                 Assert(Reply(legacy).Outcome=="UNCERTAIN","missing response");
             }

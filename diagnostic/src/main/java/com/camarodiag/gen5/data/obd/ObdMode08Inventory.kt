@@ -221,8 +221,11 @@ object ObdMode08Definition {
         val uncertain = Reply("UNCERTAIN", "INVALID_OR_INCOMPLETE_RESPONSE")
         if (key(tid) == null) return uncertain
         val b = payload.map { it.toInt() and 255 }
-        if (b.size == 3 && b[0] == 0x7F && b[1] == 8 && b[2] !in setOf(0,0x78))
+        if (b.size == 3 && b[0] == 0x7F && b[1] == 8 && b[2] != 0) {
+            // A pending response is not a final refusal, ACK, or permission to retry.
+            if (b[2] == 0x78) return Reply("UNCERTAIN", "NRC_78_PENDING")
             return Reply("REFUSED", "NRC_%02X".format(Locale.ROOT,b[2]))
+        }
         if (b.size != (if (legacy) 7 else 2) || b[0] != 0x48 || b[1] != tid)
             return uncertain
         if (!legacy) return Reply("ACKNOWLEDGED")

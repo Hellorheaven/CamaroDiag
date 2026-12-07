@@ -113,8 +113,11 @@ inline std::string hex_byte(std::uint8_t b){
 inline Reply classify(unsigned tid,bool legacy,std::span<const std::uint8_t> payload){
     const Reply uncertain{"UNCERTAIN","INVALID_OR_INCOMPLETE_RESPONSE"};
     if(!key(tid))return uncertain;
-    if(payload.size()==3&&payload[0]==0x7F&&payload[1]==8&&payload[2]!=0&&payload[2]!=0x78)
+    if(payload.size()==3&&payload[0]==0x7F&&payload[1]==8&&payload[2]!=0){
+        // The outcome remains compatible with historic captures; no automatic retry.
+        if(payload[2]==0x78)return {"UNCERTAIN","NRC_78_PENDING"};
         return {"REFUSED","NRC_"+hex_byte(payload[2])};
+    }
     if(payload.size()!=(legacy?7u:2u)||payload[0]!=0x48||payload[1]!=tid)return uncertain;
     if(!legacy)return {"ACKNOWLEDGED",{}};
     for(unsigned i=3;i<7;++i)if(payload[i]!=0)return uncertain;

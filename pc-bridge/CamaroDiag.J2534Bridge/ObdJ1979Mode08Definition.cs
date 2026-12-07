@@ -96,8 +96,12 @@ internal static class ObdJ1979Mode08Definition
     {
         Reply uncertain = new("UNCERTAIN","INVALID_OR_INCOMPLETE_RESPONSE");
         if(Key(tid) is null)return uncertain;
-        if(payload.Length==3&&payload[0]==0x7F&&payload[1]==8&&payload[2]!=0&&payload[2]!=0x78)
+        if(payload.Length==3&&payload[0]==0x7F&&payload[1]==8&&payload[2]!=0)
+        {
+            // Keep the historical UNCERTAIN outcome: pending is not final.
+            if(payload[2]==0x78)return new("UNCERTAIN","NRC_78_PENDING");
             return new("REFUSED",$"NRC_{payload[2]:X2}");
+        }
         if(payload.Length!=(legacy?7:2)||payload[0]!=0x48||payload[1]!=tid)
             return uncertain;
         if(!legacy)return new("ACKNOWLEDGED");

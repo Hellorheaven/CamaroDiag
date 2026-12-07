@@ -2,6 +2,7 @@
 #include "j1979_can.h"
 #include "j1979_multi.hpp"
 #include "j1979_status.hpp"
+#include "j1979_mode08_definition.hpp"
 #include <utility>
 #include <assert.h>
 #include <stdio.h>
@@ -174,6 +175,23 @@ static j1979_can_plan plan(stub *s) {
     return p;
 }
 int main(void) {
+    // All negative response codes, both documented TIDs and transports.
+    // This is a pure offline codec test, not a control command.
+    for(unsigned tid:{1u,2u})for(bool legacy:{false,true}){
+        const auto request=cd::j1979::mode08::request_payload(tid,legacy);
+        assert(request);
+        for(unsigned nrc=0;nrc<256;++nrc){
+            const uint8_t bytes[]={0x7f,8,static_cast<uint8_t>(nrc)};
+            const auto result=cd::j1979::mode08::classify_exchange(*request,legacy,bytes);
+            assert(result.outcome==((nrc==0||nrc==0x78)?"UNCERTAIN":"REFUSED"));
+            assert(result.reason==(nrc==0?"INVALID_OR_INCOMPLETE_RESPONSE":
+                nrc==0x78?"NRC_78_PENDING":"NRC_"+cd::j1979::mode08::hex_byte(static_cast<uint8_t>(nrc))));
+        }
+        const uint8_t malformed[]={0x7f,8,0x78,0},unrelated[]={0x7f,9,0x78};
+        assert(cd::j1979::mode08::classify_exchange(*request,legacy,malformed).reason=="INVALID_OR_INCOMPLETE_RESPONSE");
+        assert(cd::j1979::mode08::classify_exchange(*request,legacy,unrelated).reason=="INVALID_OR_INCOMPLETE_RESPONSE");
+        assert(!j1979_can_allowed_read(request->data(),request->size()));
+    }
     assert(j1979_can_valid_vin(vin));
     char unterminatedVin[18];
     memcpy(unterminatedVin, vin, 17);

@@ -33,7 +33,17 @@ class ObdMode08DiscoveryTest {
             assertEquals("NRC_22",reply(tid,false,0x7F,8,0x22).reason)
             assertEquals("LEGACY_DATA_A_9A",reply(tid,true,0x48,tid,0x9A,0,0,0,0).reason)
             for (legacy in listOf(false,true)) {
-                assertEquals("UNCERTAIN",reply(tid,legacy,0x7F,8,0x78).outcome)
+                for(nrc in 0..255) {
+                    val result=reply(tid,legacy,0x7F,8,nrc)
+                    assertEquals(if(nrc in listOf(0,0x78))"UNCERTAIN" else "REFUSED",result.outcome)
+                    assertEquals(when(nrc){
+                        0->"INVALID_OR_INCOMPLETE_RESPONSE"
+                        0x78->"NRC_78_PENDING"
+                        else->"NRC_%02X".format(java.util.Locale.ROOT,nrc)
+                    },result.reason)
+                }
+                assertEquals("INVALID_OR_INCOMPLETE_RESPONSE",reply(tid,legacy,0x7F,8,0x78,0).reason)
+                assertEquals("INVALID_OR_INCOMPLETE_RESPONSE",reply(tid,legacy,0x7F,9,0x78).reason)
                 assertEquals("UNCERTAIN",reply(tid,legacy,0x7F,9,0x22).outcome)
                 assertEquals("UNCERTAIN",reply(tid,legacy).outcome)
             }
