@@ -402,6 +402,20 @@ class SafeObdRequestPolicyTest {
         }
     }
 
+    @Test fun mode01TerminalPageAdmissionIsShared() {
+        for (base in 0..0xE0 step 0x20) {
+            val request = requireNotNull(SafeObdRequestPolicy.parse("01%02X".format(base)))
+            for (last in 0..255) {
+                val expected = base != 0xE0 || last and 1 == 0
+                val data = listOf(0x80, 0, 0, last)
+                assertEquals(expected, SafeObdRequestPolicy.acceptsMode01Data(base,data))
+                assertEquals(expected, SafeObdRequestPolicy.hasPositiveResponse(request,
+                    "41%02X800000%02X".format(base,last)))
+            }
+        }
+        assertFalse(SafeObdRequestPolicy.acceptsMode01Data(0xE0,emptyList()))
+    }
+
     @Test
     fun mode09SupportPagesRequireExactWidthAndTerminalPage() {
         for (base in 0..0xE0 step 0x20) {

@@ -102,6 +102,8 @@ object SafeObdRequestPolicy {
      */
     fun acceptsMode01Data(pid: Int, data: List<Int>): Boolean =
         acceptsMode01DataWidth(pid,data.size) && data.all { it in 0..255 } &&
+            // Page E0 is terminal: its continuation bit would address PID 0x100.
+            (pid!=0xE0 || data.last() and 1 == 0) &&
             (ObdJ1979MultiSignal.width(pid)==null || ObdJ1979MultiSignal.decodeData(pid,data)!=null) &&
             (ObdJ1979Status.width(pid)==null || ObdJ1979Status.decodeData(pid,data)!=null)
 
@@ -222,7 +224,6 @@ object SafeObdRequestPolicy {
                     // valid (no supported sensors), unlike a rejected record.
                     val data = bytes.substring(expected.length).chunked(2).map { it.toInt(16) }
                     if (!acceptsMode01Data(pid,data)) continue
-                    if (pid == 0xE0 && bytes.takeLast(2).toInt(16) and 1 != 0) continue
                 }
                 if (request.service == 0x09) {
                     val pid = requireNotNull(request.parameter)

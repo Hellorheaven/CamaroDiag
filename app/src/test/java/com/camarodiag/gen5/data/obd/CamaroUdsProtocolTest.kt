@@ -45,6 +45,18 @@ class CamaroUdsProtocolTest {
     }
 
     @Test
+    fun terminalSupportPageCannotAdvertiseAnotherPageButRawEvidenceSurvives() {
+        val invalid = "41 E0 80 00 00 01"
+        val valid = "41 E0 80 00 00 00"
+        assertNull(CamaroUdsProtocol.parsePidBytes(invalid,"E0"))
+        assertArrayEquals(intArrayOf(128,0,0,1),
+            CamaroUdsProtocol.parsePidObservations(invalid,"E0").single().bytes)
+        assertArrayEquals(intArrayOf(128,0,0,0),CamaroUdsProtocol.parsePidBytes(valid,"E0"))
+        assertArrayEquals(intArrayOf(128,0,0,1),
+            CamaroUdsProtocol.parsePidBytes("41 C0 80 00 00 01","C0"))
+    }
+
+    @Test
     fun lfxFuelSurveyRequiresRealSingleBytePidRepliesFromPrimaryEcu() {
         for ((pid, raw) in listOf("52" to 0x00, "06" to 0x80, "07" to 0x40,
             "08" to 0x00, "09" to 0xFF)) {
