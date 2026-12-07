@@ -98,6 +98,49 @@ class ObdScanOperatingContextExportTest {
         assertFalse(field.getBoolean("oemIdentityVerified"))
     }
 
+    @Test fun dpfComparisonRequiresAddressedVinAndCompleteInventoryInBothScans() {
+        val d = com.camarodiag.gen5.data.obd.ObdMode08Definition
+        val vin = "1G1FA1RXXR0123456"
+        val source = "7E8"
+        val bitmap = listOf(0x48,0,0x40,0,0,0)
+        val identity = com.camarodiag.gen5.data.obd.ObdMode09IdentityEvidence(
+            recordsByResponder=mapOf(source to listOf(vin)),
+            physicalResponse="490201" + vin.map { "%02X".format(it.code) }.joinToString(""))
+        fun scan(active:Boolean):ObdScanReport {
+            val state=listOf(3,if(active)3 else 2,0,0,0,0,0)
+            return report(listOf(
+                read(0x51,"415104",source,listOf(4)),
+                read(0x8B,"418B"+state.joinToString("") { "%02X".format(it) },source,state)
+            ),mapOf(source to setOf(0x51,0x8B))).copy(
+                vin=vin,physicalCanResponder=source,pidInventoryComplete=true,
+                mode09IdentityEvidence=mapOf(2 to identity),
+                mode08=ObdMode08Inventory(setOf(2),true,listOf(
+                    ObdMode08Page(0,"0800","480040000000",listOf(bitmap),mapOf(source to bitmap))
+                ),source,mapOf(source to setOf(2))))
+        }
+        val first=scan(false)
+        val second=scan(true)
+        val before=requireNotNull(d.comparisonSnapshot(first))
+        val after=requireNotNull(d.comparisonSnapshot(second))
+        assertEquals(mapOf(source to "OBSERVED_INACTIVE_TO_ACTIVE"),d.compareSnapshots(before,after))
+        assertEquals(mapOf(source to "OBSERVED_ACTIVE_TO_INACTIVE"),d.compareSnapshots(after,before))
+        assertTrue(d.compareSnapshots(before,after.copy(vin="2G1FA1RXXR0123456")).isEmpty())
+        assertTrue(d.compareSnapshots(before,after.copy(transportScope="ELM:6")).isEmpty())
+        assertTrue(d.compareSnapshots(before,after.copy(byResponder=mapOf("7E9" to after.byResponder.getValue(source)))).isEmpty())
+        for(invalid in listOf(
+            second.copy(vin=null),
+            second.copy(pidInventoryComplete=false),
+            second.copy(mode08=second.mode08!!.copy(complete=false)),
+            second.copy(nativeUsbEvidence="{}"),
+            second.copy(adapterInfo=mapOf("IDENTIFICATION" to "SIMULATED")),
+            second.copy(mode09IdentityEvidence=emptyMap()),
+            second.copy(mode09IdentityEvidence=mapOf(2 to identity.copy(recordsByResponder=emptyMap(),headerlessValues=listOf(vin)))),
+            second.copy(mode09IdentityEvidence=mapOf(2 to identity.copy(unresolvedResponders=setOf(source)))),
+            second.copy(mode09IdentityEvidence=mapOf(2 to identity.copy(headerlessValues=listOf("2G1FA1RXXR0123456")))),
+            second.copy(mode09IdentityEvidence=mapOf(2 to identity.copy(recordsByResponder=mapOf("7E9" to listOf(vin)))))
+        ))assertNull(d.comparisonSnapshot(invalid))
+    }
+
     @Test fun dpfAssessmentKeepsRawInventoryAndOperatingEvidenceOnSameResponder() {
         val bitmap = listOf(0x48,0,0x40,0,0,0)
         val other = listOf(0x48,0,0x80,0,0,0)
