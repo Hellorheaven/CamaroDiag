@@ -110,6 +110,14 @@ inline Reply classify(unsigned tid,bool legacy,std::span<const std::uint8_t> pay
     for(unsigned i=3;i<7;++i)if(payload[i]!=0)return uncertain;
     return payload[2]==0?Reply{"ACKNOWLEDGED",{}}:Reply{"REFUSED","LEGACY_DATA_A_"+hex_byte(payload[2])};
 }
+inline Reply classify_exchange(std::span<const std::uint8_t> request,bool legacy,
+                               std::span<const std::uint8_t> response){
+    if(request.size()<2)return {"UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST"};
+    const auto expected=request_payload(request[1],legacy);
+    if(!expected||!std::equal(request.begin(),request.end(),expected->begin(),expected->end()))
+        return {"UNCERTAIN","INVALID_OR_INCOMPLETE_REQUEST"};
+    return classify(request[1],legacy,response);
+}
 // Preserve existing per-source NRC labels and distinguish manufacturer Data A.
 inline std::string legacy_ack(std::span<const std::uint8_t> payload){
     const auto reply=classify(1,true,payload);
