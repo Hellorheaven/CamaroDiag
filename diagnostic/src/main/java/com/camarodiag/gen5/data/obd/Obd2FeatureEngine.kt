@@ -459,8 +459,8 @@ class Obd2FeatureEngine(
             groups.mapNotNull { (id, lines) ->
                 val envelope = mode01Envelope(lines.joinToString("\n"), 0, id)
                 val observation = envelope.observations.singleOrNull()
-                id.takeIf { !envelope.incomplete && observation?.responder == id &&
-                    observation.bytes.size == 4 }
+                id.takeIf { !envelope.incomplete && observation != null &&
+                    observation.responder == id && observation.bytes.size == 4 }
             }.sorted()
         } finally {
             // Restore normal ELM output framing regardless of the scan result.
