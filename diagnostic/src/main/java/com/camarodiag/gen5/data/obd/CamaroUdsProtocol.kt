@@ -213,8 +213,17 @@ object CamaroUdsProtocol {
         response: String,
         pid: String,
         primaryPowertrainResponderOnly: Boolean = false
-    ): IntArray? = parsePidObservations(response, pid, primaryPowertrainResponderOnly)
-        .firstOrNull()?.bytes?.toIntArray()
+    ): IntArray? {
+        val observation = parsePidObservations(response, pid, primaryPowertrainResponderOnly)
+            .firstOrNull() ?: return null
+        val pidValue = pid.trim().toIntOrNull(16) ?: return null
+        // This convenience accessor feeds interpreted live measurements.
+        // Keep structurally valid but semantically invalid observations in
+        // parsePidObservations for evidence, not in decoded telemetry.
+        return observation.bytes.takeIf {
+            SafeObdRequestPolicy.acceptsMode01Data(pidValue, it)
+        }?.toIntArray()
+    }
 
     /**
      * The LFX fuel survey publishes one byte per selected PID. General SAE
