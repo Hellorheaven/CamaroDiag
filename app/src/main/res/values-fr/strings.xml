@@ -1655,4 +1655,15 @@
     <string name="obd_mode06_anonymous">Réponse anonyme — calculateur non identifié</string>
     <string name="obd_mode06_scaled">Valeur %1$s · min %2$s · max %3$s %4$s</string>
     <string name="obd_mode06_gm_candidate">Référence GM candidate (applicabilité non vérifiée) : %1$s</string>
+    <string name="obd_dpf_compare_title">FAP — Comparer les relevés</string>
+    <string name="obd_dpf_compare_scope">Même VIN observé et même calculateur uniquement. Un changement observé ne prouve ni la fin de la régénération ni sa cause.</string>
+    <string name="obd_dpf_compare_wait">Référence conservée dans cet écran. Relancer un scan pour comparer.</string>
+    <string name="obd_dpf_compare_unavailable">VIN, transport ou calculateur non comparables dans ce relevé.</string>
+    <string name="obd_dpf_compare_started">Passage inactif → actif observé</string>
+    <string name="obd_dpf_compare_stopped">Passage actif → inactif observé</string>
+    <string name="obd_dpf_compare_same">Aucun changement d’état observé</string>
+    <string name="obd_dpf_compare_fuel_changed">Type de carburant déclaré différent</string>
+    <string name="obd_dpf_compare_insufficient">Preuves insuffisantes</string>
+    <string name="obd_dpf_compare_reference">Utiliser ce scan comme référence</string>
+    <string name="obd_dpf_compare_clear">Effacer la référence</string>
 </resources>
