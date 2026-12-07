@@ -389,6 +389,38 @@ int main(void) {
         assert(b8&&b8->signals.size()==1&&b8->signals[0].number==65535);
         assert(b9&&b9->signals.size()==2&&b9->signals[0].number==3.2&&b9->signals[1].number==4.2);
     }
+    {
+        const uint8_t baq[]{1,0xba},bar[]{0x41,0xba,255,128,0,127,255};
+        const auto limits=cd::j1979::multi_signal({baq,bar,true});
+        assert(limits&&limits->signals.size()==3);
+        assert(limits->signals[0].number==100&&limits->signals[1].number==-3276.8&&limits->signals[2].number==3276.7);
+        assert(limits->signals[1].raw==32768&&limits->signals[2].raw==32767);
+        for(unsigned raw:{0u,1u,32767u,32768u,65534u,65535u}){
+            const auto hi=static_cast<uint8_t>(raw>>8),lo=static_cast<uint8_t>(raw&255);
+            const uint8_t row[]{0x41,0xba,0,hi,lo,hi,lo};
+            const double expected=(static_cast<int>(raw)-(raw>=32768?65536:0))/10.0;
+            const auto v=cd::j1979::multi_signal({baq,row,true});
+            assert(v&&v->signals.size()==3&&v->signals[0].number==0&&v->signals[1].number==expected&&v->signals[2].number==expected);
+        }
+        const uint8_t c5q[]{1,0xc5};
+        uint8_t c5r[]{0x41,0xc5,3,0,100,255,255,0};
+        const auto pressures=cd::j1979::multi_signal({c5q,{c5r,7},true});
+        assert(pressures&&pressures->signals.size()==2&&pressures->signals[0].number&&pressures->signals[1].number);
+        assert(std::abs(*pressures->signals[0].number-7.9)<1e-10&&std::abs(*pressures->signals[1].number-5177.265)<1e-10);
+        for(unsigned mask=0;mask<256;++mask){
+            c5r[2]=static_cast<uint8_t>(mask);
+            const auto v=cd::j1979::multi_signal({c5q,{c5r,7},true});
+            assert(j1979_can_classify_read(c5q,2,c5r,7,&check)==(mask<=3));
+            if(mask>3)assert(!v);
+            else{
+                assert(v&&v->signals.size()==static_cast<unsigned>((mask&1)+(mask>>1)));
+                if(mask==1||mask==2)assert(v->signals[0].name==pressures->signals[mask-1].name);
+            }
+        }
+        c5r[2]=3;
+        assert(!cd::j1979::multi_signal({c5q,{c5r,6},true})&&!cd::j1979::multi_signal({c5q,c5r,true}));
+        assert(!cd::j1979::multi_signal({baq,{bar,6},true}));
+    }
     const uint8_t friction_request[]{1,0x8e};
     for(unsigned raw=0;raw<256;++raw){
         const uint8_t friction_reply[]{0x41,0x8e,static_cast<uint8_t>(raw)};

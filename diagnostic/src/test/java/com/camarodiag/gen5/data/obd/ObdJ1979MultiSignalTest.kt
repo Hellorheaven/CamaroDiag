@@ -106,6 +106,34 @@ class ObdJ1979MultiSignalTest {
         assertEquals(listOf(3.2,4.2),ObdJ1979MultiSignal.decodeData(0xB9,listOf(12,128,16,104))!!.map{it.number})
     }
 
+    @Test fun continuousCurrentLimitsAreSignedAndFuelPressuresIndependent() {
+        val ba=ObdJ1979MultiSignal.decodeData(0xBA,listOf(255,128,0,127,255))!!
+        assertEquals(listOf(100.0,-3276.8,3276.7),ba.map{it.number})
+        assertEquals(listOf(255L,32768L,32767L),ba.map{it.rawEncoded})
+        for(raw in listOf(0,1,32767,32768,65534,65535)){
+            val record=listOf(0,raw shr 8,raw and 255,raw shr 8,raw and 255)
+            val signed=if(raw>=32768)raw-65536 else raw
+            val v=ObdJ1979MultiSignal.decodeData(0xBA,record)!!
+            assertEquals(0.0,v[0].number,0.0)
+            assertEquals(signed/10.0,v[1].number,1e-10)
+            assertEquals(signed/10.0,v[2].number,1e-10)
+        }
+        val both=listOf(3,0,100,255,255)
+        val pressure=ObdJ1979MultiSignal.decodeData(0xC5,both)!!
+        assertEquals(7.9,pressure[0].number,1e-10)
+        assertEquals(5177.265,pressure[1].number,1e-10)
+        for(bit in 0..1){
+            val single=ObdJ1979MultiSignal.decodeData(0xC5,listOf(1 shl bit)+both.drop(1))!!.single()
+            assertEquals(pressure[bit],single)
+        }
+        assertTrue(ObdJ1979MultiSignal.decodeData(0xC5,listOf(0)+both.drop(1))!!.isEmpty())
+        for(mask in 4..255)assertNull(ObdJ1979MultiSignal.decodeData(0xC5,listOf(mask)+both.drop(1)))
+        for(pid in listOf(0xBA,0xC5)){
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(4){0}))
+            assertNull(ObdJ1979MultiSignal.decodeData(pid,List(6){0}))
+        }
+    }
+
     @Test fun egrFlowAndBatteryHealthAndPackMeasurements() {
         val egr=listOf(3,0,20,255,255)
         assertEquals(listOf(1.0,3276.75),ObdJ1979MultiSignal.decodeData(0xB0,egr)!!.map { it.number })

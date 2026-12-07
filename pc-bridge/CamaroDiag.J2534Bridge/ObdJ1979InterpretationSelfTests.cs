@@ -416,6 +416,33 @@ internal static class ObdJ1979InterpretationSelfTests
         Check(ObdJ1979MultiSignal.DecodeData(0xB8,[255,255])?.Single().Number==65535&&
             ObdJ1979MultiSignal.DecodeData(0xB9,[12,128,16,104])?.Select(x=>x.Number).SequenceEqual(new[]{3.2,4.2})==true,
             "PID B8 balancing minutes and B9 cell voltages");
+        var currentLimits=ObdJ1979MultiSignal.DecodeData(0xBA,[255,128,0,127,255]);
+        Check(currentLimits is {Count:3}&&currentLimits.Select(x=>x.Number).SequenceEqual(new[]{100.0,-3276.8,3276.7})&&
+            currentLimits.Select(x=>x.RawEncoded).SequenceEqual(new long[]{255,32768,32767}),"PID BA signed current limits and raw values");
+        foreach(int raw in new[]{0,1,32767,32768,65534,65535}){
+            byte[] row=[0,(byte)(raw>>8),(byte)(raw&255),(byte)(raw>>8),(byte)(raw&255)];
+            double expected=(raw>=32768?raw-65536:raw)/10.0;
+            var values=ObdJ1979MultiSignal.DecodeData(0xBA,row);
+            Check(values is {Count:3}&&values[0].Number==0&&values[1].Number==expected&&values[2].Number==expected,
+                "PID BA signed boundaries");
+        }
+        byte[] lowPressure=[3,0,100,255,255];
+        var pressureValues=ObdJ1979MultiSignal.DecodeData(0xC5,lowPressure);
+        Check(pressureValues is {Count:2}&&Math.Abs(pressureValues[0].Number-7.9)<1e-10&&
+            Math.Abs(pressureValues[1].Number-5177.265)<1e-10,"PID C5 two independent fuel pressures");
+        for(int bit=0;bit<2;bit++){
+            lowPressure[0]=(byte)(1<<bit);
+            Check(ObdJ1979MultiSignal.DecodeData(0xC5,lowPressure)?.Single()==pressureValues?[bit],"PID C5 support bit");
+        }
+        lowPressure[0]=0;
+        Check(ObdJ1979MultiSignal.DecodeData(0xC5,lowPressure) is {Count:0},"PID C5 absent sensors");
+        for(int mask=4;mask<256;mask++){
+            lowPressure[0]=(byte)mask;
+            Check(ObdJ1979MultiSignal.DecodeData(0xC5,lowPressure) is null,"PID C5 reserved bits");
+        }
+        foreach(int pid in new[]{0xBA,0xC5})
+            Check(ObdJ1979MultiSignal.DecodeData(pid,new byte[4]) is null&&
+                ObdJ1979MultiSignal.DecodeData(pid,new byte[6]) is null,"PID BA/C5 exact width");
         var egrFlow=ObdJ1979MultiSignal.DecodeData(0xB0,[3,0,20,255,255]);
         Check(egrFlow!=null&&egrFlow.Select(x=>x.Number).SequenceEqual(new[]{1.0,3276.75}),"PID B0 EGR flows");
         Check(ObdJ1979MultiSignal.DecodeData(0xB0,[2,0,20,255,255])?.Single().Number==3276.75&&

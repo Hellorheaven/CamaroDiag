@@ -557,6 +557,15 @@ internal static class ObdJ1979MultiSignal
             new Field("hv-battery-pack-g-discharge-energy-capacity", "kWh", 22, 3, 1, 1000, 0, 6, false, null),
             new Field("hv-battery-pack-h-discharge-energy-capacity", "kWh", 25, 3, 1, 1000, 0, 7, false, null),
         ]),
+        [0xBA] = new(5,0x0,[
+            new Field("hv-battery-continuous-rated-power-available", "%", 0, 1, 100, 255, 0, -1, false, null),
+            new Field("hv-battery-continuous-charge-current-limit", "A", 1, 2, 1, 10, 0, -1, true, null),
+            new Field("hv-battery-continuous-discharge-current-limit", "A", 3, 2, 1, 10, 0, -1, true, null),
+        ]),
+        [0xC5] = new(5,0x3,[
+            new Field("low-pressure-fuel-pressure-a", "kPa", 1, 2, 79, 1000, 0, 0, false, null),
+            new Field("low-pressure-fuel-pressure-b", "kPa", 3, 2, 79, 1000, 0, 1, false, null),
+        ]),
         [0xB4] = new(10,0xFF,[
             new Field("hv-battery-temperature", "°C", 1, 1, 1, 1, -40, -1, false, null),
             new Field("hv-battery-pack-a-temperature", "°C", 2, 1, 1, 1, -40, 0, false, null),

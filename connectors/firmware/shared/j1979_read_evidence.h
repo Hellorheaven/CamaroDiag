@@ -242,6 +242,8 @@ class J1979ReadEvidence {
       case 0xbf:return {19,0xff,0};
       case 0xc1:return {19,0xff,0};
       case 0xc2:return {28,0xff,0};
+      case 0xba:return {5,0,0};
+      case 0xc5:return {5,3,0};
       default:return {0,0,0};
     }
   }

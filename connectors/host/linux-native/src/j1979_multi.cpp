@@ -622,6 +622,15 @@ constexpr Field fields_C2[]{
     {"hv-battery-pack-g-discharge-energy-capacity", "kWh", 22, 3, 1, 1000, 0, 6, false, -1},
     {"hv-battery-pack-h-discharge-energy-capacity", "kWh", 25, 3, 1, 1000, 0, 7, false, -1}
 };
+constexpr Field fields_BA[]{
+    {"hv-battery-continuous-rated-power-available", "%", 0, 1, 100, 255, 0, -1, false, -1},
+    {"hv-battery-continuous-charge-current-limit", "A", 1, 2, 1, 10, 0, -1, true, -1},
+    {"hv-battery-continuous-discharge-current-limit", "A", 3, 2, 1, 10, 0, -1, true, -1}
+};
+constexpr Field fields_C5[]{
+    {"low-pressure-fuel-pressure-a", "kPa", 1, 2, 79, 1000, 0, 0, false, -1},
+    {"low-pressure-fuel-pressure-b", "kPa", 3, 2, 79, 1000, 0, 1, false, -1}
+};
 constexpr Definition definitions[]{
     {0x14, 2, 0x00, fields_14},
     {0x15, 2, 0x00, fields_15},
@@ -717,6 +726,8 @@ constexpr Definition definitions[]{
     {0xBF, 19, 0xFF, fields_BF},
     {0xC1, 19, 0xFF, fields_C1},
     {0xC2, 28, 0xFF, fields_C2},
+    {0xBA, 5, 0x0, fields_BA},
+    {0xC5, 5, 0x3, fields_C5},
     {0xB4, 10, 0xFF, fields_B4},
     {0xB5, 19, 0xFF, fields_B5},
     {0xB6, 19, 0xFF, fields_B6},
