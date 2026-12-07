@@ -203,6 +203,17 @@ int main(){
         invalid=can_plan;invalid.erase("vin");rejects([&]{(void)prepare(find(id),invalid);});
         invalid=can_plan;invalid["output"]=report;rejects([&]{(void)prepare(find(id),invalid);});
     }
+    auto dpf_comparison=can_plan;dpf_comparison["second-report"]=second;
+    const auto dpf_inv=prepare(find("compare-dpf-reports"),dpf_comparison);
+    assert(!dpf_inv.physical&&dpf_inv.confirmation.empty());
+    assert((dpf_inv.args==std::vector<std::string>{"--compare-j1979-dpf-reports",
+        "7E0","7E8",values["vin"],report,second,proof}));
+    auto bad_dpf=dpf_comparison;bad_dpf["second-report"]=report;
+    rejects([&]{(void)prepare(find("compare-dpf-reports"),bad_dpf);});
+    bad_dpf=dpf_comparison;bad_dpf.erase("second-report");
+    rejects([&]{(void)prepare(find("compare-dpf-reports"),bad_dpf);});
+    bad_dpf=dpf_comparison;bad_dpf["output"]=second;
+    rejects([&]{(void)prepare(find("compare-dpf-reports"),bad_dpf);});
     Values raw_can_discovery{{"tx","7E0"},{"rx","7E8"},{"report",report},{"output",proof}};
     const auto raw_inspection=prepare(find("inspect-can-vin-discovery"),raw_can_discovery);
     assert(!raw_inspection.physical&&raw_inspection.confirmation.empty());
