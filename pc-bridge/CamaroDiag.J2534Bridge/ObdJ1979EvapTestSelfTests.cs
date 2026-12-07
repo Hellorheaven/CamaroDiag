@@ -12,6 +12,25 @@ internal static class ObdJ1979EvapTestSelfTests
         }
         for (var tid = 0; tid <= 255; tid++)
             Assert((ObdJ1979Mode08Definition.Key((byte)tid) is not null) == (tid is 1 or 2), "historical catalogue");
+        for(var tid=0;tid<=255;tid++)foreach(var legacy in new[]{false,true}){
+            var request=ObdJ1979Mode08Definition.RequestPayload((byte)tid,legacy);
+            if(tid is not (1 or 2)){
+                Assert(request is null,"Reserved TID has no standard request");
+                continue;
+            }
+            byte[] expected=legacy?[8,(byte)tid,0,0,0,0,0]:[8,(byte)tid];
+            Assert(request is not null&&request.SequenceEqual(expected),"Exact F1 request");
+            var response=expected.ToArray();response[0]=0x48;
+            Assert(ObdJ1979Mode08Definition.ClassifyExchange(expected,legacy,response).Outcome=="ACKNOWLEDGED","Correlated exchange");
+            Assert(ObdJ1979Mode08Definition.ClassifyExchange(expected,!legacy,response).Reason=="INVALID_OR_INCOMPLETE_REQUEST","Wrong transport layout");
+            Assert(ObdJ1979Mode08Definition.ClassifyExchange([..expected,0],legacy,response).Reason=="INVALID_OR_INCOMPLETE_REQUEST","Trailing request byte");
+            var wrongService=expected.ToArray();wrongService[0]=9;
+            Assert(ObdJ1979Mode08Definition.ClassifyExchange(wrongService,legacy,response).Reason=="INVALID_OR_INCOMPLETE_REQUEST","Wrong request service");
+            if(legacy){
+                var filler=expected.ToArray();filler[6]=1;
+                Assert(ObdJ1979Mode08Definition.ClassifyExchange(filler,true,response).Reason=="INVALID_OR_INCOMPLETE_REQUEST","Nonzero request filler");
+            }
+        }
         foreach (byte tid in new byte[]{1,2})
         {
             ObdJ1979Mode08Definition.Reply Reply(bool legacy,params byte[] bytes) =>
