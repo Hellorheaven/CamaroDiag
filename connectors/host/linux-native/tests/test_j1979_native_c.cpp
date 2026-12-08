@@ -117,6 +117,32 @@ int main(void) {
     name[10]=0;
     assert(cd_j1979_native_classify(name_req,2,name,sizeof(name)) ==
            CD_J1979_NATIVE_INVALID);
+    // Every extended Mode 09 admission must match the typed decoder contract.
+    for(unsigned type:{8u,11u,13u,15u,16u,17u,18u}){
+        uint8_t q[]={9,static_cast<uint8_t>(type)};
+        uint8_t r[44]={0x49,static_cast<uint8_t>(type)};
+        unsigned n=0;
+        if(type==8||type==11){r[2]=16;n=35;}
+        else if(type==13||type==15){r[2]=1;r[19]='X';n=20;}
+        else if(type==16){r[2]=1;n=4;}
+        else if(type==18){r[2]=1;n=5;}
+        else{r[2]=1;memcpy(r+3,"GTR_123.456",11);n=14;}
+        assert(cd_j1979_native_classify(q,2,r,n)==CD_J1979_NATIVE_RAW);
+        assert(cd_j1979_native_classify(q,2,r,n-1)==CD_J1979_NATIVE_INVALID);
+        assert(cd_j1979_native_classify(q,2,r,n+1)==CD_J1979_NATIVE_INVALID);
+        r[2]=0;
+        assert(cd_j1979_native_classify(q,2,r,n)==CD_J1979_NATIVE_INVALID);
+    }
+    const uint8_t gtr_q[]={9,0x11};
+    uint8_t gtr[]={0x49,0x11,1,'G','T','R','_','1','2','3','.','4','5','6'};
+    for(unsigned i=7;i<14;++i){
+        if(i==10)continue;
+        const auto saved=gtr[i];gtr[i]='X';
+        assert(cd_j1979_native_classify(gtr_q,2,gtr,sizeof(gtr))==CD_J1979_NATIVE_INVALID);
+        gtr[i]=saved;
+    }
+    const uint8_t unknown_q[]={9,0x13},unknown_r[]={0x49,0x13,0xff};
+    assert(cd_j1979_native_classify(unknown_q,2,unknown_r,sizeof(unknown_r))==CD_J1979_NATIVE_RAW);
     const uint8_t rpm[4]={0x41,0x0c,0x12,0x34};
     const uint8_t wrong_pid[4]={0x41,0x0d,0x12,0x34};
     assert(cd_j1979_native_classify(live_req,2,rpm,sizeof(rpm)) ==

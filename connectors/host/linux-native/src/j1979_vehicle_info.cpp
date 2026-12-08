@@ -27,11 +27,9 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
     if (!reply || n<3 || reply[0]!=0x49 || reply[1]!=kind)
         return false;
     const std::span<const uint8_t> response{reply,n};
+    if(!cd::j1979::extended_vehicle_info_shape(kind,response))return false;
     const size_t count=response[2];
     if (kind==8 || kind==11) {
-        const bool supported=kind==8 ? (count==16 || count==20) :
-                                         (count==16 || count==18);
-        if (!supported || n!=3+2*count) return false;
         const std::span<const uint8_t> raw=response.subspan(3);
         out->info_type=kind;out->counter_vector=true;
         out->counter_count=(unsigned)count;
@@ -49,27 +47,22 @@ bool j1979_vehicle_info_decode(uint8_t kind,const uint8_t *reply,
         }
         return true;
     }
-    if(count==1&&((kind==0x10&&n==4)||(kind==0x12&&n==5))){
+    if(kind==0x10||kind==0x12){
         const unsigned value=kind==0x10?reply[3]:be16(reply+3);
         const auto conversion=std::to_chars(out->text,out->text+sizeof(out->text)-1,value);
         if(conversion.ec!=std::errc{})return false;
         *conversion.ptr=0;out->info_type=kind;out->printable_text=true;
         return true;
     }
-    if(kind==0x11&&count==1&&n==14){
+    if(kind==0x11){
         const auto raw=response.subspan(3);
-        if(raw[0]!='G'||raw[1]!='T'||raw[2]!='R'||raw[3]!='_'||raw[7]!='.')return false;
-        for(size_t i:{4u,5u,6u,8u,9u,10u})if(raw[i]<'0'||raw[i]>'9')return false;
         std::copy(raw.begin(),raw.end(),out->text);
         out->info_type=kind;out->printable_text=true;return true;
     }
-    if ((kind==13 || kind==15) && count==1 && n==20) {
+    if (kind==13 || kind==15) {
         const std::span<const uint8_t> raw=response.subspan(3);
         size_t leading=0;
         while (leading<17 && raw[leading]==0) ++leading;
-        if (leading==17) return false;
-        for (size_t i=leading;i<17;++i)
-            if (raw[i]<32 || raw[i]>126) return false;
         const size_t len=17-leading;
         std::copy_n(raw.begin()+static_cast<std::ptrdiff_t>(leading),
                     len,out->text);

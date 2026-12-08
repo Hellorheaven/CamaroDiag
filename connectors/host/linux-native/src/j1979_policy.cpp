@@ -1,4 +1,5 @@
 #include "j1979_policy.h"
+#include "j1979_vehicle_info.h"
 #include <array>
 #include <span>
 #include <string_view>
@@ -107,6 +108,9 @@ cd_j1979_native_shape cd_j1979_native_classify(const uint8_t *req,
                           request[1]==10))
         return mode09_basic_data(request[1],answer.data(),n) ?
             CD_J1979_NATIVE_RAW : CD_J1979_NATIVE_INVALID;
+    if(request[0]==9&&cd::j1979::is_extended_vehicle_info(request[1]))
+        return cd::j1979::extended_vehicle_info_shape(request[1],answer)?
+            CD_J1979_NATIVE_RAW:CD_J1979_NATIVE_INVALID;
     if (request[1]%32u==0 &&
         (request[0]==1 || request[0]==2 || request[0]==6 ||
          request[0]==8 || request[0]==9)) {

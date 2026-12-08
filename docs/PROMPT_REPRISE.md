@@ -1,3 +1,7 @@
+## 08/12/2026 — validation commune des InfoTypes CAN étendus Linux
+
+Le classificateur natif C++ et le décodeur typé partagent maintenant les mêmes contrôles de longueur, compte et format pour 08/0B/0D/0F/10/11/12. Les InfoTypes inconnus restent bruts ; le contrat historique CJ/1 embarqué reste inchangé. Tests de régression ajoutés, pas de gate global ni d’action véhicule. Les quatre workflows ciblés du SHA précédent 0f4c0fc étaient verts ; ce n’est pas une preuve de compilation du nouveau SHA.
+
 ## 08/12/2026 — intégration des InfoTypes CAN 10/11/12
 
 55d09ef : lectures sélectionnées Linux/Windows, inspection hors ligne, validation de scan et export Android. c292dbb : campagnes v2 si les nouveaux types sont annoncés, anciens rapports v1 rejoués avec leur catalogue figé, sélecteur Windows bilingue. Le lot suivant identifie TID03 dans l'inventaire documentaire sans autoriser sa transmission. TID02/03 nécessitent des spécifications OEM vérifiables. Régressions écrites ; ne pas assimiler les quatre workflows ciblés au gate global.
