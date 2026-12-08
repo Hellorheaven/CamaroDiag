@@ -569,6 +569,26 @@ class Obd2FeatureEngineTest {
     }
 
     @Test
+    fun standaloneFunctionalDtcReadUsesKnownRespondersAndRetainsAnonymousCodes() = runBlocking {
+        val commands = mutableListOf<String>()
+        val snapshot = Obd2FeatureEngine(ObdCommandChannel { command,_ ->
+            commands += command
+            when(command) {
+                "ATDPN" -> "A6"
+                "03" -> "7E8024300\n7EB024300"
+                "07" -> "7EB024700"
+                "0A" -> "00A\n0:4A0400970113\n4A00\n1:11C22228"
+                else -> error("Unexpected command $command")
+            }
+        },physicalElmHeaders=true).readFunctionalDtcSnapshot(setOf("7E8","7EB"))
+        assertEquals(listOf("ATDPN","03","07","0A"),commands)
+        assertEquals(setOf(7,10),snapshot.unavailableModes)
+        assertEquals(setOf("P0097","P0113","P11C2","P2228"),snapshot.permanent?.map { it.code }?.toSet())
+        assertEquals(setOf("7E8"),snapshot.reads.single { it.mode==7 }.unresolvedResponders)
+        assertTrue(snapshot.reads.single { it.mode==10 }.recordsByResponder.isEmpty())
+    }
+
+    @Test
     fun functionalDtcReadDoesNotCertifyZeroWhenKnownResponderIsMissing() = runBlocking {
         for (complete in listOf(false,true)) {
             val engine = Obd2FeatureEngine(ObdCommandChannel { command, _ ->

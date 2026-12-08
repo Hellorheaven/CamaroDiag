@@ -795,6 +795,37 @@ class Obd2FeatureEngine(
     suspend fun readDtcModeEvidence(): Map<Int, List<ObdDtc>?> =
         withHeaderlessRecords { readDtcModes(false).first }
 
+    /** Standalone functional campaign: the observed PID 00 sources define
+     * the minimum expected coverage, not an OEM module inventory. */
+    suspend fun readFunctionalDtcSnapshot(expectedResponders: Set<String>): PhysicalObdDtcSnapshot {
+        val protocol = ObdLegacyOxygenTests.protocolNumber(ask("ATDPN"))
+        val can = protocol != null && protocol in 6..9
+        val (modes, reads) = if (can && physicalElmHeaders)
+            readDtcModes(true,true,expectedResponders)
+        else withHeaderlessRecords {
+            if (protocol != null && protocol in 1..5) {
+                val rows = mutableListOf<ObdDtcModeRead>()
+                val modes = linkedMapOf<Int,List<ObdDtc>?>()
+                for ((mode,status) in listOf(3 to "confirmed",7 to "pending",10 to "permanent")) {
+                    val command = "%02X".format(Locale.ROOT,mode)
+                    val raw = ask(command,2500L)
+                    val codes = ObdLegacyRecords.dtcs(command,raw,status)
+                    modes[mode] = codes
+                    rows += ObdDtcModeRead(mode,raw,emptyMap(),emptySet(),codes!=null,codes)
+                }
+                modes to rows.toList()
+            } else readDtcModes(false,can,expectedResponders)
+        }
+        // On an anonymous channel, a valid count cannot cover a known
+        // physical source. Retain the codes but mark coverage incomplete.
+        val scoped = reads.map { row ->
+            if (expectedResponders.isNotEmpty() && row.recordsByResponder.isEmpty())
+                row.copy(unresolvedResponders=row.unresolvedResponders+expectedResponders,complete=false)
+            else row
+        }
+        return PhysicalObdDtcSnapshot(modes[3],modes[7],modes[10],scoped)
+    }
+
     private suspend fun readDtcModes(requireAddressed: Boolean, negotiatedCan: Boolean = false,
         expectedResponders: Set<String> = emptySet()):
         Pair<Map<Int, List<ObdDtc>?>, List<ObdDtcModeRead>> {

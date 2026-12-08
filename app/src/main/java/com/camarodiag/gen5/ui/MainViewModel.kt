@@ -6964,14 +6964,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     var partialDtcEvidence = false
                     checkRead("service:dtcs") {
-                        val modes = withRecordedObd { it.readDtcModeEvidence() }
+                        val known = _functionalTestState.value.checks.filter {
+                            it.group == "obd_responder" && it.outcome == FunctionalTestOutcome.PASSED &&
+                                it.key.startsWith("obd_responder:")
+                        }.map { it.key.substringAfter(':') }.toSet()
+                        val snapshot = withRecordedObd { it.readFunctionalDtcSnapshot(known) }
                         if (!current()) throw CancellationException("Account or run changed")
                         val state = _functionalTestState.value
                         _functionalTestState.value = state.copy(checks =
-                            FunctionalTestPlanner.withDtcModeEvidence(state.checks, modes.mapValues { it.value?.size }))
-                        require(modes.values.any { it != null }) { "No positive physical DTC service response" }
-                        val count = modes.values.filterNotNull().sumOf { it.size }
-                        val unavailable = modes.filterValues { it == null }.keys
+                            FunctionalTestPlanner.withDtcModeEvidence(state.checks,
+                                snapshot.modeCounts.mapValues { (mode,count) ->
+                                    count.takeIf { mode !in snapshot.unavailableModes }
+                                }))
+                        require(snapshot.reads.any {
+                            it.recordsByResponder.isNotEmpty() || it.anonymousRecords != null
+                        }) { "No positive physical DTC service response" }
+                        val count = snapshot.records.size
+                        val unavailable = snapshot.unavailableModes
                         if (unavailable.isNotEmpty()) {
                             partialDtcEvidence = true
                             val missing = unavailable.joinToString("/") { "%02X".format(it) }
