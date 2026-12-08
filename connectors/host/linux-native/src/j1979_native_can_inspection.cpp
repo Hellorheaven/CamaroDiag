@@ -603,6 +603,7 @@ std::string native_dpf_comparison(const NativeInspection& first,const NativeInsp
 }
 std::string native_plan_report(const NativeInspection& r){
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out<<"{\"schema\":\"camarodiag-j1979-native-can-plan-inspection-v1\","
         "\"consistent\":true,\"verification_scope\":"
         <<json::quote(r.steps?"NATIVE_SEQUENCE_AND_SERIALIZED_PROJECTIONS":"UNVERIFIED_EMPTY_STARTUP_OUTCOME")

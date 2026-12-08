@@ -122,15 +122,15 @@ internal static class ObdJ1979FunctionalScanSelfTests
         var inducementReport=report with {Steps=report.Steps.Select(x=>x==mode08Row?
             x with{ResponseHex="480020000000"}:x).Append(new("01C8","41C824","RAW",null,0)).ToArray()};
         Assert(inducementReport.InducementAssessment.Support=="ADVERTISED"&&
-            inducementReport.InducementAssessment.States.Count==3&&
-            !inducementReport.InducementAssessment.ActivationAuthorized,"TID 03 derived from selected scan");
+            inducementReport.InducementAssessment.States.Count==0&&
+            !inducementReport.InducementAssessment.ActivationAuthorized,"Unadvertised PID cannot support TID 03 evidence");
         var duplicateControl=dpfReport with {Steps=dpfReport.Steps.Append(mode08Row).ToArray()};
         Assert(duplicateControl.DpfAssessment.Support=="UNVERIFIED","Repeated inventory cannot authorize DPF");
         var invalidControl=dpfReport with {Steps=dpfReport.Steps.Select(x=>x.RequestHex=="0800"?
             x with{Status="FAILED"}:x).ToArray()};
         Assert(invalidControl.DpfAssessment.Support=="UNVERIFIED","Failed inventory cannot authorize DPF");
         const string dpfVin="1G1FA1RXXR0123456";
-        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin)
+        ObdJ1979FunctionalScan.Result DpfScan(bool active,byte fuel=4,string? expected=dpfVin,bool inducement=false)
         {
             byte[] DpfExchange(byte[] q,int timeout)
             {
@@ -140,13 +140,14 @@ internal static class ObdJ1979FunctionalScanSelfTests
                     "0120"=>[0x41,0x20,0,0,0,1],
                     "0140"=>[0x41,0x40,0,0,0x80,1],
                     "0160"=>[0x41,0x60,0,0,0,1],
-                    "0180"=>[0x41,0x80,0,0x20,0,0],
+                    "0180"=>[0x41,0x80,0,0x20,(byte)(inducement?0x10:0),0],
+                    "0194"=>[0x41,0x94,1,1,0,0,0,0,0,0,0,0,0,0],
                     "0151"=>[0x41,0x51,fuel],
                     "018B"=>[0x41,0x8B,3,(byte)(active?3:2),0,0,0,0,0],
                     "03"=>[0x43,0],"07"=>[0x47,0],"0A"=>[0x4A,0],
                     "020200"=>[0x42,2,0,0,0],
                     "0600"=>[0x46,0,0,0,0,0],
-                    "0800"=>[0x48,0,0x40,0,0,0],
+                    "0800"=>[0x48,0,(byte)(inducement?0x60:0x40),0,0,0],
                     "0900"=>[0x49,0,0x40,0,0,0],
                     _=>throw new InvalidOperationException("Unexpected DPF scan request "+Convert.ToHexString(q))
                 };
@@ -154,6 +155,12 @@ internal static class ObdJ1979FunctionalScanSelfTests
             return ObdJ1979FunctionalScan.Run(DpfExchange,()=>{},TimeSpan.FromMinutes(1),
                 expectedVin:expected,requireFinalIdentity:true);
         }
+        var iScan=DpfScan(false,inducement:true);
+        Assert(iScan.Completed&&iScan.InducementAssessment.Support=="ADVERTISED"&&
+            iScan.InducementAssessment.States.Any(s=>s.Name=="nox-warning"&&s.State=="ACTIVE"),
+            "Advertised PID 94 decoded through the selected acquisition");
+        var iDuplicate=iScan with {Steps=iScan.Steps.Append(iScan.Steps.Single(s=>s.RequestHex=="0180")).ToArray()};
+        Assert(iDuplicate.InducementAssessment.States.Count==0,"Ambiguous page cannot advertise PID 94");
         var dpfInactive=DpfScan(false);
         var dpfActive=DpfScan(true);
         Assert(dpfInactive.IdentityRechecked&&dpfActive.IdentityRechecked,"DPF comparison final VIN checked");

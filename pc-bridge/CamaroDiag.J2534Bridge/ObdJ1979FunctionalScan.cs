@@ -60,15 +60,35 @@ internal static class ObdJ1979FunctionalScan
         internal ObdJ1979Mode08Definition.DpfAssessment DpfAssessment =>
             ObdJ1979Mode08Definition.AssessDpf(Mode08Evidence(ObdJ1979Mode08Definition.IsDpfEvidencePid,22));
         internal ObdJ1979Mode08Definition.InducementAssessment InducementAssessment =>
-            ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(ObdJ1979Mode08Definition.IsInducementEvidencePid,28));
+            ObdJ1979Mode08Definition.AssessInducement(Mode08Evidence(
+                ObdJ1979Mode08Definition.IsInducementEvidencePid,28,VerifiedMode01Ids()));
+
+        // Re-establish the continuous advertised PID chain from retained
+        // bytes. A duplicate page is ambiguous, not an invitation to select
+        // one of the two bitmaps. Retain only the verified prefix.
+        private IReadOnlySet<int> VerifiedMode01Ids()
+        {
+            var ids=new HashSet<int>();
+            for(int page=0;page<=0xE0;page+=32){
+                var rows=Steps.Where(s=>s.RequestHex==$"01{page:X2}").ToArray();
+                if(rows.Length!=1||rows[0].Status!="PASSED")break;
+                var evidence=CorrelatedApplication(rows[0])?.SupportedPage;
+                if(evidence is null||evidence.Mode!=1||evidence.Base!=page)break;
+                ids.UnionWith(evidence.SupportedIds);
+                if(!evidence.HasNextPage)break;
+            }
+            return ids;
+        }
+
         private IReadOnlyList<ObdJ1979Mode08Definition.DpfObservation> Mode08Evidence(
-            Func<byte,bool> isEvidencePid,int maxHexLength) => Steps.SelectMany(step=>{
+            Func<byte,bool> isEvidencePid,int maxHexLength,IReadOnlySet<int>? advertised=null) => Steps.SelectMany(step=>{
                 if(step.RequestHex.Length!=4)return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
                 byte[] request;
                 try{request=Convert.FromHexString(step.RequestHex);}
                 catch(FormatException){return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();}
                 if(!(request[0]==8&&request[1]==0)&&
-                   !(request[0]==1&&isEvidencePid(request[1])))
+                   !(request[0]==1&&isEvidencePid(request[1])&&
+                     (advertised is null||advertised.Contains(request[1]))))
                     return Array.Empty<ObdJ1979Mode08Definition.DpfObservation>();
                 byte[]? response=null;
                 if(step.ResponseHex is { } text&&text.Length<=maxHexLength){
@@ -666,6 +686,14 @@ internal static class ObdJ1979FunctionalScan
         // explicitly identify the additional native VIN recheck. This is not
         // an original Python traversal or a claim of a verified vehicle.
         fields["schema"]="camarodiag-functional-j1979-can-v1";
+        // Optional derived view for new native CLI acquisitions only.
+        // PortableReport and historical desktop archives stay unchanged.
+        var inducement=result.InducementAssessment;
+        if(inducement.Support=="ADVERTISED")fields["inducement_assessment"]=new{
+            support=inducement.Support,reason=inducement.Reason,
+            activation_authorized=false,reinitialization_verified=false,
+            states=inducement.States,measurements=inducement.Measurements
+        };
         fields["native_final_identity_required"]=true;
         fields["historical_recipe_executed"]=false;
         fields["protocol"]="SAE-J1979";

@@ -1,3 +1,7 @@
+## 08/12/2026 — rattachement inventaire TID 03 et CLI Windows
+
+La projection Windows TID 03 vérifie la chaîne des bitmaps Mode 01 à partir des octets corrélés, écarte les PID non annoncés et arrête la validation au premier bitmap ambigu. Le CLI scan-can courant expose le résultat dérivé facultatif uniquement quand TID 03 est annoncé ; PortableReport et archives desktop inchangés. Linux utilise la locale numérique classique pour le JSON d'inspection. Fixture d'acquisition sélectionnée PID 94 et test de bitmap dupliqué ajoutés ; nouveaux tests hôtes non exécutés. Les quatre workflows ciblés précédents (da486a5) étaient verts. Aucune commande TID 02/03 activée ni qualification OEM.
+
 ## 08/12/2026 — projection de surveillance TID 03 Windows et Linux
 
 Le pont Windows réutilise les observations corrélées des campagnes sélectionnées pour présenter l'annonce TID 03 et les états/mesures 94/C6/C8. Linux ajoute cette projection au rapport d'inspection native rejoué, sans changer les captures historiques ni les rapports de comparaison FAP. Tests ajoutés, pas de qualification matérielle ni d'autorisation d'exécution. Les quatre workflows du précédent SHA 13a702a étaient verts ; les nouveaux tests hôtes restent à valider dans le gate groupé.
