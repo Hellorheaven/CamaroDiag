@@ -398,6 +398,10 @@ class Obd2FeatureEngineTest {
             val report = engine.fullReadOnlyScan()
             val info = report.vehicleInfoReads.single { it.infoType==8 }
             assertEquals(2,reads)
+            val first = frames.dropLast(1).joinToString("\n")
+            val second = if (complete) frames.joinToString("\n") else frames.last()
+            assertEquals(listOf(first,second),info.rawAttempts)
+            assertEquals(if(complete) second else first,info.rawResponse)
             assertEquals(complete,info.responseComplete)
             assertEquals(if(complete) 1 else 0,info.extendedRecords.size)
             assertEquals(if(complete) emptySet<String>() else setOf("7E8"),info.unresolvedResponders)
@@ -424,6 +428,8 @@ class Obd2FeatureEngineTest {
             val report = engine.fullReadOnlyScan()
             val field = report.mode09IdentityEvidence.getValue(6)
             assertEquals(3,cvnReads)
+            assertEquals(listOf("NO DATA",partial,retry),field.rawAttempts)
+            assertEquals(if(retry==recovered) recovered else partial,field.physicalResponse)
             when(retry){
                 recovered -> {
                     assertEquals(mapOf("7E8" to listOf("11223344","55667788"),

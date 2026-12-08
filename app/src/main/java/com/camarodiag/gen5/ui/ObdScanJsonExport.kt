@@ -66,6 +66,7 @@ internal object ObdScanJsonExport {
                         put("headerlessResponse", evidence.headerlessResponse ?: JSONObject.NULL)
                         put("physicalAttributionIncomplete", evidence.physicalAttributionIncomplete)
                         put("physicalResponse", evidence.physicalResponse ?: JSONObject.NULL)
+                        put("rawAttempts", JSONArray(evidence.rawAttempts))
                         put("oemIdentityVerified", false)
                     })
                 }
@@ -158,6 +159,7 @@ internal object ObdScanJsonExport {
             put("vehicleInfoSupportComplete", report.vehicleInfoSupportComplete ?: JSONObject.NULL)
             put("vehicleInfoReads", JSONArray(report.vehicleInfoReads.map { read ->
                 JSONObject().put("infoType", read.infoType).put("rawResponse", read.rawResponse)
+                    .put("rawAttempts", JSONArray(read.rawAttempts))
                     .put("positiveRecords", JSONArray(read.positiveRecords.map { JSONArray(it) }))
                     .put("expectedResponders",JSONArray(read.expectedResponders.sorted()))
                     .put("unresolvedResponders",JSONArray(read.unresolvedResponders.sorted()))

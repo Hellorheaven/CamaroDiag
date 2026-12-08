@@ -77,7 +77,9 @@ data class ObdMode09IdentityEvidence(
     val headerlessResponse: String? = null,
     val physicalAttributionIncomplete: Boolean = false,
     val nonstandardEcuNamesByResponder: Map<String, List<String>> = emptyMap(),
-    val nonstandardHeaderlessEcuNames: List<String> = emptyList()
+    val nonstandardHeaderlessEcuNames: List<String> = emptyList(),
+    /** Independent responses in wire order, including rejected retries. */
+    val rawAttempts: List<String> = listOfNotNull(headerlessResponse, physicalResponse)
 ) {
     // Exact value overlap is not an ECU association. Keep every distinct
     // anonymous value that has no matching addressed observation.
@@ -132,7 +134,8 @@ data class ObdVehicleInfoRead(val infoType: Int, val rawResponse: String, val po
     val expectedResponders: Set<String> = emptySet(),
     val unresolvedResponders: Set<String> = emptySet(),
     val unexpectedResponders: Set<String> = emptySet(),
-    val responseComplete: Boolean? = null)
+    val responseComplete: Boolean? = null,
+    val rawAttempts: List<String> = listOf(rawResponse))
 
 /** CAN Mode 06 acquisition evidence. Anonymous observations never obtain
  * an ECU address; unqueried MIDs are distinct from a missing response. */
@@ -1046,12 +1049,14 @@ class Obd2FeatureEngine(
                 recordsByResponder = addressed,
                 unresolvedResponders = groups.orEmpty().keys - addressed.keys,
                 physicalResponse = raw,
+                rawAttempts = previous.rawAttempts + raw,
                 physicalAttributionIncomplete = classified.value == null ||
                     previous.headerlessValues.any { it != classified.value })
         } else {
             identityEvidence[2] = previous.copy(
                 headerlessValues = listOfNotNull(classified.value),
                 headerlessResponse = raw,
+                rawAttempts = previous.rawAttempts + raw,
                 physicalAttributionIncomplete = physicalElmHeaders || classified.value == null)
         }
         return classified
@@ -1210,11 +1215,14 @@ class Obd2FeatureEngine(
             physicalResponse = firstRaw.takeIf { firstPhysical },
             physicalAttributionIncomplete = firstPhysical || physicalElmHeaders,
             nonstandardHeaderlessEcuNames=anonymousCandidates)
+        val attempts = mutableListOf(firstRaw)
         var physical = when {
             firstPhysical -> firstRaw
-            physicalElmHeaders -> ask(command, 3500L)
+            physicalElmHeaders -> ask(command, 3500L).also { attempts += it }
             else -> null
         }
+        // Keep completed observations even if a subsequent request throws.
+        identityEvidence[type] = identityEvidence.getValue(type).copy(rawAttempts = attempts.toList())
         data class Attempt(val addressed: Map<String,List<String>>,val unresolved: Set<String>,
             val candidates: Map<String,List<String>>, val observed: Set<String>,val parsed: Boolean)
         fun inspect(raw: String?): Attempt {
@@ -1252,6 +1260,7 @@ class Obd2FeatureEngine(
             (knownSources - attempt.addressed.keys - attempt.candidates.keys).isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val retry = ask(command,3500L)
+            attempts += retry
             val next = inspect(retry)
             knownSources += next.observed
             conflicts += attempt.addressed.keys.intersect(next.addressed.keys).filter {
@@ -1278,7 +1287,7 @@ class Obd2FeatureEngine(
         }
         identityEvidence[type] = ObdMode09IdentityEvidence(addressed, unresolved,
             anonymous, physical, firstRaw.takeUnless { firstPhysical }, attributionIncomplete,
-            attempt.candidates,anonymousCandidates)
+            attempt.candidates,anonymousCandidates,attempts.toList())
         // A successful addressed read must not discard other anonymous values.
         return addressed.values.flatten() + identityEvidence.getValue(type).unattributedValues
     }
@@ -1879,9 +1888,11 @@ class Obd2FeatureEngine(
                 observation.unexpectedResponders.isEmpty()) {
                 currentCoroutineContext().ensureActive()
                 val retry = classify(ask(command,2500L))
+                val attempts = observation.rawAttempts + retry.rawResponse
                 if (retry.responseComplete == true &&
                     retry.recordsByResponder.keys.containsAll(observation.recordsByResponder.keys))
                     observation = retry
+                observation = observation.copy(rawAttempts = attempts)
             }
             reads += observation
         }
